@@ -1,7 +1,7 @@
 {
  "note": "Model fit proposals from bank and Pag-IBIG prices (market-scan/comparables/fit-model.js): house-size grades and the measured range. Suggestions only: they reach data/calibration.json through a pull request that a person merges.",
- "generatedOn": "2026-11-01",
- "snapshotMonth": "2026-11",
+ "generatedOn": "2026-12-01",
+ "snapshotMonth": "2026-12",
  "rules": {
   "BANK_GAP": 0.1,
   "PRIOR": 5,
@@ -39,242 +39,245 @@
    }
   ]
  },
- "proposals": [],
+ "proposals": [
+  "houseSize",
+  "range"
+ ],
  "houseSize": {
-  "status": "no change needed",
+  "status": "proposed",
   "bands": [
    {
     "label": "under 30 sqm",
     "to": 30,
-    "factor": 0.951,
-    "ratio": 0.937,
-    "records": 72,
+    "factor": 0.83,
+    "ratio": 0.783,
+    "records": 78,
     "projects": 18,
     "weight": 0.783,
     "current": 0.951,
-    "change": 0,
-    "status": "no change needed",
+    "change": -0.127,
+    "status": "proposed",
     "projectDetail": [
      {
       "name": "LUMINA",
       "n": 17,
-      "ratio": 0.925
+      "ratio": 0.976
      },
      {
       "name": "SAMPAGUITA WEST",
       "n": 16,
-      "ratio": 1.018
+      "ratio": 0.978
      },
      {
       "name": "PRIMERAROSA",
       "n": 9,
-      "ratio": 0.95
+      "ratio": 0.653
      },
      {
       "name": "LUMINA LIPA",
-      "n": 5,
+      "n": 7,
       "ratio": 0.907
+     },
+     {
+      "name": "BELA ROSA",
+      "n": 5,
+      "ratio": 1.045
      },
      {
       "name": "NUVISTA",
       "n": 4,
-      "ratio": 1.148
+      "ratio": 0.879
      },
      {
-      "name": "IMPERIAL SOUTH MEADOWS",
+      "name": "MABINI",
+      "n": 4,
+      "ratio": 0.901
+     },
+     {
+      "name": "ECOVERDE ROSARIO",
       "n": 3,
-      "ratio": 1.167
+      "ratio": 1.068
      },
      {
       "name": "BELLAVITA LIPA",
       "n": 2,
-      "ratio": 0.355
+      "ratio": 0.402
      },
      {
-      "name": "MABINI",
+      "name": "IMPERIAL SOUTH MEADOWS",
       "n": 2,
-      "ratio": 1.094
-     },
-     {
-      "name": "VIA VERDE",
-      "n": 2,
-      "ratio": 1.41
-     },
-     {
-      "name": "BELA ROSA",
-      "n": 2,
-      "ratio": 0.69
+      "ratio": 0.481
      },
      {
       "name": "REGINAROSA",
       "n": 2,
-      "ratio": 0.665
+      "ratio": 0.881
      },
      {
-      "name": "PLANTACION SOL",
-      "n": 2,
-      "ratio": 1.411
+      "name": "BATANGAS",
+      "n": 1,
+      "ratio": 5.418
      }
     ]
    },
    {
     "label": "30-49 sqm",
     "to": 50,
-    "factor": 1.382,
-    "ratio": 1.433,
-    "records": 152,
-    "projects": 37,
-    "weight": 0.881,
+    "factor": 1.515,
+    "ratio": 1.576,
+    "records": 164,
+    "projects": 42,
+    "weight": 0.894,
     "current": 1.382,
-    "change": 0,
-    "status": "no change needed",
+    "change": 0.096,
+    "status": "proposed",
     "projectDetail": [
      {
-      "name": "VIA VERDE",
-      "n": 26,
-      "ratio": 2.68
-     },
-     {
       "name": "GREEN MEADOWS",
-      "n": 17,
+      "n": 26,
       "ratio": 1.471
      },
      {
-      "name": "CASA ISABEL",
-      "n": 14,
-      "ratio": 1.906
+      "name": "DECA TANAUAN",
+      "n": 21,
+      "ratio": 2.042
      },
      {
-      "name": "DECA TANAUAN",
-      "n": 12,
-      "ratio": 1.828
+      "name": "VIA VERDE",
+      "n": 20,
+      "ratio": 2.678
+     },
+     {
+      "name": "CASA ISABEL",
+      "n": 15,
+      "ratio": 1.842
      },
      {
       "name": "SOUTHGROVE POINTE",
-      "n": 11,
-      "ratio": 1.741
+      "n": 8,
+      "ratio": 1.855
      },
      {
       "name": "BON GIORNO",
-      "n": 9,
-      "ratio": 0.988
-     },
-     {
-      "name": "FIRST WORLD",
-      "n": 5,
-      "ratio": 0.2
-     },
-     {
-      "name": "ALDEA MONTE",
-      "n": 5,
-      "ratio": 2.065
-     },
-     {
-      "name": "GRANDVIEW",
-      "n": 5,
-      "ratio": 1.837
-     },
-     {
-      "name": "LUMINA",
-      "n": 4,
-      "ratio": 1.19
+      "n": 7,
+      "ratio": 1.05
      },
      {
       "name": "SAMPAGUITA WEST",
-      "n": 3,
-      "ratio": 0.786
+      "n": 6,
+      "ratio": 0.899
      },
      {
-      "name": "MOUBREZA",
+      "name": "PRIMERAROSA",
+      "n": 6,
+      "ratio": 2.02
+     },
+     {
+      "name": "PLANTACION SOL",
+      "n": 5,
+      "ratio": 1.41
+     },
+     {
+      "name": "NUVISTA LIPA ALDEA",
+      "n": 4,
+      "ratio": 1.837
+     },
+     {
+      "name": "AZALEA VISTA",
+      "n": 4,
+      "ratio": 1.805
+     },
+     {
+      "name": "IMPERIAL SOUTH MEADOWS",
       "n": 3,
-      "ratio": 1.462
+      "ratio": 0.801
      }
     ]
    },
    {
     "label": "50-79 sqm",
     "to": 80,
-    "factor": 1.5,
-    "ratio": 1.593,
-    "records": 88,
-    "projects": 27,
-    "weight": 0.844,
+    "factor": 1.624,
+    "ratio": 1.732,
+    "records": 101,
+    "projects": 29,
+    "weight": 0.853,
     "current": 1.5,
-    "change": 0,
-    "status": "no change needed",
+    "change": 0.083,
+    "status": "proposed",
     "projectDetail": [
      {
-      "name": "ECOVERDE ESPACIO TANAUAN",
-      "n": 21,
-      "ratio": 1.593
-     },
-     {
       "name": "SAMPAGUITA WEST",
-      "n": 17,
+      "n": 19,
       "ratio": 1.471
      },
      {
-      "name": "FIRST WORLD",
-      "n": 9,
-      "ratio": 0.559
-     },
-     {
       "name": "VALLE PIO",
-      "n": 8,
+      "n": 17,
       "ratio": 1.98
      },
      {
-      "name": "MOUBREZA",
+      "name": "ECOVERDE ESPACIO TANAUAN",
+      "n": 17,
+      "ratio": 1.643
+     },
+     {
+      "name": "FIRST WORLD",
+      "n": 6,
+      "ratio": 0.419
+     },
+     {
+      "name": "VALLE SANTANA",
+      "n": 5,
+      "ratio": 2.18
+     },
+     {
+      "name": "MEGA",
       "n": 4,
-      "ratio": 1.057
+      "ratio": 1.029
      },
      {
-      "name": "ECOVERDE PASCUAL",
-      "n": 3,
-      "ratio": 2.388
+      "name": "ECOVERDE LIPA",
+      "n": 4,
+      "ratio": 3.922
      },
      {
-      "name": "IMPERIAL SOUTH MEADOWS",
-      "n": 3,
-      "ratio": 1.2
+      "name": "NUVISTA LIPA BELLE",
+      "n": 2,
+      "ratio": 2.869
      },
      {
       "name": "MABINI",
       "n": 2,
-      "ratio": 1.843
+      "ratio": 1.732
      },
      {
-      "name": "MONTE CLARO",
+      "name": "BATANGAS",
       "n": 2,
-      "ratio": 1.232
+      "ratio": 1.46
      },
      {
-      "name": "DECA TANAUAN",
+      "name": "ECOVERDE SAHAIA",
       "n": 2,
-      "ratio": 1.971
+      "ratio": 3.815
      },
      {
-      "name": "BETZAIDA",
-      "n": 1,
-      "ratio": 1.4
-     },
-     {
-      "name": "CALUMALA",
-      "n": 1,
-      "ratio": 1.248
+      "name": "MOUBREZA",
+      "n": 2,
+      "ratio": 0.957
      }
     ]
    },
    {
     "label": "80-149 sqm",
     "to": 150,
-    "factor": 1.219,
-    "ratio": 1.328,
-    "records": 17,
-    "projects": 10,
-    "weight": 0.667,
+    "factor": 1.212,
+    "ratio": 1.308,
+    "records": 20,
+    "projects": 11,
+    "weight": 0.688,
     "current": 1.219,
-    "change": 0,
+    "change": -0.006,
     "status": "no change needed",
     "projectDetail": [
      {
@@ -288,6 +291,11 @@
       "ratio": 0.665
      },
      {
+      "name": "NON",
+      "n": 2,
+      "ratio": 1.308
+     },
+     {
       "name": "CAMELLA LIPA",
       "n": 2,
       "ratio": 1.786
@@ -295,7 +303,12 @@
      {
       "name": "SAMPAGUITA WEST",
       "n": 2,
-      "ratio": 1.573
+      "ratio": 1.501
+     },
+     {
+      "name": "BLUE ISLE",
+      "n": 2,
+      "ratio": 1.308
      },
      {
       "name": "VILLAS PUEBLO",
@@ -303,14 +316,14 @@
       "ratio": 0.852
      },
      {
-      "name": "VILLA MARIQUITA",
+      "name": "GREEN MEADOWS",
       "n": 1,
-      "ratio": 0.637
+      "ratio": 2.547
      },
      {
-      "name": "GAVINA VILLE",
+      "name": "PRISTINE VILLE",
       "n": 1,
-      "ratio": 1.975
+      "ratio": 3.046
      },
      {
       "name": "ANTONIO",
@@ -321,30 +334,30 @@
       "name": "CAMELLA TOMAS",
       "n": 1,
       "ratio": 1.247
-     },
-     {
-      "name": "BLUE ISLE",
-      "n": 1,
-      "ratio": 1.41
      }
     ]
    },
    {
     "label": "150 sqm and up",
     "to": null,
-    "factor": 0.786,
+    "factor": 0.772,
     "ratio": 0.668,
-    "records": 12,
-    "projects": 9,
-    "weight": 0.643,
+    "records": 14,
+    "projects": 11,
+    "weight": 0.688,
     "current": 0.786,
-    "change": 0,
+    "change": -0.018,
     "status": "no change needed",
     "projectDetail": [
      {
       "name": "BATANGAS",
       "n": 4,
       "ratio": 1.248
+     },
+     {
+      "name": "ABACAN",
+      "n": 1,
+      "ratio": 0.2
      },
      {
       "name": "LEMERY",
@@ -355,6 +368,11 @@
       "name": "LIPA",
       "n": 1,
       "ratio": 1.352
+     },
+     {
+      "name": "MONTE CLARO",
+      "n": 1,
+      "ratio": 1.291
      },
      {
       "name": "MARMAINE VILLE",
@@ -391,39 +409,39 @@
   ]
  },
  "range": {
-  "status": "no change needed",
+  "status": "proposed",
   "segments": [
    {
     "kind": "house_lot",
-    "records": 341,
-    "projects": 72,
+    "records": 377,
+    "projects": 82,
     "lowFactor": 0.85,
-    "highFactor": 1.26,
-    "inBand": 0.672,
-    "medianRatio": 1.053,
-    "projectWeightedRatio": 1.005,
-    "inPlanningBand": 0.724,
+    "highFactor": 1.35,
+    "inBand": 0.714,
+    "medianRatio": 1.047,
+    "projectWeightedRatio": 1.041,
+    "inPlanningBand": 0.687,
     "derivedMatches": {
-     "records": 50,
-     "p16": 1.04,
-     "p84": 1.24
+     "records": 34,
+     "p16": 0.83,
+     "p84": 1.39
     },
     "current": {
      "lowFactor": 0.85,
      "highFactor": 1.26
     },
-    "status": "no change needed"
+    "status": "proposed"
    },
    {
     "kind": "vacant_lot",
-    "records": 82,
+    "records": 76,
     "projects": 12,
-    "lowFactor": 0.51,
+    "lowFactor": 0.48,
     "highFactor": 1.51,
-    "inBand": 0.683,
+    "inBand": 0.724,
     "medianRatio": 0.686,
     "projectWeightedRatio": 0.752,
-    "inPlanningBand": 0.049,
+    "inPlanningBand": 0.053,
     "derivedMatches": {
      "records": 2,
      "p16": 4.93,
@@ -433,7 +451,7 @@
      "lowFactor": 0.51,
      "highFactor": 1.51
     },
-    "status": "no change needed"
+    "status": "proposed"
    }
   ]
  }

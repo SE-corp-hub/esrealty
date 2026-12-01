@@ -1,7 +1,7 @@
 {
  "note": "Town land-factor proposals from bank and Pag-IBIG vacant-lot prices (market-scan/comparables/calibrate.js). Suggestions only: they reach data/calibration.json through a pull request that a person merges.",
- "generatedOn": "2026-11-01",
- "snapshotMonth": "2026-11",
+ "generatedOn": "2026-12-01",
+ "snapshotMonth": "2026-12",
  "rules": {
   "BANK_GAP": 0.1,
   "MIN_RECORDS": 10,
@@ -55,13 +55,13 @@
   },
   {
    "town": "LIPA CITY",
-   "records": 54,
-   "projects": 3,
+   "records": 49,
+   "projects": 4,
    "current": 0.959,
-   "townRatio": 0.658,
-   "weight": 0.231,
-   "proposed": 0.921,
-   "change": -0.04,
+   "townRatio": 0.632,
+   "weight": 0.286,
+   "proposed": 0.895,
+   "change": -0.067,
    "status": "proposed",
    "projectDetail": [
     {
@@ -71,13 +71,18 @@
     },
     {
      "name": "FIRST WORLD",
-     "n": 7,
+     "n": 1,
      "ratio": 0.431
     },
     {
      "name": "HACIENDA MONICA",
      "n": 1,
      "ratio": 1.334
+    },
+    {
+     "name": "MARCRIS",
+     "n": 1,
+     "ratio": 0.606
     }
    ]
   },
@@ -104,16 +109,16 @@
    "records": 1,
    "projects": 1,
    "current": 1,
-   "townRatio": 0.521,
+   "townRatio": 0.469,
    "weight": 0.091,
-   "proposed": 0.956,
-   "change": -0.044,
+   "proposed": 0.952,
+   "change": -0.048,
    "status": "not enough records",
    "projectDetail": [
     {
      "name": "MARMAINE",
      "n": 1,
-     "ratio": 0.521
+     "ratio": 0.469
     }
    ]
   },
@@ -155,24 +160,6 @@
      "name": "RAFAEL",
      "n": 1,
      "ratio": 0.953
-    }
-   ]
-  },
-  {
-   "town": "TAAL",
-   "records": 1,
-   "projects": 1,
-   "current": 1,
-   "townRatio": 0.541,
-   "weight": 0.091,
-   "proposed": 0.958,
-   "change": -0.042,
-   "status": "not enough records",
-   "projectDetail": [
-    {
-     "name": "HACIENDA VILLAS",
-     "n": 1,
-     "ratio": 0.541
     }
    ]
   },
