@@ -1,6 +1,10 @@
 "use strict";
 
 const { handleMarketScan } = require("../lib/handler");
+const { checkLimit } = require("../lib/rate_limit");
+
+// Calls per address per hour. Edge-cached answers never reach this function, so only real scans count.
+const PER_HOUR = 60;
 
 function cors(res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -18,6 +22,7 @@ module.exports = async function (req, res) {
     res.status(405).json({ ok: false, error: "Method not allowed" });
     return;
   }
+  if (!(await checkLimit(req, res, "scan", PER_HOUR))) return;
   try {
     const { payload, cacheControl } = await handleMarketScan(req.query || {});
     res.setHeader("Cache-Control", cacheControl);

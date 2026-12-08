@@ -60,7 +60,7 @@ Deno.serve(async (req) => {
   const roles = ["super-admin", "broker", "agent", "buyer", "seller", "owner", "tenant"];
 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return json({ error: "A valid email is required" }, 400);
-  if (password.length < 6) return json({ error: "Temporary password must be at least 6 characters" }, 400);
+  if (password.length < 8) return json({ error: "Temporary password must be at least 8 characters" }, 400);
   if (!fullName) return json({ error: "Full name is required" }, 400);
   if (!roles.includes(role)) return json({ error: "Invalid role" }, 400);
   if (role === "broker" && !prc) return json({ error: "Broker PRC license is required" }, 400);

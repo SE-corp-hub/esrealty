@@ -3579,7 +3579,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     let mode = "signin";
     const title = $("#auth-title"), sub = $("#auth-submit"), nameField = $("#auth-name-field");
     const emailError = () => { const v = $("#auth-email").value.trim(); if (!v) return "Email is required."; return EMAIL_RE.test(v) ? "" : "Enter a valid email address, e.g. you@email.com."; };
-    const passError = () => { const v = $("#auth-pass").value; if (!v) return "Password is required."; if (mode === "signup" && v.length < 6) return "Password must be at least 6 characters."; return ""; };
+    const passError = () => { const v = $("#auth-pass").value; if (!v) return "Password is required."; if (mode === "signup" && v.length < 8) return "Password must be at least 8 characters."; return ""; };
     const nameError = () => (mode !== "signup" ? "" : ($("#auth-name").value.trim() ? "" : "Full name is required."));
     const confirmError = () => { if (mode !== "signup") return ""; const v = $("#auth-confirm").value; if (!v) return "Confirm your password."; return v === $("#auth-pass").value ? "" : "Passwords do not match."; };
     // Brokers and agents give their licence number at sign-up; agents also name their supervising broker.
@@ -3781,8 +3781,8 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
           showFormMsg("Your registration was rejected. Contact the Super Admin to resolve this.", "err");
         } else if (/rate limit|too many|throttled/i.test(low)) {
           showFormMsg("Too many signup attempts. Wait about an hour, then try again.", "err");
-        } else if (/at least 6 characters/.test(low)) {
-          fieldErr("auth-err-pass", "Password must be at least 6 characters.");
+        } else if (/at least \d+ characters/.test(low)) {
+          fieldErr("auth-err-pass", "Password must be at least 8 characters.");
         } else if (/querying schema|failed to fetch schema|database error/i.test(low)) {
           showFormMsg("Please contact the administrator.", "err");
         } else {
@@ -5096,7 +5096,7 @@ function bindPerView() {
     const assessment = aligned
       ? "The selected development plan matches the market's recommended highest and best use."
       : "The market recommends " + recommended.label + ", while the current plan is " + dev.devType + ". Review absorption, pricing, and build cost before committing.";
-    let html = '<div class="value-hero"><div><div class="v-k">Estimated Project Profit</div><div class="v-big">' + C.money(r.profit) + '</div><div class="mt-8" style="opacity:.9;font-size:12px">ROI ' + C.pct(r.roi) + ' · IRR ' + C.pct(r.irr) + ' · Grade ' + rec.grade + '</div></div><div><div class="row" style="gap:8px"><span class="badge" style="background:rgba(255,255,255,.2)">' + m.property.city + '</span><span class="badge" style="background:rgba(255,255,255,.2)">' + m.property.propertyType + '</span></div></div></div>';
+    let html = '<div class="value-hero"><div><div class="v-k">Estimated Project Profit</div><div class="v-big">' + C.money(r.profit) + '</div><div class="mt-8" style="opacity:.9;font-size:12px">ROI ' + C.pct(r.roi) + ' · IRR ' + C.pct(r.irr) + ' · Grade ' + rec.grade + '</div></div><div><div class="row" style="gap:8px"><span class="badge" style="background:rgba(255,255,255,.2)">' + esc(m.property.city) + '</span><span class="badge" style="background:rgba(255,255,255,.2)">' + esc(m.property.propertyType) + '</span></div></div></div>';
     html += '<div class="grid grid-4 mb-24">' +
       kpi("Total Investment", C.money(r.investment), "acquisition + development", "green", "dollar") +
       kpi("Gross Revenue", C.money(r.grossRevenue), C.numFmt(r.saleableArea) + " sqm saleable", "blue", "trending") +
@@ -5535,7 +5535,7 @@ function bindPerView() {
        * (orange) for "low" and --gold for "medium" — two near-identical hues for
        * adjacent severities. Now green / amber / red, plus an inner ring so they
        * stay distinguishable without relying on hue at all. */
-      html += '<div class="risk-item"><span class="risk-dot ' + r.level + '" aria-hidden="true"></span><div class="grow"><div style="display:flex;justify-content:space-between;gap:10px"><b>' + r.name + '</b><span class="badge ' + (r.level === "high" ? "red" : r.level === "medium" ? "gold" : "green") + '">' + r.level.toUpperCase() + '</span></div><div class="dim tiny mt-8">' + r.mitigation + '</div><div class="faint tiny mt-8">Basis: ' + r.basis + '</div></div></div>';
+      html += '<div class="risk-item"><span class="risk-dot ' + r.level + '" aria-hidden="true"></span><div class="grow"><div style="display:flex;justify-content:space-between;gap:10px"><b>' + esc(r.name) + '</b><span class="badge ' + (r.level === "high" ? "red" : r.level === "medium" ? "gold" : "green") + '">' + r.level.toUpperCase() + '</span></div><div class="dim tiny mt-8">' + esc(r.mitigation) + '</div><div class="faint tiny mt-8">Basis: ' + esc(r.basis) + '</div></div></div>';
     });
     html += '</div>';
     html += '<div class="card card-pad mt-24"><h3 class="mb-16">AI Recommendation Summary</h3><div class="ai-banner">' + icon("spark", 14) + '<span>' + esc(rec.verdict) + ' Strengths: ' + esc(rec.strengths.join(" · ") || "—") + '. Weaknesses: ' + esc(rec.weaknesses.join(" · ") || "—") + '. Hidden risks: ' + esc(rec.hiddenRisks.join(" · ") || "None identified.") + '</span></div>' +
@@ -7525,10 +7525,10 @@ if(editId){
       return;
     }
     let html = "<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:x='urn:schemas-microsoft-com:office:excel'><head><meta charset='utf-8'><!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets>";
-    sheets.forEach((sh, i) => { html += "<x:ExcelWorksheet><x:Name>" + sh.name + "</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet>"; });
+    sheets.forEach((sh, i) => { html += "<x:ExcelWorksheet><x:Name>" + esc(sh.name) + "</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet>"; });
     html += "</x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]--></head><body>";
     sheets.forEach(sh => {
-      html += "<table><tr><th>" + sh.headers.map(h => "<th>" + h + "</th>").join("") + "</th></tr>";
+      html += "<table><tr><th>" + sh.headers.map(h => "<th>" + esc(h) + "</th>").join("") + "</th></tr>";
       sh.rows.forEach(r => { html += "<tr>" + r.map(v => "<td>" + String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</td>").join("") + "</tr>"; });
       html += "</table><br>";
     });
@@ -21725,7 +21725,7 @@ const ccBtn = e.target.closest("[data-cc-calc]");
     const $v = id => { const el = document.getElementById(id); return el ? el.value : ""; };
     const cur = $v("st-pass-cur"), nw = $v("st-pass-new"), cf = $v("st-pass-conf");
     if (!cur) { toast("Enter your current password", "err"); return; }
-    if (!nw || nw.length < 6) { toast("New password must be at least 6 characters", "err"); return; }
+    if (!nw || nw.length < 8) { toast("New password must be at least 8 characters", "err"); return; }
     if (nw !== cf) { toast("New passwords do not match", "err"); return; }
     const cloud = !!(SB && currentUser && currentUser.id && !currentUser.demo);
     const clearFields = () => ["st-pass-cur", "st-pass-new", "st-pass-conf"].forEach(i => { const el = document.getElementById(i); if (el) el.value = ""; });
