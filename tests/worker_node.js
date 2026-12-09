@@ -224,6 +224,13 @@ function setup(mode) {
     /if \(href\.indexOf\("#\/"\) === 0\) \{ event\.preventDefault\(\); location\.hash = href\.slice\(1\); return; \}/.test(sf)
     && /spot\.focus\(\{ preventScroll: true \}\)/.test(sf) && /if \(location\.pathname === "\/" \|\|/.test(sf));
 
+  // "$'" and "$`" in listing or agent text must stay text (a replacement string would copy the page into itself).
+  const dollar = mod.listingPage(SHELL, Object.assign({}, LISTING, { title: "Lot $' and $` and $&", description: "Price $' firm" }), "https://example.test");
+  const dollarAgent = mod.agentPage(SHELL, Object.assign({}, AGENT, { pitch: "Homes $` in Lipa $'" }), "https://example.test", false);
+  c("a title, description or pitch with $' or $` keeps the page whole and the text as typed",
+    (dollar.match(/<\/head>/g) || []).length === 1 && (dollar.match(/<body/g) || []).length === 1 && dollar.includes("<title>Lot $' and $` and $&amp;")
+    && (dollarAgent.match(/<\/head>/g) || []).length === 1 && dollarAgent.includes("Homes $` in Lipa $'"));
+
   console.log(fail ? fail + "/" + (pass + fail) + " FAILED" : "ALL GREEN (" + pass + " checks)");
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.log("[FAIL] worker test crashed — " + (e && e.stack || e)); process.exit(1); });

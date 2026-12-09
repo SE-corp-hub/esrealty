@@ -39,4 +39,17 @@ ok("the shared handler validates before anything is scanned or cached", /async f
 const apiSrc = fs.readFileSync(path.join(root, "market-scan/vercel/api/market-scan.js"), "utf8");
 ok("a refused query answers 400, any other failure a generic 500 (cause goes to the log)", /err\.status === 400/.test(apiSrc) && /The scan could not be completed/.test(apiSrc) && !/status\(500\)\.json\(\{ ok: false, error: String\(err/.test(apiSrc));
 
-console.log("\nmarket_scan_query_node: " + passed + " checks passed");
+// Public scans are limited per address (2026-12-08 check, M3).
+const storesSrc = fs.readFileSync(path.join(root, "market-scan/vercel/api/market-scan/stores.js"), "utf8");
+ok("both public scan endpoints check the per-address limit before scanning",
+  /await checkLimit\(req, res, "scan", PER_HOUR\)/.test(apiSrc) && apiSrc.indexOf("checkLimit(req") < apiSrc.indexOf("handleMarketScan(req")
+  && /await checkLimit\(req, res, "stores", 60\)/.test(storesSrc) && storesSrc.indexOf("checkLimit(req") < storesSrc.indexOf("findStores(req"));
+(async () => {
+  const RL = require(path.join(root, "market-scan/vercel/lib/rate_limit.js"));
+  const a = { headers: { "x-forwarded-for": "203.0.113.5, 10.0.0.1" } }, b = { headers: { "x-forwarded-for": "203.0.113.6" } };
+  const seen = [];
+  for (let i = 0; i < 4; i++) seen.push(await RL.allow(a, "test", 3));
+  ok("the limiter allows the hourly number from one address, then refuses", JSON.stringify(seen) === "[true,true,true,false]", JSON.stringify(seen));
+  ok("...counting each address on its own (the first forwarded address)", await RL.allow(b, "test", 3) && RL.callerAddress(a) === "203.0.113.5");
+  console.log("\nmarket_scan_query_node: " + passed + " checks passed");
+})().catch((e) => { console.error(e); process.exit(1); });

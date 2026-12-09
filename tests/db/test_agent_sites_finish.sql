@@ -93,8 +93,9 @@ insert into public.shared_listings (id, owner_id, title, status, is_published, p
   ('fn-l1', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Expired LTS', 'pre-selling', true, now(), jsonb_build_object('licenseToSell', 'LTS 1', 'licenseToSellUntil', to_char(current_date - 1, 'YYYY-MM-DD'))),
   ('fn-l2', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Current LTS', 'pre-selling', true, now(), jsonb_build_object('licenseToSell', 'LTS 2', 'licenseToSellUntil', to_char(current_date + 30, 'YYYY-MM-DD'))),
   ('fn-l3', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Not pre-selling', 'available', true, now(), jsonb_build_object('licenseToSellUntil', to_char(current_date - 1, 'YYYY-MM-DD')));
+-- An impossible date far in the future, so it never also counts as an expired licence.
 insert into public.shared_listings (id, owner_id, title, status, is_published, published_at, payload) values
-  ('fn-l4', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Impossible date', 'pre-selling', true, now(), '{"licenseToSellUntil":"2026-11-31"}');
+  ('fn-l4', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Impossible date', 'pre-selling', true, now(), '{"licenseToSellUntil":"2099-02-31"}');
 insert into results select 'a malformed date never breaks the catalog', (select count(*) >= 3 from public.public_listing_catalog), '';
 delete from public.shared_listings where id = 'fn-l4';
 insert into results select 'a pre-selling listing leaves the public catalog when its licence to sell has expired',

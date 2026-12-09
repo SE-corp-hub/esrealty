@@ -128,7 +128,8 @@
    to fight the hero. One accent, used once. */
 .sf-nav > a.sf-nav-cta {
   padding: .55rem .95rem;
-  color: var(--sf-accent);
+  /* A shade darker than --sf-accent: the accent on its soft tint is 4.4:1, under the 4.5:1 minimum for text. */
+  color: #ac4e1d;
   border: 1px solid var(--sf-accent-line);
   border-radius: 100px;
   background: var(--sf-accent-soft);
