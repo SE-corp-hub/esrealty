@@ -1,7 +1,9 @@
-/* Services 3D Light page (services-3d.html): static contract.
- * The page is a standalone campaign page next to the single-page app. What must stay true:
+/* Services 3D page (services-3d.html): static contract.
+ * The page is a standalone campaign page next to the single-page app: a lot plan that rises into a
+ * shophouse, then one scroll-driven scene per service. What must stay true:
  *  - it runs under the site's Content-Security-Policy (no script from a CDN, only hosts the policy allows),
- *  - three.js is the vendored r147 copy, loaded without blocking first paint,
+ *  - three.js (r147) and GSAP (core, ScrollTrigger, SplitText) are vendored copies, loaded without
+ *    blocking first paint, and used on this page only,
  *  - nothing on it pretends to send a request (no form); every call to action leads to a real route
  *    of the site, and the nine services match the Services menu (SERVICES in js/storefront.js),
  *  - the fallback phone and email match the site's built-in contact,
@@ -19,7 +21,7 @@ const headers = read("_headers");
 const sw = read("sw.js");
 
 // --- document basics
-c("html lang and viewport", /<html lang="en">/.test(html) && /name="viewport"[^>]*viewport-fit=cover/.test(html));
+c("html lang and viewport", /<html lang="en"[\s>]/.test(html) && /name="viewport"[^>]*viewport-fit=cover/.test(html));
 c("title names the site", /<title>[^<]*SEA ESTATES<\/title>/.test(html));
 c("open to search engines now that the Services menu links it", !/noindex/.test(html));
 c("no prototype leftovers", !/claude\.ai|Concept page|does not send anything|cowritten|claude:viewport/i.test(html));
@@ -33,8 +35,12 @@ const hostOk = (url, dir) => {
 };
 const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map(m => m[1]);
 c("every external script is on this site", scripts.length >= 1 && scripts.every(s => !/^https?:/i.test(s)), scripts.join(", "));
-c("three.js comes from the vendor folder", scripts.length === 1 && scripts[0] === "vendor/three/three.min.js", scripts.join(", "));
-c("three.js script is deferred", /<script src="vendor\/three\/three\.min\.js" defer><\/script>/.test(html));
+const VENDOR = ["vendor/three/three.min.js", "vendor/gsap/gsap.min.js", "vendor/gsap/ScrollTrigger.min.js", "vendor/gsap/SplitText.min.js"];
+c("three.js and GSAP come from the vendor folder, in load order", scripts.join() === VENDOR.join(), scripts.join(", "));
+c("every library script is deferred", VENDOR.every(src => html.includes('<script src="' + src + '" defer></script>')));
+const gsapCore = read("vendor/gsap/gsap.min.js");
+c("vendored GSAP is 3.15.1 with its licence note", /3\.15\.1/.test(gsapCore.slice(0, 300)) && /gsap\.com\/standard-license/.test(read("vendor/gsap/LICENSE.txt")));
+c("GSAP is used on this page only (the app shell does not load it)", !/vendor\/gsap\//.test(read("index.html")));
 c("the page starts after DOMContentLoaded (deferred scripts have run)", /document\.addEventListener\('DOMContentLoaded'/.test(html));
 const three = read("vendor/three/three.min.js");
 c("vendored three.js is r147", /REVISION="147"|REVISION=\w+/.test(three) && /"147"/.test(three) && /Three\.js Authors/.test(three.slice(0, 400)));
@@ -56,7 +62,7 @@ c("no leftover form styling", !/\.fld\b|\.consent\b/.test(html));
 const block = story.slice(story.indexOf("var SERVICES = ["), story.indexOf("];", story.indexOf("var SERVICES = [")));
 const menu = [...block.matchAll(/href: "(#\/[^"]+)"/g)].map(m => m[1]);
 c("the Services menu has nine entries", menu.length === 9, String(menu.length));
-const chapters = [...html.matchAll(/<section class="chap" id="s(\d)"[\s\S]*?<a class="btn" href="([^"]+)"/g)].map(m => ({ i: +m[1], href: m[2] }));
+const chapters = [...html.matchAll(/<section class="chap(?: f[abc])?" id="s(\d)"[\s\S]*?<a class="btn" href="([^"]+)"/g)].map(m => ({ i: +m[1], href: m[2] }));
 c("nine chapters in order", chapters.length === 9 && chapters.every((x, k) => x.i === k), chapters.map(x => x.i).join());
 const norm = h => h.replace(/^\.\//, "").replace(/&amp;/g, "&").replace(/&go=form$/, "");
 c("each chapter button goes to the same place as its menu entry", chapters.length === 9 && chapters.every((x, k) => norm(x.href) === menu[k]), chapters.map((x, k) => norm(x.href) + " vs " + menu[k]).filter(s => s.split(" vs ")[0] !== s.split(" vs ")[1]).join(" | "));
@@ -79,10 +85,13 @@ c("pause button exposes its state", /id="pauseBtn" aria-pressed="false"/.test(ht
 c("previous and next buttons are named", /id="prevBtn" aria-label="Previous service"/.test(html) && /id="nextBtn" aria-label="Next service"/.test(html));
 const dots = [...html.matchAll(/<button type="button" data-go="(\d)" aria-label="([^"]+)"/g)];
 c("nine named dot buttons", dots.length === 9 && dots.every(d => d[2].length > 3), String(dots.length));
-c("controls are at least 44 px", /\.hud button\{min-width:44px;min-height:44px/.test(html) && /\.dots button\{width:44px/.test(html) && /\.btn\{[^}]*min-height:52px/.test(html));
+c("controls are at least 44 px", /\.hud \.step\{[^}]*min-width:44px;min-height:44px/.test(html) && /\.rail button\{width:44px;height:44px/.test(html) && /#pauseBtn\{min-height:44px/.test(html) && /\.btn\{[^}]*min-height:52px/.test(html));
 c("a visible focus ring", /:focus-visible\{outline:3px solid/.test(html));
 c("canvas is hidden from assistive technology", /<canvas id="gl" aria-hidden="true">/.test(html));
 c("no WebGL leaves the text readable (fallback class)", /no-gl/.test(html) && /\.no-gl #gl/.test(html));
+c("every service has a line drawing for the no-3D view", (html.match(/<svg class="draw" viewBox="0 0 240 200" aria-hidden="true">/g) || []).length === 9);
+c("the scene has a piece for every service", [0, 1, 2, 3, 4, 5, 6, 7, 8].every(i => html.includes("PIECES[" + i + "] = function")));
+c("the script falls back to the drawings when a library is missing", /if \(!T \|\| !G \|\| !ST\) \{ noGL\(\); return; \}/.test(html));
 c("every chapter has a heading and tags the reader can read as text", (html.match(/<h2 id="h\d?x?[a-z]*">/g) || []).length >= 10);
 
 // --- served by the existing service worker rules
