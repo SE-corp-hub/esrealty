@@ -100,7 +100,14 @@ const INDUSTRIAL = { purpose: "Selling", type: "vacant_lot", municipality: "BATA
   ok("a proposed trend row is never shown", core.trendFor(trendCfg, "LIPA CITY", "house_lot") === null);
   const tr = core.trendFor(trendCfg, "Lipa City", "vacant_lot");
   ok("a reviewed row is shown for context, with its reviewer, and says the figure is not indexed", tr && tr.changePct === -0.031 && tr.text === "Prices here: -3.1% over 9 months (bank and Pag-IBIG lot medians, Nov 2026 to Aug 2027, reviewed by Owner). Shown for context; the figure is not indexed by it.", tr && tr.text);
-  ok("today's trend file has no reviewed row, so nothing is shown", core.trendFor(cfg, "LIPA CITY", "vacant_lot") === null && data.trend && data.trend.status === "insufficient-history");
+  // Today's file changes every month (the 1st-of-month job), so check the rule, not a fixed status:
+  // a town and kind with no reviewed row shows nothing.
+  const liveRows = (data.trend && Array.isArray(data.trend.towns)) ? data.trend.towns : [];
+  const unreviewed = liveRows.filter(r => !liveRows.some(x => x.town === r.town && x.kind === r.kind && x.status === "reviewed"));
+  ok("today's trend file is loaded, and a town with no reviewed row shows nothing", !!data.trend
+    && core.trendFor(cfg, "NO SUCH TOWN", "vacant_lot") === null
+    && unreviewed.every(r => core.trendFor(cfg, r.town, r.kind === "vacant" ? "vacant_lot" : "house_lot") === null),
+    JSON.stringify(unreviewed.filter(r => core.trendFor(cfg, r.town, r.kind === "vacant" ? "vacant_lot" : "house_lot") !== null)));
 
   /* ---- the result carries them, on both surfaces ---- */
   const pub = await EST.estimate(HOUSE);
@@ -156,7 +163,17 @@ const INDUSTRIAL = { purpose: "Selling", type: "vacant_lot", municipality: "BATA
   fs.writeFileSync(path.join(tmp, "history.json"), JSON.stringify(hist([row("2026-10", "LIPA CITY", "built", 61, 22367), row("2026-11", "LIPA CITY", "built", 80, 22500)])));
   let out = TREND.trend({ dir: tmp, today: "2026-11-01" });
   ok("two months of history: insufficient, the file says what it needs", out.status === "insufficient-history" && out.towns.length === 0 && /needs 3 months with 5\+ prices/.test(out.statusNote) && fs.existsSync(path.join(tmp, "trend-latest.json")), out.statusNote);
-  ok("the committed trend file is the real run on the real history", (() => { const t = read("data/comparables/trend-latest.json"); return t.status === "insufficient-history" && t.monthsOfHistory === read("data/comparables/history.json").months.length && t.towns.length === 0 && /Residential Property Price Index/.test(t.context.index); })());
+  // The monthly job rewrites both files on the 1st, so the check re-runs trend.js on the committed
+  // history and compares, rather than expecting a fixed status.
+  ok("the committed trend file is the real run on the real history", (() => {
+    const t = read("data/comparables/trend-latest.json");
+    const again = fs.mkdtempSync(path.join(os.tmpdir(), "vg-trend-real-"));
+    fs.copyFileSync(path.join(ROOT, "data/comparables/history.json"), path.join(again, "history.json"));
+    const r = TREND.trend({ dir: again, today: t.generatedOn });
+    return t.status === r.status && t.monthsOfHistory === read("data/comparables/history.json").months.length
+      && JSON.stringify(t.towns) === JSON.stringify(r.towns) && t.towns.every(x => x.status !== "reviewed" || x.reviewedBy)
+      && /Residential Property Price Index/.test(t.context.index);
+  })());
   fs.writeFileSync(path.join(tmp, "history.json"), JSON.stringify(hist([
     row("2026-10", "LIPA CITY", "built", 61, 20000), row("2026-11", "LIPA CITY", "built", 80, 20400), row("2026-12", "LIPA CITY", "built", 3, 30000),
     row("2027-01", "LIPA CITY", "built", 70, 22000), { month: "2027-01", generatedOn: "2027-01-01", records: 9, byTown: [{ town: "BAUAN", kind: "vacant", n: 9, medianPricePerSqm: 5000 }] }

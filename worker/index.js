@@ -94,8 +94,10 @@ export function withBase(page) {
   return /<base\s/i.test(page) ? page : page.replace(/<head([^>]*)>/i, (m) => m + '\n<base href="/">');
 }
 
+// Listing and agent text goes into these tags, so the replacement is always a function: a
+// replacement string would treat "$'" or "$`" in a title as "copy the rest of the page here".
 function setTag(page, pattern, tag) {
-  return pattern.test(page) ? page.replace(pattern, tag) : page.replace(/<\/head>/i, tag + "\n</head>");
+  return pattern.test(page) ? page.replace(pattern, () => tag) : page.replace(/<\/head>/i, () => tag + "\n</head>");
 }
 
 export function listingPage(page, l, siteUrl) {
@@ -129,7 +131,7 @@ export function listingPage(page, l, siteUrl) {
     // "<" is escaped so text in a listing cannot close the script block.
     '<script type="application/ld+json">' + JSON.stringify(ld).replace(/</g, "\\u003c") + "</script>",
   ].filter(Boolean).join("\n");
-  out = out.replace(/<\/head>/i, extra + "\n</head>");
+  out = out.replace(/<\/head>/i, () => extra + "\n</head>");
   // A short readable summary for crawlers that do not run scripts; people with scripts see the app.
   const summary = '<noscript><h1>' + esc(l.title || "Property") + "</h1><p>"
     + esc([money(price) + (l.offer_type === "rent" && price ? " a month" : ""), place(l)].filter(Boolean).join(" · "))
@@ -179,7 +181,7 @@ export function agentPage(page, a, siteUrl, indexable) {
   out = setTag(out, /<meta property="og:title"[^>]*>/i, '<meta property="og:title" content="' + esc(a.name + ", " + a.role_label) + '">');
   out = setTag(out, /<meta property="og:description"[^>]*>/i, '<meta property="og:description" content="' + esc(desc) + '">');
   out = setTag(out, /<meta name="twitter:card"[^>]*>/i, '<meta name="twitter:card" content="' + (share ? "summary_large_image" : "summary") + '">');
-  out = out.replace(/<\/head>/i, [
+  out = out.replace(/<\/head>/i, () => [
     '<link rel="canonical" href="' + esc(url) + '">',
     '<meta property="og:url" content="' + esc(url) + '">',
     '<meta property="og:type" content="profile">',
@@ -249,7 +251,7 @@ export function townPage(page, slug, listings, siteUrl) {
     img ? '<meta property="og:image" content="' + esc(img) + '">' : "",
     '<script type="application/ld+json">' + JSON.stringify(ld).replace(/</g, "\\u003c") + "</script>",
   ].filter(Boolean).join("\n");
-  out = out.replace(/<\/head>/i, extra + "\n</head>");
+  out = out.replace(/<\/head>/i, () => extra + "\n</head>");
   const items = live.slice(0, 24).map((l) => '<li><a href="/listing/' + esc(encodeURIComponent(l.id)) + '">' + esc(l.title || "Property") + "</a> "
     + esc([money(listPrice(l)) + (l.offer_type === "rent" && listPrice(l) ? " a month" : ""), place(l)].filter(Boolean).join(" · ")) + "</li>").join("");
   const summary = "<noscript><h1>Property in " + esc(name) + ", Batangas</h1><p>" + esc(desc) + "</p>" + (items ? "<ul>" + items + "</ul>" : "") + "</noscript>";

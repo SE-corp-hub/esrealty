@@ -85,6 +85,10 @@ review list read through `agent_reviews_admin`, licence checks written only thro
 the "Checked by SEA ESTATES" flag, `office_checked` and `previous_price` at the end of
 `public_listing_catalog`, and saved searches with the daily `saved_search_sweep` job) follows `0021`.
 Apply it **before** deploying the `listing-api` function that reads the two new catalog columns.
+`0023_size_limits_and_tidy.sql` (2026-12-08 full check: size limits on `app_state`,
+`listing_inquiries` and `push_subscriptions`, temporary passwords from `gen_random_bytes`,
+`listing_previous_price` for published listings only, at most 30 forgot-password requests an hour,
+and the empty table `"es realty"` dropped) follows `0022`. No function deploy depends on it.
 
 ## What the tests run on
 `tests/db/00_supabase_stub.sql` stands in for the Supabase parts the schema uses

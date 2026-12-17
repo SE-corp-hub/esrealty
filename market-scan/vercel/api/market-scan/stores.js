@@ -1,6 +1,7 @@
 "use strict";
 
 const { findStores } = require("../../lib/store_chains");
+const { checkLimit } = require("../../lib/rate_limit");
 
 module.exports = async function (req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -14,6 +15,7 @@ module.exports = async function (req, res) {
     res.status(405).json({ ok: false, error: "Method not allowed" });
     return;
   }
+  if (!(await checkLimit(req, res, "stores", 60))) return;
   try {
     const payload = await findStores(req.query || {});
     const isRefresh = req.query && req.query.refresh === "1";

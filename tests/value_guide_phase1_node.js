@@ -113,10 +113,14 @@ const HOUSE = { purpose: "Selling", type: "house_lot", municipality: "BAUAN", ba
   ok("the home page quick form and example both use it", (ESTSRC.match(/typicalBarangay: true/g) || []).length >= 2 && /ageBand: "6-10", construction: "mixed_chb", features: \[\]\n    \}\)\.then\(function \(r\) \{\n      if \(req !== quick\.request\)/.test(ESTSRC));
   ok("the quick note names the barangay and the house age", /about 6–10 years old/.test(ESTSRC) && /typical barangay for/.test(ESTSRC) && !/under 5 years old/.test(ESTSRC));
 
-  /* ---- the fit script reproduces the committed sections from the committed snapshot */
+  /* ---- the fit script reproduces the committed sections from the snapshot they were fitted on.
+     The monthly job replaces data/comparables/batangas-latest.json on the 1st, while calibration.json
+     only changes when its proposal is merged, so the test uses a frozen copy of that snapshot. */
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "vg-fit-"));
   fs.mkdirSync(path.join(tmp, "out"));
-  fs.copyFileSync(path.join(ROOT, "data/comparables/batangas-latest.json"), path.join(tmp, "out/batangas-latest.json"));
+  const fitSnapshot = path.join(ROOT, "tests/fixtures/comparables/batangas-" + hs.month + ".json");
+  ok("a frozen copy of the snapshot the committed grades were fitted on is kept", fs.existsSync(fitSnapshot), fitSnapshot);
+  fs.copyFileSync(fitSnapshot, path.join(tmp, "out/batangas-latest.json"));
   fs.copyFileSync(path.join(ROOT, "data/calibration.json"), path.join(tmp, "calibration.json"));
   const out = await FIT.fitModel({ root: ROOT, dir: path.join(tmp, "out"), calibrationFile: path.join(tmp, "calibration.json"), today: "2026-11-01" });
   ok("the fit script writes its proposals file", fs.existsSync(path.join(tmp, "out/model-fit-proposals.json")) && out.snapshotMonth === hs.month);
