@@ -26,8 +26,10 @@ a{color:inherit}
 .wrap{max-width:1240px;margin:0 auto;width:100%;padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px))}
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0;opacity:0;transition:opacity .45s var(--ease)}
 .ready #gl{opacity:1}
-.no-gl #gl,.no-gl .scrim,.no-gl .hud,.no-gl .rail,.no-gl #pauseBtn{display:none}
+.no-gl #gl,.no-gl .scrim,.no-gl .vig,.no-gl .hud,.no-gl .rail,.no-gl #pauseBtn{display:none}
 .scrim{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:0}
+.vig{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:0;background:radial-gradient(120% 90% at 50% 45%,rgba(20,17,15,0) 55%,rgba(58,30,14,.26) 100%)}
+.ready .vig{transition:opacity .6s}
 .scrim-l{background:linear-gradient(90deg,rgba(251,248,244,.96) 0%,rgba(251,248,244,.9) 30%,rgba(251,248,244,0) 60%);opacity:1}
 .scrim-r{background:linear-gradient(270deg,rgba(251,248,244,.96) 0%,rgba(251,248,244,.9) 30%,rgba(251,248,244,0) 60%)}
 .scrim-b{display:none;background:linear-gradient(0deg,rgba(251,248,244,.97) 0%,rgba(251,248,244,.92) 34%,rgba(251,248,244,0) 62%)}
@@ -169,7 +171,7 @@ footer.ft a{display:inline-flex;align-items:center;min-height:44px;color:var(--s
  .plan .pl{stroke-dashoffset:0}.plan text{opacity:1}
 }
 </style>
-<noscript><style>.fb .band{background:none!important;border:0!important;padding:0!important}.fb .copy{display:flex!important;width:min(100%,27rem)!important;padding:0!important}.chap{height:auto;min-height:0;padding:9svh 0}.draw{display:block}.plan{position:absolute}.scrim,.hud,.rail{display:none}</style></noscript>
+<noscript><style>.fb .band{background:none!important;border:0!important;padding:0!important}.fb .copy{display:flex!important;width:min(100%,27rem)!important;padding:0!important}.chap{height:auto;min-height:0;padding:9svh 0}.draw{display:block}.plan{position:absolute}.scrim,.vig,.hud,.rail{display:none}</style></noscript>
 </head>
 <body>
 <canvas id="gl" aria-hidden="true"></canvas>
@@ -182,6 +184,7 @@ footer.ft a{display:inline-flex;align-items:center;min-height:44px;color:var(--s
 <text x="0" y="3.85" font-size=".4" text-anchor="middle">8.4 m</text>
 <text x="-3.1" y="5.6" font-size=".4" text-anchor="middle">Lot area 819 sq m</text>
 </svg>
+<div class="vig" id="vig" aria-hidden="true"></div>
 <div class="scrim scrim-l" id="scrimL" aria-hidden="true"></div>
 <div class="scrim scrim-r" id="scrimR" aria-hidden="true"></div>
 <div class="scrim scrim-b" aria-hidden="true"></div>
@@ -239,6 +242,54 @@ footer.ft a{display:inline-flex;align-items:center;min-height:44px;color:var(--s
 <svg class="draw" viewBox="0 0 240 200" aria-hidden="true"><path d="M60 190V34h84v156M40 190h140" stroke="#14110F" stroke-width="2.5"/><path d="M144 40l34 14v130l-34 6" stroke="#B4521F" stroke-width="2.5" fill="#FBEDE5"/><circle cx="200" cy="112" r="13" stroke="#B4521F" stroke-width="2.5"/><path d="M187 112h-34M163 112v9M171 112v7" stroke="#B4521F" stroke-width="2.5"/></svg>
 </div></div></section>
 
+<section class="chap fa" id="s3" data-i="3" aria-labelledby="h3x"><div class="band"><div class="wrap"><article class="copy">
+<p class="dim"><span>4 of 9</span></p><h2 id="h3x">Pre-selling and developer projects</h2>
+<p class="note">Prepare, price and launch with confidence, so the property sells well from the first week on the market.</p>
+<ul class="tags"><li>Prepare</li><li>Price</li><li>Launch</li></ul>
+<a class="btn" href="./#/property-value?service=pre-selling&amp;go=form">Plan my pre-selling</a></article>
+<svg class="draw" viewBox="0 0 240 200" aria-hidden="true"><path d="M60 190V70h70v120M40 190h160" stroke="#14110F" stroke-width="2.5"/><path d="M60 110h70M60 150h70" stroke="#5E6F7A" stroke-width="1.5"/><path d="M160 190V30M120 34h80M188 34v40" stroke="#E0A93A" stroke-width="2.5"/><rect x="180" y="74" width="16" height="12" stroke="#B4521F" stroke-width="2.5" fill="#FBEDE5"/></svg>
+</div></div></section>
+
+<section class="chap fb" id="s4" data-i="4" aria-labelledby="h4x"><div class="band"><div class="wrap"><article class="copy">
+<p class="dim"><span>5 of 9</span></p><h2 id="h4x">Property appraisal and valuation</h2>
+<p class="note">A guided estimate first, then a professional valuation for financing, estate or documentation needs.</p>
+<ul class="tags"><li>Guided estimate</li><li>Professional valuation</li></ul>
+<a class="btn" href="./#/property-value?service=appraisal&amp;go=form">Request an appraisal consultation</a></article>
+<svg class="draw" viewBox="0 0 240 200" aria-hidden="true"><path d="M30 190V110l45-34 45 34v80M20 190h120" stroke="#14110F" stroke-width="2.5"/><circle cx="96" cy="104" r="26" stroke="#B4521F" stroke-width="2.5" fill="#FBEDE5" fill-opacity=".5"/><path d="M115 123l22 22" stroke="#B4521F" stroke-width="5"/><path d="M160 170v-30M180 170v-60M200 170v-44" stroke="#B4521F" stroke-width="9"/><path d="M150 176h60" stroke="#5E6F7A" stroke-width="1.5"/></svg>
+</div></div></section>
+
+<section class="chap fc" id="s5" data-i="5" aria-labelledby="h5x"><div class="band"><div class="wrap"><article class="copy">
+<p class="dim"><span>6 of 9</span></p><h2 id="h5x">Talk to a licensed broker</h2>
+<p class="note">Discuss selling, buying or marketing with a licensed broker. No obligation to list.</p>
+<ul class="tags"><li>Selling</li><li>Buying</li><li>Marketing</li></ul>
+<a class="btn" href="./#/property-value?service=broker&amp;go=form">Talk to a licensed broker</a></article>
+<svg class="draw" viewBox="0 0 240 200" aria-hidden="true"><circle cx="80" cy="110" r="14" stroke="#14110F" stroke-width="2.5"/><path d="M60 190l6-62h28l6 62" stroke="#14110F" stroke-width="2.5"/><circle cx="160" cy="110" r="14" stroke="#B4521F" stroke-width="2.5"/><path d="M140 190l6-62h28l6 62" stroke="#B4521F" stroke-width="2.5"/><path d="M40 70h60v30H62l-10 10V100H40Z" stroke="#5E6F7A" stroke-width="1.5" fill="#fff"/><path d="M130 50h70v32h-40l-10 10V82h-20Z" stroke="#B4521F" stroke-width="2.5" fill="#FBEDE5"/><path d="M148 66h4M163 66h4M178 66h4" stroke="#B4521F" stroke-width="2.5"/></svg>
+</div></div></section>
+
+<section class="chap fa" id="s6" data-i="6" aria-labelledby="h6x"><div class="band"><div class="wrap"><article class="copy">
+<p class="dim"><span>7 of 9</span></p><h2 id="h6x">Property management</h2>
+<p class="note">Support with rent, tenants and property upkeep.</p>
+<ul class="tags"><li>Rent</li><li>Tenants</li><li>Upkeep</li></ul>
+<a class="btn" href="./#/property-value?service=manage&amp;go=form">Ask about management</a></article>
+<svg class="draw" viewBox="0 0 240 200" aria-hidden="true"><rect x="40" y="40" width="96" height="120" rx="6" stroke="#14110F" stroke-width="2.5" fill="#fff"/><path d="M56 72l8 8 14-16M56 104l8 8 14-16M56 136l8 8 14-16" stroke="#B4521F" stroke-width="2.5"/><path d="M90 74h30M90 106h30M90 138h30" stroke="#5E6F7A" stroke-width="1.5"/><circle cx="182" cy="140" r="26" stroke="#E0A93A" stroke-width="2.5"/><circle cx="182" cy="140" r="9" stroke="#5E6F7A" stroke-width="1.5"/></svg>
+</div></div></section>
+
+<section class="chap fb" id="s7" data-i="7" aria-labelledby="h7x"><div class="band"><div class="wrap"><article class="copy">
+<p class="dim"><span>8 of 9</span></p><h2 id="h7x">Title and documentation</h2>
+<p class="note">Coordinate title checks and document processing. Tell us what stage the paperwork is at.</p>
+<ul class="tags"><li>Title checks</li><li>Document processing</li></ul>
+<a class="btn" href="./#/property-value?service=title&amp;go=form">Ask about documentation</a></article>
+<svg class="draw" viewBox="0 0 240 200" aria-hidden="true"><path d="M70 30h90v140H70Z" stroke="#14110F" stroke-width="2.5" fill="#fff"/><path d="M58 42h90v140H58Z" stroke="#5E6F7A" stroke-width="1.5"/><path d="M88 58 116 50 140 62 136 94 108 104 86 92Z" stroke="#B4521F" stroke-width="2.5"/><path d="M86 120h56M86 134h44" stroke="#5E6F7A" stroke-width="1.5"/><circle cx="150" cy="150" r="20" stroke="#B4521F" stroke-width="2.5" fill="#FBEDE5"/><path d="M141 150l6 6 12-12" stroke="#B4521F" stroke-width="2.5"/></svg>
+</div></div></section>
+
+<section class="chap fc" id="s8" data-i="8" aria-labelledby="h8x"><div class="band"><div class="wrap"><article class="copy">
+<p class="dim"><span>9 of 9</span></p><h2 id="h8x">Financing, Pag-IBIG and bank</h2>
+<p class="note">Explore bank, Pag-IBIG and developer financing options before you commit.</p>
+<ul class="tags"><li>Bank</li><li>Pag-IBIG</li><li>Developer financing</li></ul>
+<a class="btn" href="./#/property-value?service=finance&amp;go=form">Ask about financing</a></article>
+<svg class="draw" viewBox="0 0 240 200" aria-hidden="true"><path d="M30 180h180" stroke="#14110F" stroke-width="2.5"/><g stroke="#E0A93A" stroke-width="2.5" fill="#FFF6E0"><ellipse cx="70" cy="168" rx="22" ry="7"/><ellipse cx="70" cy="154" rx="22" ry="7"/><ellipse cx="120" cy="168" rx="22" ry="7"/><ellipse cx="120" cy="154" rx="22" ry="7"/><ellipse cx="120" cy="140" rx="22" ry="7"/><ellipse cx="120" cy="126" rx="22" ry="7"/><ellipse cx="170" cy="168" rx="22" ry="7"/><ellipse cx="170" cy="154" rx="22" ry="7"/><ellipse cx="170" cy="140" rx="22" ry="7"/></g><path d="M112 70h12a10 10 0 0 1 0 20h-12V60v46M106 78h26M106 84h26" stroke="#B4521F" stroke-width="2.5"/></svg>
+</div></div></section>
+
 <section class="end" id="end" aria-labelledby="hend"><div class="wrap">
 <div class="copy">
 <h2 id="hend">Tell us what you need</h2>
@@ -256,12 +307,12 @@ footer.ft a{display:inline-flex;align-items:center;min-height:44px;color:var(--s
 <button type="button" data-go="0" aria-label="1 of 9, Buying a property"><i></i></button>
 <button type="button" data-go="1" aria-label="2 of 9, Selling a property"><i></i></button>
 <button type="button" data-go="2" aria-label="3 of 9, Renting and leasing"><i></i></button>
-<button type="button" data-go="3" aria-label="4 of 9, Pre-selling and developer projects" disabled><i></i></button>
-<button type="button" data-go="4" aria-label="5 of 9, Property appraisal and valuation" disabled><i></i></button>
-<button type="button" data-go="5" aria-label="6 of 9, Talk to a licensed broker" disabled><i></i></button>
-<button type="button" data-go="6" aria-label="7 of 9, Property management" disabled><i></i></button>
-<button type="button" data-go="7" aria-label="8 of 9, Title and documentation" disabled><i></i></button>
-<button type="button" data-go="8" aria-label="9 of 9, Financing" disabled><i></i></button>
+<button type="button" data-go="3" aria-label="4 of 9, Pre-selling and developer projects"><i></i></button>
+<button type="button" data-go="4" aria-label="5 of 9, Property appraisal and valuation"><i></i></button>
+<button type="button" data-go="5" aria-label="6 of 9, Talk to a licensed broker"><i></i></button>
+<button type="button" data-go="6" aria-label="7 of 9, Property management"><i></i></button>
+<button type="button" data-go="7" aria-label="8 of 9, Title and documentation"><i></i></button>
+<button type="button" data-go="8" aria-label="9 of 9, Financing"><i></i></button>
 <button type="button" class="arrow" id="railNext" aria-label="Next service"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
 </nav>
 
@@ -332,12 +383,13 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = small() ? T.PCFShadowMap : T.PCFSoftShadowMap;
 renderer.outputEncoding = T.sRGBEncoding; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 var scene = new T.Scene();
-scene.fog = new T.FogExp2(0xF4EEE4, 0.013);
+scene.fog = new T.FogExp2(0xF4EEE4, 0.016);
 var camera = new T.PerspectiveCamera(36, 1, 0.1, 500);
 canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); noGL(); ST.getAll().forEach(function (t) { t.kill(); }); });
 
 /* ---------- materials and small builders ---------- */
-function std(color, o) { return new T.MeshStandardMaterial(Object.assign({ color: color, roughness: 0.72, metalness: 0.04 }, o || {})); }
+function lin(h) { return new T.Color(h); }
+function std(color, o) { return new T.MeshStandardMaterial(Object.assign({ color: lin(color), roughness: 0.72, metalness: 0.04 }, o || {})); }
 function mk(geo, mat, x, y, z) { var m = new T.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); m.castShadow = true; m.receiveShadow = true; return m; }
 function box(w, h, d, mat, x, y, z) { return mk(new T.BoxGeometry(w, h, d), mat, x, y, z); }
 function cyl(rt, rb, h, mat, x, y, z, s) { return mk(new T.CylinderGeometry(rt, rb, h, s || 24), mat, x, y, z); }
@@ -355,7 +407,7 @@ function labelTex(lines, w, h, o) {
   var tx = new T.CanvasTexture(c); tx.encoding = T.sRGBEncoding; tx.anisotropy = 4; return tx;
 }
 function plane(tex, w, h) { return new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false })); }
-function glowMat(hex) { return new T.MeshStandardMaterial({ color: 0xC9DCE6, emissive: hex, emissiveIntensity: 0.1, roughness: 0.22, metalness: 0.1 }); }
+function glowMat(hex) { return new T.MeshStandardMaterial({ color: lin(0x5E9FC0), emissive: lin(hex), emissiveIntensity: 0.1, roughness: 0.22, metalness: 0.1 }); }
 /* A flat line on the ground with a width, a draw-on amount (uP) and an opacity (uA). */
 function ribbon(pts, w, hex, y, closed) {
   var P = pts.slice(); if (closed) P.push(pts[0]);
@@ -385,24 +437,25 @@ var skyMat = new T.ShaderMaterial({
   uniforms: { uTop: { value: new T.Color() }, uMid: { value: new T.Color() }, uHor: { value: new T.Color() }, uSunCol: { value: new T.Color() }, uSunDir: { value: new T.Vector3(0, 1, 0) }, uSun: { value: 1 } },
   vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
   fragmentShader: 'varying vec3 vP; uniform vec3 uTop,uMid,uHor,uSunCol,uSunDir; uniform float uSun;' +
-    'void main(){ float h = clamp(vP.y,0.0,1.0); vec3 c = mix(uHor,uMid,smoothstep(0.0,0.32,h)); c = mix(c,uTop,smoothstep(0.22,0.85,h));' +
-    'float s = max(dot(normalize(vP),normalize(uSunDir)),0.0); c += uSunCol*(pow(s,90.0)*0.7 + pow(s,7.0)*0.12)*uSun; gl_FragColor = vec4(c,1.0); }'
+    'void main(){ float h = clamp(vP.y,0.0,1.0); vec3 c = mix(uHor,uMid,smoothstep(0.0,0.16,h)); c = mix(c,uTop,smoothstep(0.1,0.5,h));' +
+    'float s = max(dot(normalize(vP),normalize(uSunDir)),0.0); float low = 1.0-smoothstep(0.0,0.45,h); c += uSunCol*(pow(s,220.0)*0.9 + pow(s,24.0)*0.22 + pow(s,6.0)*0.12*low)*uSun; gl_FragColor = vec4(c,1.0); }'
 });
 var sky = new T.Mesh(new T.SphereGeometry(300, 32, 20), skyMat); sky.renderOrder = -10; scene.add(sky);
 
 /* ---------- time of day: morning to golden hour ---------- */
 var KEYS = [
-  { t: 0.00, top: col('#BFD8E8'), mid: col('#DCE6EA'), hor: col('#FBF3E6'), sun: col('#FFE7C2'), el: 30, si: 1.75, hemi: 0.74, fog: col('#F6EFE4'), glow: 0.5 },
-  { t: 0.40, top: col('#A9CBE3'), mid: col('#D5E4EC'), hor: col('#F8F4EC'), sun: col('#FFF6E3'), el: 54, si: 1.95, hemi: 0.8, fog: col('#F3F1EA'), glow: 0.35 },
-  { t: 0.75, top: col('#C6D3E6'), mid: col('#F0D9C3'), hor: col('#FBE7CC'), sun: col('#FFC98A'), el: 24, si: 1.8, hemi: 0.72, fog: col('#F7EAD9'), glow: 0.9 },
-  { t: 1.00, top: col('#B9B7D6'), mid: col('#E9CFC9'), hor: col('#F7E0D2'), sun: col('#FFB48A'), el: 12, si: 1.35, hemi: 0.62, fog: col('#F2E1D6'), glow: 0.85 }
+  { t: 0.00, top: col('#5FA8E8'), mid: col('#BFE0F5'), hor: col('#FFE8CC'), sun: col('#FFD9A8'), el: 21, az: 122, si: 2.0, hemi: 0.62, fog: col('#F6EBDD'), glow: 0.75 },
+  { t: 0.30, top: col('#3E93E6'), mid: col('#A6D4F7'), hor: col('#F1F4EC'), sun: col('#FFF4E0'), el: 42, az: 136, si: 2.2, hemi: 0.68, fog: col('#EEF1EE'), glow: 0.4 },
+  { t: 0.55, top: col('#5A93DC'), mid: col('#F0D2B4'), hor: col('#FFD9A6'), sun: col('#FFC680'), el: 25, az: 150, si: 2.3, hemi: 0.56, fog: col('#F6E4CC'), glow: 0.9 },
+  { t: 0.74, top: col('#6A78C8'), mid: col('#F2A98C'), hor: col('#FFB872'), sun: col('#FF9E52'), el: 13, az: 166, si: 2.5, hemi: 0.48, fog: col('#F3CFB0'), glow: 1.1 },
+  { t: 1.00, top: col('#2E3A8C'), mid: col('#C8588A'), hor: col('#FF9440'), sun: col('#FF7430'), el: 6.5, az: 282, si: 2.3, hemi: 0.5, fog: col('#E2A58E'), glow: 1.6 }
 ];
-var TOD = { top: new T.Color(), mid: new T.Color(), hor: new T.Color(), sun: new T.Color(), fog: new T.Color(), el: 0, si: 0, hemi: 0, glow: 0 };
+var TOD = { top: new T.Color(), mid: new T.Color(), hor: new T.Color(), sun: new T.Color(), fog: new T.Color(), el: 0, az: 0, si: 0, hemi: 0, glow: 0 };
 function sampleTOD(p) {
   p = clamp(p, 0, 1); var i = 0; while (i < KEYS.length - 2 && p > KEYS[i + 1].t) i++;
   var a = KEYS[i], b = KEYS[i + 1], f = sstep(a.t, b.t, p);
   ['top', 'mid', 'hor', 'sun', 'fog'].forEach(function (k) { TOD[k].copy(a[k]).lerp(b[k], f); });
-  ['el', 'si', 'hemi', 'glow'].forEach(function (k) { TOD[k] = lerp(a[k], b[k], f); });
+  ['el', 'az', 'si', 'hemi', 'glow'].forEach(function (k) { TOD[k] = lerp(a[k], b[k], f); });
 }
 var PAPER = raw(0xFBF8F4), PAPER_FOG = col('#FBF8F4');
 
@@ -410,17 +463,37 @@ var PAPER = raw(0xFBF8F4), PAPER_FOG = col('#FBF8F4');
 var hemi = new T.HemisphereLight(0xffffff, 0xCDBFAE, 0.9); scene.add(hemi);
 var sun = new T.DirectionalLight(0xffffff, 1.6); sun.castShadow = true;
 sun.shadow.mapSize.set(small() ? 1024 : 2048, small() ? 1024 : 2048);
-var sc = sun.shadow.camera; sc.left = -13; sc.right = 13; sc.top = 13; sc.bottom = -13; sc.near = 1; sc.far = 90;
+var sc = sun.shadow.camera; sc.left = -12; sc.right = 12; sc.top = 12; sc.bottom = -12; sc.near = 1; sc.far = 90;
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
 scene.add(sun); scene.add(sun.target);
-var doorLight = new T.PointLight(0xF2C98C, 0, 9, 1.5); doorLight.position.set(0, 1.4, 2.6); scene.add(doorLight);
+var doorLight = new T.PointLight(lin(0xFFB466), 0, 9, 1.5); doorLight.position.set(0, 1.4, 2.6); scene.add(doorLight);
 
 /* ---------- ground: platform, lawn, rim, plan grid ---------- */
-var baseMat = std(0xDDD3C4, { roughness: 0.9 }), BASE_A = col('#EFE9DF'), BASE_B = col(0xDDD3C4);
+var baseMat = std(0xD2A47C, { roughness: 0.9 }), BASE_A = lin('#EFE9DF'), BASE_B = lin(0xD2A47C);
 var base = cyl(10.3, 9.4, 1.0, baseMat, 0, -0.5, 0, 72); base.castShadow = false; scene.add(base);
-var lawnMat = std(0xA9C292, { roughness: 1 }), LAWN_A = col('#F5F0E9'), LAWN_B = col(0xA9C292);
-var lawn = cyl(9.7, 9.7, 0.12, lawnMat, 0, 0.06, 0, 72); lawn.castShadow = false; scene.add(lawn);
-var rim = new T.Mesh(new T.TorusGeometry(9.72, 0.05, 8, 144), new T.MeshStandardMaterial({ color: 0xB4521F, roughness: 0.5 })); rim.rotation.x = Math.PI / 2; rim.position.y = 0.12; scene.add(rim);
+var lawnMat = std(0x7FBF5F, { roughness: 1 }), LAWN_A = lin('#F5F0E9'), LAWN_B = lin(0x7FBF5F);
+var lawn = mk(new T.CylinderGeometry(9.7, 9.7, 0.12, 72), [std(0x7FBF5F, { roughness: 1 }), lawnMat, lawnMat], 0, 0.06, 0); lawn.castShadow = false; scene.add(lawn);
+var sideMat = lawn.material[0];
+/* mowing bands, a deeper edge and small wild flowers, laid over the lawn once the plan has become a place */
+var turf = (function () {
+  var n = small() ? 512 : 1024, c = document.createElement('canvas'); c.width = c.height = n; var g = c.getContext('2d'), u = n / 512, r = 11;
+  function rnd() { r = (r * 16807) % 2147483647; return r / 2147483647; }
+  for (var i = 0; i < 16; i++) { g.fillStyle = i % 2 ? 'rgba(52,128,70,0.34)' : 'rgba(190,226,104,0.30)'; g.fillRect(i * 32 * u, 0, 32 * u, n); }
+  var rg = g.createRadialGradient(n / 2, n / 2, n * 0.3, n / 2, n / 2, n / 2); rg.addColorStop(0, 'rgba(30,96,62,0)'); rg.addColorStop(1, 'rgba(30,96,62,0.5)'); g.fillStyle = rg; g.fillRect(0, 0, n, n);
+  ['#FFFFFF', '#FFE066', '#F7A8C4'].forEach(function (hex) { g.fillStyle = hex; for (var k = 0; k < 220; k++) { g.globalAlpha = 0.55 + rnd() * 0.4; g.beginPath(); g.arc(rnd() * n, rnd() * n, (0.9 + rnd() * 0.9) * u, 0, 6.283); g.fill(); } }); g.globalAlpha = 1;
+  var t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 4;
+  var m = new T.Mesh(new T.CircleGeometry(9.68, 72), new T.MeshStandardMaterial({ map: t, transparent: true, opacity: 0, roughness: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  m.rotation.x = -Math.PI / 2; m.position.y = 0.121; m.receiveShadow = true; m.renderOrder = -1; scene.add(m); return m;
+})();
+function softTex(stops) { var c = document.createElement('canvas'); c.width = c.height = 128; var g = c.getContext('2d'), rg = g.createRadialGradient(64, 64, 0, 64, 64, 64); stops.forEach(function (s) { rg.addColorStop(s[0], s[1]); }); g.fillStyle = rg; g.fillRect(0, 0, 128, 128); return new T.CanvasTexture(c); }
+var aoTex = softTex([[0, 'rgba(0,0,0,1)'], [0.55, 'rgba(0,0,0,0.75)'], [1, 'rgba(0,0,0,0)']]), glowTex = softTex([[0, 'rgba(255,255,255,1)'], [0.25, 'rgba(255,255,255,0.45)'], [1, 'rgba(255,255,255,0)']]);
+/* a soft dark patch where something meets the ground */
+function contact(w, d, x, z, a) { var m = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshBasicMaterial({ map: aoTex, color: lin(0x2A1E14), transparent: true, opacity: a, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.128, z); m.userData.a = a; scene.add(m); return m; }
+var houseAO = contact(7.4, 6.2, 0, 0, 0.42);
+/* a soft halo for lit glass and lamps */
+var halos = [];
+function halo(parent, x, y, z, size, hex) { var sp = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color: lin(hex), transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending, fog: false })); sp.position.set(x, y, z); sp.scale.set(size, size, 1); sp.userData.k = 1; parent.add(sp); halos.push(sp); return sp; }
+var rim = new T.Mesh(new T.TorusGeometry(9.72, 0.05, 8, 144), new T.MeshStandardMaterial({ color: lin(0xB4521F), roughness: 0.5 })); rim.rotation.x = Math.PI / 2; rim.position.y = 0.12; scene.add(rim);
 var gridMat = new T.ShaderMaterial({
   transparent: true, depthWrite: false, extensions: { derivatives: true }, fog: false,
   uniforms: { uCol: { value: raw(0x5E6F7A) }, uA: { value: 0.2 }, uIn: { value: 0 } },
@@ -449,42 +522,109 @@ var notes = [['8.4 m', 0, 3.72, 256], ['Lot area 819 sq m', -3.1, 5.47, 640]].ma
   p.rotation.x = -Math.PI / 2; p.position.set(n[1], 0.14, n[2]); p.material.depthWrite = false; scene.add(p); return p;
 });
 
-/* ---------- the house ---------- */
+/* ---------- the shophouse: a shop on the street, a home above ---------- */
 var house = new T.Group(); scene.add(house);
-var wallMat = std(0xF2ECE4, { roughness: 0.85 }), roofMat = std(0xB4521F, { roughness: 0.7 }), trimMat = std(0xFFFFFF), doorMat = std(0x8A4B2A, { roughness: 0.6 });
-house.add(box(4.2, 2.2, 3.1, wallMat, 0, 1.1, 0));
-var rs = new T.Shape(); rs.moveTo(-2.45, 0); rs.lineTo(2.45, 0); rs.lineTo(0, 1.75); rs.lineTo(-2.45, 0);
-house.add(mk(new T.ExtrudeGeometry(rs, { depth: 3.7, bevelEnabled: false }), roofMat, 0, 2.2, -1.85));
-house.add(box(0.55, 1.3, 0.55, trimMat, 1.2, 2.95, -0.7));
-house.add(box(1.2, 0.12, 0.7, trimMat, 0, 0.06, 1.95));
+function stripes(a, b, n, across) { var c = document.createElement('canvas'); c.width = c.height = 128; var g = c.getContext('2d'), w = 128 / n; for (var i = 0; i < n; i++) { g.fillStyle = i % 2 ? b : a; if (across) g.fillRect(0, i * w, 128, w + 1); else g.fillRect(i * w, 0, w + 1, 128); } var t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 4; return t; }
+var wallMat = std(0xF7EBD9, { roughness: 0.85 }), upperMat = std(0x45B5A4, { roughness: 0.85 }), roofMat = std(0xC4471C, { roughness: 0.7 }), trimMat = std(0xFFFFFF), doorMat = std(0x125F6B, { roughness: 0.55 }), stoneMat = std(0xE3C7A2, { roughness: 0.9 });
+var awnMat = std(0xFFFFFF, { map: stripes('#D9502A', '#FFF3E2', 8), roughness: 0.8 }), shutMat = std(0xFFFFFF, { map: stripes('#125F6B', '#0C4650', 14, true), roughness: 0.6 });
+house.add(box(4.2, 1.6, 3.1, wallMat, 0, 0.8, 0));
+house.add(box(4.2, 1.5, 3.1, upperMat, 0, 2.35, 0));
+house.add(box(4.36, 0.12, 3.26, trimMat, 0, 1.62, 0)); house.add(box(4.44, 0.12, 3.34, trimMat, 0, 3.1, 0));
+[-1.99, 1.99].forEach(function (x) { house.add(box(0.22, 3.1, 0.1, trimMat, x, 1.55, 1.56)); });
+var rs = new T.Shape(); rs.moveTo(-1.95, 0); rs.lineTo(1.95, 0); rs.lineTo(0, 1.05); rs.lineTo(-1.95, 0);
+var roof = mk(new T.ExtrudeGeometry(rs, { depth: 4.6, bevelEnabled: false }), roofMat, -2.3, 3.16, 0); roof.rotation.y = Math.PI / 2; house.add(roof);
+house.add(box(4.7, 0.09, 0.18, std(0x9C3512), 0, 4.2, 0));
+house.add(box(4.3, 0.16, 0.95, stoneMat, 0, 0.08, 2.0));
 house.add(box(0.86, 1.47, 0.04, trimMat, 0, 0.72, 1.555));
-var inside = new T.Mesh(new T.PlaneGeometry(0.7, 1.35), new T.MeshBasicMaterial({ color: 0x3A2618, toneMapped: false })); inside.position.set(0, 0.68, 1.58); house.add(inside);
-var INSIDE_A = raw(0x3A2618), INSIDE_B = raw(0xFFCB80);
+var INSIDE_A = lin(0x2A1A10), INSIDE_B = lin(0xFFC56E);
+var inside = new T.Mesh(new T.PlaneGeometry(0.7, 1.35), new T.MeshBasicMaterial({ color: INSIDE_A.clone(), toneMapped: false })); inside.position.set(0, 0.68, 1.58); house.add(inside);
 /* the door hangs on a hinge at its right edge and swings out; the key rides on it */
 var doorPivot = new T.Group(); doorPivot.position.set(0.35, 0, 1.6); house.add(doorPivot);
 doorPivot.add(box(0.7, 1.35, 0.05, doorMat, -0.35, 0.68, 0));
-var brass = new T.MeshStandardMaterial({ color: 0xD9A03F, emissive: 0xC9622B, emissiveIntensity: 0.14, roughness: 0.32, metalness: 0.45 });
+var brass = new T.MeshStandardMaterial({ color: lin(0xE0A93A), emissive: lin(0xC9622B), emissiveIntensity: 0.14, roughness: 0.32, metalness: 0.45 });
 doorPivot.add(mk(new T.SphereGeometry(0.04, 16, 12), brass, -0.6, 0.86, 0.05));
 var windowMats = [];
-[[-1.25, 1.35, 1.56], [1.25, 1.35, 1.56]].forEach(function (p) { var g = glowMat(0xFFE2B0); windowMats.push(g); house.add(box(0.9, 0.9, 0.06, trimMat, p[0], p[1], p[2] - 0.02)); house.add(box(0.72, 0.72, 0.08, g, p[0], p[1], p[2] + 0.02)); });
-[[2.12, 1.35, 0.2], [2.12, 1.35, -0.9], [-2.12, 1.35, 0.2], [-2.12, 1.35, -0.9]].forEach(function (p) { var g = glowMat(0xFFE2B0); windowMats.push(g); house.add(box(0.08, 0.72, 0.72, g, p[0], p[1], p[2])); });
-var lampMat = glowMat(0xFFE2B0); windowMats.push(lampMat);
-var doorLamp = new T.Mesh(new T.SphereGeometry(0.07, 12, 10), lampMat); doorLamp.position.set(0.66, 1.62, 1.66); house.add(doorLamp);
-
-var path = box(0.9, 0.03, 5.2, std(0xEAE2D5, { roughness: 0.95 }), 0, 0.125, 4.9); path.castShadow = false; scene.add(path);
-var shrubMat = std(0x6E9E78, { roughness: 0.95 }), shrubs = [[-2.75, 1.75, 0.5], [2.8, 1.7, 0.46], [-2.8, -0.4, 0.4], [1.1, 2.05, 0.3], [-1.15, 2.05, 0.3]].map(function (b) {
-  var m = mk(new T.IcosahedronGeometry(b[2], 0), shrubMat, b[0], 0.12 + b[2] * 0.6, b[1]); m.scale.y = 0.8; m.userData.s = 1; scene.add(m); return m;
+function glass(w, h, d, x, y, z) { var g = glowMat(0xFFC878); windowMats.push(g); house.add(box(w, h, d, g, x, y, z)); }
+/* two shop windows under striped awnings */
+[-1.32, 1.32].forEach(function (x) {
+  house.add(box(1.36, 1.12, 0.06, trimMat, x, 0.86, 1.54)); glass(1.2, 0.96, 0.08, x, 0.86, 1.56);
+  house.add(box(0.04, 0.96, 0.1, trimMat, x, 0.86, 1.56)); house.add(box(1.44, 0.07, 0.18, trimMat, x, 0.27, 1.6));
+  var aw = box(1.46, 0.05, 0.82, awnMat, x, 1.47, 1.93); aw.rotation.x = 0.3; house.add(aw); house.add(box(1.46, 0.13, 0.03, awnMat, x, 1.29, 2.325));
+  halo(house, x, 0.86, 1.82, 2.8, 0xFFA84E);
 });
-/* fir trees behind and beside the house, never between the camera and the door */
-var treeMats = [std(0x5E8F6B, { roughness: 0.9 }), std(0x76A67E, { roughness: 0.9 })], trees = [];
+/* the shop sign over the door */
+house.add(box(1.5, 0.34, 0.06, doorMat, 0, 1.66, 1.66));
+var shopSign = plane(labelTex([{ t: 'SHOP' }], 448, 96, { bg: '#F4B52A', fg: '#3A2A12', r: 14, font: '800 62px Inter, system-ui, sans-serif' }), 1.4, 0.3); shopSign.position.set(0, 1.66, 1.695); house.add(shopSign);
+/* upstairs: three tall windows with open louvred shutters */
+[-1.25, 0, 1.25].forEach(function (x) {
+  house.add(box(0.62, 1.07, 0.06, trimMat, x, 2.35, 1.54)); glass(0.5, 0.95, 0.08, x, 2.35, 1.56);
+  house.add(box(0.5, 0.035, 0.1, trimMat, x, 2.52, 1.56)); house.add(box(0.035, 0.95, 0.1, trimMat, x, 2.35, 1.56));
+  [-0.42, 0.42].forEach(function (dx) { house.add(box(0.22, 0.95, 0.05, shutMat, x + dx, 2.35, 1.585)); });
+  house.add(box(1.12, 0.06, 0.14, trimMat, x, 1.82, 1.6));
+  halo(house, x, 2.35, 1.82, 2.0, 0xFFA84E);
+});
+[[1, 2.35, 0.35], [1, 2.35, -0.8], [-1, 2.35, 0.35], [-1, 2.35, -0.8], [1, 0.95, -0.3], [-1, 0.95, -0.3]].forEach(function (p) {
+  house.add(box(0.07, 0.94, 0.64, trimMat, p[0] * 2.11, p[1], p[2])); glass(0.08, 0.8, 0.5, p[0] * 2.13, p[1], p[2]); halo(house, p[0] * 2.4, p[1], p[2], 1.8, 0xFFA84E);
+});
+var lampMat = glowMat(0xFFC878); windowMats.push(lampMat);
+var doorLamp = new T.Mesh(new T.SphereGeometry(0.07, 12, 10), lampMat); doorLamp.position.set(0.6, 1.3, 1.66); house.add(doorLamp);
+halo(house, 0.6, 1.3, 1.8, 1.1, 0xFFC27A);
+/* warm light from the open door: on the doorway and spilled on the ground */
+var doorHalo = halo(house, 0, 0.75, 1.78, 1.7, 0xFFA84E); halos.pop();
+var doorPool = new T.Mesh(new T.PlaneGeometry(2.8, 3.8), new T.MeshBasicMaterial({ map: glowTex, color: lin(0xFFA24A), transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending })); doorPool.rotation.x = -Math.PI / 2; doorPool.position.set(0, 0.17, 3.3); scene.add(doorPool);
+
+var path = box(0.9, 0.03, 5.2, std(0xEBD2AE, { roughness: 0.95 }), 0, 0.125, 4.9); path.castShadow = false; scene.add(path);
+var shrubMats = [std(0x3F9A5E, { roughness: 0.95 }), std(0x8DBE4A, { roughness: 0.95 })], shrubs = [[-2.75, 1.75, 0.5], [2.8, 1.7, 0.46], [-2.8, -0.4, 0.4], [2.85, -0.6, 0.42], [-3.3, 0.2, 0.34]].map(function (b, i) {
+  var m = mk(new T.IcosahedronGeometry(b[2], 0), shrubMats[i % 2], b[0], 0.12 + b[2] * 0.6, b[1]); m.scale.y = 0.8; m.userData.s = 1; scene.add(m); return m;
+});
+/* flower beds along the path and by the shop front */
+var garden = new T.Group(); garden.position.y = 0.12; scene.add(garden);
+(function () {
+  var cols = [0xE0356F, 0xF5B81C, 0x8A5BD6, 0xFFF4E6, 0xFF6B4A], spots = [], r = 7, leaf = std(0x3F9A5E, { roughness: 0.95 });
+  function rnd() { r = (r * 16807) % 2147483647; return r / 2147483647; }
+  for (var z = 2.75; z < 7.3; z += 0.3) [-1, 1].forEach(function (s) { spots.push([s * (0.7 + rnd() * 0.2), z + rnd() * 0.18, 0.09 + rnd() * 0.06]); });
+  for (var x = 0.85; x < 2.0; x += 0.21) [-1, 1].forEach(function (s) { spots.push([s * x, 2.62 + rnd() * 0.16, 0.09 + rnd() * 0.06]); });
+  [-0.8, 0.8].forEach(function (x) { var b = box(0.42, 0.1, 4.7, leaf, x, 0.05, 5.0); garden.add(b); });
+  [-1.4, 1.4].forEach(function (x) { garden.add(box(1.3, 0.1, 0.36, leaf, x, 0.05, 2.7)); });
+  var geo = new T.IcosahedronGeometry(1, 0), d = new T.Object3D();
+  cols.forEach(function (hex, ci) {
+    var mine = spots.filter(function (s, i) { return i % cols.length === ci; }), im = new T.InstancedMesh(geo, std(hex, { roughness: 0.6 }), mine.length);
+    mine.forEach(function (s, i) { d.position.set(s[0], 0.08 + s[2], s[1]); d.scale.setScalar(s[2]); d.rotation.set(rnd() * 3, rnd() * 3, 0); d.updateMatrix(); im.setMatrixAt(i, d.matrix); });
+    im.castShadow = true; im.receiveShadow = true; garden.add(im);
+  });
+})();
+/* a small pool with a deck, a sunshade and a lounger */
+var pool = new T.Group(); pool.position.set(4.9, 0.12, -1.6); pool.rotation.y = -0.1; scene.add(pool);
+(function () {
+  var deck = box(3.4, 0.05, 2.3, std(0xD9AE7C, { roughness: 0.8 }), 0, 0.025, 0); deck.castShadow = false; pool.add(deck);
+  var cope = box(2.5, 0.09, 1.6, std(0xF6EEE2), 0.35, 0.05, 0); cope.castShadow = false; pool.add(cope);
+  var water = box(2.2, 0.04, 1.3, new T.MeshStandardMaterial({ color: lin(0x19B5D6), emissive: lin(0x0C86A8), emissiveIntensity: 0.35, roughness: 0.1, metalness: 0 }), 0.35, 0.085, 0); water.castShadow = false; pool.add(water);
+  pool.add(cyl(0.03, 0.03, 1.5, std(0xEFE7DA), -1.35, 0.75, 0.6, 8));
+  pool.add(mk(new T.ConeGeometry(0.78, 0.34, 8), std(0xF5B81C, { roughness: 0.7 }), -1.35, 1.5, 0.6));
+  pool.add(box(0.42, 0.1, 1.0, std(0xFF6B4A, { roughness: 0.7 }), -1.3, 0.13, -0.5));
+})();
+/* trees behind and beside the building, never between the camera and the door: firs in three greens, three in bloom */
+var treeMats = [std(0x2C7A5A, { roughness: 0.9 }), std(0x55A869, { roughness: 0.9 }), std(0x8FC25A, { roughness: 0.9 })], BLOOM = { 2: 0xE9668F, 5: 0xF4B52A, 7: 0x8F68D8 }, trees = [];
 [168, 200, 226, 252, 280, 306, 334, 12].forEach(function (deg, ti) {
-  var ta = deg * DEG, tr = 8.2 + (ti % 3) * 0.25, tg = new T.Group();
-  tg.add(cyl(0.12, 0.16, 0.6, std(0x6B4A32), 0, 0.3, 0, 8));
-  [[1.2, 1.6, 0.9], [0.95, 1.4, 1.65], [0.65, 1.1, 2.3]].forEach(function (c, k) { tg.add(mk(new T.ConeGeometry(c[0], c[1], 9), treeMats[k % 2], 0, c[2], 0)); });
+  var ta = deg * DEG, tr = 8.2 + (ti % 3) * 0.25, tg = new T.Group(), bloom = BLOOM[ti];
+  tg.add(cyl(0.12, 0.16, bloom ? 1.4 : 0.6, std(0x7A5236), 0, bloom ? 0.7 : 0.3, 0, 8));
+  if (bloom) { var bm = std(bloom, { roughness: 0.85 }); [[0, 2.0, 0, 1.0], [0.55, 1.7, 0.2, 0.7], [-0.5, 1.75, -0.25, 0.72], [0.1, 2.6, 0.1, 0.6]].forEach(function (c) { tg.add(mk(new T.IcosahedronGeometry(c[3], 1), bm, c[0], c[1], c[2])); }); }
+  else [[1.2, 1.6, 0.9], [0.95, 1.4, 1.65], [0.65, 1.1, 2.3]].forEach(function (c, k) { tg.add(mk(new T.ConeGeometry(c[0], c[1], 9), treeMats[(ti + k) % 3], 0, c[2], 0)); });
   tg.position.set(Math.cos(ta) * tr, 0.1, Math.sin(ta) * tr); tg.userData.s = 0.8 + ((ti * 37) % 5) * 0.08; scene.add(tg); trees.push(tg);
 });
+/* clouds that take the colour of the hour */
+var cloudRig = new T.Group(); scene.add(cloudRig);
+var cloudTex = (function () {
+  var c = document.createElement('canvas'); c.width = 256; c.height = 128; var g = c.getContext('2d');
+  [[70, 78, 46], [112, 62, 54], [158, 70, 48], [196, 84, 36], [128, 88, 52], [42, 90, 26]].forEach(function (b) { var rg = g.createRadialGradient(b[0], b[1], 0, b[0], b[1], b[2]); rg.addColorStop(0, 'rgba(255,255,255,0.9)'); rg.addColorStop(0.5, 'rgba(255,255,255,0.5)'); rg.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = rg; g.fillRect(0, 0, 256, 128); });
+  return new T.CanvasTexture(c);
+})();
+var clouds = [[205, 10, 1], [232, 17, 1.3], [255, 9, 0.9], [272, 21, 1.2], [292, 12, 1.1], [312, 18, 1], [335, 8, 1.2], [180, 14, 1], [20, 12, 1.1], [60, 18, 1], [110, 10, 1.2], [150, 20, 0.9]].map(function (c) {
+  var a = c[0] * DEG, e = c[1] * DEG, sp = new T.Sprite(new T.SpriteMaterial({ map: cloudTex, transparent: true, opacity: 0, depthWrite: false, fog: false, toneMapped: false }));
+  sp.userData.dir = new T.Vector3(Math.cos(e) * Math.cos(a), Math.sin(e), Math.cos(e) * Math.sin(a)); sp.position.copy(sp.userData.dir).multiplyScalar(250); sp.scale.set(92 * c[2], 40 * c[2], 1); cloudRig.add(sp); return sp;
+});
 
-/* ---------- quiet ambient: dust in the light, chimney smoke ---------- */
+/* ---------- quiet ambient: dust in the light ---------- */
 var PR = Math.min(devicePixelRatio || 1, 2);
 function pointsMat(frag, vs, uniforms) {
   return new T.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, uniforms: Object.assign({ uTime: { value: 0 }, uPR: { value: PR }, uAlpha: { value: 1 } }, uniforms || {}), vertexShader: vs, fragmentShader: frag });
@@ -495,14 +635,8 @@ var dGeo = new T.BufferGeometry(); dGeo.setAttribute('position', new T.BufferAtt
 var dustMat = pointsMat('uniform vec3 uColor; uniform float uAlpha; varying float vA; void main(){ float d = length(gl_PointCoord-0.5); float a = smoothstep(0.5,0.0,d); a*=a; gl_FragColor = vec4(uColor, a*vA*uAlpha*0.75); }',
   'attribute float aSeed; uniform float uTime,uPR; varying float vA; void main(){ vec3 p = position; float s = aSeed*6.2831;' +
   'p.x += sin(uTime*0.15+s)*1.2+sin(uTime*0.31+s*2.0)*0.4; p.y += sin(uTime*0.2+s*1.7)*0.8; p.z += cos(uTime*0.17+s)*1.2;' +
-  'vec4 mv = modelViewMatrix*vec4(p,1.0); gl_Position = projectionMatrix*mv; gl_PointSize = 5.0*uPR*(0.5+aSeed)*(28.0/-mv.z); vA = 0.25+0.75*(0.5+0.5*sin(uTime*0.8+s*3.0)); }', { uColor: { value: raw(0xE0A15A) } });
+  'vec4 mv = modelViewMatrix*vec4(p,1.0); gl_Position = projectionMatrix*mv; gl_PointSize = 5.0*uPR*(0.5+aSeed)*(28.0/-mv.z); vA = 0.25+0.75*(0.5+0.5*sin(uTime*0.8+s*3.0)); }', { uColor: { value: raw(0xFFC06A) } });
 var dust = new T.Points(dGeo, dustMat); dust.frustumCulled = false; scene.add(dust);
-var NSMK = 30, kseed = new Float32Array(NSMK); for (var ki = 0; ki < NSMK; ki++) kseed[ki] = ki / NSMK + Math.random() * 0.02;
-var kGeo = new T.BufferGeometry(); kGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(NSMK * 3), 3)); kGeo.setAttribute('aSeed', new T.BufferAttribute(kseed, 1));
-var smokeMat = pointsMat('uniform float uAlpha; varying float vA; void main(){ float d = length(gl_PointCoord-0.5); float a = smoothstep(0.5,0.05,d); gl_FragColor = vec4(vec3(0.66,0.63,0.6), a*vA*uAlpha); }',
-  'attribute float aSeed; uniform float uTime,uPR; varying float vA; void main(){ float life = fract(uTime*0.11+aSeed); vec3 p = vec3(1.2,3.65,-0.7); p.x += life*1.4 + sin(life*6.0+aSeed*20.0)*0.18; p.y += life*3.3; p.z += sin(life*4.0+aSeed*9.0)*0.2;' +
-  'vec4 mv = modelViewMatrix*vec4(p,1.0); gl_Position = projectionMatrix*mv; gl_PointSize = (10.0+life*34.0)*uPR*(26.0/-mv.z); vA = sin(life*3.1416)*0.34; }');
-var smoke = new T.Points(kGeo, smokeMat); smoke.frustumCulled = false; scene.add(smoke);
 
 /* =====================  SERVICE PIECES  =====================
    Each piece takes p, its scene's progress from 0 to 1, and poses itself from p alone, so any
@@ -512,11 +646,11 @@ var PIECES = [];
 /* 1 Buying: a map pin drops onto the lot, then the lot line traces in terracotta */
 (function () {
   var g = new T.Group(); g.position.set(5.0, 0.12, 3.8); scene.add(g);
-  var pm = new T.MeshStandardMaterial({ color: 0xC9622B, emissive: 0xC9622B, emissiveIntensity: 0.22, roughness: 0.35 });
+  var pm = new T.MeshStandardMaterial({ color: lin(0xE2491F), emissive: lin(0xC9401B), emissiveIntensity: 0.25, roughness: 0.35 });
   var pin = new T.Group(); var cone = mk(new T.ConeGeometry(0.42, 1.15, 32), pm, 0, 0.58, 0); cone.rotation.x = Math.PI; pin.add(cone);
   pin.add(mk(new T.SphereGeometry(0.52, 32, 24), pm, 0, 1.4, 0)); pin.add(mk(new T.SphereGeometry(0.2, 20, 14), std(0xFBF8F4), 0, 1.42, 0.38)); g.add(pin);
   var blob = new T.Mesh(new T.CircleGeometry(0.5, 32), new T.MeshBasicMaterial({ color: 0x14110F, transparent: true, opacity: 0, depthWrite: false })); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.02; g.add(blob);
-  var ring = new T.Mesh(new T.RingGeometry(0.9, 1.0, 64), new T.MeshBasicMaterial({ color: 0xC9622B, transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; g.add(ring);
+  var ring = new T.Mesh(new T.RingGeometry(0.9, 1.0, 64), new T.MeshBasicMaterial({ color: lin(0xE2491F), transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; g.add(ring);
   PIECES[0] = function (p) {
     var d = seg(p, 0.12, 0.5), y = lerp(11, 0.05, E.bounce(d));
     pin.visible = p > 0.12; pin.position.y = y; pin.rotation.y = lerp(-2.2, 0.35, E.out(d));
@@ -528,7 +662,7 @@ var PIECES = [];
 
 /* 2 Selling: a for-sale sign rises at the front of the lot; the board and a price tag swing and settle */
 (function () {
-  var g = new T.Group(), wood = std(0x8C8076, { roughness: 0.6 }); g.position.set(-4.3, 0, 5.5); g.rotation.y = 0.22; g.scale.setScalar(0.88); scene.add(g);
+  var g = new T.Group(), wood = std(0xFBF5EC, { roughness: 0.6 }); g.position.set(-4.3, 0, 5.5); g.rotation.y = 0.22; g.scale.setScalar(0.88); scene.add(g);
   g.add(cyl(0.06, 0.07, 2.6, wood, 0, 1.3, 0, 10)); g.add(box(2.2, 0.07, 0.07, wood, 1.03, 2.5, 0));
   var piv = new T.Group(); piv.position.set(0.9, 2.47, 0); g.add(piv);
   [-0.55, 0.55].forEach(function (dx) { piv.add(cyl(0.012, 0.012, 0.32, wood, dx, -0.16, 0, 6)); });
@@ -562,7 +696,182 @@ var PIECES = [];
     key.rotation.y = (1 - f) * -1.1 + turn * Math.PI / 2;
     doorPivot.rotation.y = open * 0.7;
     inside.material.color.copy(INSIDE_A).lerp(INSIDE_B, open);
-    doorLight.intensity = open * 0.9;
+    doorLight.intensity = open * 1.4; doorHalo.material.opacity = open * 0.3; doorPool.material.opacity = open * 0.3;
+  };
+})();
+
+
+/* small builders for the later scenes: a label that always faces the camera, and a gear */
+function tag(lines, w, h, o, size) { var sp = new T.Sprite(new T.SpriteMaterial({ map: labelTex(lines, w, h, o), transparent: true, depthWrite: false, toneMapped: false })); sp.scale.set(size, size * h / w, 1); sp.userData.sx = size; sp.userData.sy = size * h / w; return sp; }
+function pop(sp, t) { var k = Math.max(E.back(t), 0.001); sp.scale.set(sp.userData.sx * k, sp.userData.sy * k, 1); sp.visible = t > 0; sp.material.opacity = clamp(t * 3, 0, 1); }
+function gear(r, n, mat) { var g = new T.Group(), body = cyl(r, r, 0.14, mat, 0, 0, 0, 28); body.rotation.x = Math.PI / 2; g.add(body); for (var i = 0; i < n; i++) { var a = i / n * Math.PI * 2, t = box(0.13, 0.17, 0.14, mat, Math.cos(a) * (r + 0.06), Math.sin(a) * (r + 0.06), 0); t.rotation.z = a + Math.PI / 2; g.add(t); } g.add(cyl(r * 0.32, r * 0.32, 0.18, std(0xFBF5EC), 0, 0, 0, 16).rotateX(Math.PI / 2)); return g; }
+var LABEL = { font: '700 44px Inter, system-ui, sans-serif', bg: '#FFFFFF', fg: '#14110F', r: 20 };
+
+/* 4 Pre-selling: a developer's tower is drawn floor by floor, then built, while a crane swings; a launch banner goes up */
+(function () {
+  var g = new T.Group(); g.position.set(-5.3, 0.12, -2.1); g.rotation.y = 0.55; scene.add(g);
+  var pad = box(2.6, 0.06, 2.6, std(0xD8CFC2, { roughness: 0.95 }), 0, 0.03, 0); pad.castShadow = false; g.add(pad);
+  var bands = [0x45B5A4, 0xF5B81C, 0xE9668F], floors = [], frames = [], lineMat = new T.LineBasicMaterial({ color: lin(0xC4471C), transparent: true });
+  var glassM = new T.MeshStandardMaterial({ color: lin(0x6FC3DA), emissive: lin(0x2D7F9A), emissiveIntensity: 0.25, roughness: 0.15, metalness: 0.3 });
+  bands.forEach(function (hex, k) {
+    var f = new T.Group(); f.position.y = 0.06 + k * 0.82; g.add(f);
+    f.add(box(1.9, 0.09, 1.9, std(0xF6EEE2), 0, 0.045, 0));
+    f.add(box(1.66, 0.64, 1.66, glassM, 0, 0.41, 0));
+    [[-0.86, -0.86], [0.86, -0.86], [-0.86, 0.86], [0.86, 0.86]].forEach(function (c) { f.add(box(0.1, 0.73, 0.1, std(0xFFFFFF), c[0], 0.41, c[1])); });
+    f.add(box(1.94, 0.12, 0.06, std(hex), 0, 0.2, 0.95)); f.add(box(0.06, 0.12, 1.94, std(hex), 0.95, 0.2, 0));
+    floors.push(f);
+    var fr = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1.9, 0.78, 1.9)), lineMat.clone()); fr.position.y = 0.06 + k * 0.82 + 0.39; g.add(fr); frames.push(fr);
+  });
+  var roofSlab = box(2.0, 0.1, 2.0, std(0xF6EEE2), 0, 2.58, 0); g.add(roofSlab);
+  var yellow = std(0xF5B81C, { roughness: 0.6 }), crane = new T.Group(); crane.position.set(1.25, 0, -1.15); g.add(crane);
+  crane.add(box(0.14, 4.4, 0.14, yellow, 0, 2.2, 0));
+  var jib = new T.Group(); jib.position.y = 4.4; crane.add(jib);
+  jib.add(box(3.6, 0.12, 0.14, yellow, -0.9, 0, 0)); jib.add(box(0.5, 0.3, 0.3, std(0x5E6F7A), 0.7, -0.12, 0)); jib.add(box(0.3, 0.26, 0.26, std(0x125F6B), 0.05, -0.17, 0));
+  var cable = cyl(0.012, 0.012, 1, std(0x3A3A3A), -2.3, -0.5, 0, 4); jib.add(cable);
+  var load = box(0.5, 0.2, 0.5, std(0xE2491F), -2.3, -1.1, 0); jib.add(load);
+  var banner = new T.Group(); banner.position.set(0, 0, 1.45); g.add(banner);
+  [-0.95, 0.95].forEach(function (x) { banner.add(cyl(0.03, 0.03, 1.4, std(0xFBF5EC), x, 0.7, 0, 8)); });
+  var bt = plane(labelTex([{ t: 'NOW PRE-SELLING' }], 640, 120, { bg: '#125F6B', fg: '#FFFFFF', r: 16, font: '800 58px Inter, system-ui, sans-serif' }), 1.9, 0.36); bt.position.set(0, 1.2, 0.02); banner.add(bt);
+  PIECES[3] = function (p) {
+    g.visible = p > 0.02;
+    var c = E.back(seg(p, 0.02, 0.14)); crane.scale.set(1, Math.max(c, 0.001), 1);
+    jib.rotation.y = lerp(1.5, -0.5, E.inOut(seg(p, 0.12, 0.9)));
+    floors.forEach(function (f, k) {
+      var d = seg(p, 0.08 + k * 0.17, 0.2 + k * 0.17), b = E.back(seg(p, 0.16 + k * 0.17, 0.3 + k * 0.17));
+      frames[k].visible = d > 0 && b < 1; frames[k].material.opacity = d * (1 - b); frames[k].scale.y = Math.max(d, 0.001);
+      f.visible = b > 0.002; f.scale.set(1, Math.max(b, 0.001), 1);
+    });
+    var r = E.back(seg(p, 0.66, 0.76)); roofSlab.visible = r > 0.002; roofSlab.scale.set(Math.max(r, 0.001), 1, Math.max(r, 0.001));
+    var hy = lerp(-0.4, -1.6, Math.abs(Math.sin(p * Math.PI * 2))); cable.scale.y = -hy * 2 - 0.4; cable.position.y = hy / 2 - 0.1; load.position.y = hy - 0.3;
+    var bn = E.back(seg(p, 0.78, 0.92)); banner.visible = bn > 0.002; banner.scale.set(1, Math.max(bn, 0.001), 1);
+  };
+})();
+
+/* 5 Appraisal: a magnifier sweeps the shophouse, then a guided estimate rises: a low, likely and high range */
+(function () {
+  var lens = new T.Group(); scene.add(lens);
+  var rimM = std(0x125F6B, { roughness: 0.4, metalness: 0.3 });
+  lens.add(mk(new T.TorusGeometry(0.62, 0.08, 14, 48), rimM));
+  var gl = new T.Mesh(new T.CircleGeometry(0.6, 40), new T.MeshStandardMaterial({ color: lin(0xCFEFFF), transparent: true, opacity: 0.28, roughness: 0.05, metalness: 0.1, side: T.DoubleSide, depthWrite: false })); lens.add(gl);
+  var handle = cyl(0.07, 0.09, 1.1, std(0xC4471C), 0.82, -0.82, 0, 12); handle.rotation.z = Math.PI / 4; lens.add(handle);
+  var scan = new T.Mesh(new T.RingGeometry(3.35, 3.5, 96), new T.MeshBasicMaterial({ color: lin(0x45B5A4), transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide })); scan.rotation.x = -Math.PI / 2; scan.position.y = 0.15; scene.add(scan);
+  var chart = new T.Group(); chart.position.set(3.5, 0.12, 0.7); chart.rotation.y = -0.3; scene.add(chart);
+  var card = box(2.3, 2.2, 0.08, std(0xFFFFFF), 0, 1.4, -0.12); chart.add(card);
+  chart.add(cyl(0.04, 0.04, 0.4, std(0xFBF5EC), 0, 0.2, -0.12, 8));
+  var title = plane(labelTex([{ t: 'Guided estimate' }], 512, 96, { fg: '#14110F', font: '700 52px Inter, system-ui, sans-serif' }), 1.9, 0.36); title.position.set(0, 2.25, -0.07); chart.add(title);
+  var bars = [[-0.62, 0.7, 0x45B5A4, 'Low'], [0, 1.25, 0xE2491F, 'Likely'], [0.62, 0.95, 0xF5B81C, 'High']].map(function (b) {
+    var m = box(0.42, 1, 0.16, std(b[2], { roughness: 0.5 }), b[0], 0, 0); m.userData.h = b[1]; chart.add(m);
+    var l = plane(labelTex([{ t: b[3] }], 256, 80, { fg: '#5E6F7A', font: '600 46px Inter, system-ui, sans-serif' }), 0.6, 0.19); l.position.set(b[0], 0.45, -0.07); chart.add(l); m.userData.l = l; return m;
+  });
+  PIECES[4] = function (p, leave) {
+    var s = seg(p, 0.06, 0.56), a = lerp(-1.05, 1.05, E.inOut(s)), out = seg(p, 0.56, 0.66), inn = E.back(seg(p, 0.04, 0.12));
+    lens.visible = p > 0.04 && out < 1; lens.position.set(Math.sin(a) * 3.1, 1.9 + Math.sin(s * Math.PI * 3) * 0.35 + out * 2, Math.cos(a) * 2.9 + 0.2);
+    lens.lookAt(camera.position); lens.scale.setScalar(Math.max(inn * (1 - E.out(out)), 0.001));
+    scan.material.opacity = (s > 0 && s < 1 ? 0.55 : 0) * (0.6 + 0.4 * Math.sin(s * 30)); scan.visible = scan.material.opacity > 0;
+    var c = E.back(Math.min(seg(p, 0.5, 0.64), 1 - leave)); chart.visible = c > 0.002; chart.scale.setScalar(Math.max(c, 0.001));
+    bars.forEach(function (m, i) { var h = m.userData.h * E.out(seg(p, 0.62 + i * 0.07, 0.8 + i * 0.07)); m.scale.y = Math.max(h, 0.001); m.position.y = 0.62 + h / 2; m.visible = h > 0.002; });
+  };
+})();
+
+/* 6 Broker: a client and a licensed broker meet on the lawn and talk it through */
+(function () {
+  var g = new T.Group(); g.position.set(2.6, 0.12, 4.9); g.rotation.y = -0.15; scene.add(g);
+  function pawn(hex, x) { var q = new T.Group(); q.position.x = x; q.add(cyl(0.2, 0.3, 0.78, std(hex, { roughness: 0.55 }), 0, 0.39, 0, 20)); q.add(mk(new T.SphereGeometry(0.2, 20, 16), std(0xF2C9A0, { roughness: 0.6 }), 0, 0.98, 0)); g.add(q); return q; }
+  var client = pawn(0xFF6B4A, -0.7), broker = pawn(0x125F6B, 0.7);
+  broker.add(box(0.14, 0.1, 0.02, std(0xF5B81C), -0.12, 0.6, 0.24));
+  var bench = new T.Group(); bench.position.set(0, 0, -0.75); g.add(bench);
+  bench.add(box(1.5, 0.07, 0.4, std(0xD9AE7C), 0, 0.42, 0)); bench.add(box(1.5, 0.3, 0.06, std(0xD9AE7C), 0, 0.66, -0.18));
+  [-0.62, 0.62].forEach(function (x) { bench.add(box(0.07, 0.42, 0.36, std(0x3A3A3A), x, 0.21, 0)); });
+  var q1 = tag([{ t: 'Can you help me sell?' }], 640, 110, LABEL, 1.35), q2 = tag([{ t: 'Yes. Let\u2019s plan it.' }], 600, 110, Object.assign({}, LABEL, { bg: '#125F6B', fg: '#FFFFFF' }), 1.3);
+  var badge = tag([{ t: '\u2713 Licensed broker' }], 560, 110, Object.assign({}, LABEL, { bg: '#F5B81C', fg: '#3A2A12' }), 1.15);
+  q1.position.set(-1.0, 1.6, 0); q2.position.set(1.0, 2.05, 0); badge.position.set(1.3, 1.22, 0.3); g.add(q1); g.add(q2); g.add(badge);
+  PIECES[5] = function (p, leave) {
+    g.visible = p > 0.03;
+    var c = E.back(seg(p, 0.04, 0.2)), b = E.back(seg(p, 0.12, 0.28));
+    client.scale.setScalar(Math.max(c, 0.001)); broker.scale.setScalar(Math.max(b, 0.001));
+    client.rotation.y = lerp(-0.9, 0.5, E.out(seg(p, 0.18, 0.34))); broker.rotation.y = lerp(0.9, -0.5, E.out(seg(p, 0.26, 0.4)));
+    client.position.y = Math.max(0, Math.sin(seg(p, 0.36, 0.52) * Math.PI * 3)) * 0.06;
+    broker.position.y = Math.max(0, Math.sin(seg(p, 0.56, 0.72) * Math.PI * 3)) * 0.06;
+    var bc = E.back(seg(p, 0.2, 0.32)); bench.visible = bc > 0.002; bench.scale.setScalar(Math.max(bc, 0.001));
+    var k = 1 - leave; pop(q1, Math.min(seg(p, 0.34, 0.46), k)); pop(q2, Math.min(seg(p, 0.54, 0.66), k)); pop(badge, Math.min(seg(p, 0.74, 0.86), k));
+  };
+})();
+
+/* 7 Management: by the pool, the month's list ticks off rent, tenants and upkeep while the gears turn */
+(function () {
+  var g = new T.Group(); g.position.set(3.2, 0.12, 0.5); g.rotation.y = -0.55; scene.add(g);
+  var g1 = gear(0.42, 12, std(0xF5B81C, { roughness: 0.45, metalness: 0.3 })), g2 = gear(0.3, 9, std(0x45B5A4, { roughness: 0.45, metalness: 0.3 }));
+  g1.position.set(0, 0.62, 0); g2.position.set(0.64, 0.95, 0.02); g.add(g1); g.add(g2);
+  g.add(box(0.12, 0.6, 0.12, std(0x5E6F7A), 0, 0.3, -0.05)); g.add(box(0.1, 0.9, 0.1, std(0x5E6F7A), 0.64, 0.45, -0.05));
+  var list = new T.Group(); list.position.set(4.7, 0.12, -1.4); scene.add(list);
+  var head = tag([{ t: 'This month' }], 520, 110, Object.assign({}, LABEL, { bg: '#125F6B', fg: '#FFFFFF' }), 1.5); head.position.set(0, 2.85, 0); list.add(head);
+  var rows = ['Rent collected', 'Tenants settled', 'Upkeep done'].map(function (t, i) {
+    var off = tag([{ t: '\u25CB  ' + t }], 560, 104, LABEL, 1.6), on = tag([{ t: '\u2713  ' + t }], 560, 104, Object.assign({}, LABEL, { fg: '#125F6B', bg: '#E4F6F1' }), 1.6);
+    off.position.set(0, 2.35 - i * 0.42, 0); on.position.copy(off.position); list.add(off); list.add(on); return [off, on];
+  });
+  PIECES[6] = function (p, leave) {
+    var a = E.back(seg(p, 0.03, 0.18)); g.visible = a > 0.002; g.scale.setScalar(Math.max(a, 0.001));
+    g1.rotation.z = p * 7; g2.rotation.z = -p * 7 * 12 / 9 + 0.17;
+    var k = 1 - leave; pop(head, Math.min(seg(p, 0.14, 0.26), k));
+    rows.forEach(function (r, i) { var t0 = 0.22 + i * 0.06, tick = seg(p, 0.42 + i * 0.16, 0.5 + i * 0.16); pop(r[0], Math.min(seg(p, t0, t0 + 0.12), k)); r[0].visible = r[0].visible && tick < 1; pop(r[1], Math.min(tick, k)); });
+  };
+})();
+
+/* 8 Title: the papers fly in and fan out, the top one shows this lot, and a stamp marks them checked */
+(function () {
+  var g = new T.Group(); g.position.set(-2.6, 0.12, 3.4); g.rotation.y = 0.55; scene.add(g);
+  function sheetTex(lot) {
+    var c = document.createElement('canvas'); c.width = 360; c.height = 480; var x = c.getContext('2d');
+    x.fillStyle = '#FFFDF8'; x.fillRect(0, 0, 360, 480); x.strokeStyle = 'rgba(20,17,15,.2)'; x.lineWidth = 4; x.strokeRect(2, 2, 356, 476);
+    x.fillStyle = '#14110F'; x.font = '800 34px Inter, system-ui, sans-serif'; x.fillText(lot ? 'TITLE' : 'DEED OF SALE', 34, 64);
+    if (lot) { x.strokeStyle = '#C4471C'; x.lineWidth = 5; x.beginPath(); LOT.forEach(function (q, i) { var px = 180 + q[0] * 12, py = 200 + q[1] * 11; i ? x.lineTo(px, py) : x.moveTo(px, py); }); x.closePath(); x.stroke(); }
+    x.fillStyle = 'rgba(94,111,122,.55)'; for (var i = 0; i < (lot ? 5 : 10); i++) x.fillRect(34, (lot ? 330 : 110) + i * 26, 220 + (i * 53) % 70, 8);
+    var t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 4; return t;
+  }
+  var paper = [sheetTex(false), sheetTex(false), sheetTex(true)].map(function (t, i) { var m = new T.Mesh(new T.PlaneGeometry(0.9, 1.2), new T.MeshBasicMaterial({ map: t, side: T.DoubleSide, toneMapped: false })); m.castShadow = true; g.add(m); return m; });
+  var stand = new T.Group(); g.add(stand); stand.add(box(1.3, 0.06, 0.5, std(0x125F6B), 0, 0.7, 0)); stand.add(box(0.08, 0.7, 0.08, std(0x125F6B), 0, 0.35, 0)); stand.add(box(0.7, 0.04, 0.5, std(0x125F6B), 0, 0.02, 0));
+  var stamp = new T.Group(); g.add(stamp); stamp.add(cyl(0.2, 0.22, 0.14, std(0xC4471C), 0, 0, 0, 24)); stamp.add(cyl(0.05, 0.06, 0.32, std(0x7A5236), 0, 0.22, 0, 10)); stamp.add(mk(new T.SphereGeometry(0.11, 16, 12), std(0x7A5236), 0, 0.42, 0));
+  var mark = plane(labelTex([{ t: '\u2713 CHECKED' }], 360, 120, { fg: '#C4471C', font: '800 52px Inter, system-ui, sans-serif' }), 0.62, 0.21);
+  mark.material.opacity = 0; g.add(mark);
+  var rest = [[-0.62, 1.55, -0.04, 0.18], [0.62, 1.55, -0.04, -0.18], [0, 1.6, 0.02, 0]];
+  PIECES[7] = function (p) {
+    g.visible = p > 0.03;
+    var st = E.back(seg(p, 0.03, 0.14)); stand.scale.set(1, Math.max(st, 0.001), 1); stand.visible = st > 0.002;
+    paper.forEach(function (m, i) {
+      var f = E.out(seg(p, 0.1 + i * 0.1, 0.3 + i * 0.1)), r = rest[i];
+      m.visible = f > 0.001; m.position.set(lerp(-3 + i, r[0], f), lerp(4.5, r[1], f) + Math.sin(f * Math.PI) * 0.4, lerp(1.5, r[2], f) + i * 0.012);
+      m.rotation.set(lerp(-1.2, -0.08, f), 0, lerp(2.4 - i, r[3], f));
+    });
+    var d = seg(p, 0.6, 0.72), up = seg(p, 0.74, 0.86);
+    stamp.visible = p > 0.56 && up < 1; stamp.position.set(0.18, lerp(3.2, 1.35, E.inOut(d)) + E.out(up) * 2.5, 0.35 - d * 0.1 + up * 0.3);
+    stamp.rotation.x = Math.PI / 2 - 0.08;
+    mark.position.set(0.18, 1.32, 0.06); mark.rotation.z = -0.12; mark.material.opacity = d >= 1 ? 1 : 0; mark.visible = d >= 1;
+    mark.scale.setScalar(d >= 1 ? lerp(1.25, 1, E.out(seg(p, 0.72, 0.78))) : 1);
+  };
+})();
+
+/* 9 Financing: coins drop into three stacks, bank, Pag-IBIG and developer, and the plan comes together */
+(function () {
+  var g = new T.Group(); g.position.set(-4.9, 0.12, 1.7); g.rotation.y = -1.0; scene.add(g);
+  var gold = new T.MeshStandardMaterial({ color: lin(0xFFD447), emissive: lin(0xB88400), emissiveIntensity: 0.35, roughness: 0.3, metalness: 0.45 });
+  var coinGeo = new T.CylinderGeometry(0.3, 0.3, 0.085, 32);
+  var stacks = [[-1.0, 6, 'Bank', '#125F6B'], [0, 9, 'Pag-IBIG', '#C4471C'], [1.0, 7, 'Developer', '#8F68D8']].map(function (d) {
+    var coins = []; for (var i = 0; i < d[1]; i++) { var c = new T.Mesh(coinGeo, gold); c.castShadow = true; c.receiveShadow = true; c.position.set(d[0], 0.05 + i * 0.09, 0); c.rotation.y = i * 0.7; g.add(c); coins.push(c); }
+    var l = tag([{ t: d[2] }], 420, 104, Object.assign({}, LABEL, { bg: d[3], fg: '#FFFFFF' }), 1.05); l.position.set(d[0], 0.4 + d[1] * 0.09 + 0.25, 0); g.add(l);
+    return { x: d[0], coins: coins, label: l };
+  });
+  var peso = tag([{ t: '\u20B1' }], 200, 200, { bg: '#F5B81C', fg: '#3A2A12', r: 100, font: '800 140px Inter, system-ui, sans-serif' }, 0.75); peso.position.set(0, 2.25, 0); g.add(peso);
+  var total = 0; stacks.forEach(function (s) { total += s.coins.length; });
+  PIECES[8] = function (p, leave) {
+    g.visible = p > 0.03; var n = 0;
+    stacks.forEach(function (s, si) {
+      s.coins.forEach(function (c, i) {
+        var t0 = 0.06 + (n / total) * 0.6, f = seg(p, t0, t0 + 0.08), rest = 0.05 + i * 0.09;
+        c.visible = f > 0; c.position.y = lerp(rest + 3.5, rest, E.bounce(f)); c.rotation.x = (1 - f) * 1.4; n++;
+      });
+      pop(s.label, Math.min(seg(p, 0.06 + (n / total) * 0.6, 0.06 + (n / total) * 0.6 + 0.1), 1 - leave));
+    });
+    pop(peso, Math.min(seg(p, 0.8, 0.92), 1 - leave)); peso.position.y = 2.25 + Math.sin(seg(p, 0.8, 1) * Math.PI) * 0.1;
   };
 })();
 
@@ -570,13 +879,19 @@ var PIECES = [];
    S is everything the scroll controls; I is the opening sequence. GSAP tweens both; the render
    loop only reads them. */
 var FRAMES = [{ ox: 0.2, oy: 0, sl: 1, sr: 0 }, { ox: 0, oy: 0.13, sl: 0, sr: 0 }, { ox: -0.2, oy: 0, sl: 0, sr: 1 }];
-var HERO = { cx: 11, cy: 7.8, cz: 14, lx: 0, ly: 1.3, lz: 0, ox: 0.22, oy: 0, sl: 1, sr: 0, tod: 0, notes: 1, glow: 0, p0: 0, p1: 0, p2: 0 };
+var HERO = { cx: 11, cy: 7.8, cz: 14, lx: 0, ly: 1.3, lz: 0, ox: 0.22, oy: 0, sl: 1, sr: 0, tod: 0, notes: 1, glow: 0, p0: 0, p1: 0, p2: 0, p3: 0, p4: 0, p5: 0, p6: 0, p7: 0, p8: 0 };
 var CH = [
-  { f: 0, a: [10.4, 3.1, 12.2], b: [8.3, 2.7, 13.0], look: [1.7, 1.75, 1.4], tod: 0.3 },
-  { f: 1, a: [-0.4, 2.1, 17.0], b: [-1.6, 1.9, 14.4], look: [-0.9, 1.7, 0.8], mlook: [-1.9, 1.7, 0.8], tod: 0.55 },
-  { f: 2, a: [-2.6, 1.7, 7.4], b: [-1.6, 1.45, 5.9], look: [-0.15, 0.95, 1.56], tod: 0.74 }
+  { f: 0, a: [10.4, 3.1, 12.2], b: [8.3, 2.7, 13.0], look: [1.7, 1.75, 1.4], tod: 0.14 },
+  { f: 1, a: [-0.4, 2.1, 17.0], b: [-1.6, 1.9, 14.4], look: [-0.9, 1.7, 0.8], mlook: [-1.9, 1.7, 0.8], tod: 0.24 },
+  { f: 2, a: [-2.6, 1.7, 7.4], b: [-1.6, 1.45, 5.9], look: [-0.15, 0.95, 1.56], tod: 0.34 },
+  { f: 0, a: [-7.0, 3.8, 8.0], b: [-6.4, 3.3, 6.4], look: [-5.0, 2.0, -1.8], tod: 0.42 },
+  { f: 1, a: [1.6, 3.6, 13.8], b: [0.8, 3.3, 12.0], look: [1.0, 2.2, 1.0], mlook: [1.4, 2.2, 1.0], tod: 0.5 },
+  { f: 2, a: [-2.6, 2.6, 11.6], b: [-1.6, 2.2, 10.0], look: [2.3, 1.2, 4.6], mlook: [2.6, 1.2, 4.7], tod: 0.58 },
+  { f: 0, a: [7.8, 6.6, 7.0], b: [6.8, 5.5, 5.8], look: [4.0, 1.1, -0.8], tod: 0.66 },
+  { f: 1, a: [1.6, 2.5, 9.6], b: [0.9, 2.2, 8.4], look: [-2.6, 1.4, 3.3], mlook: [-2.5, 1.4, 3.3], tod: 0.74 },
+  { f: 2, a: [-10.4, 2.9, 6.6], b: [-9.4, 2.5, 5.6], look: [-4.8, 1.0, 1.6], mlook: [-4.9, 1.0, 1.7], tod: 0.84 }
 ];
-var END = { cx: -7.6, cy: 6.4, cz: 13.2, lx: 0.6, ly: 1.2, lz: 0.6, ox: -0.2, oy: 0, sl: 0, sr: 1, tod: 1, glow: 1 };
+var END = { cx: -7.6, cy: 3.2, cz: 13.6, lx: 0.6, ly: 2.0, lz: 0.6, ox: -0.2, oy: 0, sl: 0, sr: 1, tod: 1, glow: 1 };
 var S = Object.assign({}, HERO), I = { cam: 1, sky: 1, build: 1, house: 1, trees: 1 };
 var vw = 1, vh = 1, stacked = false, dolly = 1, dirty = true, paused = reduce, tAnim = 6.5;
 function mark() { dirty = true; }
@@ -674,15 +989,17 @@ var px = 0, py = 0, tpx = 0, tpy = 0;
 if (finePtr && !reduce) window.addEventListener('pointermove', function (e) { tpx = e.clientX / innerWidth * 2 - 1; tpy = e.clientY / innerHeight * 2 - 1; }, { passive: true });
 
 /* ---------- draw ---------- */
-var scrimL = qs('#scrimL'), scrimR = qs('#scrimR'), lastSL = -1, lastSR = -1;
+var scrimL = qs('#scrimL'), scrimR = qs('#scrimR'), vig = qs('#vig'), lastSL = -1, lastSR = -1, lastVig = -1, GROUND_BOUNCE = lin('#B9A58C');
 var sunDir = new T.Vector3(), cPos = new T.Vector3(), cLook = new T.Vector3(), topPos = new T.Vector3(), tmp = new T.Vector3(), right = new T.Vector3(), white = new T.Color(0xffffff), UP = new T.Vector3(0, 1, 0), DOWN_UP = new T.Vector3(0, 0, -1);
 function resize() {
   vw = innerWidth; vh = innerHeight; stacked = vw < 1000;
   var pr = Math.min(window.devicePixelRatio || 1, small() ? 1.5 : 2);
   renderer.setPixelRatio(pr); renderer.setSize(vw, vh, false); camera.aspect = vw / vh; camera.updateProjectionMatrix();
   dolly = stacked ? clamp(1 + (1 - camera.aspect) * 1.4, 1, 1.8) : 1;
-  dustMat.uniforms.uPR.value = pr; smokeMat.uniforms.uPR.value = pr; mark();
+  dustMat.uniforms.uPR.value = pr; mark();
 }
+/* the sky and the fog are written straight to the screen, so they take the colour as it is spelled, not the lights' version of it */
+function toScreen(dst, c, k) { dst.copy(c).convertLinearToSRGB(); dst.lerpColors(PAPER, dst, k); }
 function apply(live) {
   /* camera: straight above the plan at the start of the opening, then wherever the scroll says */
   cLook.set(S.lx, S.ly, S.lz); cPos.set(S.cx, S.cy, S.cz).sub(cLook).multiplyScalar(dolly).add(cLook);
@@ -698,17 +1015,23 @@ function apply(live) {
   /* light: paper while it is a drawing, then the day */
   sampleTOD(S.tod);
   var u = skyMat.uniforms, k = I.sky;
-  u.uTop.value.copy(PAPER).lerp(TOD.top, k); u.uMid.value.copy(PAPER).lerp(TOD.mid, k); u.uHor.value.copy(PAPER).lerp(TOD.hor, k); u.uSunCol.value.copy(TOD.sun); u.uSun.value = TOD.glow * k;
-  scene.fog.color.copy(PAPER_FOG).lerp(TOD.fog, k);
-  var el = TOD.el * DEG, az = 115 * DEG; sunDir.set(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)); u.uSunDir.value.copy(sunDir);
-  sun.position.copy(sunDir).multiplyScalar(42); sun.color.copy(TOD.sun); sun.intensity = TOD.si;
-  hemi.color.copy(TOD.mid).lerp(white, 0.35); hemi.intensity = TOD.hemi;
+  toScreen(u.uTop.value, TOD.top, k); toScreen(u.uMid.value, TOD.mid, k); toScreen(u.uHor.value, TOD.hor, k); u.uSunCol.value.copy(TOD.sun).convertLinearToSRGB(); u.uSun.value = TOD.glow * k;
+  toScreen(scene.fog.color, TOD.fog, k);
+  var el = TOD.el * DEG, az = (TOD.az + (1 - k) * 55) * DEG; sunDir.set(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)); u.uSunDir.value.copy(sunDir);
+  sun.position.copy(sunDir).multiplyScalar(42); sun.color.copy(TOD.sun); sun.intensity = TOD.si * lerp(0.45, 1, k);
+  hemi.color.copy(TOD.top).lerp(white, 1 - 0.7 * k); hemi.groundColor.copy(TOD.hor).lerp(GROUND_BOUNCE, 0.5).lerp(white, 1 - k); /* white light while it is still a drawing on paper */ hemi.intensity = lerp(0.95, TOD.hemi, k);
+  renderer.toneMappingExposure = lerp(0.95, 1.05, S.tod);
+  var warm = sstep(0.45, 1, S.tod); cloudRig.position.copy(camera.position); cloudRig.rotation.y = tAnim * 0.003;
+  clouds.forEach(function (c) { tmp.copy(c.userData.dir).applyAxisAngle(UP, cloudRig.rotation.y); var d = Math.max(tmp.dot(sunDir), 0); c.material.color.copy(white).lerp(TOD.mid, warm * 0.7).lerp(TOD.sun, 0.12 + warm * d * d * 0.8); c.material.opacity = 0.92 * k; });
+  if (S.tod !== lastVig) { lastVig = S.tod; vig.style.opacity = (0.35 + 0.65 * S.tod).toFixed(3); }
 
   /* the plan becomes the place */
-  lawnMat.color.copy(LAWN_A).lerp(LAWN_B, I.build); baseMat.color.copy(BASE_A).lerp(BASE_B, I.build);
+  lawnMat.color.copy(LAWN_A).lerp(LAWN_B, I.build); sideMat.color.copy(lawnMat.color); houseAO.material.opacity = houseAO.userData.a * I.house; turf.material.opacity = I.build; turf.visible = I.build > 0.01; baseMat.color.copy(BASE_A).lerp(BASE_B, I.build);
   house.scale.y = Math.max(I.house, 0.001); house.visible = I.house > 0.002;
   trees.forEach(function (t, i) { var s = E.back(clamp(I.trees * 2.2 - i * 0.15, 0, 1)) * t.userData.s; t.scale.setScalar(Math.max(s, 0.001)); t.visible = s > 0.002; });
   shrubs.forEach(function (t, i) { var s = E.back(clamp(I.trees * 2.6 - i * 0.12, 0, 1)); t.scale.set(Math.max(s, 0.001), Math.max(s * 0.8, 0.001), Math.max(s, 0.001)); t.visible = s > 0.002; });
+  var gs = E.out(clamp(I.trees * 2 - 0.5, 0, 1)); garden.scale.y = Math.max(gs, 0.001); garden.visible = gs > 0.002;
+  var ps = E.back(clamp(I.trees * 2 - 0.7, 0, 1)); pool.scale.setScalar(Math.max(ps, 0.001)); pool.visible = ps > 0.002;
   var pz = E.out(clamp(I.build * 1.2 - 0.2, 0, 1)); path.scale.z = Math.max(pz, 0.001); path.position.z = 2.3 + 2.6 * pz; path.visible = pz > 0.002;
   var fa = clamp(1 - I.house * 1.4, 0, 1); footLines.forEach(function (m) { m.material.uniforms.uA.value = fa; m.visible = fa > 0.01; });
   var na = stacked ? 0 : S.notes; notes.forEach(function (m) { m.material.opacity = na; m.visible = na > 0.01; });
@@ -716,10 +1039,12 @@ function apply(live) {
   gridMat.uniforms.uIn.value = S.notes; lotLine.material.uniforms.uA.value = 0.85;
   lotTrace.visible = S.p0 > 0;
 
-  PIECES[0](S.p0); PIECES[1](S.p1); PIECES[2](S.p2);
-  windowMats.forEach(function (m, i) { m.emissiveIntensity = 0.1 + E.out(clamp(S.glow * 2.4 - i * 0.2, 0, 1)) * 2.2; });
-  dustMat.uniforms.uAlpha.value = 0.45 * I.build; smokeMat.uniforms.uAlpha.value = 0.85 * (I.house > 0.98 ? 1 : 0);
-  dustMat.uniforms.uTime.value = tAnim; smokeMat.uniforms.uTime.value = tAnim;
+  /* the second value says how far the next scene has got, so a scene's floating labels can step aside for it */
+  PIECES.forEach(function (f, i) { f(S['p' + i], i < PIECES.length - 1 ? seg(S['p' + (i + 1)], 0, 0.12) : sstep(0.86, 1, S.tod)); });
+  windowMats.forEach(function (m, i) { m.emissiveIntensity = 0.08 + E.out(clamp(S.glow * 2.4 - i * 0.11, 0, 1)) * 2.4; });
+  halos.forEach(function (h, i) { h.material.opacity = E.out(clamp(S.glow * 2.4 - 0.3 - i * 0.11, 0, 1)) * 0.5; });
+  dustMat.uniforms.uAlpha.value = 0.45 * I.build;
+  dustMat.uniforms.uTime.value = tAnim;
   if (S.sl !== lastSL) { lastSL = S.sl; scrimL.style.opacity = S.sl.toFixed(3); }
   if (S.sr !== lastSR) { lastSR = S.sr; scrimR.style.opacity = S.sr.toFixed(3); }
 }
