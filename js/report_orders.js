@@ -279,7 +279,9 @@
     else if (has("data-ro-preview")) {
       var rep = parsed(); if (!rep) return;
       var out2 = el.querySelector("[data-ro-preview-out]");
-      win.ESREALTY_UTIL.loadScriptOnce("js/location_report.js?v=1", "ESREALTY_LOCATION_REPORT").then(function (LR) {
+      // The same shared files the public page loads, so the preview shows the maps and the calculator too.
+      var load = win.ESREALTY_UTIL.loadScriptOnce, skip = function () {};
+      Promise.all([load("js/location_idea.js?v=2", "ESREALTY_LR_IDEA").catch(skip), load("js/location_money.js?v=1", "ESREALTY_LR_MONEY").then(function () { return load("js/location_scene.js?v=1", "ESREALTY_LR_SCENE"); }).catch(skip)]).then(function () { return load("js/location_report.js?v=6", "ESREALTY_LOCATION_REPORT"); }).then(function (LR) {
         LR = LR || win.ESREALTY_LOCATION_REPORT;
         if (out2 && LR && LR.preview) out2.innerHTML = '<div class="sf-site mt-16" style="border:1px solid var(--border);border-radius:12px;min-height:0">' + LR.preview(rep) + '</div>';
       });
@@ -297,7 +299,7 @@
     var t = ev.target;
     if (!alive() || !el.contains(t)) return;
     if (t.matches("[data-ro-file]") && t.files && t.files[0]) {
-      if (t.files[0].size > 350000) { toast("That file is too large for a report.", "err"); return; }
+      if (t.files[0].size > 900000) { toast("That file is too large for a report.", "err"); return; }
       t.files[0].text().then(function (text) { var box = el.querySelector("[data-ro-json]"); if (box) box.value = text; draft = text; checked = null; var out = el.querySelector("[data-ro-check-out]"); if (out) out.innerHTML = ""; });
     }
   }

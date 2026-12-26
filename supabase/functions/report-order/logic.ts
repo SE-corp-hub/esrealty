@@ -230,17 +230,52 @@ export function contactMatches(order: { contact_email?: string | null; contact_p
 
 const CALLS = ["go", "test", "not_backed"];
 const CONFIDENCE = ["high", "medium", "low"];
-export const REPORT_MAX_BYTES = 300000;
+// With the satellite photo and the maps a full report is 150 to 300 KB.
+export const REPORT_MAX_BYTES = 450000;
 
 function isObj(v: unknown): v is Record<string, any> { return !!v && typeof v === "object" && !Array.isArray(v); }
 function isNum(v: unknown): v is number { return typeof v === "number" && isFinite(v); }
 function isText(v: unknown, max: number): v is string { return typeof v === "string" && v.trim().length > 0 && v.length <= max; }
 
+/* The pictures of the report. They are drawn on the page as they are, so only the exact shapes the
+ * calculator writes are let through: a JPEG as text, and drawing paths of plain numbers. */
+const SPOT = /^-?\d{1,5},-?\d{1,5}$/, SPOTS = /^$|^-?\d{1,5},-?\d{1,5}( -?\d{1,5},-?\d{1,5})*$/;
+const PATH_TEXT = /^[Mlz0-9 .-]*$/, PHOTO_TEXT = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/;
+type Say = (where: string, problem: string) => void;
+function sceneProblems(scene: unknown, bad: Say): void {
+  if (scene == null) return;
+  if (!isObj(scene)) return bad("scene", "Must be a record");
+  const photo = scene.photo;
+  if (photo != null && (!isObj(photo) || typeof photo.data !== "string" || photo.data.length > 160000 || !PHOTO_TEXT.test(photo.data) || !isNum(photo.half_m) || !isText(photo.credit, 160))) bad("scene.photo", "Needs a JPEG under 120 KB, its size in metres and its credit line");
+  const maps = scene.maps;
+  if (maps != null && !isObj(maps)) bad("scene.maps", "Must be a record");
+  else for (const k of Object.keys(maps || {})) {
+    const m = maps[k], w = "scene.maps." + k;
+    if (!["near", "wide", "close"].includes(k) || !isObj(m) || !isNum(m.half_m)) { bad(w, "Must be near, wide or close, with its size in metres"); continue; }
+    for (const part of ["main", "mid", "small", "water", "stream", "roofs"]) if (m[part] != null && !(typeof m[part] === "string" && m[part].length <= 90000 && PATH_TEXT.test(m[part]))) bad(w + "." + part, "Must be a drawing path of plain numbers");
+    for (const part of ["labels", "roads"]) if (m[part] != null && !(Array.isArray(m[part]) && m[part].length <= 10 && m[part].every((l: any) => isObj(l) && isText(l.t, 60) && SPOT.test(String(l.at))))) bad(w + "." + part, "Needs up to 10 names with their places");
+  }
+  const people = scene.people;
+  if (people != null && !(isObj(people) && isNum(people.n) && people.n <= 41 && /^\d{2,4},\d{2,4}$/.test(String(people.cell)) && typeof people.rows === "string" && people.rows.split(" ").length === people.n && people.rows.split(" ").every((r: string) => /^\d+$/.test(r) && r.length === people.n))) bad("scene.people", "Needs one digit for each square");
+}
+function trafficProblems(t: unknown, bad: Say): void {
+  if (t == null) return;
+  if (!isObj(t)) return bad("traffic", "Must be a record");
+  if (!Array.isArray(t.roads) || t.roads.length > 4) bad("traffic.roads", "Needs up to 4 roads");
+  else t.roads.forEach((r: any, i: number) => {
+    // Where a figure comes from is always said: a count of that road, a range from counts, a road class, or none.
+    if (!isObj(r) || !isText(r.label, 60) || !isNum(r.m)) bad("traffic.roads[" + i + "]", "Needs the kind of road and its distance");
+    else if (!["counted", "counts", "class", "none"].includes(r.basis)) bad("traffic.roads[" + i + "].basis", "Must say counted, counts, class or none");
+    else if (r.basis !== "none" && (!isNum(r.low) || !isNum(r.high) || r.low < 0 || r.low > r.high)) bad("traffic.roads[" + i + "]", "Needs a low and high count in order");
+  });
+  if (t.draws != null && !(Array.isArray(t.draws) && t.draws.length <= 12 && t.draws.every((d: any) => isObj(d) && isText(d.name, 120) && isText(d.kind, 40) && isNum(d.m)))) bad("traffic.draws", "Needs up to 12 places with their kind and distance");
+}
+
 export function validateReport(report: unknown, orderNo: string): Problem[] {
   const p: Problem[] = [];
   const bad = (where: string, problem: string) => { if (p.length < 60) p.push({ where, problem }); };
   if (!isObj(report)) return [{ where: "report", problem: "The report must be one data record" }];
-  if (JSON.stringify(report).length > REPORT_MAX_BYTES) bad("report", "The report is larger than 300 KB");
+  if (JSON.stringify(report).length > REPORT_MAX_BYTES) bad("report", "The report is larger than 450 KB");
   if (report.v !== 1) bad("v", "The version must be 1");
 
   const about = report.about;
@@ -291,7 +326,19 @@ export function validateReport(report: unknown, orderNo: string): Problem[] {
     for (const k of ["radius_km", "here", "usual", "spending_month"]) if (!isNum(x[k]) || x[k] < 0) bad(w + "." + k, "Needs a number");
     if (x.rivals != null && (!Array.isArray(x.rivals) || x.rivals.length > 25)) bad(w + ".rivals", "At most 25 rivals");
     if (x.cost_notes != null && (!Array.isArray(x.cost_notes) || x.cost_notes.length > 12)) bad(w + ".cost_notes", "At most 12 cost lines");
+    if (x.dots != null && !(typeof x.dots === "string" && x.dots.length <= 1200 && SPOTS.test(x.dots))) bad(w + ".dots", "Must be spots such as 120,-45 300,80");
+    if (Array.isArray(x.rivals) && x.rivals.some((r: any) => isObj(r) && r.at != null && !SPOT.test(String(r.at)))) bad(w + ".rivals", "A rival's place must be written as 120,-45");
+    if (x.start != null) {
+      if (!Array.isArray(x.start) || x.start.length > 4) bad(w + ".start", "At most 4 startup costs");
+      else x.start.forEach((o: any, j: number) => { if (!isObj(o) || !isText(o.label, 80) || !isNum(o.low) || o.low <= 0 || (o.high != null && (!isNum(o.high) || o.high < o.low)) || !isText(o.source, 120)) bad(w + ".start[" + j + "]", "Needs what it buys, the lowest and highest cost, and the source"); });
+    }
   });
+  sceneProblems(report.scene, bad);
+  trafficProblems(report.traffic, bad);
+  if (report.what_if != null) {
+    if (!Array.isArray(report.what_if) || report.what_if.length > 6) bad("what_if", "At most 6 lines");
+    else report.what_if.forEach((x: any, i: number) => { if (!isObj(x) || !isText(x.name, 80) || !isText(x.text, 400) || !["up", "down", "watch"].includes(x.tone)) bad("what_if[" + i + "]", "Needs name, text and tone (up, down or watch)"); });
+  }
 
   const people = report.people;
   if (!isObj(people) || !Array.isArray(people.rings) || people.rings.length < 2 || people.rings.length > 6) bad("people.rings", "Needs the people within each distance");
@@ -332,6 +379,7 @@ export function proseOf(report: any): Array<[string, string]> {
   add("people.roof_check.note", report && report.people && report.people.roof_check && report.people.roof_check.note);
   const loc = (report && report.location) || {};
   (Array.isArray(loc.notes) ? loc.notes : []).forEach((s: unknown, i: number) => add("location.notes[" + i + "]", s));
+  (Array.isArray(report && report.what_if) ? report.what_if : []).forEach((x: any, i: number) => add("what_if[" + i + "].text", x && x.text));
   const c = (report && report.checks) || {};
   for (const k of ["avoid", "land_facts", "visit_checklist"]) (Array.isArray(c[k]) ? c[k] : []).forEach((s: unknown, i: number) => add("checks." + k + "[" + i + "]", s));
   add("checks.next_step", c.next_step);
@@ -386,7 +434,7 @@ export function numberGuard(report: any, extraAllowed: number[] = []): Problem[]
   const allowed: number[] = extraAllowed.slice();
   if (Array.isArray(report && report.numbers)) for (const n of report.numbers) if (typeof n === "number" && isFinite(n)) allowed.push(n);
   const copy: Record<string, unknown> = {};
-  for (const k of Object.keys(report || {})) if (k !== "numbers") copy[k] = report[k];
+  for (const k of Object.keys(report || {})) if (k !== "numbers" && k !== "scene") copy[k] = report[k];
   tableNumbers(copy, allowed);
   const problems: Problem[] = [];
   for (const [where, text] of proseOf(report)) {

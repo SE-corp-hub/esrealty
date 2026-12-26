@@ -3,3 +3,4 @@ scipy
 rasterio
 shapely>=2
 pyarrow
+pillow

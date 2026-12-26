@@ -54,8 +54,9 @@ insert into results select 'a pin outside the Philippines is refused',
   pg_temp.outcome($q$insert into public.report_orders (order_no, link_hash, price_centavos, lat, lon, consent_at, notice_version) values ('LR-TEST0003', repeat('c', 64), 99900, 35.6, 139.7, now(), 'x')$q$) like 'error:%', '';
 insert into results select 'an unknown status is refused',
   pg_temp.outcome($q$update public.report_orders set status = 'free' where order_no = 'LR-TEST0001'$q$) like 'error:%', '';
-insert into results select 'a report over 300 KB is refused',
-  pg_temp.outcome($q$update public.report_orders set report = jsonb_build_object('junk', repeat('a', 300001)) where order_no = 'LR-TEST0001'$q$) like 'error:%', '';
+insert into results select 'a report over 600 KB is refused, and one with its pictures (450 KB) is not',
+  pg_temp.outcome($q$update public.report_orders set report = jsonb_build_object('junk', repeat('a', 600001)) where order_no = 'LR-TEST0001'$q$) like 'error:%'
+  and pg_temp.outcome($q$update public.report_orders set report = jsonb_build_object('junk', repeat('a', 450000)) where order_no = 'LR-TEST0001'$q$) = 'ran', '';
 insert into results select 'a report of normal size is saved',
   pg_temp.outcome($q$update public.report_orders set report = jsonb_build_object('verdict', repeat('a', 2000)) where order_no = 'LR-TEST0001'$q$) = 'ran', '';
 insert into results select 'the same event key is recorded once',

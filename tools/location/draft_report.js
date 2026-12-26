@@ -13,14 +13,49 @@
  * with the same number of people, among the kinds with household spending in reach. */
 "use strict";
 const fs = require("fs");
+const MONEY = require("../../js/location_money.js");
 
-// One business of the calculator as a row of the report.
+// One business of the calculator as a row of the report. `at` and `dots` say where the competitors
+// stand (metres east and south of the pin, as text), for the map of competitors; `start` holds the
+// published startup costs, each with its source.
 function entry(b, note) {
   const out = { name: b.name, kind: b.kind, radius_km: b.radius_km, here: b.here, usual: b.usual, usual_low: b.usual_low, usual_high: b.usual_high, spending_month: b.spending_month || 0 };
-  const rivals = (b.rivals || []).map((r) => ({ name: r.name, km: r.km }));
-  if (!rivals.length && b.nearest) rivals.push({ name: b.nearest, km: b.nearest_km });
+  const rivals = (b.rivals || []).map((r) => (r.at ? { name: r.name, km: r.km, at: r.at } : { name: r.name, km: r.km }));
+  if (!rivals.length && b.nearest) rivals.push(b.nearest_at ? { name: b.nearest, km: b.nearest_km, at: b.nearest_at } : { name: b.nearest, km: b.nearest_km });
   if (rivals.length) out.rivals = rivals;
+  if (b.dots) out.dots = b.dots;
+  const start = MONEY.start(b.name);
+  if (start.length) out.start = start;
   out.note = note;
+  return out;
+}
+
+// The pictures and the traffic of `loc.py full`, as the report holds them. A part the calculator could
+// not read is absent, and the page leaves its section out.
+function sceneParts(d) {
+  const s = d.scene || {}, out = {};
+  if (s.photo || s.maps || s.people) { out.scene = {}; for (const k of ["photo", "maps", "people"]) if (s[k]) out.scene[k] = s[k]; }
+  if (s.traffic && ((s.traffic.roads || []).length || (s.traffic.draws || []).length)) out.traffic = s.traffic;
+  return out;
+}
+
+// What could change at this spot: each line is filled from the calculator's figures. What a slow month,
+// higher rent or dearer supplies would do is worked out by the calculator on the page.
+function whatIf(d, b) {
+  const out = [], near = d.near || {}, rc = d.roof_check || {}, hh = d.household || {}, here = Number(b.here) || 0;
+  const keep = Math.round((100 * (here + 1)) / (here + 2));
+  if (keep >= 95) out.push({ name: "A new competitor opens", tone: "watch", text: "There are already " + here.toLocaleString("en-US") + " within " + b.radius_km + " km, so one more changes little. What matters here is being better or nearer than the shops on your own street." });
+  else out.push({ name: "A new competitor opens", tone: "down", pct: keep, of: 100, text: here === 0 ? "You would be the only one on the map now. With one more shop and buyers split evenly, you would keep about " + keep + " of every 100 customers." : "There are " + here + " within " + b.radius_km + " km. With one more and buyers split evenly, you would keep about " + keep + " of every 100 customers." });
+  if (b.spending_group && b.spending_month > 0 && hh.spend_year && d.people) {
+    const at = Number(d.people[String(b.radius_km)]) || 0, per100 = at > 0 ? Math.round(((b.spending_month / at) * hh.people * 100) / 1000) * 1000 : 0;
+    const more = rc.people_from_roofs > 1.5 * rc.people_on_map_1km;
+    if (per100) out.push({ name: "More families move in", tone: "up", pesos: per100, of: 100, text: "Every 100 new families add about \u20b1" + per100.toLocaleString("en-US") + " a month to what is spent on this group of goods." + (more ? " The roofs already show more homes than the population map does." : "") });
+  }
+  const water = (near.water || [])[0], low = near.low_spot || near.low_coast;
+  if (low || (water && water.m <= 300) || near.slope_pct != null) {
+    out.push({ name: "A long rainy season", tone: low || (water && water.m <= 100) ? "down" : "watch",
+      text: low ? "The spot is on low ground compared with the land around it, so ask how high the water gets before you build." : water && water.m <= 300 ? "Water is " + water.m + " m away. Ask the neighbours if it has ever overflowed, and keep stock off the floor." : "The map shows no water close by and the spot is not on low ground. Drainage at the lot still needs a look." });
+  }
   return out;
 }
 
@@ -36,10 +71,14 @@ function draft(d, orderNo, today) {
   const gap = (b) => (b.usual > 0 ? (b.usual - b.here) / b.usual : b.here === 0 ? 0 : -1);
   const businesses = (d.businesses || []).filter((b) => b.usual >= 0.5 && b.here < b.usual).sort((a, b) => gap(b) - gap(a) || b.spending_month - a.spending_month).slice(0, 8)
     .map((b) => entry(b, "WRITE: one or two sentences on why this fits, using only figures from this record."));
+  const parts = sceneParts(d), sources = [{ name: "Overture Maps places, buildings and roads (OpenStreetMap contributors and others)", date: d.map_release }, { name: "Meta population map" }, { name: "PSA Family Income and Expenditure Survey", date: "2023" }, { name: "PSA census of population" }, { name: "ESA WorldCover land cover", date: "2021" }];
+  if (parts.scene && parts.scene.photo) sources.push({ name: "Copernicus Sentinel-2 satellite photos", date: parts.scene.photo.from + " to " + parts.scene.photo.to });
+  if (parts.traffic && (parts.traffic.roads || []).some((x) => x.basis === "counts")) sources.push({ name: "JICA and DPWH traffic count survey, 65 places", date: "2019" });
+  if (parts.traffic && (parts.traffic.roads || []).some((x) => x.basis === "counted")) sources.push({ name: "MMDA average daily traffic", date: "2023" });
   return {
     v: 1,
     about: { order_no: orderNo, made_on: today, map_release: d.map_release, census_year: 2024, version: 1,
-      sources: [{ name: "Overture Maps places, buildings and roads", date: d.map_release }, { name: "Meta population map" }, { name: "PSA Family Income and Expenditure Survey", date: "2023" }, { name: "PSA census of population" }, { name: "ESA WorldCover land cover", date: "2021" }] },
+      sources },
     place: { lat: d.lat, lon: d.lon, barangay: (d.place || {}).barangay || "", town: (d.place || {}).town || "", province: (d.place || {}).province || "", region: (d.place || {}).region || "" },
     verdict: {
       sentence: "WRITE: the answer in one sentence.",
@@ -53,6 +92,8 @@ function draft(d, orderNo, today) {
       roof_check: roofs.house_roofs_1km != null ? { roofs: roofs.house_roofs_1km, people_from_roofs: roofs.people_from_roofs, people_on_map: roofs.people_on_map_1km, note: "WRITE: which of the two figures to trust here, and why." } : undefined,
       spending: Object.keys(spend).map((group) => ({ group, km1: spend[group][1], km3: spend[group][3] })),
     },
+    ...parts,
+    what_if: (d.businesses || []).length ? whatIf(d, (businesses[0] && d.businesses.find((x) => x.name === businesses[0].name)) || d.businesses[0]) : [],
     location: { notes: ["WRITE: land cover, slope, roads and what is beside the lot, from `loc.py near`."] },
     checks: {
       avoid: ["WRITE: a business the figures do not back, and the figure that says so."],
@@ -65,7 +106,7 @@ function draft(d, orderNo, today) {
   };
 }
 
-module.exports = { draft, entry };
+module.exports = { draft, entry, whatIf };
 if (require.main === module) {
   const [file, orderNo] = process.argv.slice(2);
   if (!file || !/^LR-[A-Z0-9]{8}$/.test(orderNo || "")) { console.error("Use: node tools/location/draft_report.js data.json LR-XXXXXXXX"); process.exit(2); }

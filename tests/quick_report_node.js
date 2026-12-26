@@ -167,6 +167,10 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == 
   c("job: a second failure hands the order to a person", t.failed === 1 && f.sql.some((q) => /report_quick_skip/.test(q) && /failed twice/.test(q)));
   f = fake([Object.assign({}, row, { id: "x'; drop table report_orders; --" })]); t = await job.main(["--run"], f.deps);
   c("job: an order id that is not an id is never put into a statement", t.failed === 1 && f.sql.length === 1);
+  f = fake([row]); { const real = f.deps.run; let first = true; f.deps.run = (q) => { if (/report_quick_save/.test(q) && first) { first = false; f.sql.push(q); return Promise.reject(new Error("the query is too large")); } return real(q); }; }
+  t = await job.main(["--run"], f.deps);
+  const sizes = f.sql.filter((q) => /report_quick_save/.test(q)).map((q) => q.length);
+  c("job: when the database will not take the pictures, the report is saved without them", t.made === 1 && t.failed === 0 && sizes.length === 2 && sizes[1] < sizes[0] - 10000, sizes.join());
   f = fake([], { missing: true }); t = await job.main(["--run"], f.deps);
   const t0 = await job.main(["--count"], f.deps);
   c("job: before migration 0024 it says so and does not fail", t.made === 0 && t.failed === 0 && t0.waiting === 0 && /apply migration 0024/.test(f.lines.join(" ")));

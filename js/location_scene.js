@@ -1,0 +1,348 @@
+/* Paid Location Business Report: the pictures and the calculator of the report page.
+ *
+ *   see      the satellite photo, a close-up plan and where people live, plus the customer's own photos
+ *   map      the map of competitors, one business at a time
+ *   traffic  vehicles a day on the roads by the spot, what draws people there, and a 15-minute counter
+ *   money    startup cost, the risk and reward calculator, what-ifs and the risk list
+ *
+ * js/location_report.js calls page(ui) once and puts these parts in the report; the PDF uses the plain
+ * functions at the top, so both draw the same map, the same rows and the same money line. The sums are
+ * in js/location_money.js. What the customer types, counts or photographs stays on their own phone:
+ * the calculator and the count in its storage, the photos only while the page is open. */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./location_money.js"), null);
+  else root.ESREALTY_LR_SCENE = factory(root.ESREALTY_LR_MONEY, root);
+})(typeof self !== "undefined" ? self : this, function (MONEY, win) {
+  "use strict";
+
+  /* ---------------- shared by the page and the PDF ---------------- */
+  function safe(d) { d = String(d || ""); return /^[Mlz0-9 .-]*$/.test(d) ? d : ""; }
+  function spot(t) { var m = /^(-?\d{1,5}),(-?\d{1,5})$/.exec(String(t || "")); return m ? [Number(m[1]), Number(m[2])] : null; }
+  function photoOf(r) { var p = ((r && r.scene) || {}).photo; return p && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(String(p.data)) ? p : null; }
+  function mapsOf(r) { return ((r && r.scene) || {}).maps || null; }
+  /* Which of the two maps to draw for a business, and how far it reaches: its own distance, or as far
+   * as the nearest one when there is none inside it. */
+  function frame(b, maps) {
+    if (!maps) return null;
+    var far = (Number(b.radius_km) || 2) * 1000;
+    if (!Number(b.here)) (b.rivals || []).forEach(function (x) { var s = spot(x.at); if (s) far = Math.max(far, Math.max(Math.abs(s[0]), Math.abs(s[1])) * 1.12); });
+    var half = Math.round(far * 1.07), name = half <= ((maps.near || {}).half_m || 0) * 1.02 ? "near" : maps.wide ? "wide" : "near", m = maps[name];
+    return m ? { name: name, map: m, half: Math.min(half, m.half_m) } : null;
+  }
+  function rivalsOn(b, half) {
+    var named = [], used = {}, others = [];
+    (b.rivals || []).forEach(function (x, i) { var s = spot(x.at); if (s) { used[x.at] = 1; if (Math.abs(s[0]) <= half && Math.abs(s[1]) <= half) named.push({ n: i + 1, name: x.name, km: x.km, x: s[0], y: s[1] }); } });
+    String(b.dots || "").split(" ").forEach(function (t) { var s = spot(t); if (s && !used[t] && Math.abs(s[0]) <= half && Math.abs(s[1]) <= half) others.push({ x: s[0], y: s[1] }); });
+    return { named: named, others: others };
+  }
+  /* Place names that fit the part of the map shown and keep clear of the pins. */
+  function labelsOn(m, half, clear, most) {
+    var out = [];
+    (m.labels || []).forEach(function (l) {
+      var s = spot(l.at); if (!s || Math.abs(s[0]) > half * 0.78 || Math.abs(s[1]) > half * 0.92) return;
+      var near = (clear || []).concat([{ x: 0, y: 0 }]).concat(out).some(function (c) { return Math.abs(c.x - s[0]) < half * 0.3 && Math.abs(c.y - s[1]) < half * 0.1; });
+      if (!near && out.length < (most || 6)) out.push({ t: l.t, x: s[0], y: s[1] });
+    });
+    return out;
+  }
+  function peopleCells(p) {
+    if (!p || !p.rows) return [];
+    var c = spot(p.cell), rows = String(p.rows).split(" "), mid = (rows.length - 1) / 2, out = [];
+    if (!c) return [];
+    rows.forEach(function (row, j) { for (var i = 0; i < row.length; i++) { var v = Number(row[i]); if (v > 0) out.push({ x: Math.round((i - mid - 0.5) * c[0]), y: Math.round((j - mid - 0.5) * c[1]), w: c[0], h: c[1], v: v }); } });
+    return out;
+  }
+  function round2(v) { v = Math.round(Number(v) || 0); var p = v >= 100 ? Math.pow(10, String(v).length - 2) : 1; return Math.round(v / p) * p; }
+  function nf(n) { return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+  function dist(m) { return m < 1000 ? nf(m) + " m" : (Math.round(m / 100) / 10) + " km"; }
+  function vehicles(x) { return x.low === x.high ? nf(x.mid || x.high) : x.low > 0 ? nf(x.low) + " to " + nf(x.high) : "under " + nf(x.high); }
+  /* The traffic of the report as rows: the roads of the spot, then real counts nearby to compare with. */
+  function trafficRows(r) {
+    var t = (r && r.traffic) || {}, rows = [], big = 0;
+    (t.roads || []).forEach(function (x) {
+      if (x.basis === "none") { rows.push({ road: true, name: x.name || x.label, sub: (x.name ? x.label + ", " : "") + (x.beside ? "at the spot" : dist(x.m) + " away"), low: 0, high: 0, basis: "none", text: "Not published", rush: "", source: "No count is published for city roads like these, and counts from the provinces do not fit a dense city. Count it yourself below." }); return; }
+      big = Math.max(big, x.high);
+      rows.push({ road: true, name: x.name || x.label, sub: (x.name ? x.label + ", " : "") + (x.beside ? "at the spot" : dist(x.m) + " away"), low: x.low, high: x.high, mid: x.mid, basis: x.basis, text: vehicles(x) + " a day",
+        rush: x.basis === "class" ? "" : x.low === x.high ? nf(round2(x.mid * 0.07)) + " to " + nf(round2(x.mid * 0.12)) : nf(round2(x.low * 0.07)) + " to " + nf(round2(x.high * 0.12)),
+        source: x.basis === "counted" ? "Counted by " + (x.by || "the government") + " in " + x.year + ", all vehicles." : x.basis === "counts" ? "Estimate from published counts of this kind of road, " + x.year + ". Motorcycles and tricycles are not in it." : "Usual range for this kind of road, motorcycles included. No count is published for it." });
+    });
+    if (rows.some(function (x) { return x.basis === "counts"; })) (t.counted_near || []).forEach(function (c) { big = Math.max(big, c.vehicles); rows.push({ road: false, name: c.place, sub: "national road, " + nf(c.km) + " km away", low: c.vehicles, high: c.vehicles, mid: c.vehicles, basis: "real", text: nf(c.vehicles) + " a day", rush: "", source: "" }); });
+    return { rows: rows, top: big || 1 };
+  }
+  function trafficHead(r) {
+    var roads = ((r && r.traffic) || {}).roads || [], main = roads.filter(function (x) { return /^(trunk|primary)$/.test(x["class"]); })[0], first = roads[0], count = first && first.basis !== "none" && first.basis !== "class";
+    if (!first) return "How busy the spot is";
+    if (first.beside && count) return "A busy road at the spot: about " + vehicles(first) + " vehicles a day";
+    if (first.beside && /^(residential|living_street|unclassified)$/.test(first["class"])) return "A quiet street, " + (main ? dist(main.m) + " from a busy road" : "away from the busy roads");
+    if (first.beside && first.basis === "none") return "On " + (first.name || "a city road") + (main && main !== first ? ", " + dist(main.m) + " from " + (main.name || "a main road") : "");
+    if (first.beside) return "A local road, usually " + vehicles(first) + " vehicles a day";
+    return main ? "The nearest busy road is " + dist(main.m) + " away" : "No busy road close to the spot";
+  }
+  /* Everything the counter needs to say about a finished count. A busy hour holds 7% to 12% of a day. */
+  function countSays(c) {
+    if (!c || !(c.seconds >= 60)) return null;
+    var hour = function (n) { return round2((Number(n) || 0) * 3600 / c.seconds); }, v = hour(c.car) + hour(c.moto);
+    return { car: hour(c.car), moto: hour(c.moto), walk: hour(c.walk), low: round2(v / 0.12), high: round2(v / 0.07) };
+  }
+  /* The money line of the three cases, ready to draw: months across, pesos up. */
+  function moneyLines(c) {
+    var ends = c.cases.map(function (x) { return x.end; }), hi = Math.max.apply(null, ends.concat([0])), lo = Math.min.apply(null, ends.concat([-c.total])), pad = (hi - lo) * 0.06 || 1;
+    // A very good month would flatten the other two lines, so the top stops at three times the money put in.
+    hi = Math.min(hi, 3 * c.total); return { lo: lo < -2.2 * c.total ? -2.2 * c.total : lo - pad, hi: hi + pad, span: c.span, lines: c.cases.map(function (x) { return { id: x.id, label: x.label, from: -c.total, to: x.end, back: x.months <= c.span ? x.months : null }; }) };
+  }
+  function peso(n) { n = Math.round(Number(n) || 0); var a = Math.abs(n), t = a >= 1e6 ? (Math.round(a / 1e4) / 100) + " million" : nf(MONEY ? MONEY.near(a) : a); return (n < 0 ? "\u2212" : "") + "\u20b1" + t; }
+  function months(x) { return x.months === Infinity ? "Never at this rate" : x.months > 240 ? "Over 20 years" : x.months >= 36 ? "In about " + (Math.round(x.months / 6) / 2) + " years" : "In about " + Math.max(1, Math.round(x.months)) + " months"; }
+  function sold(q, i) { q = Math.ceil(q); return isFinite(q) ? nf(q) + " " + i.unit + (q === 1 ? "" : "s") + (i.monthly ? "" : " a day") : "no number of sales"; }
+  function range(o) { return o.high == null ? peso(o.low) + " and up" : o.low === o.high ? "about " + peso(o.low) : peso(o.low) + " to " + peso(o.high); }
+  /* Every business of the report side by side: what it costs to open, the sales that cover its bills, and its risk. */
+  function sideBySide(r, no, lot) {
+    return ((r && r.businesses) || []).map(function (b) {
+      var o = b.start || [], i = inputsOf(r, no, lot, b), t = MONEY.targets(i);
+      return { b: b, name: b.name, i: i, low: o.length ? Math.min.apply(null, o.map(function (x) { return x.low; })) : null, high: o.length ? Math.max.apply(null, o.map(function (x) { return x.high || x.low * 2; })) : null, open: o.some(function (x) { return x.high == null; }),
+        cost: !o.length ? "No figure published" : o.length === 1 ? range(o[0]) : range({ low: Math.min.apply(null, o.map(function (x) { return x.low; })), high: Math.max.apply(null, o.map(function (x) { return x.high || x.low; })) }), even: sold(t.even, i), possible: isFinite(t.even), level: MONEY.risks(r, b, i, lot).level };
+    });
+  }
+  /* A scale on which each step is ten times the one before: a stall of a few thousand and a station of millions fit on it. */
+  function tens(rows) {
+    var lo = Math.floor(Math.log10(Math.min.apply(null, rows.map(function (x) { return x.low; })))), hi = Math.ceil(Math.log10(Math.max.apply(null, rows.map(function (x) { return x.high; })))), ticks = [];
+    for (var e = lo; e <= hi; e++) ticks.push(Math.pow(10, e));
+    return { at: function (v) { return (Math.log10(v) - lo) / Math.max(1, hi - lo); }, ticks: ticks };
+  }
+  /* The businesses the calculator opens with: the report's order. */
+  function firstBiz(r) { var all = (r && r.businesses) || [], asked = all.filter(function (b) { return b.asked; })[0]; return asked ? asked.name : all.length ? all[0].name : ""; }
+
+  /* ---------------- what the customer did on this phone ---------------- */
+  var KEY = "esrealty_lr_mine_v1", photos = {}, mineNow = {};
+  function readAll() { try { return JSON.parse(win.localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } }
+  function mine(no) {
+    if (!mineNow[no]) { var all = win ? readAll() : {}; mineNow[no] = all[no] && typeof all[no] === "object" ? all[no] : {}; }
+    return mineNow[no];
+  }
+  function keep(no) { if (!win) return; try { var all = readAll(); all[no] = mineNow[no]; var names = Object.keys(all); while (names.length > 12) delete all[names.shift()]; win.localStorage.setItem(KEY, JSON.stringify(all)); } catch (e) { /* storage is full or off: the page still works */ } }
+  function photosOf(no) { return photos[no] || []; }
+  function bizOf(r, no) { var want = mine(no).biz || firstBiz(r), all = r.businesses || []; return all.filter(function (b) { return b.name === want; })[0] || all[0] || null; }
+  function inputsOf(r, no, lot, b) {
+    var d = MONEY.defaults(b, (r.place || {}).region, lot), typed = ((mine(no).calc || {})[b.name]) || {};
+    Object.keys(typed).forEach(function (k) { if (d[k] != null && isFinite(typed[k])) d[k] = Number(typed[k]); });
+    // Until the customer types their own number of sales, it follows the other figures.
+    if (typed.qty == null) { var t = MONEY.targets(d).aim; d.qty = isFinite(t) ? Math.max(1, Math.ceil(t)) : 1; }
+    return d;
+  }
+
+  /* ---------------- the page ---------------- */
+  function page(ui) {
+    var esc = ui.esc, ico = ui.ico, nice = ui.nice, view = "photo", viewOf = "", ticking = null;
+
+    function mapBox(o) {
+      // Streets, water and roofs are one drawing; names and pins are real text on top, so they stay readable on a phone.
+      var h = o.half, m = o.map || {}, at = function (x, y) { return "left:" + (50 + 50 * x / h).toFixed(2) + "%;top:" + (50 + 50 * y / h).toFixed(2) + "%"; };
+      var line = function (d, c) { return d ? '<path class="' + c + '" d="' + safe(d) + '"/>' : ""; };
+      return '<div class="lr-mapbox' + (o.cls ? " " + o.cls : "") + '" role="img" aria-label="' + esc(o.say) + '"><svg viewBox="' + [-h, -h, 2 * h, 2 * h].join(" ") + '" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
+        (o.photo ? '<image href="' + o.photo + '" x="' + -o.photoHalf + '" y="' + -o.photoHalf + '" width="' + 2 * o.photoHalf + '" height="' + 2 * o.photoHalf + '"/>' : "") +
+        (o.cells || []).map(function (c) { return '<rect class="lr-m-cell" x="' + c.x + '" y="' + c.y + '" width="' + c.w + '" height="' + c.h + '" style="opacity:' + (0.08 + 0.09 * c.v).toFixed(2) + '"/>'; }).join("") +
+        line(m.water, "lr-m-water") + line(m.stream, "lr-m-stream") + line(m.roofs, "lr-m-roof") + line(m.small, "lr-m-small") + line(m.mid, "lr-m-mid") + line(m.main, "lr-m-main") +
+        (o.rings || []).map(function (k) { return '<circle class="lr-m-ring" r="' + k[0] + '"/>'; }).join("") + '</svg>' +
+        (o.rings || []).map(function (k) { return k[0] <= h ? '<span class="lr-m-dist" style="' + at(0, -k[0]) + '">' + esc(k[1]) + '</span>' : ""; }).join("") +
+        (o.labels || []).map(function (l) { return '<span class="lr-m-name" style="' + at(l.x, l.y) + '">' + esc(l.t) + '</span>'; }).join("") +
+        (o.others || []).map(function (p) { return '<i class="lr-m-dot" style="' + at(p.x, p.y) + '"></i>'; }).join("") +
+        (o.pins || []).slice().reverse().map(function (p) { return '<b class="lr-m-pin" style="' + at(p.x, p.y) + '">' + p.n + '</b>'; }).join("") +
+        '<span class="lr-m-you" style="' + at(0, 0) + '">' + ico("pin") + '</span></div>';
+    }
+    function chips(name, list, now) { return '<div class="lr-tabs" role="group" aria-label="' + esc(name) + '">' + list.map(function (x) { return '<button type="button" ' + x[0] + ' aria-pressed="' + (x[1] === now) + '">' + esc(x[2]) + '</button>'; }).join("") + '</div>'; }
+    function bizChips(r, no, what) { var b = bizOf(r, no); return (r.businesses || []).length > 1 ? chips(what, r.businesses.map(function (x) { return ['data-lr-biz="' + esc(x.name) + '"', x.name, nice(x.name) + (x.asked ? " (your idea)" : "")]; }), b && b.name) : ""; }
+
+    /* 1. See the location */
+    function seeView(r) {
+      var ph = photoOf(r), maps = mapsOf(r) || {}, cells = peopleCells(((r.scene || {}).people)), out = "";
+      if (view === "photo" && !ph) view = maps.close ? "close" : "people";
+      if (view === "photo") out = mapBox({ half: ph.half_m, photo: ph.data, photoHalf: ph.half_m, cls: "lr-mapbox-photo", rings: [[500, "500 m"], [1000, "1 km"]], say: "Satellite photo of the area around the spot, about " + dist(2 * ph.half_m) + " across" }) +
+        '<p class="lr-src">Satellite photo put together from ' + (ph.passes > 1 ? esc(ph.passes) + " clear passes" : "one clear pass") + ', ' + esc(day(ph.from)) + ' to ' + esc(day(ph.to)) + '. ' + esc(ph.credit) + '.</p>';
+      else if (view === "close" && maps.close) out = mapBox({ half: maps.close.half_m, map: maps.close, rings: [[50, "50 m"], [150, "150 m"]], say: "Plan of the buildings and roads within " + maps.close.half_m + " metres of the spot" }) + '<p class="lr-src">Buildings, roads and water within ' + esc(maps.close.half_m) + ' m, from Overture Maps and OpenStreetMap contributors. New buildings can be missing.</p>';
+      else if (cells.length) out = mapBox({ half: (maps.near || {}).half_m || 3300, map: { water: (maps.near || {}).water, stream: (maps.near || {}).stream, mid: (maps.near || {}).mid, main: (maps.near || {}).main }, cells: cells, labels: labelsOn(maps.near || {}, (maps.near || {}).half_m || 3300, [], 5), rings: [[1000, "1 km"], [3000, "3 km"]], say: "Map of where people live within 3 kilometres. Darker squares hold more people." }) + '<p class="lr-src">Darker squares hold more people. Meta population map, about 2020.</p>';
+      return out;
+    }
+    function day(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || "")); return m ? Number(m[3]) + " " + "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[m[2] - 1] + " " + m[1] : ""; }
+    function see(r, no, own) {
+      var maps = mapsOf(r) || {}, tabs = [];
+      if (viewOf !== no) { view = "photo"; viewOf = no; }  // another report opens with its photo again
+      if (photoOf(r)) tabs.push(['data-lr-view="photo"', "photo", "From above"]);
+      if (maps.close) tabs.push(['data-lr-view="close"', "close", "Up close"]);
+      if (peopleCells((r.scene || {}).people).length) tabs.push(['data-lr-view="people"', "people", "Where people live"]);
+      if (!tabs.length) return "";
+      var pin = Number((r.place || {}).lat) + "," + Number((r.place || {}).lon), pics = seeView(r); // seeView settles which picture is showing
+      return '<section class="lr-proof" id="lr-s-see"><h2>See the location</h2>' + (tabs.length > 1 ? chips("Which picture", tabs, view) : "") + '<div data-lr-see>' + pics + '</div>' +
+        '<div class="lr-links"><a class="lr-btn lr-btn-quiet" href="https://www.google.com/maps/@?api=1&amp;map_action=pano&amp;viewpoint=' + pin + '" target="_blank" rel="noopener">See it from the street</a><a class="lr-btn lr-btn-quiet" href="https://www.google.com/maps/@?api=1&amp;map_action=map&amp;center=' + pin + '&amp;zoom=19&amp;basemap=satellite" target="_blank" rel="noopener">Zoom in on Google Maps</a></div>' +
+        (own ? '<div class="lr-own"><h3>Your own photos</h3><p class="lr-fine">Add up to four photos of the lot. They stay on this phone and go into your PDF.</p><div data-lr-photos>' + photoList(no) + '</div></div>' : "") + '</section>';
+    }
+    function photoList(no) {
+      var list = photosOf(no);
+      return (list.length ? '<ul class="lr-photos">' + list.map(function (p, i) { return '<li><img src="' + p.data + '" alt="Your photo ' + (i + 1) + '" width="' + p.w + '" height="' + p.h + '"><button type="button" data-lr-photo-off="' + i + '" aria-label="Remove photo ' + (i + 1) + '">' + ico("cross") + '</button></li>'; }).join("") + '</ul>' : "") +
+        (list.length < 4 ? '<label class="lr-btn lr-btn-quiet lr-file"><input type="file" accept="image/*" multiple data-lr-photo>' + (list.length ? "Add another photo" : "Add photos") + '</label>' : "") + '<p class="lr-status" data-lr-photo-status role="status"></p>';
+    }
+
+    /* 2. The map of competitors */
+    function rivalMap(r, no) {
+      var b = bizOf(r, no), f = b && frame(b, mapsOf(r)); if (!f) return "";
+      var on = rivalsOn(b, f.half), here = Number(b.here) || 0, km = Number(b.radius_km), shown = on.named.length + on.others.length;
+      var title = here === 0 ? "None within " + km + " km" + (b.rivals && b.rivals[0] ? ". The nearest is " + b.rivals[0].km + " km away" : "") : here + " within " + km + " km";
+      return '<p class="lr-m-head"><b>' + esc(nice(b.name)) + '</b> ' + esc(title) + '.</p>' +
+        mapBox({ half: f.half, map: f.map, rings: [[km * 1000, km + " km"]], pins: on.named, others: on.others, labels: labelsOn(f.map, f.half, on.named, 5), say: "Map of competitors. " + nice(b.name) + ": " + title }) +
+        (on.named.length ? '<ol class="lr-m-list">' + on.named.map(function (x) { return '<li><b>' + x.n + '</b><span>' + esc(x.name) + '</span><small>' + esc(x.km) + ' km</small></li>'; }).join("") + '</ol>' : "") +
+        (here > 60 ? '<p class="lr-fine">The 60 nearest are drawn. ' : shown < here ? '<p class="lr-fine">' : '<p class="lr-fine">') + (on.others.length ? "Small dots are the others. " : "") + 'Shops that are not on the map are not shown.</p><p class="lr-src">Map data: Overture Maps, OpenStreetMap contributors.</p>';
+    }
+    function map(r, no) {
+      if (!mapsOf(r) || !(r.businesses || []).length) return "";
+      return '<div class="lr-rivalmap" id="lr-s-map"><h3>Where the competitors are</h3>' + bizChips(r, no, "Business on the map") + '<div data-lr-rivalmap>' + rivalMap(r, no) + '</div></div>';
+    }
+
+    /* 3. Traffic */
+    var DRAW = { school: "school", "market or mall": "shop", hospital: "plus", terminal: "road", church: "building", "city or town hall": "building", factory: "building" };
+    function traffic(r, no, own) {
+      var t = r.traffic, d = trafficRows(r); if (!t || !(d.rows.length || (t.draws || []).length)) return "";
+      var pc = function (v) { return Math.max(0, Math.min(100, 100 * v / d.top)); }, rush = d.rows.filter(function (x) { return x.rush; })[0], seen = {};
+      return '<section class="lr-proof" id="lr-s-traffic"><h2>' + esc(trafficHead(r)) + '</h2>' +
+        (d.rows.length ? '<h3>Vehicles a day</h3><ul class="lr-traffic" data-lr-in>' + d.rows.map(function (x) {
+          var a = pc(x.low), z = pc(x.high), real = x.low === x.high;
+          return '<li class="' + (x.road ? "" : "lr-traffic-ref") + '"><div><b>' + esc(x.name) + '</b><small>' + esc(x.sub) + '</small></div><strong>' + esc(x.text) + '</strong>' + (x.basis === "none" ? "" : '<span class="lr-range' + (real ? " lr-range-one" : "") + '" aria-hidden="true"><i style="left:' + (real ? 0 : a).toFixed(1) + '%;width:' + Math.max(1.5, real ? z : z - a).toFixed(1) + '%"></i></span>') + '</li>';
+        }).join("") + '</ul>' : "") +
+        (rush ? '<div class="lr-tiles"><div class="lr-tile">' + ico("clock") + '<b>' + esc(rush.rush) + '</b><span>vehicles in the busiest hour on ' + esc(rush.name) + '</span></div>' + (t.draws_by_kind && t.draws_by_kind.school && t.draws_by_kind.school <= 30 ? '<div class="lr-tile">' + ico("school") + '<b>' + esc(t.draws_by_kind.school) + '</b><span>' + (t.draws_by_kind.school === 1 ? "school" : "schools") + ' within 1.5 km, busy at 7 AM and 4 PM</span></div>' : "") + '</div>' : "") +
+        '<details><summary>Where these figures come from</summary><ul class="lr-plain">' + d.rows.filter(function (x) { return x.source && !seen[x.source] && (seen[x.source] = 1); }).map(function (x) { return '<li>' + esc(x.source) + '</li>'; }).join("") +
+        (d.rows.some(function (x) { return x.basis === "counts"; }) ? '<li>We tested the estimate on ' + esc((t.tested || {}).counts || 65) + ' places with a real count: 7 in 10 fell inside the range shown.</li><li>The two lighter rows are real counts on national roads, for comparison.</li>' : "") + '<li>Nobody counted this exact spot. Your own count is better than any estimate.</li></ul></details>' +
+        ((t.draws || []).length ? '<h3>What brings people here</h3><ul class="lr-near">' + t.draws.slice(0, 6).map(function (x) { return '<li><span>' + ico(DRAW[x.kind] || "pin") + esc(x.name) + ' <small>' + esc(x.kind) + '</small></span><b>' + esc(dist(x.m)) + '</b></li>'; }).join("") + '</ul><p class="lr-src">From the map. A few may be placed wrongly, so check them on your visit.</p>' : "") +
+        (own ? '<div class="lr-count"><h3>Count it yourself in 15 minutes</h3><p class="lr-fine">Stand at the lot at a busy hour, press start, then tap once for everyone who passes.</p><div data-lr-count-box>' + counter(no) + '</div></div>' : "") + '</section>';
+    }
+    function counter(no) {
+      var c = mine(no).count || {}, on = !!c.started, says = !on && countSays(c), left = on ? Math.max(0, 900 - Math.round((Date.now() - c.started) / 1000)) : 900;
+      var b = function (k, label, icon) { return '<button type="button" data-lr-tap="' + k + '"' + (on ? "" : " disabled") + '>' + ico(icon) + '<b>' + nf(c[k] || 0) + '</b><span>' + label + '</span></button>'; };
+      return '<div class="lr-taps">' + b("car", "Cars, vans, jeepneys, trucks", "car") + b("moto", "Motorcycles, tricycles", "bike") + b("walk", "People walking", "walk") + '</div>' +
+        '<div class="lr-cta"><button type="button" class="lr-btn ' + (on ? "lr-btn-quiet" : "lr-btn-primary") + '" data-lr-count-go="' + (on ? "stop" : "start") + '">' + (on ? "Finish the count" : says ? "Count again" : "Start the count") + '</button><p class="lr-status" role="status" data-lr-clock>' + (on ? clock(left) + " left" : c.short ? "Count for at least one minute." : "") + '</p></div>' +
+        (says ? '<div class="lr-count-says">' + ico("check") + '<p>Your count, in one hour: <b>' + nf(says.car) + '</b> cars and trucks, <b>' + nf(says.moto) + '</b> motorcycles and tricycles, <b>' + nf(says.walk) + '</b> people walking. If that was a busy hour, a whole day is about <b>' + nf(says.low) + ' to ' + nf(says.high) + '</b> vehicles. It goes into your PDF.</p></div>' : "");
+    }
+    function clock(s) { return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2); }
+
+    /* 4. Money: startup cost, the calculator, what-ifs, risks */
+    function startChart(r, no, lot) {
+      var all = sideBySide(r, no, lot), rows = all.filter(function (x) { return x.low; }), none = all.filter(function (x) { return !x.low; });
+      if (!all.length) return "";
+      var t = rows.length ? tens(rows) : null, last = t ? t.ticks.length - 1 : 0;
+      return '<h3>Cost and risk of each business</h3><div class="lr-startc" data-lr-in><ul class="lr-startl">' + rows.concat(none).map(function (x) {
+        return '<li><b>' + esc(nice(x.name)) + '</b><span>' + esc(x.cost) + '</span>' + (x.low ? '<span class="lr-range" aria-hidden="true"><i style="left:' + (100 * t.at(x.low)).toFixed(1) + '%;width:' + Math.max(2, 100 * (t.at(x.high) - t.at(x.low))).toFixed(1) + '%"></i></span>' : "") +
+          '<small>' + (x.possible ? "Covers its bills at " + esc(x.even) : "The price does not cover the goods") + '</small>' + mark(x.level) + '</li>';
+      }).join("") + '</ul>' + (t ? '<div class="lr-axis" aria-hidden="true">' + t.ticks.map(function (v, k) { return '<span style="left:' + (100 * k / Math.max(1, last)).toFixed(1) + '%">' + (v >= 1e6 ? "\u20b1" + v / 1e6 + "M" : v >= 1e3 ? "\u20b1" + v / 1e3 + "k" : "\u20b1" + v) + '</span>'; }).join("") + '</div>' : "") + '</div>' +
+        '<p class="lr-src">Startup cost from published guides and franchise lists, smallest setup to largest. Each step of the scale is ten times the one before. Sales and risk use the example figures of the calculator below.</p>';
+    }
+    var FIELD = [["setup", "Setup and equipment (\u20b1)", 1000], ["qty", "", 1], ["sale", "", 1], ["goods", "Cost of goods (% of the price)", 1], ["rent", "Rent a month (\u20b1)", 500], ["staff", "Paid staff", 1], ["wage", "Wage a day for each (\u20b1)", 5], ["other", "Power, water and other bills a month (\u20b1)", 500], ["days", "Days open a month", 1]];
+    function form(r, no, lot, b) {
+      var i = inputsOf(r, no, lot, b), opts = b.start || [], label = { qty: i.monthly ? cap(i.unit) + "s sold or rented a month" : cap(i.unit) + "s a day", sale: "Price for each " + i.unit + " (\u20b1)" };
+      return (opts.length ? '<fieldset class="lr-opts"><legend>What you would open</legend>' + opts.map(function (o, k) { return '<label><input type="radio" name="lrOption" value="' + k + '"' + (k === i.option ? " checked" : "") + '><span><b>' + esc(o.label) + '</b><em>' + esc(range(o)) + '</em><small>' + esc(o.source) + ", " + esc(o.year) + (o.without ? ". Not in it: " + esc(o.without) : "") + '</small></span></label>'; }).join("") + '</fieldset>' : '<p class="lr-note">No startup cost is published for this business. Type the quote you get from a supplier.</p>') +
+        '<div class="lr-calc-in">' + FIELD.filter(function (f) { return !(f[0] === "days" && i.monthly); }).map(function (f) { return '<label><span>' + esc(f[1] || label[f[0]]) + '</span><input type="number" inputmode="decimal" min="0" step="any" data-step="' + f[2] + '" name="lrc-' + f[0] + '" ' + (f[0] === "setup" && !i.setup ? 'placeholder="Not known yet"' : 'value="' + (Math.round(i[f[0]] * 100) / 100) + '"') + '></label>'; }).join("") + '</div>' +
+        '<p class="lr-fine">These are example figures to start with, not a forecast. Change them to yours. The number of sales starts at what would bring your money back in ' + esc(i.aim >= 24 ? i.aim / 12 + " years" : i.aim + " months") + '. Staff starts at the top minimum wage of the region (' + esc(MONEY.WAGE_SRC) + ').' + (((mine(no).calc || {})[b.name]) ? ' <button type="button" class="lr-link" data-lr-calc-reset>Start over</button>' : "") + '</p>';
+    }
+    function cap(s) { s = String(s); return s.charAt(0).toUpperCase() + s.slice(1); }
+    function chart(c) {
+      var d = moneyLines(c), W = 640, H = 300, L = 8, R = 136, T = 14, B = 30, x = function (m) { return L + (W - L - R) * m / d.span; }, y = function (v) { return T + (H - T - B) * (d.hi - v) / (d.hi - d.lo); };
+      var ends = d.lines.map(function (l) {
+        // A line that leaves the picture stops at its edge.
+        var k = 1, v = l.to; if (v > d.hi) k = (d.hi - l.from) / (l.to - l.from); if (v < d.lo) k = (l.from - d.lo) / (l.from - l.to); k = Math.max(0, Math.min(1, k));
+        return { id: l.id, label: l.label, x: x(d.span * k), y: y(l.from + (l.to - l.from) * k), back: l.back };
+      }), marks = ends.concat([{ label: "Money back", y: y(0), line: true }]).sort(function (a, b) { return a.y - b.y; }), last = -99;
+      marks.forEach(function (m) { m.ly = Math.max(m.y, last + 22); last = m.ly; });
+      if (last > H - B) marks.forEach(function (m) { m.ly -= last - (H - B); });
+      var step = d.span > 60 ? 24 : d.span > 40 ? 12 : 6, ticks = ""; for (var m = 0; m <= d.span; m += step) ticks += '<text class="lr-c-tick" x="' + x(m).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="' + (m ? "middle" : "start") + '">' + (d.span > 60 ? m / 12 + " yr" : m) + '</text>';
+      return '<figure class="lr-chart"><figcaption>Your money over ' + (d.span % 12 ? d.span + " months" : d.span / 12 + " years") + '</figcaption><svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(c.cases.map(function (k) { return k.label + ": " + (k.end >= 0 ? "ahead by " : "behind by ") + peso(Math.abs(k.end)); }).join(". ")) + '">' +
+        '<line class="lr-c-zero" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(0).toFixed(1) + '" y2="' + y(0).toFixed(1) + '"/>' +
+        ends.map(function (l) { return '<path class="lr-c-line lr-c-' + l.id + '" d="M' + x(0).toFixed(1) + " " + y(-c.total).toFixed(1) + "L" + l.x.toFixed(1) + " " + l.y.toFixed(1) + '"/>' + (l.back ? '<circle class="lr-c-dot lr-c-' + l.id + '" cx="' + x(l.back).toFixed(1) + '" cy="' + y(0).toFixed(1) + '" r="5"/>' : ""); }).join("") +
+        marks.map(function (l) { return '<text class="' + (l.line ? "lr-c-tick" : "lr-c-name") + '" x="' + (W - R + 10) + '" y="' + (l.ly + 5).toFixed(1) + '">' + l.label + '</text>'; }).join("") + ticks + '</svg><p class="lr-src">' + (d.span > 60 ? "Years" : "Months") + ' after opening. Each line starts at the money you put in.</p></figure>';
+    }
+    var MARK = { low: ["Low", 1], medium: ["Medium", 2], high: ["High", 3] };
+    function mark(level) { var m = MARK[level]; return '<span class="lr-risk lr-risk-' + level + '"><i></i><i' + (m[1] > 1 ? "" : ' class="off"') + '></i><i' + (m[1] > 2 ? "" : ' class="off"') + '></i>' + m[0] + '</span>'; }
+    function answer(r, no, lot, b) {
+      var i = inputsOf(r, no, lot, b), c = MONEY.calc(i, b), m = MONEY.money(i), plan = c.cases[1], risk = MONEY.risks(r, b, i, lot), top = m.lines.reduce(function (s, x) { return Math.max(s, x.pesos); }, 1), possible = isFinite(c.targets.even);
+      return '<div class="lr-out"><div class="lr-tiles lr-tiles-3"><div class="lr-tile lr-tile-key">' + ico("wallet") + '<b>' + esc(peso(m.total)) + '</b><span>' + (c.partial ? "for the first three months of bills, without the setup cost" : "money at risk to open") + '</span></div>' +
+        '<div class="lr-tile">' + ico("check") + '<b>' + (possible ? esc(nf(Math.ceil(c.targets.even))) : "None") + '</b><span>' + (possible ? esc(i.unit) + (Math.ceil(c.targets.even) === 1 ? "" : "s") + (i.monthly ? " a month" : " a day") + ' to cover the bills' : "This price does not cover the cost of goods") + '</span></div>' +
+        (c.partial ? '<div class="lr-tile">' + ico("clipboard") + '<b>Ask first</b><span>Get a supplier\u2019s quote and type it under Setup and equipment</span></div></div>' : '<div class="lr-tile">' + ico("clock") + '<b>' + esc(plan.months === Infinity ? "Never" : plan.months >= 36 ? (Math.round(plan.months / 6) / 2) + " years" : Math.max(1, Math.round(plan.months)) + " months") + '</b><span>to get your money back, if you sell ' + esc(sold(i.qty, i)) + '</span></div></div>') +
+        '<h3>What the money is for</h3><div class="lr-rows">' + m.lines.map(function (x) { return '<span>' + esc(x.label) + '</span>' + ui.bar(100 * x.pesos / top) + '<b>' + esc(peso(x.pesos)) + '</b>'; }).join("") + '</div>' +
+        '<h3>Three ways it can go</h3><ul class="lr-cases">' + c.cases.map(function (x) { return '<li class="lr-case-' + x.id + (x.left < 0 ? " lr-case-short" : "") + '"><h4>' + x.label + '</h4><small>' + esc(sold(x.qty, i)) + '</small><b>' + esc(peso(x.left)) + '</b><span>' + (x.left < 0 ? "short each month" : "left each month, before tax") + '</span><em>' + (c.partial ? "" : x.left > 0 ? "Money back " + esc(months(x).toLowerCase()) : "The money does not come back") + '</em></li>'; }).join("") + '</ul>' + (c.partial ? "" : chart(c)) +
+        '<h3>What if\u2026</h3><table class="lr-table lr-whatif"><thead><tr><th scope="col">If this happens</th><th scope="col">Left each month</th><th scope="col">Change</th></tr></thead><tbody>' + c.whatif.map(function (x) { return '<tr><th scope="row">' + esc(x.label) + '</th><td' + (x.left < 0 ? ' class="lr-neg"' : "") + '>' + esc(peso(x.left)) + '</td><td>' + esc(peso(x.left - plan.left)) + '</td></tr>'; }).join("") + '</tbody></table>' +
+        '<h3>The risks, one by one</h3><p class="lr-risk-all">' + mark(risk.level) + '<span>risk overall for ' + esc(nice(b.name).toLowerCase()) + ' at this spot</span></p><ul class="lr-risks">' + risk.rows.map(function (x) { return '<li><div><b>' + esc(x.name) + '</b><p>' + esc(x.why) + '</p></div>' + mark(x.level) + '</li>'; }).join("") + '</ul>' +
+        '<p class="lr-fine">This works out your own figures. It is not a forecast or a promise of income. Tax, loan payments and your own pay are not in it.</p></div>';
+    }
+    function money(r, no, lot) {
+      if (!MONEY || !(r.businesses || []).length) return "";
+      var b = bizOf(r, no);
+      return '<section class="lr-proof" id="lr-s-money"><h2>What it takes to start, and what you risk</h2>' + startChart(r, no, lot) + '<h3>Risk and reward calculator</h3>' + bizChips(r, no, "Business in the calculator") +
+        '<div data-lr-calc>' + form(r, no, lot, b) + '</div><div data-lr-answer aria-live="polite">' + answer(r, no, lot, b) + '</div></section>';
+    }
+    function whatIf(r) {
+      var list = r.what_if || []; if (!list.length) return "";
+      return '<h3>What could change at this spot</h3><ul class="lr-change">' + list.map(function (x) { return '<li class="lr-change-' + esc(x.tone) + '">' + ico(x.tone === "up" ? "people" : x.tone === "down" ? "flag" : "slope") + '<div><b>' + esc(x.name) + '</b><p>' + esc(x.text) + '</p></div></li>'; }).join("") + '</ul>';
+    }
+
+    /* What the customer does. Each handler answers true when the event was its own. `o` is the open
+     * report: { r, no, lot, root }. */
+    function put(o, sel, html) { var el = o.root.querySelector(sel); if (el) el.innerHTML = html; }
+    function press(o, sel, on) { o.root.querySelectorAll(sel).forEach(function (n) { n.setAttribute("aria-pressed", on(n) ? "true" : "false"); }); }
+    function answerAgain(o) { put(o, "[data-lr-answer]", answer(o.r, o.no, o.lot, bizOf(o.r, o.no))); }
+    function click(t, o) {
+      t = t.closest("[data-lr-view],[data-lr-biz],[data-lr-count-go],[data-lr-tap],[data-lr-photo-off],[data-lr-calc-reset]"); if (!t) return false;
+      var my = mine(o.no);
+      if (t.hasAttribute("data-lr-view")) { view = t.getAttribute("data-lr-view"); put(o, "[data-lr-see]", seeView(o.r)); press(o, "[data-lr-view]", function (n) { return n.getAttribute("data-lr-view") === view; }); }
+      else if (t.hasAttribute("data-lr-biz")) {
+        my.biz = t.getAttribute("data-lr-biz"); keep(o.no);
+        press(o, "[data-lr-biz]", function (n) { return n.getAttribute("data-lr-biz") === my.biz; });
+        put(o, "[data-lr-rivalmap]", rivalMap(o.r, o.no)); if (MONEY) { put(o, "[data-lr-calc]", form(o.r, o.no, o.lot, bizOf(o.r, o.no))); answerAgain(o); }
+        show(o);
+      } else if (t.hasAttribute("data-lr-tap")) { var k = t.getAttribute("data-lr-tap"); if (my.count && my.count.started) { my.count[k] = (my.count[k] || 0) + 1; t.querySelector("b").textContent = nf(my.count[k]); keep(o.no); } }
+      else if (t.hasAttribute("data-lr-count-go")) { if (t.getAttribute("data-lr-count-go") === "start") { my.count = { car: 0, moto: 0, walk: 0, started: Date.now() }; keep(o.no); run(o); } else finish(o); put(o, "[data-lr-count-box]", counter(o.no)); }
+      else if (t.hasAttribute("data-lr-photo-off")) { photosOf(o.no).splice(Number(t.getAttribute("data-lr-photo-off")), 1); put(o, "[data-lr-photos]", photoList(o.no)); }
+      else if (t.hasAttribute("data-lr-calc-reset")) { delete (my.calc || {})[bizOf(o.r, o.no).name]; keep(o.no); put(o, "[data-lr-calc]", form(o.r, o.no, o.lot, bizOf(o.r, o.no))); answerAgain(o); }
+      return true;
+    }
+    function finish(o) { var c = mine(o.no).count; if (!c || !c.started) return; c.seconds = Math.min(900, Math.round((Date.now() - c.started) / 1000)); c.short = c.seconds < 60; c.on = new Date(c.started + 288e5).toISOString().slice(0, 16).replace("T", " "); delete c.started; keep(o.no); win.clearInterval(ticking); ticking = null; }
+    function run(o) {
+      win.clearInterval(ticking);
+      ticking = win.setInterval(function () {
+        var c = mine(o.no).count, el = o.root.isConnected && o.root.querySelector("[data-lr-clock]");
+        if (!c || !c.started || !el) { win.clearInterval(ticking); ticking = null; return; }
+        var left = 900 - Math.round((Date.now() - c.started) / 1000);
+        if (left <= 0) { finish(o); put(o, "[data-lr-count-box]", counter(o.no)); } else el.textContent = clock(left) + " left";
+      }, 1000);
+    }
+    function typed(t, o) {
+      var m = /^lrc-(\w+)$/.exec(t.name || ""), b;
+      if (!m && t.name !== "lrOption") return false;
+      var my = mine(o.no); b = bizOf(o.r, o.no); my.calc = my.calc || {}; var v = my.calc[b.name] = my.calc[b.name] || {};
+      if (m) { if (t.value === "") return true; v[m[1]] = Math.max(0, Number(t.value) || 0); }
+      else { var op = (b.start || [])[Number(t.value)]; v.option = Number(t.value); v.setup = MONEY.near((op.low + (op.high || op.low)) / 2); var box = o.root.querySelector('[name="lrc-setup"]'); if (box) box.value = v.setup; }
+      keep(o.no);
+      if (v.qty == null) { var q = o.root.querySelector('[name="lrc-qty"]'); if (q) q.value = inputsOf(o.r, o.no, o.lot, b).qty; }
+      answerAgain(o); return true;
+    }
+    /* A chosen photo is made smaller on the phone itself; the original never leaves it. */
+    function picked(t, o) {
+      if (!t.hasAttribute || !t.hasAttribute("data-lr-photo")) return false;
+      var list = photos[o.no] = photosOf(o.no), files = Array.prototype.slice.call(t.files || [], 0, 4 - list.length), left = files.length, failed = 0;
+      var done = function () { if (--left > 0) return; put(o, "[data-lr-photos]", photoList(o.no)); if (failed) put(o, "[data-lr-photo-status]", "One photo could not be read. Try a JPEG or PNG."); };
+      files.forEach(function (f) {
+        var url = win.URL.createObjectURL(f), im = new win.Image();
+        im.onload = function () {
+          var k = Math.min(1, 1200 / Math.max(im.naturalWidth, im.naturalHeight)), cv = win.document.createElement("canvas");
+          cv.width = Math.max(1, Math.round(im.naturalWidth * k)); cv.height = Math.max(1, Math.round(im.naturalHeight * k));
+          cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
+          if (list.length < 4) list.push({ data: cv.toDataURL("image/jpeg", 0.8), w: cv.width, h: cv.height });
+          win.URL.revokeObjectURL(url); done();
+        };
+        im.onerror = function () { failed++; win.URL.revokeObjectURL(url); done(); };
+        im.src = url;
+      });
+      return true;
+    }
+    /* A count that was running when the page was drawn again keeps running. */
+    /* The chosen button of a sliding row is brought into sight. */
+    function show(o) { o.root.querySelectorAll(".lr-tabs").forEach(function (row) { var on = row.querySelector('[aria-pressed="true"]'); if (on && row.scrollWidth > row.clientWidth) row.scrollLeft = on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2; }); }
+    function bind(o) { show(o); var c = mine(o.no).count; if (c && c.started && !ticking) { if (Date.now() - c.started >= 900000) { finish(o); put(o, "[data-lr-count-box]", counter(o.no)); } else run(o); } }
+    return { see: see, map: map, traffic: traffic, money: money, whatIf: whatIf, click: click, typed: typed, picked: picked, bind: bind };
+  }
+
+  return { page: page, safe: safe, spot: spot, photoOf: photoOf, mapsOf: mapsOf, frame: frame, rivalsOn: rivalsOn, labelsOn: labelsOn, peopleCells: peopleCells, trafficRows: trafficRows, trafficHead: trafficHead, countSays: countSays, moneyLines: moneyLines, peso: peso, months: months, sold: sold, range: range, dist: dist, sideBySide: sideBySide, tens: tens, firstBiz: firstBiz, mine: mine, photosOf: photosOf, bizOf: bizOf, inputsOf: inputsOf };
+});

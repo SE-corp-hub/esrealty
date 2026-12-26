@@ -27,9 +27,10 @@ It ships switched off. The Super Admin turns it on in Brokerage > Report orders.
 | Tables | `supabase/migrations/0024_report_orders.sql` |
 | Calculator, draft tool, snapshot builder | `tools/location/` |
 | Batangas snapshot and the sample report | `data/location-snapshot/` (rebuilt monthly by `location-snapshot.yml`) |
+| Pictures, traffic, calculator | `tools/location/scene.py`, `traffic_counts.csv`, `traffic_fit.py`, `js/location_scene.js` (page and PDF parts), `js/location_money.js` (startup costs and sums) |
 | Quick report | `tools/location/quick_report.js` (the rules), `tools/location/quick_job.js` and `location-quick-report.yml` (the job, every five minutes) |
 | Late-order alert | `tools/report_orders_overdue.js`, a step in `lead-response.yml` |
-| Tests | `tests/report_order_node.js`, `report_guard_node.js`, `location_snapshot_node.js`, `paid_location_report_node.js`, `quick_report_node.js`, `location_report_e2e.js`, `tests/db/test_report_orders.sql` |
+| Tests | `tests/report_order_node.js`, `report_guard_node.js`, `location_snapshot_node.js`, `paid_location_report_node.js`, `quick_report_node.js`, `location_scene_node.js`, `location_report_e2e.js`, `tests/db/test_report_orders.sql` |
 
 ## Rules that must hold
 
@@ -75,7 +76,26 @@ tables kept whole, and the inputs, limits and sources at the back. The rules are
 Bauan sample (7 PDF pages), Makati (5) and Boracay (5). The Bauan PDF still ends on a page that is
 about a third full.
 
+## A fuller picture of the spot (27 Dec 2026)
+
+The owner asked for more detail: an image of the location, average traffic, a map of competitors, a
+risk and reward calculator, the starting investment, full scenarios, and more pictures. Added to the
+page, the PDF (Bauan sample now 13 pages, Makati 11, Boracay 10) and the spreadsheet:
+
+- **See the location**: a satellite photo (Sentinel-2, 10 m detail, free to reuse with its credit), a
+  close-up plan, where people live, links to Street View, and up to four photos of the customer's own.
+- **Map of competitors**: numbered pins, one business at a time, with the list beside it.
+- **Average traffic**: a range for each road by the spot, checked against 65 real counts, plus a
+  15-minute counter for the customer. City roads with no published count get no number.
+- **Money and risk**: published startup costs, a calculator the customer can change, a slow, a planned
+  and a busy month, what-ifs, and each risk marked low, medium or high with its reason.
+- The spreadsheet has the same calculator as working formulas.
+
+Limits, said in the report too: the photo shows blocks and roads, not single houses; traffic is an
+estimate without motorcycles and tricycles; startup costs are from guides of 2022 to 2026; example
+prices are Claude's, to be changed by the customer; some places on the map are placed wrongly,
+mostly in city centres. How each is made is in `supabase/functions/report-order/README.md`.
+
 ## Left for later
 
-Lot comparison, the broker pack, the reviewed study as a product, satellite view, photo upload,
-automatic refunds, Apify rivals from a job, the report in Filipino.
+Lot comparison, the broker pack, the reviewed study as a product, automatic refunds, Apify rivals from a job, the report in Filipino.

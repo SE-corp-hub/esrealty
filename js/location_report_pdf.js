@@ -3,6 +3,10 @@
  * download is asked for). pdf-lib, the QR tool and the spreadsheet writer are the site's own
  * vendored copies; nothing is sent anywhere.
  *
+ * The pictures (satellite photo, close-up plan, people map, competitor maps, the money line) are drawn
+ * from the same record and the same helpers as the web page (js/location_scene.js). What the customer
+ * typed in the calculator, counted at the roadside or photographed is read from their own phone.
+ *
  * PDF rules: page 1 stands alone (verdict, reasons, score, rings, the compare table, date, report
  * number); every section heading states its finding, in the same words as the web page
  * (js/location_idea.js); a table is kept on one page when it can fit, and repeats its heading row
@@ -16,7 +20,7 @@
 
   // The standard PDF fonts hold Western characters only.
   function clean(v) {
-    return String(v == null ? "" : v).replace(/\u20b1/g, "P").replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, "-").replace(/\u2026/g, "...").replace(/\u00a0/g, " ").replace(/[^\x20-\x7e\u00a1-\u00ff]/g, "");
+    return String(v == null ? "" : v).replace(/\u20b1/g, "P").replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2012-\u2015\u2212]/g, "-").replace(/\u2026/g, "...").replace(/\u00a0/g, " ").replace(/[^\x20-\x7e\u00a1-\u00ff]/g, "");
   }
   function num(n) { return new Intl.NumberFormat("en-PH", { maximumFractionDigits: 0 }).format(Math.round(Number(n) || 0)); }
   function pesos(n) { n = Number(n) || 0; return "P" + (n >= 1e6 ? (Math.round(n / 1e5) / 10) + "M" : num(n)); }
@@ -33,6 +37,15 @@
     return out;
   }
 
+  /* The satellite photo and the customer's own photos, ready to draw. One that cannot be read is left out. */
+  function pictures(doc, report) {
+    var S = window.ESREALTY_LR_SCENE, ph = S && S.photoOf(report), own = S ? S.photosOf((report.about || {}).order_no || "sample") : [];
+    var jpg = function (d) { return doc.embedJpg(d).catch(function () { return null; }); };
+    return Promise.all([ph ? jpg(ph.data) : null].concat(own.map(function (p) { return jpg(p.data); }))).then(function (x) { return { photo: x[0], own: x.slice(1).filter(Boolean) }; });
+  }
+  var SIDE = { N: "north", NE: "north-east", E: "east", SE: "south-east", S: "south", SW: "south-west", W: "west", NW: "north-west" };
+  function day(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || "")); return m ? Number(m[3]) + " " + "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[m[2] - 1] + " " + m[1] : ""; }
+
   /* `order` is optional: when given, the PDF also lists what the customer told us. */
   var LOT_LABEL = { area: "Lot size", sqm: "Exact size (sqm)", frontage: "Frontage (m)", road: "Road in front", position: "Where the lot sits", use_now: "On the lot now", ground: "The ground", utilities: "Already at the lot", land_class: "Land class on the tax declaration", tenure: "The lot is", rent: "Monthly rent", budget: "Budget to start", beside: "Beside the lot", costs: "Expected monthly costs", staff: "Staff", hours: "Opening hours", other: "Other notes" };
   var PART = { People: ["People nearby", "How many people live close to the spot."], Gap: ["Few competitors", "How few businesses of this kind are already nearby."], Access: ["Easy to reach", "How easy the spot is to reach by road."], Data: ["How sure we are", "How complete the map and the figures are for this area."] };
@@ -44,14 +57,16 @@
        * lines, it is laid out again a little tighter (table rows, fact rows and lists only), and the
        * tighter one is kept only if it saves that page. */
       function build(tight) { return PDFLib.PDFDocument.create().then(function (doc) {
-        var rgb = PDFLib.rgb, ink = rgb(0.08, 0.07, 0.06), mute = rgb(0.42, 0.38, 0.35), line = rgb(0.85, 0.82, 0.79), accent = rgb(0.71, 0.32, 0.12), ok = rgb(0.12, 0.42, 0.27), soft = rgb(0.98, 0.93, 0.9), grey = rgb(0.64, 0.6, 0.57);
-        return Promise.all([doc.embedFont(PDFLib.StandardFonts.Helvetica), doc.embedFont(PDFLib.StandardFonts.HelveticaBold)]).then(function (fonts) {
-          var F = fonts[0], B = fonts[1];
+        var rgb = PDFLib.rgb, ink = rgb(0.08, 0.07, 0.06), mute = rgb(0.42, 0.38, 0.35), line = rgb(0.85, 0.82, 0.79), accent = rgb(0.71, 0.32, 0.12), ok = rgb(0.12, 0.42, 0.27), soft = rgb(0.98, 0.93, 0.9), bad = rgb(0.64, 0.17, 0.14), grey = rgb(0.64, 0.6, 0.57);
+        return Promise.all([doc.embedFont(PDFLib.StandardFonts.Helvetica), doc.embedFont(PDFLib.StandardFonts.HelveticaBold), pictures(doc, report)]).then(function (fonts) {
+          var F = fonts[0], B = fonts[1], pics = fonts[2];
           var r = report, v = r.verdict || {}, a = r.about || {}, p = r.place || {}, loc = r.location || {}, ch = r.checks || {}, people = r.people || {};
           // Names and section findings: the same ones the web page shows.
           var I = window.ESREALTY_LR_IDEA || null;
+          var full = W - 2 * M;
           var nice = function (n) { return I ? I.title(n) : tidy(n); }, groupName = function (g) { return I ? I.group(g) : tidy(g); };
           var Hd = I ? I.heads(r) : { biz: "Businesses checked at this spot", people: "People and spending nearby", place: "The land around the spot", next: "What to do next" };
+          var S = window.ESREALTY_LR_SCENE || null, C = window.ESREALTY_LR_MONEY || null, maps = S && S.mapsOf(r), no = a.order_no || "sample", lot = (order || {}).lot || {}, my = S ? S.mine(no) : {};
           var where = clean([p.barangay, p.town, p.province].filter(Boolean).join(", "));
           var page, y;
           var qr = qrcode(0, "M"); qr.addData(String(link)); qr.make();
@@ -98,11 +113,11 @@
           function note(s) { text(s, { size: 8.5, color: mute, after: 6 }); }
           /* A table: items in rows, measures in columns, the unit in the heading, numbers to the right.
            * A cell is text, { text, bold, color } or { bar: 0..1 }. `top` tints the row the report is about. */
-          function table(cols, rows, opt) {
+          function table(cols, rows, opt, onlyIfItFits) {
             var o = opt || {}, size = o.size || 9.5, lh = size * 1.35, hs = 8.5, hl = hs * 1.3;
             var lines = function (c, col) { return c && typeof c === "object" && c.bar != null ? [""] : wrap(c && typeof c === "object" ? c.text : c, (col.bold || (c && c.bold)) ? B : F, size, col.w - 8); };
             var headH = Math.max.apply(null, cols.map(function (c) { return wrap(c.label, B, hs, c.w - 8).length; })) * hl + 8;
-            var rowH = function (row) { return Math.max.apply(null, row.map(function (c, i) { return lines(c, cols[i]).length; })) * lh + (tight ? 5 : 8); };
+            var rowH = function (row) { return Math.max.apply(null, row.map(function (c, i) { return lines(c, cols[i]).length; })) * lh + (tight || o.close ? 5 : 8); };
             var total = headH + rows.reduce(function (sum, row) { return sum + rowH(row); }, 0) + (o.caption ? heightOf(o.caption, 8.5, W - 2 * M) * 0.9 + 12 : 8);
             function head() {
               var x = M;
@@ -115,6 +130,7 @@
             }
             // The title travels with its table: it never sits alone at the foot of a page.
             if (o.title) total += 26;
+            if (onlyIfItFits && y - total < FOOT + 8) return 0;
             need(total <= BODY ? total : headH + 80 + (o.title ? 26 : 0));
             if (o.title) sub(o.title);
             head();
@@ -124,9 +140,9 @@
               if (o.top === ri) page.drawRectangle({ x: M, y: y - h, width: W - 2 * M, height: h, color: soft });
               row.forEach(function (c, i) {
                 var col = cols[i], obj = c && typeof c === "object";
-                if (obj && c.bar != null) bar(x + 6, y - h / 2, col.w - 12, c.bar, c.color);
+                if (obj && c.bar != null) { if (c.bar) bar(x + 6, y - h / 2, col.w - 12, c.bar, c.color, c.from); }
                 else {
-                  var font = (col.bold || (obj && c.bold)) ? B : F, yy = y - (tight ? 2.5 : 4) - size + 1;
+                  var font = (col.bold || (obj && c.bold)) ? B : F, yy = y - (tight || o.close ? 2.5 : 4) - size + 1;
                   lines(c, col).forEach(function (ln) { page.drawText(ln, { x: col.align === "r" ? x + col.w - 4 - font.widthOfTextAtSize(ln, size) : x + 4, y: yy, size: size, font: font, color: (obj && c.color) || ink }); yy -= lh; });
                 }
                 x += col.w;
@@ -137,10 +153,10 @@
             return total;
           }
           /* Pictures: a rounded bar, a tick, and the score dial (an arc of three quarters of a circle). */
-          function bar(x, yy, w, frac, color) {
-            var h = 5, f = Math.max(0, Math.min(1, frac || 0));
+          function bar(x, yy, w, frac, color, from) {
+            var h = 5, f = Math.max(0, Math.min(1, frac || 0)), a = Math.max(0, Math.min(f, from || 0));
             page.drawLine({ start: { x: x + h / 2, y: yy }, end: { x: x + w - h / 2, y: yy }, thickness: h, color: line, lineCap: PDFLib.LineCapStyle.Round });
-            if (f > 0) page.drawLine({ start: { x: x + h / 2, y: yy }, end: { x: x + h / 2 + Math.max(0.1, (w - h) * f), y: yy }, thickness: h, color: color || accent, lineCap: PDFLib.LineCapStyle.Round });
+            if (f > 0) page.drawLine({ start: { x: x + h / 2 + (w - h) * a, y: yy }, end: { x: x + h / 2 + Math.max(0.1, (w - h) * f), y: yy }, thickness: h, color: color || accent, lineCap: PDFLib.LineCapStyle.Round });
           }
           function tick(x, yy, color) { page.drawSvgPath("M0 4.5 L3.5 8 L9.5 0.5", { x: x, y: yy, borderColor: color || ok, borderWidth: 1.6, borderLineCap: PDFLib.LineCapStyle.Round }); }
           function arc(x, yTop, rad, frac, color, width) {
@@ -148,6 +164,47 @@
             var pt = function (a) { return (c + rad * Math.cos(a)).toFixed(2) + " " + (c + rad * Math.sin(a)).toFixed(2); };
             page.drawSvgPath("M" + pt(a0) + " A" + rad + " " + rad + " 0 " + (sweep > 180 ? 1 : 0) + " 1 " + pt(a1), { x: x, y: yTop, borderColor: color, borderWidth: width, borderLineCap: PDFLib.LineCapStyle.Round });
           }
+          /* A map or photo in a frame: `half` metres from the spot to each side edge, x to the right and y down. */
+          function picture(x, yTop, w, h, o) {
+            var k = w / (2 * o.half), cx = x + w / 2, cy = yTop - h / 2, at = function (px, py) { return [cx + px * k, cy - py * k]; }, L = PDFLib;
+            page.pushOperators(L.pushGraphicsState(), L.rectangle(x, yTop - h, w, h), L.clip(), L.endPath());
+            page.drawRectangle({ x: x, y: yTop - h, width: w, height: h, color: rgb(0.985, 0.975, 0.96) });
+            if (o.photo) { var side = 2 * o.photoHalf * k; page.drawImage(o.photo, { x: cx - side / 2, y: cy - side / 2, width: side, height: side }); }
+            (o.cells || []).forEach(function (c) { var q = at(c.x, c.y + c.h); page.drawRectangle({ x: q[0], y: q[1], width: c.w * k, height: c.h * k, color: accent, opacity: 0.08 + 0.09 * c.v }); });
+            var m = o.map || {}, path = function (d, opt) { d = S.safe(d); if (d) page.drawSvgPath(d, Object.assign({ x: cx, y: cy, scale: k }, opt)); };
+            var stroke = function (d, pt, color) { path(d, { borderColor: color, borderWidth: pt / k, borderLineCap: L.LineCapStyle.Round }); };
+            path(m.water, { color: rgb(0.83, 0.9, 0.93) }); stroke(m.stream, 0.7, rgb(0.72, 0.84, 0.89)); path(m.roofs, { color: rgb(0.86, 0.8, 0.75) });
+            if (!o.lean) stroke(m.small, 0.45, rgb(0.82, 0.79, 0.76)); stroke(m.mid, 0.9, rgb(0.66, 0.62, 0.59)); stroke(m.main, 1.7, rgb(0.42, 0.38, 0.35));
+            (o.rings || []).forEach(function (q) { page.drawCircle({ x: cx, y: cy, size: q[0] * k, borderColor: o.photo ? rgb(1, 1, 1) : accent, borderWidth: 1, borderDashArray: [3, 3] }); });
+            (o.labels || []).forEach(function (l) { var q = at(l.x, l.y), t = clean(l.t), tw = F.widthOfTextAtSize(t, 7); page.drawRectangle({ x: q[0] - tw / 2 - 1.5, y: q[1] - 3.5, width: tw + 3, height: 8, color: rgb(1, 1, 1), opacity: 0.75 }); page.drawText(t, { x: q[0] - tw / 2, y: q[1] - 2, size: 7, font: F, color: mute }); });
+            (o.rings || []).forEach(function (q) { if (q[0] * k > h / 2 - 5) return; var tw = B.widthOfTextAtSize(q[1], 7); page.drawRectangle({ x: cx - tw / 2 - 3, y: cy + q[0] * k - 4.5, width: tw + 6, height: 9, color: rgb(1, 1, 1) }); page.drawText(q[1], { x: cx - tw / 2, y: cy + q[0] * k - 2.5, size: 7, font: B, color: ink }); });
+            (o.others || []).forEach(function (q) { var z = at(q.x, q.y); page.drawCircle({ x: z[0], y: z[1], size: 2, color: mute, borderColor: rgb(1, 1, 1), borderWidth: 0.6 }); });
+            (o.pins || []).slice().reverse().forEach(function (q) { var z = at(q.x, q.y), t = String(q.n); page.drawCircle({ x: z[0], y: z[1], size: 5.4, color: ink, borderColor: rgb(1, 1, 1), borderWidth: 0.8 }); page.drawText(t, { x: z[0] - B.widthOfTextAtSize(t, 6.5) / 2, y: z[1] - 2.3, size: 6.5, font: B, color: rgb(1, 1, 1) }); });
+            page.drawCircle({ x: cx, y: cy, size: 5, color: accent, borderColor: rgb(1, 1, 1), borderWidth: 1.6 });
+            page.pushOperators(L.popGraphicsState());
+            page.drawRectangle({ x: x, y: yTop - h, width: w, height: h, borderColor: line, borderWidth: 0.7 });
+          }
+          /* Lines of text at a fixed place, for captions beside or under a picture. Answers the height used. */
+          function textAt(s, x, yTop, width, o) {
+            o = o || {}; var size = o.size || 8.5, font = o.bold ? B : F, ls = wrap(s, font, size, width);
+            ls.forEach(function (ln, i) { page.drawText(ln, { x: x, y: yTop - size - i * size * 1.35, size: size, font: font, color: o.color || ink }); });
+            return ls.length * size * 1.35;
+          }
+          /* Boxes in a row, each with one large figure and what it means. */
+          function boxes(list) {
+            var gapW = 10, w = (W - 2 * M - gapW * (list.length - 1)) / list.length, tall = Math.max.apply(null, list.map(function (b) { return (b.top ? 14 : 0) + 24 + b.lines.reduce(function (sum, t) { return sum + wrap(t, F, 9, w - 20).length * 12.2; }, 0) + 16; }));
+            need(tall + 8);
+            list.forEach(function (b, i) {
+              var x = M + i * (w + gapW), yy = y - 10;
+              page.drawRectangle({ x: x, y: y - tall, width: w, height: tall, color: b.key ? soft : rgb(1, 1, 1), borderColor: b.key ? accent : line, borderWidth: 0.8 });
+              if (b.top) yy -= textAt(b.top, x + 10, yy, w - 20, { size: 9.5, bold: true }) + 2;
+              var fs = 17; while (fs > 10 && B.widthOfTextAtSize(clean(b.big), fs) > w - 20) fs--;
+              page.drawText(clean(b.big), { x: x + 10, y: yy - 15, size: fs, font: B, color: b.color || ink }); yy -= 22;
+              b.lines.forEach(function (t) { yy -= textAt(t, x + 10, yy, w - 20, { size: 9, color: mute }); });
+            });
+            y -= tall + 10;
+          }
+          function levelText(l) { return { text: { low: "Low", medium: "Medium", high: "High" }[l], color: { low: ok, medium: accent, high: bad }[l], bold: true }; }
           function kv(label, value) {
             var lines = wrap(value, B, 10, W - 2 * M - 190), names = wrap(label, F, 10, 178), h = Math.max(1, lines.length, names.length) * 14 + (tight ? 3 : 6);
             need(h);
@@ -175,6 +232,56 @@
           var bs = tight ? 9.5 : 10.5;
           function listH(items) { return (items || []).reduce(function (sum, s) { return sum + heightOf(s, bs, W - 2 * M - 12) + 3; }, 0); }
           function bullets(items) { if (listH(items) <= 170) need(listH(items)); (items || []).forEach(function (s) { need(heightOf(s, bs, W - 2 * M - 12) + 3); page.drawText("-", { x: M, y: y - bs, size: bs, font: F, color: ink }); text(s, { size: bs, indent: 12, after: 3 }); }); }
+
+          var bizAll = r.businesses || [];
+          /* What it takes to start and what is at risk: every business side by side, then the customer's
+           * own sums for the business chosen in the calculator on the page. */
+          function moneyPart() {
+            var all = S.sideBySide(r, no, lot), known = all.filter(function (x) { return x.low; }), scale = known.length ? S.tens(known) : null;
+            var b = S.bizOf(r, no), i = S.inputsOf(r, no, lot, b), c = C.calc(i, b), m = C.money(i), plan = c.cases[1], risk = C.risks(r, b, i, lot), P = function (v) { return S.peso(v); }, own = (my.calc || {})[b.name], back = function (x) { return c.partial ? "" : x.left > 0 ? "Money back " + S.months(x).toLowerCase() : "The money does not come back"; };
+            section("What it takes to start, and what you risk", 40 + all.length * 26);
+            table([{ label: "Business", w: 130, bold: true }, { label: "", w: full - 430 }, { label: "Startup cost", w: 130, align: "r" }, { label: "Covers its bills at", w: 115, align: "r" }, { label: "Risk", w: 55, align: "r" }],
+              all.map(function (x) { return [nice(x.name), { bar: x.low ? Math.max(0.02, scale.at(x.high)) : 0, from: x.low ? scale.at(x.low) : 0 }, x.cost, x.possible ? x.even : "Not at this price", levelText(x.level)]; }),
+              { title: "Cost and risk of each business", caption: (scale ? "The bars run from " + P(scale.ticks[0]) + " to " + P(scale.ticks[scale.ticks.length - 1]) + "; each step is ten times the one before. " : "") + "Sales and risk use the calculator's example figures" + (own ? ", and your own for " + nice(b.name).toLowerCase() : "") + "." });
+
+            costsShown = !!startSources(true);
+            newPage();
+            section("Risk and reward: " + nice(b.name).toLowerCase(), 300);
+            text(own ? "Worked out from the figures you typed." : "Worked out from example figures. Type your own on the report page, then download this PDF again.", { size: 10, color: mute, after: 8 });
+            var U1 = i.unit, unitCap = U1.charAt(0).toUpperCase() + U1.slice(1);
+            kv2([["Setup and equipment", c.partial ? "Not known yet" : P(i.setup)], [unitCap + "s " + (i.monthly ? "a month" : "a day"), num(i.qty)], ["Price for each", P(i.sale) + " a " + U1], ["Cost of goods", i.goods + "% of the price"], ["Rent a month", P(i.rent)], ["Paid staff", num(i.staff)], ["Wage a day", P(i.wage)], ["Other bills a month", P(i.other)]].concat(i.monthly ? [] : [["Days open a month", num(i.days)]]));
+            y -= 6;
+            boxes([{ big: P(m.total), lines: [c.partial ? "for the first three months of bills. The setup cost is not in it" : "money at risk to open"], key: true }, { big: isFinite(c.targets.even) ? num(Math.ceil(c.targets.even)) : "None", lines: [isFinite(c.targets.even) ? U1 + "s " + (i.monthly ? "a month" : "a day") + " to cover the bills" : "the price does not cover the goods"] }, c.partial ? { big: "Ask first", lines: ["No setup cost is published. Get a supplier's quote, type it on the report page and download again"] } : { big: plan.months === Infinity ? "Never" : S.months(plan).replace(/^In about /, ""), lines: ["to get your money back, if you sell " + S.sold(i.qty, i)] }]);
+            var mtop = m.lines.reduce(function (sum, x) { return Math.max(sum, x.pesos); }, 1);
+            need(30 + m.lines.length * 16); sub("What the money is for");
+            m.lines.forEach(function (x) { page.drawText(x.label, { x: M, y: y - 9, size: 9.5, font: F, color: mute }); bar(M + 150, y - 5.5, 260, x.pesos / mtop); var pt = clean(P(x.pesos)); page.drawText(pt, { x: W - M - B.widthOfTextAtSize(pt, 9.5), y: y - 9, size: 9.5, font: B, color: ink }); y -= 16; });
+            y -= 4; sub("Three ways it can go", 90);
+            boxes(c.cases.map(function (x) { return { top: x.label, big: P(x.left), color: x.left < 0 ? bad : ok, key: x.id === "plan", lines: [(x.left < 0 ? "short each month" : "left each month, before tax") + ", at " + S.sold(x.qty, i), back(x)].filter(Boolean) }; }));
+            if (!c.partial) moneyLine(c);
+            table([{ label: "What if", w: full - 220, bold: true }, { label: "Left each month", w: 110, align: "r" }, { label: "Change", w: 110, align: "r" }], c.whatif.map(function (x) { return [x.label, { text: P(x.left), color: x.left < 0 ? bad : ink, bold: true }, P(x.left - plan.left)]; }), { title: "What if something changes" });
+            table([{ label: "Risk", w: 120, bold: true }, { label: "Why", w: full - 180 }, { label: "Level", w: 60, align: "r" }], risk.rows.map(function (x) { return [x.name, x.why, levelText(x.level)]; }).concat([["Overall", risk.points + " points of " + risk.of + ": a medium risk counts one, a high risk two.", levelText(risk.level)]]), { title: "The risks, one by one", caption: "This works out the figures above. It is not a forecast or a promise of income. Tax, loan payments and your own pay are not in it. Wages start at the top minimum wage of the region (" + C.WAGE_SRC + ")." });
+          }
+          /* Who published each startup cost: under the costs when the page has room for it, else at the end. */
+          var costsShown = false;
+          function startSources(onlyIfItFits) {
+            var opts = []; bizAll.forEach(function (q) { (q.start || []).forEach(function (s) { opts.push([nice(q.name), s.label, S.range(s), s.without || "-", s.source + ", " + s.year]); }); });
+            return opts.length ? table([{ label: "Business", w: 95, bold: true }, { label: "What you would open", w: 105 }, { label: "Published cost", w: 110 }, { label: "Not in it", w: 75 }, { label: "Source", w: full - 385 }], opts, { size: 8.5, close: true, title: "Where the startup costs come from" }, onlyIfItFits) : 1;
+          }
+          /* Money over time for a slow, a planned and a busy month: one line each, named at its end. */
+          function moneyLine(c) {
+            var d = S.moneyLines(c), h = 138, w = full - 78, tone = { slow: bad, plan: accent, busy: ok };
+            need(h + 60); sub("Your money over " + (d.span % 12 ? d.span + " months" : d.span / 12 + " years"));
+            var X = function (mo) { return M + w * mo / d.span; }, Y = function (v) { return y - h * (d.hi - v) / (d.hi - d.lo); }, y0 = Y(0), last = Infinity;
+            page.drawLine({ start: { x: M, y: y0 }, end: { x: M + w, y: y0 }, thickness: 0.8, color: grey, dashArray: [3, 3] });
+            var ends = d.lines.map(function (l) { var k = l.to > d.hi ? (d.hi - l.from) / (l.to - l.from) : l.to < d.lo ? (l.from - d.lo) / (l.from - l.to) : 1; k = Math.max(0, Math.min(1, k)); return { l: l, x: X(d.span * k), y: Y(l.from + (l.to - l.from) * k) }; });
+            ends.forEach(function (e) {
+              page.drawLine({ start: { x: M, y: Y(-c.total) }, end: { x: e.x, y: e.y }, thickness: 2, color: tone[e.l.id], lineCap: PDFLib.LineCapStyle.Round });
+              if (e.l.back) page.drawCircle({ x: X(e.l.back), y: y0, size: 3, color: rgb(1, 1, 1), borderColor: tone[e.l.id], borderWidth: 1.6 });
+            });
+            ends.concat([{ l: { label: "Money back" }, y: y0, line: true }]).sort(function (p, q) { return q.y - p.y; }).forEach(function (e) { var ly = Math.min(e.y, last - 12); last = ly; page.drawText(e.l.label, { x: M + w + 8, y: ly - 3, size: 9, font: e.line ? F : B, color: e.line ? mute : ink }); });
+            for (var mo = 0; mo <= d.span; mo += d.span > 60 ? 24 : d.span > 40 ? 12 : 6) { var t = d.span > 60 ? mo / 12 + " yr" : String(mo); page.drawText(t, { x: X(mo) - (mo ? F.widthOfTextAtSize(t, 8) / 2 : 0), y: y - h - 11, size: 8, font: F, color: mute }); }
+            y -= h + 18; note((d.span > 60 ? "Years" : "Months") + " after opening. Each line starts at the money you put in."); y -= 4;
+          }
 
           /* ---- Page 1: stands alone. The score dial and the verdict first, then the reasons. ---- */
           newPage();
@@ -245,7 +352,7 @@
 
           /* The compare table: every business checked, best first. It closes page 1 when there is
            * room for all of it there, so the first page holds the whole answer; else it opens page 2. */
-          var bizAll = r.businesses || [], full = W - 2 * M;
+          
           var usualOf = function (b) { return b.usual_low != null && b.usual_high != null ? (b.usual_low === b.usual_high ? String(b.usual_high) : b.usual_low + " to " + b.usual_high) : clean(b.usual); };
           var gapOf = function (b) { var here = Number(b.here) || 0, usual = Number(b.usual) || 0; return here === 0 ? "None nearby" : here < usual ? "Fewer than usual" : here > Math.max(usual, Number(b.usual_high) || 0) ? "More than usual" : "About usual"; };
           var hasShare = bizAll.some(function (b) { return b.share_needed_low != null; });
@@ -268,13 +375,38 @@
             if (room - 90 >= bizAll.length * 20.8) { compare(); cmpDone = true; } else compare(Math.min(fits, 5, bizAll.length - 1));
           }
 
+          /* ---- See the location: one page of pictures ---- */
+          var cells = S ? S.peopleCells((r.scene || {}).people) : [], near = (maps || {}).near, full3 = near ? near.half_m : 3300;
+          if (pics.photo || (maps && (maps.close || near))) {
+            newPage(); section("See the location", 200);
+            if (pics.photo) {
+              var ph = S.photoOf(r);
+              picture(M, y, full, 300, { half: ph.half_m, photo: pics.photo, photoHalf: ph.half_m, rings: [[500, "500 m"]] }); y -= 306;
+              note("Satellite photo, about " + S.dist(2 * ph.half_m) + " across, put together from " + (ph.passes > 1 ? ph.passes + " clear passes" : "one clear pass") + ", " + day(ph.from) + " to " + day(ph.to) + ". " + ph.credit + "."); y -= 6;
+            }
+            var duo = [], dw = (full - 16) / 2;
+            if (maps && maps.close) duo.push(["Up close: buildings, roads and water within " + maps.close.half_m + " m", { half: maps.close.half_m, map: maps.close, rings: [[50, "50 m"], [150, "150 m"]] }]);
+            if (cells.length) duo.push(["Where people live: darker squares hold more people", { half: full3, map: { water: near && near.water, main: near && near.main, mid: near && near.mid }, cells: cells, rings: [[1000, "1 km"], [3000, "3 km"]], labels: near ? S.labelsOn(near, full3, [], 4) : [] }]);
+            if (duo.length) {
+              need(dw + 34);
+              duo.forEach(function (q, i) { textAt(q[0], M + i * (dw + 16), y, dw, { size: 9.5, bold: true }); picture(M + i * (dw + 16), y - 18, dw, dw, q[1]); });
+              y -= dw + 24; note("Map data: Overture Maps, OpenStreetMap contributors. People: Meta population map, about 2020. New buildings can be missing.");
+            }
+            if (pics.own.length) {
+              var ow = pics.own.length === 1 ? 300 : dw, rowsOf = []; for (var oi = 0; oi < pics.own.length; oi += 2) rowsOf.push(pics.own.slice(oi, oi + 2));
+              var tallOf = function (row) { return Math.max.apply(null, row.map(function (im) { return Math.min(230, ow * im.height / im.width); })); };
+              need(30 + tallOf(rowsOf[0])); sub("Your own photos of the lot");
+              rowsOf.forEach(function (row) { var th = tallOf(row); need(th + 10); row.forEach(function (im, i) { var kk = Math.min(ow / im.width, 230 / im.height); page.drawImage(im, { x: M + i * (dw + 16), y: y - im.height * kk, width: im.width * kk, height: im.height * kk }); }); y -= th + 10; });
+            }
+          }
+
           /* ---- The proof: one finding per section ---- */
-          newPage();
+          if (!(pics.own.length && y - FOOT > 400)) newPage(); // the customer's photos can leave most of a page free
           section(Hd.biz, 200);
           text("A business ranks high when few like it are nearby and families nearby spend enough on it.", { size: 10, color: mute, after: 8 });
           if (bizAll.length && !cmpDone) compare();
           bizAll.forEach(function (b, i) {
-            var rivals = (b.rivals || []).slice(0, 8).map(function (x) { return (clean(x.name).trim() || "(name not in Latin letters)") + " " + x.km + " km" + (x.rating ? " (rated " + x.rating + ")" : ""); }).join("; ");
+            var rivals = (b.rivals || []).slice(0, 8).map(function (x, k) { return (S && S.spot(x.at) ? (k + 1) + ". " : "") + (clean(x.name).trim() || "(name not in Latin letters)") + " " + x.km + " km" + (x.rating ? " (rated " + x.rating + ")" : ""); }).join("; ");
             var costs = (b.cost_notes || []).map(function (x) { return x.label + ": " + x.value + (x.source ? " [" + x.source + "]" : ""); }).join("; ");
             var here = Number(b.here) || 0, usual = Number(b.usual) || 0, most = Math.max(here, usual, 1);
             var gap = gapOf(b);
@@ -296,8 +428,9 @@
             page.drawText(v1, { x: M + 24 + half - 16, y: y - 9, size: 9.5, font: B, color: ink });
             var x2 = M + 24 + half + 16;
             page.drawText("Usual", { x: x2, y: y - 9, size: 9, font: F, color: mute });
-            bar(x2 + 34, y - 5.5, half - 34 - 58, usual / most, grey);
-            page.drawText(v2, { x: x2 + half - 52, y: y - 9, size: 9.5, font: B, color: ink });
+            var vw = B.widthOfTextAtSize(v2, 9.5); // the figure ends at the margin; the bar takes what is left
+            bar(x2 + 34, y - 5.5, half - 34 - Math.max(58, vw + 10), usual / most, grey);
+            page.drawText(v2, { x: W - M - vw, y: y - 9, size: 9.5, font: B, color: ink });
             y -= 18;
             if (b.note) text(b.note, { size: 10, indent: 24, after: 1 });
             if (rivals) text((!b.here && (b.rivals || []).length === 1 ? "Nearest one: " : "Nearest rivals: ") + rivals, { size: 9.5, indent: 24, color: mute, after: 1 });
@@ -305,6 +438,37 @@
             if (costs) text("Costs we assumed: " + costs, { size: 9.5, indent: 24, color: mute, after: 1 });
             y -= tight ? 3 : 6; if (i < bizAll.length - 1) page.drawLine({ start: { x: M, y: y }, end: { x: W - M, y: y }, thickness: 0.4, color: line }); y -= tight ? 5 : 8;
           });
+
+          /* Where the rivals stand: a large map of the customer's own idea (or the best one), its rivals
+           * listed beside it, and the other businesses as small maps under it. */
+          var mapped = bizAll.map(function (b) { return { b: b, f: S && maps ? S.frame(b, maps) : null }; }).filter(function (q) { return q.f; });
+          if (mapped.length) {
+            var first = S.bizOf(r, no), lead = mapped.filter(function (q) { return q.b === first; })[0] || mapped[0], rest = mapped.filter(function (q) { return q !== lead; }), lean = String((near || {}).small || "").length > 15000;
+            var says = function (b) { var km = Number(b.radius_km), here = Number(b.here) || 0; return here ? here + " within " + km + " km" : "None in " + km + " km" + (b.rivals && b.rivals[0] ? ", nearest " + b.rivals[0].km + " km" : ""); };
+            var one = function (q, x, w, names) { var on = S.rivalsOn(q.b, q.f.half); picture(x, y, w, w, { half: q.f.half, map: q.f.map, lean: lean && !names, rings: [[Number(q.b.radius_km) * 1000, Number(q.b.radius_km) + " km"]], pins: on.named, others: on.others, labels: names ? S.labelsOn(q.f.map, q.f.half, on.named, 5) : [] }); return on; };
+            var big = 296, mw = (full - 36) / 4, mh = mw + 28 + 12 * Math.max.apply(null, [1].concat(rest.map(function (q) { return wrap(nice(q.b.name), B, 9, mw).length; })));
+            var under = 48 + (rest.length ? mh * Math.min(2, Math.ceil(rest.length / 4)) + 20 : 0), left = y - FOOT - 8 - under;
+            if (left < big && left >= 180) big = left; // a slightly smaller map keeps it all on this page
+            need(under + big - 14); sub("Where the competitors are");
+            var on1 = one(lead, M, big, true), lx = M + big + 16, lw = full - big - 16, ly = y;
+            ly -= textAt(nice(lead.b.name) + (lead.b.asked ? " (your idea)" : ""), lx, ly, lw, { size: 13, bold: true }) + 3; ly -= textAt(says(lead.b), lx, ly, lw, { size: 10, color: mute }) + 8;
+            on1.named.forEach(function (x) {
+              page.drawCircle({ x: lx + 6, y: ly - 7, size: 6, color: ink }); page.drawText(String(x.n), { x: lx + 6 - B.widthOfTextAtSize(String(x.n), 7) / 2, y: ly - 9.5, size: 7, font: B, color: rgb(1, 1, 1) });
+              ly -= Math.max(16, textAt((clean(x.name).trim() || "(name not in Latin letters)") + ", " + x.km + " km", lx + 18, ly - 1, lw - 18, { size: 9.5 }) + 5);
+            });
+            if (on1.others.length) textAt("Small dots are " + on1.others.length + " more of the same kind.", lx, ly - 3, lw, { size: 9, color: mute });
+            // The figures of the same business, at the foot of the column beside the map.
+            var facts = [[num(lead.b.here), "here now. Similar places usually have " + usualOf(lead.b)], lead.b.spending_month ? [pesos(lead.b.spending_month), "spent on this each month by families in reach"] : null].filter(Boolean), fy = y - big + facts.length * 46;
+            if (fy < ly - 10) facts.forEach(function (q) { page.drawText(clean(q[0]), { x: lx, y: fy - 16, size: 18, font: B, color: ink }); textAt(q[1], lx, fy - 20, lw, { size: 9.5, color: mute }); fy -= 46; });
+            y -= big + 14;
+            rest.forEach(function (q, i) {
+              if (i % 4 === 0) need(mh);
+              var x = M + (i % 4) * (mw + 12); one(q, x, mw);
+              textAt(says(q.b), x, y - mw - 4 - textAt(nice(q.b.name), x, y - mw - 4, mw, { size: 9, bold: true }), mw, { size: 8, color: mute });
+              if (i % 4 === 3 || i === rest.length - 1) y -= mh;
+            });
+            note("Shops that are not on the map are not shown. Map data: Overture Maps, OpenStreetMap contributors.");
+          }
 
           var srcDate = function (re) { var m = (a.sources || []).filter(function (x) { return re.test(x.name); })[0]; return m ? clean(m.name) + (m.date ? ", " + clean(m.date) : "") : ""; };
           section(Hd.people, 70 + rings.length * 21);
@@ -332,6 +496,22 @@
               { title: "What families nearby spend each month, biggest first", caption: "The bar shows spending within 3 km." + (srcDate(/Expenditure|spending/i) ? " Source: " + srcDate(/Expenditure|spending/i) + ", for the households in reach." : "") });
           }
 
+          var tr = r.traffic, tRows = S && tr ? S.trafficRows(r) : null;
+          if (tRows && (tRows.rows.length || (tr.draws || []).length)) {
+            section(S.trafficHead(r), 160);
+            if (tRows.rows.length) {
+              table([{ label: "Road", w: 140, bold: true }, { label: "", w: 105 }, { label: "", w: full - 415 }, { label: "Vehicles a day", w: 90, align: "r" }, { label: "In the busiest hour", w: 80, align: "r" }],
+                tRows.rows.map(function (x) { var one = x.low === x.high; return [x.name, { text: x.sub, color: mute }, { bar: x.basis === "none" ? 0 : Math.max(0.02, x.high / tRows.top), from: one ? 0 : x.low / tRows.top, color: x.road ? accent : grey }, { text: x.basis === "none" ? "Not published" : x.text.replace(/ a day$/, ""), bold: true }, x.rush || "-"]; }),
+                { title: "Average traffic", caption: (tRows.rows.some(function (x) { return !x.road; }) ? "Grey bars are real counts on national roads, to compare with. " : "") + (tRows.rows.some(function (x) { return x.rush; }) ? "A busy hour holds about 7% to 12% of a day." : "") });
+              var once = {}, how = tRows.rows.map(function (x) { return x.source; }).filter(function (t) { return t && !once[t] && (once[t] = 1); }).map(function (t) { return t.replace(" Count it yourself below.", ""); });
+              if (tRows.rows.some(function (x) { return x.basis === "counts"; })) how.push("We tested the estimate on " + ((tr.tested || {}).counts || 65) + " places with a real count: 7 in 10 fell inside the range shown.");
+              how.push("Nobody counted this exact spot. Your own count is better than any estimate."); bullets(how); y -= 4;
+            }
+            var cs = S.countSays(my.count);
+            if (cs) { sub("Your own count" + (my.count.on ? ", " + day(my.count.on.slice(0, 10)) + " at " + my.count.on.slice(11) : ""), 80); boxes([{ big: num(cs.car), lines: ["cars, vans, jeepneys and trucks an hour"] }, { big: num(cs.moto), lines: ["motorcycles and tricycles an hour"] }, { big: num(cs.walk), lines: ["people walking an hour"] }, { big: num(cs.low) + " to " + num(cs.high), lines: ["vehicles a day, if that was a busy hour"], key: true }]); }
+            if ((tr.draws || []).length) table([{ label: "Name", w: full - 280, bold: true }, { label: "Kind", w: 110 }, { label: "Distance (m)", w: 80, align: "r" }, { label: "  Direction", w: 90 }], tr.draws.map(function (x) { return [x.name, tidy(x.kind), num(x.m), "  " + (SIDE[x.side] || x.side || "-")]; }), { title: "What brings people here, within 1.5 km", caption: "From the map, the nearest of each kind. A few may be placed wrongly, so check them on your visit." });
+          }
+
           section(Hd.place, 140);
           if ((loc.land_cover || []).length) {
             need(26 + loc.land_cover.length * 16);
@@ -354,6 +534,16 @@
               loc.neighbours.slice().sort(function (m, n) { return m.m - n.m; }).map(function (x) { return [x.name, x.kind ? tidy(x.kind) : "-", num(x.m), "  " + (x.side || "-")]; }), { title: "What is beside it, nearest first" });
           }
           bullets(loc.notes || []);
+          if ((r.what_if || []).length) {
+            sub("What could change at this spot", 60);
+            r.what_if.forEach(function (x) {
+              var th = heightOf(x.text, 10, full - 16) + 20; need(th);
+              page.drawRectangle({ x: M, y: y - th + 6, width: 3, height: th - 6, color: x.tone === "up" ? ok : x.tone === "down" ? bad : grey });
+              textAt(x.name, M + 14, y, full - 16, { size: 10, bold: true }); y -= 14; text(x.text, { size: 10, indent: 14, after: 6 });
+            });
+          }
+
+          if (S && C && bizAll.length) moneyPart();
 
           section(Hd.next, 120);
           if (ch.next_step) {
@@ -399,6 +589,7 @@
           ]);
           y -= 4;
           if ((ch.limits || []).length) { sub("Limits of this report", listH(ch.limits)); bullets(ch.limits); }
+          if (S && C && !costsShown) startSources();
           if ((a.sources || []).length) { y -= 6; var srcLine = a.sources.map(function (src) { return src.name + (src.date ? " (" + src.date + ")" : ""); }).join("; ") + "."; sub("Where the figures come from", heightOf(srcLine, 9.5, full) + 8); text(srcLine, { size: 9.5, color: mute, after: 4 }); }
 
           doc.setTitle("Location Business Report " + clean(a.order_no));
@@ -416,7 +607,29 @@
     });
   }
 
-  function xlsx(report) {
+  /* The calculator as a working sheet: change a figure in column B and every line under it follows. The
+   * sums are the ones of js/location_money.js, written as spreadsheet formulas. */
+  function calculatorSheet(X, C, b, i) {
+    var f = X.formula, load = C.STAFF_LOAD, keep = ((Number(b.here) || 0) + 1) / ((Number(b.here) || 0) + 2), per = i.monthly ? " a month" : " a day";
+    var v = { bills: i.rent + i.staff * i.wage * 26 * load + i.other }; v.total = i.setup + (i.setup > 0 ? C.PERMITS : 0) + 3 * i.rent + 3 * v.bills; v.each = i.sale * (1 - i.goods / 100);
+    var rows = [["Setup and equipment, pesos", i.setup], [i.unit.charAt(0).toUpperCase() + i.unit.slice(1) + "s" + per, i.qty], ["Price for each " + i.unit + ", pesos", i.sale], ["Cost of goods, % of the price", i.goods], ["Rent a month, pesos", i.rent], ["Paid staff", i.staff], ["Wage a day for each, pesos", i.wage], ["Power, water and other bills a month, pesos", i.other], [i.monthly ? "Leave at 1" : "Days open a month", i.days], [],
+      ["Worked out from the figures above"], ["Bills a month", f("B6+B7*B8*26*" + load + "+B9", v.bills)], ["Money at risk to open", f("B2+IF(B2>0," + C.PERMITS + ",0)+3*B6+3*B13", v.total)], ["Left from each sale", f("B4*(1-B5/100)", v.each)], ["Sales" + per + " that cover the bills", f("IF(B15*B10>0,B13/(B15*B10),\"none\")", v.each * i.days > 0 ? v.bills / (v.each * i.days) : "none")], [],
+      ["Three ways it can go", "Sales" + per, "Sales a month, pesos", "Left each month, pesos", "Months to get the money back"]];
+    var line = function (label, qty, sum, change) {
+      var n = rows.length + 2, j = Object.assign({}, i, change ? change[0] : {}), bills = j.rent + j.staff * j.wage * 26 * load + j.other, left = qty * j.sale * (1 - j.goods / 100) * j.days - bills;
+      rows.push([label, f(sum, qty), f("B" + n + "*B4*B10", qty * i.sale * i.days), f(change ? change[1].replace(/#/g, n) : "B" + n + "*B15*B10-B13", left), f("IF(D" + n + ">0,B14/D" + n + ",\"never\")", left > 0 ? v.total / left : "never")]);
+    };
+    line("Slow month, 30% fewer sales", i.qty * 0.7, "B3*0.7"); line("As planned", i.qty, "B3"); line("Busy month, 30% more sales", i.qty * 1.3, "B3*1.3");
+    rows.push([], ["What if", "Sales" + per, "Sales a month, pesos", "Left each month, pesos", "Months to get the money back"]);
+    line("One more competitor opens", i.qty * keep, "B3*" + keep.toFixed(4));
+    line("Rent goes up 20%", i.qty, "B3", [{ rent: i.rent * 1.2 }, "B#*B15*B10-B13-B6*0.2"]);
+    line("Supplies cost 10% more", i.qty, "B3", [{ goods: Math.min(100, i.goods * 1.1) }, "B#*B4*(1-MIN(100,B5*1.1)/100)*B10-B13"]);
+    line("Wages go up 10%", i.qty, "B3", [{ wage: i.wage * 1.1 }, "B#*B15*B10-B13-B7*B8*0.1*26*" + load]);
+    rows.push([], ["These are example figures until you type your own. This is not a forecast or a promise of income. Tax, loan payments and your own pay are not in it."]);
+    return { name: "Calculator", headers: ["Change the figures in column B", String(b.title)], rows: rows, widths: [46, 18, 22, 24, 30] };
+  }
+
+  function xlsx(report, order) {
     return U.loadScriptOnce("js/xlsx_lite.js", "ESREALTY_XLSX").then(function (X) {
       var r = report, v = r.verdict || {}, a = r.about || {}, p = r.place || {}, loc = r.location || {}, ch = r.checks || {}, people = r.people || {};
       var sheets = [
@@ -431,6 +644,20 @@
         { name: "Location", headers: ["Item", "Value"], rows: (loc.land_cover || []).map(function (x) { return ["Ground within 1 km: " + x.name, x.pct_1km + "%"]; }).concat([["Average slope %", loc.slope_pct == null ? "" : loc.slope_pct], ["Height m", loc.height_m == null ? "" : loc.height_m], ["Buildings within 1 km", loc.buildings_1km == null ? "" : loc.buildings_1km]]).concat((loc.roads || []).map(function (x) { return ["Road: " + x.name, x.m + " m"]; })).concat((loc.neighbours || []).map(function (x) { return ["Beside: " + x.name, x.m + " m " + (x.side || "")]; })) },
         { name: "Checks", headers: ["Kind", "Line"], rows: (ch.avoid || []).map(function (s) { return ["Avoid", s]; }).concat((ch.land_facts || []).map(function (s) { return ["Land fact", s]; })).concat((ch.visit_checklist || []).map(function (s) { return ["Site visit", s]; })).concat((ch.limits || []).map(function (s) { return ["Limit", s]; })).concat([["Next step", ch.next_step || ""]]) }
       ];
+      var S = window.ESREALTY_LR_SCENE, C = window.ESREALTY_LR_MONEY, I = window.ESREALTY_LR_IDEA, all = r.businesses || [], tr = r.traffic || {};
+      if (S && C && all.length) {
+        var no = a.order_no || "sample", lot = (order || {}).lot || {}, my = S.mine(no), b = S.bizOf(r, no), i = S.inputsOf(r, no, lot, b), side = S.sideBySide(r, no, lot), more = [];
+        more.push(calculatorSheet(X, C, Object.assign({ title: I ? I.title(b.name) : b.name }, b), i));
+        more.push({ name: "Cost and risk", headers: ["Business", "Startup cost from", "Startup cost to", "Covers its bills at", "Risk"], rows: side.map(function (x) { return [x.name, x.low || "No figure published", x.low ? x.open ? "and up" : x.high : "", x.even, x.level]; }) });
+        more.push({ name: "Startup costs", headers: ["Business", "What you would open", "From", "To", "Not in it", "Source", "Year"], rows: [].concat.apply([], all.map(function (q) { return (q.start || []).map(function (s) { return [q.name, s.label, s.low, s.high == null ? "and up" : s.high, s.without || "", s.source, s.year]; }); })) });
+        more.push({ name: "Risks", headers: ["Risk", "Level", "Why"], rows: C.risks(r, b, i, lot).rows.map(function (x) { return [x.name, x.level, x.why]; }).concat((r.what_if || []).map(function (x) { return ["What if: " + x.name, "", x.text]; })) });
+        if ((tr.roads || []).length) more.push({ name: "Traffic", headers: ["Road", "Kind", "Distance m", "Vehicles a day from", "Vehicles a day to", "In the busiest hour", "Where the figure comes from"],
+          rows: S.trafficRows(r).rows.map(function (x) { return [x.name, x.sub, "", x.basis === "none" ? "Not published" : x.low, x.basis === "none" ? "" : x.high, x.rush, x.source || "Real count, 2019"]; }).map(function (row, k) { if (tr.roads[k]) { row[1] = tr.roads[k].label; row[2] = tr.roads[k].m; } return row; })
+            .concat((function (c) { return c ? [["Your own count" + (my.count.on ? ", " + my.count.on : ""), "cars and trucks an hour", "", c.car, c.car, "", ""], ["Your own count", "motorcycles and tricycles an hour", "", c.moto, c.moto, "", ""], ["Your own count", "people walking an hour", "", c.walk, c.walk, "", ""]] : []; })(S.countSays(my.count))) });
+        sheets.splice.apply(sheets, [2, 0].concat(more));
+      }
+      // Columns as wide as what is in them, within reason.
+      sheets.forEach(function (sh) { if (!sh.widths) sh.widths = sh.headers.map(function (h, k) { return Math.min(60, Math.max.apply(null, [h].concat(sh.rows.map(function (row) { return row[k]; })).map(function (t) { return String(t == null ? "" : t).length; })) + 2); }); });
       return { bytes: X.build(sheets), name: "SEA-ESTATES-location-report-" + String(a.order_no || "sample") + ".xlsx", type: X.MIME };
     });
   }

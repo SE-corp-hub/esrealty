@@ -15,7 +15,7 @@
  * When the figures are too thin to say anything, quick() answers { skip } and a person decides. */
 "use strict";
 const fs = require("fs");
-const { draft, entry } = require("./draft_report.js");
+const { draft, entry, whatIf } = require("./draft_report.js");
 const IDEA = require("../../js/location_idea.js");
 
 // How each business of the calculator is named in a sentence: shared with the form.
@@ -215,6 +215,10 @@ function quick(d, order, today) {
   // In a built-up centre the height map reads tall buildings as slope (Makati's centre came out
   // steep), so a high slope there is left out of the report and said to be left out.
   const slopeOff = near.slope_pct >= 12 && ((near.cover || {})["built-up"] || 0) >= 60;
+  // For the risk list: low ground, and how near the water is.
+  if (near.low_spot) r.location.low_spot = true;
+  if (near.low_coast) r.location.low_coast = true;
+  if (water) r.location.water_m = water.m;
   for (const k of ["slope_pct", "height_m", "buildings_1km"]) if (near[k] != null && !(k === "slope_pct" && slopeOff)) r.location[k] = near[k];
 
   const facts = [];
@@ -235,6 +239,14 @@ function quick(d, order, today) {
   r.checks.avoid = crowded.map((b) => cap(noun(b.name)) + ": the map already shows " + nf(b.here) + " within " + b.radius_km + " km, more than the usual " + usualRange(b) + ".");
   r.checks.land_facts = facts;
   r.checks.next_step = NEXT[subject.kind] || "Visit the lot and check the rivals on the ground before you spend.";
+
+  r.what_if = whatIf(d, subject);
+  // The customer's own idea joins the table when it is not among the ranked ones, so the map of
+  // competitors, the startup costs and the calculator can show it too.
+  if (idea) {
+    const row = r.businesses.find((b) => b.name === subject.name);
+    if (row) row.asked = true; else r.businesses.push({ ...entry(subject, idea.why), asked: true });
+  }
 
   delete r.about.census_year;
   // The page and the PDF mark a report with this flag as "not yet checked". Publishing removes it.

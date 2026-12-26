@@ -46,11 +46,11 @@ create table if not exists public.report_orders (
   refund_reason text check (refund_reason is null or length(refund_reason) <= 400),
   refunded_at timestamptz,
   ready_by timestamptz,
-  report jsonb check (report is null or (jsonb_typeof(report) = 'object' and octet_length(report::text) <= 300000)),
+  report jsonb check (report is null or (jsonb_typeof(report) = 'object' and octet_length(report::text) <= 600000)),
   report_version integer not null default 0 check (report_version >= 0),
   -- The quick report: written by rule a few minutes after payment and shown as "not yet checked"
   -- until the checked report above replaces it (tools/location/quick_job.js).
-  quick_report jsonb check (quick_report is null or (jsonb_typeof(quick_report) = 'object' and octet_length(quick_report::text) <= 300000)),
+  quick_report jsonb check (quick_report is null or (jsonb_typeof(quick_report) = 'object' and octet_length(quick_report::text) <= 600000)),
   quick_at timestamptz,
   quick_tries smallint not null default 0 check (quick_tries between 0 and 9),
   quick_claimed_at timestamptz,

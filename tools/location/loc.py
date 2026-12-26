@@ -6,12 +6,13 @@
 #   python loc.py site LAT LON [grow=1.08]     people, spending, rivals and gaps as text
 #   python loc.py near LAT LON                 land cover, slope, buildings, roads, neighbours as text
 #   python loc.py data LAT LON [grow=] [census=TOWN_COUNT]   the same figures as JSON, for a report
-#   python loc.py full LAT LON [grow=] [census=TOWN_COUNT]   `data` plus the facts of `near`, as JSON
+#   python loc.py full LAT LON [grow=] [census=TOWN_COUNT]   `data` plus the facts of `near`, the satellite
+#                                              photo, the maps and the traffic (scene.py), as JSON
 #   python loc.py types|scan|rivals|lots ...   see the skill
 #
 # Needs: numpy scipy rasterio shapely pyarrow (pip install -r tools/location/requirements.txt).
 # Free data, no key: Overture Maps, Meta HRSL population, ESA WorldCover, elevation tiles.
-import sys, re, math, os, json, collections, numpy as np, rasterio, rasterio.features, shapely, shapely.ops, pyarrow.dataset as ds, pyarrow.fs as fs
+import sys, re, math, os, json, time, collections, numpy as np, rasterio, rasterio.features, shapely, shapely.ops, pyarrow.dataset as ds, pyarrow.fs as fs
 from rasterio.windows import from_bounds
 from scipy.signal import fftconvolve
 os.environ.update(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR")
@@ -120,13 +121,14 @@ class Area:
             n=((p["names"] or {}).get("primary") or ""); la,lo=p["bbox"]["ymin"],p["bbox"]["xmin"]; t=p["taxonomy"] or {}
             key=(re.sub(r"\W","",n.lower())[:14],round(la/.003),round(lo/.003))
             if p["confidence"]<.5 or "closed" in (p["operating_status"] or "") or key in seen: continue
-            seen.add(key); s.P.append((la,lo,n,p["basic_category"] or "",((p["addresses"] or [{}])[0] or {}).get("locality") or "",t.get("primary") or "",(t.get("hierarchy") or [""])[0]))
+            seen.add(key); s.P.append((la,lo,n,p["basic_category"] or "",((p["addresses"] or [{}])[0] or {}).get("locality") or "",t.get("primary") or "",(t.get("hierarchy") or [""])[0],p["confidence"]))
     def grid(s,la,lo,w=None):
         return np.histogram2d(np.asarray(la),np.asarray(lo),bins=s.n,range=[[s.y0,s.y0+s.n*S],[s.x0,s.x0+s.n*S]],weights=w)[0]
     def ring(s,g,r):
         m=int(r/111/S/s.k)+1; y,x=np.mgrid[-m:m+1,-m:m+1]*S*111
         return np.clip(fftconvolve(g,(np.hypot(y,x*s.k)<=r).astype(float),mode="same"),0,None)
     def km(s,p): return math.hypot((p[0]-s.lat)*111,(p[1]-s.lon)*111*s.k)
+    def at(s,p): return f"{round((p[1]-s.lon)*111320*s.k)},{round((s.lat-p[0])*110900)}"  # metres east and south of the pin
     def find(s,b):
         c,w=B[b][:2]; c=set(c.split()); return [p for p in s.P if p[3] in c or p[5] in c or re.search(w,p[2].lower())]
     def core(s):
@@ -341,8 +343,10 @@ def data(lat,lon):
         f=A.find(b); r=B[b][2]; g=A.ring(A.grid([p[0] for p in f],[p[1] for p in f]),r).round()
         v=g[m]; here=int(g[c,c]); nearest=min(f,key=A.km) if f else None; q=np.quantile(v,[.25,.75]) if v.size else (0,0)
         B_.append({"name":b,"kind":KIND[B[b][4]],"radius_km":r,"here":here,"usual":round(float(v.mean()),1) if v.size else 0,"usual_low":int(q[0]),"usual_high":int(q[1]),"peers_with_fewer_pct":round(100*float((v<here).mean())) if v.size else 0,"peers_with_more_pct":round(100*float((v>here).mean())) if v.size else 0,
-            "spending_group":B[b][3],"spending_month":round(pr[r][c,c]/HH*FAM*SPEND[B[b][3]]/12) if B[b][3] else 0,"nearest":nearest[2] if nearest else "","nearest_km":round(A.km(nearest),1) if nearest else None,
-            "rivals":[{"name":p[2],"km":round(A.km(p),1)} for p in sorted(f,key=A.km)[:8] if A.km(p)<=r]})
+            "spending_group":B[b][3],"spending_month":round(pr[r][c,c]/HH*FAM*SPEND[B[b][3]]/12) if B[b][3] else 0,"nearest":nearest[2] if nearest else "","nearest_km":round(A.km(nearest),1) if nearest else None,**({"nearest_at":A.at(nearest)} if FULL and nearest else {}),
+            "rivals":[{"name":p[2],"km":round(A.km(p),1),**({"at":A.at(p)} if FULL else {})} for p in sorted(f,key=A.km)[:8] if A.km(p)<=r],
+            # Where the others stand, for the map of competitors: the 60 nearest, as text "x,y" in metres.
+            **({"dots":" ".join(A.at(p) for p in sorted(f,key=A.km)[:60] if A.km(p)<=r)} if FULL else {})})
     out["businesses"]=sorted(B_,key=lambda x:x["here"]/(x["usual"]+.5))
     bad=[]
     if out["people"]["10"]==0: bad.append("The pin is in the sea")
@@ -350,14 +354,18 @@ def data(lat,lon):
     if out["coverage"]["usual"] and out["coverage"]["here"]<.5*out["coverage"]["usual"]: bad.append("Map coverage is under half of what similar places show")
     if CENSUS and tp and abs(tp/CENSUS-1)>.25: bad.append("The population map differs from the census count by more than 25%")
     out["refund"]=bad
-    if FULL and not bad: out["near"]=near_data(lat,lon)
+    if FULL and not bad:
+        import scene  # the satellite photo, the maps and the traffic: scene.py beside this file
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(2) as ex:
+            n=ex.submit(near_data,lat,lon); out["scene"]=scene.scene(lat,lon,time.strftime("%Y-%m-%d",time.gmtime(time.time()+8*3600)),over,A,out["people"]["5"]); out["near"]=n.result()
     nums=[]
     def walk(x):
         if isinstance(x,bool): return
         if isinstance(x,(int,float)): nums.append(x)
         elif isinstance(x,dict): [walk(v) for v in x.values()]
         elif isinstance(x,list): [walk(v) for v in x]
-    walk({k:v for k,v in out.items() if k not in ("lat","lon")}); out["numbers"]=sorted(set(nums))
+    walk({k:v for k,v in out.items() if k not in ("lat","lon","scene")}); out["numbers"]=sorted(set(nums))
     return out
 a=sys.argv
 if __name__!="__main__" or len(a)<2: pass

@@ -623,7 +623,7 @@ async function adminCall(ctx: Ctx, req: Request, parts: string[]) {
     return json({ ok: true });
   }
   if (action === "check" || action === "publish") {
-    const body = await readJson(req, 350_000);
+    const body = await readJson(req, 700_000);
     const problems = [...validateReport(body.report, o.order_no), ...(body.report && typeof body.report === "object" ? numberGuard(body.report, [o.price_centavos / 100]) : [])];
     if (action === "check") return json({ ok: problems.length === 0, problems });
     if (problems.length) return json({ error: "The report was not published", problems }, 422);

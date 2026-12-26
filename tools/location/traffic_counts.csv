@@ -1,0 +1,66 @@
+road_class,town,province,day1,day2,lat,lon,people_5km
+primary,Pagudpud,Ilocos Norte,1061,1130,18.5591,120.787,28449
+primary,Bacarra,Ilocos Norte,5048,5468,18.2515,120.6102,50375
+primary,Sinait,Ilocos Sur,4186,4205,17.8652,120.4572,28614
+primary,Amulung,Cagayan,4751,4950,17.8363,121.7231,21800
+primary,Enrile,Cagayan,3509,4030,17.5618,121.7007,41200
+primary,Santa Maria,Ilocos Sur,6982,7093,17.3675,120.4818,45194
+primary,Santa Cruz,Ilocos Sur,6591,6594,17.0843,120.4504,42584
+primary,Gamu,Isabela,4057,4675,17.0473,121.8334,38503
+primary,Santiago,Isabela,6231,7085,16.6916,121.5479,122212
+primary,San Fernando,La Union,18540,19144,16.6163,120.3171,101697
+primary,San Fabian,Pangasinan,4202,4353,16.1221,120.4032,105292
+primary,Bambang,Nueva Vizcaya,9126,9388,16.3851,121.1055,36279
+primary,Carranglan,Nueva Ecija,4509,6259,15.9607,121.0639,20445
+primary,Gapan,Nueva Ecija,1768,1792,15.3123,120.9479,118052
+primary,Meycauayan,Bulacan,13480,13834,14.7345,120.9572,632738
+primary,Las Piñas,Metro Manila,19306,19725,14.4809,120.9818,1127342
+primary,Muntinlupa,Metro Manila,6950,7416,14.3893,121.0449,681468
+primary,Bay,Laguna,13808,14765,14.181,121.2848,168630
+primary,Santo Tomas,Batangas,11621,12375,14.1078,121.1453,210160
+primary,Pagbilao,Quezon,4328,4193,13.9716,121.6864,60162
+primary,Lopez,Quezon,5660,5710,13.8825,122.2611,59205
+primary,Del Gallego,Camarines Sur,3590,3929,13.9226,122.5938,17944
+primary,Sipocot,Camarines Sur,2114,2410,13.7666,122.9786,47812
+primary,Pamplona,Camarines Sur,8651,9555,13.5922,123.0827,43607
+primary,Polangui,Albay,5649,6388,13.2938,123.4844,85441
+primary,Castilla,Sorsogon,4719,5317,12.954,123.8752,25101
+primary,Calbayog,Samar,1217,1419,12.067,124.5947,79104
+primary,Catbalogan,Samar,3610,4352,11.7753,124.8831,76997
+primary,Santa Rita,Samar,6464,7170,11.4495,124.9416,12363
+primary,Santa Fe,Leyte,6593,7422,11.1859,124.9153,38129
+primary,Sogod,Southern Leyte,983,1176,10.3846,124.9808,42134
+primary,Compostela,Cebu,10010,9974,10.4538,124.0127,81712
+primary,Naga,Cebu,18194,18515,10.2085,123.7591,115228
+primary,Silay,Negros Occidental,11667,12756,10.7994,122.9756,85302
+primary,Bacolod,Negros Occidental,8346,8696,10.6765,122.9509,360080
+primary,Toledo,Cebu,4928,5000,10.3749,123.6344,68351
+primary,Hinigaran,Negros Occidental,7779,8281,10.2714,122.852,53732
+primary,San Jose,Negros Oriental,7488,8517,9.4142,123.2418,31652
+primary,Ivisan,Capiz,5250,6272,11.5217,122.6908,34501
+primary,Dingle,Iloilo,6844,7719,11.0001,122.6718,48546
+primary,Leganes,Iloilo,11061,12971,10.7855,122.5888,85786
+primary,Cabadbaran,Agusan del Norte,6475,7075,9.1233,125.5322,61016
+primary,Sibagat,Agusan del Sur,7661,7980,8.8195,125.6931,16319
+primary,Prosperidad,Agusan del Sur,6751,7420,8.6024,125.9116,33030
+primary,Monkayo,Davao de Oro,4445,4564,7.824,126.0537,37443
+primary,Mawab,Davao de Oro,11547,11652,7.5076,125.9207,28066
+primary,Panabo,Davao del Norte,21090,21131,7.2999,125.6807,196235
+primary,Santa Cruz,Davao del Sur,14459,14337,6.8336,125.4152,45557
+primary,Padada,Davao del Sur,8147,8207,6.6389,125.3419,65120
+primary,Carmen,Agusan del Norte,3417,3707,8.9902,125.2957,25266
+primary,Balingasag,Misamis Oriental,6104,6287,8.7429,124.7756,75012
+primary,Manolo Fortich,Bukidnon,7911,8080,8.3678,124.8663,34633
+primary,Malaybalay,Bukidnon,6849,6827,8.1542,125.1289,56225
+primary,Opol,Misamis Oriental,17859,18020,8.5213,124.5747,140931
+primary,Tukuran,Zamboanga del Sur,2013,2317,7.854,123.5793,32233
+secondary,Kabugao,Apayao,2910,2914,18.0246,121.1845,8009
+secondary,Dolores,Abra,1554,1684,17.6486,120.7082,33508
+secondary,Banaue,Ifugao,501,577,16.9118,121.0614,21235
+secondary,Lamut,Ifugao,6270,7266,16.6515,121.2187,27686
+secondary,Tuba,Benguet,6137,6394,16.3924,120.5601,215425
+secondary,Bokod,Benguet,845,927,16.4913,120.8301,4165
+secondary,Maddela,Quirino,1989,2297,16.3403,121.6831,27154
+secondary,Hermosa,Bataan,14359,14748,14.8302,120.5086,103963
+secondary,Mabitac,Laguna,4096,4601,14.4259,121.4294,81107
+secondary,Makato,Aklan,4539,5207,11.7116,122.2925,52751

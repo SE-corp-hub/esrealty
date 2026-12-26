@@ -66,8 +66,10 @@ async function main(argv, deps = {}) {
         await skip(o.id, "The automatic report did not pass the checks");
         tally.skipped++; continue;
       }
-      const b64 = Buffer.from(JSON.stringify(res.report), "utf8").toString("base64");
-      await run("select public.report_quick_save('" + o.id + "'::uuid, convert_from(decode('" + b64 + "', 'base64'), 'utf8')::jsonb) as ok");
+      const save = (report) => run("select public.report_quick_save('" + o.id + "'::uuid, convert_from(decode('" + Buffer.from(JSON.stringify(report), "utf8").toString("base64") + "', 'base64'), 'utf8')::jsonb) as ok");
+      // The pictures are most of the size. If the database will not take them, the customer still gets the report.
+      try { await save(res.report); }
+      catch (e) { if (!res.report.scene) throw e; const { scene, ...plain } = res.report; await save(plain); out("One quick report was saved without its pictures."); }
       tally.made++;
     } catch (e) {
       tally.failed++;

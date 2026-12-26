@@ -111,6 +111,8 @@ is published, and is the one that counts.
   One that passes is saved with `report_quick_save`. Thin data, a lot that fits no business the
   map counts, a failed check or two failed tries end in `report_quick_skip`: the reason is kept on the order,
   the Super Admins get a bell note, and the customer simply waits for the checked report.
+- A report with its pictures is up to about 200 KB. If the database will not take it, it is saved
+  again without `scene`, so the customer still gets the figures.
 - The job is handed the pin, the place, the goal and the lot answers. It never sees a name, an
   email or a number, and its log shows counts only, because the repository is public.
 
@@ -151,12 +153,15 @@ checked report. Publishing removes its "not yet checked" mark.
 ## Making a report
 
 ```
-python tools/location/loc.py data <lat> <lon> > data.json
-python tools/location/loc.py near <lat> <lon>
+python tools/location/loc.py full <lat> <lon> > data.json
 node tools/location/draft_report.js data.json LR-XXXXXXXX > report.json
 ```
 
-Write every sentence marked `WRITE` using only figures from `data.json` and the `near` output,
+`full` takes about 80 to 100 seconds and 5 GB of memory. It holds the tables, the ground around the
+lot (`near`), and the pictures and traffic (`scene`). "Start from the quick report" in Report orders
+is quicker: it already has all of them.
+
+Write every sentence marked `WRITE` using only figures from `data.json`,
 then load `report.json` in Report orders. The check refuses a leftover `WRITE` note, a figure in
 a sentence that is not in the calculator's list or the report's own tables, and the words
 reserved for licensed work (appraisal, feasibility study, highest and best use).
@@ -185,3 +190,43 @@ and take their names and section headings from one file, `js/location_idea.js`:
 - The quick report leaves the slope out, and says so, when a built-up centre (60% or more built-up)
   reads 12% or steeper: there the height map reads tall buildings as slope.
 
+## Pictures, traffic and money
+
+Besides the tables, a report can hold five parts. Each is optional: when one is absent, the page,
+the PDF and the spreadsheet leave its section out.
+
+| Part of the record | What it is | Made by |
+|---|---|---|
+| `scene.photo` | Satellite photo, 2.4 km across, from up to 7 clear Sentinel-2 passes | `tools/location/scene.py` |
+| `scene.maps`, `scene.people` | Street plans at 190 m, 3.3 km and 10.4 km; where people live | `tools/location/scene.py` |
+| `businesses[].rivals[].at`, `dots` | Where the competitors stand, in metres east and south of the pin | `loc.py` |
+| `traffic` | Vehicles a day on the roads by the spot, real counts nearby, what draws people | `scene.py`, `traffic_counts.csv` |
+| `businesses[].start`, `what_if` | Published startup costs with their sources; what could change at the spot | `js/location_money.js`, `draft_report.js` |
+
+A report with its pictures is 90 to 200 KB. The function takes up to 450 KB (`REPORT_MAX_BYTES`), and
+migration 0024 holds the same line in the table. Drawings are letters and numbers only, and the photo
+must be a JPEG inside the record; the check refuses anything else.
+
+**Traffic is an estimate, and says so.** Four kinds of figure, each marked (`basis`):
+
+- `counted`: a published count of that very road (EDSA, Commonwealth, Quezon Avenue; MMDA 2023).
+- `counts`: a national road outside the big cities. The range comes from 65 counts on such roads
+  (JICA and DPWH survey, 2019) and the number of people within 5 km. `python
+  tools/location/traffic_fit.py` works it out again and tests it by leaving each place out: 7 in 10
+  real counts fell inside the range. Motorcycles and tricycles are not in those counts.
+- `class`: a smaller road; the usual range for its class, not a figure for that road.
+- `none`: a city road with no published count where more than 600,000 people live within 5 km.
+  The counts are from the provinces and do not fit there, so the report gives no number.
+
+The customer can count for 15 minutes on the page; that count goes in their own PDF.
+
+**The calculator promises nothing.** `js/location_money.js` holds three kinds of figures: startup
+costs that a named guide or franchise list published (a business with none has none, and the page
+says to ask a supplier), the top minimum wage of each region, and example prices and bills to start
+from. The number of sales it opens with is the one that would bring the money back in two years
+(five for a resort, a hotel or a school, eight for apartments and storage), so it is a target, never
+a forecast. Slow and busy months are 30% below and above the plan. One more competitor means buyers
+split evenly between one more shop. Update `START` and `WAGE` when the sources do; the year is shown.
+
+What the customer types and counts is kept in their browser (`esrealty_lr_mine_v1`), and their own
+photos only until the page is closed. None of it is sent to the site.

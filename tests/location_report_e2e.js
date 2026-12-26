@@ -47,7 +47,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
       return reply(200, { ok: true });
     };
     URL.createObjectURL = function (blob) { blobs.push(blob); return realCreate.call(URL, blob); };
-    try { localStorage.removeItem("esrealty_lr_form_v1"); localStorage.removeItem("esrealty_lr_orders_v1"); } catch (e) { /* private mode */ }
+    try { localStorage.removeItem("esrealty_lr_form_v1"); localStorage.removeItem("esrealty_lr_orders_v1"); localStorage.removeItem("esrealty_lr_mine_v1"); } catch (e) { /* private mode */ }
 
     /* ---- the menu link shows only while the page is on ---- */
     chk("with the page off, the Services menu has no report link", !q("[data-sf-lr-link]"));
@@ -173,14 +173,44 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     chk("the report opens on the verdict sentence", text(".lr-report h1") === report.verdict.sentence, text(".lr-report h1"));
     // The score counts up to its value when motion is allowed, so wait for it to settle.
     await until(() => text(".lr-score-total b") === String(report.verdict.score));
-    chk("the score is drawn as a dial, and the page offers a jump to each section", !!q(".lr-score-total .lr-dial-fill") && qa("[data-lr-jump]").length === 4 && qa("[data-lr-jump]").every(b => !!q("#" + b.getAttribute("data-lr-jump"))));
+    chk("the score is drawn as a dial, and the page offers a jump to each section", !!q(".lr-score-total .lr-dial-fill") && qa("[data-lr-jump]").length === 8 && qa("[data-lr-jump]").every(b => !!q("#" + b.getAttribute("data-lr-jump"))));
     chk("three reasons, the score and its four parts", qa(".lr-reasons li").length === 3 && text(".lr-score-total b") === String(report.verdict.score) && qa(".lr-score li").length === 4);
     chk("the businesses are a ranked list", qa(".lr-biz").length === report.businesses.length && text(".lr-biz .lr-rank") === "1");
-    chk("each section heading states its finding, and no code name reaches the customer", qa(".lr-proof > h2").length === 3 && qa(".lr-proof > h2").every(h => !/^(Best businesses here|People and spending|The location)$/.test(h.textContent)) && /\d/.test(text("#lr-s-people h2")) && qa(".lr-biz h3, .lr-cmp tbody th, .lr-rows > span").every(e => !/[\/+]/.test(e.textContent)), qa(".lr-proof > h2").map(h => h.textContent).join(" | "));
+    chk("each section heading states its finding, and no code name reaches the customer", qa(".lr-proof > h2").length === 6 && qa(".lr-proof > h2").every(h => !/^(Best businesses here|People and spending|The location)$/.test(h.textContent)) && /\d/.test(text("#lr-s-people h2")) && qa(".lr-biz h3, .lr-cmp tbody th, .lr-rows > span").every(e => !/[\/+]/.test(e.textContent)), qa(".lr-proof > h2").map(h => h.textContent).join(" | "));
     chk("one table compares every business checked, with the first row marked", qa(".lr-cmp tbody tr").length === report.businesses.length && qa(".lr-cmp thead th").length === 4 && qa(".lr-cmp-top").length === 1 && !!q(".lr-cmp caption") && qa(".lr-cmp tbody td").every(td => getComputedStyle(td).textAlign === "right"));
     chk("each score part shows its number, and a reason that is a plain fact has no tick", qa(".lr-score li").every(li => /\d+ of \d+/.test(li.textContent)) && qa(".lr-reasons li.lr-reason-fact").length === report.verdict.reasons.filter(x => x.topic).length);
     chk("people, location, checklist and limits are all there", qa(".lr-table").length >= 2 && qa(".lr-checklist input").length === report.checks.visit_checklist.length && /not an appraisal/.test(text(".lr-do")));
     chk("no sideways scroll on the report", document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1, document.documentElement.scrollWidth + " vs " + document.documentElement.clientWidth);
+    chk("nothing in the report is cut off at the side", qa(".lr-report > *").every(e => e.getBoundingClientRect().right <= innerWidth + 1), qa(".lr-report > *").filter(e => e.getBoundingClientRect().right > innerWidth + 1).map(e => e.id || e.className).join());
+
+    /* ---- the pictures, the map of competitors, traffic and the calculator ---- */
+    const set = (sel, v) => { const n = q(sel); n.value = v; n.dispatchEvent(new Event("input", { bubbles: true })); n.dispatchEvent(new Event("change", { bubbles: true })); };
+    chk("the report opens with the satellite photo, its dates and its credit", !!q('#lr-s-see image[href^="data:image/jpeg"]') && /13 Sep 2026 to 22 Dec 2026/.test(text("#lr-s-see")) && /Copernicus/.test(text("#lr-s-see")));
+    q('[data-lr-view="close"]').click(); chk("Up close draws the roofs by the spot", qa("#lr-s-see .lr-m-roof").length === 1 && q('[data-lr-view="close"]').getAttribute("aria-pressed") === "true");
+    q('[data-lr-view="people"]').click(); chk("Where people live draws the squares", qa("#lr-s-see .lr-m-cell").length > 100);
+    chk("street view and satellite open on Google Maps at the pin", qa("#lr-s-see .lr-links a").length === 2 && qa("#lr-s-see .lr-links a").every(a => /^https:\/\/www\.google\.com\/maps\/@\?api=1/.test(a.href) && /13\.826,121\.003/.test(a.href) && a.rel === "noopener"));
+    const cv = document.createElement("canvas"); cv.width = 1600; cv.height = 1200; cv.getContext("2d").fillRect(0, 0, 1600, 1200);
+    const shot = await new Promise(r => cv.toBlob(r, "image/png")), dt = new DataTransfer(); dt.items.add(new File([shot], "lot.png", { type: "image/png" }));
+    const before = sent.length; q("[data-lr-photo]").files = dt.files; q("[data-lr-photo]").dispatchEvent(new Event("change", { bubbles: true }));
+    await until(() => q(".lr-photos img"));
+    chk("a photo of the lot is made smaller and stays on the phone", qa(".lr-photos li").length === 1 && q(".lr-photos img").getAttribute("width") === "1200" && sent.length === before);
+    const shop1 = report.businesses.filter(b => b.here > 0 && (b.rivals || []).some(x => x.at))[0];
+    qa("#lr-s-map [data-lr-biz]").filter(b => b.getAttribute("data-lr-biz") === shop1.name)[0].click();
+    chk("the map of competitors changes with the business, pins and list in step", qa("#lr-s-map .lr-m-pin").length >= shop1.here && qa("#lr-s-map .lr-m-pin").length === qa("#lr-s-map .lr-m-list li").length && qa('#lr-s-money [data-lr-biz][aria-pressed="true"]')[0].getAttribute("data-lr-biz") === shop1.name, shop1.name);
+    chk("traffic: each road has its range, the two real counts are apart, and where they come from is said", qa(".lr-traffic li").length === report.traffic.roads.length + 2 && qa(".lr-traffic-ref").length === 2 && /Motorcycles and tricycles are not in it/.test(q("#lr-s-traffic details").textContent));
+    q('[data-lr-count-go="start"]').click(); q('[data-lr-tap="moto"]').click(); q('[data-lr-tap="moto"]').click(); q('[data-lr-tap="walk"]').click();
+    chk("the counter counts taps while it runs", text('[data-lr-tap="moto"] b') === "2" && text('[data-lr-tap="walk"] b') === "1" && /left/.test(text("[data-lr-clock]")));
+    window.ESREALTY_LR_SCENE.mine(NO).count.started -= 600000; q('[data-lr-count-go="stop"]').click();
+    chk("a finished count becomes an hour and a day", /12 motorcycles and tricycles, 6 people walking/.test(text(".lr-count-says")), text(".lr-count-says"));
+    qa("#lr-s-money [data-lr-biz]")[0].click();
+    const even = text(".lr-out .lr-tile:nth-child(2) b"), risk0 = text(".lr-tile-key b");
+    set('[name="lrc-rent"]', "20000");
+    chk("typing a rent changes the money at risk and the sales that cover the bills", text(".lr-tile-key b") !== risk0 && Number(text(".lr-out .lr-tile:nth-child(2) b")) > Number(even) && document.activeElement !== null, even + " to " + text(".lr-out .lr-tile:nth-child(2) b"));
+    chk("three ways it can go, a money line for each, what-ifs with the rent, and the risks", qa(".lr-cases li").length === 3 && qa(".lr-chart .lr-c-line").length === 3 && qa(".lr-whatif tbody tr").length === 4 && qa(".lr-risks li").length >= 6);
+    chk("the calculator says it is not a promise", /not a forecast or a promise of income/.test(text(".lr-out")) && /example figures/.test(text("[data-lr-calc]")));
+    chk("what is typed is kept on this phone only", /"rent":20000/.test(localStorage.getItem("esrealty_lr_mine_v1") || "") && sent.length === before);
+    chk("every new button and box is at least 44 px high", qa("#lr-s-see button, #lr-s-see .lr-btn, #lr-s-map button, #lr-s-traffic button, #lr-s-money button:not(.lr-link), .lr-calc-in input").every(e => e.getBoundingClientRect().height >= 43.5));
+
     q("[data-lr-pdf]").click();
     const pdf = await until(() => blobs.filter(b => b.type === "application/pdf")[0], 25000);
     const head = pdf ? new TextDecoder().decode(new Uint8Array(await pdf.slice(0, 5).arrayBuffer())) : "";
@@ -196,6 +226,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     /* ---- the sample and Filipino ---- */
     location.hash = "#/report/sample"; await until(() => /Sample report/.test(text(".lr-note")));
     chk("the sample report is marked as a sample and has no download or rating", /Sample report/.test(text(".lr-note")) && !q("[data-lr-pdf]") && !q("[data-lr-star]"));
+    chk("the sample shows the pictures and the calculator, without the photo box and the counter", !!q("#lr-s-see image") && !!q(".lr-calc-in") && !q("[data-lr-photo]") && !q("[data-lr-count-go]"));
     location.hash = "#/location-report?step=1"; await until(() => text("[data-lr] h1") === "Find the lot");
     q("[data-sf-lang]").click();
     await until(() => text("[data-lr] h1") !== "Find the lot");

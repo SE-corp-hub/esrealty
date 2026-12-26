@@ -44,9 +44,10 @@
   function ensureReportModule() {
     if (LR || lrLoading) return;
     lrLoading = true;
-    // The shared names file first: the report page reads it while it draws. The page still opens without it.
-    var load = window.ESREALTY_UTIL.loadScriptOnce, page = function () { return load("js/location_report.js?v=5", "ESREALTY_LOCATION_REPORT"); };
-    load("js/location_idea.js?v=2", "ESREALTY_LR_IDEA").then(page, page).then(function (mod) {
+    // The shared files first: the report page reads them while it draws. The page still opens without them.
+    var load = window.ESREALTY_UTIL.loadScriptOnce, page = function () { return load("js/location_report.js?v=6", "ESREALTY_LOCATION_REPORT"); };
+    var scene = function () { return load("js/location_scene.js?v=1", "ESREALTY_LR_SCENE"); }, skip = function () {};
+    Promise.all([load("js/location_idea.js?v=2", "ESREALTY_LR_IDEA").catch(skip), load("js/location_money.js?v=1", "ESREALTY_LR_MONEY").then(scene).catch(skip)]).then(page, page).then(function (mod) {
       LR = mod || window.ESREALTY_LOCATION_REPORT || null; lrLoading = false;
       if (LR && active && isReportRoute(route().path)) renderCurrent();
     }, function () { lrLoading = false; });
