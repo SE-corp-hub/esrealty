@@ -1,0 +1,371 @@
+/* report-order (paid Location Business Report): runs the real handler from
+ * supabase/functions/report-order/handler.ts against a pretend database and a pretend PayMongo,
+ * so the money rules are proved without Supabase, Deno or a network:
+ *   - the price comes from the server, never from the browser
+ *   - only PayMongo's signed message marks an order paid, once
+ *   - a late payment reopens an expired order
+ *   - customer calls need the private link code; staff calls need a staff sign-in
+ * Node 22.18+ loads the .ts files directly (type stripping). */
+const FS = require("fs");
+const PATH = require("path");
+const CRYPTO = require("crypto");
+const { pathToFileURL } = require("url");
+
+const ROOT = PATH.join(__dirname, "..");
+const L = (p) => FS.readFileSync(PATH.join(ROOT, p), "utf8");
+const checks = [];
+const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail || "" });
+
+/* ---- A pretend Supabase: just the calls the handler makes ---- */
+function fakeDb() {
+  const t = { report_orders: [], report_events: [], report_funnel_daily: [], site_settings: [], profiles: [], crm_leads: [], notifications: [], rate: {} };
+  const UNIQUE = { report_orders: ["order_no", "idempotency_key", "paymongo_payment_id"], report_events: ["event_key"] };
+  const field = (row, col) => col.indexOf("->>") !== -1 ? (row[col.split("->>")[0]] || {})[col.split("->>")[1]] : row[col];
+  function q(table) {
+    const s = { filters: [], op: "select", payload: null, limitN: null, orderBy: null, head: false, wantCount: false, returning: false };
+    const api = {
+      select(cols, opts) { if (s.op === "select") { s.head = !!(opts && opts.head); s.wantCount = !!(opts && opts.count); } else s.returning = true; return api; },
+      insert(row) { s.op = "insert"; s.payload = row; return api; },
+      update(patch) { s.op = "update"; s.payload = patch; return api; },
+      eq(col, v) { s.filters.push((r) => field(r, col) === v); return api; },
+      in(col, list) { s.filters.push((r) => list.indexOf(field(r, col)) !== -1); return api; },
+      gte(col, v) { s.filters.push((r) => field(r, col) != null && field(r, col) >= v); return api; },
+      lt(col, v) { s.filters.push((r) => field(r, col) != null && field(r, col) < v); return api; },
+      is(col, v) { s.filters.push((r) => (field(r, col) == null ? null : field(r, col)) === v); return api; },
+      order(col, o) { s.orderBy = [col, !(o && o.ascending === false)]; return api; },
+      limit(n) { s.limitN = n; return api; },
+      maybeSingle() { return run().then((r) => ({ data: r.data && r.data.length ? r.data[0] : null, error: r.error })); },
+      then(res, rej) { return run().then(res, rej); },
+    };
+    async function run() {
+      const rows = t[table];
+      if (s.op === "insert") {
+        const row = Object.assign({}, s.payload);
+        for (const u of UNIQUE[table] || []) if (row[u] != null && rows.some((r) => r[u] === row[u])) return { data: null, error: { code: "23505", message: "duplicate key " + u } };
+        if (table === "report_orders") {
+          for (const k of ["status", "pin_changes", "report_version", "facts"]) if (row[k] === undefined) row[k] = { status: "awaiting_payment", pin_changes: 0, report_version: 0, facts: {} }[k];
+          row.created_at = row.created_at || new Date().toISOString();
+        }
+        if (table === "report_events") row.created_at = new Date().toISOString();
+        rows.push(row);
+        return { data: [Object.assign({}, row)], error: null };
+      }
+      const hit = rows.filter((r) => s.filters.every((f) => f(r)));
+      if (s.op === "update") {
+        for (const u of UNIQUE[table] || []) if (s.payload[u] != null && rows.some((r) => r[u] === s.payload[u] && hit.indexOf(r) === -1)) return { data: null, error: { code: "23505", message: "duplicate key " + u } };
+        hit.forEach((r) => Object.assign(r, s.payload));
+        return { data: hit.map((r) => Object.assign({}, r)), error: null };
+      }
+      if (s.head) return { data: null, count: hit.length, error: null };
+      let out = hit.map((r) => Object.assign({}, r));
+      if (s.orderBy) out.sort((a, b) => (a[s.orderBy[0]] > b[s.orderBy[0]] ? 1 : -1) * (s.orderBy[1] ? 1 : -1));
+      if (s.limitN != null) out = out.slice(0, s.limitN);
+      return { data: out, count: s.wantCount ? hit.length : undefined, error: null };
+    }
+    return api;
+  }
+  const client = {
+    tables: t,
+    from: (table) => q(table),
+    async rpc(name, args) {
+      if (name === "consume_listing_inquiry_rate_limit") { const k = args.p_request_key_hash; t.rate[k] = (t.rate[k] || 0) + 1; return { data: t.rate[k] <= args.p_limit, error: null }; }
+      if (name === "report_funnel_hit") { const row = t.report_funnel_daily.find((r) => r.step === args.p_step); if (row) row.n++; else t.report_funnel_daily.push({ day: "today", step: args.p_step, n: 1 }); return { data: null, error: null }; }
+      if (name === "report_notify_staff") { t.notifications.push({ title: args.p_title, body: args.p_body }); return { data: 1, error: null }; }
+      if (name === "agent_page_lookup") return { data: null, error: null };
+      return { data: null, error: { message: "unknown rpc " + name } };
+    },
+    auth: { async getUser(token) { return token === "aaa.staff.zzz" ? { data: { user: { id: "staff-1" } }, error: null } : token === "aaa.buyer.zzz" ? { data: { user: { id: "buyer-1" } }, error: null } : { data: { user: null }, error: { message: "bad token" } }; } },
+  };
+  t.profiles.push({ id: "staff-1", role: "super-admin", registration_status: "approved", created_at: "2026-01-01", full_name: "Admin" });
+  t.profiles.push({ id: "buyer-1", role: "buyer", registration_status: "approved", created_at: "2026-01-02", full_name: "Buyer" });
+  return client;
+}
+
+/* ---- A pretend PayMongo, Resend and Semaphore ---- */
+function fakeNet() {
+  const calls = [];
+  const net = { calls, failCheckout: false, methodsRefused: false };
+  net.fetch = async (url, init) => {
+    const body = init && init.body ? JSON.parse(init.body) : null;
+    calls.push({ url: String(url), method: (init && init.method) || "GET", body, auth: init && init.headers && init.headers.Authorization });
+    const reply = (status, obj) => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json" } });
+    if (/checkout_sessions\/[^/]+\/expire$/.test(url)) return reply(200, { data: { id: "cs_x" } });
+    if (/\/v2\/checkout_sessions$/.test(url)) {
+      if (net.failCheckout) return reply(500, { errors: [{ detail: "down" }] });
+      if (net.methodsRefused && body.data.attributes.payment_method_types.length > 1) return reply(400, { errors: [{ detail: "payment_method_types is not allowed" }] });
+      return reply(200, { data: { id: "cs_" + calls.length, type: "checkout_session", attributes: { checkout_url: "https://checkout.paymongo.com/cs_" + calls.length } } });
+    }
+    if (/\/v1\/refunds$/.test(url)) return reply(200, { data: { id: "ref_1", attributes: { status: "pending" } } });
+    if (/resend\.com/.test(url) || /semaphore/.test(url)) return reply(200, { id: "msg" });
+    return reply(404, {});
+  };
+  return net;
+}
+
+const WEBHOOK_SECRET = "whsk_test_secret";
+function signed(bodyText, opts) {
+  const o = opts || {};
+  const t = String(o.t || Math.floor(Date.now() / 1000));
+  const sig = CRYPTO.createHmac("sha256", o.secret || WEBHOOK_SECRET).update(t + "." + bodyText).digest("hex");
+  return "t=" + t + ",te=" + (o.live ? "" : sig) + ",li=" + (o.live ? sig : "");
+}
+function paidEvent(orderNo, paymentId, amount) {
+  return JSON.stringify({ data: { id: "evt_1", type: "event", attributes: { type: "checkout_session.payment.paid", livemode: false, data: { id: "cs_paid", type: "checkout_session", attributes: { reference_number: orderNo, payments: [{ id: paymentId, type: "payment", attributes: { amount: amount, status: "paid", source: { type: "gcash" } } }] } } } } });
+}
+
+const GOOD_ORDER = { lat: 13.826, lon: 121.003, place: { town: "Bauan", barangay: "Durungao", province: "Batangas" }, goal: { mode: "best" }, lot: { area: "300" }, contact: { email: "Ana@X.ph" }, consent: true, lang: "en", price_centavos: 100, price: 1, amount: 1 };
+
+function goodReport(orderNo) {
+  return {
+    v: 1,
+    about: { order_no: orderNo, made_on: "2026-12-26", map_release: "2026-11-19.0", census_year: 2024, sources: [{ name: "Overture Maps", date: "2026-11-19" }] },
+    place: { lat: 13.826, lon: 121.003, barangay: "Durungao", town: "Bauan", province: "Batangas", region: "Calabarzon" },
+    verdict: {
+      sentence: "A small grocery with water refilling is the best-backed business here, with 12,828 people within 2 km and no water refilling station on the map.",
+      reasons: [{ text: "About 29,000 people live within 3 km.", number: 29276 }, { text: "No pharmacy is mapped within 2 km; similar places have 0.6.", number: 0 }, { text: "Households here spend about P2.5 million a month on groceries within 1 km.", number: 2500000 }],
+      confidence: "medium", confidence_why: "Map coverage is 204 places against 274 at similar spots.",
+      score: 62, score_parts: [{ name: "People", points: 18, max: 25 }, { name: "Gap", points: 20, max: 25 }, { name: "Access", points: 12, max: 25 }, { name: "Data strength", points: 12, max: 25 }],
+      ideas: [],
+    },
+    businesses: [{ name: "water refilling", kind: "neighbourhood", radius_km: 2, here: 0, usual: 0.7, spending_month: 2500000, note: "The nearest one is 2.9 km away." }],
+    people: { rings: [{ km: 1, low: 1300, mid: 1468, high: 9100 }, { km: 3, low: 27000, mid: 29276, high: 32000 }], roof_check: { roofs: 2274, people_from_roofs: 9100, people_on_map: 1468 } },
+    location: { land_cover: [{ name: "trees", pct_1km: 53 }], slope_pct: 6.5, height_m: 121, buildings_1km: 2378, notes: ["The nearest road is 311 m away."] },
+    checks: { avoid: ["A private pool: 239 already stand within 10 km."], land_facts: ["The slope is gentle."], visit_checklist: ["Count the shops within 500 m."], limits: ["This is a data report. It is not an appraisal, a feasibility study or legal advice."], next_step: "Visit the site on a weekday and a Sunday." },
+    numbers: [1468, 12828, 29276, 138075, 465799, 204, 274, 0.6, 0.7, 2.9, 239, 311, 2274, 9100, 2500000, 53, 121, 2378],
+  };
+}
+
+(async () => {
+  const mod = await import(pathToFileURL(PATH.join(ROOT, "supabase/functions/report-order/handler.ts")).href);
+  const logic = await import(pathToFileURL(PATH.join(ROOT, "supabase/functions/report-order/logic.ts")).href);
+  const realFetch = globalThis.fetch;
+
+  function setup(envExtra) {
+    const db = fakeDb();
+    const net = fakeNet();
+    globalThis.fetch = net.fetch;
+    const env = Object.assign({ SUPABASE_URL: "https://x.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "service-role-key-0123456789abcdef0123456789abcdef", PAYMONGO_SECRET_KEY: "sk_test_abc", PAYMONGO_WEBHOOK_SECRET: WEBHOOK_SECRET, SITE_URL: "https://site.test" }, envExtra || {});
+    const handler = mod.makeHandler({ createClient: () => db, env: (k) => env[k] });
+    let ipN = 0;
+    const call = async (method, path, body, headers) => {
+      const h = Object.assign({ "content-type": "application/json", "cf-connecting-ip": "10.0.0." + (headers && headers.ip ? headers.ip : ipN) }, headers || {});
+      delete h.ip;
+      const res = await handler(new Request("https://x.supabase.co/functions/v1/report-order" + path, { method, headers: h, body: body == null ? undefined : (typeof body === "string" ? body : JSON.stringify(body)) }));
+      let j = null; try { j = await res.json(); } catch (_e) { /* none */ }
+      return { status: res.status, body: j };
+    };
+    const on = (extra) => db.tables.site_settings.push({ key: "locationReport", value: Object.assign({ enabled: true, priceCentavos: 99900, dailyCap: 5 }, extra || {}), is_public: true });
+    return { db, net, call, on };
+  }
+
+  /* 1. Switch, config, validation */
+  {
+    const { call, on, db, net } = setup();
+    let r = await call("GET", "/config");
+    c("config: off until the owner switches it on", r.status === 200 && r.body.enabled === false && r.body.price_centavos === 99900);
+    r = await call("POST", "/orders", GOOD_ORDER);
+    c("orders are refused while the page is off", r.status === 403, JSON.stringify(r));
+    r = await call("POST", "/orders", GOOD_ORDER, { Authorization: "Bearer aaa.staff.zzz" });
+    c("staff can place a test order while the page is off", r.status === 201 && /^LR-/.test(r.body.order_no), JSON.stringify(r));
+    r = await call("POST", "/orders", GOOD_ORDER, { Authorization: "Bearer aaa.buyer.zzz" });
+    c("an ordinary signed-in account cannot", r.status === 403);
+    on();
+    r = await call("GET", "/config");
+    c("config: on, with a ready-by time and the notice version", r.body.enabled === true && !!r.body.ready_by && r.body.notice_version === logic.PRIVACY_NOTICE_VERSION);
+    for (const [name, patch, re] of [["a pin outside the Philippines", { lat: 35.6, lon: 139.7 }, /Philippines/], ["no consent", { consent: false }, /privacy/], ["no contact", { contact: {} }, /email or a mobile/], ["a bad email", { contact: { email: "nope" } }, /email/], ["an idea check with no idea", { goal: { mode: "idea", ideas: [] } }, /idea/]]) {
+      r = await call("POST", "/orders", Object.assign({}, GOOD_ORDER, patch));
+      c("order refused: " + name, r.status === 400 && re.test(r.body.error), JSON.stringify(r));
+    }
+    r = await call("POST", "/orders", "x".repeat(30000));
+    c("an oversized body is refused", r.status === 413, String(r.status));
+    r = await call("POST", "", {});
+    c("a bare call answers 400 (health check)", r.status === 400);
+    r = await call("DELETE", "/orders");
+    c("other methods are refused", r.status === 405);
+
+    /* 2. A good order */
+    net.calls.length = 0;
+    r = await call("POST", "/orders", GOOD_ORDER, { "idempotency-key": "k-1" });
+    const order = db.tables.report_orders.find((o) => o.order_no === r.body.order_no);
+    const sent = net.calls.find((x) => /checkout_sessions$/.test(x.url));
+    c("a good order is saved and returns the checkout address and link code", r.status === 201 && /^https:\/\/checkout\.paymongo\.com\//.test(r.body.checkout_url) && logic.isLinkCode(r.body.code) && !!order, JSON.stringify(r));
+    c("the price is the server's: an amount sent by the browser is ignored", order.price_centavos === 99900 && sent.body.data.attributes.line_items[0].amount === 99900);
+    c("PayMongo gets the order number as its reference and the secret key as Basic sign-in", sent.body.data.attributes.reference_number === order.order_no && sent.auth === "Basic " + Buffer.from("sk_test_abc:").toString("base64"));
+    c("the success address carries the private link", sent.body.data.attributes.success_url === "https://site.test/?lr=" + order.order_no + "." + r.body.code);
+    c("only the scrambled link code is stored", order.link_hash === CRYPTO.createHash("sha256").update(r.body.code).digest("hex") && JSON.stringify(order).indexOf(r.body.code) === -1);
+    c("consent is stored with its time and the notice version", !!order.consent_at && order.notice_version === logic.PRIVACY_NOTICE_VERSION && order.contact_email === "ana@x.ph");
+    const again = await call("POST", "/orders", GOOD_ORDER, { "idempotency-key": "k-1" });
+    c("a retried submit returns the same order", again.body.order_no === order.order_no && db.tables.report_orders.filter((o) => o.idempotency_key === "k-1").length === 1);
+    const code = r.body.code, no = order.order_no;
+
+    /* 3. The private link */
+    r = await call("GET", "/orders/" + no);
+    c("an order without its link code is not found", r.status === 404);
+    r = await call("GET", "/orders/" + no, null, { "x-report-code": code.slice(0, -1) + (code.slice(-1) === "A" ? "B" : "A") });
+    c("a wrong link code is not found", r.status === 404);
+    r = await call("GET", "/orders/" + no, null, { "x-report-code": code });
+    c("the right link code shows the status and no contact details", r.status === 200 && r.body.status === "awaiting_payment" && JSON.stringify(r.body).indexOf("ana@x.ph") === -1 && r.body.report === null, JSON.stringify(r.body));
+
+    /* 4. Only the signed webhook marks it paid */
+    r = await call("POST", "/orders/" + no + "/facts", { facts: { rent: "15000" }, status: "paid" }, { "x-report-code": code });
+    c("a browser call cannot change the status", order.status === "awaiting_payment" && order.facts.rent === "15000");
+    let ev = paidEvent(no, "pay_1", 99900);
+    r = await call("POST", "/webhook/paymongo", ev, { "paymongo-signature": "t=1,te=bad,li=" });
+    c("webhook: an unsigned message is refused", r.status === 401 && order.status === "awaiting_payment");
+    r = await call("POST", "/webhook/paymongo", ev, { "paymongo-signature": signed(ev, { secret: "other" }) });
+    c("webhook: a wrong signature is refused", r.status === 401 && order.status === "awaiting_payment");
+    r = await call("POST", "/webhook/paymongo", ev, { "paymongo-signature": signed(ev, { t: Math.floor(Date.now() / 1000) - 3600 }) });
+    c("webhook: an old message is refused", r.status === 401 && order.status === "awaiting_payment");
+    const short = paidEvent(no, "pay_short", 100);
+    r = await call("POST", "/webhook/paymongo", short, { "paymongo-signature": signed(short) });
+    c("webhook: a payment below the price does not mark the order paid", r.status === 200 && order.status === "awaiting_payment" && db.tables.notifications.some((n) => /below the price/.test(n.title)));
+    r = await call("POST", "/webhook/paymongo", ev, { "paymongo-signature": signed(ev) });
+    c("webhook: the signed message marks the order paid with a ready-by time", r.status === 200 && order.status === "paid" && order.paymongo_payment_id === "pay_1" && order.payment_method === "gcash" && !!order.ready_by, JSON.stringify(order));
+    const paidCount = () => (db.tables.report_funnel_daily.find((x) => x.step === "paid") || {}).n;
+    r = await call("POST", "/webhook/paymongo", ev, { "paymongo-signature": signed(ev) });
+    c("webhook: the same message twice changes nothing", r.status === 200 && r.body.repeated === true && paidCount() === 1 && db.tables.report_events.filter((e) => e.kind === "paid").length === 1);
+    const second = paidEvent(no, "pay_2", 99900);
+    r = await call("POST", "/webhook/paymongo", second, { "paymongo-signature": signed(second) });
+    c("webhook: a second payment is flagged for a refund, not counted", order.paymongo_payment_id === "pay_1" && paidCount() === 1 && db.tables.notifications.some((n) => /Second payment/.test(n.title)));
+    c("staff are told about the new paid order", db.tables.notifications.some((n) => /New paid location report/.test(n.title)));
+
+    /* 5. Staff queue, publish, guard */
+    r = await call("GET", "/admin/orders");
+    c("the queue needs a staff sign-in", r.status === 401);
+    r = await call("GET", "/admin/orders", null, { Authorization: "Bearer aaa.buyer.zzz" });
+    c("an ordinary account is not staff", r.status === 401);
+    r = await call("GET", "/admin/orders", null, { Authorization: "Bearer aaa.staff.zzz" });
+    c("staff see the queue with contact details", r.status === 200 && r.body.orders.some((o) => o.order_no === no && o.contact_email === "ana@x.ph"));
+    const staffH = { Authorization: "Bearer aaa.staff.zzz" };
+    r = await call("POST", "/admin/orders/" + order.id + "/start", {}, staffH);
+    c("staff start work on a paid order", r.status === 200 && order.status === "preparing");
+    r = await call("POST", "/orders/" + no + "/facts", { facts: { rent: "1" } }, { "x-report-code": code });
+    c("the customer cannot change facts once work has started", r.status === 409);
+    const bad = goodReport(no); bad.verdict.sentence = "About 55,555 people live within 3 km.";
+    r = await call("POST", "/admin/orders/" + order.id + "/publish", { report: bad }, staffH);
+    c("publish: a report with a figure the calculator did not produce is refused", r.status === 422 && r.body.problems.some((p) => /55,555/.test(p.problem)) && order.status === "preparing", JSON.stringify(r.body));
+    const other = goodReport("LR-ZZZZZZZZ");
+    r = await call("POST", "/admin/orders/" + order.id + "/publish", { report: other }, staffH);
+    c("publish: a report made for another order is refused", r.status === 422);
+    r = await call("POST", "/admin/orders/" + order.id + "/check", { report: goodReport(no) }, staffH);
+    c("check: a good report has no problems", r.status === 200 && r.body.ok === true, JSON.stringify(r.body));
+    r = await call("POST", "/admin/orders/" + order.id + "/publish", { report: goodReport(no) }, staffH);
+    c("publish: a good report makes the order ready, version 1", r.status === 200 && order.status === "ready" && order.report_version === 1 && order.checked_by === "staff-1" && !!order.delivered_at, JSON.stringify(r.body));
+    r = await call("GET", "/orders/" + no, null, { "x-report-code": code });
+    c("the customer now reads the report", r.body.status === "ready" && r.body.report.verdict.score === 62 && !!order.first_opened_at);
+    r = await call("POST", "/admin/orders/" + order.id + "/publish", { report: goodReport(no) }, staffH);
+    c("a corrected report is version 2 and is counted as delivered once", order.report_version === 2 && (db.tables.report_funnel_daily.find((x) => x.step === "delivered") || {}).n === 1);
+
+    /* 6. After delivery */
+    r = await call("POST", "/orders/" + no + "/rating", { rating: 5 }, { "x-report-code": code });
+    c("a one-tap rating is saved", r.status === 200 && order.rating === 5);
+    r = await call("POST", "/orders/" + no + "/question", { text: "Is a bakery also fine here?" }, { "x-report-code": code });
+    const q2 = await call("POST", "/orders/" + no + "/question", { text: "And a second question?" }, { "x-report-code": code });
+    c("one follow-up question, then no more", r.status === 200 && q2.status === 409 && db.tables.notifications.some((n) => /Follow-up question/.test(n.title)));
+    r = await call("POST", "/orders/" + no + "/wrong", { text: "The road name is wrong." }, { "x-report-code": code });
+    c("a wrong detail alerts staff", r.status === 200 && db.tables.notifications.some((n) => /Wrong detail/.test(n.title)));
+    r = await call("POST", "/orders/" + no + "/broker", {}, { "x-report-code": code });
+    const r2 = await call("POST", "/orders/" + no + "/broker", {}, { "x-report-code": code });
+    c("talk to a broker saves one CRM lead with the order number", r.status === 200 && r2.status === 200 && db.tables.crm_leads.length === 1 && /LR-/.test(db.tables.crm_leads[0].payload.notes) && db.tables.crm_leads[0].payload.channel === "location-report-order");
+
+    /* 7. Refund */
+    net.calls.length = 0;
+    r = await call("POST", "/admin/orders/" + order.id + "/refund", { reason: "Thin data at this pin" }, staffH);
+    const refund = net.calls.find((x) => /refunds$/.test(x.url));
+    c("refund: PayMongo gets the payment number and the full amount in centavos", r.status === 200 && refund && refund.body.data.attributes.payment_id === "pay_1" && refund.body.data.attributes.amount === 99900 && order.status === "refunded" && order.refund_id === "ref_1", JSON.stringify(r.body));
+    r = await call("POST", "/admin/orders/" + order.id + "/refund", { reason: "again" }, staffH);
+    c("refund: not twice", r.status === 409);
+
+    /* 8. Lost link */
+    const a = await call("POST", "/resend", { order_no: no, contact: "ana@x.ph" }, { ip: "77" });
+    const b = await call("POST", "/resend", { order_no: no, contact: "wrong@x.ph" }, { ip: "77" });
+    const d = await call("POST", "/resend", { order_no: "LR-NOPE0000", contact: "ana@x.ph" }, { ip: "77" });
+    c("resend answers the same whether or not the details match", a.status === 200 && JSON.stringify(a.body) === JSON.stringify(b.body) && JSON.stringify(a.body) === JSON.stringify(d.body));
+    const e = await call("POST", "/resend", { order_no: no, contact: "ana@x.ph" }, { ip: "77" });
+    c("resend is limited to 3 an hour", e.status === 429);
+  }
+
+  /* 9. Late payment, method fallback, PayMongo down, quote, counters, notices */
+  {
+    const { call, on, db, net } = setup({ RESEND_API_KEY: "re_x", SEMAPHORE_API_KEY: "sem_x" });
+    on({ priceCentavos: 149900 });
+    let r = await call("POST", "/orders", Object.assign({}, GOOD_ORDER, { contact: { email: "ben@x.ph", phone: "0917 123 4567" }, lang: "fil" }));
+    const order = db.tables.report_orders[0], code = r.body.code;
+    c("a new price in settings is used for new orders", order.price_centavos === 149900);
+    order.checkout_at = new Date(Date.now() - 2 * 3600 * 1000).toISOString();
+    r = await call("GET", "/orders/" + order.order_no, null, { "x-report-code": code });
+    c("an unpaid order expires after one hour", r.body.status === "expired" && net.calls.some((x) => /\/expire$/.test(x.url)));
+    const ev = paidEvent(order.order_no, "pay_late", 149900);
+    net.calls.length = 0;
+    r = await call("POST", "/webhook/paymongo", ev, { "paymongo-signature": signed(ev, { live: true }) });
+    c("a late payment reopens the order: payment always wins", order.status === "paid" && order.paymongo_payment_id === "pay_late");
+    const mail = net.calls.find((x) => /resend\.com/.test(x.url)), sms = net.calls.find((x) => /semaphore/.test(x.url));
+    c("the paid notice goes by email and SMS, in Filipino, with the private link", mail && /Natanggap/.test(mail.body.subject) && mail.body.text.indexOf("https://site.test/#/report/" + order.order_no + "." + code) !== -1 && sms && /Bayad na/.test(sms.body.message));
+
+    net.methodsRefused = true; net.calls.length = 0;
+    r = await call("POST", "/orders", GOOD_ORDER, { ip: "5" });
+    const tries = net.calls.filter((x) => /checkout_sessions$/.test(x.url));
+    c("when the account lacks a method, checkout falls back to QR Ph", r.status === 201 && tries.length === 2 && tries[1].body.data.attributes.payment_method_types.join() === "qrph");
+    net.methodsRefused = false; net.failCheckout = true;
+    r = await call("POST", "/orders", GOOD_ORDER, { ip: "6" });
+    c("when PayMongo is down the customer gets a plain message", r.status === 502 && /payment page/.test(r.body.error));
+    net.failCheckout = false;
+
+    r = await call("POST", "/study-quote", { name: "Cora", phone: "0917 555 0000", consent: true, lat: 13.8, lon: 121, place: { town: "Bauan" }, notes: "8,000 sqm" });
+    c("a land use study request is saved as a CRM lead only", r.status === 201 && db.tables.crm_leads.some((l) => l.payload.channel === "land-use-study-quote"));
+    await call("POST", "/hit", { step: "snapshot" }, { ip: "9" }); await call("POST", "/hit", { step: "snapshot" }, { ip: "9" });
+    r = await call("POST", "/hit", { step: "paid" }, { ip: "9" });
+    c("a snapshot view is counted once per visitor per day, and no other step can be pushed", (db.tables.report_funnel_daily.find((x) => x.step === "snapshot") || {}).n === 1 && r.status === 400);
+    db.tables.site_settings[0].value.dailyCap = 0;
+    r = await call("GET", "/config");
+    c("a daily cap of 0 pauses new orders", r.body.enabled === false && r.body.paused === true);
+  }
+
+  /* 10. Without keys */
+  {
+    const { call, on } = setup({ PAYMONGO_SECRET_KEY: "", PAYMONGO_WEBHOOK_SECRET: "" });
+    on();
+    let r = await call("GET", "/config");
+    c("without a PayMongo key the page reports itself closed", r.body.enabled === false);
+    r = await call("POST", "/orders", GOOD_ORDER);
+    c("and an order is refused before anything is saved", r.status === 503);
+    const ev = paidEvent("LR-AAAAAAAA", "pay_x", 99900);
+    r = await call("POST", "/webhook/paymongo", ev, { "paymongo-signature": signed(ev, { secret: "" }) });
+    c("without a webhook secret every webhook message is refused", r.status === 401);
+  }
+
+  /* 11. Pure rules */
+  {
+    const manila = (y, m, d, h) => Date.UTC(y, m - 1, d, h - 8);
+    const s1 = logic.readySlot(manila(2026, 12, 28, 9)), s2 = logic.readySlot(manila(2026, 12, 28, 15)), s3 = logic.readySlot(manila(2026, 12, 28, 9), 14, 1);
+    c("paid before 2 PM: ready by 6 PM the same day", s1.dueMs === manila(2026, 12, 28, 18));
+    c("paid after 2 PM: ready by 12 noon the next day", s2.dueMs === manila(2026, 12, 29, 12));
+    c("a full day moves the promise to the next day", s3.dueMs === manila(2026, 12, 29, 18));
+    const body = '{"a":1}', t = String(Math.floor(Date.now() / 1000));
+    const good = await logic.verifyPaymongoSignature(signed(body, { t, live: true }), body, WEBHOOK_SECRET, Number(t));
+    const tampered = await logic.verifyPaymongoSignature(signed(body, { t }), body + " ", WEBHOOK_SECRET, Number(t));
+    c("signature: time, a dot and the raw body, HMAC-SHA256; live and test parts both read", good.ok && good.live === true && !tampered.ok);
+    c("contact match ignores +63 / 0 and letter case", logic.contactMatches({ contact_phone: "0917 123 4567" }, "+63 917 123 4567") && logic.contactMatches({ contact_email: "a@x.ph" }, "A@X.PH") && !logic.contactMatches({ contact_phone: "0917 123 4567" }, "0917 123 4568"));
+    const no = logic.orderNoFrom(new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7]));
+    c("order numbers look like LR-XXXXXXXX with no 0, O, 1 or I", logic.isOrderNo(no) && !/[01OI]/.test(no.slice(3)));
+  }
+
+  /* 12. Wiring */
+  {
+    const idx = L("supabase/functions/report-order/index.ts"), h = L("supabase/functions/report-order/handler.ts"), lg = L("supabase/functions/report-order/logic.ts");
+    c("index.ts only wires Deno to the handler", /Deno\.serve\(makeHandler\(/.test(idx) && idx.split("\n").length < 12);
+    c("handler and logic import nothing from outside the folder", !/from "https?:/.test(h) && !/from "\.\.\//.test(h) && !/^import /m.test(lg));
+    c("the function is listed as open in supabase/config.toml", /\[functions\.report-order\]\s*\nverify_jwt = false/.test(L("supabase/config.toml")));
+    c("the health check knows the function and its secrets", /name: "report-order"/.test(L("supabase/check-backend.js")) && /PAYMONGO_WEBHOOK_SECRET/.test(L("supabase/check-backend.js")));
+    const shown = new Date(logic.PRIVACY_NOTICE_VERSION + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+    c("the notice version is the date on the privacy page, in all three functions", L("js/storefront.js").indexOf("Last updated: " + shown) !== -1 && ["listing-api", "location-report"].every((f) => L("supabase/functions/" + f + "/index.ts").indexOf('const PRIVACY_NOTICE_VERSION = "' + logic.PRIVACY_NOTICE_VERSION + '"') !== -1), shown);
+    c("migration 0024 closes the tables to everyone but the service key", /revoke all on public\.report_orders from public, anon, authenticated/.test(L("supabase/migrations/0024_report_orders.sql")));
+  }
+
+  globalThis.fetch = realFetch;
+  const ok = checks.every((x) => x.ok) && checks.length >= 60;
+  console.log("\n[report_order_node] " + checks.length + " checks");
+  checks.forEach((x) => console.log("  [" + (x.ok ? "PASS" : "FAIL") + "] " + x.name + (x.ok ? "" : "  " + x.detail)));
+  console.log(ok ? "ALL PASS" : "FAILURES PRESENT");
+  process.exit(ok ? 0 : 1);
+})().catch((e) => { console.error(e); process.exit(1); });

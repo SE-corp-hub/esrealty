@@ -1,0 +1,431 @@
+// Pure rules of the paid Location Business Report: no network, no database, no Deno calls, so
+// tests/report_order_node.js and tests/report_guard_node.js can load this file as it is.
+// index.ts (same folder) does the talking to Supabase and PayMongo.
+
+export const PRIVACY_NOTICE_VERSION = "2026-12-26";
+export const PRODUCT = "location-business-report";
+export const DEFAULT_PRICE_CENTAVOS = 99900;
+export const ORDER_EXPIRES_MS = 60 * 60 * 1000;
+export const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000;
+export const STATUSES = ["awaiting_payment", "paid", "preparing", "ready", "refunded", "expired"];
+
+export type Problem = { where: string; problem: string };
+
+export function str(v: unknown, max: number): string {
+  return String(v ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim().slice(0, max);
+}
+
+export function looksLikePhone(text: string): boolean {
+  const digits = text.replace(/\D/g, "");
+  return digits.length >= 7 && digits.length <= 15 && !/^(\d)\1+$/.test(digits);
+}
+
+export function looksLikeEmail(text: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(text) && text.length <= 254;
+}
+
+export function hex(bytes: ArrayBuffer | Uint8Array): string {
+  const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  let out = "";
+  for (let i = 0; i < u.length; i++) out += u[i].toString(16).padStart(2, "0");
+  return out;
+}
+
+export async function sha256Hex(text: string): Promise<string> {
+  return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+}
+
+async function hmac(secret: string, text: string): Promise<Uint8Array> {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(text)));
+}
+
+// Compares two strings without stopping at the first different character.
+export function sameText(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+// ---- Order number and private link -------------------------------------------------------------
+
+const ORDER_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O or 1/I
+
+export function orderNoFrom(bytes: Uint8Array): string {
+  let out = "LR-";
+  for (let i = 0; i < 8; i++) out += ORDER_ALPHABET[bytes[i] % ORDER_ALPHABET.length];
+  return out;
+}
+
+export function isOrderNo(text: string): boolean {
+  return /^LR-[A-Z0-9]{8}$/.test(text);
+}
+
+// The private link code is worked out from the order and a server secret, so it can be sent again
+// later without ever being stored. The database keeps only its SHA-256.
+export async function linkCode(secret: string, orderId: string, orderNo: string): Promise<string> {
+  const mac = await hmac(secret, "report-link:" + orderId + ":" + orderNo);
+  let bin = "";
+  for (let i = 0; i < mac.length; i++) bin += String.fromCharCode(mac[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+export function isLinkCode(text: string): boolean {
+  return /^[A-Za-z0-9_-]{40,64}$/.test(text);
+}
+
+// ---- PayMongo webhook signature ----------------------------------------------------------------
+// Header: "t=<unix seconds>,te=<test signature>,li=<live signature>". The signed text is the time,
+// a dot and the raw body, HMAC-SHA256 with the webhook's secret, as hex.
+
+export function parseSignatureHeader(header: string): { t: string; te: string; li: string } {
+  const out = { t: "", te: "", li: "" };
+  for (const part of String(header || "").split(",")) {
+    const i = part.indexOf("=");
+    if (i < 1) continue;
+    const k = part.slice(0, i).trim();
+    const v = part.slice(i + 1).trim();
+    if (k === "t" || k === "te" || k === "li") out[k] = v;
+  }
+  return out;
+}
+
+export async function verifyPaymongoSignature(header: string, rawBody: string, secret: string, nowSec: number, toleranceSec = 300): Promise<{ ok: boolean; reason: string; live: boolean }> {
+  if (!secret) return { ok: false, reason: "no webhook secret is set", live: false };
+  const sig = parseSignatureHeader(header);
+  if (!/^\d{9,11}$/.test(sig.t)) return { ok: false, reason: "no time in the signature", live: false };
+  if (Math.abs(nowSec - Number(sig.t)) > toleranceSec) return { ok: false, reason: "the message is too old", live: false };
+  const expected = hex(await hmac(secret, sig.t + "." + rawBody));
+  if (sig.li && sameText(expected, sig.li.toLowerCase())) return { ok: true, reason: "", live: true };
+  if (sig.te && sameText(expected, sig.te.toLowerCase())) return { ok: true, reason: "", live: false };
+  return { ok: false, reason: "the signature does not match", live: false };
+}
+
+// What a "checkout_session.payment.paid" message says, whichever way PayMongo nests it.
+export function readPaidEvent(body: any): { type: string; sessionId: string; reference: string; paymentId: string; amount: number; method: string; live: boolean } | null {
+  const event = body && body.data && body.data.attributes && body.data.attributes.type ? body.data : body;
+  const attrs = event && event.attributes;
+  if (!attrs || typeof attrs.type !== "string") return null;
+  const session = attrs.data || {};
+  const sa = session.attributes || {};
+  const payments = Array.isArray(sa.payments) ? sa.payments : [];
+  const paid = payments.find((p: any) => p && p.attributes && p.attributes.status === "paid") || payments[0] || {};
+  const pa = paid.attributes || {};
+  return {
+    type: attrs.type,
+    sessionId: str(session.id, 120),
+    reference: str(sa.reference_number, 40),
+    paymentId: str(paid.id, 120),
+    amount: Number(pa.amount) || 0,
+    method: str((pa.source && pa.source.type) || sa.payment_method_used || "", 40),
+    live: attrs.livemode === true,
+  };
+}
+
+// ---- Delivery time -----------------------------------------------------------------------------
+// Paid before the cut-off (2 PM Philippine time): ready by 6 PM the same day. Paid later: ready by
+// 12 noon the next day. dayOffset moves the promise on when a day is already full.
+
+export function manilaParts(ms: number): { y: number; m: number; d: number; hour: number } {
+  const t = new Date(ms + MANILA_OFFSET_MS);
+  return { y: t.getUTCFullYear(), m: t.getUTCMonth(), d: t.getUTCDate(), hour: t.getUTCHours() };
+}
+
+export function readySlot(nowMs: number, cutoffHour = 14, extraDays = 0): { dueMs: number; dayStartMs: number; dayEndMs: number } {
+  const p = manilaParts(nowMs);
+  const sameDay = p.hour < cutoffHour && extraDays === 0;
+  const dayShift = (p.hour < cutoffHour ? 0 : 1) + extraDays;
+  const dayStartMs = Date.UTC(p.y, p.m, p.d + dayShift) - MANILA_OFFSET_MS;
+  const dueHour = sameDay ? 18 : (extraDays === 0 ? 12 : 18);
+  return { dueMs: dayStartMs + dueHour * 3600000, dayStartMs, dayEndMs: dayStartMs + 24 * 3600000 };
+}
+
+// ---- The order form ----------------------------------------------------------------------------
+
+export function inPhilippines(lat: number, lon: number): boolean {
+  return isFinite(lat) && isFinite(lon) && lat >= 4.2 && lat <= 21.3 && lon >= 116.5 && lon <= 127.2;
+}
+
+function cleanMap(raw: unknown, keys: string[], max: number): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const k of keys) {
+    const v = (raw as Record<string, unknown>)[k];
+    if (v != null && v !== "") out[k] = str(v, max);
+  }
+  return out;
+}
+
+export const PLACE_KEYS = ["label", "barangay", "town", "province", "region"];
+export const LOT_KEYS = ["area", "frontage", "road", "tenure", "rent", "budget"];
+export const FACT_KEYS = ["frontage", "beside", "rent", "costs", "staff", "hours", "other"];
+
+export function cleanPlace(raw: unknown) { return cleanMap(raw, PLACE_KEYS, 120); }
+export function cleanLot(raw: unknown) { return cleanMap(raw, LOT_KEYS, 80); }
+export function cleanFacts(raw: unknown) { return cleanMap(raw, FACT_KEYS, 600); }
+
+export function cleanSnapshot(raw: unknown): Record<string, number | string> | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out: Record<string, number | string> = {};
+  for (const k of ["p1", "p3", "b3", "u3", "roofs", "trees", "crops", "built"]) {
+    const n = Number((raw as Record<string, unknown>)[k]);
+    if (isFinite(n) && n >= 0 && n < 1e8) out[k] = Math.round(n);
+  }
+  const strength = str((raw as Record<string, unknown>).strength, 10);
+  if (["strong", "fair", "weak"].includes(strength)) out.strength = strength;
+  const release = str((raw as Record<string, unknown>).release, 20);
+  if (release) out.release = release;
+  return Object.keys(out).length ? out : null;
+}
+
+export function validateOrder(body: Record<string, unknown>): { ok: true; order: Record<string, any> } | { ok: false; error: string } {
+  const lat = Number(body.lat), lon = Number(body.lon);
+  if (!inPhilippines(lat, lon)) return { ok: false, error: "The pin must be on land in the Philippines" };
+  const goalRaw = (body.goal && typeof body.goal === "object" ? body.goal : {}) as Record<string, unknown>;
+  const mode = goalRaw.mode === "idea" ? "idea" : "best";
+  const ideas = (Array.isArray(goalRaw.ideas) ? goalRaw.ideas : []).map((x) => str(x, 80)).filter(Boolean).slice(0, 2);
+  if (mode === "idea" && !ideas.length) return { ok: false, error: "Tell us the business idea to check" };
+  const contact = (body.contact && typeof body.contact === "object" ? body.contact : {}) as Record<string, unknown>;
+  const email = str(contact.email, 254).toLowerCase();
+  const phone = str(contact.phone, 50);
+  if (email && !looksLikeEmail(email)) return { ok: false, error: "The email address looks wrong" };
+  if (phone && !looksLikePhone(phone)) return { ok: false, error: "The mobile number looks wrong" };
+  if (!email && !phone) return { ok: false, error: "Give an email or a mobile number so we can send the report link" };
+  if (body.consent !== true) return { ok: false, error: "Please agree to the privacy notice to continue" };
+  const agentSlug = str(body.agent_slug, 70).toLowerCase();
+  return {
+    ok: true,
+    order: {
+      lat: Math.round(lat * 1e6) / 1e6,
+      lon: Math.round(lon * 1e6) / 1e6,
+      place: cleanPlace(body.place),
+      snapshot: cleanSnapshot(body.snapshot),
+      goal: { mode, ideas: mode === "idea" ? ideas : [] },
+      lot: cleanLot(body.lot),
+      contact_name: str(contact.name, 160) || null,
+      contact_email: email || null,
+      contact_phone: phone || null,
+      broker_followup: body.broker_followup === true,
+      listing_id: str(body.listing_id, 120) || null,
+      agent_slug: /^[a-z0-9]+(-[a-z0-9]+)*$/.test(agentSlug) ? agentSlug : null,
+      lang: body.lang === "fil" ? "fil" : "en",
+    },
+  };
+}
+
+export function contactMatches(order: { contact_email?: string | null; contact_phone?: string | null }, typed: string): boolean {
+  const t = str(typed, 254).toLowerCase();
+  if (!t) return false;
+  if (order.contact_email && sameText(order.contact_email.toLowerCase(), t)) return true;
+  const a = t.replace(/\D/g, ""), b = String(order.contact_phone || "").replace(/\D/g, "");
+  // The last ten digits, so 0917..., 917... and +63917... are the same number.
+  return a.length >= 7 && b.length >= 7 && sameText(a.slice(-10), b.slice(-10));
+}
+
+// ---- The report (version 1) --------------------------------------------------------------------
+
+const CALLS = ["go", "test", "not_backed"];
+const CONFIDENCE = ["high", "medium", "low"];
+export const REPORT_MAX_BYTES = 300000;
+
+function isObj(v: unknown): v is Record<string, any> { return !!v && typeof v === "object" && !Array.isArray(v); }
+function isNum(v: unknown): v is number { return typeof v === "number" && isFinite(v); }
+function isText(v: unknown, max: number): v is string { return typeof v === "string" && v.trim().length > 0 && v.length <= max; }
+
+export function validateReport(report: unknown, orderNo: string): Problem[] {
+  const p: Problem[] = [];
+  const bad = (where: string, problem: string) => { if (p.length < 60) p.push({ where, problem }); };
+  if (!isObj(report)) return [{ where: "report", problem: "The report must be one data record" }];
+  if (JSON.stringify(report).length > REPORT_MAX_BYTES) bad("report", "The report is larger than 300 KB");
+  if (report.v !== 1) bad("v", "The version must be 1");
+
+  const about = report.about;
+  if (!isObj(about)) bad("about", "Missing");
+  else {
+    if (about.order_no !== orderNo) bad("about.order_no", "The report is for another order (" + str(about.order_no, 20) + ")");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(about.made_on || ""))) bad("about.made_on", "Needs a date such as 2026-12-26");
+    if (!isText(about.map_release, 40)) bad("about.map_release", "Needs the map release date");
+    if (!Array.isArray(about.sources) || !about.sources.length || about.sources.length > 20) bad("about.sources", "Needs 1 to 20 sources");
+    else about.sources.forEach((s: any, i: number) => { if (!isObj(s) || !isText(s.name, 160)) bad("about.sources[" + i + "]", "Needs a name"); });
+  }
+
+  const place = report.place;
+  if (!isObj(place) || !isNum(place.lat) || !isNum(place.lon)) bad("place", "Needs the pin");
+  else if (!isText(place.town, 120)) bad("place.town", "Needs the town");
+
+  const v = report.verdict;
+  if (!isObj(v)) bad("verdict", "Missing");
+  else {
+    if (!isText(v.sentence, 400)) bad("verdict.sentence", "Needs one sentence (400 characters at most)");
+    if (!Array.isArray(v.reasons) || v.reasons.length !== 3) bad("verdict.reasons", "Needs exactly three reasons");
+    else v.reasons.forEach((r: any, i: number) => { if (!isObj(r) || !isText(r.text, 300)) bad("verdict.reasons[" + i + "]", "Needs text"); });
+    if (!CONFIDENCE.includes(v.confidence)) bad("verdict.confidence", "Must be high, medium or low");
+    if (!isText(v.confidence_why, 400)) bad("verdict.confidence_why", "Say why");
+    if (!isNum(v.score) || v.score < 0 || v.score > 100) bad("verdict.score", "Must be 0 to 100");
+    if (!Array.isArray(v.score_parts) || v.score_parts.length !== 4) bad("verdict.score_parts", "Needs four parts");
+    else {
+      let sum = 0;
+      v.score_parts.forEach((s: any, i: number) => {
+        if (!isObj(s) || !isText(s.name, 60) || !isNum(s.points) || !isNum(s.max) || s.points < 0 || s.points > s.max) bad("verdict.score_parts[" + i + "]", "Needs a name, points and max");
+        else sum += s.points;
+      });
+      if (isNum(v.score) && Math.abs(sum - v.score) > 0.5) bad("verdict.score", "The four parts add up to " + sum + ", not " + v.score);
+    }
+    if (v.ideas != null) {
+      if (!Array.isArray(v.ideas) || v.ideas.length > 2) bad("verdict.ideas", "At most two ideas");
+      else v.ideas.forEach((d: any, i: number) => {
+        if (!isObj(d) || !isText(d.name, 80) || !CALLS.includes(d.call) || !isText(d.why, 400) || !isText(d.would_change, 400)) bad("verdict.ideas[" + i + "]", "Needs name, call (go, test or not_backed), why and would_change");
+      });
+    }
+  }
+
+  const b = report.businesses;
+  if (!Array.isArray(b) || b.length < 1 || b.length > 12) bad("businesses", "Needs 1 to 12 ranked businesses");
+  else b.forEach((x: any, i: number) => {
+    const w = "businesses[" + i + "]";
+    if (!isObj(x) || !isText(x.name, 80)) return bad(w, "Needs a name");
+    for (const k of ["radius_km", "here", "usual", "spending_month"]) if (!isNum(x[k]) || x[k] < 0) bad(w + "." + k, "Needs a number");
+    if (x.rivals != null && (!Array.isArray(x.rivals) || x.rivals.length > 25)) bad(w + ".rivals", "At most 25 rivals");
+    if (x.cost_notes != null && (!Array.isArray(x.cost_notes) || x.cost_notes.length > 12)) bad(w + ".cost_notes", "At most 12 cost lines");
+  });
+
+  const people = report.people;
+  if (!isObj(people) || !Array.isArray(people.rings) || people.rings.length < 2 || people.rings.length > 6) bad("people.rings", "Needs the people within each distance");
+  else people.rings.forEach((r: any, i: number) => {
+    if (!isObj(r) || !isNum(r.km) || !isNum(r.low) || !isNum(r.mid) || !isNum(r.high) || r.low > r.mid || r.mid > r.high) bad("people.rings[" + i + "]", "Needs km and a low, middle and high count in order");
+  });
+
+  if (!isObj(report.location)) bad("location", "Missing");
+  const c = report.checks;
+  if (!isObj(c)) bad("checks", "Missing");
+  else {
+    for (const k of ["avoid", "land_facts", "visit_checklist", "limits"]) {
+      if (!Array.isArray(c[k]) || c[k].length > 20 || c[k].some((s: unknown) => !isText(s, 400))) bad("checks." + k, "Needs a list of short lines (20 at most)");
+    }
+    if (Array.isArray(c.limits) && !c.limits.length) bad("checks.limits", "The limits cannot be empty");
+    if (!isText(c.next_step, 400)) bad("checks.next_step", "Needs one next step");
+  }
+  if (!Array.isArray(report.numbers) || report.numbers.length < 5 || report.numbers.length > 5000 || report.numbers.some((n: unknown) => !isNum(n))) bad("numbers", "Needs the calculator's list of figures");
+
+  // Words that belong to licensed work stay out of the data report.
+  const banned = /feasibility study|highest and best use|appraisal|appraised value/i;
+  for (const [where, text] of proseOf(report)) if (banned.test(text) && !/not an? (appraisal|feasibility study)/i.test(text)) bad(where, "Uses a term reserved for licensed work");
+  return p;
+}
+
+// Every sentence a person wrote in the report, with where it sits.
+export function proseOf(report: any): Array<[string, string]> {
+  const out: Array<[string, string]> = [];
+  const add = (where: string, v: unknown) => { if (typeof v === "string" && v) out.push([where, v]); };
+  const v = (report && report.verdict) || {};
+  add("verdict.sentence", v.sentence);
+  (Array.isArray(v.reasons) ? v.reasons : []).forEach((r: any, i: number) => add("verdict.reasons[" + i + "]", r && r.text));
+  add("verdict.confidence_why", v.confidence_why);
+  (Array.isArray(v.ideas) ? v.ideas : []).forEach((d: any, i: number) => { add("verdict.ideas[" + i + "].why", d && d.why); add("verdict.ideas[" + i + "].would_change", d && d.would_change); });
+  (Array.isArray(report && report.businesses) ? report.businesses : []).forEach((x: any, i: number) => add("businesses[" + i + "].note", x && x.note));
+  const loc = (report && report.location) || {};
+  (Array.isArray(loc.notes) ? loc.notes : []).forEach((s: unknown, i: number) => add("location.notes[" + i + "]", s));
+  const c = (report && report.checks) || {};
+  for (const k of ["avoid", "land_facts", "visit_checklist"]) (Array.isArray(c[k]) ? c[k] : []).forEach((s: unknown, i: number) => add("checks." + k + "[" + i + "]", s));
+  add("checks.next_step", c.next_step);
+  return out;
+}
+
+// Every number held in the report's own tables (not its sentences).
+function tableNumbers(node: unknown, out: number[], depth = 0): void {
+  if (depth > 8 || out.length > 20000) return;
+  if (typeof node === "number" && isFinite(node)) out.push(node);
+  else if (Array.isArray(node)) for (const x of node) tableNumbers(x, out, depth + 1);
+  else if (node && typeof node === "object") for (const k of Object.keys(node)) tableNumbers((node as any)[k], out, depth + 1);
+}
+
+// Figures found in a sentence: value, decimals written, and a multiplier for "million"/"thousand".
+export function figuresIn(text: string): Array<{ raw: string; value: number; decimals: number; scale: number; plainYear: boolean }> {
+  const out: Array<{ raw: string; value: number; decimals: number; scale: number; plainYear: boolean }> = [];
+  const re = /(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(\s?(?:million|thousand|M\b|k\b))?/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    const whole = m[1].replace(/,/g, "");
+    const decimals = m[2] ? m[2].length - 1 : 0;
+    const unit = (m[3] || "").trim().toLowerCase();
+    const scale = unit === "million" || unit === "m" ? 1e6 : unit === "thousand" || unit === "k" ? 1e3 : 1;
+    out.push({ raw: m[0].trim(), value: Number(whole + (m[2] || "")), decimals, scale, plainYear: !m[2] && !unit && /^(19|20)\d\d$/.test(m[1]) });
+  }
+  return out;
+}
+
+function matches(fig: { value: number; decimals: number; scale: number }, allowed: number[]): boolean {
+  const step = Math.pow(10, -fig.decimals);
+  // "29,000" may stand for 29,276: a round figure of 1,000 or more matches within half its last
+  // non-zero place, and never by more than 2.5% of itself.
+  let slack = step / 2;
+  if (fig.scale === 1 && fig.decimals === 0 && fig.value >= 1000) {
+    const zeros = /0+$/.exec(String(fig.value));
+    if (zeros) slack = Math.min(Math.pow(10, zeros[0].length) / 2, fig.value * 0.025);
+  }
+  for (const a of allowed) {
+    if (Math.abs(a / fig.scale - fig.value) <= slack + 1e-9) return true;
+    // A share kept as 0.53 and written as 53%.
+    if (fig.scale === 1 && Math.abs(a) <= 1 && Math.abs(a * 100 - fig.value) <= slack + 1e-9) return true;
+  }
+  return false;
+}
+
+// The number guard: a sentence that states a finding may only use figures the calculator produced
+// (report.numbers) or that the report's own tables hold. Small counts (0 to 12) and years pass.
+// The site-visit checklist and the next step are instructions ("count the shops within 500 m"),
+// not findings, so they are not checked.
+export function numberGuard(report: any, extraAllowed: number[] = []): Problem[] {
+  const allowed: number[] = extraAllowed.slice();
+  if (Array.isArray(report && report.numbers)) for (const n of report.numbers) if (typeof n === "number" && isFinite(n)) allowed.push(n);
+  const copy: Record<string, unknown> = {};
+  for (const k of Object.keys(report || {})) if (k !== "numbers") copy[k] = report[k];
+  tableNumbers(copy, allowed);
+  const problems: Problem[] = [];
+  for (const [where, text] of proseOf(report)) {
+    if (where.indexOf("checks.visit_checklist") === 0 || where === "checks.next_step") continue;
+    for (const fig of figuresIn(text)) {
+      if (fig.plainYear) continue;
+      if (fig.scale === 1 && fig.decimals === 0 && fig.value <= 12) continue;
+      if (!matches(fig, allowed)) {
+        problems.push({ where, problem: "The figure " + fig.raw + " is not in the calculator's list or the report's tables" });
+        if (problems.length >= 40) return problems;
+      }
+    }
+  }
+  return problems;
+}
+
+// ---- Notices -----------------------------------------------------------------------------------
+
+export function noticeText(kind: "paid" | "ready" | "refunded" | "link", lang: string, v: { orderNo: string; link: string; readyBy?: string }): { subject: string; text: string; sms: string } {
+  const fil = lang === "fil";
+  const due = v.readyBy ? (fil ? " Handa ito bago mag-" + v.readyBy + "." : " It will be ready by " + v.readyBy + ".") : "";
+  if (kind === "paid") {
+    return fil
+      ? { subject: "Natanggap ang bayad: " + v.orderNo, text: "Salamat. Natanggap namin ang bayad para sa Location Business Report " + v.orderNo + "." + due + "\n\nTingnan ang status dito (pribadong link, huwag ibahagi sa hindi dapat makakita):\n" + v.link + "\n\nSEA ESTATES", sms: "SEA ESTATES: Bayad na ang report " + v.orderNo + "." + due + " Status: " + v.link }
+      : { subject: "Payment received: " + v.orderNo, text: "Thank you. We received your payment for Location Business Report " + v.orderNo + "." + due + "\n\nFollow it here (a private link, share it only with people who should see the report):\n" + v.link + "\n\nSEA ESTATES", sms: "SEA ESTATES: Report " + v.orderNo + " is paid." + due + " Status: " + v.link };
+  }
+  if (kind === "ready") {
+    return fil
+      ? { subject: "Handa na ang report mo: " + v.orderNo, text: "Handa na ang Location Business Report " + v.orderNo + ". Basahin at i-download ang PDF dito:\n" + v.link + "\n\nSEA ESTATES", sms: "SEA ESTATES: Handa na ang report " + v.orderNo + ". Basahin: " + v.link }
+      : { subject: "Your report is ready: " + v.orderNo, text: "Location Business Report " + v.orderNo + " is ready. Read it and download the PDF here:\n" + v.link + "\n\nSEA ESTATES", sms: "SEA ESTATES: Report " + v.orderNo + " is ready. Read it: " + v.link };
+  }
+  if (kind === "refunded") {
+    return fil
+      ? { subject: "Na-refund ang order " + v.orderNo, text: "Ibinalik namin ang buong bayad para sa order " + v.orderNo + ". Darating ito sa paraan ng pagbayad na ginamit mo; maaaring abutin ng ilang araw.\n\nSEA ESTATES", sms: "SEA ESTATES: Na-refund ang order " + v.orderNo + ". Maaaring abutin ng ilang araw bago pumasok." }
+      : { subject: "Order " + v.orderNo + " was refunded", text: "We refunded the full payment for order " + v.orderNo + ". It returns to the payment method you used and can take a few days to arrive.\n\nSEA ESTATES", sms: "SEA ESTATES: Order " + v.orderNo + " was refunded. It can take a few days to arrive." };
+  }
+  return fil
+    ? { subject: "Ang link ng report mo: " + v.orderNo, text: "Ito ang pribadong link ng order " + v.orderNo + ":\n" + v.link + "\n\nKung hindi ikaw ang humiling nito, huwag pansinin ang mensaheng ito.\n\nSEA ESTATES", sms: "SEA ESTATES: Link ng order " + v.orderNo + ": " + v.link }
+    : { subject: "Your report link: " + v.orderNo, text: "Here is the private link for order " + v.orderNo + ":\n" + v.link + "\n\nIf you did not ask for this, ignore this message.\n\nSEA ESTATES", sms: "SEA ESTATES: Link for order " + v.orderNo + ": " + v.link };
+}
+
+export function manilaLabel(ms: number): string {
+  const t = new Date(ms + MANILA_OFFSET_MS);
+  const h = t.getUTCHours();
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const hour = h === 0 ? "12 midnight" : h === 12 ? "12 noon" : h < 12 ? h + " AM" : (h - 12) + " PM";
+  return hour + ", " + months[t.getUTCMonth()] + " " + t.getUTCDate();
+}

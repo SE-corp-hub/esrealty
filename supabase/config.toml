@@ -15,6 +15,11 @@ verify_jwt = false
 [functions.location-report]
 verify_jwt = false
 
+# Paid Location Business Report: public order calls, the PayMongo webhook (checked by its
+# signature) and staff calls (the function checks the sign-in and role itself).
+[functions.report-order]
+verify_jwt = false
+
 [functions.seo]
 verify_jwt = false
 

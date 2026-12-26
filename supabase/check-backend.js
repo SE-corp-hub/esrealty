@@ -90,6 +90,18 @@ const FUNCTIONS = [
     ],
   },
   {
+    name: "report-order",
+    // Paid Location Business Report: orders, PayMongo checkout and webhook, the staff queue.
+    // The page stays switched off until it is deployed and set up, so a miss is not blocking.
+    skipBlocking: true,
+    deployHint: "Apply migration 0024 first, then run the Deploy edge functions workflow with report-order, or: supabase functions deploy report-order --no-verify-jwt --project-ref " + REF,
+    probes: [
+      { path: "/report-order/config", method: "GET", expect: 200, note: "tells the page whether orders are open" },
+      { path: "/report-order", method: "POST", expect: 400, note: "rejects a call with no name", body: {} },
+      { path: "/report-order/admin/orders", method: "GET", expect: 401, note: "the staff queue rejects anonymous" },
+    ],
+  },
+  {
     name: "agent-dispatch",
     probes: [
       { path: "/agent-dispatch", method: "POST", expect: 401, note: "rejects a call without the dispatch secret", body: {} },
@@ -265,7 +277,10 @@ const AUTO_VARS = new Set(["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"]);
 // name -> where it's used and what it is. (A Map built from 3-item arrays kept
 // only the function name, which is how the descriptions went missing.)
 const KNOWN_VARS = new Map(Object.entries({
-  INQUIRY_RATE_LIMIT_SALT: "listing-api, location-report: private salt for inquiry rate limiting",
+  INQUIRY_RATE_LIMIT_SALT: "listing-api, location-report, report-order: private salt for inquiry rate limiting",
+  PAYMONGO_SECRET_KEY: "report-order: PayMongo secret key (sk_test_... first, sk_live_... to go live); without it orders stay closed",
+  PAYMONGO_WEBHOOK_SECRET: "report-order: signing secret of the PayMongo webhook; without it no order can turn to paid",
+  REPORT_LINK_SECRET: "report-order: private value the report links are worked out from; optional (falls back to the rate-limit salt)",
   VAPID_PRIVATE_KEY: "listing-api: sends a phone alert as soon as a website lead is saved (same value as the repository secret); optional",
   VAPID_SUBJECT: "listing-api: contact address for the push services; optional",
   META_VERIFY_TOKEN: "fb-leads: Meta webhook verify token",
