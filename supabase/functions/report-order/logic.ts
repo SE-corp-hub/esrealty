@@ -311,6 +311,8 @@ export function validateReport(report: unknown, orderNo: string): Problem[] {
   // Words that belong to licensed work stay out of the data report.
   const banned = /feasibility study|highest and best use|appraisal|appraised value/i;
   for (const [where, text] of proseOf(report)) if (banned.test(text) && !/not an? (appraisal|feasibility study)/i.test(text)) bad(where, "Uses a term reserved for licensed work");
+  // A draft made by tools/location/draft_report.js marks every sentence still to be written.
+  for (const [where, text] of proseOf(report)) if (/^\s*WRITE\b/.test(text)) bad(where, "Still holds a WRITE note from the draft");
   return p;
 }
 
@@ -324,6 +326,7 @@ export function proseOf(report: any): Array<[string, string]> {
   add("verdict.confidence_why", v.confidence_why);
   (Array.isArray(v.ideas) ? v.ideas : []).forEach((d: any, i: number) => { add("verdict.ideas[" + i + "].why", d && d.why); add("verdict.ideas[" + i + "].would_change", d && d.would_change); });
   (Array.isArray(report && report.businesses) ? report.businesses : []).forEach((x: any, i: number) => add("businesses[" + i + "].note", x && x.note));
+  add("people.roof_check.note", report && report.people && report.people.roof_check && report.people.roof_check.note);
   const loc = (report && report.location) || {};
   (Array.isArray(loc.notes) ? loc.notes : []).forEach((s: unknown, i: number) => add("location.notes[" + i + "]", s));
   const c = (report && report.checks) || {};

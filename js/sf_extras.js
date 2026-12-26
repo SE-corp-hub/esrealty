@@ -328,6 +328,13 @@
     "Clear area": "Alisin ang lugar",
     "Sign in to save": "Mag-sign in para i-save",
     "Batangas price trends": "Presyo ng property sa Batangas",
+    "Location report": "Report ng lokasyon",
+    "See what business the area around a lot backs.": "Alamin kung anong negosyo ang bagay sa paligid ng lote.",
+    "Location report for this lot": "Report ng lokasyon para sa loteng ito",
+    "People nearby, rivals and the businesses the area backs.": "Mga taong malapit, mga kakumpitensiya at mga negosyong bagay sa lugar.",
+    "Planning a business on a lot?": "May balak na negosyo sa isang lote?",
+    "See what the area backs": "Alamin kung ano ang bagay sa lugar",
+    "Loading…": "Naglo-load…",
     "Español": "Español"
   };
   var LANG_KEY = "esrealty_sf_lang";

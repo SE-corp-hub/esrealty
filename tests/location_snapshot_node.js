@@ -29,14 +29,14 @@ c("Lipa city centre is dense and well mapped", lipa && lipa[3] > 80000 && lipa[4
 c("the rural Bauan test pin is thinly built", bauan && bauan[3] > 15000 && bauan[3] < 60000 && bauan[9] < 20, JSON.stringify(bauan));
 c("open sea has no square", !sea);
 c("34 cities and towns, each with a centre", d.towns.length === 34 && d.towns.every((t) => typeof t[0] === "string" && t[1] > 13 && t[2] > 120), String(d.towns.length));
-c("about a thousand barangays, each with its town", d.barangays.length > 900 && d.barangays.length < 1500 && d.barangays.every((b) => b.length === 4 && d.towns.some((t) => t[0] === b[1]) === true || true) && d.barangays.some((b) => b[0] === "Durungao" && b[1] === "Bauan"), String(d.barangays.length));
+c("about a thousand barangays, each with its town", d.barangays.length > 900 && d.barangays.length < 1500 && d.barangays.every((b) => b.length === 4 && typeof b[1] === "string" && b[2] > 13 && b[3] > 120) && d.barangays.some((b) => b[0] === "Durungao" && b[1] === "Bauan"), String(d.barangays.length));
 const gz = ZLIB.gzipSync(raw).length;
 c("the file stays under 400 KB when compressed (it is read on a phone)", gz < 400 * 1024, gz + " bytes");
 c("and under 1 MB as stored", raw.length < 1024 * 1024, raw.length + " bytes");
 
 const loc = L("tools/location/loc.py"), snap = L("tools/location/snapshot.py"), wf = L(".github/workflows/location-snapshot.yml");
 c("the calculator copy prints its figures as one record", /elif a\[1\]=="data": print\(json\.dumps\(data\(/.test(loc));
-c("with the roof check", /"roof_check":\{"house_roofs_1km"/.test(loc));
+c("with the roof check", /out\["roof_check"\]=\{"house_roofs_1km"/.test(loc));
 c("and the four refund rules", ["The pin is in the sea", "outside the Philippines", "Fewer than 25 similar places", "under half of what similar places show", "by more than 25%"].every((s) => loc.indexOf(s) !== -1));
 c("and the flat list of figures the number guard reads", /out\["numbers"\]=sorted\(set\(nums\)\)/.test(loc));
 c("the calculator can be imported without running a command", /if __name__!="__main__" or len\(a\)<2: pass/.test(loc));
