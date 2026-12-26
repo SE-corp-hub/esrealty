@@ -32,7 +32,7 @@
       var PDFLib = window.PDFLib, qrcode = libs[1];
       if (!PDFLib) throw new Error("The PDF tool did not load. Check your connection and try again.");
       return PDFLib.PDFDocument.create().then(function (doc) {
-        var rgb = PDFLib.rgb, ink = rgb(0.08, 0.07, 0.06), mute = rgb(0.42, 0.38, 0.35), line = rgb(0.85, 0.82, 0.79), accent = rgb(0.71, 0.32, 0.12);
+        var rgb = PDFLib.rgb, ink = rgb(0.08, 0.07, 0.06), mute = rgb(0.42, 0.38, 0.35), line = rgb(0.85, 0.82, 0.79), accent = rgb(0.71, 0.32, 0.12), ok = rgb(0.12, 0.42, 0.27), soft = rgb(0.98, 0.93, 0.9), grey = rgb(0.64, 0.6, 0.57);
         return Promise.all([doc.embedFont(PDFLib.StandardFonts.Helvetica), doc.embedFont(PDFLib.StandardFonts.HelveticaBold)]).then(function (fonts) {
           var F = fonts[0], B = fonts[1];
           var r = report, v = r.verdict || {}, a = r.about || {}, p = r.place || {}, loc = r.location || {}, ch = r.checks || {}, people = r.people || {};
@@ -60,6 +60,18 @@
           }
           function heightOf(s, size, width, bold) { return wrap(s, bold ? B : F, size, width).length * size * 1.4; }
           function heading(s) { need(60); y -= 10; text(s, { bold: true, size: 14, after: 4 }); page.drawLine({ start: { x: M, y: y }, end: { x: W - M, y: y }, thickness: 0.6, color: line }); y -= 8; }
+          /* Pictures: a rounded bar, a tick, and the score dial (an arc of three quarters of a circle). */
+          function bar(x, yy, w, frac, color) {
+            var h = 5, f = Math.max(0, Math.min(1, frac || 0));
+            page.drawLine({ start: { x: x + h / 2, y: yy }, end: { x: x + w - h / 2, y: yy }, thickness: h, color: line, lineCap: PDFLib.LineCapStyle.Round });
+            if (f > 0) page.drawLine({ start: { x: x + h / 2, y: yy }, end: { x: x + h / 2 + Math.max(0.1, (w - h) * f), y: yy }, thickness: h, color: color || accent, lineCap: PDFLib.LineCapStyle.Round });
+          }
+          function tick(x, yy, color) { page.drawSvgPath("M0 4.5 L3.5 8 L9.5 0.5", { x: x, y: yy, borderColor: color || ok, borderWidth: 1.6, borderLineCap: PDFLib.LineCapStyle.Round }); }
+          function arc(x, yTop, rad, frac, color, width) {
+            var c = rad + width, a0 = 135 * Math.PI / 180, sweep = 270 * Math.max(0.001, Math.min(1, frac)), a1 = a0 + sweep * Math.PI / 180;
+            var pt = function (a) { return (c + rad * Math.cos(a)).toFixed(2) + " " + (c + rad * Math.sin(a)).toFixed(2); };
+            page.drawSvgPath("M" + pt(a0) + " A" + rad + " " + rad + " 0 " + (sweep > 180 ? 1 : 0) + " 1 " + pt(a1), { x: x, y: yTop, borderColor: color, borderWidth: width, borderLineCap: PDFLib.LineCapStyle.Round });
+          }
           function bullets(items) { (items || []).forEach(function (s) { need(heightOf(s, 10.5, W - 2 * M - 12) + 3); page.drawText("-", { x: M, y: y - 10.5, size: 10.5, font: F, color: ink }); text(s, { indent: 12, after: 3 }); }); }
           function row(cells, widths, opt) {
             var o = opt || {}, size = o.size || 9.5, font = o.bold ? B : F, x = M;
@@ -74,69 +86,99 @@
             y -= h; page.drawLine({ start: { x: M, y: y }, end: { x: W - M, y: y }, thickness: 0.4, color: line });
           }
 
-          /* ---- Page 1: stands alone ---- */
+          /* ---- Page 1: stands alone. The score dial and the verdict first, then the reasons. ---- */
           newPage();
+          page.drawRectangle({ x: 0, y: H - 6, width: W, height: 6, color: accent });
           page.drawText("SEA ESTATES", { x: M, y: y - 11, size: 11, font: B, color: accent });
           page.drawText("Location Business Report", { x: M + 86, y: y - 11, size: 11, font: F, color: mute });
           y -= 26;
-          text([p.barangay, p.town, p.province].filter(Boolean).join(", ") + "   (" + Number(p.lat).toFixed(5) + ", " + Number(p.lon).toFixed(5) + ")", { size: 10, color: mute, after: 8 });
-          text(v.sentence, { bold: true, size: 19, lh: 1.25, after: 12 });
-          (v.reasons || []).forEach(function (x, i) { need(heightOf(x.text, 11.5, W - 2 * M - 18) + 5); page.drawText((i + 1) + ".", { x: M, y: y - 11.5, size: 11.5, font: B, color: accent }); text(x.text, { size: 11.5, indent: 18, after: 5 }); });
-          y -= 8;
-          // Score and the rings, side by side.
+          text([p.barangay, p.town, p.province].filter(Boolean).join(", ") + "   (" + Number(p.lat).toFixed(5) + ", " + Number(p.lon).toFixed(5) + ")", { size: 10, color: mute, after: 14 });
+          var score = Math.max(0, Math.min(100, Number(v.score) || 0)), dial = 118, top0 = y, tx = M + dial + 22;
+          arc(M, y, 50, 1, line, 9); arc(M, y, 50, score / 100, accent, 9);
+          var sc = clean(v.score);
+          page.drawText(sc, { x: M + dial / 2 - B.widthOfTextAtSize(sc, 34) / 2, y: y - dial / 2 - 8, size: 34, font: B, color: ink });
+          page.drawText("out of 100", { x: M + dial / 2 - F.widthOfTextAtSize("out of 100", 9) / 2, y: y - dial / 2 - 22, size: 9, font: F, color: mute });
+          var sentence = wrap(v.sentence, B, 17, W - M - tx), sy = y - Math.max(0, (dial - 20 - sentence.length * 22 - 22) / 2);
+          sentence.forEach(function (ln) { page.drawText(ln, { x: tx, y: sy - 17, size: 17, font: B, color: ink }); sy -= 22; });
+          var conf = { high: ["High confidence", 3], medium: ["Medium confidence", 2], low: ["Low confidence", 1] }[v.confidence] || ["", 0];
+          if (conf[0]) {
+            sy -= 8;
+            page.drawRectangle({ x: tx, y: sy - 15, width: 40 + B.widthOfTextAtSize(conf[0], 9.5) + 10, height: 18, color: soft });
+            [0, 1, 2].forEach(function (i) { page.drawCircle({ x: tx + 10 + i * 9, y: sy - 6, size: 3, color: i < conf[1] ? accent : undefined, borderColor: i < conf[1] ? accent : grey, borderWidth: 0.8 }); });
+            page.drawText(conf[0], { x: tx + 40, y: sy - 9.5, size: 9.5, font: B, color: ink });
+            sy -= 20;
+          }
+          y = Math.min(top0 - dial + 4, sy) - 12;
+          (v.reasons || []).forEach(function (x) { need(heightOf(x.text, 11.5, W - 2 * M - 20) + 6); tick(M, y - 2.5); text(x.text, { size: 11.5, indent: 20, after: 6 }); });
+          y -= 8; page.drawLine({ start: { x: M, y: y }, end: { x: W - M, y: y }, thickness: 0.6, color: line }); y -= 14;
+          // The four score parts as bars, and the people rings beside them.
           var top = y, colW = (W - 2 * M) / 2 - 10;
-          page.drawText(clean(v.score), { x: M, y: y - 34, size: 36, font: B, color: ink });
-          page.drawText("out of 100", { x: M + B.widthOfTextAtSize(clean(v.score), 36) + 8, y: y - 30, size: 10, font: F, color: mute });
-          y -= 50;
           (v.score_parts || []).forEach(function (s) {
-            page.drawText(clean(s.name), { x: M, y: y - 9, size: 9.5, font: F, color: ink });
-            page.drawRectangle({ x: M + 92, y: y - 9, width: colW - 150, height: 6, color: line });
-            page.drawRectangle({ x: M + 92, y: y - 9, width: (colW - 150) * Math.max(0, Math.min(1, s.points / (s.max || 1))), height: 6, color: accent });
-            page.drawText(clean(s.points + " of " + s.max), { x: M + colW - 50, y: y - 9, size: 9.5, font: F, color: mute });
-            y -= 17;
+            page.drawText(clean(s.name), { x: M, y: y - 9, size: 10, font: B, color: ink });
+            bar(M + 62, y - 5.5, colW - 122, s.points / (s.max || 1));
+            page.drawText(clean(s.points + " of " + s.max), { x: M + colW - 48, y: y - 9, size: 9.5, font: F, color: mute });
+            y -= 22;
           });
           var rings = people.rings || [], r1 = rings.filter(function (x) { return x.km === 1; })[0], r3 = rings.filter(function (x) { return x.km === 3; })[0];
           if (r1 && r3) {
-            var cx = W - M - colW / 2, cy = top - 84;
-            page.drawCircle({ x: cx, y: cy, size: 62, borderColor: accent, borderWidth: 1, borderDashArray: [3, 4] });
+            var cx = W - M - colW / 2, cy = top - 70;
+            page.drawCircle({ x: cx, y: cy, size: 62, color: rgb(0.99, 0.97, 0.95), borderColor: accent, borderWidth: 1, borderDashArray: [3, 4] });
             page.drawCircle({ x: cx, y: cy, size: 22, borderColor: accent, borderWidth: 1.2, color: rgb(0.97, 0.9, 0.86) });
             page.drawCircle({ x: cx, y: cy, size: 3.5, color: accent });
             var n1 = num(r1.mid), n3 = num(r3.mid);
             page.drawText(n1, { x: cx - B.widthOfTextAtSize(n1, 11) / 2, y: cy + 27, size: 11, font: B, color: ink });
-            page.drawText(n3, { x: cx - B.widthOfTextAtSize(n3, 11) / 2, y: cy + 67, size: 11, font: B, color: ink });
-            page.drawText("people within 1 km and 3 km", { x: cx - F.widthOfTextAtSize("people within 1 km and 3 km", 8.5) / 2, y: cy - 76, size: 8.5, font: F, color: mute });
+            page.drawText(n3, { x: cx - B.widthOfTextAtSize(n3, 11) / 2, y: cy + 46, size: 11, font: B, color: ink });
+            page.drawText("1 km", { x: cx - F.widthOfTextAtSize("1 km", 7.5) / 2, y: cy - 16, size: 7.5, font: F, color: mute });
+            page.drawText("3 km", { x: cx - F.widthOfTextAtSize("3 km", 7.5) / 2, y: cy - 54, size: 7.5, font: F, color: mute });
+            page.drawText("people living within 1 km and 3 km", { x: cx - F.widthOfTextAtSize("people living within 1 km and 3 km", 8.5) / 2, y: cy - 76, size: 8.5, font: F, color: mute });
           }
-          y = Math.min(y, top - 168) - 6;
-          var conf = { high: "High confidence.", medium: "Medium confidence.", low: "Low confidence." }[v.confidence] || "";
-          text(conf + " " + (v.confidence_why || ""), { size: 10.5, after: 8 });
+          y = Math.min(y, r1 && r3 ? top - 154 : y) - 8;
+          if (v.confidence_why) text("Why " + conf[0].toLowerCase() + ": " + v.confidence_why, { size: 10, color: mute, after: 10 });
           (v.ideas || []).forEach(function (d) {
-            var label = { go: "Go", test: "Test first", not_backed: "Not backed" }[d.call] || "";
-            need(heightOf(d.why, 10.5, W - 2 * M) + heightOf("What would change this: " + d.would_change, 10.5, W - 2 * M) + 24);
-            text("Your idea: " + d.name + " - " + label, { bold: true, size: 11.5, after: 2 }); text(d.why, { after: 2 }); text("What would change this: " + d.would_change, { color: mute, after: 8 });
+            var label = { go: "Go", test: "Test first", not_backed: "Not backed" }[d.call] || "", tone = d.call === "go" ? ok : d.call === "test" ? accent : rgb(0.64, 0.17, 0.14);
+            var h = heightOf(d.why, 10.5, W - 2 * M - 14) + heightOf("What would change this: " + d.would_change, 10.5, W - 2 * M - 14) + 26;
+            need(h);
+            page.drawRectangle({ x: M, y: y - h + 6, width: 3, height: h - 4, color: tone });
+            var nm = clean("Your idea: " + d.name);
+            page.drawText(nm, { x: M + 14, y: y - 11.5, size: 11.5, font: B, color: ink });
+            page.drawText(label, { x: M + 14 + B.widthOfTextAtSize(nm, 11.5) + 10, y: y - 11.5, size: 10, font: B, color: tone });
+            y -= 18;
+            text(d.why, { indent: 14, after: 2 }); text("What would change this: " + d.would_change, { indent: 14, color: mute, after: 10 });
           });
 
           /* ---- The proof ---- */
           newPage();
-          heading("The businesses this spot backs, best first");
-          // The share column appears only when the report holds a share for at least one business.
-          var shares = (r.businesses || []).some(function (b) { return b.share_needed_low != null; });
-          var bw = shares ? [150, 62, 70, 92, W - 2 * M - 374] : [W - 2 * M - 290, 80, 90, 120];
-          row(["Business", "On the map", "Usual", "Spending in reach"].concat(shares ? ["Share needed"] : []), bw, { bold: true, color: mute });
-          (r.businesses || []).forEach(function (b, i) {
-            row([(i + 1) + ". " + b.name + " (" + b.radius_km + " km)", num(b.here), String(b.usual) + (b.usual_low != null ? " (" + b.usual_low + "-" + b.usual_high + ")" : ""), b.spending_month ? pesos(b.spending_month) + " a month" : "-"].concat(shares ? [b.share_needed_low != null ? b.share_needed_low + "% to " + b.share_needed_high + "%" : "-"] : []), bw);
-          });
-          y -= 8;
+          heading("Best businesses here");
+          text("Fewer here than usual, with enough spending in reach, ranks higher.", { size: 9.5, color: mute, after: 8 });
           (r.businesses || []).forEach(function (b, i) {
             var rivals = (b.rivals || []).slice(0, 8).map(function (x) { return x.name + " " + x.km + " km" + (x.rating ? " (rated " + x.rating + ")" : ""); }).join("; ");
             var costs = (b.cost_notes || []).map(function (x) { return x.label + ": " + x.value + (x.source ? " [" + x.source + "]" : ""); }).join("; ");
-            if (!b.note && !rivals && !costs) return;
-            var h = 16 + (b.note ? heightOf(b.note, 10, W - 2 * M) : 0) + (rivals ? heightOf("Nearest rivals: " + rivals, 9.5, W - 2 * M) : 0) + (costs ? heightOf("Cost assumptions: " + costs, 9.5, W - 2 * M) : 0) + 10;
+            var here = Number(b.here) || 0, usual = Number(b.usual) || 0, most = Math.max(here, usual, 1), full = W - 2 * M;
+            var gap = here === 0 ? "None nearby" : here < usual ? "Fewer than usual" : here > Math.max(usual, Number(b.usual_high) || 0) ? "More than usual" : "About usual";
+            var h = 50 + (b.note ? heightOf(b.note, 10, full - 24) + 1 : 0) + (rivals ? heightOf("Nearest rivals: " + rivals, 9.5, full - 24) + 1 : 0) + (costs ? heightOf("Cost assumptions: " + costs, 9.5, full - 24) + 1 : 0) + 12;
             need(Math.min(h, H - M - FOOT - 20));
-            text((i + 1) + ". " + b.name, { bold: true, size: 11, after: 1 });
-            if (b.note) text(b.note, { size: 10, after: 1 });
-            if (rivals) text((!b.here && (b.rivals || []).length === 1 ? "Nearest one: " : "Nearest rivals: ") + rivals, { size: 9.5, color: mute, after: 1 });
-            if (costs) text("Cost assumptions: " + costs, { size: 9.5, color: mute, after: 1 });
-            y -= 6;
+            page.drawCircle({ x: M + 8, y: y - 8, size: 8, color: i === 0 ? accent : soft });
+            var rk = String(i + 1); page.drawText(rk, { x: M + 8 - B.widthOfTextAtSize(rk, 9) / 2, y: y - 11.2, size: 9, font: B, color: i === 0 ? rgb(1, 1, 1) : ink });
+            var nm = clean(b.name); nm = nm.charAt(0).toUpperCase() + nm.slice(1);
+            page.drawText(nm, { x: M + 24, y: y - 12, size: 12, font: B, color: ink });
+            var side = (b.spending_month ? pesos(b.spending_month) + " a month in reach" : "") + (b.share_needed_low != null ? "   " + b.share_needed_low + "% to " + b.share_needed_high + "% needed" : "");
+            if (here <= usual) tick(M + 24 + B.widthOfTextAtSize(nm, 12) + 10, y - 3);
+            page.drawText(gap, { x: M + 24 + B.widthOfTextAtSize(nm, 12) + (here <= usual ? 24 : 10), y: y - 11.5, size: 9, font: B, color: here <= usual ? ok : mute });
+            if (side) page.drawText(side, { x: W - M - F.widthOfTextAtSize(side, 9.5), y: y - 11.5, size: 9.5, font: F, color: ink });
+            y -= 24;
+            var half = (full - 24) / 2 - 8, lab1 = "Here, " + b.radius_km + " km", v1 = num(here), v2 = clean(b.usual) + (b.usual_low != null ? " (" + b.usual_low + " to " + b.usual_high + ")" : "");
+            page.drawText(lab1, { x: M + 24, y: y - 9, size: 9, font: F, color: mute });
+            bar(M + 24 + 58, y - 5.5, half - 58 - 22, here / most);
+            page.drawText(v1, { x: M + 24 + half - 16, y: y - 9, size: 9.5, font: B, color: ink });
+            var x2 = M + 24 + half + 16;
+            page.drawText("Usual", { x: x2, y: y - 9, size: 9, font: F, color: mute });
+            bar(x2 + 34, y - 5.5, half - 34 - 58, usual / most, grey);
+            page.drawText(v2, { x: x2 + half - 52, y: y - 9, size: 9.5, font: B, color: ink });
+            y -= 18;
+            if (b.note) text(b.note, { size: 10, indent: 24, after: 1 });
+            if (rivals) text((!b.here && (b.rivals || []).length === 1 ? "Nearest one: " : "Nearest rivals: ") + rivals, { size: 9.5, indent: 24, color: mute, after: 1 });
+            if (costs) text("Cost assumptions: " + costs, { size: 9.5, indent: 24, color: mute, after: 1 });
+            y -= 6; page.drawLine({ start: { x: M, y: y }, end: { x: W - M, y: y }, thickness: 0.4, color: line }); y -= 8;
           });
 
           heading("People and spending");
@@ -145,8 +187,25 @@
           rings.forEach(function (x) { row([x.km + " km", num(x.low), num(x.mid), num(x.high)], pw); });
           y -= 6;
           var rc = people.roof_check;
-          if (rc) text(num(rc.roofs) + " house-size roofs stand within 1 km, which is about " + num(rc.people_from_roofs) + " people. The population map shows " + num(rc.people_on_map) + ". " + (rc.note || ""), { after: 6 });
+          if (rc) {
+            need(70);
+            text(num(rc.roofs) + " house roofs within 1 km", { bold: true, size: 11, after: 4 });
+            var rmost = Math.max(rc.people_from_roofs, rc.people_on_map, 1);
+            [["People by roofs", rc.people_from_roofs, accent], ["People on the map", rc.people_on_map, grey]].forEach(function (q) {
+              page.drawText(q[0], { x: M, y: y - 9, size: 9.5, font: F, color: mute }); bar(M + 96, y - 5.5, 260, q[1] / rmost, q[2]);
+              page.drawText(num(q[1]), { x: M + 366, y: y - 9, size: 9.5, font: B, color: ink }); y -= 16;
+            });
+            if (rc.note) text(rc.note, { size: 10, after: 8 }); else y -= 6;
+          }
           if ((people.spending || []).length) {
+            var spend = people.spending.slice().sort(function (m, n) { return n.km3 - m.km3; }).slice(0, 5), smost = spend[0].km3 || 1;
+            need(30 + spend.length * 16);
+            text("Top household spending a month, within 3 km", { bold: true, size: 11, after: 4 });
+            spend.forEach(function (x) {
+              var g = clean(x.group); page.drawText(g.charAt(0).toUpperCase() + g.slice(1), { x: M, y: y - 9, size: 9.5, font: F, color: mute }); bar(M + 110, y - 5.5, 290, x.km3 / smost);
+              page.drawText(pesos(x.km3), { x: M + 410, y: y - 9, size: 9.5, font: B, color: ink }); y -= 16;
+            });
+            y -= 8;
             var sw = [(W - 2 * M) - 220, 110, 110];
             row(["Household spending a month", "Within 1 km", "Within 3 km"], sw, { bold: true, color: mute });
             people.spending.forEach(function (x) { row([x.group, pesos(x.km1), pesos(x.km3)], sw); });
@@ -154,7 +213,15 @@
 
           heading("The location");
           var facts = [];
-          if ((loc.land_cover || []).length) facts.push("Ground within 1 km: " + loc.land_cover.map(function (x) { return x.name + " " + x.pct_1km + "%"; }).join(", ") + ".");
+          if ((loc.land_cover || []).length) {
+            need(26 + loc.land_cover.length * 16);
+            text("Ground within 1 km", { bold: true, size: 11, after: 4 });
+            loc.land_cover.slice().sort(function (m, n) { return n.pct_1km - m.pct_1km; }).forEach(function (x) {
+              var g = clean(x.name); page.drawText(g.charAt(0).toUpperCase() + g.slice(1), { x: M, y: y - 9, size: 9.5, font: F, color: mute }); bar(M + 70, y - 5.5, 330, x.pct_1km / 100);
+              page.drawText(x.pct_1km + "%", { x: M + 410, y: y - 9, size: 9.5, font: B, color: ink }); y -= 16;
+            });
+            y -= 6;
+          }
           if (loc.slope_pct != null) facts.push("Average slope " + loc.slope_pct + "%" + (loc.height_m != null ? ", " + loc.height_m + " m above sea level." : "."));
           if (loc.buildings_1km != null) facts.push(num(loc.buildings_1km) + " buildings within 1 km.");
           if ((loc.roads || []).length) facts.push("Nearest roads: " + loc.roads.map(function (x) { return x.name + " " + num(x.m) + " m"; }).join(", ") + ".");
@@ -162,6 +229,12 @@
           bullets(facts.concat(loc.notes || []));
 
           heading("What to do next");
+          if (ch.next_step) {
+            var nh = heightOf(ch.next_step, 10.5, W - 2 * M - 24) + 34;
+            need(nh);
+            page.drawRectangle({ x: M, y: y - nh + 6, width: W - 2 * M, height: nh - 4, color: soft });
+            y -= 10; text("Your next step", { bold: true, size: 11, indent: 12, after: 3 }); text(ch.next_step, { indent: 12, width: W - 2 * M - 24, after: 14 });
+          }
           if ((ch.avoid || []).length) { text("What to avoid", { bold: true, size: 11, after: 3 }); bullets(ch.avoid); y -= 4; }
           if ((ch.land_facts || []).length) { text("Facts about the land", { bold: true, size: 11, after: 3 }); bullets(ch.land_facts); y -= 4; }
           if ((ch.visit_checklist || []).length) {
@@ -169,7 +242,6 @@
             ch.visit_checklist.forEach(function (s) { need(heightOf(s, 10.5, W - 2 * M - 18) + 4); page.drawRectangle({ x: M, y: y - 11, width: 9, height: 9, borderColor: ink, borderWidth: 0.8 }); text(s, { indent: 18, after: 4 }); });
             y -= 4;
           }
-          if (ch.next_step) { text("Next step", { bold: true, size: 11, after: 3 }); text(ch.next_step, { after: 6 }); }
           text("Limits of this report", { bold: true, size: 11, after: 3 }); bullets(ch.limits);
           if ((a.sources || []).length) { y -= 4; text("Sources: " + a.sources.map(function (s) { return s.name + (s.date ? " (" + s.date + ")" : ""); }).join("; ") + ".", { size: 9, color: mute }); }
 

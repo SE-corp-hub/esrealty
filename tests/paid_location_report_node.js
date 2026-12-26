@@ -77,11 +77,13 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == 
   for (const m of body.matchAll(/\b[ET]\(([^;]*?)(?:, \{|\)\s*[+;,)])/g)) for (const s of m[1].matchAll(/"([A-Z](?:[^"\\]|\\.){4,})"/g)) used.add(JSON.parse('"' + s[1] + '"'));
   const missing = [...used].filter((k) => !keys.has(k));
   c("every page sentence has a Filipino version", keys.size >= 140 && used.size >= 100 && missing.length === 0, missing.join(" | "));
-  c("the report itself stays in English, and the page says so in Filipino", keys.has("The report itself is in English.") && /lang\(\) === "fil" \? '<p class="lr-fine">' \+ E\("The report itself is in English\."\)/.test(page));
+  c("the report itself stays in English, and the page says so in Filipino", keys.has("The report itself is in English.") && /lang\(\) === "fil" \? ' ' \+ E\("The report itself is in English\."\)/.test(page));
 
   c("design: site tokens only, no new colours beyond white", (css.match(/#[0-9a-fA-F]{3,8}\b/g) || []).every((h) => /^#(fff|A39A92)$/i.test(h)), [...new Set(css.match(/#[0-9a-fA-F]{3,8}\b/g) || [])].join(" "));
-  c("design: the ring drawing moves only when motion is allowed", /@media \(prefers-reduced-motion: no-preference\) \{\s*\.lr-ring-1/.test(css) && !/animation:[^;]*infinite/.test(css));
-  c("design: buttons and choices are at least 44 px", /\.lr-btn \{[^}]*min-height: 48px/.test(css) && /\.lr-chips span \{[^}]*min-height: 44px/.test(css) && /\.lr summary \{ min-height: 44px/.test(css));
+  const motionAt = css.indexOf("@media (prefers-reduced-motion: no-preference)"), motion = css.slice(motionAt), still = css.slice(0, motionAt);
+  c("design: the rings, the dial and the bars move only when motion is allowed", motionAt > 0 && /\.lr-ring-1 \{ transition/.test(motion) && /\.lr-dial-fill \{ transition/.test(motion) && /\.lr-bar i \{ transition/.test(motion) && !/animation:/.test(still) && !/animation:[^;]*infinite/.test(css) && /prefers-reduced-motion: reduce/.test(page));
+  c("design: pictures carry the numbers (step bar, score dial, icons drawn in the page)", /class="lr-steps"/.test(page) && /class="lr-dial"/.test(page) && /var ICONS = \{/.test(page) && !/<img /.test(page));
+  c("design: buttons and choices are at least 44 px", /\.lr \.lr-btn \{[^}]*min-height: 48px/.test(css) && /\.lr-chips span \{[^}]*min-height: 44px/.test(css) && /\.lr summary \{ min-height: 44px/.test(css));
   c("design: keyboard focus is visible", /\.lr a:focus-visible[^{]*\{ outline: 3px solid var\(--sf-accent\)/.test(css));
   c("nothing is loaded from another website", ![page, L("js/location_report_pdf.js"), L("js/report_orders.js")].some((s) => /<script[^>]+src=["']https?:|cdn\.|unpkg|jsdelivr/.test(s)));
   c("the PDF and the spreadsheet use the site's own copies of their tools", /ESREALTY_PDF_LIB\.ensure\(\)/.test(L("js/location_report_pdf.js")) && /vendor\/qrcode\/qrcode\.min\.js/.test(L("js/location_report_pdf.js")) && /js\/xlsx_lite\.js/.test(L("js/location_report_pdf.js")));

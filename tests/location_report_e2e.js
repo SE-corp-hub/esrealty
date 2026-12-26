@@ -65,29 +65,32 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     chk("the main button is at least 44 px tall", btn.height >= 44, btn.height);
     q("[data-lr-confirm]").click();
 
-    /* ---- step 2: the free numbers ---- */
-    await until(() => /area around/.test(text("[data-lr] h1")) && q(".lr-rings"));
-    const ringNums = qa(".lr-ring-n").map(n => n.textContent);
-    chk("step 2 shows people within 1 km and 3 km from the Batangas data file", ringNums.length === 2 && ringNums.every(n => /^[\d,]+$/.test(n)) && /people live within 3 km/.test(text(".lr-snap-text")), ringNums.join(" / "));
-    chk("the rings carry a text label for screen readers", /people within 1 km/.test(q(".lr-rings").getAttribute("aria-label") || ""));
-    const get = await until(() => q('a[href="#/location-report?step=3"]'));
-    chk("the price is on the button before any form", !!get && /₱999/.test(get.textContent), get && get.textContent);
-    chk("the free numbers were counted once", sent.filter(s => s.path === "/hit").length === 1);
-    chk("a sample report and the land study quote are offered", !!q('a[href="#/report/sample"]') && !!q('a[href="#/location-report?step=quote"]'));
-    location.hash = "#/location-report?step=3";
-
-    /* ---- step 3: the question ---- */
+    /* ---- step 2: the question and the lot, before any numbers ---- */
     await until(() => q("[data-lr-goal]"));
+    chk("the customer's details come second, right after the pin", /step=2/.test(location.hash) && qa(".lr-steps li").length === 4 && /Details/.test(text(".lr-steps li.now")), text(".lr-steps li.now"));
     chk("the idea boxes stay hidden until an idea is asked for", q("[data-lr-ideas]").hidden === true && getComputedStyle(q("[data-lr-ideas]")).display === "none");
     const idea = q('[data-lr-goal] input[name="mode"][value="idea"]');
     idea.checked = true; idea.dispatchEvent(new Event("change", { bubbles: true }));
     chk("choosing the idea question shows them", q("[data-lr-ideas]").hidden === false);
     q("[data-lr-goal]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await wait(150);
-    chk("an empty idea is refused with a message beside the field", /idea/i.test(text("[data-lr-idea-err]")) && /step=3/.test(location.hash), text("[data-lr-idea-err]"));
+    chk("an empty idea is refused with a message beside the field", /idea/i.test(text("[data-lr-idea-err]")) && /step=2/.test(location.hash), text("[data-lr-idea-err]"));
     q('[data-lr-goal] [name="idea1"]').value = "water refilling station";
     const chip = q('[data-lr-goal] input[name="road"]'); if (chip) chip.checked = true;
     q("[data-lr-goal]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+
+    /* ---- step 3: the free numbers, then the price ---- */
+    await until(() => /area around/.test(text("[data-lr] h1")) && q(".lr-rings"));
+    // The ring numbers count up when motion is allowed, so wait for them to settle.
+    await wait(1200);
+    const ringNums = qa(".lr-ring-n").map(n => n.textContent);
+    chk("the area step shows people within 1 km and 3 km from the Batangas data file", /step=3/.test(location.hash) && ringNums.length === 2 && ringNums.every(n => /^[\d,]+$/.test(n)) && /people live within 3 km/.test(text(".lr-snap-text")) && qa(".lr-tile").length >= 3, ringNums.join(" / "));
+    chk("the rings carry a text label for screen readers", /people within 1 km/.test(q(".lr-rings").getAttribute("aria-label") || ""));
+    const get = await until(() => q('a[href="#/location-report?step=4"]'));
+    chk("the price is on the button before payment is asked for", !!get && /₱999/.test(get.textContent), get && get.textContent);
+    chk("the free numbers were counted once", sent.filter(s => s.path === "/hit").length === 1);
+    chk("a sample report and the land study quote are offered", !!q('a[href="#/report/sample"]') && !!q('a[href="#/location-report?step=quote"]'));
+    location.hash = "#/location-report?step=4";
 
     /* ---- step 4: review and pay ---- */
     await until(() => q("[data-lr-pay]"));
@@ -122,6 +125,9 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     q(".lr-orders a").click();
     await until(() => q(".lr-report h1"));
     chk("the report opens on the verdict sentence", text(".lr-report h1") === report.verdict.sentence, text(".lr-report h1"));
+    // The score counts up to its value when motion is allowed, so wait for it to settle.
+    await until(() => text(".lr-score-total b") === String(report.verdict.score));
+    chk("the score is drawn as a dial, and the page offers a jump to each section", !!q(".lr-score-total .lr-dial-fill") && qa("[data-lr-jump]").length === 4 && qa("[data-lr-jump]").every(b => !!q("#" + b.getAttribute("data-lr-jump"))));
     chk("three reasons, the score and its four parts", qa(".lr-reasons li").length === 3 && text(".lr-score-total b") === String(report.verdict.score) && qa(".lr-score li").length === 4);
     chk("the businesses are a ranked list", qa(".lr-biz").length === report.businesses.length && text(".lr-biz .lr-rank") === "1");
     chk("people, location, checklist and limits are all there", qa(".lr-table").length >= 2 && qa(".lr-checklist input").length === report.checks.visit_checklist.length && /not an appraisal/.test(text(".lr-do")));

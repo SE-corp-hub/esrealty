@@ -44,7 +44,7 @@
   function ensureReportModule() {
     if (LR || lrLoading) return;
     lrLoading = true;
-    window.ESREALTY_UTIL.loadScriptOnce("js/location_report.js?v=1", "ESREALTY_LOCATION_REPORT").then(function (mod) {
+    window.ESREALTY_UTIL.loadScriptOnce("js/location_report.js?v=2", "ESREALTY_LOCATION_REPORT").then(function (mod) {
       LR = mod || window.ESREALTY_LOCATION_REPORT || null; lrLoading = false;
       if (LR && active && isReportRoute(route().path)) renderCurrent();
     }, function () { lrLoading = false; });

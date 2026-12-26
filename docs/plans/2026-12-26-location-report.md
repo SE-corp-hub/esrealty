@@ -5,8 +5,8 @@ Full plan, with the references, gaps and decisions: https://claude.ai/artifact/G
 ## What the first build is
 
 One product, the Location Business Report (P999 by default), for any pin in the Philippines, and a
-free snapshot of the area for pins in Batangas. A customer finds the lot on a map, sees real
-numbers for free, says what they want to know, pays on PayMongo's page, and gets a link to a
+free snapshot of the area for pins in Batangas. A customer finds the lot on a map, says what
+they want to know, sees real numbers for free, pays on PayMongo's page, and gets a link to a
 report page with a PDF and a spreadsheet. A person makes each report with the calculator; the
 program checks it before it can be published.
 
