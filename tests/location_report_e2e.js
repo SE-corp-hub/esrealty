@@ -20,11 +20,15 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     const CODE = "Ab3_".repeat(10) + "xyz", NO = "LR-TEST0001", ID = "11111111-2222-3333-4444-555555555555";
     const sample = await (await realFetch("data/location-snapshot/sample-report.json")).json();
     const report = JSON.parse(JSON.stringify(sample)); report.about.order_no = NO; delete report.about.sample_note;
-    let status = "paid", enabled = true, checkOk = false;
+    let status = "paid", enabled = true, checkOk = false, quickState = "coming";
+    // The quick report: the same shape, marked as not yet checked.
+    const quickRep = JSON.parse(JSON.stringify(report)); quickRep.about.quick = true; quickRep.about.quick_notes = ["Your idea \u201cpiggery\u201d needs a person to check it. It will be in the checked report."];
+    quickRep.verdict.sentence = "A water refilling station is worth a small test at this spot.";
     const publicOrder = () => ({ order_no: NO, status, product: "location-business-report", price_centavos: 99900, lat: 13.826, lon: 121.003, place: { town: "Bauan", province: "Batangas" }, goal: { mode: "idea", ideas: ["water refilling station"] }, lot: {}, facts: {}, lang: "en",
       ready_by: "2026-12-26T10:00:00.000Z", paid_at: "2026-12-26T05:00:00.000Z", created_at: "2026-12-26T04:58:00.000Z", can_change_pin: status === "paid", can_add_facts: status === "paid", question_asked: false, rating: null,
-      report: status === "ready" ? report : null, report_version: status === "ready" ? 1 : 0, current_price_centavos: 99900 });
-    const adminOrder = () => Object.assign(publicOrder(), { id: ID, contact_name: "Ana Reyes", contact_email: "ana@example.com", contact_phone: "", broker_followup: false, pin_changes: 0, report: null });
+      report: status === "ready" ? report : null, report_version: status === "ready" ? 1 : 0, current_price_centavos: 99900,
+      quick: status === "paid" && quickState === "quick" ? quickRep : null, quick_coming: status === "paid" && quickState === "coming" });
+    const adminOrder = () => Object.assign(publicOrder(), { id: ID, quick_report: quickRep, quick_at: "2026-12-26T05:03:00.000Z", contact_name: "Ana Reyes", contact_email: "ana@example.com", contact_phone: "", broker_followup: false, pin_changes: 0, report: null });
     window.fetch = function (url, init) {
       const u = new URL(String(url), location.href), p = u.pathname, method = (init && init.method) || "GET";
       const reply = (code, body) => Promise.resolve(new Response(JSON.stringify(body), { status: code, headers: { "Content-Type": "application/json" } }));
@@ -33,7 +37,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
       if (!/\/report-order\//.test(p)) return realFetch.apply(window, arguments);
       const path = p.replace(/^.*\/report-order/, "");
       sent.push({ method, path, body: init && init.body ? body() : null, headers: (init && init.headers) || {} });
-      if (path === "/config") return reply(200, { enabled, paused: false, price_centavos: 99900, ready_by: "2026-12-26T10:00:00.000Z", seller: { name: "SEA ESTATES", address: "Lipa City", tin: "" }, notice_version: "2026-12-26", methods: ["qrph"] });
+      if (path === "/config") return reply(200, { enabled, paused: false, price_centavos: 99900, ready_by: "2026-12-26T10:00:00.000Z", seller: { name: "SEA ESTATES", address: "Lipa City", tin: "" }, notice_version: "2026-12-26", methods: ["qrph"], quick: true });
       if (path === "/orders" && method === "POST") return reply(201, { ok: true, order_no: NO, code: CODE, checkout_url: location.origin + location.pathname + "#/report/" + NO + "." + CODE, ready_by: "2026-12-26T10:00:00.000Z", price_centavos: 99900 });
       if (path === "/orders/" + NO && method === "GET") return (init.headers || {})["x-report-code"] === CODE ? reply(200, publicOrder()) : reply(404, { error: "Order not found" });
       if (path === "/admin/orders") return reply(200, { orders: [adminOrder()], funnel: [{ day: "2026-12-26", step: "snapshot", n: 12 }, { day: "2026-12-26", step: "paid", n: 1 }], settings: { enabled: false, priceCentavos: 99900, dailyCap: 5, cutoffHour: 14, sellerName: "", sellerAddress: "", sellerTin: "" }, payments_ready: true, webhook_ready: true, email_ready: false, sms_ready: false });
@@ -111,6 +115,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     /* ---- step 5: review and pay ---- */
     await until(() => q("[data-lr-pay]"));
     chk("the order summary shows the price, the spot and the question", /₱999/.test(text(".lr-order")) && /Bauan/.test(text(".lr-order")) && /Water refilling station/.test(text(".lr-order")) && /200 to 500 sqm/.test(text(".lr-order")), text(".lr-order"));
+    chk("the pay screen says a quick report comes first and the checked one is final", /Quick report/.test(text(".lr-order")) && /about 5 minutes after you pay/.test(text(".lr-order")) && /Checked report/.test(text(".lr-order")) && /it may change the answer/.test(text(".lr-promises")), text(".lr-order"));
     chk("the refund rule and the limits line are shown before paying", /Full refund/.test(text(".lr-order")) && /not an appraisal, a feasibility study or legal advice/.test(text("[data-lr-pay]")));
     q("[data-lr-pay]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await wait(150);
@@ -134,6 +139,14 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     await until(() => sent.some(s => /\/facts$/.test(s.path)));
     const facts = sent.filter(s => /\/facts$/.test(s.path))[0];
     chk("answers added while waiting are saved with the private code", !!facts && facts.body.facts.costs === "12" && facts.headers["x-report-code"] === CODE);
+
+    /* ---- the quick report ---- */
+    chk("while the quick report is being made, the page says so and says when the checked one is due", !!q(".lr-quickwait") && /Quick report/.test(text(".lr-stages li.now")) && /checked by a person will be ready by/.test(text(".lr-eta")), text(".lr-stages li.now"));
+    quickState = "quick";
+    await until(() => q(".lr-quick"), 16000);
+    chk("the quick report appears by itself, under a notice that a person has not checked it", !!q(".lr-quick") && /A person has not checked it yet/.test(text(".lr-quick")) && /replaces this by/.test(text(".lr-quick")) && /may change the answer/.test(text(".lr-quick")) && text(".lr-report h1") === quickRep.verdict.sentence, text(".lr-quick"));
+    chk("the notice shows where the order stands and what was left for a person", qa(".lr-quick .lr-stages li").length === 4 && /Checked by a person/.test(text(".lr-quick .lr-stages li.now")) && /piggery/.test(text(".lr-quick details")));
+    chk("the quick report can be downloaded, and is not rated until the checked one arrives", !!q("[data-lr-pdf]") && !q("[data-lr-rate]") && !q("[data-lr-broker]") && !!q("[data-lr-facts]") && /quick version, not yet checked/.test(text(".lr-foot")));
 
     /* ---- the report ---- */
     status = "ready";
@@ -204,6 +217,9 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     const maker = await until(() => blobs.filter(b => b.type === "application/json")[0]);
     const makerText = maker ? await maker.text() : "";
     chk("the report maker's file has the pin and no customer contact", /13\.826/.test(makerText) && /LR-TEST0001/.test(makerText) && makerText.indexOf("ana@example.com") === -1 && makerText.indexOf("Ana Reyes") === -1);
+    q("[data-ro-from-quick]").click();
+    const started = (() => { try { return JSON.parse(q("[data-ro-json]").value); } catch (e) { return null; } })();
+    chk("staff can start the checked report from the quick one, without its not-yet-checked mark", !!started && started.verdict.sentence === quickRep.verdict.sentence && started.about.quick === undefined && started.about.quick_notes === undefined && /Shown to the customer since/.test(text("[data-ro-root]")));
     const box = q("[data-ro-json]"); box.value = JSON.stringify(report); box.dispatchEvent(new Event("input", { bubbles: true }));
     q("[data-ro-check]").click();
     await until(() => /to fix/.test(text("[data-ro-check-out]")));

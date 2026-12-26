@@ -284,6 +284,7 @@ const KNOWN_VARS = new Map(Object.entries({
   PAYMONGO_SECRET_KEY: "report-order: PayMongo secret key (sk_test_... first, sk_live_... to go live); without it orders stay closed",
   PAYMONGO_WEBHOOK_SECRET: "report-order: signing secret of the PayMongo webhook; without it no order can turn to paid",
   REPORT_LINK_SECRET: "report-order: private value the report links are worked out from; optional (falls back to the rate-limit salt)",
+  GITHUB_DISPATCH_TOKEN: "report-order: GitHub token that may start the quick report job the moment a payment arrives; optional (without it the job runs every five minutes)",
   VAPID_PRIVATE_KEY: "listing-api: sends a phone alert as soon as a website lead is saved (same value as the repository secret); optional",
   VAPID_SUBJECT: "listing-api: contact address for the push services; optional",
   META_VERIFY_TOKEN: "fb-leads: Meta webhook verify token",

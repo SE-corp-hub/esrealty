@@ -14,6 +14,16 @@
 "use strict";
 const fs = require("fs");
 
+// One business of the calculator as a row of the report.
+function entry(b, note) {
+  const out = { name: b.name, kind: b.kind, radius_km: b.radius_km, here: b.here, usual: b.usual, usual_low: b.usual_low, usual_high: b.usual_high, spending_month: b.spending_month || 0 };
+  const rivals = (b.rivals || []).map((r) => ({ name: r.name, km: r.km }));
+  if (!rivals.length && b.nearest) rivals.push({ name: b.nearest, km: b.nearest_km });
+  if (rivals.length) out.rivals = rivals;
+  out.note = note;
+  return out;
+}
+
 function draft(d, orderNo, today) {
   const people = d.people || {}, roofs = d.roof_check || {}, spend = d.spending_month || {};
   const rings = [1, 2, 3, 5, 10].filter((km) => people[km] != null).map((km) => {
@@ -24,14 +34,8 @@ function draft(d, orderNo, today) {
     return { km, low: Math.round(mid * 0.85), mid, high };
   });
   const gap = (b) => (b.usual > 0 ? (b.usual - b.here) / b.usual : b.here === 0 ? 0 : -1);
-  const businesses = (d.businesses || []).filter((b) => b.usual >= 0.5 && b.here < b.usual).sort((a, b) => gap(b) - gap(a) || b.spending_month - a.spending_month).slice(0, 8).map((b) => {
-    const out = { name: b.name, kind: b.kind, radius_km: b.radius_km, here: b.here, usual: b.usual, usual_low: b.usual_low, usual_high: b.usual_high, spending_month: b.spending_month || 0 };
-    const rivals = (b.rivals || []).map((r) => ({ name: r.name, km: r.km }));
-    if (!rivals.length && b.nearest) rivals.push({ name: b.nearest, km: b.nearest_km });
-    if (rivals.length) out.rivals = rivals;
-    out.note = "WRITE: one or two sentences on why this fits, using only figures from this record.";
-    return out;
-  });
+  const businesses = (d.businesses || []).filter((b) => b.usual >= 0.5 && b.here < b.usual).sort((a, b) => gap(b) - gap(a) || b.spending_month - a.spending_month).slice(0, 8)
+    .map((b) => entry(b, "WRITE: one or two sentences on why this fits, using only figures from this record."));
   return {
     v: 1,
     about: { order_no: orderNo, made_on: today, map_release: d.map_release, census_year: 2024, version: 1,
@@ -61,7 +65,7 @@ function draft(d, orderNo, today) {
   };
 }
 
-module.exports = { draft };
+module.exports = { draft, entry };
 if (require.main === module) {
   const [file, orderNo] = process.argv.slice(2);
   if (!file || !/^LR-[A-Z0-9]{8}$/.test(orderNo || "")) { console.error("Use: node tools/location/draft_report.js data.json LR-XXXXXXXX"); process.exit(2); }

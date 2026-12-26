@@ -41,7 +41,7 @@
           var r = report, v = r.verdict || {}, a = r.about || {}, p = r.place || {}, loc = r.location || {}, ch = r.checks || {}, people = r.people || {};
           var page, y;
           var qr = qrcode(0, "M"); qr.addData(String(link)); qr.make();
-          var footText = "Report " + clean(a.order_no) + "  |  version " + clean(a.version || 1) + "  |  made " + clean(a.made_on) + "  |  map release " + clean(a.map_release);
+          var footText = "Report " + clean(a.order_no) + "  |  " + (a.quick ? "quick version, not yet checked by a person" : "version " + clean(a.version || 1)) + "  |  made " + clean(a.made_on) + "  |  map release " + clean(a.map_release);
           function foot() {
             var n = qr.getModuleCount(), size = 50, cell = size / n, x0 = W - M - size, y0 = 22;
             page.drawRectangle({ x: x0 - 3, y: y0 - 3, width: size + 6, height: size + 6, color: rgb(1, 1, 1) });
@@ -101,6 +101,8 @@
           page.drawRectangle({ x: 0, y: H - 6, width: W, height: 6, color: accent });
           page.drawText("SEA ESTATES", { x: M, y: y - 11, size: 11, font: B, color: accent });
           page.drawText("Location Business Report", { x: M + 86, y: y - 11, size: 11, font: F, color: mute });
+          // The quick report says what it is on its first page, before anything else.
+          if (a.quick) { var qt = "Quick version. Made automatically, not yet checked by a person."; page.drawText(qt, { x: W - M - B.widthOfTextAtSize(qt, 9), y: y - 11, size: 9, font: B, color: accent }); }
           y -= 26;
           text([p.barangay, p.town, p.province].filter(Boolean).join(", ") + "   (" + Number(p.lat).toFixed(5) + ", " + Number(p.lon).toFixed(5) + ")", { size: 10, color: mute, after: 14 });
           var score = Math.max(0, Math.min(100, Number(v.score) || 0)), dial = 118, top0 = y, tx = M + dial + 22;
@@ -297,7 +299,7 @@
     return U.loadScriptOnce("js/xlsx_lite.js", "ESREALTY_XLSX").then(function (X) {
       var r = report, v = r.verdict || {}, a = r.about || {}, p = r.place || {}, loc = r.location || {}, ch = r.checks || {}, people = r.people || {};
       var sheets = [
-        { name: "Summary", headers: ["Item", "Value"], rows: [["Report", a.order_no], ["Version", a.version || 1], ["Made", a.made_on], ["Map release", a.map_release], ["Place", [p.barangay, p.town, p.province].filter(Boolean).join(", ")], ["Latitude", p.lat], ["Longitude", p.lon], ["Verdict", v.sentence], ["Score", v.score], ["Confidence", v.confidence], ["Why", v.confidence_why]]
+        { name: "Summary", headers: ["Item", "Value"], rows: [["Report", a.order_no], ["Version", a.quick ? "Quick version, not yet checked by a person" : a.version || 1], ["Made", a.made_on], ["Map release", a.map_release], ["Place", [p.barangay, p.town, p.province].filter(Boolean).join(", ")], ["Latitude", p.lat], ["Longitude", p.lon], ["Verdict", v.sentence], ["Score", v.score], ["Confidence", v.confidence], ["Why", v.confidence_why]]
             .concat((v.reasons || []).map(function (x, i) { return ["Reason " + (i + 1), x.text]; })).concat((v.score_parts || []).map(function (s) { return ["Score: " + s.name, s.points + " of " + s.max]; }))
             .concat((v.ideas || []).map(function (d) { return ["Idea: " + d.name, d.call + ". " + d.why]; })) },
         { name: "Businesses", headers: ["Rank", "Business", "Kind", "Radius km", "On the map", "Usual", "Usual low", "Usual high", "Spending in reach a month", "Share needed low %", "Share needed high %", "Searches a month", "Note"],

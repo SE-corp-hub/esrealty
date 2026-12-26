@@ -63,8 +63,17 @@
         "python tools/location/loc.py near " + o.lat + " " + o.lon,
         "node tools/location/draft_report.js data.json " + o.order_no + " > report.json",
         "Write every sentence marked WRITE, using only figures from data.json and the near output, then load report.json in Report orders.",
+        "Or, when the order has a quick report, press Start from the quick report in Report orders and correct it there.",
       ],
     };
+  }
+
+  /* The quick report as the starting point of the checked one: the same record without its
+     "not yet checked" mark. The person corrects it against Google Maps, then publishes. */
+  function fromQuick(report) {
+    var r = JSON.parse(JSON.stringify(report || {}));
+    if (r.about) { delete r.about.quick; delete r.about.quick_notes; }
+    return r;
   }
 
   function settingsFromForm(get) {
@@ -73,10 +82,10 @@
     if (!(price >= 2000 && price <= 10000000)) problems.push("The price must be between \u20b120 and \u20b1100,000.");
     if (!(cap >= 0 && cap <= 200)) problems.push("The daily cap must be between 0 and 200. Use 0 to pause orders.");
     if (!(cutoff >= 6 && cutoff <= 20)) problems.push("The cut-off hour must be between 6 and 20.");
-    return { problems: problems, value: { enabled: get("enabled") === true, priceCentavos: price, dailyCap: cap, cutoffHour: cutoff, sellerName: String(get("sellerName") || "").trim().slice(0, 160), sellerAddress: String(get("sellerAddress") || "").trim().slice(0, 240), sellerTin: String(get("sellerTin") || "").trim().slice(0, 40) } };
+    return { problems: problems, value: { enabled: get("enabled") === true, quick: get("quick") !== false, priceCentavos: price, dailyCap: cap, cutoffHour: cutoff, sellerName: String(get("sellerName") || "").trim().slice(0, 160), sellerAddress: String(get("sellerAddress") || "").trim().slice(0, 240), sellerTin: String(get("sellerTin") || "").trim().slice(0, 40) } };
   }
 
-  var pure = { STATUS: STATUS, timeLeft: timeLeft, sortQueue: sortQueue, funnelTotals: funnelTotals, makerFile: makerFile, settingsFromForm: settingsFromForm, peso: peso };
+  var pure = { STATUS: STATUS, timeLeft: timeLeft, sortQueue: sortQueue, funnelTotals: funnelTotals, makerFile: makerFile, fromQuick: fromQuick, settingsFromForm: settingsFromForm, peso: peso };
   if (!win) return pure;
 
   /* ---------------- browser part ---------------- */
@@ -130,6 +139,7 @@
     var f = function (id, label, value, attrs, hint) { return '<div class="field"><label for="ro-' + id + '">' + esc(label) + '</label><input class="input" id="ro-' + id + '" value="' + esc(value) + '" ' + (attrs || "") + '>' + (hint ? '<p class="dim tiny">' + esc(hint) + '</p>' : "") + '</div>'; };
     return '<div class="card card-pad mb-24"><h3>Page settings</h3>' +
       '<label class="row mt-8" style="gap:10px;align-items:center;min-height:44px"><input type="checkbox" id="ro-enabled"' + (s.enabled ? " checked" : "") + ' style="width:20px;height:20px"><span><b>The page is open to the public</b><br><span class="dim tiny">Off: only signed-in staff can place a test order. Turn it on only after the lawyer\u2019s go-ahead, with live PayMongo keys and a working notice channel.</span></span></label>' +
+      '<label class="row mt-8" style="gap:10px;align-items:center;min-height:44px"><input type="checkbox" id="ro-quick"' + (s.quick !== false ? " checked" : "") + ' style="width:20px;height:20px"><span><b>Quick report a few minutes after payment</b><br><span class="dim tiny">Written automatically from the map figures and shown to the customer as not yet checked, until you publish the checked report. Off: the customer waits for the checked report only.</span></span></label>' +
       '<div class="grid grid-3 mt-16">' + f("price", "Price in pesos", (s.priceCentavos / 100), 'type="number" min="20" max="100000" step="1" inputmode="numeric"') +
       f("cap", "Orders a day", s.dailyCap, 'type="number" min="0" max="200" step="1" inputmode="numeric"', "0 pauses new orders.") +
       f("cutoff", "Same-day cut-off hour", s.cutoffHour, 'type="number" min="6" max="20" step="1" inputmode="numeric"', "Paid before this hour: ready by 6 PM. Later: 12 noon next day.") + '</div>' +
@@ -176,6 +186,7 @@
       kv("Customer", esc([o.contact_name, o.contact_email, o.contact_phone].filter(Boolean).join(", ")) + (o.lang === "fil" ? " (reads the pages in Filipino)" : "")) +
       kv("Broker follow-up", o.broker_followup ? "Asked for a broker to call" : "") + kv("From listing", esc(o.listing_id || "")) +
       kv("Paid", o.paid_at ? esc(peso(o.price_centavos) + " on " + manila(o.paid_at) + (o.payment_method ? " by " + o.payment_method : "")) : "") +
+      kv("Quick report", o.quick_at ? esc("Shown to the customer since " + manila(o.quick_at) + ", marked as not yet checked") : o.quick_note ? esc("Not made: " + o.quick_note + ". Prepare this one by hand.") : "") +
       kv("Delivered", o.delivered_at ? esc(manila(o.delivered_at) + ", version " + o.report_version + (o.first_opened_at ? ", opened " + manila(o.first_opened_at) : ", not opened yet")) : "") +
       kv("Rating", o.rating ? esc(o.rating + " of 5") : "") + kv("Refund", o.refunded_at ? esc(manila(o.refunded_at) + ": " + (o.refund_reason || "")) : "") + '</table></div>' +
       '<div class="mt-16" style="display:flex;flex-wrap:wrap;gap:8px">' +
@@ -187,6 +198,7 @@
     if (canReport) {
       html += '<div class="card card-pad mb-24"><h3>' + (o.status === "ready" ? "Publish a corrected report" : "Load the finished report") + '</h3>' +
         '<p class="dim mt-8">Choose report.json or paste it below. The program checks its shape and refuses any figure in a sentence that the calculator did not produce.</p>' +
+        (o.quick_report && o.status !== "ready" ? '<p class="mt-8"><button type="button" class="btn btn-sm" data-ro-from-quick>Start from the quick report</button> <span class="dim tiny">The customer is reading it now. Check it against Google Maps, correct the sentences, then publish.</span></p>' : "") +
         '<input type="file" class="mt-8" accept=".json,application/json" data-ro-file aria-label="Report file">' +
         '<textarea class="input mt-8" data-ro-json rows="8" spellcheck="false" aria-label="Report JSON" style="font-family:ui-monospace,monospace;font-size:13px;width:100%"></textarea>' +
         '<div class="mt-8" style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" class="btn btn-sm" data-ro-check>Check the report</button>' +
@@ -254,6 +266,13 @@
       });
     }
     else if (has("data-ro-start")) act("/start", {}, function () { toast("Marked as being prepared.", "ok"); loadOne(openId); });
+    else if (has("data-ro-from-quick")) {
+      var qb = el.querySelector("[data-ro-json]");
+      draft = JSON.stringify(fromQuick(one.order.quick_report), null, 1); checked = null;
+      if (qb) qb.value = draft;
+      var qo = el.querySelector("[data-ro-check-out]"); if (qo) qo.innerHTML = "";
+      el.querySelectorAll("[data-ro-preview],[data-ro-publish]").forEach(function (b) { b.disabled = true; });
+    }
     else if (has("data-ro-maker")) download(one.order.order_no + "-for-the-report-maker.json", JSON.stringify(makerFile(one.order), null, 1));
     else if (has("data-ro-link")) act("/link", {}, function (d) { var out = el.querySelector("[data-ro-link-out]"); if (out) out.textContent = d.link; });
     else if (has("data-ro-check")) { var r = parsed(); if (r) act("/check", { report: r }, function (d) { checked = { ok: !!d.ok, problems: d.problems || [] }; draw(); }); }

@@ -78,6 +78,48 @@ insert into results select 'a real run alerts the Super Admin',
   and exists (select 1 from public.notifications where title = 'Location report overdue: LR-TEST0001' and user_id = '77777777-7777-7777-7777-777777777777'), '';
 insert into results select 'the same order is not flagged twice', (select count(*) = 0 from public.report_orders_overdue_sweep(false)), '';
 
+-- 5b. The quick report job ------------------------------------------------------------------------
+update public.report_orders set status = 'paid', paid_at = now() where order_no = 'LR-TEST0001';
+insert into results select 'a paid order waits for its quick report', public.report_quick_waiting() = 1, '';
+select pg_temp.as_user('11111111-1111-1111-1111-111111111111'); set local role authenticated;
+insert into x select pg_temp.outcome($q$select public.report_quick_waiting()$q$);
+insert into x select pg_temp.outcome($q$select count(*) from public.report_quick_claim(3)$q$);
+insert into x select pg_temp.outcome($q$select public.report_quick_save('0a000000-0000-0000-0000-000000000001', '{}'::jsonb)$q$);
+insert into x select pg_temp.outcome($q$select public.report_quick_skip('0a000000-0000-0000-0000-000000000001', 'x')$q$);
+reset role; select pg_temp.as_service();
+insert into results select 'a signed-in user cannot call the quick report job', (select count(*) = 4 and bool_and(v = 'refused') from x where true), (select string_agg(v, ',') from x);
+delete from x;
+create temp table claim1 as select * from public.report_quick_claim(3);
+insert into results select 'the job is handed the pin and the answers, and no contact details',
+  (select count(*) = 1 and bool_and(order_no = 'LR-TEST0001' and tries = 1) from claim1)
+  and not exists (select 1 from information_schema.columns where table_name = 'claim1' and column_name ~ 'contact|email|phone|link'), '';
+insert into results select 'an order just handed out is not handed out again', (select count(*) = 0 from public.report_quick_claim(3)) and public.report_quick_waiting() = 0, '';
+update public.report_orders set quick_claimed_at = now() - interval '11 minutes' where order_no = 'LR-TEST0001';
+insert into results select 'a stuck try is handed out once more after ten minutes', (select count(*) = 1 and bool_and(tries = 2) from public.report_quick_claim(3)), '';
+update public.report_orders set quick_claimed_at = now() - interval '11 minutes' where order_no = 'LR-TEST0001';
+insert into results select 'and never a third time', (select count(*) = 0 from public.report_quick_claim(3)), '';
+create temp table sv as select 1 as n, public.report_quick_save('0a000000-0000-0000-0000-000000000001', '{"v":1,"about":{"quick":true}}'::jsonb) as ok;
+insert into sv select 2, public.report_quick_save('0a000000-0000-0000-0000-000000000001', '{"v":2}'::jsonb);
+insert into results select 'the quick report is saved once',
+  (select ok from sv where n = 1) and not (select ok from sv where n = 2)
+  and (select quick_report->>'v' = '1' and quick_at is not null and status = 'paid' from public.report_orders where order_no = 'LR-TEST0001')
+  and (select count(*) = 1 from public.report_events where order_id = '0a000000-0000-0000-0000-000000000001' and kind = 'quick_ready'), '';
+insert into public.report_orders (id, order_no, link_hash, price_centavos, lat, lon, consent_at, notice_version, status, paid_at)
+values ('0a000000-0000-0000-0000-000000000005', 'LR-TEST0005', repeat('f', 64), 99900, 13.8, 121.0, now(), 'x', 'paid', now());
+create temp table sk as select 1 as n, public.report_quick_skip('0a000000-0000-0000-0000-000000000005', 'The data is too thin') as ok;
+insert into sk select 2, public.report_quick_skip('0a000000-0000-0000-0000-000000000005', 'again');
+insert into results select 'thin data is noted once and the Super Admin hears',
+  (select ok from sk where n = 1) and not (select ok from sk where n = 2)
+  and public.report_quick_waiting() = 0
+  and exists (select 1 from public.notifications where title = 'No quick report: LR-TEST0005' and user_id = '77777777-7777-7777-7777-777777777777'), '';
+update public.report_orders set quick_note = null, quick_tries = 0, quick_claimed_at = null where order_no = 'LR-TEST0005';
+insert into public.site_settings (key, value) values ('locationReport', '{"enabled":true,"quick":false}'::jsonb);
+insert into results select 'the job gets nothing while the owner has the quick report off', public.report_quick_waiting() = 0 and (select count(*) = 0 from public.report_quick_claim(3)), '';
+delete from public.site_settings where key = 'locationReport';
+insert into results select 'and gets the order again when it is back on', public.report_quick_waiting() = 1, '';
+delete from public.report_orders where order_no = 'LR-TEST0005';
+update public.report_orders set status = 'paid' where order_no = 'LR-TEST0001';
+
 -- 6. Clean-up -------------------------------------------------------------------------------------
 insert into public.report_orders (order_no, link_hash, price_centavos, lat, lon, consent_at, notice_version, created_at)
 values ('LR-TESTOLD1', repeat('d', 64), 99900, 13.8, 121.0, now(), 'x', now() - interval '8 days');

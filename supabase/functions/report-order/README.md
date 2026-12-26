@@ -21,7 +21,7 @@ Public. A customer call for one order sends the private code in the header `x-re
 | --- | --- |
 | `GET /config` | Whether orders are open, the price, the next ready-by time, the seller details |
 | `POST /orders` | Saves the order and opens a PayMongo checkout. Header `Idempotency-Key`; 5 an hour per visitor. Signed-in staff may order while the page is off |
-| `GET /orders/<no>` | Status, and the report once it is published |
+| `GET /orders/<no>` | Status, the quick report while the order waits, and the checked report once it is published |
 | `POST /orders/<no>/facts` | Extra answers, and one pin change, before work starts |
 | `POST /orders/<no>/pay` | A new checkout for an unpaid or expired order |
 | `POST /orders/<no>/rating`, `/wrong`, `/question`, `/broker` | After delivery: rating, wrong detail, one follow-up question, a broker call (one CRM lead) |
@@ -45,8 +45,9 @@ Staff (approved Super Admin or Broker, `Authorization: Bearer <token>`):
 
 ## Settings
 
-The switch, price, daily cap, cut-off hour and seller details are one row of `site_settings`
-(key `locationReport`), edited in Brokerage > Report orders. No row means the page is off.
+The switch, price, daily cap, cut-off hour, seller details and the quick report switch are one row
+of `site_settings` (key `locationReport`), edited in Brokerage > Report orders. No row means the
+page is off. The quick report is on unless the row says `quick: false`.
 
 Function secrets (Supabase > Edge Functions > Secrets):
 
@@ -59,6 +60,7 @@ Function secrets (Supabase > Edge Functions > Secrets):
 | `RESEND_API_KEY`, `MAIL_FROM` | optional | Email notices |
 | `SEMAPHORE_API_KEY`, `SEMAPHORE_SENDER` | optional | SMS notices |
 | `PAYMONGO_METHODS` | optional | Default `qrph,gcash,paymaya,card` |
+| `GITHUB_DISPATCH_TOKEN` | optional | Starts the quick report job the moment a payment arrives. A fine-grained GitHub token for this repository with Actions set to read and write. Without it the job's own five-minute schedule picks the order up |
 | `PAYMONGO_CHECKOUT_URL`, `PAYMONGO_REFUND_URL` | optional | Only if PayMongo moves its addresses |
 
 With no email or SMS key the customer still sees the link on screen after paying, and staff can
@@ -87,9 +89,49 @@ the first part of its answer when a checkout is refused.
    for `checkout_session.payment.paid`, and save its secret as `PAYMONGO_WEBHOOK_SECRET`.
 6. Signed in as Super Admin, open the public site at `#/location-report` and place a test order.
    Pay with a PayMongo test method, load a report in Report orders, publish, open the link, download the PDF.
-7. After the lawyer's go-ahead: swap in the live keys, fill in the seller details, turn the switch on.
+7. Optional, for speed: add `GITHUB_DISPATCH_TOKEN` so a payment starts the quick report job at
+   once. Check one test order gets its quick report within a few minutes of the test payment.
+8. After the lawyer's go-ahead: swap in the live keys, fill in the seller details, turn the switch on.
 
 To take it back: turn the switch off. Orders already paid can still be finished or refunded.
+
+## The quick report
+
+A few minutes after payment the customer gets a quick report on the order page, written by rule
+with no person in the loop, under a notice that says so. The checked report replaces it when it
+is published, and is the one that counts.
+
+- `.github/workflows/location-quick-report.yml` runs every five minutes (and at once on payment
+  when `GITHUB_DISPATCH_TOKEN` is set). It asks the database how many paid orders wait; when none
+  do, it stops there.
+- `tools/location/quick_job.js` takes up to three waiting orders (`report_quick_claim`), runs
+  `python tools/location/loc.py full <lat> <lon>` for each, and turns the record into a report
+  with `tools/location/quick_report.js`.
+- The report must pass the same checks as a published one (shape, number guard, reserved words).
+  One that passes is saved with `report_quick_save`. Thin data, no business that stands out, a
+  failed check or two failed tries end in `report_quick_skip`: the reason is kept on the order,
+  the Super Admins get a bell note, and the customer simply waits for the checked report.
+- The job is handed the pin, the place, the goal and the lot answers. It never sees a name, an
+  email or a number, and its log shows counts only, because the repository is public.
+
+How the quick report decides, so nobody has to guess:
+
+- A business qualifies when the map shows fewer of it than similar places usually have, and at
+  least 35% of similar places have more. It ranks by that share, weighed down when the business
+  depends on things the figures do not see: town-centre shops count half off a main road,
+  roadside businesses need a main road, and destination or land-based ones need a lot of 500 sqm
+  or more.
+- The customer's own idea is called a good fit when 60% or more of similar places have more of it
+  than this spot, not backed when under 30% do or the spot already has more than the usual range,
+  and worth a small test in between. An idea that matches no business of the calculator is left
+  to the person, and the customer is told so.
+- The score is four parts of 25: people within 1 and 3 km, the gap of the top three businesses,
+  the road (the map's nearest roads, moved by the road the customer named) and the data (map
+  coverage and how close the similar places are, less five points until a person has checked).
+  Confidence is never "high" in a quick report.
+
+In Report orders, "Start from the quick report" puts it in the box as the starting point of the
+checked report. Publishing removes its "not yet checked" mark.
 
 ## Making a report
 

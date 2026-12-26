@@ -97,6 +97,7 @@ function fakeNet() {
     }
     if (/\/v1\/refunds$/.test(url)) return reply(200, { data: { id: "ref_1", attributes: { status: "pending" } } });
     if (/resend\.com/.test(url) || /semaphore/.test(url)) return reply(200, { id: "msg" });
+    if (/api\.github\.com\/repos\/.+\/dispatches$/.test(url)) return new Response(null, { status: 204 });
     return reply(404, {});
   };
   return net;
@@ -221,6 +222,13 @@ function goodReport(orderNo) {
     c("webhook: a payment below the price does not mark the order paid", r.status === 200 && order.status === "awaiting_payment" && db.tables.notifications.some((n) => /below the price/.test(n.title)));
     r = await call("POST", "/webhook/paymongo", ev, { "paymongo-signature": signed(ev) });
     c("webhook: the signed message marks the order paid with a ready-by time", r.status === 200 && order.status === "paid" && order.paymongo_payment_id === "pay_1" && order.payment_method === "gcash" && !!order.ready_by, JSON.stringify(order));
+    r = await call("GET", "/orders/" + no, null, { "x-report-code": code });
+    c("quick: a paid order is told its quick report is coming, and none is shown yet", r.body.quick === null && r.body.quick_coming === true);
+    c("quick: without the token nothing is sent to GitHub (the job's own schedule picks the order up)", !net.calls.some((x) => /api\.github\.com/.test(x.url)));
+    const quickOne = goodReport(no); quickOne.about.quick = true; quickOne.about.quick_notes = ["Left out because they need a bigger lot: private pool or resort."];
+    order.quick_report = quickOne; order.quick_at = new Date().toISOString();
+    r = await call("GET", "/orders/" + no, null, { "x-report-code": code });
+    c("quick: once the job saves it the customer reads it, while the order still waits for the checked report", r.body.status === "paid" && r.body.report === null && !!r.body.quick && r.body.quick.about.quick === true && r.body.quick_coming === false);
     const paidCount = () => (db.tables.report_funnel_daily.find((x) => x.step === "paid") || {}).n;
     r = await call("POST", "/webhook/paymongo", ev, { "paymongo-signature": signed(ev) });
     c("webhook: the same message twice changes nothing", r.status === 200 && r.body.repeated === true && paidCount() === 1 && db.tables.report_events.filter((e) => e.kind === "paid").length === 1);
@@ -253,6 +261,10 @@ function goodReport(orderNo) {
     c("publish: a good report makes the order ready, version 1", r.status === 200 && order.status === "ready" && order.report_version === 1 && order.checked_by === "staff-1" && !!order.delivered_at, JSON.stringify(r.body));
     r = await call("GET", "/orders/" + no, null, { "x-report-code": code });
     c("the customer now reads the report", r.body.status === "ready" && r.body.report.verdict.score === 62 && !!order.first_opened_at);
+    c("quick: the checked report replaces the quick one", r.body.quick === null && r.body.quick_coming === false);
+    r = await call("POST", "/admin/orders/" + order.id + "/publish", { report: quickOne }, staffH);
+    c("quick: a report started from the quick one loses its not-yet-checked mark when a person publishes it", r.status === 200 && order.report.about.quick === undefined && order.report.about.quick_notes === undefined && order.report.about.version === 2, JSON.stringify(r.body));
+    order.report_version = 1;
     r = await call("POST", "/admin/orders/" + order.id + "/publish", { report: goodReport(no) }, staffH);
     c("a corrected report is version 2 and is counted as delivered once", order.report_version === 2 && (db.tables.report_funnel_daily.find((x) => x.step === "delivered") || {}).n === 1);
 
@@ -283,6 +295,43 @@ function goodReport(orderNo) {
     c("resend answers the same whether or not the details match", a.status === 200 && JSON.stringify(a.body) === JSON.stringify(b.body) && JSON.stringify(a.body) === JSON.stringify(d.body));
     const e = await call("POST", "/resend", { order_no: no, contact: "ana@x.ph" }, { ip: "77" });
     c("resend is limited to 3 an hour", e.status === 429);
+  }
+
+  /* 8b. The quick report: started on payment, switched off by the owner */
+  {
+    const { call, on, db, net } = setup({ GITHUB_DISPATCH_TOKEN: "github_pat_x" });
+    on();
+    let r = await call("GET", "/config");
+    c("quick: the page is told the quick report is on by default", r.body.quick === true);
+    r = await call("POST", "/orders", GOOD_ORDER);
+    const order = db.tables.report_orders[0], code = r.body.code;
+    const ev = paidEvent(order.order_no, "pay_q1", 99900);
+    net.calls.length = 0;
+    await call("POST", "/webhook/paymongo", ev, { "paymongo-signature": signed(ev) });
+    const go = net.calls.find((x) => /api\.github\.com/.test(x.url));
+    c("quick: with the token, a payment starts the job on the main branch at once", order.status === "paid" && !!go && go.method === "POST" && /\/repos\/SE-corp-hub\/esrealty\/actions\/workflows\/location-quick-report\.yml\/dispatches$/.test(go.url) && go.body.ref === "main" && go.auth === "Bearer github_pat_x");
+    order.paid_at = new Date(Date.now() - 21 * 60 * 1000).toISOString();
+    r = await call("GET", "/orders/" + order.order_no, null, { "x-report-code": code });
+    c("quick: after twenty minutes without one the page stops promising it", r.body.quick_coming === false && r.body.status === "paid");
+    order.paid_at = new Date().toISOString(); order.quick_note = "The data is too thin";
+    r = await call("GET", "/orders/" + order.order_no, null, { "x-report-code": code });
+    c("quick: an order left to a person is not promised a quick report, and the reason stays inside", r.body.quick_coming === false && JSON.stringify(r.body).indexOf("too thin") === -1);
+  }
+  {
+    const { call, on, db, net } = setup({ GITHUB_DISPATCH_TOKEN: "github_pat_x" });
+    on({ quick: false });
+    let r = await call("GET", "/config");
+    c("quick: the owner can switch it off", r.body.quick === false);
+    r = await call("POST", "/orders", GOOD_ORDER);
+    const order = db.tables.report_orders[0], code = r.body.code;
+    const ev = paidEvent(order.order_no, "pay_q2", 99900);
+    net.calls.length = 0;
+    await call("POST", "/webhook/paymongo", ev, { "paymongo-signature": signed(ev) });
+    r = await call("GET", "/orders/" + order.order_no, null, { "x-report-code": code });
+    c("quick: switched off, a payment starts no job and the page promises none", order.status === "paid" && !net.calls.some((x) => /api\.github\.com/.test(x.url)) && r.body.quick_coming === false);
+    const en = logic.noticeText("paid", "en", { orderNo: "LR-ABCDEFGH", link: "https://x/#/report/a", readyBy: "6 PM, Dec 28", quick: true });
+    const plain = logic.noticeText("paid", "en", { orderNo: "LR-ABCDEFGH", link: "https://x/#/report/a", readyBy: "6 PM, Dec 28" });
+    c("quick: the paid notice says a quick report comes first and when the checked one is due", /quick report appears at the link within a few minutes/.test(en.text) && /checked by a person will be ready by 6 PM, Dec 28/.test(en.sms) && !/quick/.test(plain.text) && /It will be ready by 6 PM/.test(plain.text));
   }
 
   /* 9. Late payment, method fallback, PayMongo down, quote, counters, notices */
@@ -360,7 +409,7 @@ function goodReport(orderNo) {
     c("index.ts only wires Deno to the handler", /Deno\.serve\(makeHandler\(/.test(idx) && idx.split("\n").length < 12);
     c("handler and logic import nothing from outside the folder", !/from "https?:/.test(h) && !/from "\.\.\//.test(h) && !/^import /m.test(lg));
     c("the function is listed as open in supabase/config.toml", /\[functions\.report-order\]\s*\nverify_jwt = false/.test(L("supabase/config.toml")));
-    c("the health check knows the function and its secrets", /name: "report-order"/.test(L("supabase/check-backend.js")) && /PAYMONGO_WEBHOOK_SECRET/.test(L("supabase/check-backend.js")));
+    c("the health check knows the function and its secrets", /name: "report-order"/.test(L("supabase/check-backend.js")) && /GITHUB_DISPATCH_TOKEN/.test(L("supabase/check-backend.js")) && /PAYMONGO_WEBHOOK_SECRET/.test(L("supabase/check-backend.js")));
     const shown = new Date(logic.PRIVACY_NOTICE_VERSION + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
     c("the notice version is the date on the privacy page, in all three functions", L("js/storefront.js").indexOf("Last updated: " + shown) !== -1 && ["listing-api", "location-report"].every((f) => L("supabase/functions/" + f + "/index.ts").indexOf('const PRIVACY_NOTICE_VERSION = "' + logic.PRIVACY_NOTICE_VERSION + '"') !== -1), shown);
     c("migration 0024 closes the tables to everyone but the service key", /revoke all on public\.report_orders from public, anon, authenticated/.test(L("supabase/migrations/0024_report_orders.sql")));

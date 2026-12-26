@@ -35,7 +35,7 @@ c("the file stays under 400 KB when compressed (it is read on a phone)", gz < 40
 c("and under 1 MB as stored", raw.length < 1024 * 1024, raw.length + " bytes");
 
 const loc = L("tools/location/loc.py"), snap = L("tools/location/snapshot.py"), wf = L(".github/workflows/location-snapshot.yml");
-c("the calculator copy prints its figures as one record", /elif a\[1\]=="data": print\(json\.dumps\(data\(/.test(loc));
+c("the calculator copy prints its figures as one record", /elif a\[1\] in \("data","full"\): print\(json\.dumps\(data\(/.test(loc));
 c("with the roof check", /out\["roof_check"\]=\{"house_roofs_1km"/.test(loc));
 c("and the four refund rules", ["The pin is in the sea", "outside the Philippines", "Fewer than 25 similar places", "under half of what similar places show", "by more than 25%"].every((s) => loc.indexOf(s) !== -1));
 c("and the flat list of figures the number guard reads", /out\["numbers"\]=sorted\(set\(nums\)\)/.test(loc));

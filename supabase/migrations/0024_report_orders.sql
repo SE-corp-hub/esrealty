@@ -48,6 +48,13 @@ create table if not exists public.report_orders (
   ready_by timestamptz,
   report jsonb check (report is null or (jsonb_typeof(report) = 'object' and octet_length(report::text) <= 300000)),
   report_version integer not null default 0 check (report_version >= 0),
+  -- The quick report: written by rule a few minutes after payment and shown as "not yet checked"
+  -- until the checked report above replaces it (tools/location/quick_job.js).
+  quick_report jsonb check (quick_report is null or (jsonb_typeof(quick_report) = 'object' and octet_length(quick_report::text) <= 300000)),
+  quick_at timestamptz,
+  quick_tries smallint not null default 0 check (quick_tries between 0 and 9),
+  quick_claimed_at timestamptz,
+  quick_note text check (quick_note is null or length(quick_note) <= 400),
   checked_by uuid references auth.users (id) on delete set null,
   delivered_at timestamptz,
   first_opened_at timestamptz,
@@ -159,6 +166,76 @@ end;
 $function$;
 revoke all on function public.report_orders_overdue_sweep(boolean) from public, anon, authenticated;
 grant execute on function public.report_orders_overdue_sweep(boolean) to service_role;
+
+-- 5b. The quick report job (tools/location/quick_job.js, every five minutes) ---------------------
+-- How many paid orders still wait for their quick report. Zero when the owner switched it off
+-- (settings row with quick = false).
+create or replace function public.report_quick_waiting()
+returns integer language sql security definer set search_path to 'public' as $function$
+  select case when exists (select 1 from public.site_settings s where s.key = 'locationReport' and s.value ->> 'quick' = 'false') then 0
+    else (select count(*)::integer from public.report_orders w
+      where w.status in ('paid', 'preparing') and w.quick_report is null and w.quick_note is null and w.quick_tries < 2
+        and (w.quick_claimed_at is null or w.quick_claimed_at < now() - interval '10 minutes')
+        and w.paid_at > now() - interval '1 day') end;
+$function$;
+revoke all on function public.report_quick_waiting() from public, anon, authenticated;
+grant execute on function public.report_quick_waiting() to service_role;
+
+-- Hands those orders to the job, oldest first: two tries each at most, and not again within ten
+-- minutes of the last try. Only what the calculator needs leaves the table: the pin, the place,
+-- the goal and the lot answers. No name, email or number.
+create or replace function public.report_quick_claim(p_max integer default 3)
+returns table(id uuid, order_no text, lat double precision, lon double precision, place jsonb, goal jsonb, lot jsonb, tries smallint)
+language plpgsql security definer set search_path to 'public' as $function$
+#variable_conflict use_column
+begin
+  if public.report_quick_waiting() = 0 then return; end if;
+  return query
+  update public.report_orders o set quick_tries = o.quick_tries + 1, quick_claimed_at = now()
+  where o.id in (
+    select w.id from public.report_orders w
+    where w.status in ('paid', 'preparing') and w.quick_report is null and w.quick_note is null and w.quick_tries < 2
+      and (w.quick_claimed_at is null or w.quick_claimed_at < now() - interval '10 minutes')
+      and w.paid_at > now() - interval '1 day'
+    order by w.paid_at limit greatest(1, least(coalesce(p_max, 3), 5)) for update skip locked)
+  returning o.id, o.order_no, o.lat, o.lon, o.place, o.goal, o.lot, o.quick_tries;
+end;
+$function$;
+revoke all on function public.report_quick_claim(integer) from public, anon, authenticated;
+grant execute on function public.report_quick_claim(integer) to service_role;
+
+-- Saves the quick report, once, and only while the order still waits for the checked one.
+create or replace function public.report_quick_save(p_id uuid, p_report jsonb)
+returns boolean language plpgsql security definer set search_path to 'public' as $function$
+declare n integer;
+begin
+  update public.report_orders set quick_report = p_report, quick_at = now()
+  where id = p_id and status in ('paid', 'preparing') and quick_report is null;
+  get diagnostics n = row_count;
+  if n > 0 then insert into public.report_events (order_id, kind) values (p_id, 'quick_ready'); end if;
+  return n > 0;
+end;
+$function$;
+revoke all on function public.report_quick_save(uuid, jsonb) from public, anon, authenticated;
+grant execute on function public.report_quick_save(uuid, jsonb) to service_role;
+
+-- No quick report for this order (thin data, or the job failed twice): the reason is kept and the
+-- Super Admins hear once, so a person prepares it by hand.
+create or replace function public.report_quick_skip(p_id uuid, p_note text)
+returns boolean language plpgsql security definer set search_path to 'public' as $function$
+declare no text;
+begin
+  update public.report_orders set quick_note = left(coalesce(nullif(p_note, ''), 'No reason given'), 400)
+  where id = p_id and quick_report is null and quick_note is null
+  returning order_no into no;
+  if no is null then return false; end if;
+  insert into public.report_events (order_id, kind, detail) values (p_id, 'quick_skipped', jsonb_build_object('why', left(coalesce(p_note, ''), 400)));
+  perform public.report_notify_staff('No quick report: ' || no, 'The automatic report was not made (' || left(coalesce(p_note, ''), 300) || '). Prepare this one by hand.');
+  return true;
+end;
+$function$;
+revoke all on function public.report_quick_skip(uuid, text) from public, anon, authenticated;
+grant execute on function public.report_quick_skip(uuid, text) to service_role;
 
 -- 6. Clean-up of old personal data (extends migration 0010; off until RETENTION_CLEANUP = on) ----
 create or replace function public.retention_sweep(p_dry_run boolean default true)

@@ -6,6 +6,7 @@
 #   python loc.py site LAT LON [grow=1.08]     people, spending, rivals and gaps as text
 #   python loc.py near LAT LON                 land cover, slope, buildings, roads, neighbours as text
 #   python loc.py data LAT LON [grow=] [census=TOWN_COUNT]   the same figures as JSON, for a report
+#   python loc.py full LAT LON [grow=] [census=TOWN_COUNT]   `data` plus the facts of `near`, as JSON
 #   python loc.py types|scan|rivals|lots ...   see the skill
 #
 # Needs: numpy scipy rasterio shapely pyarrow (pip install -r tools/location/requirements.txt).
@@ -77,6 +78,7 @@ REG={"PH-00":("NCR",385050,3.8),"PH-15":("CAR",247860,4.1),"PH-01":("Ilocos",232
 SPEND={"groceries":.3534,"eating out":.0557,"housing+utilities":.2294,"transport":.0678,"personal care":.037,"phone+internet":.0338,"education":.033,"health":.0296,"house upkeep":.0258,"durables":.0206,"clothing":.0193,"alcohol+tobacco":.0142,"recreation":.0084,"hotels+resorts":.0009}
 S=0.0025; HALF=0.45
 GROW=float(next((x[5:] for x in sys.argv if x.startswith("grow=")),1)); CENSUS=float(next((x[7:] for x in sys.argv if x.startswith("census=")),0)); sys.argv=[x for x in sys.argv if not x.startswith(("grow=","census="))]
+FULL=len(sys.argv)>1 and sys.argv[1]=="full"  # `full` is `data` plus the facts of `near`, for the quick report
 s3=fs.S3FileSystem(anonymous=True,region="us-west-2")
 rel=sorted(f.path for f in s3.get_file_info(fs.FileSelector("overturemaps-us-west-2/release")))[-1]
 def over(theme,cols,lat,lon,h):
@@ -236,6 +238,54 @@ def near(lat,lon):
     print("NAMED PLACES within 1 km, nearest first:")
     for p in sorted((where(shapely.Point(p["bbox"]["xmin"],p["bbox"]["ymin"]))+((p["names"] or {}).get("primary") or "",p["basic_category"] or "") for p in over("theme=places/type=place",["names","basic_category","confidence","bbox"],lat,lon,h) if p["confidence"]>=.5))[:30]:
         if p[0]<=1000: print(f"  {p[0]:.0f}m {p[1]} | {p[2]} | {p[3]}")
+def near_data(lat,lon):
+    # The facts of `near` as one record, for the quick report. A part that cannot be read is left out.
+    k=math.cos(math.radians(lat)); pt=shapely.Point(lon,lat); h=.011; out={}
+    side=lambda dx,dy:"N NE E SE S SW W NW".split()[int((math.degrees(math.atan2(dx,dy))+382.5)%360//45)]
+    def where(g):
+        q=shapely.ops.nearest_points(pt,g)[1]; dy,dx=(q.y-lat)*111e3,(q.x-lon)*111e3*k
+        return round(math.hypot(dx,dy)),side(dx,dy)
+    def part(name,f):
+        try: out.update(f())
+        except Exception as e: out.setdefault("missing",[]).append(name)
+    def cover_():
+        u=f"/vsicurl/https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N{int(lat//3*3):02d}E{int(lon//3*3):03d}_Map.tif"
+        with rasterio.open(u) as r:
+            w=from_bounds(lon-.0095/k,lat-.0095,lon+.0095/k,lat+.0095,r.transform); a=r.read(1,window=w,boundless=True); t=r.window_transform(w)
+        y,x=np.indices(a.shape); d=np.hypot((t.f+(y+.5)*t.e-lat)*111e3,(t.c+(x+.5)*t.a-lon)*111e3*k); c=np.bincount(a[d<=1000],minlength=101)
+        return {"cover":{n:round(100*c[v]/max(1,c.sum())) for v,n in COVER.items() if round(100*c[v]/max(1,c.sum()))>0}}
+    def terrain_():
+        n=2**12*512; px=(lon+180)/360*n; py=(1-math.asinh(math.tan(math.radians(lat)))/math.pi)/2*n; m=40075016.686/n*k
+        hh=int(1000/m)+2; x0,y0=int(px)-hh,int(py)-hh; E=np.full((2*hh+1,2*hh+1),np.nan)
+        for tx in range(x0//512,(x0+2*hh)//512+1):
+            for ty in range(y0//512,(y0+2*hh)//512+1):
+                with rasterio.open(f"/vsicurl/https://elevation-tiles-prod.s3.amazonaws.com/geotiff/12/{tx}/{ty}.tif") as r: t=r.read(1)
+                ax,ay,bx,by=max(x0,tx*512),max(y0,ty*512),min(x0+2*hh+1,tx*512+512),min(y0+2*hh+1,ty*512+512)
+                E[ay-y0:by-y0,ax-x0:bx-x0]=t[ay-ty*512:by-ty*512,ax-tx*512:bx-tx*512]
+        gy,gx=np.gradient(E,m); sl=100*np.hypot(gx,gy); y,x=np.mgrid[-hh:hh+1,-hh:hh+1]; d=np.hypot(x,y)*m; z=float(E[hh,hh]); q=d<=1000
+        lo=float(np.nanmin(E[d<=500])); sea=float((E[q]<=0).mean())
+        return {"height_m":round(z),"slope_pct":round(float(np.nanmean(sl[q]))),"steep_pct":round(100*float(np.nanmean(sl[q]>18))),"above_low_m":round(z-lo),"low_spot":bool(z-lo<=2),"low_coast":bool(z<5 and sea>0)}
+    def buildings_():
+        Bd=[where(shapely.from_wkb(b["geometry"]).centroid) for b in over("theme=buildings/type=building",["geometry"],lat,lon,h)]
+        return {"buildings_1km":sum(d<=1000 for d,_ in Bd),"by_side":dict(collections.Counter(sd for d,sd in Bd if d<=500).most_common())}
+    def water_():
+        W=sorted(where(shapely.from_wkb(w["geometry"]))+((w["names"] or {}).get("primary") or w["class"] or "water",) for w in over("theme=base/type=water",["class","names","geometry"],lat,lon,h))
+        return {"water":[{"m":d,"side":sd,"name":n} for d,sd,n in W[:3] if d<=1000]}
+    def roads_():
+        R={}
+        for q in over("theme=transportation/type=segment",["class","names","geometry","subtype"],lat,lon,h):
+            if q["subtype"]=="road" and q["class"] not in ("path","footway","steps","track"):
+                d,sd=where(shapely.from_wkb(q["geometry"])); n=((q["names"] or {}).get("primary") or "",q["class"] or "")
+                if d<=500 and d<R.get(n,(9e9,))[0]: R[n]=(d,sd)
+        return {"roads":[{"m":v[0],"side":v[1],"name":n[0],"class":n[1]} for n,v in sorted(R.items(),key=lambda x:x[1])[:8]]}
+    def places_():
+        P=sorted(where(shapely.Point(p["bbox"]["xmin"],p["bbox"]["ymin"]))+((p["names"] or {}).get("primary") or "",p["basic_category"] or "") for p in over("theme=places/type=place",["names","basic_category","confidence","bbox"],lat,lon,h) if p["confidence"]>=.5)
+        return {"places":[{"m":d,"side":sd,"name":n,"kind":c} for d,sd,n,c in P[:12] if d<=1000 and n]}
+    def land_use_():
+        L=sorted(where(shapely.from_wkb(l["geometry"]))+(l["class"] or "",(l["names"] or {}).get("primary") or "") for l in over("theme=base/type=land_use",["class","names","geometry"],lat,lon,h))
+        return {"land_use":[{"m":d,"side":sd,"kind":c,"name":n} for d,sd,c,n in L[:8] if d<=1000]}
+    for name,f in (("cover",cover_),("terrain",terrain_),("buildings",buildings_),("water",water_),("roads",roads_),("places",places_),("land_use",land_use_)): part(name,f)
+    return out
 def rivals(b,lat,lon):
     A=Area(lat,lon)
     for p in sorted(A.find(b),key=A.km)[:25]: print(f"{A.km(p):.1f}km | {p[2]} | {p[5] or p[3]} | {p[4]}")
@@ -273,7 +323,7 @@ def data(lat,lon):
     for b in B:
         f=A.find(b); r=B[b][2]; g=A.ring(A.grid([p[0] for p in f],[p[1] for p in f]),r).round()
         v=g[m]; here=int(g[c,c]); nearest=min(f,key=A.km) if f else None; q=np.quantile(v,[.25,.75]) if v.size else (0,0)
-        B_.append({"name":b,"kind":KIND[B[b][4]],"radius_km":r,"here":here,"usual":round(float(v.mean()),1) if v.size else 0,"usual_low":int(q[0]),"usual_high":int(q[1]),"peers_with_fewer_pct":round(100*float((v<here).mean())) if v.size else 0,
+        B_.append({"name":b,"kind":KIND[B[b][4]],"radius_km":r,"here":here,"usual":round(float(v.mean()),1) if v.size else 0,"usual_low":int(q[0]),"usual_high":int(q[1]),"peers_with_fewer_pct":round(100*float((v<here).mean())) if v.size else 0,"peers_with_more_pct":round(100*float((v>here).mean())) if v.size else 0,
             "spending_group":B[b][3],"spending_month":round(pr[r][c,c]/HH*FAM*SPEND[B[b][3]]/12) if B[b][3] else 0,"nearest":nearest[2] if nearest else "","nearest_km":round(A.km(nearest),1) if nearest else None,
             "rivals":[{"name":p[2],"km":round(A.km(p),1)} for p in sorted(f,key=A.km)[:8] if A.km(p)<=r]})
     out["businesses"]=sorted(B_,key=lambda x:x["here"]/(x["usual"]+.5))
@@ -283,6 +333,7 @@ def data(lat,lon):
     if out["coverage"]["usual"] and out["coverage"]["here"]<.5*out["coverage"]["usual"]: bad.append("Map coverage is under half of what similar places show")
     if CENSUS and tp and abs(tp/CENSUS-1)>.25: bad.append("The population map differs from the census count by more than 25%")
     out["refund"]=bad
+    if FULL and not bad: out["near"]=near_data(lat,lon)
     nums=[]
     def walk(x):
         if isinstance(x,bool): return
@@ -293,7 +344,7 @@ def data(lat,lon):
     return out
 a=sys.argv
 if __name__!="__main__" or len(a)<2: pass
-elif a[1]=="data": print(json.dumps(data(float(a[2]),float(a[3])),ensure_ascii=False))
+elif a[1] in ("data","full"): print(json.dumps(data(float(a[2]),float(a[3])),ensure_ascii=False))
 elif a[1] in ("site","near"): {"site":site,"near":near}[a[1]](float(a[2]),float(a[3]))
 elif a[1]=="types": types(float(a[2]),float(a[3]),int(a[4]) if len(a)>4 else 25)
 elif a[1]=="lots": lots(float(a[2]),float(a[3]) if len(a)>3 else .65)

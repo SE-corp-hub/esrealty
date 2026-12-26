@@ -404,9 +404,11 @@ export function numberGuard(report: any, extraAllowed: number[] = []): Problem[]
 
 // ---- Notices -----------------------------------------------------------------------------------
 
-export function noticeText(kind: "paid" | "ready" | "refunded" | "link", lang: string, v: { orderNo: string; link: string; readyBy?: string }): { subject: string; text: string; sms: string } {
+export function noticeText(kind: "paid" | "ready" | "refunded" | "link", lang: string, v: { orderNo: string; link: string; readyBy?: string; quick?: boolean }): { subject: string; text: string; sms: string } {
   const fil = lang === "fil";
-  const due = v.readyBy ? (fil ? " Handa ito bago mag-" + v.readyBy + "." : " It will be ready by " + v.readyBy + ".") : "";
+  // With the quick report on, the page behind the link shows a first, unchecked report within minutes.
+  const due = (v.quick ? (fil ? " Lalabas sa link ang mabilis na report sa loob ng ilang minuto." : " A quick report appears at the link within a few minutes.") : "")
+    + (v.readyBy ? (fil ? (v.quick ? " Ang report na sinuri ng tao ay handa bago mag-" : " Handa ito bago mag-") + v.readyBy + "." : (v.quick ? " The report checked by a person will be ready by " : " It will be ready by ") + v.readyBy + ".") : "");
   if (kind === "paid") {
     return fil
       ? { subject: "Natanggap ang bayad: " + v.orderNo, text: "Salamat. Natanggap namin ang bayad para sa Location Business Report " + v.orderNo + "." + due + "\n\nTingnan ang status dito (pribadong link, huwag ibahagi sa hindi dapat makakita):\n" + v.link + "\n\nSEA ESTATES", sms: "SEA ESTATES: Bayad na ang report " + v.orderNo + "." + due + " Status: " + v.link }

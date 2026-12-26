@@ -240,6 +240,19 @@
     "Paid": "Bayad na", "Data gathered": "Nakalap ang datos", "Checked by a person": "Sinuri ng tao", "Ready ": "Handa na",
     "Your report will be ready by {time}.": "Handa ang report mo bago mag-{time}.",
     "We are preparing your report": "Inihahanda namin ang report mo",
+    "Quick report": "Mabilis na report",
+    "Final report": "Huling report",
+    "Checked report": "Sinuring report",
+    "about 5 minutes after you pay": "mga 5 minuto matapos kang magbayad",
+    "The quick report is automatic. The report checked by a person is the final one, and it may change the answer.": "Awtomatiko ang mabilis na report. Ang report na sinuri ng tao ang huling report, at maaari nitong baguhin ang sagot.",
+    "Your quick report is being made.": "Ginagawa na ang mabilis mong report.",
+    "It usually takes about 5 minutes. This page shows it by itself.": "Karaniwang mga 5 minuto ito. Kusa itong lalabas sa pahinang ito.",
+    "The report checked by a person will be ready by {time}.": "Ang report na sinuri ng tao ay handa bago mag-{time}.",
+    "Made automatically from the map a few minutes after you paid. A person has not checked it yet.": "Awtomatikong ginawa mula sa mapa ilang minuto matapos kang magbayad. Hindi pa ito nasusuri ng tao.",
+    "The report checked by a person replaces this by {time}.": "Papalitan ito ng report na sinuri ng tao bago mag-{time}.",
+    "The report checked by a person replaces this.": "Papalitan ito ng report na sinuri ng tao.",
+    "It is the final one, and it may change the answer.": "Iyon ang huling report, at maaari nitong baguhin ang sagot.",
+    "What the quick report left out": "Ang hindi isinama ng mabilis na report",
     "While you wait": "Habang naghihintay",
     "These answers sharpen the result. Skip any you do not know.": "Pinatatalas ng mga sagot na ito ang resulta. Laktawan ang hindi mo alam.",
     "What stands beside the lot?": "Ano ang katabi ng lote?",
@@ -654,8 +667,9 @@
       '<div class="lr-order"><div class="lr-order-top">' + ico("doc") + '<div><b>' + E("Location Business Report") + '</b><span>' + esc(placeLabel(form.place) || form.place.label || "") + '</span></div><strong>' + esc(priceText()) + '</strong></div>' +
       '<dl><dt>' + E("Question") + '</dt><dd>' + esc(q) + '</dd>' +
       '<dt>' + E("Lot") + '</dt><dd>' + esc([form.lot.sqm ? form.lot.sqm + " sqm" : T(form.lot.area || ""), T(form.lot.road || "")].filter(Boolean).join(", ")) + ' <a href="#/location-report?step=3">' + E("Edit") + '</a></dd>' +
-      (config && config.ready_by ? '<dt>' + E("Ready") + '</dt><dd>' + E("by {time}", { time: manilaTime(config.ready_by) }) + '</dd>' : "") + '</dl>' +
-      '<ul class="lr-promises"><li>' + ico("check") + '<span>' + E("Full refund if the data is too thin or the report is late.") + '</span></li>' +
+      (config && config.quick ? '<dt>' + E("Quick report") + '</dt><dd>' + E("about 5 minutes after you pay") + '</dd>' : "") +
+      (config && config.ready_by ? '<dt>' + E(config.quick ? "Checked report" : "Ready") + '</dt><dd>' + E("by {time}", { time: manilaTime(config.ready_by) }) + '</dd>' : "") + '</dl>' +
+      '<ul class="lr-promises">' + (config && config.quick ? '<li>' + ico("check") + '<span>' + E("The quick report is automatic. The report checked by a person is the final one, and it may change the answer.") + '</span></li>' : "") + '<li>' + ico("check") + '<span>' + E("Full refund if the data is too thin or the report is late.") + '</span></li>' +
       '<li>' + ico("check") + '<span>' + E("A wrong detail is corrected free.") + '</span></li></ul>' +
       '<p class="lr-fine">' + E("No refund once a good report is delivered.") + (lang() === "fil" ? ' ' + E("The report itself is in English.") : "") + '</p></div>' +
       '<form data-lr-pay novalidate><h2>' + E("Where do we send the link?") + '</h2><p class="lr-fine">' + E("Give an email or a mobile number. One is enough.") + '</p><div class="lr-fields">' +
@@ -728,7 +742,7 @@
     orderKey = k.no + "." + k.code;
     call("GET", "/orders/" + k.no, undefined, { "x-report-code": k.code }).then(function (o) {
       if (orderKey !== k.no + "." + k.code) return;
-      var changed = !order || order.status !== o.status || order.report_version !== o.report_version;
+      var changed = !order || order.status !== o.status || order.report_version !== o.report_version || !order.quick !== !o.quick || !order.quick_coming !== !o.quick_coming;
       order = o; orderState = "ready"; rememberOrder(k.no, k.code);
       if (changed || !quiet) redraw();
       schedulePoll(k);
@@ -743,7 +757,8 @@
     clearTimeout(pollTimer);
     if (!order || ["ready", "refunded"].indexOf(order.status) !== -1) return;
     if (!pollStart) pollStart = Date.now();
-    var wait = Date.now() - pollStart < 120000 ? 10000 : 60000;
+    // While the quick report is being made the page looks every ten seconds, so it appears by itself.
+    var wait = order.quick_coming || Date.now() - pollStart < 120000 ? 10000 : 60000;
     pollTimer = setTimeout(function () {
       if (!root || !root.isConnected || !routeNow || routeNow.path !== "report/" + k.no + "." + k.code) return;
       if (document.hidden) { schedulePoll(k); return; }
@@ -751,8 +766,9 @@
     }, wait);
   }
   function statusLine(o) {
-    var stage = o.status === "paid" ? 1 : o.status === "preparing" ? 2 : 4;
-    var steps = ["Paid", "Data gathered", "Checked by a person", "Ready "];
+    var withQuick = !!(o.quick || o.quick_coming);
+    var stage = withQuick ? (o.quick ? 2 : 1) : o.status === "paid" ? 1 : o.status === "preparing" ? 2 : 4;
+    var steps = withQuick ? ["Paid", "Quick report", "Checked by a person", "Final report"] : ["Paid", "Data gathered", "Checked by a person", "Ready "];
     return '<ol class="lr-stages">' + steps.map(function (s, i) { return '<li class="' + (i < stage ? "done" : i === stage ? "now" : "") + '"' + (i === stage ? ' aria-current="step"' : "") + '><i>' + (i < stage ? ico("check") : "") + '</i><span>' + E(s) + '</span></li>'; }).join("") + '</ol>';
   }
   function linkBox() {
@@ -783,6 +799,7 @@
     if (orderState === "missing" || orderState === "error") return '<section class="lr-step"><h1>' + E("Your order {no}", { no: k.no }) + '</h1><p class="lr-note lr-err">' + esc(orderState === "missing" ? T("We could not find this order. Check the link, or ask for it again below.") : flash.orderError || "") + '</p>' + resendForm() + '</section>';
     var o = order, head = '<h1>' + E("Your order {no}", { no: o.order_no }) + '</h1>';
     if (o.status === "ready" && o.report) return reportPage(o.report, o);
+    if ((o.status === "paid" || o.status === "preparing") && o.quick) return quickPage(o);
     if (o.status === "awaiting_payment" || o.status === "expired") {
       var expired = o.status === "expired";
       return '<section class="lr-step">' + head + '<h2>' + E(expired ? "This order was not paid in time" : "Waiting for your payment") + '</h2>' +
@@ -792,8 +809,20 @@
     }
     if (o.status === "refunded") return '<section class="lr-step">' + head + '<h2>' + E("This order was refunded") + '</h2><p>' + E("The payment goes back the way you paid. It can take a few days to arrive.") + '</p></section>';
     return '<section class="lr-step">' + head + '<h2>' + E("We are preparing your report") + '</h2>' + statusLine(o) +
-      (o.ready_by ? '<p class="lr-eta">' + ico("clock") + '<span>' + E("Your report will be ready by {time}.", { time: manilaTime(o.ready_by) }) + '</span></p>' : "") +
+      (o.quick_coming ? '<div class="lr-quickwait" role="status"><span class="lr-pulse" aria-hidden="true"></span><p><b>' + E("Your quick report is being made.") + '</b> ' + E("It usually takes about 5 minutes. This page shows it by itself.") + '</p></div>' : "") +
+      (o.ready_by ? '<p class="lr-eta">' + ico("clock") + '<span>' + E(o.quick_coming ? "The report checked by a person will be ready by {time}." : "Your report will be ready by {time}.", { time: manilaTime(o.ready_by) }) + '</span></p>' : "") +
       linkBox() + (o.can_add_facts ? waitForm(o) : "") + '</section>';
+  }
+
+  /* The quick report: the same page as the checked one, under a notice that says what it is. */
+  function quickPage(o) {
+    var notes = ((o.quick.about || {}).quick_notes || []).slice(0, 5);
+    return '<section class="lr-quick" aria-label="' + E("Quick report") + '"><div class="lr-quick-top">' + ico("clock") + '<div><h2>' + E("Quick report") + '</h2>' +
+      '<p>' + E("Made automatically from the map a few minutes after you paid. A person has not checked it yet.") + '</p></div></div>' + statusLine(o) +
+      '<p class="lr-quick-due"><b>' + (o.ready_by ? E("The report checked by a person replaces this by {time}.", { time: manilaTime(o.ready_by) }) : E("The report checked by a person replaces this.")) + '</b> ' + E("It is the final one, and it may change the answer.") + '</p>' +
+      (notes.length ? '<details class="lr-why"><summary>' + E("What the quick report left out") + '</summary>' + list(notes) + '</details>' : "") + '</section>' +
+      reportPage(o.quick, o, false, true) +
+      '<section class="lr-step lr-quick-after">' + linkBox() + (o.can_add_facts ? waitForm(o) : "") + '</section>';
   }
 
   /* The report: verdict first, then the proof, then what to do. `o` is absent for the sample. */
@@ -801,7 +830,7 @@
   /* The screen speaks plainly; the PDF keeps the exact terms and every figure. */
   var CALL = { go: "Good fit", test: "Try small first", not_backed: "Not a good fit here" };
   var PART = { People: "People nearby", Gap: "Few competitors", Access: "Easy to reach", Data: "How sure we are" };
-  function reportPage(r, o, plain) {
+  function reportPage(r, o, plain, quick) {
     var v = r.verdict || {}, a = r.about || {}, p = r.place || {}, loc = r.location || {}, ch = r.checks || {}, people = r.people || {};
     var rc = people.roof_check, ringsRows = (people.rings || []);
     var r1 = ringsRows.filter(function (x) { return x.km === 1; })[0], r3 = ringsRows.filter(function (x) { return x.km === 3; })[0];
@@ -833,7 +862,7 @@
       loc.buildings_1km != null ? ["building", num(loc.buildings_1km), "buildings within 1 km"] : null, (loc.roads || []).length ? ["road", num(loc.roads[0].m) + " m", "to the nearest road"] : null].filter(Boolean);
     var jump = [["biz", "Businesses"], ["people", "People"], ["place", "Location"], ["next", "Next steps"]];
     var actions = o ? '<div class="lr-actions"><button type="button" class="lr-btn lr-btn-primary" data-lr-pdf>' + ico("download") + E("Download PDF") + '</button><button type="button" class="lr-btn lr-btn-quiet" data-lr-xlsx>' + E("Download spreadsheet") + '</button><p class="lr-status" data-lr-dl-status role="status"></p></div>' : "";
-    var after = o ? '<section class="lr-after"><h2>' + E("Talk to a SEA ESTATES broker") + '</h2><p>' + E("A broker can walk the lot with you and check the papers.") + '</p><div class="lr-cta"><button type="button" class="lr-btn lr-btn-primary" data-lr-broker>' + E("Talk to a SEA ESTATES broker") + '</button><p class="lr-status" data-lr-broker-status role="status"></p></div>' +
+    var after = o && !quick ? '<section class="lr-after"><h2>' + E("Talk to a SEA ESTATES broker") + '</h2><p>' + E("A broker can walk the lot with you and check the papers.") + '</p><div class="lr-cta"><button type="button" class="lr-btn lr-btn-primary" data-lr-broker>' + E("Talk to a SEA ESTATES broker") + '</button><p class="lr-status" data-lr-broker-status role="status"></p></div>' +
       '<div class="lr-rate" data-lr-rate><p>' + E("Was this report useful?") + '</p><div role="group" aria-label="' + E("Was this report useful?") + '">' + [1, 2, 3, 4, 5].map(function (n) { return '<button type="button" data-lr-star="' + n + '" aria-label="' + n + ' of 5" aria-pressed="' + (o.rating === n ? "true" : "false") + '"' + (o.rating >= n ? ' class="on"' : "") + '>' + ico("star") + '</button>'; }).join("") + '</div><p class="lr-status" data-lr-rate-status role="status">' + (o.rating ? E("Thank you.") : "") + '</p></div>' +
       '<details class="lr-say"><summary>' + E("Report a wrong detail") + '</summary><form data-lr-say="wrong"><textarea name="text" maxlength="600" rows="3" aria-label="' + E("Report a wrong detail") + '"></textarea><button type="submit" class="lr-btn lr-btn-quiet">' + E("Send") + '</button><p class="lr-status" role="status"></p></form></details>' +
       (o.question_asked ? "" : '<details class="lr-say"><summary>' + E("Ask one follow-up question") + '</summary><form data-lr-say="question"><textarea name="text" maxlength="600" rows="3" aria-label="' + E("Ask one follow-up question") + '"></textarea><button type="submit" class="lr-btn lr-btn-quiet">' + E("Send") + '</button><p class="lr-status" role="status"></p></form></details>') + '</section>' : "";
@@ -869,7 +898,7 @@
       ((ch.avoid || []).length ? '<h3>What to avoid</h3>' + list(ch.avoid, "cross") : "") +
       ((ch.land_facts || []).length ? '<details><summary>Facts about the land</summary>' + list(ch.land_facts) + '</details>' : "") +
       '<h3>Limits of this report</h3><div class="lr-fine">' + list(ch.limits) + '</div></section>' + after +
-      '<footer class="lr-foot"><p>Report ' + esc(a.order_no || "") + ', version ' + esc(a.version || 1) + ', made ' + esc(a.made_on || "") + '. Map release ' + esc(a.map_release || "") + (a.census_year ? ". Census " + esc(a.census_year) : "") + '.</p>' +
+      '<footer class="lr-foot"><p>Report ' + esc(a.order_no || "") + ', ' + (quick ? "quick version, not yet checked by a person" : 'version ' + esc(a.version || 1)) + ', made ' + esc(a.made_on || "") + '. Map release ' + esc(a.map_release || "") + (a.census_year ? ". Census " + esc(a.census_year) : "") + '.</p>' +
       ((a.sources || []).length ? '<p>Sources: ' + a.sources.map(function (s) { return esc(s.name) + (s.date ? " (" + esc(s.date) + ")" : ""); }).join("; ") + '.</p>' : "") + '</footer></article>';
   }
   /* ---------------- render and wire ---------------- */
@@ -946,7 +975,7 @@
     if (seen) { seen.disconnect(); seen = null; }
     var marks = root.querySelectorAll("[data-lr-in]");
     if (!marks.length) return;
-    var key = routeNow.path + "|" + (routeNow.params.get("step") || "") + "|" + (order ? order.status : "");
+    var key = routeNow.path + "|" + (routeNow.params.get("step") || "") + "|" + (order ? order.status + (order.quick ? "q" : "") : "");
     if (key === animKey || calm()) { animKey = key; return; }
     animKey = key;
     seen = new window.IntersectionObserver(function (entries) {
@@ -1041,7 +1070,7 @@
     } else if (t.hasAttribute("data-lr-pdf") || t.hasAttribute("data-lr-xlsx")) {
       var ds = root.querySelector("[data-lr-dl-status]"), pdf = t.hasAttribute("data-lr-pdf");
       say(ds, pdf ? T("Making the PDF…") : ""); t.disabled = true;
-      U.loadScriptOnce("js/location_report_pdf.js?v=3", "ESREALTY_LR_PDF").then(function (m) { return pdf ? m.pdf(order.report, location.href, order) : m.xlsx(order.report); })
+      U.loadScriptOnce("js/location_report_pdf.js?v=4", "ESREALTY_LR_PDF").then(function (m) { return pdf ? m.pdf(order.report || order.quick, location.href, order) : m.xlsx(order.report || order.quick); })
         .then(function (file) { say(ds, ""); download(file.bytes, file.name, file.type); }, function (err) { say(ds, (err && err.message) || "Could not make the file. Please try again.", true); })
         .then(function () { t.disabled = false; });
     } else if (t.hasAttribute("data-lr-broker")) {
@@ -1070,7 +1099,7 @@
   var cssAdded = false;
   function ensureCss() {
     if (cssAdded) return; cssAdded = true;
-    var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/location_report.css?v=2"; document.head.appendChild(l);
+    var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/location_report.css?v=3"; document.head.appendChild(l);
   }
 
   window.ESREALTY_LOCATION_REPORT = {

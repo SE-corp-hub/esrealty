@@ -31,6 +31,8 @@ let RESEND_API_KEY = "";
 let MAIL_FROM = "";
 let SEMAPHORE_API_KEY = "";
 let SEMAPHORE_SENDER = "";
+let GITHUB_DISPATCH_TOKEN = "";
+let QUICK_JOB_REPO = "";
 
 function configure(deps: Deps) {
   createClient = deps.createClient;
@@ -47,6 +49,9 @@ function configure(deps: Deps) {
   MAIL_FROM = env("MAIL_FROM") ?? "SEA ESTATES <onboarding@resend.dev>";
   SEMAPHORE_API_KEY = env("SEMAPHORE_API_KEY") ?? "";
   SEMAPHORE_SENDER = env("SEMAPHORE_SENDER") ?? "ESRealty";
+  // Optional: lets a payment start the quick report job at once instead of at its next five-minute run.
+  GITHUB_DISPATCH_TOKEN = (env("GITHUB_DISPATCH_TOKEN") ?? "").trim();
+  QUICK_JOB_REPO = env("QUICK_JOB_REPO") ?? "SE-corp-hub/esrealty";
 }
 
 const corsHeaders = {
@@ -129,6 +134,8 @@ async function settings(ctx: Ctx) {
     sellerName: str(v.sellerName, 160),
     sellerAddress: str(v.sellerAddress, 240),
     sellerTin: str(v.sellerTin, 40),
+    // The quick report a few minutes after payment. On unless the owner switched it off.
+    quick: v.quick !== false,
   };
 }
 
@@ -175,8 +182,8 @@ async function tellStaff(ctx: Ctx, title: string, body: string) {
 function reportUrl(orderNo: string, code: string) { return SITE_URL + "/#/report/" + orderNo + "." + code; }
 
 // Email and SMS are best-effort: the link always shows on the customer's screen as well.
-async function notify(order: any, kind: "paid" | "ready" | "refunded" | "link", code: string): Promise<{ email: boolean; sms: boolean }> {
-  const msg = noticeText(kind, order.lang, { orderNo: order.order_no, link: reportUrl(order.order_no, code), readyBy: order.ready_by && kind === "paid" ? manilaLabel(Date.parse(order.ready_by)) : undefined });
+async function notify(order: any, kind: "paid" | "ready" | "refunded" | "link", code: string, quick = false): Promise<{ email: boolean; sms: boolean }> {
+  const msg = noticeText(kind, order.lang, { orderNo: order.order_no, link: reportUrl(order.order_no, code), readyBy: order.ready_by && kind === "paid" ? manilaLabel(Date.parse(order.ready_by)) : undefined, quick });
   const sent = { email: false, sms: false };
   if (RESEND_API_KEY && order.contact_email) {
     try {
@@ -201,6 +208,21 @@ async function notify(order: any, kind: "paid" | "ready" | "refunded" | "link", 
     } catch (e) { console.error("report-order sms", e instanceof Error ? e.message : e); }
   }
   return sent;
+}
+
+// Starts the quick report job now (.github/workflows/location-quick-report.yml). Best-effort:
+// without the token, or when GitHub says no, the job's own five-minute schedule picks the order up.
+async function startQuickJob(): Promise<boolean> {
+  if (!GITHUB_DISPATCH_TOKEN || !/^[\w.-]+\/[\w.-]+$/.test(QUICK_JOB_REPO)) return false;
+  try {
+    const r = await fetch("https://api.github.com/repos/" + QUICK_JOB_REPO + "/actions/workflows/location-quick-report.yml/dispatches", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + GITHUB_DISPATCH_TOKEN, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "report-order", "Content-Type": "application/json" },
+      body: JSON.stringify({ ref: "main" }),
+    });
+    if (!r.ok) console.error("report-order quick job", r.status);
+    return r.ok;
+  } catch (e) { console.error("report-order quick job", e instanceof Error ? e.message : e); return false; }
 }
 
 function paymongoAuth() { return "Basic " + btoa(PAYMONGO_SECRET_KEY + ":"); }
@@ -253,7 +275,7 @@ async function expireCheckout(sessionId: string) {
   }
 }
 
-const PUBLIC_COLUMNS = "id, order_no, link_hash, status, product, price_centavos, lat, lon, place, goal, lot, facts, lang, ready_by, paid_at, created_at, checkout_at, paymongo_session_id, report, report_version, delivered_at, first_opened_at, rating, pin_changes, question, refunded_at, contact_email, contact_phone, contact_name";
+const PUBLIC_COLUMNS = "id, order_no, link_hash, status, product, price_centavos, lat, lon, place, goal, lot, facts, lang, ready_by, paid_at, created_at, checkout_at, paymongo_session_id, report, report_version, quick_report, quick_at, quick_note, delivered_at, first_opened_at, rating, pin_changes, question, refunded_at, contact_email, contact_phone, contact_name";
 
 // Finds the order for a customer call. The same answer for "no such order" and "wrong code".
 async function customerOrder(ctx: Ctx, req: Request, orderNo: string): Promise<any> {
@@ -271,7 +293,11 @@ async function customerOrder(ctx: Ctx, req: Request, orderNo: string): Promise<a
   return data;
 }
 
-function publicView(o: any, s: { priceCentavos: number }) {
+// How long the order page says "your quick report is being made" before it stops promising one.
+const QUICK_WAIT_MS = 20 * 60 * 1000;
+
+function publicView(o: any, s: { priceCentavos: number; quick: boolean }) {
+  const waiting = o.status === "paid" || o.status === "preparing";
   return {
     order_no: o.order_no, status: o.status, product: o.product, price_centavos: o.price_centavos,
     lat: o.lat, lon: o.lon, place: o.place, goal: o.goal, lot: o.lot, facts: o.facts, lang: o.lang,
@@ -281,6 +307,9 @@ function publicView(o: any, s: { priceCentavos: number }) {
     question_asked: !!o.question, rating: o.rating,
     report: o.status === "ready" ? o.report : null,
     report_version: o.status === "ready" ? o.report_version : 0,
+    // The quick report shows only until the checked one is published.
+    quick: waiting && o.quick_report ? o.quick_report : null,
+    quick_coming: waiting && !o.quick_report && !o.quick_note && s.quick && !!o.paid_at && Date.now() - Date.parse(o.paid_at) < QUICK_WAIT_MS,
     delivered_at: o.delivered_at,
     current_price_centavos: s.priceCentavos,
   };
@@ -341,6 +370,7 @@ async function getConfig(ctx: Ctx) {
     seller: { name: s.sellerName, address: s.sellerAddress, tin: s.sellerTin },
     notice_version: PRIVACY_NOTICE_VERSION,
     methods: PAYMONGO_METHODS,
+    quick: s.quick,
   });
 }
 
@@ -553,7 +583,8 @@ async function webhook(ctx: Ctx, req: Request) {
   await event(ctx, o.id, "paid", { method: ev.method, live: check.live, amount: ev.amount }, "paid:" + ev.paymentId);
   await count(ctx, "paid");
   await tellStaff(ctx, "New paid location report: " + o.order_no, "Ready by " + manilaLabel(due) + ". Open Report orders to prepare it.");
-  await notify(moved[0], "paid", await linkCode(ctx.pepper, o.id, o.order_no));
+  await notify(moved[0], "paid", await linkCode(ctx.pepper, o.id, o.order_no), s.quick);
+  if (s.quick) await startQuickJob();
   return json({ ok: true });
 }
 
@@ -599,7 +630,8 @@ async function adminCall(ctx: Ctx, req: Request, parts: string[]) {
     if (!["paid", "preparing", "ready"].includes(o.status)) return json({ error: "Only a paid order can receive a report" }, 409);
     const first = o.status !== "ready";
     const now = new Date().toISOString();
-    const report = { ...(body.report as Record<string, unknown>), about: { ...((body.report as any).about || {}), version: o.report_version + 1 } };
+    // A report started from the quick one loses its "not yet checked" mark here: a person is publishing it.
+    const report = { ...(body.report as Record<string, unknown>), about: { ...((body.report as any).about || {}), version: o.report_version + 1, quick: undefined, quick_notes: undefined } };
     const { data: moved, error: upErr } = await ctx.admin.from("report_orders")
       .update({ report, report_version: o.report_version + 1, status: "ready", checked_by: who.id, delivered_at: o.delivered_at || now })
       .eq("id", id).in("status", ["paid", "preparing", "ready"]).select("*");
