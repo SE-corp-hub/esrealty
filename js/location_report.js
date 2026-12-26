@@ -641,9 +641,11 @@
   /* What the customer typed as an idea, sorted by js/location_idea.js (the quick report uses the same
      file). The line under the field says at once what the report will do with it. */
   var IDEA = window.ESREALTY_LR_IDEA || null;
+  var ideaAsked = false;
   function loadIdea() {
-    if (IDEA || !U.loadScriptOnce) return;
-    U.loadScriptOnce("js/location_idea.js?v=1", "ESREALTY_LR_IDEA").then(function (m) { IDEA = m; sayIdeas(); }, function () {});
+    if (IDEA || ideaAsked || !U.loadScriptOnce) return;
+    ideaAsked = true;
+    U.loadScriptOnce("js/location_idea.js?v=2", "ESREALTY_LR_IDEA").then(function (m) { IDEA = m; sayIdeas(); if (routeNow && routeNow.path.indexOf("report/") === 0 && typeof redraw === "function") redraw(); }, function () { ideaAsked = false; });
   }
   function ideaKind(text) { return IDEA && String(text || "").trim() ? IDEA.classify(text) : null; }
   function sayIdea(name) {
@@ -881,7 +883,18 @@
   /* The screen speaks plainly; the PDF keeps the exact terms and every figure. */
   var CALL = { go: "Good fit", test: "Try small first", not_backed: "Not a good fit here" };
   var PART = { People: "People nearby", Gap: "Few competitors", Access: "Easy to reach", Data: "How sure we are" };
+  /* Names and section findings come from js/location_idea.js, which the PDF reads too, so the page
+   * and the PDF never disagree. The site loads it before this file; if it is missing the page still
+   * draws, with the names as the report holds them. */
+  var REASON_ICON = { rivals: "shop", people: "people", spending: "wallet" };
+  function nice(name) { return IDEA ? IDEA.title(name) : String(name == null ? "" : name); }
+  function groupName(g) { return IDEA ? IDEA.group(g) : String(g == null ? "" : g); }
+  function findings(r) { return IDEA ? IDEA.heads(r) : { biz: "Businesses checked at this spot", people: "People and spending nearby", place: "The land around the spot", next: "What to do next" }; }
+  /* Pesos in millions for a table column whose heading carries the unit. */
+  function mil(n) { n = (Number(n) || 0) / 1e6; return n > 0 && n < 0.05 ? "under 0.1" : n.toFixed(1).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
   function reportPage(r, o, plain, quick) {
+    if (!IDEA) loadIdea();
+    var H = findings(r);
     var v = r.verdict || {}, a = r.about || {}, p = r.place || {}, loc = r.location || {}, ch = r.checks || {}, people = r.people || {};
     var rc = people.roof_check, ringsRows = (people.rings || []);
     var r1 = ringsRows.filter(function (x) { return x.km === 1; })[0], r3 = ringsRows.filter(function (x) { return x.km === 3; })[0];
@@ -891,14 +904,14 @@
     var biz = (r.businesses || []).map(function (b, i) {
       var share = b.share_needed_low != null && b.share_needed_high != null ? b.share_needed_low + "% to " + b.share_needed_high + "%" : "";
       var here = Number(b.here) || 0, usual = Number(b.usual) || 0;
-      var gap = here === 0 ? ["none", "check", "None nearby"] : here < usual ? ["few", "check", "Fewer than usual"] : here > Math.max(usual, Number(b.usual_high) || 0) ? ["many", "", "Many nearby"] : ["same", "", "About usual"];
+      var gap = here === 0 ? ["none", "check", "None nearby"] : here < usual ? ["few", "check", "Fewer than usual"] : here > Math.max(usual, Number(b.usual_high) || 0) ? ["many", "", "More than usual"] : ["same", "", "About usual"];
       var usually = b.usual_low != null && b.usual_high != null ? (b.usual_low === b.usual_high ? String(b.usual_high) : b.usual_low + " to " + b.usual_high) : "about " + b.usual;
       var more = (b.note ? '<p>' + esc(b.note) + '</p>' : "") +
         (b.rivals && b.rivals.length === 1 && !b.here ? '<p class="lr-fine">Nearest one: ' + esc(b.rivals[0].name) + ', ' + esc(b.rivals[0].km) + ' km away.</p>' :
         b.rivals && b.rivals.length ? '<h4>Nearest competitors (' + b.rivals.length + ')</h4><ul class="lr-rivals">' + b.rivals.map(function (x) { return '<li>' + esc(x.name) + ' <small>' + esc(x.km) + ' km' + (x.rating ? ", rated " + esc(x.rating) + (x.reviews ? " from " + esc(num(x.reviews)) + " reviews" : "") : "") + '</small></li>'; }).join("") + '</ul>' : "") +
         (b.kind ? '<p class="lr-fine">Best place for it: ' + esc(b.kind) + '.</p>' : "") +
         (b.cost_notes && b.cost_notes.length ? '<h4>Costs we assumed</h4><ul class="lr-rivals">' + b.cost_notes.map(function (x) { return '<li>' + esc(x.label) + ': ' + esc(x.value) + (x.source ? ' <small>' + esc(x.source) + '</small>' : "") + '</li>'; }).join("") + '</ul>' : "");
-      return '<li class="lr-biz' + (i === 0 ? " lr-biz-top" : "") + '" data-lr-in><div class="lr-biz-head"><span class="lr-rank">' + (i + 1) + '</span><h3>' + esc(b.name).replace(/\//g, "/<wbr>") + '</h3><span class="lr-gap lr-gap-' + gap[0] + '">' + (gap[1] ? ico(gap[1]) : "") + gap[2] + '</span></div>' +
+      return '<li class="lr-biz' + (i === 0 ? " lr-biz-top" : "") + '" data-lr-in><div class="lr-biz-head"><span class="lr-rank">' + (i + 1) + '</span><h3>' + esc(nice(b.name)) + '</h3><span class="lr-gap lr-gap-' + gap[0] + '">' + (gap[1] ? ico(gap[1]) : "") + gap[2] + '</span></div>' +
         '<ul class="lr-facts-row"><li>' + ico("shop") + '<span><b>' + esc(num(here)) + '</b> ' + (here === 1 ? "competitor" : "competitors") + ' within ' + esc(b.radius_km) + ' km. Similar places usually have ' + esc(usually) + '.</span></li>' +
         (b.spending_month ? '<li>' + ico("wallet") + '<span><b>' + esc(pesos(b.spending_month)) + '</b> spent on this each month by families nearby.</span></li>' : "") +
         (share ? '<li>' + ico("rank") + '<span>You would need <b>' + esc(share) + '</b> of that spending.</span></li>' : "") +
@@ -906,6 +919,13 @@
         (more ? '<details' + (i === 0 ? " open" : "") + '><summary>Why</summary>' + more + '</details>' : "") + '</li>';
     });
     var bizTop = biz.slice(0, 3).join(""), bizRest = biz.slice(3).join("");
+    /* One table to compare every business checked: items in rows, measures in columns, the unit in
+     * the heading, numbers to the right. Four columns, so it fits a phone. */
+    var compare = (r.businesses || []).length ? '<table class="lr-table lr-cmp"><caption>How each business compares at this spot, best first</caption><thead><tr><th scope="col">Business</th><th scope="col">Here</th><th scope="col">Usual</th><th scope="col">Spent<small>\u20b1M a month</small></th></tr></thead><tbody>' +
+      r.businesses.map(function (b, i) {
+        var here = Number(b.here) || 0, usual = b.usual_low != null && b.usual_high != null ? (b.usual_low === b.usual_high ? String(b.usual_high) : b.usual_low + " to " + b.usual_high) : String(b.usual);
+        return '<tr' + (i === 0 ? ' class="lr-cmp-top"' : "") + '><th scope="row"><div class="lr-cmp-name"><span class="lr-cmp-rank">' + (i + 1) + '</span><span>' + esc(nice(b.name)) + '<small>within ' + esc(b.radius_km) + ' km</small></span></div></th><td>' + esc(num(here)) + '</td><td>' + esc(usual) + '</td><td>' + (b.spending_month ? esc(mil(b.spending_month)) : "\u2013") + '</td></tr>';
+      }).join("") + '</tbody></table><p class="lr-src">Here: businesses of this kind on the map. Usual: the range in similar places. Spent: what families in reach spend on it each month, in millions of pesos.</p>' : "";
     var spend = (people.spending || []).slice().sort(function (x, y) { return y.km3 - x.km3; }), spendTop = spend.length ? spend[0].km3 : 1;
     var cover = (loc.land_cover || []).slice().sort(function (x, y) { return y.pct_1km - x.pct_1km; });
     var sl = Number(loc.slope_pct);
@@ -924,24 +944,25 @@
       '<b data-lr-count="' + esc(score) + '">' + esc(v.score) + '</b><span>out of 100</span></div>' +
       '<div class="lr-top-text"><h1>' + esc(v.sentence || "") + '</h1>' +
       '<p class="lr-pills"><span class="lr-conf"><b>' + grade + '</b></span><span class="lr-conf lr-conf-' + esc(v.confidence) + '">' + dots(conf[1]) + '<b>' + esc(conf[0]) + '</b></span></p></div></div>' +
-      '<ol class="lr-reasons" data-lr-in>' + (v.reasons || []).map(function (x) { return '<li>' + ico("check") + '<span>' + esc(x.text) + '</span></li>'; }).join("") + '</ol>' +
-      '<div class="lr-score" data-lr-in><ul>' + (v.score_parts || []).map(function (s) { return '<li aria-label="' + esc(PART[s.name] || s.name) + ': ' + esc(s.points) + ' of ' + esc(s.max) + '"><span>' + esc(PART[s.name] || s.name) + '</span>' + bar(pct(s.points, s.max || 1)) + '</li>'; }).join("") + '</ul></div>' +
+      '<ol class="lr-reasons" data-lr-in>' + (v.reasons || []).map(function (x) { var t = REASON_ICON[x.topic]; return '<li' + (t ? ' class="lr-reason-fact"' : "") + '>' + ico(t || "check") + '<span>' + esc(x.text) + '</span></li>'; }).join("") + '</ol>' +
+      '<div class="lr-score" data-lr-in><ul>' + (v.score_parts || []).map(function (s) { return '<li aria-label="' + esc(PART[s.name] || s.name) + ': ' + esc(s.points) + ' of ' + esc(s.max) + '"><span>' + esc(PART[s.name] || s.name) + '</span>' + bar(pct(s.points, s.max || 1)) + '<span><b>' + esc(s.points) + '</b> of ' + esc(s.max) + '</span></li>'; }).join("") + '</ul></div>' +
       (v.confidence_why ? '<details class="lr-why"><summary>Why ' + esc(conf[0].charAt(0).toLowerCase() + conf[0].slice(1)) + '</summary><p>' + esc(v.confidence_why) + '</p></details>' : "") +
       ((v.ideas || []).length ? '<div class="lr-idea-calls"><h2>' + (o || plain ? "Your idea, checked" : "The customer\u2019s idea, checked") + '</h2>' + v.ideas.map(function (d) { return '<div class="lr-idea lr-idea-' + esc(d.call) + '"><h3>' + esc(d.name) + ' <span>' + ico(d.call === "go" ? "check" : d.call === "test" ? "flag" : "cross") + esc(CALL[d.call] || "") + '</span></h3><p>' + esc(d.why) + '</p><p class="lr-fine"><b>What would change this:</b> ' + esc(d.would_change) + '</p></div>'; }).join("") + '</div>' : "") +
       actions + '</header>' +
       '<nav class="lr-jump" aria-label="Report sections">' + jump.map(function (j) { return '<button type="button" data-lr-jump="lr-s-' + j[0] + '">' + j[1] + '</button>'; }).join("") + '</nav>' +
-      '<section class="lr-proof" id="lr-s-biz"><h2>Best businesses here</h2><p class="lr-fine">Best first. A business ranks high when few like it are nearby and families nearby spend enough on it.</p><ol class="lr-bizlist">' + bizTop + '</ol>' +
+      '<section class="lr-proof" id="lr-s-biz"><h2>' + esc(H.biz) + '</h2><p class="lr-fine">A business ranks high when few like it are nearby and families nearby spend enough on it.</p>' + compare +
+      '<h3>Why the top ' + (biz.length >= 3 ? "three" : biz.length === 2 ? "two" : "one") + '</h3><ol class="lr-bizlist">' + bizTop + '</ol>' +
       (bizRest ? '<details class="lr-morebiz"><summary>Show ' + (biz.length - 3) + ' more businesses</summary><ol class="lr-bizlist" start="4">' + bizRest + '</ol></details>' : "") + '</section>' +
-      '<section class="lr-proof" id="lr-s-people"><h2>People and spending</h2><div class="lr-snap">' + (r1 && r3 ? '<figure class="lr-hero">' + rings(r1.mid, r3.mid) + '<figcaption>People living within 1 km and 3 km</figcaption></figure>' : "") +
+      '<section class="lr-proof" id="lr-s-people"><h2>' + esc(H.people) + '</h2><div class="lr-snap">' + (r1 && r3 ? '<figure class="lr-hero">' + rings(r1.mid, r3.mid) + '<figcaption>People living within 1 km and 3 km</figcaption></figure>' : "") +
       (rc ? '<div class="lr-tile" data-lr-in>' + ico("home") + '<b data-lr-count="' + Math.round(rc.roofs) + '">' + esc(num(rc.roofs)) + '</b><span>houses within 1 km</span></div>' : "") + '</div>' +
       '<details><summary>See all the numbers</summary>' +
       (rc ? '<div class="lr-pair"><span>People, counted by houses</span>' + bar(pct(rc.people_from_roofs, Math.max(rc.people_from_roofs, rc.people_on_map))) + '<b>' + esc(num(rc.people_from_roofs)) + '</b><span>People, on the population map</span>' + bar(pct(rc.people_on_map, Math.max(rc.people_from_roofs, rc.people_on_map)), true) + '<b>' + esc(num(rc.people_on_map)) + '</b></div>' + (rc.note ? '<p class="lr-fine">' + esc(rc.note) + '</p>' : "") : "") +
-      '<table class="lr-table"><thead><tr><th scope="col">Within</th><th scope="col">Low</th><th scope="col">Likely</th><th scope="col">High</th></tr></thead><tbody>' + ringsRows.map(function (x) { return '<tr><th scope="row">' + esc(x.km) + ' km</th><td>' + esc(num(x.low)) + '</td><td>' + esc(num(x.mid)) + '</td><td>' + esc(num(x.high)) + '</td></tr>'; }).join("") + '</tbody></table></details>' +
-      (spend.length ? '<h3>What families within 3 km spend each month</h3><div class="lr-rows lr-rows-wide" data-lr-in>' + spend.slice(0, 5).map(function (x) { return '<span>' + esc(x.group) + '</span>' + bar(pct(x.km3, spendTop)) + '<b>' + esc(pesos(x.km3)) + '</b>'; }).join("") + '</div>' +
-      '<details><summary>See all ' + spend.length + '</summary><table class="lr-table"><thead><tr><th scope="col">Household spending a month</th><th scope="col">Within 1 km</th><th scope="col">Within 3 km</th></tr></thead><tbody>' + people.spending.map(function (x) { return '<tr><th scope="row">' + esc(x.group) + '</th><td>' + esc(pesos(x.km1)) + '</td><td>' + esc(pesos(x.km3)) + '</td></tr>'; }).join("") + '</tbody></table></details>' : "") + '</section>' +
-      '<section class="lr-proof" id="lr-s-place"><h2>The location</h2>' +
+      '<table class="lr-table"><caption>People living near the spot</caption><thead><tr><th scope="col">Within</th><th scope="col">Low</th><th scope="col">Likely</th><th scope="col">High</th></tr></thead><tbody>' + ringsRows.map(function (x) { return '<tr><th scope="row">' + esc(x.km) + ' km</th><td>' + esc(num(x.low)) + '</td><td>' + esc(num(x.mid)) + '</td><td>' + esc(num(x.high)) + '</td></tr>'; }).join("") + '</tbody></table></details>' +
+      (spend.length ? '<h3>What families within 3 km spend each month</h3><div class="lr-rows lr-rows-wide" data-lr-in>' + spend.slice(0, 5).map(function (x) { return '<span>' + esc(groupName(x.group)) + '</span>' + bar(pct(x.km3, spendTop)) + '<b>' + esc(pesos(x.km3)) + '</b>'; }).join("") + '</div>' +
+      '<details><summary>See all ' + spend.length + '</summary><table class="lr-table"><caption>What families spend each month, in \u20b1 million, biggest first</caption><thead><tr><th scope="col">Spent on</th><th scope="col">Within 1 km</th><th scope="col">Within 3 km</th></tr></thead><tbody>' + spend.map(function (x) { return '<tr><th scope="row">' + esc(groupName(x.group)) + '</th><td>' + esc(mil(x.km1)) + '</td><td>' + esc(mil(x.km3)) + '</td></tr>'; }).join("") + '</tbody></table></details>' : "") + '</section>' +
+      '<section class="lr-proof" id="lr-s-place"><h2>' + esc(H.place) + '</h2>' +
       (tiles.length ? '<ul class="lr-tiles lr-tiles-3">' + tiles.map(function (t) { return '<li class="lr-tile">' + ico(t[0]) + '<b>' + esc(t[1]) + '</b><span>' + t[2] + '</span></li>'; }).join("") + '</ul>' : "") +
-      (cover.length ? '<h3>What covers the land nearby</h3><div class="lr-rows" data-lr-in>' + cover.map(function (x) { return '<span>' + esc(x.name) + '</span>' + bar(x.pct_1km) + '<b>' + esc(x.pct_1km) + '%</b>'; }).join("") + '</div>' : "") +
+      (cover.length ? '<h3>What covers the land nearby</h3><div class="lr-rows" data-lr-in>' + cover.map(function (x) { return '<span>' + esc(groupName(x.name)) + '</span>' + bar(x.pct_1km) + '<b>' + esc(x.pct_1km) + '%</b>'; }).join("") + '</div>' : "") +
       ((loc.neighbours || []).length ? '<h3>What is beside it</h3><ul class="lr-near">' + loc.neighbours.map(function (x) { return '<li><span>' + esc(x.name) + (x.kind ? ' <small>' + esc(x.kind) + '</small>' : "") + '</span><b>' + esc(num(x.m)) + ' m ' + esc(x.side || "") + '</b></li>'; }).join("") + '</ul>' : "") + list(loc.notes) + '</section>' +
       '<section class="lr-do" id="lr-s-next"><h2>What to do next</h2>' +
       (ch.next_step ? '<div class="lr-nextstep">' + ico("flag") + '<div><h3>Your next step</h3><p>' + esc(ch.next_step) + '</p></div></div>' : "") +
@@ -1131,7 +1152,7 @@
     } else if (t.hasAttribute("data-lr-pdf") || t.hasAttribute("data-lr-xlsx")) {
       var ds = root.querySelector("[data-lr-dl-status]"), pdf = t.hasAttribute("data-lr-pdf");
       say(ds, pdf ? T("Making the PDF…") : ""); t.disabled = true;
-      U.loadScriptOnce("js/location_report_pdf.js?v=5", "ESREALTY_LR_PDF").then(function (m) { return pdf ? m.pdf(order.report || order.quick, location.href, order) : m.xlsx(order.report || order.quick); })
+      U.loadScriptOnce("js/location_report_pdf.js?v=6", "ESREALTY_LR_PDF").then(function (m) { return pdf ? m.pdf(order.report || order.quick, location.href, order) : m.xlsx(order.report || order.quick); })
         .then(function (file) { say(ds, ""); download(file.bytes, file.name, file.type); }, function (err) { say(ds, (err && err.message) || "Could not make the file. Please try again.", true); })
         .then(function () { t.disabled = false; });
     } else if (t.hasAttribute("data-lr-broker")) {
@@ -1164,7 +1185,7 @@
   var cssAdded = false;
   function ensureCss() {
     if (cssAdded) return; cssAdded = true;
-    var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/location_report.css?v=4"; document.head.appendChild(l);
+    var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/location_report.css?v=5"; document.head.appendChild(l);
   }
 
   window.ESREALTY_LOCATION_REPORT = {

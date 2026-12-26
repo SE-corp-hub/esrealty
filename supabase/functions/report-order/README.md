@@ -160,3 +160,28 @@ Write every sentence marked `WRITE` using only figures from `data.json` and the 
 then load `report.json` in Report orders. The check refuses a leftover `WRITE` note, a figure in
 a sentence that is not in the calculator's list or the report's own tables, and the words
 reserved for licensed work (appraisal, feasibility study, highest and best use).
+
+Each of the three reasons may carry a `topic` (`rivals`, `people` or `spending`). The page and the
+PDF then mark it for its subject; a reason with no topic gets a tick, so leave the topic out only
+for a reason that is good news.
+
+## How the report is laid out
+
+The page (`js/location_report.js`) and the PDF (`js/location_report_pdf.js`) follow the same rules,
+and take their names and section headings from one file, `js/location_idea.js`:
+
+- The first screen and the first PDF page hold the whole answer: the verdict, how sure we are, the
+  three reasons, the score and the top rows of the compare table.
+- Every section heading states its finding from the report's own figures (`heads()`), for example
+  "No water refilling station within 2 km". When the figures show no gap, the heading says so.
+- One table compares every business checked, best first: businesses in rows, measures in columns,
+  numbers to the right, the unit once in the heading. Four columns on the page, so it fits a phone.
+- The customer never reads the calculator's own names: `title()` and `group()` turn
+  "tutorial/daycare" and "housing+utilities" into plain names.
+- In the PDF a table stays on one page when it can fit and repeats its heading row when it cannot;
+  a title never sits alone at the foot of a page; what the customer told us, how to read the
+  figures, the limits and the sources come last. If the last page would hold only a few lines, the
+  PDF is laid out again a little tighter and that one is kept only if it saves the page.
+- The quick report leaves the slope out, and says so, when a built-up centre (60% or more built-up)
+  reads 12% or steeper: there the height map reads tall buildings as slope.
+

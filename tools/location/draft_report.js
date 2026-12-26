@@ -43,7 +43,7 @@ function draft(d, orderNo, today) {
     place: { lat: d.lat, lon: d.lon, barangay: (d.place || {}).barangay || "", town: (d.place || {}).town || "", province: (d.place || {}).province || "", region: (d.place || {}).region || "" },
     verdict: {
       sentence: "WRITE: the answer in one sentence.",
-      reasons: [{ text: "WRITE: reason one, with its number." }, { text: "WRITE: reason two, with its number." }, { text: "WRITE: reason three, with its number." }],
+      reasons: [{ topic: "rivals", text: "WRITE: reason one, about competitors, with its number." }, { topic: "people", text: "WRITE: reason two, about the people nearby, with its number." }, { topic: "spending", text: "WRITE: reason three, about spending, with its number." }],
       confidence: "medium", confidence_why: "WRITE: why this confidence, for example map coverage here against the usual.",
       score: 0, score_parts: [{ name: "People", points: 0, max: 25 }, { name: "Gap", points: 0, max: 25 }, { name: "Access", points: 0, max: 25 }, { name: "Data", points: 0, max: 25 }],
     },

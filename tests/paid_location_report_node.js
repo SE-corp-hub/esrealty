@@ -60,7 +60,7 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == 
 
   /* ---- wiring into the site ---- */
   const sf = L("js/storefront.js"), page = L("js/location_report.js"), css = L("css/location_report.css"), index = L("index.html"), app = L("js/app.js");
-  c("the page code is fetched only when its routes open", /loadScriptOnce\("js\/location_report\.js\?v=\d+", "ESREALTY_LOCATION_REPORT"\)/.test(sf) && !/location_report(_pdf)?\.js|report_orders\.js/.test(index));
+  c("the page code is fetched only when its routes open", /load\("js\/location_report\.js\?v=\d+", "ESREALTY_LOCATION_REPORT"\)/.test(sf) && /load\("js\/location_idea\.js\?v=\d+", "ESREALTY_LR_IDEA"\)\.then\(page, page\)/.test(sf) && !/location_report(_pdf)?\.js|report_orders\.js/.test(index));
   c("the routes are location-report, report and report/...", /function isReportRoute\(path\) \{ return path === "location-report" \|\| path === "report" \|\| path\.indexOf\("report\/"\) === 0; \}/.test(sf));
   const services = sf.slice(sf.indexOf("var SERVICES = ["), sf.indexOf("];", sf.indexOf("var SERVICES = [")));
   c("the menu link is not one of the nine services", services.length > 100 && !/location-report/.test(services) && /tourLink\("sf-drop-cta"\) \+ reportLink\("sf-drop-cta"\)/.test(sf) && /tourLink\("sf-nav-cta"\) \+ reportLink\("sf-nav-cta"\)/.test(sf));
@@ -91,10 +91,20 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == 
   /* ---- back office ---- */
   c("Brokerage has a Report orders tab, fetched when opened", /\["report-orders", "Report orders"\]/.test(app) && /"report-orders": "brokerage\.view"/.test(app) && /loadScriptOnce\("js\/report_orders\.js\?v=\d+", "ESREALTY_REPORT_ORDERS"\)/.test(app));
   c("the bell note for a late order opens that tab", /'admin:report-orders'/.test(L("supabase/migrations/0024_report_orders.sql")));
+  // How the report is laid out (skills report-data-presentation and report-page-design).
+  const pdfSrc = L("js/location_report_pdf.js"), at = (t) => pdfSrc.indexOf(t);
+  c("the page and the PDF take their section headings and names from one shared file", /IDEA\.heads\(r\)/.test(page) && /I\.heads\(r\)/.test(pdfSrc) && /IDEA\.title\(name\)/.test(page) && /I\.title\(n\)/.test(pdfSrc) && !/<h2>(Best businesses here|People and spending|The location)<\/h2>/.test(page) && !/heading\("(Best businesses here|People and spending|The location)"\)/.test(pdfSrc));
+  c("the page has one table that compares every business, with a caption and row and column headings", /<table class="lr-table lr-cmp"><caption>/.test(page) && /<th scope="row"><div class="lr-cmp-name">/.test(page) && (page.match(/<caption>/g) || []).length >= 3 && /lr-cmp-top/.test(css));
+  c("a money column carries its unit in the heading, not in every cell", /Spent<small>\\u20b1M a month<\/small>/.test(page) && /esc\(mil\(b\.spending_month\)\)/.test(page) && /"Spent a month, P million"/.test(pdfSrc) && /"Within 3 km \(P million\)"/.test(pdfSrc));
+  c("in the PDF the findings come first; what the customer told us, the limits and the sources come last", at("section(Hd.biz") > 0 && at("section(Hd.biz") < at("section(Hd.people") && at("section(Hd.people") < at("section(Hd.place") && at("section(Hd.place") < at("section(Hd.next") && at("section(Hd.next") < at('section("About this report"') && at('section("About this report"') < at('sub("What you told us")') && at('sub("What you told us")') < at('sub("Limits of this report"') && at('sub("Limits of this report"') < at('sub("Where the figures come from"'));
+  c("a PDF table is kept on one page when it can fit, and repeats its heading row when it cannot", /need\(total <= BODY \? total : headH \+ 80 \+ \(o\.title \? 26 : 0\)\)/.test(pdfSrc) && /if \(o\.title\) sub\(o\.title\)/.test(pdfSrc) && /if \(y - h < FOOT \+ 8\) \{ newPage\(\); head\(\); \}/.test(pdfSrc));
+  c("the first PDF page closes with the compare table, whole or its top rows", /compare\(Math\.min\(fits, 5, bizAll\.length - 1\)\)/.test(pdfSrc) && /All " \+ bizAll\.length \+ " businesses checked are compared on the next page\./.test(pdfSrc));
+  c("a reason that is a plain fact is not marked with a tick, on the page or in the PDF", /REASON_ICON\[x\.topic\]/.test(page) && /if \(x\.topic\) page\.drawCircle/.test(pdfSrc) && sample.verdict.reasons.every((x) => ["rivals", "people", "spending"].indexOf(x.topic) !== -1));
+  c("each score part shows its number beside its bar", /bar\(pct\(s\.points, s\.max \|\| 1\)\) \+ '<span><b>' \+ esc\(s\.points\) \+ '<\/b> of '/.test(page));
   c("only a Super Admin is shown the switch", /if \(!opts\.superAdmin\) return/.test(L("js/report_orders.js")) && /superAdmin: roleIs\("super-admin"\)/.test(app));
   c("the switch cannot be turned on without the PayMongo key and webhook secret", /s\.value\.enabled && !\(list && list\.payments_ready && list\.webhook_ready\)/.test(L("js/report_orders.js")));
   c("the browser test runs on desktop and phone in CI", /tests\/run_all\.ps1 -Test location_report_e2e \|\|/.test(L(".github/workflows/tests.yml")) && /-Test location_report_e2e -Mobile/.test(L(".github/workflows/tests.yml")));
-  c("the cache version was bumped for this release", /const VERSION = "esrealty-pages-v(79|[89]\d|\d{3,})";/.test(L("sw.js")));
+  c("the cache version was bumped for this release", /const VERSION = "esrealty-pages-v([89]\d|\d{3,})";/.test(L("sw.js")));
   c("the function has its README with the release order", /## Release order/.test(L("supabase/functions/report-order/README.md")) && /Not confirmed without a PayMongo key/.test(L("supabase/functions/report-order/README.md")));
 
   const ok = checks.every((x) => x.ok) && checks.length >= 35;

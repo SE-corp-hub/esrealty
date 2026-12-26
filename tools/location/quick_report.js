@@ -165,13 +165,15 @@ function quick(d, order, today) {
     : idea.call === "test" && idea.outside ? cap(noun(subject.name)) + " needs a test on the ground at this spot. The map figures cannot settle it here."
     : idea.call === "test" ? cap(noun(subject.name)) + " is worth a small test at this spot."
     : cap(noun(subject.name)) + " is not backed by the figures at this spot." + (stands && top.name !== subject.name ? " " + cap(noun(top.name)) + " is better backed." : "");
+  // Each reason names its subject (`topic`), so the page can mark it for what it is about
+  // (competitors, people, spending) instead of a tick on every line.
   r.verdict.reasons = [
-    { text: subject.here === 0 ? "No " + bare(subject.name) + " is on the map within " + subject.radius_km + " km" + (subject.nearest_km != null ? ", and the nearest one is " + subject.nearest_km + " km away." : ".")
+    { topic: "rivals", text: subject.here === 0 ? "No " + bare(subject.name) + " is on the map within " + subject.radius_km + " km" + (subject.nearest_km != null ? ", and the nearest one is " + subject.nearest_km + " km away." : ".")
       : "For " + noun(subject.name) + ", the map shows " + nf(subject.here) + " within " + subject.radius_km + " km. Similar places usually have " + usualRange(subject) + "." },
-    { text: roofsLead ? nf(rc.roofs) + " house-size roofs stand within 1 km, which is about " + nf(rc.people_from_roofs) + " people."
+    { topic: "people", text: roofsLead ? nf(rc.roofs) + " house-size roofs stand within 1 km, which is about " + nf(rc.people_from_roofs) + " people."
       : roofsLow && p1 ? "The population map shows about " + nf(p1.mid) + " people within 1 km. The roof count suggests fewer, about " + nf(rc.people_from_roofs) + "."
       : "About " + nf(p1 ? p1.mid : p3.mid) + " people live within " + (p1 ? 1 : p3.km) + " km, and " + nf(p3.mid) + " within " + p3.km + " km." },
-    { text: spendOf(subject) || (groceries ? "Households within 3 km spend about " + money(groceries.km3) + " a month on groceries." : (more(subject) < 10 ? "Few" : "About " + inTen(more(subject)) + " in 10") + " similar places have more of this business than this spot.") },
+    { topic: spendOf(subject) || groceries ? "spending" : "rivals", text: spendOf(subject) || (groceries ? "Households within 3 km spend about " + money(groceries.km3) + " a month on groceries." : (more(subject) < 10 ? "Few" : "About " + inTen(more(subject)) + " in 10") + " similar places have more of this business than this spot.") },
   ];
   if (ideas.length) r.verdict.ideas = ideas.map((x) => ({ name: x.name, call: x.call, why: x.why, would_change: x.would_change }));
 
@@ -210,13 +212,17 @@ function quick(d, order, today) {
   else locNotes.push("No road is on the map near the pin, so check how the lot itself is reached.");
   if (lot.road === "Main road" && !fit.mapThrough) locNotes.push("You said the lot is on a main road. The map does not show one beside the pin, so check that the pin sits on the lot.");
   r.location = { land_cover: Object.keys(near.cover || {}).map((name) => ({ name, pct_1km: near.cover[name] })).sort((a, b) => b.pct_1km - a.pct_1km), roads, neighbours, notes: locNotes };
-  for (const k of ["slope_pct", "height_m", "buildings_1km"]) if (near[k] != null) r.location[k] = near[k];
+  // In a built-up centre the height map reads tall buildings as slope (Makati's centre came out
+  // steep), so a high slope there is left out of the report and said to be left out.
+  const slopeOff = near.slope_pct >= 12 && ((near.cover || {})["built-up"] || 0) >= 60;
+  for (const k of ["slope_pct", "height_m", "buildings_1km"]) if (near[k] != null && !(k === "slope_pct" && slopeOff)) r.location[k] = near[k];
 
   const facts = [];
-  if (near.height_m != null && near.slope_pct != null) facts.push("The pin is " + nf(near.height_m) + " m above sea level, and the ground slopes about " + near.slope_pct + "% on average within 1 km.");
+  if (near.height_m != null && slopeOff) facts.push("The pin is " + nf(near.height_m) + " m above sea level. The slope is not shown, because in a built-up centre the height map reads tall buildings as slope.");
+  else if (near.height_m != null && near.slope_pct != null) facts.push("The pin is " + nf(near.height_m) + " m above sea level, and the ground slopes about " + near.slope_pct + "% on average within 1 km.");
   const lc = r.location.land_cover;
   if (lc.length >= 2) facts.push(lc[0].pct_1km + "% of the ground within 1 km is " + lc[0].name + " and " + lc[1].pct_1km + "% is " + lc[1].name + ".");
-  if (near.slope_pct >= 18) facts.push("The ground around the pin is steep. Building on a slope costs more, so check the landslide map and ask an engineer before you build.");
+  if (near.slope_pct >= 18 && !slopeOff) facts.push("The ground around the pin is steep. Building on a slope costs more, so check the landslide map and ask an engineer before you build.");
   if (water) facts.push("Water (" + String(water.name).replace(/_/g, " ") + ") is " + water.m + " m to the " + SIDE[water.side] + ". Ask about flooding in the rainy season.");
   if (near.low_spot) facts.push("The pin sits on low ground compared with the land around it. Check the flood maps.");
   if (near.low_coast) facts.push("The pin is close to sea level near the coast. Check the storm surge maps.");

@@ -105,5 +105,49 @@
     "factory/manufacturing": "a small factory", "construction/contractor": "a construction or contractor office", "subdivision/real estate office": "a real estate office",
 };
 
-  return { classify: classify, SAY: SAY, NOTE: NOTE, NOUN: NOUN };
+  /* Names for a heading or a table. The calculator's own names ("tutorial/daycare",
+   * "housing+utilities") never reach the customer: title() gives "Tutorial or daycare centre" and
+   * group() gives "Housing and utilities". A name the lists do not hold is tidied, not dropped. */
+  var GROUP = { "durables": "Appliances and furniture", "house upkeep": "House upkeep and repairs" };
+  function label(s) { s = String(s == null ? "" : s).replace(/\s*\/\s*/g, " or ").replace(/\s*\+\s*/g, " and ").trim(); return s.charAt(0).toUpperCase() + s.slice(1); }
+  function nounOf(name) {
+    var k = String(name == null ? "" : name).trim();
+    return NOUN[k] || NOUN[k.toLowerCase()] || "";
+  }
+  function title(name) { var n = nounOf(name); return n ? label(n.replace(/^an? /, "")) : label(name); }
+  function group(name) { var k = String(name == null ? "" : name).trim().toLowerCase(); return GROUP[k] || label(k); }
+
+  /* The finding of each report section, as its heading. The page and the PDF both call this, so
+   * the two never disagree. Every figure comes from the report record itself. */
+  function nf(n) { return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+  function heads(r) {
+    r = r || {};
+    var biz = r.businesses || [], top = biz[0], rings = (r.people || {}).rings || [], loc = r.location || {};
+    var r1 = rings.filter(function (x) { return x.km === 1; })[0], r3 = rings.filter(function (x) { return x.km === 3; })[0];
+    var out = { biz: "Businesses checked at this spot", people: "People and spending nearby", place: "The land around the spot", next: "What to do next" };
+    if (top) {
+      var here = Number(top.here) || 0, usual = Number(top.usual) || 0, name = title(top.name), bare = nounOf(top.name).replace(/^an? /, "") || name;
+      out.biz = here === 0 && usual > 0 ? "No " + bare + " within " + top.radius_km + " km"
+        : here < usual ? name + ": fewer here than usual"
+        : "No business has a clear gap here";
+    }
+    // Where the roofs say far more people than the population map, the houses are the figure to trust.
+    var rc = (r.people || {}).roof_check, roofs = rc && rc.people_from_roofs > 1.5 * rc.people_on_map;
+    if (roofs && r3) out.people = nf(rc.roofs) + " houses within 1 km, " + nf(r3.mid) + " people within 3 km";
+    else if (r1 && r3) out.people = "About " + nf(r1.mid) + " people within 1 km, " + nf(r3.mid) + " within 3 km";
+    else if (rings.length) out.people = "About " + nf(rings[rings.length - 1].mid) + " people within " + rings[rings.length - 1].km + " km";
+    var cover = (loc.land_cover || []).slice().sort(function (a, b) { return b.pct_1km - a.pct_1km; })[0], sl = loc.slope_pct == null ? null : Number(loc.slope_pct);
+    var ground = sl == null ? "" : sl < 3 ? "flat ground" : sl < 8 ? "a gentle slope" : sl < 18 ? "sloping ground" : "steep ground";
+    if (cover && cover.pct_1km >= 40) out.place = "Mostly " + String(cover.name).toLowerCase() + " nearby" + (ground ? ", on " + ground : "");
+    else if (cover) out.place = "Mixed land nearby" + (ground ? ", on " + ground : "");
+    else if (ground) out.place = "The spot is on " + ground;
+    return out;
+  }
+  /* How a business stands against the usual number: the same four words on the page and in the PDF. */
+  function gap(b) {
+    var here = Number(b.here) || 0, usual = Number(b.usual) || 0;
+    return here === 0 ? "None nearby" : here < usual ? "Fewer than usual" : here > Math.max(usual, Number(b.usual_high) || 0) ? "More than usual" : "About usual";
+  }
+
+  return { classify: classify, SAY: SAY, NOTE: NOTE, NOUN: NOUN, title: title, group: group, heads: heads, gap: gap };
 });

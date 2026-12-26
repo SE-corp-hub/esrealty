@@ -65,6 +65,16 @@ has no 2024 census correction outside the towns keyed in by hand; a city centre 
 similar places within 40 km (a national table of centres would fix it); a rival whose name is not
 in Latin letters shows as a placeholder in the PDF.
 
+## Report layout (26 December, sixth change)
+
+The owner asked for a better organised result and report. Two skills were written for it from open
+GitHub skills (report-data-presentation and report-page-design) and applied: finding headlines,
+one compare table, plain names, numbered score bars, a first PDF page that holds the whole answer,
+tables kept whole, and the inputs, limits and sources at the back. The rules are in
+`supabase/functions/report-order/README.md` under "How the report is laid out". Checked on the
+Bauan sample (7 PDF pages), Makati (5) and Boracay (5). The Bauan PDF still ends on a page that is
+about a third full.
+
 ## Left for later
 
 Lot comparison, the broker pack, the reviewed study as a product, satellite view, photo upload,

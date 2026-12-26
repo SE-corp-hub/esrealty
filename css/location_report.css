@@ -259,10 +259,12 @@
 .lr-reasons { list-style: none; padding: 0; margin: 1.25rem 0; display: grid; gap: .65rem; font-size: 1.0625rem; line-height: 1.45; }
 .lr-reasons li { display: flex; gap: .65rem; align-items: flex-start; }
 .lr-reasons .lr-ico { color: var(--sf-ok); stroke-width: 2.25; margin-top: .05rem; }
+/* A tick means good. A reason that is a plain fact wears the mark of its subject instead. */
+.lr-reasons .lr-reason-fact .lr-ico { color: var(--sf-accent); stroke-width: 1.75; }
 .lr-reasons.lr-pre li { opacity: 0; transform: translateY(10px); }
 .lr-score { padding: 1rem 0 .5rem; border-top: 1px solid var(--sf-line); }
 .lr-score ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
-.lr-score li { display: grid; grid-template-columns: 8.5rem 1fr; gap: .7rem; align-items: center; font-size: .9375rem; }
+.lr-score li { display: grid; grid-template-columns: 8.5rem 1fr auto; gap: .7rem; align-items: center; font-size: .9375rem; }
 .lr-score li > span:first-child { font-weight: 700; }
 .lr-score li > span:last-child { text-align: right; color: var(--sf-ink-mute); font-variant-numeric: tabular-nums; }
 .lr-score li b { color: var(--sf-ink); }
@@ -306,6 +308,22 @@
 .lr-table th, .lr-table td { text-align: right; padding: .55rem .5rem; border-bottom: 1px solid var(--sf-line); }
 .lr-table th:first-child { text-align: left; }
 .lr-table thead th { font-size: .9375rem; color: var(--sf-ink-mute); font-weight: 600; }
+/* A table says what it holds (caption) and where its figures come from (source line). */
+.lr-table caption { caption-side: top; text-align: left; font-weight: 700; padding: .5rem 0 .35rem; color: var(--sf-ink); }
+.lr-table tbody th { font-weight: 600; }
+.lr-table th small { display: block; font-size: .8125rem; font-weight: 400; color: var(--sf-ink-mute); }
+.lr-src { font-size: .875rem; color: var(--sf-ink-mute); margin: -.5rem 0 1.5rem; }
+/* The compare table: every business checked, best first; the first row is the one the report is about. */
+.lr-cmp th, .lr-cmp td { padding: .6rem .35rem; vertical-align: top; }
+.lr-cmp tbody th small { white-space: nowrap; }
+.lr-cmp thead th { vertical-align: bottom; line-height: 1.25; }
+.lr-cmp tbody th { padding-left: .5rem; }
+.lr-cmp-name { display: flex; gap: .55rem; align-items: flex-start; min-width: 0; overflow-wrap: anywhere; }
+.lr-cmp td { white-space: nowrap; font-weight: 600; }
+.lr-cmp-rank { flex: none; width: 1.5rem; height: 1.5rem; border-radius: 50%; display: grid; place-items: center; font-size: .8125rem; font-weight: 800; background: var(--sf-paper-sunk); color: var(--sf-ink); }
+.lr-cmp-top th, .lr-cmp-top td { background: var(--sf-accent-soft); }
+.lr-cmp-top .lr-cmp-rank { background: var(--sf-accent); color: #fff; }
+.lr-proof > h3 { margin-top: 1.5rem; }
 .lr-near { list-style: none; padding: 0; margin: .25rem 0 1rem; }
 .lr-near li { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: .6rem 0; border-bottom: 1px solid var(--sf-line-soft); }
 .lr-near small { color: var(--sf-ink-mute); }

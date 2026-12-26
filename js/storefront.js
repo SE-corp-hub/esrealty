@@ -44,7 +44,9 @@
   function ensureReportModule() {
     if (LR || lrLoading) return;
     lrLoading = true;
-    window.ESREALTY_UTIL.loadScriptOnce("js/location_report.js?v=4", "ESREALTY_LOCATION_REPORT").then(function (mod) {
+    // The shared names file first: the report page reads it while it draws. The page still opens without it.
+    var load = window.ESREALTY_UTIL.loadScriptOnce, page = function () { return load("js/location_report.js?v=5", "ESREALTY_LOCATION_REPORT"); };
+    load("js/location_idea.js?v=2", "ESREALTY_LR_IDEA").then(page, page).then(function (mod) {
       LR = mod || window.ESREALTY_LOCATION_REPORT || null; lrLoading = false;
       if (LR && active && isReportRoute(route().path)) renderCurrent();
     }, function () { lrLoading = false; });
