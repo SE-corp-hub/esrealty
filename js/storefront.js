@@ -65,15 +65,17 @@
         if (acc) acc.insertAdjacentHTML("afterend", reportLink("sf-nav-cta"));
       }).catch(function () { /* the link simply stays hidden */ });
   }
-  /* PayMongo returns the customer to /?lr=<order>.<code> (paid) or /?lr_back=... (went back).
-   * Move both behind the # before anything reads the address, so the private code never stays in
-   * the part of the address that is sent to servers and kept in logs. */
+  /* PayMongo returns the customer to /?lr=<order>.<code> (paid) or /?lr_back=<order>.<code> (went
+   * back without paying). Both open the order's own page, which shows the report's progress or a
+   * Pay now button. The code is moved behind the # before anything else reads the address, so it
+   * never stays in the part of the address that is sent to servers and kept in logs. */
   (function () {
     try {
       var q = new URLSearchParams(location.search), paid = q.get("lr"), back = q.get("lr_back");
       if (paid == null && back == null) return;
       var ok = /^LR-[A-Z0-9]{8}\.[A-Za-z0-9_-]{20,80}$/;
-      history.replaceState(null, "", location.pathname + (paid && ok.test(paid) ? "#/report/" + paid : back != null ? "#/location-report?step=4" : ""));
+      var key = paid != null ? paid : back;
+      history.replaceState(null, "", location.pathname + (ok.test(key) ? "#/report/" + key : "#/location-report"));
     } catch (e) { /* an old browser keeps the plain address */ }
   })();
   var siteContact = { eyebrow: "PROPERTY GUIDANCE", title: "What are you planning next?", description: "Tell us whether you are buying, selling, renting, or reviewing a property. Share the location and your questions so we can help with the next step.", phone: "0905 307 9119", email: "seaestate@gmail.com", address: "", hours: "", contactLoaded: false };
@@ -2537,6 +2539,6 @@
       active = false; destroyDetailMap(); cacheKey = "";
       document.body.classList.remove("storefront-active", "sf-has-sticky");
     },
-    refresh: function () { cacheKey = ""; loadAgentCount(); loadCurrent(true); }
+    refresh: function () { cacheKey = ""; lrAsked = false; loadAgentCount(); loadReportSwitch(); loadCurrent(true); }
   };
 })();

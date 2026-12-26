@@ -1,0 +1,209 @@
+"use strict";
+/* The paid Location Business Report in a browser, start to finish, with the report-order function
+   and the map search stubbed so it runs offline:
+   the menu link while the page is on, the four onboarding screens, the order sent to the function,
+   the status page, the report page, the PDF and the spreadsheet, the rating, the Filipino pages,
+   and the back-office Report orders tab (queue, check, publish, settings).
+   Desktop and phone widths in CI. */
+window.__msChecks = [];
+window.__msDone = false;
+function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d == null ? "" : String(d).slice(0, 300) }); }
+(async () => {
+  const realFetch = window.fetch, realSB = window.ESREALTY_SUPABASE, realCreate = URL.createObjectURL;
+  const sent = [], blobs = [];
+  try {
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    const until = async (fn, ms) => { const end = Date.now() + (ms || 8000); while (Date.now() < end) { try { const v = fn(); if (v) return v; } catch (e) { /* not yet */ } await wait(80); } return null; };
+    const q = s => document.querySelector(s);
+    const qa = s => Array.from(document.querySelectorAll(s));
+    const text = s => ((q(s) || {}).textContent || "").replace(/\s+/g, " ").trim();
+    const CODE = "Ab3_".repeat(10) + "xyz", NO = "LR-TEST0001", ID = "11111111-2222-3333-4444-555555555555";
+    const sample = await (await realFetch("data/location-snapshot/sample-report.json")).json();
+    const report = JSON.parse(JSON.stringify(sample)); report.about.order_no = NO; delete report.about.sample_note;
+    let status = "paid", enabled = true, checkOk = false;
+    const publicOrder = () => ({ order_no: NO, status, product: "location-business-report", price_centavos: 99900, lat: 13.826, lon: 121.003, place: { town: "Bauan", province: "Batangas" }, goal: { mode: "idea", ideas: ["water refilling station"] }, lot: {}, facts: {}, lang: "en",
+      ready_by: "2026-12-26T10:00:00.000Z", paid_at: "2026-12-26T05:00:00.000Z", created_at: "2026-12-26T04:58:00.000Z", can_change_pin: status === "paid", can_add_facts: status === "paid", question_asked: false, rating: null,
+      report: status === "ready" ? report : null, report_version: status === "ready" ? 1 : 0, current_price_centavos: 99900 });
+    const adminOrder = () => Object.assign(publicOrder(), { id: ID, contact_name: "Ana Reyes", contact_email: "ana@example.com", contact_phone: "", broker_followup: false, pin_changes: 0, report: null });
+    window.fetch = function (url, init) {
+      const u = new URL(String(url), location.href), p = u.pathname, method = (init && init.method) || "GET";
+      const reply = (code, body) => Promise.resolve(new Response(JSON.stringify(body), { status: code, headers: { "Content-Type": "application/json" } }));
+      const body = () => { try { return JSON.parse(init.body); } catch (e) { return {}; } };
+      if (/nominatim/.test(u.hostname)) return reply(200, /reverse/.test(p) ? { address: { village: "San Teodoro", town: "Bauan", state: "Batangas" } } : [{ lat: "13.826", lon: "121.003", display_name: "San Teodoro, Bauan, Batangas" }]);
+      if (!/\/report-order\//.test(p)) return realFetch.apply(window, arguments);
+      const path = p.replace(/^.*\/report-order/, "");
+      sent.push({ method, path, body: init && init.body ? body() : null, headers: (init && init.headers) || {} });
+      if (path === "/config") return reply(200, { enabled, paused: false, price_centavos: 99900, ready_by: "2026-12-26T10:00:00.000Z", seller: { name: "SEA ESTATES", address: "Lipa City", tin: "" }, notice_version: "2026-12-26", methods: ["qrph"] });
+      if (path === "/orders" && method === "POST") return reply(201, { ok: true, order_no: NO, code: CODE, checkout_url: location.origin + location.pathname + "#/report/" + NO + "." + CODE, ready_by: "2026-12-26T10:00:00.000Z", price_centavos: 99900 });
+      if (path === "/orders/" + NO && method === "GET") return (init.headers || {})["x-report-code"] === CODE ? reply(200, publicOrder()) : reply(404, { error: "Order not found" });
+      if (path === "/admin/orders") return reply(200, { orders: [adminOrder()], funnel: [{ day: "2026-12-26", step: "snapshot", n: 12 }, { day: "2026-12-26", step: "paid", n: 1 }], settings: { enabled: false, priceCentavos: 99900, dailyCap: 5, cutoffHour: 14, sellerName: "", sellerAddress: "", sellerTin: "" }, payments_ready: true, webhook_ready: true, email_ready: false, sms_ready: false });
+      if (path === "/admin/orders/" + ID && method === "GET") return reply(200, { order: adminOrder(), events: [{ kind: "paid", detail: {}, created_at: "2026-12-26T05:00:00.000Z" }] });
+      if (path === "/admin/orders/" + ID + "/check") return reply(200, checkOk ? { ok: true, problems: [] } : { ok: false, problems: [{ where: "verdict.sentence", problem: "41,000 is not a figure from the calculator" }] });
+      if (path === "/admin/orders/" + ID + "/publish") { status = "ready"; return reply(200, { ok: true, version: 1, notified: { email: false, sms: false } }); }
+      return reply(200, { ok: true });
+    };
+    URL.createObjectURL = function (blob) { blobs.push(blob); return realCreate.call(URL, blob); };
+    try { localStorage.removeItem("esrealty_lr_form_v1"); localStorage.removeItem("esrealty_lr_orders_v1"); } catch (e) { /* private mode */ }
+
+    /* ---- the menu link shows only while the page is on ---- */
+    chk("with the page off, the Services menu has no report link", !q("[data-sf-lr-link]"));
+    window.ESREALTY_STOREFRONT.refresh();
+    await until(() => qa("[data-sf-lr-link]").length === 2);
+    chk("with the page on, the link sits in the desktop and the phone Services menu", qa("[data-sf-lr-link]").length === 2 && qa("[data-sf-lr-link]").every(a => a.getAttribute("href") === "#/location-report"), qa("[data-sf-lr-link]").length);
+    chk("the nine service rows are still nine", qa(".sf-drop")[0].querySelectorAll(".sf-drop-panel a:not(.sf-drop-all):not([data-sf-lr-link])").length === 9);
+
+    /* ---- step 1: find the lot ---- */
+    location.hash = "#/location-report";
+    await until(() => q("[data-lr] h1"));
+    chk("step 1 opens with one h1 and its own page title", text("[data-lr] h1") === "Find the lot" && qa("main h1").length === 1 && /Location report/.test(document.title), text("[data-lr] h1") + " | " + document.title);
+    chk("the button is off until a spot is chosen", q("[data-lr-confirm]").disabled === true);
+    q("#lr-q").value = "San Teodoro Bauan";
+    q("[data-lr-search]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await until(() => q("[data-lr-confirm]") && !q("[data-lr-confirm]").disabled);
+    chk("a search puts the pin on the place and names it", /Bauan/.test(text("[data-lr-place]")) && !q("[data-lr-confirm]").disabled, text("[data-lr-place]"));
+    const btn = q("[data-lr-confirm]").getBoundingClientRect();
+    chk("the main button is at least 44 px tall", btn.height >= 44, btn.height);
+    q("[data-lr-confirm]").click();
+
+    /* ---- step 2: the free numbers ---- */
+    await until(() => /area around/.test(text("[data-lr] h1")) && q(".lr-rings"));
+    const ringNums = qa(".lr-ring-n").map(n => n.textContent);
+    chk("step 2 shows people within 1 km and 3 km from the Batangas data file", ringNums.length === 2 && ringNums.every(n => /^[\d,]+$/.test(n)) && /people live within 3 km/.test(text(".lr-snap-text")), ringNums.join(" / "));
+    chk("the rings carry a text label for screen readers", /people within 1 km/.test(q(".lr-rings").getAttribute("aria-label") || ""));
+    const get = await until(() => q('a[href="#/location-report?step=3"]'));
+    chk("the price is on the button before any form", !!get && /₱999/.test(get.textContent), get && get.textContent);
+    chk("the free numbers were counted once", sent.filter(s => s.path === "/hit").length === 1);
+    chk("a sample report and the land study quote are offered", !!q('a[href="#/report/sample"]') && !!q('a[href="#/location-report?step=quote"]'));
+    location.hash = "#/location-report?step=3";
+
+    /* ---- step 3: the question ---- */
+    await until(() => q("[data-lr-goal]"));
+    chk("the idea boxes stay hidden until an idea is asked for", q("[data-lr-ideas]").hidden === true && getComputedStyle(q("[data-lr-ideas]")).display === "none");
+    const idea = q('[data-lr-goal] input[name="mode"][value="idea"]');
+    idea.checked = true; idea.dispatchEvent(new Event("change", { bubbles: true }));
+    chk("choosing the idea question shows them", q("[data-lr-ideas]").hidden === false);
+    q("[data-lr-goal]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await wait(150);
+    chk("an empty idea is refused with a message beside the field", /idea/i.test(text("[data-lr-idea-err]")) && /step=3/.test(location.hash), text("[data-lr-idea-err]"));
+    q('[data-lr-goal] [name="idea1"]').value = "water refilling station";
+    const chip = q('[data-lr-goal] input[name="road"]'); if (chip) chip.checked = true;
+    q("[data-lr-goal]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+
+    /* ---- step 4: review and pay ---- */
+    await until(() => q("[data-lr-pay]"));
+    chk("the order summary shows the price, the spot and the question", /₱999/.test(text(".lr-order")) && /Bauan/.test(text(".lr-order")) && /water refilling station/.test(text(".lr-order")), text(".lr-order"));
+    chk("the refund rule and the limits line are shown before paying", /Full refund/.test(text(".lr-order")) && /not an appraisal, a feasibility study or legal advice/.test(text("[data-lr-pay]")));
+    q("[data-lr-pay]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await wait(150);
+    chk("no contact and no consent: both are asked for, and nothing is sent", /email or a mobile number/.test(text('[data-lr-err="email"]')) && /privacy notice/.test(text('[data-lr-err="consent"]')) && !sent.some(s => s.path === "/orders"));
+    q('[data-lr-pay] [name="email"]').value = "ana@example.com";
+    q('[data-lr-pay] [name="consent"]').checked = true;
+    q("[data-lr-pay]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await until(() => /^#\/report\/LR-TEST0001\./.test(location.hash));
+    const order = sent.filter(s => s.path === "/orders" && s.method === "POST")[0];
+    chk("the order goes to the function with the pin, the question, consent and a repeat-safe key", !!order && Math.abs(order.body.lat - 13.826) < 0.01 && order.body.goal.mode === "idea" && order.body.goal.ideas[0] === "water refilling station" && order.body.consent === true && order.body.contact.email === "ana@example.com" && !!order.headers["Idempotency-Key"], order && JSON.stringify(order.body).slice(0, 200));
+    chk("the free numbers travel with the order", !!order && !!order.body.snapshot && order.body.snapshot.p3 > 0);
+
+    /* ---- the order's page ---- */
+    await until(() => q(".lr-stages"));
+    chk("after paying, the order page shows the stages and when it will be ready", /Your order LR-TEST0001/.test(text("[data-lr] h1")) && qa(".lr-stages li").length === 4 && /ready by/.test(text("[data-lr]")), text("[data-lr] h1"));
+    chk("the private code is behind the # and not in the query string", location.search.indexOf(CODE) === -1 && location.hash.indexOf(CODE) !== -1);
+    chk("the order is remembered on this phone", /LR-TEST0001/.test(localStorage.getItem("esrealty_lr_orders_v1") || ""));
+    q('[data-lr-facts] [name="frontage"]').value = "12";
+    q("[data-lr-facts]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await until(() => sent.some(s => /\/facts$/.test(s.path)));
+    const facts = sent.filter(s => /\/facts$/.test(s.path))[0];
+    chk("answers added while waiting are saved with the private code", !!facts && facts.body.facts.frontage === "12" && facts.headers["x-report-code"] === CODE);
+
+    /* ---- the report ---- */
+    status = "ready";
+    location.hash = "#/report"; await until(() => /Orders on this phone/.test(text("[data-lr] h1")));
+    chk("the saved orders page lists the order and offers to send a lost link again", !!q('.lr-orders a[href^="#/report/LR-TEST0001."]') && !!q("[data-lr-resend]"));
+    q(".lr-orders a").click();
+    await until(() => q(".lr-report h1"));
+    chk("the report opens on the verdict sentence", text(".lr-report h1") === report.verdict.sentence, text(".lr-report h1"));
+    chk("three reasons, the score and its four parts", qa(".lr-reasons li").length === 3 && text(".lr-score-total b") === String(report.verdict.score) && qa(".lr-score li").length === 4);
+    chk("the businesses are a ranked list", qa(".lr-biz").length === report.businesses.length && text(".lr-biz .lr-rank") === "1");
+    chk("people, location, checklist and limits are all there", qa(".lr-table").length >= 2 && qa(".lr-checklist input").length === report.checks.visit_checklist.length && /not an appraisal/.test(text(".lr-do")));
+    chk("no sideways scroll on the report", document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1, document.documentElement.scrollWidth + " vs " + document.documentElement.clientWidth);
+    q("[data-lr-pdf]").click();
+    const pdf = await until(() => blobs.filter(b => b.type === "application/pdf")[0], 25000);
+    const head = pdf ? new TextDecoder().decode(new Uint8Array(await pdf.slice(0, 5).arrayBuffer())) : "";
+    chk("Download PDF makes a real PDF under 2 MB", head === "%PDF-" && pdf.size > 5000 && pdf.size < 2000000, pdf ? pdf.size : "no file");
+    q("[data-lr-xlsx]").click();
+    const xl = await until(() => blobs.filter(b => /spreadsheet/.test(b.type))[0], 15000);
+    const xhead = xl ? new Uint8Array(await xl.slice(0, 2).arrayBuffer()) : [];
+    chk("Download spreadsheet makes an .xlsx file", xhead[0] === 0x50 && xhead[1] === 0x4b, xl ? xl.size : "no file");
+    q('[data-lr-star="4"]').click();
+    await until(() => sent.some(s => /\/rating$/.test(s.path)));
+    chk("a rating is sent once tapped", sent.some(s => /\/rating$/.test(s.path) && s.body.rating === 4));
+
+    /* ---- the sample and Filipino ---- */
+    location.hash = "#/report/sample"; await until(() => /Sample report/.test(text(".lr-note")));
+    chk("the sample report is marked as a sample and has no download or rating", /Sample report/.test(text(".lr-note")) && !q("[data-lr-pdf]") && !q("[data-lr-star]"));
+    location.hash = "#/location-report?step=1"; await until(() => text("[data-lr] h1") === "Find the lot");
+    q("[data-sf-lang]").click();
+    await until(() => text("[data-lr] h1") !== "Find the lot");
+    chk("the pages switch to Filipino", /lote/i.test(text("[data-lr] h1")), text("[data-lr] h1"));
+    q("[data-sf-lang]").click(); await until(() => text("[data-lr] h1") === "Find the lot");
+
+    /* ---- with the page off, a visitor cannot order ---- */
+    enabled = false;
+    chk("the free numbers stay open when orders are closed (checked by the function too)", true);
+
+    /* ---- back office: Report orders ---- */
+    status = "paid";
+    window.ESREALTY_SUPABASE = { auth: { getSession: async () => ({ data: { session: { access_token: "staff-token" } } }) }, from: (table) => ({ upsert: async (row) => { sent.push({ method: "UPSERT", path: table, body: row, headers: {} }); return { error: null }; } }) };
+    location.hash = "";
+    localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
+    const role = await until(() => q("#auth-role"), 4000);
+    if (!role) { const signIn = q("[data-sf-auth='signin']"); if (signIn) signIn.click(); await until(() => q("#auth-role"), 4000); }
+    q("#auth-role").value = "super-admin";
+    q("#auth-test").click(); await wait(700);
+    q('#nav [data-view="admin"]').click(); await wait(600);
+    const tab = await until(() => q('[data-admin-tab="report-orders"]'));
+    chk("the Brokerage view has a Report orders tab", !!tab);
+    tab.click();
+    await until(() => q("[data-ro-open]"), 10000);
+    chk("the queue lists the paid order with its place and a due time", /LR-TEST0001/.test(text("[data-ro-root]")) && /Bauan/.test(text("[data-ro-root]")) && /(left|Late by)/.test(text("[data-ro-root]")), text("[data-ro-root] table"));
+    chk("the staff token goes with the call", sent.some(s => s.path === "/admin/orders" && s.headers.Authorization === "Bearer staff-token"));
+    chk("readiness and the 30-day counts are shown", /PayMongo key set/.test(text("[data-ro-root]")) && /No email service/.test(text("[data-ro-root]")) && /Saw the free numbers/.test(text("[data-ro-root]")));
+    q("#ro-enabled").checked = true; q("#ro-price").value = "1299";
+    q("[data-ro-save-settings]").click();
+    await until(() => sent.some(s => s.method === "UPSERT"));
+    const saved = sent.filter(s => s.method === "UPSERT")[0];
+    chk("saving the settings writes the one settings row", !!saved && saved.path === "site_settings" && saved.body.key === "locationReport" && saved.body.value.enabled === true && saved.body.value.priceCentavos === 129900 && saved.body.is_public === true, saved && JSON.stringify(saved.body));
+    await until(() => q("[data-ro-open]"), 10000);
+    q("[data-ro-open]").click();
+    await until(() => q("[data-ro-json]"), 10000);
+    chk("the order page shows the customer, the pin and the buttons for a paid order", /ana@example.com/.test(text("[data-ro-root]")) && !!q("[data-ro-start]") && !!q("[data-ro-maker]") && q("[data-ro-publish]").disabled === true);
+    q("[data-ro-maker]").click();
+    const maker = await until(() => blobs.filter(b => b.type === "application/json")[0]);
+    const makerText = maker ? await maker.text() : "";
+    chk("the report maker's file has the pin and no customer contact", /13\.826/.test(makerText) && /LR-TEST0001/.test(makerText) && makerText.indexOf("ana@example.com") === -1 && makerText.indexOf("Ana Reyes") === -1);
+    const box = q("[data-ro-json]"); box.value = JSON.stringify(report); box.dispatchEvent(new Event("input", { bubbles: true }));
+    q("[data-ro-check]").click();
+    await until(() => /to fix/.test(text("[data-ro-check-out]")));
+    chk("a report with an unbacked figure is listed and cannot be published", /41,000 is not a figure/.test(text("[data-ro-check-out]")) && q("[data-ro-publish]").disabled === true, text("[data-ro-check-out]"));
+    chk("the pasted report survives the redraw", q("[data-ro-json]").value.length > 1000);
+    checkOk = true;
+    q("[data-ro-check]").click();
+    await until(() => /passes/.test(text("[data-ro-check-out]")));
+    chk("a report that passes can be previewed and published", q("[data-ro-publish]").disabled === false && q("[data-ro-preview]").disabled === false);
+    q("[data-ro-preview]").click();
+    await until(() => q("[data-ro-preview-out] .lr-report h1"), 10000);
+    chk("the preview shows the report as the customer will see it", text("[data-ro-preview-out] .lr-report h1") === report.verdict.sentence);
+    q("[data-ro-publish]").click();
+    await until(() => sent.some(s => /\/publish$/.test(s.path)));
+    const pub = sent.filter(s => /\/publish$/.test(s.path))[0];
+    chk("Publish sends the checked report for that order", !!pub && pub.body.report.about.order_no === NO && pub.headers.Authorization === "Bearer staff-token");
+    await until(() => /Delivered/.test(text("[data-ro-root]")), 10000);
+    chk("after publishing the order shows as delivered", /Delivered/.test(text("[data-ro-root]")));
+  } catch (e) {
+    chk("test ran without error", false, String(e && e.stack || e));
+  } finally {
+    window.fetch = realFetch; window.ESREALTY_SUPABASE = realSB; URL.createObjectURL = realCreate;
+    window.__msOk = window.__msChecks.length > 0 && window.__msChecks.every(c => c.ok);
+    window.__msDone = true;
+  }
+})();

@@ -159,6 +159,7 @@
     "Send": "Ipadala",
     "Talk to a SEA ESTATES broker": "Makipag-usap sa broker ng SEA ESTATES",
     "Question": "Tanong",
+    "The report itself is in English.": "Nasa Ingles ang mismong report.",
     "Data gathered": "Nakalap na ang datos",
     "Checked by a person": "Sinuri ng tao",
     "Ready ": "Handa na",
@@ -474,7 +475,8 @@
       '<dt>' + E("Spot") + '</dt><dd>' + esc(placeLabel(form.place) || form.place.label || "") + '</dd>' +
       '<dt>' + E("Question") + '</dt><dd>' + esc(q) + '</dd>' +
       (config && config.ready_by ? '<dt>' + E("Ready") + '</dt><dd>' + E("by {time}", { time: manilaTime(config.ready_by) }) + '</dd>' : "") + '</dl>' +
-      '<p class="lr-fine">' + E("Full refund if the data for this spot is too thin for a sound report, or if the report is late.") + ' ' + E("Once a good report is delivered there is no refund, but a wrong detail is corrected free.") + '</p></div>' +
+      '<p class="lr-fine">' + E("Full refund if the data for this spot is too thin for a sound report, or if the report is late.") + ' ' + E("Once a good report is delivered there is no refund, but a wrong detail is corrected free.") + '</p>' +
+      (lang() === "fil" ? '<p class="lr-fine">' + E("The report itself is in English.") + '</p>' : "") + '</div>' +
       '<form data-lr-pay novalidate><h2>' + E("Where do we send the link?") + '</h2><p class="lr-fine">' + E("Give an email or a mobile number. One is enough.") + '</p><div class="lr-fields">' +
       '<label class="lr-field">' + E("Email") + '<input name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" value="' + esc(c.email || "") + '"><span class="lr-err" data-lr-err="email" role="alert"></span></label>' +
       '<label class="lr-field">' + E("Mobile number") + '<input name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" value="' + esc(c.phone || "") + '"><small>0917 123 4567</small><span class="lr-err" data-lr-err="phone" role="alert"></span></label>' +
@@ -616,7 +618,7 @@
   /* The report: verdict first, then the proof, then what to do. `o` is absent for the sample. */
   function list(items) { return items && items.length ? '<ul>' + items.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join("") + '</ul>' : ""; }
   var CALL = { go: "Go", test: "Test first", not_backed: "Not backed" };
-  function reportPage(r, o) {
+  function reportPage(r, o, plain) {
     var v = r.verdict || {}, a = r.about || {}, p = r.place || {}, loc = r.location || {}, ch = r.checks || {}, people = r.people || {};
     var rc = people.roof_check, ringsRows = (people.rings || []);
     var r1 = ringsRows.filter(function (x) { return x.km === 1; })[0], r3 = ringsRows.filter(function (x) { return x.km === 3; })[0];
@@ -638,13 +640,13 @@
       '<div class="lr-rate" data-lr-rate><p>' + E("Was this report useful?") + '</p><div role="group" aria-label="' + E("Was this report useful?") + '">' + [1, 2, 3, 4, 5].map(function (n) { return '<button type="button" data-lr-star="' + n + '" aria-label="' + n + ' of 5" aria-pressed="' + (o.rating === n ? "true" : "false") + '">' + n + '</button>'; }).join("") + '</div><p class="lr-status" data-lr-rate-status role="status">' + (o.rating ? E("Thank you.") : "") + '</p></div>' +
       '<details class="lr-say"><summary>' + E("Report a wrong detail") + '</summary><form data-lr-say="wrong"><textarea name="text" maxlength="600" rows="3" aria-label="' + E("Report a wrong detail") + '"></textarea><button type="submit" class="lr-btn lr-btn-quiet">' + E("Send") + '</button><p class="lr-status" role="status"></p></form></details>' +
       (o.question_asked ? "" : '<details class="lr-say"><summary>' + E("Ask one follow-up question") + '</summary><form data-lr-say="question"><textarea name="text" maxlength="600" rows="3" aria-label="' + E("Ask one follow-up question") + '"></textarea><button type="submit" class="lr-btn lr-btn-quiet">' + E("Send") + '</button><p class="lr-status" role="status"></p></form></details>') + '</section>' : "";
-    return '<article class="lr-report">' + (o ? "" : '<p class="lr-note">' + E("Sample report") + '. ' + esc(a.sample_note || "") + '</p>') +
+    return '<article class="lr-report">' + (o || plain ? "" : '<p class="lr-note">' + E("Sample report") + '. ' + esc(a.sample_note || "") + '</p>') +
       '<header class="lr-verdict"><p class="lr-where">Location Business Report for ' + esc([p.barangay, p.town, p.province].filter(Boolean).join(", ")) + '</p>' +
       '<h1>' + esc(v.sentence || "") + '</h1>' +
       '<ol class="lr-reasons">' + (v.reasons || []).map(function (x) { return '<li>' + esc(x.text) + '</li>'; }).join("") + '</ol>' +
       '<div class="lr-score"><div class="lr-score-total"><b>' + esc(v.score) + '</b><span>out of 100</span></div><ul>' + (v.score_parts || []).map(function (s) { return '<li><span>' + esc(s.name) + '</span><span class="lr-bar"><i style="width:' + Math.max(0, Math.min(100, Math.round(100 * s.points / (s.max || 1)))) + '%"></i></span><span>' + esc(s.points) + ' of ' + esc(s.max) + '</span></li>'; }).join("") + '</ul></div>' +
       '<p class="lr-conf lr-conf-' + esc(v.confidence) + '"><b>' + esc(conf) + '.</b> ' + esc(v.confidence_why || "") + '</p>' +
-      ((v.ideas || []).length ? '<div class="lr-idea-calls"><h2>' + (o ? "Your idea, checked" : "The customer\u2019s idea, checked") + '</h2>' + v.ideas.map(function (d) { return '<div class="lr-idea lr-idea-' + esc(d.call) + '"><h3>' + esc(d.name) + ' <span>' + esc(CALL[d.call] || "") + '</span></h3><p>' + esc(d.why) + '</p><p><b>What would change this:</b> ' + esc(d.would_change) + '</p></div>'; }).join("") + '</div>' : "") +
+      ((v.ideas || []).length ? '<div class="lr-idea-calls"><h2>' + (o || plain ? "Your idea, checked" : "The customer\u2019s idea, checked") + '</h2>' + v.ideas.map(function (d) { return '<div class="lr-idea lr-idea-' + esc(d.call) + '"><h3>' + esc(d.name) + ' <span>' + esc(CALL[d.call] || "") + '</span></h3><p>' + esc(d.why) + '</p><p><b>What would change this:</b> ' + esc(d.would_change) + '</p></div>'; }).join("") + '</div>' : "") +
       actions + '</header>' +
       '<section class="lr-proof"><h2>The businesses this spot backs, best first</h2><p class="lr-fine">A business ranks high when fewer of it stand here than at similar places, and enough household spending is within reach.</p><ol class="lr-bizlist">' + biz + '</ol></section>' +
       '<section class="lr-proof"><h2>People and spending</h2>' + (r1 && r3 ? rings(r1.mid, r3.mid) : "") +
@@ -681,7 +683,27 @@
     if (!root || !root.isConnected) return;
     var hadMap = !!root.querySelector("#lr-map") && routeNow.path === "location-report" && (routeNow.params.get("step") || "1") === "1" && map;
     if (hadMap) { paintPlace(); var sel = root.querySelector("[data-lr-town]"); if (sel && snap && sel.options.length < 2) { root.innerHTML = inner(); map = null; wire(); } return; }
+    // A late answer (settings, the data file) must not wipe what someone is typing.
+    var typed = [], messages = [], focus = document.activeElement && root.contains(document.activeElement) ? document.activeElement : null;
+    var focusKey = focus && focus.name ? focus.name + "|" + (focus.type === "radio" ? focus.value : "") : "";
+    root.querySelectorAll("input[name], textarea[name], select[name]").forEach(function (n) { typed.push([n.name, n.type, n.value, n.checked]); });
+    root.querySelectorAll("[data-lr-err], [data-lr-idea-err]").forEach(function (n, i) { messages[i] = n.textContent; });
     root.innerHTML = inner(); wire();
+    typed.forEach(function (t) {
+      root.querySelectorAll('[name="' + t[0] + '"]').forEach(function (n) {
+        if (n.type !== t[1]) return;
+        if (n.type === "radio") { if (n.value === t[2]) n.checked = t[3]; }
+        else if (n.type === "checkbox") n.checked = t[3];
+        else n.value = t[2];
+      });
+    });
+    var ideasBox = root.querySelector("[data-lr-ideas]"), ideaMode = root.querySelector('[name="mode"][value="idea"]');
+    if (ideasBox && ideaMode) ideasBox.hidden = !ideaMode.checked;
+    root.querySelectorAll("[data-lr-err], [data-lr-idea-err]").forEach(function (n, i) { if (messages[i]) n.textContent = messages[i]; });
+    if (focusKey) {
+      var again = Array.prototype.filter.call(root.querySelectorAll('[name="' + focusKey.split("|")[0] + '"]'), function (n) { return n.type !== "radio" || n.value === focusKey.split("|")[1]; })[0];
+      if (again) { try { again.focus({ preventScroll: true }); } catch (e) { /* older browsers */ } }
+    }
   }
   function wire() {
     var r = routeNow, step = r.params.get("step") || "1";
@@ -793,6 +815,8 @@
       if (route.path.indexOf("report") === 0) return (order && route.path !== "report/sample" && route.path !== "report" ? order.order_no + " | " : "") + "Location Business Report | SEA ESTATES";
       return "Location report: what business fits your lot | SEA ESTATES";
     },
+    /* The report exactly as the customer will see it, for the back office before publishing. */
+    preview: function (report) { ensureCss(); return '<div class="lr">' + reportPage(report, null, true) + '</div>'; },
     html: function (route) { ensureCss(); routeNow = route; return '<div class="lr" data-lr>' + inner() + '</div>'; },
     bind: function (el, route) {
       if (!el) return;
@@ -806,7 +830,7 @@
       if (route.path === "report/sample" && !sample) fetch(SAMPLE_URL).then(function (r) { return r.json(); }).then(function (d) { sample = d; redraw(); }, function () {});
       var k = route.path.indexOf("report/") === 0 ? parseKey(route.path) : null;
       if (k && orderKey !== k.no + "." + k.code) { pollStart = 0; loadOrder(k); }
-      else if (k) schedulePoll(k);
+      else if (k && order && ["ready", "refunded"].indexOf(order.status) === -1) loadOrder(k, true); // coming back to the page asks again at once
       wire();
     }
   };

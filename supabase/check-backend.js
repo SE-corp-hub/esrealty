@@ -177,6 +177,9 @@ const REST_TABLES = [
   { table: "push_config", note: "phone alert key (migrations/0003)", anonDenied: true, pending: "0003" },
   { table: "site_settings", note: "website settings (migrations/0005)", pending: "0005" },
   { table: "agent_reviews", note: "client reviews (migrations/0016)", anonDenied: true, pending: "0016" },
+  { table: "report_orders", note: "paid location report orders (migrations/0024)", anonDenied: true, pending: "0024" },
+  { table: "report_events", note: "history of each report order (migrations/0024)", anonDenied: true, pending: "0024" },
+  { table: "report_funnel_daily", note: "daily counts for the report page (migrations/0024)", anonDenied: true, pending: "0024" },
 ];
 
 // Columns other code depends on. A missing column answers 400 (42703).

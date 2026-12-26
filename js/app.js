@@ -20559,7 +20559,7 @@ const ccBtn = e.target.closest("[data-cc-calc]");
     save(); render(); toast("Generated pending payouts for " + missings.length + " closed deal(s)", "ok");
   }
   function adminTabAllowed(tab) {
-    const capability = { overview: "brokerage.view", commission: "commission.manage", payouts: "payout.approve", analytics: "brokerage.view", cobroke: "brokerage.view", inventory: "inventory.view", compliance: "brokerage.view", ads: "brokerage.view", "value-guide": "brokerage.view" };
+    const capability = { overview: "brokerage.view", commission: "commission.manage", payouts: "payout.approve", analytics: "brokerage.view", cobroke: "brokerage.view", inventory: "inventory.view", compliance: "brokerage.view", ads: "brokerage.view", "value-guide": "brokerage.view", "report-orders": "brokerage.view" };
     return can(capability[tab] || "brokerage.view");
   }
 
@@ -20815,15 +20815,25 @@ const ccBtn = e.target.closest("[data-cc-calc]");
 
   function renderAdmin() {
     if (!canBroker()) return '<div class="hero"><div><h1>Brokerage</h1></div></div><div class="card card-pad empty">' + icon("shield", 40) + "<h3>Brokers / admins only</h3><p>Commission, payouts, analytics, and inventory are restricted to brokerage roles.</p></div>";
-    const tabs = [["overview", "Overview"], ["commission", "Commission"], ["payouts", "Payouts"], ["analytics", "Analytics"], ["cobroke", "Co-Broke"], ["inventory", "Inventory"], ["compliance", "Compliance"], ["ads", "Ads"], ["value-guide", "Value Guide"]].filter(x => adminTabAllowed(x[0]));
+    const tabs = [["overview", "Overview"], ["commission", "Commission"], ["payouts", "Payouts"], ["analytics", "Analytics"], ["cobroke", "Co-Broke"], ["inventory", "Inventory"], ["compliance", "Compliance"], ["ads", "Ads"], ["value-guide", "Value Guide"], ["report-orders", "Report orders"]].filter(x => adminTabAllowed(x[0]));
     const tab = adminTabAllowed(state.adminTab) ? state.adminTab : "overview";
     if (state.adminTab !== tab) state.adminTab = tab;
     let html = '<div class="hero"><div><h1>Brokerage</h1><p>Commission management, payouts, team performance, and developer inventory.</p></div>' +
       '<div class="actions"><button class="btn btn-ghost btn-sm" data-tl-toggle>' + icon("moon", 14) + (lang === "fil" ? " English" : " Filipino") + "</button></div></div>";
     if (roleIs("broker")) html += '<div class="notice-banner">' + icon("shield", 14) + '<span><b>Private brokerage workspace:</b> transactions, commissions, payouts, and team leads belong to ' + esc((currentUser && currentUser.name) || "this broker") + '. Listings and Inventory use the shared catalog.</span></div>';
     html += '<div class="tabs-row mb-16">' + tabs.map(x => '<button class="tab-btn' + (tab === x[0] ? " on" : "") + '" data-admin-tab="' + x[0] + '">' + x[1] + "</button>").join("") + "</div>";
-    html += '<div id="admin-body">' + (tab === "overview" ? adminOverview() : tab === "commission" ? adminCommission() : tab === "payouts" ? adminPayouts() : tab === "cobroke" ? adminCobroke() : tab === "analytics" ? adminAnalytics() : tab === "inventory" ? adminInventory() : tab === "compliance" ? adminCompliance() : tab === "ads" ? renderAds() : tab === "value-guide" ? adminValueGuide() : "") + "</div>";
+    html += '<div id="admin-body">' + (tab === "overview" ? adminOverview() : tab === "commission" ? adminCommission() : tab === "payouts" ? adminPayouts() : tab === "cobroke" ? adminCobroke() : tab === "analytics" ? adminAnalytics() : tab === "inventory" ? adminInventory() : tab === "compliance" ? adminCompliance() : tab === "ads" ? renderAds() : tab === "value-guide" ? adminValueGuide() : tab === "report-orders" ? adminReportOrders() : "") + "</div>";
     return html;
+  }
+  /* Paid Location Business Report orders (js/report_orders.js). The file is fetched the first
+     time the tab is opened, and it draws inside its own box. */
+  function adminReportOrders() {
+    const RO = window.ESREALTY_REPORT_ORDERS;
+    if (RO) return RO.html();
+    window.ESREALTY_UTIL.loadScriptOnce("js/report_orders.js?v=1", "ESREALTY_REPORT_ORDERS").then(() => {
+      if (window.ESREALTY_REPORT_ORDERS && state.view === "admin" && state.adminTab === "report-orders") render();
+    });
+    return '<div class="card card-pad" role="status">Loading the report orders…</div>';
   }
   function adminOverview() {
     const closed = closedTransactions();
@@ -21123,6 +21133,9 @@ const ccBtn = e.target.closest("[data-cc-calc]");
   }
   let adminHooked = false;
   function bindAdmin() {
+    if (state.adminTab === "report-orders" && window.ESREALTY_REPORT_ORDERS) {
+      window.ESREALTY_REPORT_ORDERS.bind(document.getElementById("admin-body"), { superAdmin: roleIs("super-admin"), toast: toast });
+    }
     if (!adminHooked) {
       adminHooked = true;
       document.addEventListener("change", e => {

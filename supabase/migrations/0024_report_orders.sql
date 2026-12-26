@@ -122,7 +122,7 @@ returns integer language plpgsql security definer set search_path to 'public' as
 declare n integer;
 begin
   insert into public.notifications (user_id, type, title, body, link_view)
-  select p.id, 'info', left(coalesce(p_title, ''), 160), left(coalesce(p_body, ''), 600), 'report-orders'
+  select p.id, 'info', left(coalesce(p_title, ''), 160), left(coalesce(p_body, ''), 600), 'admin:report-orders'
   from public.profiles p
   where p.role = 'super-admin' and p.registration_status = 'approved';
   get diagnostics n = row_count;

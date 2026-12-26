@@ -1,0 +1,307 @@
+/* Back office > Brokerage > Report orders: the queue of paid Location Business Report orders.
+ *
+ * Staff see what is due and when, start an order, download the file the report maker needs
+ * (no customer contact details in it), load the finished report, have the program check it,
+ * preview it as the customer will see it, publish, refund, record the invoice number and fetch
+ * the customer's private link. The Super Admin also holds the switch, the price, the daily cap
+ * and the seller details here.
+ *
+ * Every call goes to the report-order function with the signed-in person's token; the function
+ * checks the role again. The settings are one row of site_settings (key locationReport), which
+ * only a Super Admin may write. This file draws inside its own box and never calls the app's
+ * render, so typing in the report box is not lost when something else redraws.
+ *
+ * UMD: the browser gets window.ESREALTY_REPORT_ORDERS, Node gets the pure helpers for the test. */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory(null);
+  else root.ESREALTY_REPORT_ORDERS = factory(root);
+})(typeof self !== "undefined" ? self : this, function (win) {
+  "use strict";
+
+  var STATUS = { awaiting_payment: "Waiting for payment", paid: "Paid, not started", preparing: "Being prepared", ready: "Delivered", refunded: "Refunded", expired: "Not paid in time" };
+  var FUNNEL = [["snapshot", "Saw the free numbers"], ["order_started", "Started an order"], ["paid", "Paid"], ["delivered", "Delivered"], ["refunded", "Refunded"], ["broker_lead", "Asked for a broker"]];
+
+  function esc(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function peso(centavos) { return "\u20b1" + new Intl.NumberFormat("en-PH", { maximumFractionDigits: 2 }).format((Number(centavos) || 0) / 100); }
+  function manila(iso) {
+    if (!iso) return "";
+    try { return new Intl.DateTimeFormat("en-PH", { timeZone: "Asia/Manila", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso)); } catch (e) { return String(iso); }
+  }
+
+  /* How long until the report is due, in words. Only paid orders that are not delivered have a clock. */
+  function timeLeft(order, nowMs) {
+    if (!order || !order.ready_by || ["paid", "preparing"].indexOf(order.status) === -1) return { text: "", late: false };
+    var mins = Math.round((new Date(order.ready_by).getTime() - nowMs) / 60000), late = mins < 0, m = Math.abs(mins);
+    var words = m >= 120 ? Math.round(m / 60) + " hours" : m >= 60 ? "1 hour " + (m - 60) + " min" : m + " min";
+    return { text: late ? "Late by " + words : words + " left", late: late };
+  }
+
+  /* Paid work first (the one due soonest on top), then unpaid, then finished, newest first. */
+  function sortQueue(orders) {
+    var rank = function (o) { return o.status === "paid" || o.status === "preparing" ? 0 : o.status === "awaiting_payment" ? 1 : 2; };
+    return orders.slice().sort(function (a, b) {
+      var d = rank(a) - rank(b);
+      if (d) return d;
+      if (rank(a) === 0) return String(a.ready_by || "").localeCompare(String(b.ready_by || ""));
+      return String(b.created_at || "").localeCompare(String(a.created_at || ""));
+    });
+  }
+
+  function funnelTotals(rows) {
+    var out = {};
+    (rows || []).forEach(function (r) { out[r.step] = (out[r.step] || 0) + (Number(r.n) || 0); });
+    return out;
+  }
+
+  /* What the report maker needs, and nothing that identifies the customer. */
+  function makerFile(o) {
+    return {
+      order_no: o.order_no, lat: o.lat, lon: o.lon, place: o.place || {}, goal: o.goal || {}, lot: o.lot || {}, facts: o.facts || {},
+      language_of_customer: o.lang || "en", ready_by: o.ready_by || null, paid_at: o.paid_at || null,
+      steps: [
+        "python tools/location/loc.py data " + o.lat + " " + o.lon + " > data.json",
+        "python tools/location/loc.py near " + o.lat + " " + o.lon,
+        "node tools/location/draft_report.js data.json " + o.order_no + " > report.json",
+        "Write every sentence marked WRITE, using only figures from data.json and the near output, then load report.json in Report orders.",
+      ],
+    };
+  }
+
+  function settingsFromForm(get) {
+    var price = Math.round(Number(get("price")) * 100), cap = Math.round(Number(get("cap"))), cutoff = Math.round(Number(get("cutoff")));
+    var problems = [];
+    if (!(price >= 2000 && price <= 10000000)) problems.push("The price must be between \u20b120 and \u20b1100,000.");
+    if (!(cap >= 0 && cap <= 200)) problems.push("The daily cap must be between 0 and 200. Use 0 to pause orders.");
+    if (!(cutoff >= 6 && cutoff <= 20)) problems.push("The cut-off hour must be between 6 and 20.");
+    return { problems: problems, value: { enabled: get("enabled") === true, priceCentavos: price, dailyCap: cap, cutoffHour: cutoff, sellerName: String(get("sellerName") || "").trim().slice(0, 160), sellerAddress: String(get("sellerAddress") || "").trim().slice(0, 240), sellerTin: String(get("sellerTin") || "").trim().slice(0, 40) } };
+  }
+
+  var pure = { STATUS: STATUS, timeLeft: timeLeft, sortQueue: sortQueue, funnelTotals: funnelTotals, makerFile: makerFile, settingsFromForm: settingsFromForm, peso: peso };
+  if (!win) return pure;
+
+  /* ---------------- browser part ---------------- */
+  var el = null, opts = {}, list = null, listError = "", one = null, openId = "", busy = false, checked = null, draft = "", lastLoad = 0;
+
+  function api() { return String(win.ESREALTY_API_BASE || "").replace(/\/listing-api\/api$/, "/report-order"); }
+  function token() {
+    var sb = win.ESREALTY_SUPABASE;
+    if (!sb) return Promise.resolve("");
+    return sb.auth.getSession().then(function (r) { return r.data && r.data.session ? r.data.session.access_token : ""; }, function () { return ""; });
+  }
+  function call(method, path, body) {
+    return token().then(function (t) {
+      if (!t) throw new Error("Sign in again to continue.");
+      var h = { Accept: "application/json", Authorization: "Bearer " + t };
+      if (body !== undefined) h["Content-Type"] = "application/json";
+      return fetch(api() + path, { method: method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (!res.ok) { var e = new Error(data.error || (res.status === 404 ? "The report-order function is not deployed yet." : "The request failed (" + res.status + ").")); e.problems = data.problems; e.status = res.status; throw e; }
+        return data;
+      });
+    });
+  }
+  function toast(msg, kind) { if (opts.toast) opts.toast(msg, kind); }
+  function alive() { return el && el.isConnected; }
+
+  function loadList() {
+    listError = ""; lastLoad = Date.now();
+    return call("GET", "/admin/orders").then(function (d) { list = d; }, function (e) { listError = e.message; }).then(draw);
+  }
+  function loadOne(id) {
+    openId = id; one = null; checked = null; draft = ""; draw();
+    return call("GET", "/admin/orders/" + id).then(function (d) { if (openId === id) one = d; }, function (e) { toast(e.message, "err"); openId = ""; }).then(draw);
+  }
+
+  function ready(flag, yes, no) { return '<span class="badge ' + (flag ? "green" : "gold") + '">' + esc(flag ? yes : no) + '</span>'; }
+  function stat(label, value) { return '<div class="ls-stat"><div class="ls-stat-v">' + esc(value) + '</div><div class="ls-stat-l dim">' + esc(label) + '</div></div>'; }
+  function badge(o) {
+    var t = timeLeft(o, Date.now()), tone = o.status === "ready" ? "green" : o.status === "refunded" || o.status === "expired" || t.late ? "red" : "gold";
+    return '<span class="badge ' + tone + '">' + esc(STATUS[o.status] || o.status) + '</span>';
+  }
+  function question(o) {
+    var g = o.goal || {};
+    return g.mode === "idea" ? "Idea: " + (g.ideas || []).filter(Boolean).join(", ") : "Best business for the spot";
+  }
+  function placeText(o) { var p = o.place || {}; return [p.barangay, p.town, p.province].filter(Boolean).join(", ") || p.label || (Number(o.lat).toFixed(4) + ", " + Number(o.lon).toFixed(4)); }
+
+  function settingsCard(s) {
+    if (!opts.superAdmin) return '<p class="dim tiny">The switch, price and seller details are set by the Super Admin.</p>';
+    var f = function (id, label, value, attrs, hint) { return '<div class="field"><label for="ro-' + id + '">' + esc(label) + '</label><input class="input" id="ro-' + id + '" value="' + esc(value) + '" ' + (attrs || "") + '>' + (hint ? '<p class="dim tiny">' + esc(hint) + '</p>' : "") + '</div>'; };
+    return '<div class="card card-pad mb-24"><h3>Page settings</h3>' +
+      '<label class="row mt-8" style="gap:10px;align-items:center;min-height:44px"><input type="checkbox" id="ro-enabled"' + (s.enabled ? " checked" : "") + ' style="width:20px;height:20px"><span><b>The page is open to the public</b><br><span class="dim tiny">Off: only signed-in staff can place a test order. Turn it on only after the lawyer\u2019s go-ahead, with live PayMongo keys and a working notice channel.</span></span></label>' +
+      '<div class="grid grid-3 mt-16">' + f("price", "Price in pesos", (s.priceCentavos / 100), 'type="number" min="20" max="100000" step="1" inputmode="numeric"') +
+      f("cap", "Orders a day", s.dailyCap, 'type="number" min="0" max="200" step="1" inputmode="numeric"', "0 pauses new orders.") +
+      f("cutoff", "Same-day cut-off hour", s.cutoffHour, 'type="number" min="6" max="20" step="1" inputmode="numeric"', "Paid before this hour: ready by 6 PM. Later: 12 noon next day.") + '</div>' +
+      '<div class="grid grid-3 mt-8">' + f("sellerName", "Seller name on the pay page", s.sellerName, 'maxlength="160"') + f("sellerAddress", "Seller address", s.sellerAddress, 'maxlength="240"') + f("sellerTin", "TIN", s.sellerTin, 'maxlength="40"') + '</div>' +
+      '<button type="button" class="btn btn-primary mt-16" data-ro-save-settings>Save settings</button> <span class="dim tiny" data-ro-settings-status role="status"></span></div>';
+  }
+
+  function listHtml() {
+    if (listError) return '<div class="card card-pad"><h3>Report orders</h3><p class="mt-8">' + esc(listError) + '</p><p class="dim tiny mt-8">This view needs migration 0024 applied and the report-order function deployed.</p><button type="button" class="btn btn-sm mt-16" data-ro-reload>Try again</button></div>';
+    if (!list) return '<div class="card card-pad" role="status">Loading the report orders\u2026</div>';
+    var s = list.settings || {}, totals = funnelTotals(list.funnel), orders = sortQueue(list.orders || []);
+    var due = orders.filter(function (o) { return o.status === "paid" || o.status === "preparing"; });
+    var html = '<div class="card card-pad mb-24"><div class="row spread"><div><h3>Location Business Report orders</h3><p class="dim mt-8">Paid orders are due at the time shown. Start an order, load the finished report, check it, then publish.</p></div>' +
+      '<span class="badge ' + (s.enabled ? "green" : "gold") + '">' + (s.enabled ? "Open to the public" : "Switched off") + '</span></div>' +
+      '<p class="mt-16" style="display:flex;flex-wrap:wrap;gap:8px">' + ready(list.payments_ready, "PayMongo key set", "No PayMongo key") + ready(list.webhook_ready, "Webhook secret set", "No webhook secret") + ready(list.email_ready, "Email notices on", "No email service") + ready(list.sms_ready, "SMS notices on", "No SMS service") + '</p>' +
+      (!list.email_ready && !list.sms_ready ? '<p class="dim tiny mt-8">With no email or SMS service the customer still sees the link on screen after paying. Use \u201cGet the customer\u2019s link\u201d on an order to send it by hand.</p>' : "") + '</div>';
+    html += '<div class="ls-stat-row mb-24">' + stat("Due now", due.length) + FUNNEL.map(function (f) { return stat(f[1] + ", 30 days", totals[f[0]] || 0); }).join("") + '</div>';
+    html += '<div class="card card-pad mb-24"><h3>Queue</h3>';
+    if (!orders.length) html += '<p class="dim mt-8">No orders yet. When the page is off you can place a test order yourself: open the public site while signed in and go to #/location-report.</p>';
+    else {
+      html += '<div class="table-wrap mt-8"><table class="data"><tr><th>Order</th><th>Status</th><th>Due</th><th>Place</th><th>Question</th><th>Paid</th><th></th></tr>';
+      orders.forEach(function (o) {
+        var t = timeLeft(o, Date.now());
+        html += '<tr><td><b>' + esc(o.order_no) + '</b></td><td>' + badge(o) + '</td><td>' + (t.text ? '<span' + (t.late ? ' style="color:var(--red);font-weight:700"' : "") + '>' + esc(t.text) + '</span><br><span class="dim tiny">' + esc(manila(o.ready_by)) + '</span>' : esc(o.delivered_at ? "Sent " + manila(o.delivered_at) : "")) + '</td><td>' + esc(placeText(o)) + '</td><td>' + esc(question(o)) + '</td><td>' + esc(o.paid_at ? manila(o.paid_at) : "") + '</td><td><button type="button" class="btn btn-sm" data-ro-open="' + esc(o.id) + '">Open</button></td></tr>';
+      });
+      html += '</table></div>';
+    }
+    html += '</div>' + settingsCard(s);
+    return html;
+  }
+
+  function detailHtml() {
+    if (!one) return '<div class="card card-pad" role="status">Loading the order\u2026</div>';
+    var o = one.order, t = timeLeft(o, Date.now()), paidWork = o.status === "paid" || o.status === "preparing", canReport = paidWork || o.status === "ready";
+    var kv = function (k, v) { return v ? '<tr><td class="dim">' + esc(k) + '</td><td>' + v + '</td></tr>' : ""; };
+    var pairs = function (obj) { return Object.keys(obj || {}).filter(function (k) { return obj[k] !== "" && obj[k] != null; }).map(function (k) { return esc(k) + ": " + esc(Array.isArray(obj[k]) ? obj[k].join(", ") : obj[k]); }).join("<br>"); };
+    var html = '<button type="button" class="btn btn-ghost btn-sm mb-16" data-ro-back>Back to the queue</button>' +
+      '<div class="card card-pad mb-24"><div class="row spread"><h3>' + esc(o.order_no) + '</h3>' + badge(o) + '</div>' +
+      (t.text ? '<p class="mt-8"' + (t.late ? ' style="color:var(--red);font-weight:700"' : "") + '>' + esc(t.text) + ', due ' + esc(manila(o.ready_by)) + '</p>' : "") +
+      '<div class="table-wrap mt-16"><table class="data">' +
+      kv("Spot", esc(placeText(o)) + ' <a href="https://www.google.com/maps?q=' + encodeURIComponent(o.lat + "," + o.lon) + '" target="_blank" rel="noopener">Open in Google Maps</a>') +
+      kv("Pin", esc(o.lat + ", " + o.lon) + (o.pin_changes ? " (changed once by the customer)" : "")) +
+      kv("Question", esc(question(o))) + kv("About the lot", pairs(o.lot)) + kv("Extra answers", pairs(o.facts)) + kv("Follow-up question", esc(o.question || "")) +
+      kv("Customer", esc([o.contact_name, o.contact_email, o.contact_phone].filter(Boolean).join(", ")) + (o.lang === "fil" ? " (reads the pages in Filipino)" : "")) +
+      kv("Broker follow-up", o.broker_followup ? "Asked for a broker to call" : "") + kv("From listing", esc(o.listing_id || "")) +
+      kv("Paid", o.paid_at ? esc(peso(o.price_centavos) + " on " + manila(o.paid_at) + (o.payment_method ? " by " + o.payment_method : "")) : "") +
+      kv("Delivered", o.delivered_at ? esc(manila(o.delivered_at) + ", version " + o.report_version + (o.first_opened_at ? ", opened " + manila(o.first_opened_at) : ", not opened yet")) : "") +
+      kv("Rating", o.rating ? esc(o.rating + " of 5") : "") + kv("Refund", o.refunded_at ? esc(manila(o.refunded_at) + ": " + (o.refund_reason || "")) : "") + '</table></div>' +
+      '<div class="mt-16" style="display:flex;flex-wrap:wrap;gap:8px">' +
+      (o.status === "paid" ? '<button type="button" class="btn btn-primary btn-sm" data-ro-start>Start work on it</button>' : "") +
+      (canReport ? '<button type="button" class="btn btn-sm" data-ro-maker>Download the file for the report maker</button>' : "") +
+      (o.status !== "awaiting_payment" && o.status !== "expired" ? '<button type="button" class="btn btn-sm" data-ro-link>Get the customer\u2019s link</button>' : "") + '</div>' +
+      '<p class="mt-8" data-ro-link-out role="status" style="overflow-wrap:anywhere"></p></div>';
+
+    if (canReport) {
+      html += '<div class="card card-pad mb-24"><h3>' + (o.status === "ready" ? "Publish a corrected report" : "Load the finished report") + '</h3>' +
+        '<p class="dim mt-8">Choose report.json or paste it below. The program checks its shape and refuses any figure in a sentence that the calculator did not produce.</p>' +
+        '<input type="file" class="mt-8" accept=".json,application/json" data-ro-file aria-label="Report file">' +
+        '<textarea class="input mt-8" data-ro-json rows="8" spellcheck="false" aria-label="Report JSON" style="font-family:ui-monospace,monospace;font-size:13px;width:100%"></textarea>' +
+        '<div class="mt-8" style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" class="btn btn-sm" data-ro-check>Check the report</button>' +
+        '<button type="button" class="btn btn-sm" data-ro-preview' + (checked && checked.ok ? "" : " disabled") + '>Preview as the customer sees it</button>' +
+        '<button type="button" class="btn btn-primary btn-sm" data-ro-publish' + (checked && checked.ok ? "" : " disabled") + '>' + (o.status === "ready" ? "Publish the correction" : "Publish and tell the customer") + '</button></div>' +
+        '<div class="mt-8" data-ro-check-out role="status">' + checkHtml() + '</div><div data-ro-preview-out></div></div>';
+    }
+    html += '<div class="card card-pad mb-24"><h3>Invoice and refund</h3><div class="grid grid-2 mt-8">' +
+      '<div class="field"><label for="ro-invoice">Invoice or receipt number</label><input class="input" id="ro-invoice" maxlength="60" value="' + esc(o.invoice_no || "") + '"><button type="button" class="btn btn-sm mt-8" data-ro-invoice>Save the number</button></div>' +
+      (canReport && o.status !== "refunded" ? '<div class="field"><label for="ro-refund">Reason for a full refund of ' + esc(peso(o.price_centavos)) + '</label><input class="input" id="ro-refund" maxlength="400" placeholder="for example: data too thin for this spot"><label class="row mt-8" style="gap:8px;align-items:center"><input type="checkbox" id="ro-refund-sure"> <span>Yes, send the money back now. This cannot be undone.</span></label><button type="button" class="btn btn-sm mt-8" data-ro-refund>Refund the customer</button></div>' : "") +
+      '</div></div>';
+    html += '<div class="card card-pad"><h3>What happened</h3>' + ((one.events || []).length ? '<div class="table-wrap mt-8"><table class="data">' + one.events.map(function (e) { return '<tr><td class="dim">' + esc(manila(e.created_at)) + '</td><td>' + esc(String(e.kind).replace(/_/g, " ")) + '</td><td class="dim tiny">' + esc(e.detail && Object.keys(e.detail).length ? JSON.stringify(e.detail).slice(0, 200) : "") + '</td></tr>'; }).join("") + '</table></div>' : '<p class="dim mt-8">Nothing yet.</p>') + '</div>';
+    return html;
+  }
+  function checkHtml() {
+    if (!checked) return "";
+    if (checked.ok) return '<p><span class="badge green">The report passes</span> You can preview and publish it.</p>';
+    return '<p><span class="badge red">' + checked.problems.length + ' to fix</span></p><ul class="mt-8">' + checked.problems.slice(0, 60).map(function (p) { return '<li><b>' + esc(p.where) + '</b>: ' + esc(p.problem) + '</li>'; }).join("") + '</ul>';
+  }
+
+  function draw() {
+    if (!alive()) return;
+    el.innerHTML = openId ? detailHtml() : listHtml();
+    var box = el.querySelector("[data-ro-json]");
+    if (box && draft) box.value = draft; // the pasted report survives a redraw
+  }
+  function parsed() {
+    var box = el.querySelector("[data-ro-json]"), text = box ? box.value.trim() : "";
+    if (!text) { toast("Choose the report file or paste the report first.", "err"); return null; }
+    try { return JSON.parse(text); } catch (e) { toast("That is not valid JSON: " + e.message, "err"); return null; }
+  }
+  function act(path, body, done) {
+    if (busy) return;
+    busy = true;
+    call("POST", "/admin/orders/" + openId + path, body).then(done, function (e) {
+      if (e.problems) { checked = { ok: false, problems: e.problems }; draw(); }
+      toast(e.message, "err");
+    }).then(function () { busy = false; });
+  }
+  function download(name, text) {
+    var url = URL.createObjectURL(new Blob([text], { type: "application/json" })), a = document.createElement("a");
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+
+  function onClick(ev) {
+    var t = ev.target.closest("button"); if (!t || !alive() || !el.contains(t)) return;
+    var has = function (name) { return t.hasAttribute(name); };
+    if (has("data-ro-reload")) { list = null; draw(); loadList(); }
+    else if (has("data-ro-open")) loadOne(t.getAttribute("data-ro-open"));
+    else if (has("data-ro-back")) { openId = ""; one = null; list = null; draw(); loadList(); }
+    else if (has("data-ro-save-settings")) {
+      var v = function (id) { var n = el.querySelector("#ro-" + id); return n ? (n.type === "checkbox" ? n.checked : n.value) : ""; };
+      var s = settingsFromForm(v), out = el.querySelector("[data-ro-settings-status]");
+      if (s.problems.length) { out.textContent = s.problems.join(" "); return; }
+      if (s.value.enabled && !(list && list.payments_ready && list.webhook_ready)) { out.textContent = "Add the PayMongo key and the webhook secret before opening the page to the public."; return; }
+      var sb = win.ESREALTY_SUPABASE;
+      if (!sb) { out.textContent = "The database is not connected."; return; }
+      t.disabled = true;
+      sb.from("site_settings").upsert({ key: "locationReport", value: s.value, is_public: true }, { onConflict: "key" }).then(function (r) {
+        t.disabled = false;
+        if (r.error) { out.textContent = "Not saved: " + r.error.message; return; }
+        toast(s.value.enabled ? "Saved. The page is open to the public." : "Saved. The page is switched off.", "ok");
+        list = null; draw(); loadList();
+      });
+    }
+    else if (has("data-ro-start")) act("/start", {}, function () { toast("Marked as being prepared.", "ok"); loadOne(openId); });
+    else if (has("data-ro-maker")) download(one.order.order_no + "-for-the-report-maker.json", JSON.stringify(makerFile(one.order), null, 1));
+    else if (has("data-ro-link")) act("/link", {}, function (d) { var out = el.querySelector("[data-ro-link-out]"); if (out) out.textContent = d.link; });
+    else if (has("data-ro-check")) { var r = parsed(); if (r) act("/check", { report: r }, function (d) { checked = { ok: !!d.ok, problems: d.problems || [] }; draw(); }); }
+    else if (has("data-ro-preview")) {
+      var rep = parsed(); if (!rep) return;
+      var out2 = el.querySelector("[data-ro-preview-out]");
+      win.ESREALTY_UTIL.loadScriptOnce("js/location_report.js?v=1", "ESREALTY_LOCATION_REPORT").then(function (LR) {
+        LR = LR || win.ESREALTY_LOCATION_REPORT;
+        if (out2 && LR && LR.preview) out2.innerHTML = '<div class="sf-site mt-16" style="border:1px solid var(--border);border-radius:12px;min-height:0">' + LR.preview(rep) + '</div>';
+      });
+    }
+    else if (has("data-ro-publish")) { var rp = parsed(); if (rp) act("/publish", { report: rp }, function (d) { toast("Published, version " + d.version + (d.notified && (d.notified.email || d.notified.sms) ? ". The customer was told." : ". No notice went out, so send the link by hand."), "ok"); loadOne(openId); }); }
+    else if (has("data-ro-invoice")) act("/invoice", { invoice_no: el.querySelector("#ro-invoice").value }, function () { toast("Invoice number saved.", "ok"); });
+    else if (has("data-ro-refund")) {
+      var reason = el.querySelector("#ro-refund").value.trim();
+      if (reason.length < 3) { toast("Give the reason for the refund.", "err"); return; }
+      if (!el.querySelector("#ro-refund-sure").checked) { toast("Tick the box to confirm the refund.", "err"); return; }
+      act("/refund", { reason: reason }, function () { toast("Refunded. The customer was told if a notice service is set up.", "ok"); loadOne(openId); });
+    }
+  }
+  function onChange(ev) {
+    var t = ev.target;
+    if (!alive() || !el.contains(t)) return;
+    if (t.matches("[data-ro-file]") && t.files && t.files[0]) {
+      if (t.files[0].size > 350000) { toast("That file is too large for a report.", "err"); return; }
+      t.files[0].text().then(function (text) { var box = el.querySelector("[data-ro-json]"); if (box) box.value = text; draft = text; checked = null; var out = el.querySelector("[data-ro-check-out]"); if (out) out.innerHTML = ""; });
+    }
+  }
+  function onInput(ev) {
+    // An edited report must be checked again before it can be published.
+    if (!alive() || !ev.target.matches || !ev.target.matches("[data-ro-json]")) return;
+    draft = ev.target.value;
+    if (checked) { checked = null; el.querySelectorAll("[data-ro-preview],[data-ro-publish]").forEach(function (b) { b.disabled = true; }); var out = el.querySelector("[data-ro-check-out]"); if (out) out.innerHTML = ""; }
+  }
+
+  var hooked = false;
+  return Object.assign({
+    html: function () { return '<div data-ro-root><div class="card card-pad" role="status">Loading the report orders\u2026</div></div>'; },
+    bind: function (host, options) {
+      var next = host && host.querySelector("[data-ro-root]");
+      if (!next) return;
+      opts = options || {};
+      if (!hooked) { hooked = true; document.addEventListener("click", onClick); document.addEventListener("change", onChange); document.addEventListener("input", onInput); }
+      el = next;
+      if (openId && one) { draw(); return; }
+      if (list || listError) draw();
+      // The app redraws often; ask the server again only when the list is older than half a minute.
+      if (!list || Date.now() - lastLoad > 30000) loadList();
+    },
+  }, pure);
+});

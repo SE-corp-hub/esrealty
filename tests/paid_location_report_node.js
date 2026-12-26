@@ -1,0 +1,103 @@
+/* The paid Location Business Report outside the function: the sample report, the draft tool, the
+ * back-office helpers, the late-order check, and that the pages are wired into the site the way
+ * the plan says (own menu link, lazy loading, off by default, nothing from another website). */
+const fs = require("fs");
+const PATH = require("path");
+const { pathToFileURL } = require("url");
+const ROOT = PATH.join(__dirname, "..");
+const L = (p) => fs.readFileSync(PATH.join(ROOT, p), "utf8");
+const checks = [];
+const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == null ? "" : String(detail).slice(0, 300) });
+
+(async () => {
+  const g = await import(pathToFileURL(PATH.join(ROOT, "supabase/functions/report-order/logic.ts")).href);
+  const RO = require("../js/report_orders.js");
+  const { draft } = require("../tools/location/draft_report.js");
+  const overdue = require("../tools/report_orders_overdue.js");
+
+  /* ---- the sample report is a real, valid report ---- */
+  const sample = JSON.parse(L("data/location-snapshot/sample-report.json"));
+  c("the sample report passes the shape check", g.validateReport(sample, "LR-SAMPLE00").length === 0, JSON.stringify(g.validateReport(sample, "LR-SAMPLE00")));
+  c("and the number guard: every figure in its sentences is the calculator's", g.numberGuard(sample).length === 0, JSON.stringify(g.numberGuard(sample)));
+  c("it says it is a sample and holds no customer", !!sample.about.sample_note && !/contact|email|phone/i.test(Object.keys(sample).join(",")));
+
+  /* ---- the draft tool ---- */
+  const data = { lat: 13.826, lon: 121.003, map_release: "2026-12-16.0", place: { town: "Bauan", province: "Batangas", region: "Calabarzon" }, people: { 1: 1585, 3: 31618 }, roof_check: { house_roofs_1km: 2274, people_from_roofs: 9096, people_on_map_1km: 1585 },
+    spending_month: { groceries: { 1: 3623019, 3: 72240235 } },
+    businesses: [{ name: "water refilling", kind: "neighbourhood", radius_km: 2, here: 0, usual: 0.7, usual_low: 0, usual_high: 1, spending_month: 31655126, nearest: "Alkawater", nearest_km: 2.9, rivals: [] }, { name: "bakery", kind: "neighbourhood", radius_km: 2, here: 1, usual: 0.2, usual_low: 0, usual_high: 0, spending_month: 31655126, rivals: [{ name: "Bakeshop", km: 1.2 }] }],
+    numbers: [0, 0.7, 1, 2, 2.9, 1585, 31618, 2274, 9096] };
+  const d = draft(data, "LR-ABCDEFGH", "2026-12-26");
+  c("a draft fills the tables from the calculator", d.people.rings.length === 2 && d.people.rings[0].mid === 1585 && d.people.rings[0].high === 9096 && d.people.spending[0].km3 === 72240235 && d.numbers.length === 9);
+  c("it keeps only businesses with fewer on the map than usual, and names the nearest one", d.businesses.length === 1 && d.businesses[0].name === "water refilling" && d.businesses[0].rivals[0].km === 2.9);
+  const notes = g.validateReport(d, "LR-ABCDEFGH");
+  c("a draft cannot be published until every WRITE note is replaced", notes.filter((p) => /WRITE/.test(p.problem)).length >= 8, notes.length);
+  c("the draft's standing limits line names what the report is not", /not an appraisal, a feasibility study or legal advice/.test(d.checks.limits[0]));
+
+  /* ---- back-office helpers ---- */
+  const now = Date.parse("2026-12-26T06:00:00Z");
+  c("time left: hours, then minutes, then late", RO.timeLeft({ status: "paid", ready_by: "2026-12-26T10:00:00Z" }, now).text === "4 hours left" && RO.timeLeft({ status: "preparing", ready_by: "2026-12-26T06:45:00Z" }, now).text === "45 min left" && RO.timeLeft({ status: "paid", ready_by: "2026-12-26T05:30:00Z" }, now).late === true);
+  c("a delivered or unpaid order has no clock", RO.timeLeft({ status: "ready", ready_by: "2026-12-26T05:30:00Z" }, now).text === "" && RO.timeLeft({ status: "awaiting_payment" }, now).text === "");
+  const q = RO.sortQueue([{ order_no: "A", status: "ready", created_at: "2026-12-26" }, { order_no: "B", status: "paid", ready_by: "2026-12-26T10:00:00Z" }, { order_no: "C", status: "preparing", ready_by: "2026-12-26T04:00:00Z" }, { order_no: "D", status: "awaiting_payment", created_at: "2026-12-26" }]).map((o) => o.order_no).join("");
+  c("the queue puts paid work first, the one due soonest on top", q === "CBDA", q);
+  c("the 30-day counts add up by step", JSON.stringify(RO.funnelTotals([{ step: "paid", n: 2 }, { step: "paid", n: 1 }, { step: "snapshot", n: 9 }])) === '{"paid":3,"snapshot":9}');
+  const mf = JSON.stringify(RO.makerFile({ order_no: "LR-ABCDEFGH", lat: 13.8, lon: 121, place: { town: "Bauan" }, goal: { mode: "best" }, contact_name: "Ana Reyes", contact_email: "ana@x.ph", contact_phone: "09171234567", question: "private", ready_by: "2026-12-26T10:00:00Z" }));
+  c("the report maker's file holds the pin and the steps, and no contact details", /13\.8/.test(mf) && /draft_report\.js data\.json LR-ABCDEFGH/.test(mf) && !/Ana|ana@x\.ph|0917|private/.test(mf), mf);
+  const form = (o) => (k) => o[k];
+  c("settings: pesos become centavos", RO.settingsFromForm(form({ enabled: true, price: "1299", cap: "5", cutoff: "14", sellerName: " SEA ESTATES " })).value.priceCentavos === 129900 && RO.settingsFromForm(form({ enabled: true, price: "1299", cap: "5", cutoff: "14", sellerName: " SEA ESTATES " })).value.sellerName === "SEA ESTATES");
+  c("settings: a silly price, cap or hour is refused", RO.settingsFromForm(form({ price: "5", cap: "500", cutoff: "23" })).problems.length === 3);
+  c("settings: the switch is on only when the box is ticked", RO.settingsFromForm(form({ enabled: "on", price: "999", cap: "5", cutoff: "14" })).value.enabled === false);
+
+  /* ---- the late-order check ---- */
+  const out = [];
+  let asked = "";
+  const r1 = await overdue.main([], async (sql) => { asked = sql; return [{ order_no: "LR-AAAAAAAA", hours_late: 2.5, alerted: false }]; }, (s) => out.push(s));
+  c("late orders: a plain run only works it out", /overdue_sweep\(true\)/.test(asked) && r1.found === 1 && r1.sent === 0);
+  const r2 = await overdue.main(["--send"], async (sql) => { asked = sql; return [{ order_no: "LR-AAAAAAAA", hours_late: 2.5, alerted: true }]; }, (s) => out.push(s));
+  c("late orders: --send alerts, and the log holds no order number", /overdue_sweep\(false\)/.test(asked) && r2.sent === 1 && !/LR-AAAAAAAA/.test(out.join(" ")));
+  const r3 = await overdue.main(["--send"], async () => { throw new Error("function public.report_orders_overdue_sweep(boolean) does not exist"); }, (s) => out.push(s));
+  c("late orders: before migration 0024 the run says so and does not fail", r3.pending === true && /apply migration 0024/.test(out.join(" ")));
+  c("the hourly workflow runs the late-order check", /node tools\/report_orders_overdue\.js --send/.test(L(".github/workflows/lead-response.yml")));
+
+  /* ---- wiring into the site ---- */
+  const sf = L("js/storefront.js"), page = L("js/location_report.js"), css = L("css/location_report.css"), index = L("index.html"), app = L("js/app.js");
+  c("the page code is fetched only when its routes open", /loadScriptOnce\("js\/location_report\.js\?v=\d+", "ESREALTY_LOCATION_REPORT"\)/.test(sf) && !/location_report(_pdf)?\.js|report_orders\.js/.test(index));
+  c("the routes are location-report, report and report/...", /function isReportRoute\(path\) \{ return path === "location-report" \|\| path === "report" \|\| path\.indexOf\("report\/"\) === 0; \}/.test(sf));
+  const services = sf.slice(sf.indexOf("var SERVICES = ["), sf.indexOf("];", sf.indexOf("var SERVICES = [")));
+  c("the menu link is not one of the nine services", services.length > 100 && !/location-report/.test(services) && /tourLink\("sf-drop-cta"\) \+ reportLink\("sf-drop-cta"\)/.test(sf) && /tourLink\("sf-nav-cta"\) \+ reportLink\("sf-nav-cta"\)/.test(sf));
+  c("every way in is hidden while the page is off", /function reportLink\(cls\) \{\s*if \(!lrOn\) return "";/.test(sf) && /if \(!lrOn \|\| listing\.latitude == null/.test(sf) && /if \(lrOn && \(current\.path === "home"/.test(sf));
+  c("the payment return moves the private code behind the #", /q\.get\("lr"\)/.test(sf) && /q\.get\("lr_back"\)/.test(sf) && /history\.replaceState\(null, "", location\.pathname \+ \(ok\.test\(key\) \? "#\/report\/" \+ key/.test(sf));
+  c("the privacy notice covers paid reports, PayMongo and the data collector", /<h2>Paid location reports<\/h2>/.test(sf) && /PayMongo on its own page/.test(sf) && /only the search area and business words/.test(sf) && /Unpaid orders are deleted after 7 days/.test(sf));
+  c("the page's notice version is the function's", new RegExp('NOTICE_VERSION = "' + g.PRIVACY_NOTICE_VERSION + '"').test(page));
+
+  // Every sentence the pages show has a Filipino version.
+  const filBlock = page.slice(page.indexOf("var FIL = {"), page.indexOf("\n  };", page.indexOf("var FIL = {")));
+  const keys = new Set([...filBlock.matchAll(/^\s*"((?:[^"\\]|\\.)+)":/gm)].map((m) => JSON.parse('"' + m[1] + '"')));
+  const body = page.slice(page.indexOf("\n  };", page.indexOf("var FIL = {")));
+  const used = new Set();
+  for (const m of body.matchAll(/\b[ET]\(([^;]*?)(?:, \{|\)\s*[+;,)])/g)) for (const s of m[1].matchAll(/"([A-Z](?:[^"\\]|\\.){4,})"/g)) used.add(JSON.parse('"' + s[1] + '"'));
+  const missing = [...used].filter((k) => !keys.has(k));
+  c("every page sentence has a Filipino version", keys.size >= 140 && used.size >= 100 && missing.length === 0, missing.join(" | "));
+  c("the report itself stays in English, and the page says so in Filipino", keys.has("The report itself is in English.") && /lang\(\) === "fil" \? '<p class="lr-fine">' \+ E\("The report itself is in English\."\)/.test(page));
+
+  c("design: site tokens only, no new colours beyond white", (css.match(/#[0-9a-fA-F]{3,8}\b/g) || []).every((h) => /^#(fff|A39A92)$/i.test(h)), [...new Set(css.match(/#[0-9a-fA-F]{3,8}\b/g) || [])].join(" "));
+  c("design: the ring drawing moves only when motion is allowed", /@media \(prefers-reduced-motion: no-preference\) \{\s*\.lr-ring-1/.test(css) && !/animation:[^;]*infinite/.test(css));
+  c("design: buttons and choices are at least 44 px", /\.lr-btn \{[^}]*min-height: 48px/.test(css) && /\.lr-chips span \{[^}]*min-height: 44px/.test(css) && /\.lr summary \{ min-height: 44px/.test(css));
+  c("design: keyboard focus is visible", /\.lr a:focus-visible[^{]*\{ outline: 3px solid var\(--sf-accent\)/.test(css));
+  c("nothing is loaded from another website", ![page, L("js/location_report_pdf.js"), L("js/report_orders.js")].some((s) => /<script[^>]+src=["']https?:|cdn\.|unpkg|jsdelivr/.test(s)));
+  c("the PDF and the spreadsheet use the site's own copies of their tools", /ESREALTY_PDF_LIB\.ensure\(\)/.test(L("js/location_report_pdf.js")) && /vendor\/qrcode\/qrcode\.min\.js/.test(L("js/location_report_pdf.js")) && /js\/xlsx_lite\.js/.test(L("js/location_report_pdf.js")));
+
+  /* ---- back office ---- */
+  c("Brokerage has a Report orders tab, fetched when opened", /\["report-orders", "Report orders"\]/.test(app) && /"report-orders": "brokerage\.view"/.test(app) && /loadScriptOnce\("js\/report_orders\.js\?v=\d+", "ESREALTY_REPORT_ORDERS"\)/.test(app));
+  c("the bell note for a late order opens that tab", /'admin:report-orders'/.test(L("supabase/migrations/0024_report_orders.sql")));
+  c("only a Super Admin is shown the switch", /if \(!opts\.superAdmin\) return/.test(L("js/report_orders.js")) && /superAdmin: roleIs\("super-admin"\)/.test(app));
+  c("the switch cannot be turned on without the PayMongo key and webhook secret", /s\.value\.enabled && !\(list && list\.payments_ready && list\.webhook_ready\)/.test(L("js/report_orders.js")));
+  c("the browser test runs on desktop and phone in CI", /tests\/run_all\.ps1 -Test location_report_e2e \|\|/.test(L(".github/workflows/tests.yml")) && /-Test location_report_e2e -Mobile/.test(L(".github/workflows/tests.yml")));
+  c("the cache version was bumped for this release", /const VERSION = "esrealty-pages-v(79|[89]\d|\d{3,})";/.test(L("sw.js")));
+  c("the function has its README with the release order", /## Release order/.test(L("supabase/functions/report-order/README.md")) && /Not confirmed without a PayMongo key/.test(L("supabase/functions/report-order/README.md")));
+
+  const ok = checks.every((x) => x.ok) && checks.length >= 35;
+  console.log("\n[paid_location_report_node] " + checks.length + " checks");
+  checks.forEach((x) => console.log("  [" + (x.ok ? "PASS" : "FAIL") + "] " + x.name + (x.ok ? "" : "  " + x.detail)));
+  console.log(ok ? "ALL PASS" : "FAILURES PRESENT");
+  process.exit(ok ? 0 : 1);
+})().catch((e) => { console.error(e); process.exit(1); });
