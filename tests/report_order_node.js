@@ -345,6 +345,10 @@ function goodReport(orderNo) {
     const good = await logic.verifyPaymongoSignature(signed(body, { t, live: true }), body, WEBHOOK_SECRET, Number(t));
     const tampered = await logic.verifyPaymongoSignature(signed(body, { t }), body + " ", WEBHOOK_SECRET, Number(t));
     c("signature: time, a dot and the raw body, HMAC-SHA256; live and test parts both read", good.ok && good.live === true && !tampered.ok);
+    const full = logic.validateOrder(Object.assign({}, GOOD_ORDER, { goal: { mode: "idea", ideas: ["Water refilling station"], about: "Purified and alkaline water, with delivery", experience: "No, this is my first", secret: "x" }, lot: { area: "200 to 500 sqm", sqm: "350", frontage: "12", road: "Barangay road", position: "Corner lot", use_now: "Empty", ground: "Flat", utilities: "Electricity, Water line", land_class: "Residential", tenure: "Mine", budget: "Under P100,000", beside: "A school gate", owner_name: "x" } }));
+    c("the lot screen's answers and the business details are kept, and unknown fields are dropped", full.ok && Object.keys(full.order.lot).length === 12 && full.order.lot.utilities === "Electricity, Water line" && full.order.lot.owner_name === undefined && full.order.goal.about === "Purified and alkaline water, with delivery" && full.order.goal.experience === "No, this is my first" && full.order.goal.secret === undefined, JSON.stringify(full));
+    const plain = logic.validateOrder(Object.assign({}, GOOD_ORDER, { goal: { mode: "best", ideas: ["x"], about: "y" } }));
+    c("business details are not kept when the customer asked for the best business", plain.ok && plain.order.goal.about === undefined && plain.order.goal.ideas.length === 0);
     c("contact match ignores +63 / 0 and letter case", logic.contactMatches({ contact_phone: "0917 123 4567" }, "+63 917 123 4567") && logic.contactMatches({ contact_email: "a@x.ph" }, "A@X.PH") && !logic.contactMatches({ contact_phone: "0917 123 4567" }, "0917 123 4568"));
     const no = logic.orderNoFrom(new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7]));
     c("order numbers look like LR-XXXXXXXX with no 0, O, 1 or I", logic.isOrderNo(no) && !/[01OI]/.test(no.slice(3)));

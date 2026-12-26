@@ -158,11 +158,12 @@ function cleanMap(raw: unknown, keys: string[], max: number): Record<string, str
 }
 
 export const PLACE_KEYS = ["label", "barangay", "town", "province", "region"];
-export const LOT_KEYS = ["area", "frontage", "road", "tenure", "rent", "budget"];
+// What the customer says about the lot: chips and short answers from the lot screen, and the budget.
+export const LOT_KEYS = ["area", "sqm", "frontage", "road", "position", "use_now", "ground", "utilities", "land_class", "tenure", "rent", "budget", "beside"];
 export const FACT_KEYS = ["frontage", "beside", "rent", "costs", "staff", "hours", "other"];
 
 export function cleanPlace(raw: unknown) { return cleanMap(raw, PLACE_KEYS, 120); }
-export function cleanLot(raw: unknown) { return cleanMap(raw, LOT_KEYS, 80); }
+export function cleanLot(raw: unknown) { return cleanMap(raw, LOT_KEYS, 200); }
 export function cleanFacts(raw: unknown) { return cleanMap(raw, FACT_KEYS, 600); }
 
 export function cleanSnapshot(raw: unknown): Record<string, number | string> | null {
@@ -201,7 +202,8 @@ export function validateOrder(body: Record<string, unknown>): { ok: true; order:
       lon: Math.round(lon * 1e6) / 1e6,
       place: cleanPlace(body.place),
       snapshot: cleanSnapshot(body.snapshot),
-      goal: { mode, ideas: mode === "idea" ? ideas : [] },
+      // The business details count only when the customer asked about their own idea.
+      goal: mode === "idea" ? { mode, ideas, about: str(goalRaw.about, 200), experience: str(goalRaw.experience, 40) } : { mode, ideas: [] },
       lot: cleanLot(body.lot),
       contact_name: str(contact.name, 160) || null,
       contact_email: email || null,

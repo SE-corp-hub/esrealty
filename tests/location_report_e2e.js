@@ -65,36 +65,52 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     chk("the main button is at least 44 px tall", btn.height >= 44, btn.height);
     q("[data-lr-confirm]").click();
 
-    /* ---- step 2: the question and the lot, before any numbers ---- */
+    /* ---- step 2: the goal, and the business when the customer has one in mind ---- */
     await until(() => q("[data-lr-goal]"));
-    chk("the customer's details come second, right after the pin", /step=2/.test(location.hash) && qa(".lr-steps li").length === 4 && /Details/.test(text(".lr-steps li.now")), text(".lr-steps li.now"));
-    chk("the idea boxes stay hidden until an idea is asked for", q("[data-lr-ideas]").hidden === true && getComputedStyle(q("[data-lr-ideas]")).display === "none");
+    chk("the goal comes second, right after the pin, on a five-part step bar", /step=2/.test(location.hash) && qa(".lr-steps li").length === 5 && /Goal/.test(text(".lr-steps li.now")), text(".lr-steps li.now"));
+    chk("the business questions stay hidden until an idea is asked for", q("[data-lr-ideas]").hidden === true && getComputedStyle(q("[data-lr-ideas]")).display === "none");
     const idea = q('[data-lr-goal] input[name="mode"][value="idea"]');
     idea.checked = true; idea.dispatchEvent(new Event("change", { bubbles: true }));
-    chk("choosing the idea question shows them", q("[data-lr-ideas]").hidden === false);
+    chk("choosing the idea question shows them", q("[data-lr-ideas]").hidden === false && !!q('[data-lr-ideas] [name="about"]') && qa('[data-lr-ideas] [name="experience"]').length === 2);
     q("[data-lr-goal]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await wait(150);
     chk("an empty idea is refused with a message beside the field", /idea/i.test(text("[data-lr-idea-err]")) && /step=2/.test(location.hash), text("[data-lr-idea-err]"));
-    q('[data-lr-goal] [name="idea1"]').value = "water refilling station";
-    const chip = q('[data-lr-goal] input[name="road"]'); if (chip) chip.checked = true;
+    qa("[data-lr-pick]").filter(b => /Water refilling/.test(b.textContent))[0].click();
+    chk("a tap on a common idea fills the box", q('[data-lr-goal] [name="idea1"]').value === "Water refilling station" && text("[data-lr-idea-err]") === "", q('[data-lr-goal] [name="idea1"]').value);
+    q('[data-lr-goal] [name="about"]').value = "Purified water with delivery";
+    q('[data-lr-goal] input[name="budget"]').checked = true;
     q("[data-lr-goal]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
 
-    /* ---- step 3: the free numbers, then the price ---- */
+    /* ---- step 3: the lot, in full ---- */
+    await until(() => q("[data-lr-lot]"));
+    const lotNames = ["area", "sqm", "frontage", "road", "position", "use_now", "ground", "utilities", "tenure", "land_class", "beside"];
+    chk("the lot screen asks for the whole lot", /step=3/.test(location.hash) && lotNames.every(n => !!q('[data-lr-lot] [name="' + n + '"]')), lotNames.filter(n => !q('[data-lr-lot] [name="' + n + '"]')).join(","));
+    q("[data-lr-lot]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await wait(150);
+    chk("the lot size and the road are needed, with a message beside each", /lot size/i.test(text('[data-lr-err="area"]')) && /road/i.test(text('[data-lr-err="road"]')) && /step=3/.test(location.hash), text('[data-lr-err="area"]'));
+    qa('[data-lr-lot] input[name="area"]')[1].checked = true; qa('[data-lr-lot] input[name="road"]')[1].checked = true;
+    qa('[data-lr-lot] input[name="utilities"]').slice(0, 2).forEach(b => { b.checked = true; });
+    const rentBox = q("[data-lr-rent]"), rented = qa('[data-lr-lot] input[name="tenure"]')[1];
+    const hiddenFirst = rentBox.hidden; rented.checked = true; rented.dispatchEvent(new Event("change", { bubbles: true }));
+    chk("the rent is asked only for a rented lot", hiddenFirst === true && rentBox.hidden === false);
+    q("[data-lr-lot]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+
+    /* ---- step 4: the free numbers, then the price ---- */
     await until(() => /area around/.test(text("[data-lr] h1")) && q(".lr-rings"));
     // The ring numbers count up when motion is allowed, so wait for them to settle.
     await wait(1200);
     const ringNums = qa(".lr-ring-n").map(n => n.textContent);
-    chk("the area step shows people within 1 km and 3 km from the Batangas data file", /step=3/.test(location.hash) && ringNums.length === 2 && ringNums.every(n => /^[\d,]+$/.test(n)) && /people live within 3 km/.test(text(".lr-snap-text")) && qa(".lr-tile").length >= 3, ringNums.join(" / "));
+    chk("the area step shows people within 1 km and 3 km from the Batangas data file", /step=4/.test(location.hash) && ringNums.length === 2 && ringNums.every(n => /^[\d,]+$/.test(n)) && /people live within 3 km/.test(text(".lr-snap-text")) && qa(".lr-tile").length >= 3, ringNums.join(" / "));
     chk("the rings carry a text label for screen readers", /people within 1 km/.test(q(".lr-rings").getAttribute("aria-label") || ""));
-    const get = await until(() => q('a[href="#/location-report?step=4"]'));
+    const get = await until(() => q('a[href="#/location-report?step=5"]'));
     chk("the price is on the button before payment is asked for", !!get && /₱999/.test(get.textContent), get && get.textContent);
     chk("the free numbers were counted once", sent.filter(s => s.path === "/hit").length === 1);
     chk("a sample report and the land study quote are offered", !!q('a[href="#/report/sample"]') && !!q('a[href="#/location-report?step=quote"]'));
-    location.hash = "#/location-report?step=4";
+    location.hash = "#/location-report?step=5";
 
-    /* ---- step 4: review and pay ---- */
+    /* ---- step 5: review and pay ---- */
     await until(() => q("[data-lr-pay]"));
-    chk("the order summary shows the price, the spot and the question", /₱999/.test(text(".lr-order")) && /Bauan/.test(text(".lr-order")) && /water refilling station/.test(text(".lr-order")), text(".lr-order"));
+    chk("the order summary shows the price, the spot and the question", /₱999/.test(text(".lr-order")) && /Bauan/.test(text(".lr-order")) && /Water refilling station/.test(text(".lr-order")) && /200 to 500 sqm/.test(text(".lr-order")), text(".lr-order"));
     chk("the refund rule and the limits line are shown before paying", /Full refund/.test(text(".lr-order")) && /not an appraisal, a feasibility study or legal advice/.test(text("[data-lr-pay]")));
     q("[data-lr-pay]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await wait(150);
@@ -104,7 +120,8 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     q("[data-lr-pay]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await until(() => /^#\/report\/LR-TEST0001\./.test(location.hash));
     const order = sent.filter(s => s.path === "/orders" && s.method === "POST")[0];
-    chk("the order goes to the function with the pin, the question, consent and a repeat-safe key", !!order && Math.abs(order.body.lat - 13.826) < 0.01 && order.body.goal.mode === "idea" && order.body.goal.ideas[0] === "water refilling station" && order.body.consent === true && order.body.contact.email === "ana@example.com" && !!order.headers["Idempotency-Key"], order && JSON.stringify(order.body).slice(0, 200));
+    chk("the order goes to the function with the pin, the question, consent and a repeat-safe key", !!order && Math.abs(order.body.lat - 13.826) < 0.01 && order.body.goal.mode === "idea" && order.body.goal.ideas[0] === "Water refilling station" && order.body.consent === true && order.body.contact.email === "ana@example.com" && !!order.headers["Idempotency-Key"], order && JSON.stringify(order.body).slice(0, 200));
+    chk("the business details and the whole lot travel with the order", !!order && order.body.goal.about === "Purified water with delivery" && order.body.lot.area === "200 to 500 sqm" && order.body.lot.road === "Barangay road" && order.body.lot.utilities === "Electricity, Water line" && order.body.lot.tenure === "Rented" && !!order.body.lot.budget, order && JSON.stringify(order.body.lot));
     chk("the free numbers travel with the order", !!order && !!order.body.snapshot && order.body.snapshot.p3 > 0);
 
     /* ---- the order's page ---- */
@@ -112,11 +129,11 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     chk("after paying, the order page shows the stages and when it will be ready", /Your order LR-TEST0001/.test(text("[data-lr] h1")) && qa(".lr-stages li").length === 4 && /ready by/.test(text("[data-lr]")), text("[data-lr] h1"));
     chk("the private code is behind the # and not in the query string", location.search.indexOf(CODE) === -1 && location.hash.indexOf(CODE) !== -1);
     chk("the order is remembered on this phone", /LR-TEST0001/.test(localStorage.getItem("esrealty_lr_orders_v1") || ""));
-    q('[data-lr-facts] [name="frontage"]').value = "12";
+    q('[data-lr-facts] [name="costs"]').value = "12";
     q("[data-lr-facts]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await until(() => sent.some(s => /\/facts$/.test(s.path)));
     const facts = sent.filter(s => /\/facts$/.test(s.path))[0];
-    chk("answers added while waiting are saved with the private code", !!facts && facts.body.facts.frontage === "12" && facts.headers["x-report-code"] === CODE);
+    chk("answers added while waiting are saved with the private code", !!facts && facts.body.facts.costs === "12" && facts.headers["x-report-code"] === CODE);
 
     /* ---- the report ---- */
     status = "ready";

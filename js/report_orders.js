@@ -121,7 +121,7 @@
   }
   function question(o) {
     var g = o.goal || {};
-    return g.mode === "idea" ? "Idea: " + (g.ideas || []).filter(Boolean).join(", ") : "Best business for the spot";
+    return g.mode === "idea" ? "Idea: " + (g.ideas || []).filter(Boolean).join(", ") + (g.about ? ". Sells: " + g.about : "") + (g.experience ? ". Ran one before: " + g.experience : "") : "Best business for the spot";
   }
   function placeText(o) { var p = o.place || {}; return [p.barangay, p.town, p.province].filter(Boolean).join(", ") || p.label || (Number(o.lat).toFixed(4) + ", " + Number(o.lon).toFixed(4)); }
 
