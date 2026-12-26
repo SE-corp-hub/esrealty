@@ -41,7 +41,9 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == 
   const calls = r.verdict.ideas || [];
   c("the customer's idea is checked against the same figures", calls.length === 1 && calls[0].name === "Water refilling station" && calls[0].call === "test" && /None is on the map within 2 km/.test(calls[0].why));
   c("the verdict answers the customer's question", /^A water refilling station is worth a small test/.test(r.verdict.sentence) && /No water refilling station is on the map within 2 km/.test(r.verdict.reasons[0].text));
-  c("an idea the figures cannot judge is left to a person, and the customer is told", (r.about.quick_notes || []).some((s) => /piggery/.test(s) && /checked report/.test(s)));
+  c("an idea that is not a business is not tested, and the customer is told why", (r.about.quick_notes || []).some((s) => /piggery/.test(s) && /farming/.test(s) && /not tested/.test(s)));
+  const junk = quick(data(), { ...idea, goal: { mode: "idea", ideas: ["junk shop"] } }, "2026-12-26").report;
+  c("a business with no figures is left to a person, and the report still ranks the best ones", (junk.about.quick_notes || []).some((s) => /junk shop/.test(s) && /checked report/.test(s)) && !junk.verdict.ideas && junk.businesses.length >= 1 && problems(junk).length === 0);
   const kinds = r.businesses.map((b) => b.kind);
   c("a small lot off the main road is not offered roadside or destination businesses", kinds.indexOf("roadside") === -1 && kinds.indexOf("destination") === -1 && kinds.indexOf("land-based") === -1 && (r.about.quick_notes || []).some((s) => /through road/.test(s)), kinds.join(","));
   c("what the customer said about the lot reaches the facts", r.checks.land_facts.some((s) => /floods at times/.test(s)) && r.checks.land_facts.some((s) => /farm land/.test(s)));
@@ -58,7 +60,47 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == 
   const thin = data(); thin.refund = ["Map coverage is under half of what similar places show"];
   c("thin data is left to a person, with the reason", /too thin/.test(quick(thin, best, "2026-12-26").skip || "") && /under half/.test(quick(thin, best, "2026-12-26").skip));
   const flat = data(); flat.businesses.forEach((x) => { x.here = x.usual_high + 1; x.peers_with_more_pct = 5; });
-  c("when no business stands out, none is invented", /No business stands out/.test(quick(flat, best, "2026-12-26").skip || ""));
+  const fr = quick(flat, best, "2026-12-26").report;
+  c("when no business stands out the report says so, and shows the nearest to a gap", !!fr && /^No business clearly stands out at this spot\. Every kind the map counts is at or above its usual number\./.test(fr.verdict.sentence) && fr.businesses.length >= 1 && fr.businesses.length <= 3 && problems(fr).length === 0, fr && fr.verdict.sentence);
+  c("and the gap part of the score is small", fr.verdict.score_parts[1].points <= 3, fr.verdict.score_parts[1].points);
+  const nofit = data(); nofit.businesses.forEach((x) => { x.kind = "roadside"; });
+  c("a lot that fits no business the map counts is left to a person", /fits this lot/.test(quick(nofit, best, "2026-12-26").skip || ""));
+
+  /* 3b. Places unlike the test town */
+  const stay = (d, n) => d.businesses.forEach((x) => { if (x.name === "hotel/inn") { x.here = n; x.usual_high = 20; } });
+  const isle = data(); stay(isle, 700); isle.people["10"] = 150000;
+  const ir = quick(isle, best, "2026-12-26").report;
+  c("a visitor area is named, with low confidence", (ir.about.quick_notes || []).some((s) => /visitor area/.test(s)) && ir.verdict.confidence === "low" && /Visitors are not counted/.test(ir.verdict.confidence_why) && problems(ir).length === 0);
+  c("and nothing is listed as crowded there", ir.checks.avoid.length === 0, ir.checks.avoid.join(" | "));
+  const hub = data(); hub.coverage = { here: 11351, usual: 2497.5 }; hub.numbers.push(11351, 2498);
+  const hr = quick(hub, best, "2026-12-26").report;
+  c("a busy centre is named: buyers from outside are not counted", (hr.about.quick_notes || []).some((s) => /busy centre/.test(s)) && hr.verdict.confidence === "low" && hr.checks.avoid.length === 0 && problems(hr).length === 0);
+  const hi = quick(hub, { ...best, goal: { mode: "idea", ideas: ["coffee shop"] } }, "2026-12-26").report;
+  hub.businesses.forEach((x) => { if (x.name === "coffee shop") { x.here = 482; x.usual_low = 350; x.usual_high = 400; x.peers_with_more_pct = 3; } }); hub.numbers.push(482, 350, 400);
+  const hc = quick(hub, { ...best, goal: { mode: "idea", ideas: ["coffee shop"] } }, "2026-12-26").report;
+  c("in a busy centre a crowded count does not sink the customer's idea: the call is to test it on the ground", !!hi && hc.verdict.ideas[0].call === "test" && /needs a test on the ground/.test(hc.verdict.sentence) && /Buyers from outside/.test(hc.verdict.ideas[0].why) && problems(hc).length === 0, hc.verdict.sentence + " " + JSON.stringify(problems(hc)));
+  const alone = data(); alone.peers.same_area = true;
+  const ar = quick(alone, best, "2026-12-26").report;
+  c("a spot with no similar places away from it gets no best-backed claim", /^No business clearly stands out/.test(ar.verdict.sentence) && ar.verdict.confidence === "low" && /comparison is rough/.test(ar.verdict.confidence_why) && (ar.about.quick_notes || []).some((s) => /own surroundings/.test(s)) && ar.checks.avoid.length === 0 && problems(ar).length === 0, ar.verdict.sentence);
+  const bigs = data(); bigs.businesses.forEach((x) => { if (x.name === "car/motorcycle dealer" || x.name === "private school") { x.here = 0; x.usual = 3; x.usual_low = 2; x.usual_high = 4; x.peers_with_more_pct = 99; x.kind = "town centre"; } });
+  const br = quick(bigs, best, "2026-12-26").report;
+  c("a small lot is not offered a car dealer or a school", !br.businesses.some((x) => /dealer|school/.test(x.name)) && (br.about.quick_notes || []).some((s) => /bigger lot/.test(s)), br.businesses.map((x) => x.name).join(","));
+  const bi = quick(bigs, { ...best, goal: { mode: "idea", ideas: ["car dealer"] } }, "2026-12-26").report;
+  c("and an idea that needs a bigger lot is told so", /needs a bigger lot/.test(bi.verdict.ideas[0].why) && problems(bi).length === 0, bi.verdict.ideas[0].why);
+  const wide = quick(bigs, { ...best, lot: { ...small, area: "1,000 to 5,000 sqm" } }, "2026-12-26").report;
+  c("a big lot is", wide.businesses.some((x) => /dealer|school/.test(x.name)));
+  const hill = data(); hill.near.slope_pct = 29; hill.near.water = [{ m: 100, side: "SW", name: "swimming_pool" }]; hill.near.low_coast = false; hill.near.height_m = 7; hill.near.cover = { "built-up": 57, water: 28, trees: 15 };
+  const hf = quick(hill, best, "2026-12-26").report.checks.land_facts;
+  c("steep ground and low ground near open water are pointed out", hf.some((s) => /steep/.test(s) && /landslide/.test(s)) && hf.some((s) => /storm surge/.test(s)));
+  c("a swimming pool is not called water", !hf.some((s) => /pool/i.test(s)) && !JSON.stringify(quick(hill, best, "2026-12-26").report.location.neighbours).match(/pool/i));
+  const town = data(); town.roof_check = { house_roofs_1km: 4539, people_from_roofs: 19064, people_on_map_1km: 57604 };
+  const tr = quick(town, best, "2026-12-26").report;
+  c("a roof count far below the population map is not called close", !tr.people.roof_check || /far below/.test(tr.people.roof_check.note), tr.people.roof_check && tr.people.roof_check.note);
+  const guess = data(); guess.place.town_from = "nearest town centre";
+  c("a town named from the nearest town centre is said to be so", quick(guess, best, "2026-12-26").report.location.notes.some((s) => /nearest town centre/.test(s)));
+  const rich = data(); rich.businesses.forEach((x) => { if (x.name === "water refilling") x.spending_month = 1291700000; }); if (Array.isArray(rich.numbers)) rich.numbers.push(1291700000);
+  const rr = quick(rich, idea, "2026-12-26").report;
+  c("large sums are written in billions, and the number check reads them", JSON.stringify(rr.verdict.reasons).indexOf("1.3 billion") !== -1 && problems(rr).length === 0, JSON.stringify(problems(rr)));
   const lost = data(); lost.place.town = "";
   c("a pin with no town on the map is left to a person", /town/.test(quick(lost, { order_no: NO, goal: {}, lot: {}, place: {} }, "2026-12-26").skip || ""));
 
@@ -69,8 +111,23 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == 
   const picks = /var IDEA_PICKS = (\[[^\]]+\])/.exec(L("js/location_report.js"));
   const pickList = picks ? JSON.parse(picks[1]) : [];
   c("every quick pick on the goal screen is matched to a business", pickList.length >= 6 && pickList.every((p) => names.indexOf(matchIdea(p)) !== -1), pickList.filter((p) => names.indexOf(matchIdea(p)) === -1).join(","));
-  c("Tagalog and everyday words are matched too", matchIdea("Botika sa kanto") === "pharmacy" && matchIdea("karinderya") === "eatery/restaurant" && matchIdea("paupahan") === "dorm/apartment" && matchIdea("piggery") === "");
+  c("Tagalog and everyday words are matched too", matchIdea("Botika sa kanto") === "pharmacy" && matchIdea("karinderya") === "eatery/restaurant" && matchIdea("paupahan") === "dorm/apartment" && matchIdea("piggery") === "" && matchIdea("panaderya") === "bakery" && matchIdea("boarding house") === "dorm/apartment" && matchIdea("home bakery") === "bakery");
+  const IDEA = require("../js/location_idea.js");
+  const why = (t) => { const k = IDEA.classify(t); return k.type === "other" ? k.why : k.type === "business" ? k.key : k.type; };
+  const sorted = { "house": "home", "bahay": "home", "sell the lot": "sell", "subdivision": "develop", "townhouse": "develop", "rent out the land": "lease", "cell tower": "lease", "piggery": "farming", "rice farm": "farming", "fishpond": "farming",
+    "sabong": "licence", "casino": "licence", "asdf": "unsure", "123": "unsure", "?": "unsure", "hindi ko alam": "unsure", "junk shop": "unknown", "online selling": "unknown", "waterpark": "amusement/attraction", "mango shake": "milk tea/drinks",
+    "rice": "meat/frozen/rice", "price check": "unknown", "farm resort": "private pool/resort", "Mercury Drug": "pharmacy", "7-eleven": "convenience/minimart", "house for rent": "dorm/apartment", "KTV": "bar/nightlife", "gym": "gym" };
+  const wrong = Object.keys(sorted).filter((t) => why(t) !== sorted[t]);
+  c("answers that are not a business are sorted from those that are", wrong.length === 0, wrong.map((t) => t + " -> " + why(t)).join(", "));
+  c("each kind of answer has a plain sentence for the form and for the report", ["home", "sell", "lease", "develop", "farming", "licence", "unsure"].every((k) => IDEA.SAY[k] && IDEA.NOTE[k]) && !!IDEA.SAY.unknown && !/appraisal|feasibility study|highest and best use/i.test(JSON.stringify([IDEA.SAY, IDEA.NOTE])));
+  const page = L("js/location_report.js");
+  c("the form uses the same sorter as the report", /loadScriptOnce\("js\/location_idea\.js\?v=\d+", "ESREALTY_LR_IDEA"\)/.test(page) && /require\("\.\.\/\.\.\/js\/location_idea\.js"\)/.test(L("tools/location/quick_report.js")));
+  c("each sentence of the sorter has a Filipino version on the page", Object.keys(IDEA.SAY).every((k) => page.indexOf(JSON.stringify(IDEA.SAY[k]) + ":") !== -1), Object.keys(IDEA.SAY).filter((k) => page.indexOf(JSON.stringify(IDEA.SAY[k]) + ":") === -1).join(","));
+  c("the server refuses an idea that has no word in it", !logic.validateOrder({ lat: 13.826, lon: 121.003, place: {}, goal: { mode: "idea", ideas: ["123", "?"] }, lot: { area: "Under 200 sqm", road: "Main road" }, contact: { name: "Ana", email: "ana@example.com" }, consent: true }).ok);
   c("the calculator gives the location facts as data", /def near_data\(lat,lon\):/.test(loc) && /a\[1\] in \("data","full"\)/.test(loc) && /"peers_with_more_pct"/.test(loc));
+  c("similar places are taken away from the pin, and the record says when none exist", /far=np\.hypot\(.*\)>5/.test(loc) && /"same_area":same/.test(loc) && data().peers.same_area === false);
+  c("a town with no outline on the map is named from the nearest town centre", /town_from/.test(loc) && /type=division\//.test(loc));
+  c("pools and fountains are not counted as water", /"swimming_pool","fountain"/.test(loc));
 
   /* 5. The job */
   const row = { id: "0a000000-0000-0000-0000-000000000001", order_no: NO, lat: 13.826, lon: 121.003, goal: idea.goal, lot: small, place: idea.place, tries: 1 };

@@ -205,6 +205,19 @@
     "for example 300,000": "halimbawa 300,000", "for example 15,000": "halimbawa 15,000", "for example 12": "halimbawa 12",
     "Continue to payment": "Ituloy sa pagbabayad",
     "Tell us the business idea to check.": "Sabihin ang ideyang negosyo na susuriin.",
+    "We will check this as:": "Susuriin namin ito bilang:",
+    "We will check two ideas:": "Susuriin namin ang dalawang ideya:",
+    "and": "at",
+    "Rank the best businesses instead": "I-ranggo na lang ang pinakamagandang negosyo",
+    "Open the Value Guide": "Buksan ang Value Guide",
+    "A house to live in is not a business, so we cannot test it. We can rank the best businesses for the spot instead.": "Hindi negosyo ang bahay na titirhan, kaya hindi namin ito masusuri. Maaari naming i-ranggo ang pinakamagandang negosyo para sa lugar.",
+    "Selling the lot is a price question, not a business. Our Value Guide estimates the price. Here we can rank the best businesses for the spot.": "Tanong sa presyo ang pagbebenta ng lote, hindi negosyo. Tinatantiya ng aming Value Guide ang presyo. Dito, maaari naming i-ranggo ang pinakamagandang negosyo para sa lugar.",
+    "Renting out the land is not something this report can test. We can rank the best businesses for the spot instead.": "Hindi masusuri ng report na ito ang pagpapaupa ng lupa. Maaari naming i-ranggo ang pinakamagandang negosyo para sa lugar.",
+    "Dividing or developing land needs a licensed planner, so this report does not cover it. We can rank the best businesses for the spot instead.": "Kailangan ng lisensyadong planner ang paghahati o pag-develop ng lupa, kaya hindi ito sakop ng report. Maaari naming i-ranggo ang pinakamagandang negosyo para sa lugar.",
+    "Farming depends on soil, water and zoning, which this report does not test. We can rank the best businesses for the spot instead.": "Nakasalalay ang pagsasaka sa lupa, tubig at zoning, na hindi sinusuri ng report na ito. Maaari naming i-ranggo ang pinakamagandang negosyo para sa lugar.",
+    "This needs a special government licence, so we do not check it. We can rank the best businesses for the spot instead.": "Kailangan nito ng espesyal na lisensya ng gobyerno, kaya hindi namin ito sinusuri. Maaari naming i-ranggo ang pinakamagandang negosyo para sa lugar.",
+    "Not sure yet? We can rank the best businesses for the spot instead.": "Hindi pa sigurado? Maaari naming i-ranggo ang pinakamagandang negosyo para sa lugar.",
+    "We have no figures for this business yet. A person will look at it for the checked report, and the report still ranks the best businesses.": "Wala pa kaming datos para sa negosyong ito. Titingnan ito ng tao para sa sinuring report, at ira-ranggo pa rin ng report ang pinakamagandang negosyo.",
     "Review and pay": "Suriin at magbayad",
     "Your order": "Ang order mo",
     "Location Business Report": "Location Business Report",
@@ -618,12 +631,50 @@
       '<div class="lr-ideas" data-lr-ideas' + (idea ? "" : " hidden") + '>' + sec("bulb", "Your business idea") +
       '<div class="lr-picks" role="group" aria-label="' + E("Common ideas") + '">' + IDEA_PICKS.map(function (p) { return '<button type="button" data-lr-pick="' + esc(T(p)) + '">' + E(p) + '</button>'; }).join("") + '</div>' +
       '<label class="lr-field">' + E("Business idea") + '<input name="idea1" maxlength="80" value="' + esc(form.ideas[0] || "") + '"><small>' + E("Tap one above, or type your own.") + '</small><span class="lr-err" data-lr-idea-err role="alert"></span></label>' +
+      '<div class="lr-say" data-lr-say="idea1" role="status"></div>' +
       area("about", "What will you sell or offer? (optional)", form.about) +
       chips("experience", "Have you run this kind of business before?", ["Yes", "No, this is my first"], form.experience) +
-      '<label class="lr-field">' + E("A second idea (optional)") + '<input name="idea2" maxlength="80" value="' + esc(form.ideas[1] || "") + '"></label></div>' +
+      '<label class="lr-field">' + E("A second idea (optional)") + '<input name="idea2" maxlength="80" value="' + esc(form.ideas[1] || "") + '"></label><div class="lr-say" data-lr-say="idea2" role="status"></div></div>' +
       sec("wallet", "Budget to start") + chips("budget", "How much can you put in?", BUDGETS, form.lot.budget) +
       '<div class="lr-cta"><button type="submit" class="lr-btn lr-btn-primary">' + E("Continue") + '</button></div></form></section>';
   }
+  /* What the customer typed as an idea, sorted by js/location_idea.js (the quick report uses the same
+     file). The line under the field says at once what the report will do with it. */
+  var IDEA = window.ESREALTY_LR_IDEA || null;
+  function loadIdea() {
+    if (IDEA || !U.loadScriptOnce) return;
+    U.loadScriptOnce("js/location_idea.js?v=1", "ESREALTY_LR_IDEA").then(function (m) { IDEA = m; sayIdeas(); }, function () {});
+  }
+  function ideaKind(text) { return IDEA && String(text || "").trim() ? IDEA.classify(text) : null; }
+  function sayIdea(name) {
+    var box = root && root.querySelector('[data-lr-say="' + name + '"]'), input = root && root.querySelector('[name="' + name + '"]');
+    if (!box || !input) return null;
+    var k = ideaKind(input.value), two = name === "idea1" ? twoIdeas(root) : null;
+    box.className = "lr-say" + (k ? " lr-say-" + (two ? "business" : k.type) : "");
+    if (!k) box.innerHTML = "";
+    else if (two) box.innerHTML = ico("check") + '<span>' + E("We will check two ideas:") + " " + esc(T(IDEA.NOUN[two[2].key])) + " " + E("and") + " " + esc(T(IDEA.NOUN[two[3].key])) + '</span>';
+    else if (k.type === "business") box.innerHTML = ico("check") + '<span>' + E("We will check this as:") + " " + esc(T(IDEA.NOUN[k.key] || k.key)) + '</span>';
+    else if (k.type === "unknown") box.innerHTML = ico("flag") + '<span>' + E(IDEA.SAY.unknown) + '</span>';
+    else box.innerHTML = ico("cross") + '<span>' + E(IDEA.SAY[k.why]) + '</span>' +
+      '<span class="lr-say-acts"><button type="button" class="lr-btn lr-btn-quiet" data-lr-best>' + E("Rank the best businesses instead") + '</button>' +
+      (k.why === "sell" ? '<a class="lr-btn lr-btn-quiet" href="#/property-value?service=sell">' + E("Open the Value Guide") + '</a>' : "") + '</span>';
+    return k;
+  }
+  function sayIdeas() { sayIdea("idea1"); sayIdea("idea2"); }
+  // "bakery and coffee shop" in the first box with the second box empty: two ideas, one for each box.
+  function twoIdeas(f) {
+    var a = f && f.querySelector('[name="idea1"]'), b = f && f.querySelector('[name="idea2"]');
+    if (!IDEA || !a || !b || b.value.trim()) return null;
+    var parts = a.value.split(/\s+(?:and|at|or|o)\s+|\s*[&,\/+]\s*/i).map(function (x) { return x.trim(); }).filter(Boolean);
+    if (parts.length !== 2) return null;
+    var k1 = IDEA.classify(parts[0]), k2 = IDEA.classify(parts[1]);
+    return k1.type === "business" && k2.type === "business" && k1.key !== k2.key ? [parts[0], parts[1], k1, k2] : null;
+  }
+  function splitIdeas(f) {
+    var two = twoIdeas(f);
+    if (two) { f.querySelector('[name="idea1"]').value = two[0]; f.querySelector('[name="idea2"]').value = two[1]; }
+  }
+
   /* ---------------- step 3: the lot, in full ---------------- */
   function stepLot() {
     var l = form.lot, rented = /rent/i.test(l.tenure || "");
@@ -847,7 +898,7 @@
         b.rivals && b.rivals.length ? '<h4>Nearest competitors (' + b.rivals.length + ')</h4><ul class="lr-rivals">' + b.rivals.map(function (x) { return '<li>' + esc(x.name) + ' <small>' + esc(x.km) + ' km' + (x.rating ? ", rated " + esc(x.rating) + (x.reviews ? " from " + esc(num(x.reviews)) + " reviews" : "") : "") + '</small></li>'; }).join("") + '</ul>' : "") +
         (b.kind ? '<p class="lr-fine">Best place for it: ' + esc(b.kind) + '.</p>' : "") +
         (b.cost_notes && b.cost_notes.length ? '<h4>Costs we assumed</h4><ul class="lr-rivals">' + b.cost_notes.map(function (x) { return '<li>' + esc(x.label) + ': ' + esc(x.value) + (x.source ? ' <small>' + esc(x.source) + '</small>' : "") + '</li>'; }).join("") + '</ul>' : "");
-      return '<li class="lr-biz' + (i === 0 ? " lr-biz-top" : "") + '" data-lr-in><div class="lr-biz-head"><span class="lr-rank">' + (i + 1) + '</span><h3>' + esc(b.name) + '</h3><span class="lr-gap lr-gap-' + gap[0] + '">' + (gap[1] ? ico(gap[1]) : "") + gap[2] + '</span></div>' +
+      return '<li class="lr-biz' + (i === 0 ? " lr-biz-top" : "") + '" data-lr-in><div class="lr-biz-head"><span class="lr-rank">' + (i + 1) + '</span><h3>' + esc(b.name).replace(/\//g, "/<wbr>") + '</h3><span class="lr-gap lr-gap-' + gap[0] + '">' + (gap[1] ? ico(gap[1]) : "") + gap[2] + '</span></div>' +
         '<ul class="lr-facts-row"><li>' + ico("shop") + '<span><b>' + esc(num(here)) + '</b> ' + (here === 1 ? "competitor" : "competitors") + ' within ' + esc(b.radius_km) + ' km. Similar places usually have ' + esc(usually) + '.</span></li>' +
         (b.spending_month ? '<li>' + ico("wallet") + '<span><b>' + esc(pesos(b.spending_month)) + '</b> spent on this each month by families nearby.</span></li>' : "") +
         (share ? '<li>' + ico("rank") + '<span>You would need <b>' + esc(share) + '</b> of that spending.</span></li>' : "") +
@@ -987,6 +1038,7 @@
     var r = routeNow, step = r.params.get("step") || "1";
     if (r.path === "location-report") {
       loadConfig(); loadSnapshot();
+      if (step === "2") { loadIdea(); sayIdeas(); }
       if (root.querySelector("#lr-map")) { map = null; mountMap(); }
       if (step === "4" && !flash.hit && cellAt(form.lat, form.lon)) { flash.hit = true; call("POST", "/hit", { step: "snapshot" }).catch(function () {}); }
     }
@@ -1000,8 +1052,13 @@
     var f = ev.target;
     if (f.matches("[data-lr-search]")) { ev.preventDefault(); search(f.querySelector("input").value, f.querySelector("[data-lr-search-status]")); }
     else if (f.matches("[data-lr-goal]")) {
-      ev.preventDefault(); readGoal(f);
+      ev.preventDefault(); splitIdeas(f); readGoal(f);
       if (form.mode === "idea" && !form.ideas[0]) { var e = f.querySelector("[data-lr-idea-err]"); e.textContent = T("Tell us the business idea to check."); f.querySelector('[name="idea1"]').focus(); return; }
+      if (form.mode === "idea") {
+        // An answer that is not a business stops here, with what to do instead, before any payment.
+        var stop = ["idea1", "idea2"].filter(function (n) { var k = sayIdea(n); return k && k.type === "other"; })[0];
+        if (stop) { var inp = f.querySelector('[name="' + stop + '"]'); inp.setAttribute("aria-invalid", "true"); inp.focus(); return; }
+      }
       flash.focusNext = true; location.hash = "#/location-report?step=3";
     }
     else if (f.matches("[data-lr-lot]")) {
@@ -1040,12 +1097,16 @@
     }
   }
   function onClick(ev) {
-    var t = ev.target.closest("[data-lr-locate],[data-lr-confirm],[data-lr-copy],[data-lr-payagain],[data-lr-pdf],[data-lr-xlsx],[data-lr-broker],[data-lr-star],[data-lr-jump],[data-lr-pick]");
+    var t = ev.target.closest("[data-lr-locate],[data-lr-confirm],[data-lr-copy],[data-lr-payagain],[data-lr-pdf],[data-lr-xlsx],[data-lr-broker],[data-lr-star],[data-lr-jump],[data-lr-pick],[data-lr-best]");
     if (!t || !root.contains(t)) return;
     var code = orderKey.split(".")[1];
-    if (t.hasAttribute("data-lr-pick")) {
+    if (t.hasAttribute("data-lr-best")) {
+      // "Rank the best businesses instead": drop the ideas and go on with the other question.
+      var gf = root.querySelector("[data-lr-goal]");
+      if (gf) { readGoal(gf); form.mode = "best"; form.ideas = ["", ""]; flash.focusNext = true; location.hash = "#/location-report?step=3"; }
+    } else if (t.hasAttribute("data-lr-pick")) {
       var ideaBox = root.querySelector('[name="idea1"]');
-      if (ideaBox) { ideaBox.value = t.getAttribute("data-lr-pick"); var ie = root.querySelector("[data-lr-idea-err]"); if (ie) ie.textContent = ""; }
+      if (ideaBox) { ideaBox.value = t.getAttribute("data-lr-pick"); var ie = root.querySelector("[data-lr-idea-err]"); if (ie) ie.textContent = ""; sayIdea("idea1"); }
       root.querySelectorAll("[data-lr-pick]").forEach(function (b) { b.setAttribute("aria-pressed", b === t ? "true" : "false"); });
     } else if (t.hasAttribute("data-lr-jump")) {
       var to = root.querySelector("#" + t.getAttribute("data-lr-jump"));
@@ -1070,7 +1131,7 @@
     } else if (t.hasAttribute("data-lr-pdf") || t.hasAttribute("data-lr-xlsx")) {
       var ds = root.querySelector("[data-lr-dl-status]"), pdf = t.hasAttribute("data-lr-pdf");
       say(ds, pdf ? T("Making the PDF…") : ""); t.disabled = true;
-      U.loadScriptOnce("js/location_report_pdf.js?v=4", "ESREALTY_LR_PDF").then(function (m) { return pdf ? m.pdf(order.report || order.quick, location.href, order) : m.xlsx(order.report || order.quick); })
+      U.loadScriptOnce("js/location_report_pdf.js?v=5", "ESREALTY_LR_PDF").then(function (m) { return pdf ? m.pdf(order.report || order.quick, location.href, order) : m.xlsx(order.report || order.quick); })
         .then(function (file) { say(ds, ""); download(file.bytes, file.name, file.type); }, function (err) { say(ds, (err && err.message) || "Could not make the file. Please try again.", true); })
         .then(function () { t.disabled = false; });
     } else if (t.hasAttribute("data-lr-broker")) {
@@ -1082,6 +1143,10 @@
         order.rating = n; root.querySelectorAll("[data-lr-star]").forEach(function (b) { b.setAttribute("aria-pressed", Number(b.getAttribute("data-lr-star")) === n ? "true" : "false"); b.classList.toggle("on", Number(b.getAttribute("data-lr-star")) <= n); }); say(rs, T("Thank you."));
       }, function (err) { say(rs, err.message, true); });
     }
+  }
+  function onInput(ev) {
+    var t = ev.target;
+    if (t.name === "idea1" || t.name === "idea2") { t.removeAttribute("aria-invalid"); sayIdea(t.name); }
   }
   function onChange(ev) {
     var t = ev.target;
@@ -1099,7 +1164,7 @@
   var cssAdded = false;
   function ensureCss() {
     if (cssAdded) return; cssAdded = true;
-    var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/location_report.css?v=3"; document.head.appendChild(l);
+    var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/location_report.css?v=4"; document.head.appendChild(l);
   }
 
   window.ESREALTY_LOCATION_REPORT = {
@@ -1124,7 +1189,7 @@
       routeNow = route; root = el; clearTimeout(pollTimer);
       var shell = el.querySelector("[data-lr]") || el;
       if (arrived && !calm()) { shell.classList.add("lr-enter"); setTimeout(function () { shell.classList.remove("lr-enter"); }, 400); }
-      if (!el._lrBound) { el._lrBound = true; el.addEventListener("submit", onSubmit); el.addEventListener("click", onClick); el.addEventListener("change", onChange); }
+      if (!el._lrBound) { el._lrBound = true; el.addEventListener("submit", onSubmit); el.addEventListener("click", onClick); el.addEventListener("change", onChange); el.addEventListener("input", onInput); }
       // From a listing: the pin and the listing come in the address.
       if (route.path === "location-report" && route.params.get("lat") && route.params.get("listing")) {
         var la = Number(route.params.get("lat")), lo = Number(route.params.get("lon"));

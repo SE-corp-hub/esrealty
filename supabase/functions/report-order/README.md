@@ -108,8 +108,8 @@ is published, and is the one that counts.
   `python tools/location/loc.py full <lat> <lon>` for each, and turns the record into a report
   with `tools/location/quick_report.js`.
 - The report must pass the same checks as a published one (shape, number guard, reserved words).
-  One that passes is saved with `report_quick_save`. Thin data, no business that stands out, a
-  failed check or two failed tries end in `report_quick_skip`: the reason is kept on the order,
+  One that passes is saved with `report_quick_save`. Thin data, a lot that fits no business the
+  map counts, a failed check or two failed tries end in `report_quick_skip`: the reason is kept on the order,
   the Super Admins get a bell note, and the customer simply waits for the checked report.
 - The job is handed the pin, the place, the goal and the lot answers. It never sees a name, an
   email or a number, and its log shows counts only, because the repository is public.
@@ -120,11 +120,26 @@ How the quick report decides, so nobody has to guess:
   least 35% of similar places have more. It ranks by that share, weighed down when the business
   depends on things the figures do not see: town-centre shops count half off a main road,
   roadside businesses need a main road, and destination or land-based ones need a lot of 500 sqm
-  or more.
+  or more. A car dealer, a gas station, a school, a hospital and the like (`BIG_LOT`) are left out
+  of a small lot whatever their kind.
+- "Best-backed" is said only for a clear gap: fewer here than three in four similar places have,
+  or more than half of them have more, or none here where close to half have one. Otherwise the
+  verdict reads "No business clearly stands out", and names the nearest to a gap. Where nothing
+  qualifies at all (a city centre), the three businesses least above their usual number are shown.
+- Similar places are taken more than 5 km from the pin (`loc.py`), so they do not share its shops.
+  Where fewer than 25 such places exist, the pin's own surroundings are used, the record says
+  `same_area`, and the report makes no best-backed claim and lists nothing to avoid.
+- A visitor area (40 or more places to stay, and either twice the usual number or three for every
+  thousand people within 10 km) and a busy centre (twice the shops of places with the same
+  number of people) are named in the notes, and confidence is low: buyers from outside are not in
+  the figures. There a crowded count does not sink the customer's idea; the call is to test it.
 - The customer's own idea is called a good fit when 60% or more of similar places have more of it
   than this spot, not backed when under 30% do or the spot already has more than the usual range,
-  and worth a small test in between. An idea that matches no business of the calculator is left
-  to the person, and the customer is told so.
+  and worth a small test in between. What the customer typed is sorted by `js/location_idea.js`,
+  the same file the form uses: a business with figures is checked; a business with no figures is
+  left to the person; a house to live in, selling or renting out the land, land development,
+  farming, a business that needs a special licence, and words that name nothing are not tested,
+  and the report says why. The form stops those before payment and offers the ranking instead.
 - The score is four parts of 25: people within 1 and 3 km, the gap of the top three businesses,
   the road (the map's nearest roads, moved by the road the customer named) and the data (map
   coverage and how close the similar places are, less five points until a person has checked).

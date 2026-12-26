@@ -79,7 +79,23 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     q("[data-lr-goal]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await wait(150);
     chk("an empty idea is refused with a message beside the field", /idea/i.test(text("[data-lr-idea-err]")) && /step=2/.test(location.hash), text("[data-lr-idea-err]"));
+    // What was typed is sorted at once: a business is named back, anything else is stopped before payment.
+    const type = (name, v) => { const el = q('[data-lr-goal] [name="' + name + '"]'); el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); };
+    await until(() => window.ESREALTY_LR_IDEA);
+    type("idea1", "piggery");
+    chk("an answer that is not a business is told so under the field, with a way on", /Farming/.test(text('[data-lr-say="idea1"]')) && !!q('[data-lr-say="idea1"] [data-lr-best]') && q('[data-lr-say="idea1"] [data-lr-best]').getBoundingClientRect().height >= 44, text('[data-lr-say="idea1"]'));
+    q("[data-lr-goal]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await wait(150);
+    chk("and it does not go on to the lot or to payment", /step=2/.test(location.hash) && q('[data-lr-goal] [name="idea1"]').getAttribute("aria-invalid") === "true");
+    type("idea1", "sell the lot");
+    chk("selling the lot points to the Value Guide", /price question/.test(text('[data-lr-say="idea1"]')) && !!q('[data-lr-say="idea1"] a[href^="#/property-value"]'));
+    type("idea1", "junk shop");
+    chk("a business with no figures is accepted, and the customer is told a person will check it", /no figures/.test(text('[data-lr-say="idea1"]')) && !q('[data-lr-say="idea1"] [data-lr-best]'));
+    type("idea1", "panaderya and kapihan");
+    chk("two ideas typed in one box are both named", /two ideas/.test(text('[data-lr-say="idea1"]')) && /bakery/.test(text('[data-lr-say="idea1"]')) && /coffee shop/.test(text('[data-lr-say="idea1"]')), text('[data-lr-say="idea1"]'));
+    type("idea1", "");
     qa("[data-lr-pick]").filter(b => /Water refilling/.test(b.textContent))[0].click();
+    chk("a tap on a common idea says what will be checked", /We will check this as: a water refilling station/.test(text('[data-lr-say="idea1"]')), text('[data-lr-say="idea1"]'));
     chk("a tap on a common idea fills the box", q('[data-lr-goal] [name="idea1"]').value === "Water refilling station" && text("[data-lr-idea-err]") === "", q('[data-lr-goal] [name="idea1"]').value);
     q('[data-lr-goal] [name="about"]').value = "Purified water with delivery";
     q('[data-lr-goal] input[name="budget"]').checked = true;

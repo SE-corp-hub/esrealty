@@ -173,7 +173,7 @@
           heading("Best businesses here");
           text("Fewer here than usual, with enough spending in reach, ranks higher.", { size: 9.5, color: mute, after: 8 });
           (r.businesses || []).forEach(function (b, i) {
-            var rivals = (b.rivals || []).slice(0, 8).map(function (x) { return x.name + " " + x.km + " km" + (x.rating ? " (rated " + x.rating + ")" : ""); }).join("; ");
+            var rivals = (b.rivals || []).slice(0, 8).map(function (x) { return (clean(x.name).trim() || "(name not in Latin letters)") + " " + x.km + " km" + (x.rating ? " (rated " + x.rating + ")" : ""); }).join("; ");
             var costs = (b.cost_notes || []).map(function (x) { return x.label + ": " + x.value + (x.source ? " [" + x.source + "]" : ""); }).join("; ");
             var here = Number(b.here) || 0, usual = Number(b.usual) || 0, most = Math.max(here, usual, 1), full = W - 2 * M;
             var gap = here === 0 ? "None nearby" : here < usual ? "Fewer than usual" : here > Math.max(usual, Number(b.usual_high) || 0) ? "More than usual" : "About usual";

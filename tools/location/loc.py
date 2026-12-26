@@ -93,6 +93,14 @@ def place(lat,lon):
             if r["is_land"] and r["subtype"]!="country" and g.contains(pt): o[r["subtype"]].append((g.area,r["names"]["primary"],g)); code=r["region"] or code
     except Exception as e: print("place lookup failed:",e)
     loc=sorted(o["locality"]); town=loc[-1] if loc and loc[-1][0]>.00012 else None; small=sorted(o["microhood"]+o["neighborhood"]+loc[:-1 if town else None])
+    if not town and o["county"]:
+        # Some towns have no outline on the map. Then the nearest town centre within 15 km names the place; it has no shape, so no town count.
+        try:
+            h=.2; T=[]
+            for r in ds.dataset(f"{rel}/theme=divisions/type=division/",filesystem=s3).to_table(columns=["subtype","class","names","geometry"],filter=(b("xmin")>lon-h)&(b("xmin")<lon+h)&(b("ymin")>lat-h)&(b("ymin")<lat+h)&(ds.field("country")=="PH")).to_pylist():
+                if r["subtype"]=="locality" and r["class"] in ("town","city"): g=shapely.from_wkb(r["geometry"]); T.append((math.hypot((g.y-lat)*111,(g.x-lon)*111*math.cos(math.radians(lat))),r["names"]["primary"]))
+            if T and min(T)[0]<=15: town=(0,min(T)[1],None)
+        except Exception as e: print("town centre lookup failed:",e)
     prov=o["county"][0][1] if o["county"] else (town[1] if town else "?")
     if o["region"] and "Negros" in o["region"][0][1]: code="NIR"
     return (small[0][1] if small else "?"),town,prov,REG.get(code,REG[""])
@@ -127,7 +135,7 @@ def site(lat,lon):
     A=Area(lat,lon); c=A.n//2; pr={r:A.ring(A.pop,r) for r in (1,2,3,5,10)}
     bgy,town,prov,(rn,FAM,HH)=place(lat,lon)
     print(f"SITE {lat},{lon}  map release {rel.split('/')[-1]}\nPLACE {bgy} | {town[1] if town else '?'} | {prov} | region {rn}: families spend P{FAM:,} a year, {HH} people per household")
-    if town:
+    if town and town[2] is not None:
         tp=townpop(town[2]); print(f"TOWN CHECK {town[1]}: {tp:,.0f} people on this map (about 2020). If its 2024 census count differs by over 10%, run again with grow = census count / {tp:.0f}, for example grow=1.15. Used now: grow={GROW}")
     print(f"PEOPLE (about 2020 x grow {GROW})",{f"{r}km":int(v[c,c]) for r,v in pr.items()})
     print("SPENDING pesos a month by all households in reach (estimate) | 1km | 2km | 3km | 5km | 10km")
@@ -269,7 +277,8 @@ def near_data(lat,lon):
         Bd=[where(shapely.from_wkb(b["geometry"]).centroid) for b in over("theme=buildings/type=building",["geometry"],lat,lon,h)]
         return {"buildings_1km":sum(d<=1000 for d,_ in Bd),"by_side":dict(collections.Counter(sd for d,sd in Bd if d<=500).most_common())}
     def water_():
-        W=sorted(where(shapely.from_wkb(w["geometry"]))+((w["names"] or {}).get("primary") or w["class"] or "water",) for w in over("theme=base/type=water",["class","names","geometry"],lat,lon,h))
+        # Pools and fountains are not natural water. A water body with no name is called by its kind.
+        W=sorted(where(shapely.from_wkb(w["geometry"]))+((w["names"] or {}).get("primary") or (w["class"] or "water").replace("_"," "),) for w in over("theme=base/type=water",["class","names","geometry"],lat,lon,h) if (w["class"] or "") not in ("swimming_pool","fountain","reflecting_pool","wastewater","water_storage"))
         return {"water":[{"m":d,"side":sd,"name":n} for d,sd,n in W[:3] if d<=1000]}
     def roads_():
         R={}
@@ -304,15 +313,23 @@ def data(lat,lon):
     out["place"]={"barangay":"" if bgy=="?" else bgy,"town":town[1] if town else "","province":"" if prov=="?" else prov,"region":rn}
     out["household"]={"spend_year":FAM,"people":HH}
     out["people"]={str(r):int(v[c,c]) for r,v in pr.items()}
-    tp=townpop(town[2])*GROW if town else 0
+    tp=townpop(town[2])*GROW if town and town[2] is not None else 0
     out["town_check"]={"town":town[1] if town else "","on_map":round(tp),"census":round(CENSUS)}
+    if town and town[2] is None: out["place"]["town_from"]="nearest town centre"
     out["spending_month"]={k:{str(r):round(pr[r][c,c]/HH*FAM*v/12) for r in (1,2,3,5,10)} for k,v in SPEND.items()}
     s1,s5=pr[1][c,c],pr[5][c,c]
+    # Similar places are taken more than 5 km from the pin, so they do not share its shops. Where too few
+    # such places exist (the busiest spot of its area, a small island), the pin's own surroundings are used
+    # and the record says so: the comparison is then weak.
+    yy,xx=np.indices((A.n,A.n)); far=np.hypot((yy-c)*S*111,(xx-c)*S*111*A.k)>5
+    sim=lambda t:A.core()&(np.abs(np.log((pr[1]+1)/(s1+1)))<math.log(t))&(np.abs(np.log((pr[5]+1)/(s5+1)))<math.log(t))&(pr[1]>0)
     for tol in (1.25,1.5,2,3):
-        m=A.core()&(np.abs(np.log((pr[1]+1)/(s1+1)))<math.log(tol))&(np.abs(np.log((pr[5]+1)/(s5+1)))<math.log(tol))&(pr[1]>0)
+        m=sim(tol)&far
         if m.sum()>=150: break
+    same=bool(m.sum()<25)
+    if same: m=sim(tol)
     T=A.ring(A.grid([p[0] for p in A.P],[p[1] for p in A.P]),3)
-    out["peers"]={"count":int(m.sum()),"tolerance":tol}
+    out["peers"]={"count":int(m.sum()),"tolerance":tol,"same_area":same}
     out["coverage"]={"here":int(T[c,c]),"usual":round(float(np.median(T[m])),1) if m.any() else 0}
     k=A.k; h=.011; roofs=0
     for b in over("theme=buildings/type=building",["geometry"],lat,lon,h):

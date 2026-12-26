@@ -70,6 +70,17 @@
 .lr-field small { font-weight: 400; color: var(--sf-ink-mute); font-size: .9375rem; }
 .lr-field .lr-err { font-weight: 600; font-size: 1rem; }
 .lr-field .lr-err:empty { display: none; }
+/* What the report will do with a typed idea: said under the field while the customer types. */
+.lr-say { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: flex-start; margin: -6px 0 16px; padding: 12px 14px; border-radius: var(--sf-radius, 10px); background: var(--sf-paper-sunk); color: var(--sf-ink-soft); font-size: 1rem; line-height: 1.45; }
+.lr-say:empty { display: none; }
+.lr-say > svg { flex: 0 0 auto; width: 20px; height: 20px; margin-top: 2px; }
+.lr-say > span:first-of-type { flex: 1 1 200px; }
+.lr-say-business { color: var(--sf-ink); background: none; padding: 0 2px; }
+.lr-say-business > svg { color: var(--sf-accent-hover); }
+.lr-say-other { background: var(--sf-accent-soft); color: var(--sf-ink); }
+.lr-say-other > svg { color: var(--sf-accent-hover); }
+.lr-say-acts { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+.lr [aria-invalid="true"] { border-color: var(--sf-err); }
 .lr-check { display: flex; gap: .7rem; align-items: flex-start; margin: 1rem 0 .6rem; line-height: 1.45; min-height: 44px; }
 .lr-check input { width: 22px; height: 22px; margin: .15rem 0 0; flex: none; accent-color: var(--sf-accent); }
 
@@ -274,8 +285,8 @@
 .lr-bizlist { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: .75rem; }
 .lr-biz { min-width: 0; padding: 1rem 1.1rem .5rem; border: 1px solid var(--sf-line); border-radius: var(--sf-r-lg); background: var(--sf-paper); }
 .lr-biz-top { border-color: var(--sf-accent-line); box-shadow: var(--sf-shadow); }
-.lr-biz-head { display: grid; grid-template-columns: auto 1fr auto; gap: .7rem; align-items: center; margin-bottom: .9rem; }
-.lr .lr-biz-head h3 { margin: 0; font-size: 1.125rem; line-height: 1.25; }
+.lr-biz-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .7rem; align-items: center; margin-bottom: .9rem; }
+.lr .lr-biz-head h3 { margin: 0; font-size: 1.125rem; line-height: 1.25; overflow-wrap: anywhere; }
 .lr-biz-head h3::first-letter { text-transform: uppercase; }
 .lr-rank { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--sf-paper-sunk); font-weight: 800; }
 .lr-biz-top .lr-rank { background: var(--sf-accent); color: #fff; }

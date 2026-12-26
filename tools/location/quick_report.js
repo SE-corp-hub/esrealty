@@ -16,46 +16,16 @@
 "use strict";
 const fs = require("fs");
 const { draft, entry } = require("./draft_report.js");
+const IDEA = require("../../js/location_idea.js");
 
-// How each business of the calculator is named in a sentence.
-const NOUN = {
-  "sari-sari store": "a sari-sari store", "convenience/minimart": "a convenience store or minimart", "grocery/supermarket": "a grocery", "meat/frozen/rice": "a meat, frozen goods or rice store",
-  "water refilling": "a water refilling station", "bakery": "a bakery", "LPG": "an LPG store", "laundry": "a laundry shop", "pharmacy": "a pharmacy", "salon/barber": "a salon or barber shop",
-  "printing/computer": "a printing or computer shop", "tutorial/daycare": "a tutorial or daycare centre", "dorm/apartment": "an apartment or boarding house", "eatery/restaurant": "an eatery",
-  "coffee shop": "a coffee shop", "milk tea/drinks": "a milk tea or drinks shop", "bar/nightlife": "a bar", "clothing/shoes": "a clothing or shoe store", "phones/electronics": "a phone and gadget store",
-  "furniture/appliances": "a furniture or appliance store", "hardware": "a hardware store", "bank/lending/pawnshop": "a pawnshop or lending office", "courier/cargo": "a courier or cargo branch",
-  "dental clinic": "a dental clinic", "medical clinic/lab": "a medical clinic or laboratory", "optical": "an optical shop", "gym": "a gym", "spa/massage": "a spa or massage shop", "pet shop/vet": "a pet shop or vet clinic",
-  "private school": "a private school", "car/motorcycle dealer": "a car or motorcycle dealer", "gas station": "a gas station", "car wash": "a car wash", "auto/motor repair": "a car or motorcycle repair shop",
-  "auto/motor parts": "a car or motorcycle parts store", "private pool/resort": "a private pool or resort", "hotel/inn": "a hotel or inn", "vacation rental/campsite": "a vacation rental or campsite",
-  "events place": "an events place", "sports court/field": "a sports court", "amusement/attraction": "an amusement place", "hospital": "a hospital", "funeral/memorial": "a funeral home or memorial park",
-  "farm/agri-tourism": "a farm that takes visitors", "plant nursery/garden": "a plant nursery", "storage/warehouse": "a storage space or warehouse", "agri supply/feeds": "an agri supply or feeds store",
-  "factory/manufacturing": "a small factory", "construction/contractor": "a construction or contractor office", "subdivision/real estate office": "a real estate office",
-};
+// How each business of the calculator is named in a sentence: shared with the form.
+const NOUN = IDEA.NOUN;
 const noun = (name) => NOUN[name] || "a " + String(name).replace(/\//g, " or ");
 const bare = (name) => noun(name).replace(/^an? /, "");
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-// The customer's own words for an idea, matched to a business of the calculator. First match wins.
-const IDEA_WORDS = [
-  ["car wash", /car ?wash/], ["gas station", /gas(oline)? ?station|fuel station/], ["water refilling", /water|tubig|refill/], ["milk tea/drinks", /milk ?tea|boba|juice|shake/],
-  ["coffee shop", /coffee|cafe|caf\u00e9|kape/], ["convenience/minimart", /sari|tindahan|mini ?(mart|grocery)|convenience/], ["grocery/supermarket", /grocery|supermarket/],
-  ["meat/frozen/rice", /meat|frozen|bigas|rice/], ["bakery", /bak(e|ery)|panaderia|bread|tinapay/], ["LPG", /\blpg\b|gasul/], ["laundry", /laund|labada/], ["pharmacy", /pharma|botika|drug ?store/],
-  ["salon/barber", /salon|barber|parlor|nail/], ["printing/computer", /print|computer|piso ?net|internet caf/], ["tutorial/daycare", /tutor|day ?care|review cent/],
-  ["dorm/apartment", /dorm|apartment|boarding|bed ?space|paupahan|for rent/], ["bar/nightlife", /\bbar\b|ktv|videoke|karaoke|\bpub\b/], ["eatery/restaurant", /eatery|carinderia|karinderya|restaurant|resto|lomi|grill|kainan|barbecue|bbq|food/],
-  ["clothing/shoes", /cloth|ukay|boutique|shoes|apparel/], ["phones/electronics", /phone|gadget|electronic/], ["furniture/appliances", /furniture|appliance/], ["hardware", /hardware|construction suppl/],
-  ["bank/lending/pawnshop", /pawn|lending|remit|\bbank\b/], ["courier/cargo", /courier|cargo|parcel|j&t|\blbc\b/], ["dental clinic", /dent/], ["optical", /optical|eye/], ["medical clinic/lab", /clinic|laborator|diagnostic|lying/],
-  ["gym", /\bgym\b|fitness/], ["spa/massage", /\bspa\b|massage/], ["pet shop/vet", /\bpets?\b|\bvet|groom/], ["private school", /school|academy/], ["auto/motor parts", /parts|auto supply/],
-  ["auto/motor repair", /repair|vulcaniz|talyer|mechanic/], ["car/motorcycle dealer", /dealer/], ["events place", /event|venue|pavilion|function hall/], ["private pool/resort", /resort|pool/],
-  ["hotel/inn", /hotel|\binn\b|pension|lodge/], ["vacation rental/campsite", /airbnb|staycation|glamping|camp/], ["sports court/field", /court|badminton|pickleball|futsal|basketball/],
-  ["amusement/attraction", /amusement|playground|theme park/], ["hospital", /hospital/], ["funeral/memorial", /funeral|memorial/], ["plant nursery/garden", /nursery|garden|plants/],
-  ["farm/agri-tourism", /farm/], ["storage/warehouse", /storage|warehouse|bodega/], ["agri supply/feeds", /agri|feeds|poultry suppl/], ["factory/manufacturing", /factory|manufactur/],
-  ["construction/contractor", /contractor|construction/], ["subdivision/real estate office", /subdivision|real estate|realty/],
-];
-function matchIdea(text) {
-  const t = String(text || "").toLowerCase();
-  const hit = IDEA_WORDS.find((x) => x[1].test(t));
-  return hit ? hit[0] : "";
-}
+// The customer's own words for an idea are sorted by js/location_idea.js, which the form uses too.
+const matchIdea = (text) => { const c = IDEA.classify(text); return c.type === "business" ? c.key : ""; };
 
 const GROUP = { "housing+utilities": "housing and utilities", "phone+internet": "phone and internet", "alcohol+tobacco": "alcohol and tobacco", "hotels+resorts": "hotels and resorts" };
 const SIDE = { N: "north", NE: "north-east", E: "east", SE: "south-east", S: "south", SW: "south-west", W: "west", NW: "north-west" };
@@ -76,9 +46,16 @@ const NEXT = {
   "destination": "Ask two businesses of this kind nearby where their customers come from, and how full they are on weekdays.",
 };
 const nf = (n) => Math.round(n).toLocaleString("en-US");
-const money = (v) => (v >= 1e6 ? "\u20b1" + (v / 1e6).toFixed(1) + " million" : "\u20b1" + nf(v));
+const money = (v) => (v >= 1e9 ? "\u20b1" + (v / 1e9).toFixed(1) + " billion" : v >= 1e6 ? "\u20b1" + (v / 1e6).toFixed(1) + " million" : "\u20b1" + nf(v));
 const inTen = (pct) => Math.max(1, Math.min(9, Math.round(pct / 10)));
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+
+// These need more than 500 sqm whatever else is true, so a small lot leaves them out.
+const BIG_LOT = ["private school", "hospital", "car/motorcycle dealer", "gas station", "hotel/inn", "events place", "sports court/field", "amusement/attraction", "funeral/memorial",
+  "private pool/resort", "farm/agri-tourism", "vacation rental/campsite", "storage/warehouse", "factory/manufacturing", "plant nursery/garden"];
+// Businesses that live on visitors as much as on the people who live nearby.
+const VISITOR_TRADE = ["eatery/restaurant", "coffee shop", "milk tea/drinks", "bar/nightlife", "spa/massage", "laundry", "convenience/minimart", "hotel/inn", "private pool/resort", "vacation rental/campsite"];
+const LODGING = ["hotel/inn", "private pool/resort", "vacation rental/campsite"];
 
 // What the lot allows, from the customer's answers and the roads on the map.
 function lotFit(lot, near) {
@@ -117,63 +94,103 @@ function quick(d, order, today) {
 
   const fit = lotFit(lot, near), all = d.businesses || [], notes = [];
   const more = (b) => Number(b.peers_with_more_pct) || 0;
-  const score = (b) => more(b) * (fit.weight[b.kind] != null ? fit.weight[b.kind] : 0.5);
+  const tooBig = (b) => fit.small && BIG_LOT.indexOf(b.name) !== -1;
+  const weight = (b) => (tooBig(b) ? 0 : fit.weight[b.kind] != null ? fit.weight[b.kind] : 0.5);
+  const score = (b) => more(b) * weight(b);
+  const usualRange = (b) => (b.usual_low === b.usual_high ? nf(b.usual_low) : nf(b.usual_low) + " to " + nf(b.usual_high));
+  const byScore = (a, b) => score(b) - score(a) || (b.spending_month || 0) - (a.spending_month || 0);
   const open = all.filter((b) => b.usual >= 0.5 && b.here < b.usual && more(b) >= 35);
-  const ranked = open.filter((b) => score(b) > 0).sort((a, b) => score(b) - score(a) || (b.spending_month || 0) - (a.spending_month || 0)).slice(0, 8);
-  if (!ranked.length) return { skip: "No business stands out on the figures here" };
+  let ranked = open.filter((b) => score(b) > 0).sort(byScore).slice(0, 8);
+  // A clear gap: fewer here than three in four similar places have, or more than half of them have
+  // more, or none here where close to half of them have one.
+  const clear = (b) => b.here < b.usual_low || more(b) >= 55 || (b.here === 0 && more(b) >= 45);
+  // Where nothing passes the rule (a city centre, a visitor town), the report still shows the three
+  // businesses nearest to a gap, those least above their usual number, and says that none stands out.
+  // sameArea: the similar places share this pin's own shops (the busiest spot of its area, a small island).
+  const none = !ranked.length;
+  const above = (b) => b.here / (b.usual_high + 0.5);
+  if (none) ranked = all.filter((b) => b.usual >= 0.5 && weight(b) > 0).sort((a, b) => above(a) - above(b) || more(b) - more(a)).slice(0, 3);
+  if (!ranked.length) return { skip: "No business the map counts fits this lot" };
+  const sameArea = !!(d.peers || {}).same_area;
+  const stands = !none && !sameArea && clear(ranked[0]);
+
+  // A visitor area: far more places to stay than similar places have, or three or more for every
+  // thousand people within 10 km. Visitors are not in the people count.
+  const stay = all.filter((b) => LODGING.indexOf(b.name) !== -1);
+  const stayHere = stay.reduce((n, b) => n + b.here, 0), stayUsual = stay.reduce((n, b) => n + b.usual_high, 0);
+  const reach = Number((d.people || {})["10"]) || 0;
+  const visitors = stayHere >= 40 && (stayHere > 2 * stayUsual || (reach > 0 && stayHere >= 3 * reach / 1000));
+  // A centre: at least twice the shops of places with the same number of people. Buyers come from outside.
+  const cov0 = d.coverage || {}, centre = !visitors && cov0.usual > 0 && cov0.here >= 2 * cov0.usual && cov0.here >= 500;
+
   const left = open.filter((b) => score(b) === 0);
-  const needRoad = left.filter((b) => b.kind === "roadside").slice(0, 3).map((b) => bare(b.name));
-  const needLand = left.filter((b) => b.kind === "destination" || b.kind === "land-based").slice(0, 3).map((b) => bare(b.name));
+  const needRoad = left.filter((b) => b.kind === "roadside" && !tooBig(b)).slice(0, 3).map((b) => bare(b.name));
+  const needLand = left.filter((b) => b.kind === "destination" || b.kind === "land-based" || tooBig(b)).slice(0, 3).map((b) => bare(b.name));
+  if (visitors) notes.push("This is a visitor area. Visitors are not in the people count, so businesses that serve them can do better than the figures say.");
+  if (centre) notes.push("This is a busy centre. Buyers come here from beyond the people who live nearby, so the figures understate demand.");
+  if (sameArea) notes.push("Few places in this part of the country are like this spot, so it is compared with its own surroundings. Read the usual range as a rough guide.");
   if (needRoad.length) notes.push("Left out because they need a lot on a through road: " + needRoad.join(", ") + ".");
   if (needLand.length) notes.push("Left out because they need a bigger lot: " + needLand.join(", ") + ".");
 
-  const gapLine = (b) => (b.here === 0 ? "None is on the map within " + b.radius_km + " km" : "The map shows " + nf(b.here) + " within " + b.radius_km + " km") + ", and about " + inTen(more(b)) + " in 10 similar places have more.";
+  const gapLine = (b) => (b.here === 0 ? "None is on the map within " + b.radius_km + " km" : "The map shows " + nf(b.here) + " within " + b.radius_km + " km") + (more(b) < 10 ? ", and few similar places have more." : ", and about " + inTen(more(b)) + " in 10 similar places have more.");
   r.businesses = ranked.map((b) => entry(b, gapLine(b) + (KIND_NOTE[b.kind] ? " " + KIND_NOTE[b.kind] : "")));
 
   // The customer's own ideas, each against the same figures.
   const ideas = [];
   for (const text of (goal.mode === "idea" ? goal.ideas || [] : []).slice(0, 2)) {
-    const key = matchIdea(text), b = key && all.find((x) => x.name === key);
-    if (!b || !(b.usual > 0 || b.here > 0)) { notes.push("Your idea \u201c" + String(text).slice(0, 80) + "\u201d needs a person to check it. It will be in the checked report."); continue; }
-    const call = b.here > b.usual_high || more(b) < 30 ? "not_backed" : more(b) >= 60 && score(b) > 0 ? "go" : "test";
-    ideas.push({ name: String(text).slice(0, 80), call, key,
-      why: (b.here === 0 ? "None is on the map within " + b.radius_km + " km." : "The map already shows " + nf(b.here) + " within " + b.radius_km + " km.") + " Similar places usually have " + nf(b.usual_low) + " to " + nf(b.usual_high) + ", and about " + inTen(more(b)) + " in 10 have more than this spot." + (score(b) === 0 ? " " + KIND_NOTE[b.kind] : ""),
-      would_change: call === "not_backed" ? "Proof that buyers will come from farther away, such as orders or bookings from other towns." : "A count of the same shops on the ground. Small shops are often missing from the map." });
+    const kind = IDEA.classify(text), said = "Your idea \u201c" + String(text).slice(0, 80) + "\u201d ";
+    if (kind.type === "other") { notes.push(said + IDEA.NOTE[kind.why]); continue; }
+    const key = kind.key, b = key && all.find((x) => x.name === key);
+    if (!b || !(b.usual > 0 || b.here > 0)) { notes.push(said + "needs a person to check it. It will be in the checked report."); continue; }
+    // Where buyers come from outside (a visitor area, a busy centre) or the comparison is weak, a
+    // crowded count does not settle the idea, so the call is to test it on the ground.
+    const outside = (sameArea || centre || (visitors && VISITOR_TRADE.indexOf(b.name) !== -1)) && !tooBig(b);
+    const call = outside ? "test" : b.here > b.usual_high || more(b) < 30 ? "not_backed" : more(b) >= 60 && score(b) > 0 ? "go" : "test";
+    ideas.push({ name: String(text).slice(0, 80), call, key, outside,
+      why: (b.here === 0 ? "None is on the map within " + b.radius_km + " km." : "The map already shows " + nf(b.here) + " within " + b.radius_km + " km.") + " Similar places usually have " + usualRange(b) + (more(b) < 10 ? ", and few have more than this spot." : ", and about " + inTen(more(b)) + " in 10 have more than this spot.") + (tooBig(b) ? " It usually needs a bigger lot than this one." : outside ? (visitors ? " Visitors are not in these figures, so they cannot settle it here." : centre ? " Buyers from outside the area are not in these figures, so they cannot settle it here." : " Few places are like this spot, so these figures cannot settle it here.") : score(b) === 0 ? " " + KIND_NOTE[b.kind] : ""),
+      would_change: call === "not_backed" ? "Proof that buyers will come from farther away, such as orders or bookings from other towns." : outside ? "A count of how busy the same shops nearby are, on a weekday and on a weekend." : "A count of the same shops on the ground. Small shops are often missing from the map." });
   }
 
   // The verdict: the customer's idea when it was asked and matched, else the best-backed business.
   const top = ranked[0], idea = ideas[0], subject = idea ? all.find((x) => x.name === idea.key) : top;
   const p1 = r.people.rings.find((x) => x.km === 1), p3 = r.people.rings.find((x) => x.km === 3) || r.people.rings[r.people.rings.length - 1];
-  const rc = r.people.roof_check, roofsLead = !!(rc && rc.people_from_roofs > 1.5 * rc.people_on_map);
-  if (rc) rc.note = roofsLead ? "Trust the roofs. The population map is older than many of the houses here, so the true figure is nearer the high end." : "The two counts are close, so the population map can be trusted here.";
+  const rc = r.people.roof_check, roofsLead = !!(rc && rc.people_from_roofs > 1.5 * rc.people_on_map), roofsLow = !!(rc && rc.people_on_map > 2 * rc.people_from_roofs);
+  if (rc) rc.note = roofsLead ? "Trust the roofs. The population map is older than many of the houses here, so the true figure is nearer the high end."
+    : roofsLow ? "The roof count is far below the population map. In a busy centre the map can count shops and offices as homes, so read the people figure as the high end."
+    : "The two counts are close, so the population map can be trusted here.";
   const spendOf = (b) => (b.spending_month > 0 && b.spending_group ? "Households within " + b.radius_km + " km spend about " + money(b.spending_month) + " a month on " + (GROUP[b.spending_group] || b.spending_group) + "." : "");
   const groceries = r.people.spending.find((x) => x.group === "groceries");
-  r.verdict.sentence = !idea ? cap(noun(top.name)) + " is the best-backed business at this spot."
+  r.verdict.sentence = !idea ? (stands ? cap(noun(top.name)) + " is the best-backed business at this spot." : "No business clearly stands out at this spot. " + (none ? "Every kind the map counts is at or above its usual number. " : "") + cap(noun(top.name)) + " is the nearest to a gap.")
     : idea.call === "go" ? cap(noun(subject.name)) + " is a good fit at this spot on the map figures."
+    : idea.call === "test" && idea.outside ? cap(noun(subject.name)) + " needs a test on the ground at this spot. The map figures cannot settle it here."
     : idea.call === "test" ? cap(noun(subject.name)) + " is worth a small test at this spot."
-    : cap(noun(subject.name)) + " is not backed by the figures at this spot. " + cap(noun(top.name)) + " is better backed.";
+    : cap(noun(subject.name)) + " is not backed by the figures at this spot." + (stands && top.name !== subject.name ? " " + cap(noun(top.name)) + " is better backed." : "");
   r.verdict.reasons = [
     { text: subject.here === 0 ? "No " + bare(subject.name) + " is on the map within " + subject.radius_km + " km" + (subject.nearest_km != null ? ", and the nearest one is " + subject.nearest_km + " km away." : ".")
-      : "For " + noun(subject.name) + ", the map shows " + nf(subject.here) + " within " + subject.radius_km + " km. Similar places usually have " + nf(subject.usual_low) + " to " + nf(subject.usual_high) + "." },
-    { text: roofsLead ? nf(rc.roofs) + " house-size roofs stand within 1 km, which is about " + nf(rc.people_from_roofs) + " people." : "About " + nf(p1 ? p1.mid : p3.mid) + " people live within " + (p1 ? 1 : p3.km) + " km, and " + nf(p3.mid) + " within " + p3.km + " km." },
-    { text: spendOf(subject) || (groceries ? "Households within 3 km spend about " + money(groceries.km3) + " a month on groceries." : "About " + inTen(more(subject)) + " in 10 similar places have more of this business than this spot.") },
+      : "For " + noun(subject.name) + ", the map shows " + nf(subject.here) + " within " + subject.radius_km + " km. Similar places usually have " + usualRange(subject) + "." },
+    { text: roofsLead ? nf(rc.roofs) + " house-size roofs stand within 1 km, which is about " + nf(rc.people_from_roofs) + " people."
+      : roofsLow && p1 ? "The population map shows about " + nf(p1.mid) + " people within 1 km. The roof count suggests fewer, about " + nf(rc.people_from_roofs) + "."
+      : "About " + nf(p1 ? p1.mid : p3.mid) + " people live within " + (p1 ? 1 : p3.km) + " km, and " + nf(p3.mid) + " within " + p3.km + " km." },
+    { text: spendOf(subject) || (groceries ? "Households within 3 km spend about " + money(groceries.km3) + " a month on groceries." : (more(subject) < 10 ? "Few" : "About " + inTen(more(subject)) + " in 10") + " similar places have more of this business than this spot.") },
   ];
   if (ideas.length) r.verdict.ideas = ideas.map((x) => ({ name: x.name, call: x.call, why: x.why, would_change: x.would_change }));
 
   // The score: four parts of 25, each from figures in this record.
-  const near1 = p1 ? (rc && rc.people_from_roofs > p1.mid ? (p1.mid + rc.people_from_roofs) / 2 : p1.mid) : 0;
+  const near1 = p1 ? (rc && (rc.people_from_roofs > p1.mid || roofsLow) ? (p1.mid + rc.people_from_roofs) / 2 : p1.mid) : 0;
   const cov = d.coverage || {}, tol = (d.peers || {}).tolerance;
   const parts = [
     Math.round(12.5 * Math.min(1, Math.sqrt(near1 / 8000)) + 12.5 * Math.min(1, Math.sqrt(p3.mid / 50000))),
     Math.round(25 * ranked.slice(0, 3).reduce((s, b) => s + more(b), 0) / (100 * Math.min(3, ranked.length))),
     accessPoints(lot, near),
     // Five points are held back until a person has checked the report.
-    clamp(Math.round(15 * (cov.usual > 0 ? Math.min(1, cov.here / cov.usual) : 0.5) + (tol <= 1.25 ? 10 : tol <= 1.5 ? 8 : tol <= 2 ? 5 : 2) - 5), 0, 20),
+    clamp(Math.round(15 * (cov.usual > 0 ? Math.min(1, cov.here / cov.usual) : 0.5) + (sameArea ? 0 : tol <= 1.25 ? 10 : tol <= 1.5 ? 8 : tol <= 2 ? 5 : 2) - 5), 0, 20),
   ];
   r.verdict.score_parts = ["People", "Gap", "Access", "Data"].map((name, i) => ({ name, points: parts[i], max: 25 }));
   r.verdict.score = parts.reduce((a, b) => a + b, 0);
-  r.verdict.confidence = parts[3] >= 12 ? "medium" : "low";
-  r.verdict.confidence_why = "The map holds " + nf(cov.here || 0) + " places within 3 km of this pin" + (cov.usual > 0 ? ". Similar places usually show about " + nf(cov.usual) + (cov.here < cov.usual ? ", so some small shops may be missing from it" : "") : "") + ".";
+  r.verdict.confidence = parts[3] >= 12 && !visitors && !centre && !sameArea ? "medium" : "low";
+  r.verdict.confidence_why = "The map holds " + nf(cov.here || 0) + " places within 3 km of this pin" + (cov.usual > 0 ? ". Similar places usually show about " + nf(cov.usual) + (cov.here < cov.usual ? ", so some small shops may be missing from it" : "") : "") + "."
+    + (sameArea ? " Few places are like this spot, so the comparison is rough." : tol >= 2 ? " The similar places are a loose match, so the usual range is rough." : "")
+    + (visitors ? " Visitors are not counted." : centre ? " Buyers from outside the area are not counted." : "");
 
   // The location: tiles, ground cover, neighbours and notes, from the `near` facts.
   const roads = (near.roads || []).slice(0, 3).map((x) => ({ name: x.name || (ROAD[x.class] || "Road") + " (no name on the map)", m: x.m }));
@@ -182,10 +199,11 @@ function quick(d, order, today) {
   const add = (name, m, side, kind) => { const k = name.toLowerCase(); if (name && !seen[k] && neighbours.length < 6) { seen[k] = 1; neighbours.push({ name, m, side: SIDE[side] || "", kind }); } };
   (near.land_use || []).forEach((x) => add(x.name, x.m, x.side, String(x.kind || "").replace(/_/g, " ")));
   (near.places || []).filter((x) => safe.test(x.kind || "")).forEach((x) => add(x.name, x.m, x.side, String(x.kind || "").replace(/_/g, " ")));
-  const water = (near.water || [])[0];
+  const water = (near.water || []).filter((x) => !/pool|fountain/i.test(String(x.name)))[0];
   if (water) add(cap(String(water.name)), water.m, water.side, "water");
   neighbours.sort((a, b) => a.m - b.m);
   const locNotes = [];
+  if ((d.place || {}).town_from) locNotes.push("The map has no outline for this town, so its name comes from the " + d.place.town_from + ". Check that it is the right town.");
   const sides = Object.keys(near.by_side || {}), total = sides.reduce((s, k) => s + near.by_side[k], 0);
   if (sides.length && near.by_side[sides[0]] >= 0.4 * total && total >= 20) locNotes.push("Most of the nearby buildings stand to the " + SIDE[sides[0]] + ".");
   if (roads.length) locNotes.push(roads[0].m > 60 ? "The nearest road on the map is " + roads[0].m + " m away, so check how the lot itself is reached." : "The map shows a road beside the pin: " + roads[0].name + ".");
@@ -198,14 +216,17 @@ function quick(d, order, today) {
   if (near.height_m != null && near.slope_pct != null) facts.push("The pin is " + nf(near.height_m) + " m above sea level, and the ground slopes about " + near.slope_pct + "% on average within 1 km.");
   const lc = r.location.land_cover;
   if (lc.length >= 2) facts.push(lc[0].pct_1km + "% of the ground within 1 km is " + lc[0].name + " and " + lc[1].pct_1km + "% is " + lc[1].name + ".");
-  if (water) facts.push("Water (" + String(water.name) + ") is " + water.m + " m to the " + SIDE[water.side] + ". Ask about flooding in the rainy season.");
+  if (near.slope_pct >= 18) facts.push("The ground around the pin is steep. Building on a slope costs more, so check the landslide map and ask an engineer before you build.");
+  if (water) facts.push("Water (" + String(water.name).replace(/_/g, " ") + ") is " + water.m + " m to the " + SIDE[water.side] + ". Ask about flooding in the rainy season.");
   if (near.low_spot) facts.push("The pin sits on low ground compared with the land around it. Check the flood maps.");
   if (near.low_coast) facts.push("The pin is close to sea level near the coast. Check the storm surge maps.");
+  else if (near.height_m != null && near.height_m < 10 && (near.cover || {}).water >= 15) facts.push("The pin is on low ground near open water. Check the storm surge and flood maps.");
   if (lot.ground === "Low, floods at times") facts.push("You said the lot is low and floods at times. Ask the barangay how high the water gets before you build.");
   if (lot.land_class === "Farm land") facts.push("You said the tax declaration lists this as farm land. Ask the municipal office what may be built on it.");
   facts.push("The title, the tax declaration and the zoning of the lot were not checked.");
-  const crowded = all.filter((b) => (b.kind === "neighbourhood" || b.kind === "town centre") && b.usual >= 0.5 && b.here >= 1 && b.here > b.usual_high).sort((a, b) => more(a) - more(b)).slice(0, 3);
-  r.checks.avoid = crowded.map((b) => cap(noun(b.name)) + ": the map already shows " + nf(b.here) + " within " + b.radius_km + " km, more than the usual " + nf(b.usual_low) + " to " + nf(b.usual_high) + ".");
+  // Nothing is called crowded where the comparison is weak or buyers come from outside.
+  const crowded = sameArea || centre || visitors ? [] : all.filter((b) => (b.kind === "neighbourhood" || b.kind === "town centre") && b.usual >= 0.5 && b.here >= 1 && b.here > b.usual_high).sort((a, b) => more(a) - more(b)).slice(0, 3);
+  r.checks.avoid = crowded.map((b) => cap(noun(b.name)) + ": the map already shows " + nf(b.here) + " within " + b.radius_km + " km, more than the usual " + usualRange(b) + ".");
   r.checks.land_facts = facts;
   r.checks.next_step = NEXT[subject.kind] || "Visit the lot and check the rivals on the ground before you spend.";
 

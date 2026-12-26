@@ -186,7 +186,8 @@ export function validateOrder(body: Record<string, unknown>): { ok: true; order:
   const goalRaw = (body.goal && typeof body.goal === "object" ? body.goal : {}) as Record<string, unknown>;
   const mode = goalRaw.mode === "idea" ? "idea" : "best";
   const ideas = (Array.isArray(goalRaw.ideas) ? goalRaw.ideas : []).map((x) => str(x, 80)).filter(Boolean).slice(0, 2);
-  if (mode === "idea" && !ideas.length) return { ok: false, error: "Tell us the business idea to check" };
+  // Three letters in a row at least: "123" or "?" names no business. What the words mean is sorted by js/location_idea.js.
+  if (mode === "idea" && !ideas.some((x) => /[A-Za-z\u00f1\u00d1]{3}/.test(x))) return { ok: false, error: "Tell us the business idea to check" };
   const contact = (body.contact && typeof body.contact === "object" ? body.contact : {}) as Record<string, unknown>;
   const email = str(contact.email, 254).toLowerCase();
   const phone = str(contact.phone, 50);
@@ -345,16 +346,16 @@ function tableNumbers(node: unknown, out: number[], depth = 0): void {
   else if (node && typeof node === "object") for (const k of Object.keys(node)) tableNumbers((node as any)[k], out, depth + 1);
 }
 
-// Figures found in a sentence: value, decimals written, and a multiplier for "million"/"thousand".
+// Figures found in a sentence: value, decimals written, and a multiplier for "billion"/"million"/"thousand".
 export function figuresIn(text: string): Array<{ raw: string; value: number; decimals: number; scale: number; plainYear: boolean }> {
   const out: Array<{ raw: string; value: number; decimals: number; scale: number; plainYear: boolean }> = [];
-  const re = /(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(\s?(?:million|thousand|M\b|k\b))?/g;
+  const re = /(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(\s?(?:billion|million|thousand|M\b|k\b))?/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(text))) {
     const whole = m[1].replace(/,/g, "");
     const decimals = m[2] ? m[2].length - 1 : 0;
     const unit = (m[3] || "").trim().toLowerCase();
-    const scale = unit === "million" || unit === "m" ? 1e6 : unit === "thousand" || unit === "k" ? 1e3 : 1;
+    const scale = unit === "billion" ? 1e9 : unit === "million" || unit === "m" ? 1e6 : unit === "thousand" || unit === "k" ? 1e3 : 1;
     out.push({ raw: m[0].trim(), value: Number(whole + (m[2] || "")), decimals, scale, plainYear: !m[2] && !unit && /^(19|20)\d\d$/.test(m[1]) });
   }
   return out;

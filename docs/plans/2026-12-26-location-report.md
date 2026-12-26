@@ -42,6 +42,29 @@ It ships switched off. The Super Admin turns it on in Brokerage > Report orders.
 - The private link is the only key to a report. Its code is never stored, only its hash.
 - The menu link and the other ways in show only while the page is on.
 
+## Tested on other places (26 December)
+
+`loc.py full` was run on fifteen pins: Makati, Quezon City, Cebu, Davao, Cagayan de Oro, Tacloban,
+Lipa, a town in Iloilo (Dingle), the edge of General Santos, a farm in Bukidnon, Bongao, Sagada,
+Boracay, Siargao and open sea. Each run took 62 to 86 seconds and 4 to 5.2 GB of memory. What was
+found, and what the build now does:
+
+| Found | Now |
+| --- | --- |
+| A town with no outline on the map (Dingle) got no report | The nearest town centre within 15 km names it, and the report says so |
+| In a city centre or on a small island the "similar places" were the pin's own neighbours, so the usual range equalled the count here | Similar places are taken more than 5 km away; where too few exist the record says `same_area` and the report makes no best-backed claim |
+| City centres got no quick report ("no business stands out") | They get one that says so, shows the three nearest to a gap, and is marked as a busy centre |
+| Visitor places (Boracay, Siargao, Sagada) were judged on residents only | Named as visitor areas, low confidence, nothing listed as crowded, and a crowded count no longer sinks the customer's idea |
+| A car dealer and a private school were offered to a lot of 200 to 500 sqm | Left out of small lots |
+| "Best-backed" was said for a business inside its usual range | Said only for a clear gap |
+| A swimming pool was reported as water with a flood warning; steep ground and low ground by open water were not pointed out | Fixed in `loc.py` and the land facts |
+| "piggery", "house", "sell the lot", "asdf" were accepted as business ideas | Sorted by `js/location_idea.js` on the form and in the report; non-business answers stop before payment |
+
+Still open: a thin-map farm area (Bukidnon) is only found out after payment; the population map
+has no 2024 census correction outside the towns keyed in by hand; a city centre has no fair set of
+similar places within 40 km (a national table of centres would fix it); a rival whose name is not
+in Latin letters shows as a placeholder in the PDF.
+
 ## Left for later
 
 Lot comparison, the broker pack, the reviewed study as a product, satellite view, photo upload,
