@@ -135,6 +135,26 @@ Still open: competitors' ratings, people walking by, visitors, small shops missi
 by town, flood and fault maps, real rents and land prices nearby, 18 search words, a fair comparison for
 city centres, a Philippine survival table, malls and roads not yet open.
 
+## Way in, 1 km customers, land size first (27 Dec 2026)
+
+The owner saw that the sample pin had no road, and asked for road access and an access map with the
+places nearby, customers counted within 1 km or less for micro businesses, the land size asked first
+with businesses filtered by it, and every scenario tested. Built:
+
+- **The way in** on the real road network, with a map, for every report. A pin with no road is warned
+  about on the first step, before payment, with a button that moves the pin to the nearest road.
+- **1 km at most** for every customer figure, 300 to 500 m for daily needs. Micro businesses are ranked;
+  bigger ones are listed apart.
+- **Land size right after the pin.** The form shows only what fits. "What your lot has room for" draws the
+  lot to scale on the page and in the PDF, from a 3 sqm stall to a farm of many hectares.
+- **The sample** moved to Binay Street in Bauan town; the old pin stays as a test of a lot with no road.
+
+Tested: 28 made-up road maps, 20 real places with 13 kinds of customer each (260 orders), 9,600 mixes of
+place, land size, road, land class and ground, and the whole order in a browser on phone and desktop.
+
+Limits: the open map misses new and private roads and does not hold jeepney routes; the space needed by some
+uses is our own estimate; the report says what fits, not what is best, because that advice needs a licence.
+
 ## Left for later
 
 Lot comparison, the broker pack, the reviewed study as a product, automatic refunds, Apify rivals from a job, the report in Filipino.

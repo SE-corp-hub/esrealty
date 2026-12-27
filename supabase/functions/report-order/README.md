@@ -178,7 +178,7 @@ and take their names and section headings from one file, `js/location_idea.js`:
 - The first screen and the first PDF page hold the whole answer: the verdict, how sure we are, the
   three reasons, the score and the top rows of the compare table.
 - Every section heading states its finding from the report's own figures (`heads()`), for example
-  "No water refilling station within 2 km". When the figures show no gap, the heading says so.
+  "No water refilling station within 500 m". When the figures show no gap, the heading says so.
 - One table compares every business checked, best first: businesses in rows, measures in columns,
   numbers to the right, the unit once in the heading. Four columns on the page, so it fits a phone.
 - The customer never reads the calculator's own names: `title()` and `group()` turn
@@ -190,17 +190,18 @@ and take their names and section headings from one file, `js/location_idea.js`:
 - The quick report leaves the slope out, and says so, when a built-up centre (60% or more built-up)
   reads 12% or steeper: there the height map reads tall buildings as slope.
 
-## Ten questions first, proof below
+## Eleven questions first, proof below
 
-The report opens with the score and **ten plain questions**, each with one mark (Good, Careful,
+The report opens with the score and **eleven plain questions**, each with one mark (Good, Careful,
 Problem, You check) and one short answer. Everything else is proof, folded under its finding. A tap on
 a question opens its proof; one button opens every section. The page, page 1 of the PDF and the sheet
-"Ten questions" read the same list from `js/location_brief.js`.
+"Eleven questions" read the same list from `js/location_brief.js`.
 
 | Question | What marks it |
 |---|---|
+| Can customers get to it? | The way in on the road network; no road is a Problem and holds the score down |
 | Do people want it? | The signs of demand |
-| Are enough customers close by? | People within 1 km and 3 km |
+| Are enough customers close by? | People inside the reach of that business, 1 km at most |
 | Is there room for one more? | How many are here, against similar places |
 | What brings people here? | The road at the spot and the market drivers |
 | Can you afford to open? | Published startup cost against the customer's budget |
@@ -231,6 +232,47 @@ figures, sources and dates, and move `as_of` and `good_until`. Do it each quarte
 an active fault, flood maps and landslide maps are not in the data, so the report sends the customer to
 HazardHunterPH and the PHIVOLCS certificate.
 
+## The way in, 1 km customers and the size of the land
+
+**The way in** (`tools/location/access.py`, `js/location_way.js`). Everything is worked out on the road
+network, not on straight lines, so a lot across a river is as far as the bridge makes it.
+`report.access` holds the nearest road a car can use, the way from the main road and the town centre,
+who can walk there in 5, 10 and 15 minutes, how many pass the spot on the way to town, and the places
+within a walk that bring people. The level at the pin:
+
+| `level` | Meaning | The report |
+|---|---|---|
+| `road` | 40 m or less from the middle of a road | nothing to warn about |
+| `setback` | up to 120 m, behind the first lots | a right of way and a sign at the road are needed |
+| `track`, `path` | only a dirt track or a footpath | cars cannot reach it |
+| `off`, `none` | no road; the nearest is up to 400 m away, or farther | "Get a way in first"; the score is held down |
+
+Step 1 of the form warns before payment. It reads one small picture of the roads
+(`data/location-snapshot/ways`, 307 tiles, about 25 KB each) from the site itself, so no pin is sent
+anywhere. `python tools/location/ways.py data/location-snapshot/ways` makes them again; do it with each new
+release of the map, about every three months. New roads, gates and jeepney routes can be missing.
+
+**Customers are counted within 1 km or less.** Nine in ten businesses in the country are micro
+businesses (DTI, 2023) and their buyers walk or take a short tricycle ride. Each kind of business has its
+own reach in `loc.py` (`B`): 300 m for a sari-sari store or a food stall, 500 m for water refilling or a
+bakery, 1 km for a pharmacy or laundry. Malls, factories and ports up to 10 km away are shown as
+background and never counted as customers. A business that usually needs more than a micro budget is
+listed apart (`report.bigger`), never as number 1.
+
+**The size of the land comes right after the pin** (`js/location_land.js`). The form then shows only the
+businesses that fit, and says by how much a typed idea is too big. The quick report leaves out what the
+lot is too small for. "What your lot has room for" draws the lot to scale with small shops at the road
+and larger uses behind; the customer taps uses on and off. Sizes come from published guides where one
+exists (AEDO, 7-Eleven, Caltex, FIBA, DepEd, National Building Code parking); the rest are our estimate
+and the page says so.
+
+This is a check of **space**. It never says which use of the land is best: paid advice on that is the
+work of a licensed professional (RA 9646), so the section points to the Reviewed Land Use Study.
+
+The sample report holds an example order (`about.sample_order`: 350 sqm, 12 m of road front) so the
+lot picture shows there too. Tests: `tests/location_access.py` (made-up road maps, needs numpy, scipy and
+shapely), `tests/location_way_node.js`, `tests/location_land_node.js`.
+
 ## Pictures, demand, traffic and money
 
 Besides the tables, a report can hold these parts. Each is optional: when one is absent, the page,
@@ -243,6 +285,7 @@ the PDF and the spreadsheet leave its section out.
 | `businesses[].rivals[].at`, `dots` | Where the competitors stand, in metres east and south of the pin | `loc.py` |
 | `search` | What the province types into Google, one line for each business, most searched first | `search_demand.js`, `search_words.csv` |
 | `traffic` | Vehicles a day on the roads by the spot, real counts nearby, what draws people | `scene.py`, `traffic_counts.csv` |
+| `access` | The way in, who can walk there, places nearby, and the lines of the access map | `access.py` |
 | `drivers` | Malls, factories, ports and the rest within 10 km | `drivers.py` |
 | `economy`, `location.volcano` | Town and region growth, prices, loans, jobs; the nearest active volcano | `economy.js`, `economy.json`, `towns.csv`, `volcanoes.csv` |
 | `businesses[].start`, `what_if` | Published startup costs with their sources; what could change at the spot | `js/location_money.js`, `draft_report.js` |
@@ -272,7 +315,7 @@ strong mark for each sign, and their plain average as the overall word:
 | Searches: its word on Google, among every word measured in the province | top third | middle third | last third |
 | Money: spending in reach, shared with the shops there are, against what the plan sells | 20 times or more | 3 times or more | less |
 | Room: how many there are, against similar places | clearly fewer | inside the usual range | more |
-| People: homes within 1 km for a neighbourhood shop | 5,000 or more | 1,500 or more | fewer |
+| People: homes inside its reach (1 km at most) for a neighbourhood shop | 5,000 or more | 1,500 or more | fewer |
 | People: a through road for a shop that needs passers-by | at the spot | within 500 m | farther |
 
 The limits between the marks are Claude's own choice, not a published standard. A sign with no figure

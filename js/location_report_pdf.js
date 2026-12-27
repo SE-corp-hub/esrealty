@@ -130,13 +130,16 @@
             }
             // The title travels with its table: it never sits alone at the foot of a page.
             if (o.title) total += 26;
+            if (onlyIfItFits === "height") return total;
             if (onlyIfItFits && y - total < FOOT + 8) return 0;
             need(total <= BODY && !(o.flow && y - total * 0.35 > FOOT + 8) ? total : headH + 80 + (o.title ? 26 : 0));
             if (o.title) sub(o.title);
             head();
             rows.forEach(function (row, ri) {
               var h = rowH(row), x = M;
-              if (y - h < FOOT + 8) { newPage(); head(); }
+              // The last row never goes to a new page alone: the one before it goes along.
+              var pair = ri && ri === rows.length - 2 ? rowH(rows[ri + 1]) : 0;
+              if (y - h - pair < FOOT + 8) { newPage(); head(); }
               if (o.top === ri) page.drawRectangle({ x: M, y: y - h, width: W - 2 * M, height: h, color: soft });
               row.forEach(function (c, i) {
                 var col = cols[i], obj = c && typeof c === "object";
@@ -665,8 +668,10 @@
             table([{ label: "Figure", w: 70 }, { label: "What it is", w: 190, bold: true }, { label: "What it means for you", w: full - 260 }], eco.map(function (x) { return [{ text: x.big, bold: true }, x.label.charAt(0).toUpperCase() + x.label.slice(1), x.means]; }), { title: "The economy around the spot", caption: "From the statistics office and the central bank. The dates are beside each figure." });
           }
           if (BR) {
-            section("Papers to get before you spend", 200);
-            table([{ label: "Paper", w: 135, bold: true }, { label: "Where", w: 125 }, { label: "Cost and time", w: 100 }, { label: "Why", w: full - 360 }], BR.papers(r, bb, lot).map(function (x) { return [x.what, x.where, x.cost, x.why]; }), { title: "In this order", caption: "Fees and days change, so ask each office. We did not check any paper of this lot." });
+            // Heading and table stay on one page, so the heading is told how tall the table is.
+            var papers = [[{ label: "Paper", w: 135, bold: true }, { label: "Where", w: 125 }, { label: "Cost and time", w: 100 }, { label: "Why", w: full - 360 }], BR.papers(r, bb, lot).map(function (x) { return [x.what, x.where, x.cost, x.why]; }), { title: "In this order", caption: "Fees and days change, so ask each office. We did not check any paper of this lot." }];
+            section("Papers to get before you spend", Math.min(BODY - 60, table(papers[0], papers[1], papers[2], "height")));
+            table(papers[0], papers[1], papers[2]);
             table([{ label: "Check", w: 125, bold: true }, { label: "What to do", w: 210 }, { label: "Why", w: full - 335 }], BR.others(r, bi).map(function (x) { return [x.name, x.ask, x.why]; }), { title: "What no map can tell you", caption: "Shares of firms: World Bank Enterprise Survey, Philippines, 2023." });
           }
 
