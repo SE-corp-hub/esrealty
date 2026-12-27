@@ -54,6 +54,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     await until(() => q("[data-lr-paybtn]") && !q("[data-lr-paybtn]").disabled);
     chk("the signal is back: Pay works by itself, with the price on it", /999/.test(text("[data-lr-paybtn]")) && !q("[data-lr-pay] [data-lr-retry]"), text("[data-lr-paybtn]"));
 
+    await until(() => /A person prepares it/.test(text(".lr-next"))); // the map file of the province may still be on its way
     chk("little is mapped at this spot: a person prepares the report, and nobody is promised five minutes", /A person prepares it/.test(text(".lr-next")) && !/5 minutes/.test(text("[data-lr]")) && !/quick report is automatic/.test(text(".lr-promises")), text(".lr-next"));
 
     /* ---- pay: price, contact, an order paid elsewhere ---- */

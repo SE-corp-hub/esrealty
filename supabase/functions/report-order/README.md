@@ -214,8 +214,9 @@ for a reason that is good news.
 The page (`js/location_report.js`) and the PDF (`js/location_report_pdf.js`) follow the same rules,
 and take their names and section headings from one file, `js/location_idea.js`:
 
-- The first screen and the first PDF page hold the whole answer: the verdict, how sure we are, the
-  three reasons, the score and the top rows of the compare table.
+- The first screen and the first PDF page hold the whole answer: the photo of the place, the score,
+  the verdict, how sure we are, and then the eleven answers as one picture (next section). The
+  answers in words and the reasons for the score are on page 2.
 - Every section heading states its finding from the report's own figures (`heads()`), for example
   "No water refilling station within 500 m". When the figures show no gap, the heading says so.
 - One table compares every business checked, best first: businesses in rows, measures in columns,
@@ -234,11 +235,19 @@ and take their names and section headings from one file, `js/location_idea.js`:
 - **One main button, always in the same place.** Every step ends in a bar at the foot of the screen
   with Back, the main button and one line that says what is chosen so far. The bar lets go while the
   customer types, so it never covers a field or the keyboard.
+- **Every step shows the customer's own place.** Step 1 is the map itself, with the search on top of
+  it. Steps 2 to 6, the waiting page and the saved orders carry a still map with the pin. Once a size
+  is known the lot is drawn on it at its real size, as a square, and the page says the shape is a
+  guess. The people counts of step 5 stand on the map inside the 1 km circle.
+- **A question folds to its answer.** On the place step an answered question shows only the card that
+  was tapped, with Change beside it, so the next question is always in view.
 - **Ask with pictures, keep the rest folded.** Lot sizes are cards with a comparison ("a basketball
   court"), business ideas are cards with a small drawing. Questions that only sharpen the result
   sit in named groups that show what is already filled in. No question was taken out.
-- **The report opens with the verdict, then what to watch first.** The eleven answers are counted in
-  one strip; problems and cautions are listed before the good ones, which fold.
+- **Show what is sold before asking for money.** Step 5 ends with "A look inside", four small
+  pictures of the sample report. The pay step keeps the order card, the contact and one quiet line
+  when the answers are fine; what happens next and the refund rule stand right above Pay.
+- **The report opens with the verdict, then what to watch first,** then the picture, then the proof.
 - **A row of sections follows the reader** and marks the one being read. On a wide screen it becomes a
   list at the side, which scrolls by itself in a low window. Long lists show the four nearest places and a button for the rest.
 - **The PDF and spreadsheet buttons stay in reach** at the foot of the customer's own report.
@@ -246,12 +255,37 @@ and take their names and section headings from one file, `js/location_idea.js`:
 - Sticky parts leave room for the keyboard focus (`scroll-margin`), and motion runs once and only when
   the visitor's device allows it.
 
+### The still maps and the small pictures
+
+The still maps are the same OpenStreetMap tiles the step 1 map uses, a few for each picture, with the
+credit beside them. They are drawn by `spotMap()` in `js/location_report.js`. With no signal the pin and the
+lot still show on a plain ground.
+
+`assets/report-look/*.webp` (420 by 560) are pictures of the real sample: the first screen, the people
+panel, the money panel and page 1 of the PDF. **Make them again when the look of the report or the
+sample changes:** open `#/report/sample` at 390 px wide, take each part from its top at 3 by 4, and
+raise `?v=` in `lookInside()`.
+
 ## Eleven questions first, proof below
 
 The report opens with the score and **eleven plain questions**, each with one mark (Good, Careful,
-Problem, You check) and one short answer. Everything else is proof, folded under its finding. A tap on
-a question opens its proof; one button opens every section. The page, page 1 of the PDF and the sheet
+Problem, You check). Everything else is proof, folded under its finding. A tap on "See the proof"
+opens it; one button opens every section. The page, pages 1 and 2 of the PDF and the sheet
 "Eleven questions" read the same list from `js/location_brief.js`.
+
+**The answers are drawn as one picture.** `js/location_info.js` turns each question that has a figure into a
+panel: one big figure, one drawing, one sentence. The page (`js/location_scene.js`) and page 1 of the PDF draw the
+same panels from it. A question without a figure (is it allowed there?) stays a line of text under them.
+
+- The ranking opens the picture and what to do next closes it. The customer's own idea is shown with its
+  true place in the ranking even when it is far down.
+- Small counts are rows of the thing itself, a shop or a person, with the number always written
+  beside them. A person can stand for 10 or 1,000 people; the panel says how many. Counts too large
+  for a row are bars.
+- Distances are pieces of road drawn to one scale. Money to open is one bar cut into what it is for.
+  The sales that pay the bills are homes out of the hundred nearest.
+- Where the houses say more than the population map, houses are counted, not people.
+- Green, terracotta and red mean good, careful and problem. The word is always there too.
 
 | Question | What marks it |
 |---|---|

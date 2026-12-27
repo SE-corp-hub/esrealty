@@ -104,6 +104,11 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     chk("every card has a picture, a name and a line under it", qa("[data-lr-your] .lr-pics label").every(n => n.querySelector("svg") && n.querySelector("b").textContent.length > 3 && n.querySelector("small").textContent.length > 5 && (!shown(n) || n.getBoundingClientRect().height >= 44)));
     pick("your", "work", "Build new");
     const say = (name, v) => { const el = q('[data-lr-your] [name="' + name + '"]'); el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); };
+    const asked = n => q('[data-lr-tiles="' + n + '"]'), cards = n => qa('[data-lr-tiles="' + n + '"] label').filter(shown).length;
+    chk("an answered question folds to its answer, and the last one stays open", cards("tenure") === 1 && cards("use_now") === 1 && cards("work") === 3 && shown(asked("tenure").querySelector("[data-lr-reask]")) && !shown(asked("work").querySelector("[data-lr-reask]")), [cards("tenure"), cards("use_now"), cards("work")].join());
+    const change = asked("tenure").querySelector("[data-lr-reask]"), size44 = change.getBoundingClientRect().height >= 43.5; change.click();
+    chk("Change opens it again with the answer still chosen, and the keyboard goes there", size44 && cards("tenure") === 5 && asked("tenure").contains(document.activeElement) && document.activeElement.checked === true);
+    pick("your", "tenure", "One I plan to rent"); chk("a new answer folds it again", cards("tenure") === 1);
     say("rent", "15000"); say("lease", "3");
     chk("the three answers are read back beside the button", /I plan to rent it\. Empty land\. Build new/.test(text("[data-lr-sum]")), text("[data-lr-sum]"));
     location.hash = "#/location-report?step=4"; await until(() => q("[data-lr-lot]"));
@@ -135,6 +140,8 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     chk("a size that cannot be read is asked for again", text('[data-lr-err="sqm"]').length > 10 && /step=3/.test(location.hash), text('[data-lr-err="sqm"]'));
     size("sqm", "6"); const few = fitNow(); size("sqm", "2 ha"); const many = fitNow(), wide = q('[data-lr-lot] [name="area"]:checked').value;
     chk("the count of businesses that fit follows the size as it is typed, and the size to tap follows too", few > 0 && many > few && wide === "1 to 5 hectares" && /2 hectares/.test(text("[data-lr-size]")), few + " then " + many + ", " + wide);
+    size("sqm", "350"); const lotBox = n => Number(q("[data-lr-size] .lr-lotbox").getAttribute(n));
+    chk("the lot is drawn on the map at its real size, and the page says the shape is a guess", !!q("[data-lr-size] .lr-spotmap image") && lotBox("width") === lotBox("height") && lotBox("width") > 20 && lotBox("width") < 210 && /350 sqm at your pin, drawn to scale\. The shape is a guess/.test(text("[data-lr-size]")) && /OpenStreetMap/.test(text("[data-lr-size]")), lotBox("width"));
     const tap = qa('[data-lr-lot] input[name="area"]')[0]; tap.checked = true; tap.dispatchEvent(new Event("change", { bubbles: true }));
     chk("tapping another size clears the old typed one", q('[data-lr-lot] [name="sqm"]').value === "" && fitNow() < many);
     size("sqm", "350"); size("frontage", "12");
@@ -190,6 +197,9 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     const get = await until(() => q('a[href="#/location-report?step=6"]'));
     chk("the price is on the button before payment is asked for", !!get && /₱999/.test(get.textContent), get && get.textContent);
     chk("the free numbers were counted once", sent.filter(s => s.path === "/hit").length === 1);
+    chk("the rings stand on the map of the place, with its credit", qa(".lr-rings .lr-ring-map image").length >= 4 && /OpenStreetMap/.test(text(".lr-hero")));
+    const looks = await Promise.all(qa(".lr-peek i").map(n => realFetch(/url\("?([^")]+)/.exec(getComputedStyle(n).backgroundImage)[1]).then(r => r.ok && /webp/.test(r.headers.get("content-type") || "") || r.ok)));
+    chk("a look inside: four pictures of the sample report, and they open it", looks.length === 4 && looks.every(Boolean) && q(".lr-peek").getAttribute("href") === "#/report/sample", looks.join());
     chk("a sample report and the land study quote are offered", !!q('a[href="#/report/sample"]') && !!q('a[href="#/location-report?step=quote"]'));
 
     /* ---- the shops nearby: maps are slow to drop a closed one ---- */
@@ -227,8 +237,8 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     await until(() => q("[data-lr-pay]") && !q(".lr-chk-stop"));
     chk("what may weaken the report is said before payment, with one box to tick; the rest is folded", /Read this before you pay/.test(text("[data-lr-checks] h2")) && qa(".lr-chk-warn").length >= 1 && qa("[data-lr-noted]").length === 1 && q("[data-lr-noted]").checked === false && q(".lr-chkok").open === false && /^\d+ answers are fine$/.test(text(".lr-chkok summary")) && q("[data-lr-paybtn]").disabled === false, text("[data-lr-checks]"));
     chk("the order summary shows the price, the spot and the question", /₱999/.test(text(".lr-order")) && /Bauan/.test(text(".lr-order")) && /Water refilling station/.test(text(".lr-order")) && /350 sqm/.test(text(".lr-order")), text(".lr-order"));
-    chk("the pay screen says a quick report comes first and the checked one is final", /Quick report/.test(text(".lr-order")) && /about 5 minutes after you pay/.test(text(".lr-order")) && /Checked report/.test(text(".lr-order")) && /it may change the answer/.test(text(".lr-promises")), text(".lr-order"));
-    chk("the refund rule and the limits line are shown before paying", /Full refund/.test(text(".lr-order")) && /not an appraisal, a feasibility study or legal advice/.test(text("[data-lr-pay]")));
+    chk("the pay screen says a quick report comes first and the checked one is final", /Quick report/.test(text(".lr-next")) && /about 5 minutes after you pay/.test(text(".lr-next")) && /Checked report/.test(text(".lr-next")) && /it may change the answer/.test(text(".lr-promises")), text(".lr-next"));
+    chk("the refund rule and the limits line are shown before paying", /Full refund/.test(text(".lr-promises")) && /not an appraisal, a feasibility study or legal advice/.test(text("[data-lr-pay]")));
     q("[data-lr-pay]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await wait(150);
     chk("no contact and no consent: both are asked for, and nothing is sent", /email or a mobile number/.test(text('[data-lr-err="email"]')) && /privacy notice/.test(text('[data-lr-err="consent"]')) && !sent.some(s => s.path === "/orders"));
@@ -255,7 +265,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
 
     /* ---- the order's page ---- */
     await until(() => q(".lr-stages"));
-    chk("after paying, the order page shows the stages and when it will be ready", /Your order LR-TEST0001/.test(text("[data-lr] h1")) && qa(".lr-stages li").length === 4 && /ready by/.test(text("[data-lr]")), text("[data-lr] h1"));
+    chk("after paying, the order page shows the stages and when it will be ready", /We are preparing your report/.test(text("[data-lr] h1")) && /Bauan.*Your order LR-TEST0001/.test(text(".lr-where")) && !!q(".lr-waiting .lr-spotmap") && qa(".lr-stages li").length === 4 && /ready by/.test(text("[data-lr]")), text("[data-lr] h1"));
     chk("the private code is behind the # and not in the query string", location.search.indexOf(CODE) === -1 && location.hash.indexOf(CODE) !== -1);
     chk("the order is remembered on this phone", /LR-TEST0001/.test(localStorage.getItem("esrealty_lr_orders_v1") || ""));
     q('[data-lr-facts] [name="costs"]').value = "12";
@@ -268,8 +278,8 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     chk("while the quick report is being made, the page says so and says when the checked one is due", !!q(".lr-quickwait") && /Quick report/.test(text(".lr-stages li.now")) && /checked by a person will be ready by/.test(text(".lr-eta")), text(".lr-stages li.now"));
     quickState = "quick";
     await until(() => q(".lr-quick"), 16000);
-    chk("the quick report appears by itself, under a notice that a person has not checked it", !!q(".lr-quick") && /A person has not checked it yet/.test(text(".lr-quick")) && /replaces this by/.test(text(".lr-quick")) && /may change the answer/.test(text(".lr-quick")) && text(".lr-report h1") === quickRep.verdict.sentence, text(".lr-quick"));
-    chk("the notice shows where the order stands and what was left for a person", qa(".lr-quick .lr-stages li").length === 4 && /Checked by a person/.test(text(".lr-quick .lr-stages li.now")) && /piggery/.test(text(".lr-quick details")));
+    chk("the quick report appears by itself, under a notice that a person has not checked it", !!q(".lr-quick") && /not yet checked by a person/.test(text(".lr-quick > summary")) && q(".lr-quick > summary").checkVisibility() && /A person has not checked it yet/.test(text(".lr-quick")) && /replaces this by/.test(text(".lr-quick")) && /may change the answer/.test(text(".lr-quick")) && text(".lr-report h1") === quickRep.verdict.sentence, text(".lr-quick"));
+    chk("the notice shows where the order stands and what was left for a person", qa(".lr-quick .lr-stages li").length === 4 && /Checked by a person/.test(text(".lr-quick .lr-stages li.now")) && /piggery/.test(text(".lr-quick")));
     chk("the quick report can be downloaded, and is not rated until the checked one arrives", !!q("[data-lr-pdf]") && !q("[data-lr-rate]") && !q("[data-lr-broker]") && !!q("[data-lr-facts]") && /quick version, not yet checked/.test(text(".lr-foot")));
 
     /* ---- the shops, corrected after paying ---- */
@@ -277,9 +287,9 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     q("[data-lr-shopform] .lr-shopfold").open = true; q('[data-lr-shopform] [data-lr-tell="closed"]').click(); await wait(80);
     chk("a tap there turns Send on", q("[data-lr-shopform] .lr-shopfold").open === true && q("[data-lr-sendshops]").disabled === false && !sent.some(s => /\/shops$/.test(s.path)));
     q("[data-lr-sendshops]").click();
-    await until(() => /We are counting again/.test(text(".lr-quick")));
+    await until(() => /We are counting again/.test(text(".lr-quickwait")));
     const toldNow = sent.filter(s => s.path === "/orders/" + NO + "/shops")[0];
-    chk("Send saves it with the private code, and the page says the count is being made again", !!toldNow && toldNow.headers["x-report-code"] === CODE && toldNow.body.shops.length === 1 && toldNow.body.shops[0].state === "closed" && /We are counting again/.test(text(".lr-quick")), toldNow && JSON.stringify(toldNow.body));
+    chk("Send saves it with the private code, and the page says the count is being made again", !!toldNow && toldNow.headers["x-report-code"] === CODE && toldNow.body.shops.length === 1 && toldNow.body.shops[0].state === "closed" && /We are counting again/.test(text(".lr-quickwait")), toldNow && JSON.stringify(toldNow.body));
     quickRep.verdict.sentence = "A water refilling station is worth a small test here, counted again."; again = false; quickAt = "2026-12-26T05:20:00.000Z";
     await until(() => text(".lr-report h1") === quickRep.verdict.sentence, 16000);
     chk("what was sent stays marked, and Send waits for a new answer", !!q('[data-lr-shopform] [data-lr-tell="closed"][aria-pressed="true"]') && !q("[data-lr-shopform] [data-lr-drop]") && q("[data-lr-sendshops]").disabled === true);
@@ -289,19 +299,26 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     status = "ready";
     location.hash = "#/report"; await until(() => /Orders on this phone/.test(text("[data-lr] h1")));
     chk("the saved orders page lists the order and offers to send a lost link again", !!q('.lr-orders a[href^="#/report/LR-TEST0001."]') && !!q("[data-lr-resend]"));
+    chk("a saved order shows its place, its idea, its day and that it was paid", /Bauan/.test(text(".lr-orders a")) && /Water refilling station/.test(text(".lr-orders a")) && /LR-TEST0001, .*20\d\d/.test(text(".lr-orders a")) && /Paid$/.test(text(".lr-orders a")) && !!q(".lr-orders .lr-spotmap"), text(".lr-orders a"));
     q(".lr-orders a").click();
     await until(() => q(".lr-report h1"));
     chk("the report opens on the verdict sentence", text(".lr-report h1") === report.verdict.sentence, text(".lr-report h1"));
     // The score counts up to its value when motion is allowed, so wait for it to settle.
     await until(() => !q(".lr-score-total.lr-pre") && text(".lr-score-total b") === String(report.verdict.score));
     chk("the score is drawn as a dial, and the page offers a jump to each section", !!q(".lr-score-total .lr-dial-fill") && qa(".lr-jump [data-lr-jump]").length === 15 && qa("[data-lr-jump]").every(b => !!q("#" + b.getAttribute("data-lr-jump"))));
-    const tones = l => qa(".lr-q-" + l).length;
-    chk("the answers are counted in words and in a strip of eleven, what to watch comes before what is good, and the good ones are in one line each", qa(".lr-tally i").length === 11 && text(".lr-tally-key").indexOf(tones("good") + " good") === 0 && qa(".lr-ticks li").length === tones("good") && (!q(".lr-q-careful, .lr-q-problem") || !!(q(".lr-q-careful, .lr-q-problem").compareDocumentPosition(q(".lr-ticks")) & 4)), text(".lr-tally-key"));
-    q(".lr-goods").open = true;
-    chk("the report in one minute: eleven questions, each with its mark and a short answer", qa(".lr-q").length === 11 && qa(".lr-q").every(b => /^(Good|Careful|Problem|You check)\.$/.test(b.querySelector("em").textContent) && b.querySelector("span > span").textContent.length > 12 && b.getBoundingClientRect().height >= 43.5) && /^11 questions, answered for a/.test(text(".lr-brief-for")), text(".lr-brief-for"));
-    chk("the proof is folded under its finding until it is asked for", qa(".lr-fold").length === 9 && qa(".lr-fold").every(d => !d.open) && qa(".lr-fold > summary > h2").every(h => h.textContent.trim().length > 8));
-    const asks = qa(".lr-q").filter(b => b.getAttribute("data-lr-jump") === "lr-s-map")[0]; asks.click();
-    chk("tapping a question opens its proof and no other", q("#lr-s-biz").open && qa(".lr-fold").filter(d => d.open).length === 1);
+    // The results as an infographic: one question, one big figure, one picture, one sentence.
+    const eleven = qa("[data-lr-q]"), marks = w => eleven.filter(n => n.querySelector("em").textContent.replace(".", "") === w).length;
+    chk("the page opens on the place itself: the photo from above with the score over it", !!q('.lr-verdict .lr-cover image[href^="data:image/jpeg"]') && /Copernicus/.test(text(".lr-cover")) && q(".lr-verdict").classList.contains("lr-is-good") === report.verdict.score >= 70, q(".lr-verdict").className);
+    chk("the answers are counted in words and in a strip of eleven, with what to watch first right under it", qa(".lr-tally i").length === 11 && text(".lr-tally-key").indexOf(marks("Good") + " good") === 0 && /^Watch first\. .+\?/.test(text(".lr-watch")) && !!(q(".lr-watch").compareDocumentPosition(q(".lr-poster")) & 4), text(".lr-tally-key") + " / " + text(".lr-watch"));
+    chk("eleven questions, each once, each with its mark", eleven.length === 11 && new Set(eleven.map(n => n.getAttribute("data-lr-q"))).size === 11 && eleven.every(n => /^(Good|Careful|Problem|You check)\.?$/.test(n.querySelector("em").textContent)) && /^11 questions, answered for a/.test(text(".lr-brief-for")), text(".lr-brief-for"));
+    const panels = qa(".lr-panel[data-lr-q]");
+    chk("a question with a figure gets a panel: a big figure, a drawing, a sentence and a way to the proof", panels.length >= 6 && panels.every(n => /\d/.test(n.querySelector(".lr-big b").textContent) && n.querySelector(".lr-pic svg, .lr-pic i") && n.querySelector(".lr-a").textContent.length > 12 && n.querySelector("[data-lr-jump]").getBoundingClientRect().height >= 43.5), panels.map(n => n.getAttribute("data-lr-q")).join());
+    chk("the other questions are one line each, with a short answer", qa(".lr-also .lr-q").length === 11 - panels.length && qa(".lr-also .lr-q").every(n => n.querySelector("span > span").textContent.length > 12 && n.getBoundingClientRect().height >= 43.5));
+    chk("the ranking opens the picture and what to do next closes it", !!q(".lr-poster > .lr-panel-rank:first-child") && qa(".lr-podium li").length >= 3 && !!q(".lr-poster > .lr-panel-next:last-child") && qa(".lr-todo li").length >= 1);
+    chk("no words of the picture are cut off, and none run over its side", panels.concat(qa(".lr-panel-rank, .lr-panel-next")).every(n => n.scrollWidth <= n.clientWidth + 1), panels.filter(n => n.scrollWidth > n.clientWidth + 1).map(n => n.className).join());
+    chk("the proof is folded under its finding until it is asked for", qa(".lr-fold").length === (innerWidth < 1000 ? 11 : 9) && qa(".lr-fold").every(d => !d.open) && qa(".lr-fold > summary > h2").every(h => h.textContent.trim().length > 8), qa(".lr-fold").length);
+    q('.lr-panel [data-lr-jump="lr-s-biz"]').click();
+    chk("See the proof opens its section and no other", q("#lr-s-biz").open && qa(".lr-fold").filter(d => d.open).length === 1);
     q("#lr-s-money").scrollIntoView({ block: "start", behavior: "instant" });
     await until(() => /Money and risk/.test(text(".lr-jump [aria-current]")) && q(".lr-jump [aria-current]").getBoundingClientRect().right <= innerWidth + 1);
     chk("the row of sections stays on the screen and marks the one being read", qa(".lr-jump [aria-current]").length === 1 && /Money and risk/.test(text(".lr-jump [aria-current]")) && q(".lr-jump").getBoundingClientRect().top >= q(".sf-header").getBoundingClientRect().bottom - 1 && q(".lr-jump").getBoundingClientRect().top < 140 && q(".lr-jump [aria-current]").getBoundingClientRect().right <= innerWidth + 1, text(".lr-jump [aria-current]") + " " + q(".lr-jump").getBoundingClientRect().top);
@@ -346,7 +363,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
 
     /* ---- the pictures, the map of competitors, traffic and the calculator ---- */
     const set = (sel, v) => { const n = q(sel); n.value = v; n.dispatchEvent(new Event("input", { bubbles: true })); n.dispatchEvent(new Event("change", { bubbles: true })); };
-    chk("the report opens with the satellite photo, its dates and its credit", !!q('#lr-s-see image[href^="data:image/jpeg"]') && /13 Sep 2026 to 22 Dec 2026/.test(text("#lr-s-see")) && /Copernicus/.test(text("#lr-s-see")));
+    q('#lr-s-see [data-lr-view="photo"]').click(); chk("the satellite photo is there with its dates and its credit", !!q('#lr-s-see image[href^="data:image/jpeg"]') && /13 Sep 2026 to 22 Dec 2026/.test(text("#lr-s-see")) && /Copernicus/.test(text("#lr-s-see")));
     q('[data-lr-view="close"]').click(); chk("Up close draws the roofs by the spot", qa("#lr-s-see .lr-m-roof").length === 1 && q('[data-lr-view="close"]').getAttribute("aria-pressed") === "true");
     q('[data-lr-view="people"]').click(); chk("Where people live draws the squares", qa("#lr-s-see .lr-m-cell").length > 100);
     chk("street view and satellite open on Google Maps at the pin", qa("#lr-s-see .lr-links a").length === 2 && qa("#lr-s-see .lr-links a").every(a => /^https:\/\/www\.google\.com\/maps\/@\?api=1/.test(a.href) && /13\.7925,121\.0085/.test(a.href) && a.rel === "noopener"));
@@ -392,7 +409,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     /* ---- the sample and Filipino ---- */
     location.hash = "#/report/sample"; await until(() => /Sample report/.test(text(".lr-note")));
     chk("the sample report is marked as a sample and has no download or rating", /Sample report/.test(text(".lr-note")) && !q("[data-lr-pdf]") && !q("[data-lr-star]"));
-    chk("the sample shows the pictures and the calculator, without the photo box and the counter", !!q("#lr-s-see image") && !!q(".lr-calc-in") && !q("[data-lr-photo]") && !q("[data-lr-count-go]"));
+    chk("the sample shows the pictures and the calculator, without the photo box and the counter", qa("#lr-s-see [data-lr-view]").length >= 2 && !!q(".lr-cover image") && !!q("#lr-s-see svg") && !!q(".lr-calc-in") && !q("[data-lr-photo]") && !q("[data-lr-count-go]"));
     chk("the sample carries the same part", /empty land you own/.test(text("#lr-s-yours h2")) && qa(".lr-ways li.on").length === 1, text("#lr-s-yours h2"));
 
     /* ---- the other kinds of place: a unit, then a house ---- */

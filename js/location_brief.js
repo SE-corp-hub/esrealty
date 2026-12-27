@@ -99,37 +99,44 @@
   /* `i` holds the calculator's figures for the business, `lot` and `goal` what the customer told us. */
   function questions(r, b, i, lot, goal) {
     r = r || {}; lot = lot || {}; goal = goal || {};
-    var out = [], add = function (id, q, level, says, to) { out.push({ id: id, n: out.length + 1, q: q, level: level, mark: MARK[level], a: says, to: to }); };
+    // `so`: what the answer means, for the panel that already draws its figures (js/location_info.js).
+    var out = [], add = function (id, q, level, says, to, so) { out.push({ id: id, n: out.length + 1, q: q, level: level, mark: MARK[level], a: says, to: to, so: so || says }); };
     var loc = r.location || {}, rings = (r.people || {}).rings || [], r1 = rings.filter(function (x) { return x.km === 1; })[0], rc = (r.people || {}).roof_check, way = WAY.answer(r, lot), acc = WAY.of(r);
     var s = DEMAND.signs(r, b, i), c = MONEY.calc(i, b), rows = MONEY.risks(r, b, i, lot).rows, pl = PLACE.of(lot), x, y;
 
-    add("access", "Can customers get there?", way.level, way.text, acc ? "way" : "traffic");
+    add("access", "Can customers get there?", way.level, way.text, acc ? "way" : "traffic", way.level === "good" ? "Customers can walk or drive to your door." : "");
 
     var want = [s.search.level, s.money.level].filter(function (v) { return v != null; }), avg = want.reduce(function (t, v) { return t + v; }, 0) / (want.length || 1);
     add("want", "Do people want it?", !want.length ? "check" : avg >= 1.5 ? "good" : avg >= 0.75 || DEMAND.outside(r) ? "careful" : "problem",  // buyers from outside are in no figure
-      [s.search.n != null ? nf(s.search.n) + " Google searches a month in " + r.search.area : "", b.spending_month && b.size !== "bigger" ? peso(b.spending_month) + " a month spent within " + WAY.reach(b.radius_km) + " on " + (b.group && IDEA ? IDEA.group(b.group).toLowerCase() : "this group of goods") + (n(b.here) > 1 && s.money.level !== 2 ? ", shared by " + nf(b.here) + " shops" : "") : ""].filter(Boolean).join(", ") + (s.search.n != null || (b.spending_month && b.size !== "bigger") ? "." : "No figure is published for it. Ask ten people nearby."), "demand");
+      [s.search.n != null ? nf(s.search.n) + " Google searches a month in " + r.search.area : "", b.spending_month && b.size !== "bigger" ? peso(b.spending_month) + " a month spent within " + WAY.reach(b.radius_km) + " on " + (b.group && IDEA ? IDEA.group(b.group).toLowerCase() : "this group of goods") + (n(b.here) > 1 && s.money.level !== 2 ? ", shared by " + nf(b.here) + " shops" : "") : ""].filter(Boolean).join(", ") + (s.search.n != null || (b.spending_month && b.size !== "bigger") ? "." : "No figure is published for it. Ask ten people nearby."), "demand",
+      !want.length || DEMAND.outside(r) ? "" : s.search.n != null && b.spending_month && b.size !== "bigger" ? (avg >= 1.5 ? "People look for it, and families nearby pay for it." : avg >= 0.75 ? "Some people look for it. The signs are not strong." : "Few people look for it, and little is spent on it here.") :
+        s.search.n == null && b.spending_month && b.size !== "bigger" ? (avg >= 1.5 ? "Families nearby pay for it already." : avg >= 0.75 ? "Families nearby pay for it, but the share left for one more shop is small." : "Little is left for one more shop.") : "");
 
     // Against what shops of this kind usually have around them; for a bigger business, whose buyers travel, no walk can tell.
     x = part(r, "People"); var e1 = WAY.enough(r, b), roofs = rc && rc.people_from_roofs > 1.5 * rc.people_on_map, foot = acc && acc.walkers;
     add("people", "Are enough customers close by?", b.size === "bigger" ? "check" : e1 ? ["problem", "careful", "good"][e1.level] : x == null ? "check" : x >= 0.7 ? "good" : x >= 0.4 ? "careful" : "problem",
-      e1 && b.size !== "bigger" ? DEMAND.peopleSay(b, e1) : (roofs ? "About " + nf(rc.roofs) + " houses within 1 km" : r1 ? "About " + near(r1.mid) + " people live within 1 km" : "No people figure") + (foot ? ", " + near(foot.min10) + (roofs ? " people" : "") + " within a 10-minute walk." : ".") + (b.size === "bigger" ? " Its buyers also travel from farther away." : ""), "people");
+      e1 && b.size !== "bigger" ? DEMAND.peopleSay(b, e1) : (roofs ? "About " + nf(rc.roofs) + " houses within 1 km" : r1 ? "About " + near(r1.mid) + " people live within 1 km" : "No people figure") + (foot ? ", " + near(foot.min10) + (roofs ? " people" : "") + " within a 10-minute walk." : ".") + (b.size === "bigger" ? " Its buyers also travel from farther away." : ""), "people",
+      e1 && b.size !== "bigger" ? "" : b.size === "bigger" ? "Its buyers also travel from farther away." : x == null ? "" : x >= 0.7 ? "Enough people for a business of this kind." : x >= 0.4 ? "Fewer people than this kind of business usually needs." : "Too few people for this kind of business.");
 
     add("room", "Is there room for one more?", s.room.level == null ? "check" : ["problem", "careful", "good"][s.room.level],
-      b.likely != null ? s.room.text : (n(b.here) ? nf(b.here) + (n(b.here) === 1 ? " is" : " are") + " within " + WAY.reach(b.radius_km) : "None on the map within " + WAY.reach(b.radius_km)) + ". Similar places have " + (b.usual_low != null && b.usual_low !== b.usual_high ? b.usual_low + " to " + b.usual_high : "about " + Math.max(n(b.usual_high), Math.round(n(b.usual)))) + "." + (b.gone ? " Closed ones are left out." : "") + (n(b.may_close) ? " About " + nf(b.may_close) + " may have closed, so count on foot." : ""), "map");
+      b.likely != null ? s.room.text : (n(b.here) ? nf(b.here) + (n(b.here) === 1 ? " is" : " are") + " within " + WAY.reach(b.radius_km) : "None on the map within " + WAY.reach(b.radius_km)) + ". Similar places have " + (b.usual_low != null && b.usual_low !== b.usual_high ? b.usual_low + " to " + b.usual_high : "about " + Math.max(n(b.usual_high), Math.round(n(b.usual)))) + "." + (b.gone ? " Closed ones are left out." : "") + (n(b.may_close) ? " About " + nf(b.may_close) + " may have closed, so count on foot." : ""), "map",
+      b.likely != null || b.gone || n(b.may_close) ? "" : (n(b.here) < (b.usual_low != null ? b.usual_low : Math.round(n(b.usual))) ? "Fewer than similar places have." : n(b.here) <= Math.max(n(b.usual_high), Math.round(n(b.usual))) ? "In line with similar places." : "More than similar places have, so buyers are shared.") + (n(b.here) ? "" : " Walk around to be sure."));
 
     // A through road at the spot, or crowd makers people walk from. Shops nearby bring people too.
     var N = WAY.places(r, b).filter(function (q) { return q.crowd; }), life = WAY.lively(r), D = acc ? N.map(function (q) { return { name: q.name, km: q.m / 1000 }; }) : leading(drivers(r), WALK), by = D, road = ((r.traffic || {}).roads || [])[0], through = road && road.beside && /^(trunk|primary|secondary|tertiary)$/.test(road["class"]);
     var draw = acc && !WAY.open(acc) && !acc.no_cars ? "problem" : through || by.length >= 2 || (life && life.level === 2) ? "good" : by.length || (life && life.level === 1 && life.here >= 5) ? "careful" : "problem";
-    add("crowd", "What brings people here?", pl.up && draw === "good" ? "careful" : draw, (pl.up ? "You are on an upper floor, so people passing will not see you. " : "") +
-      (through ? "A through road at the spot" : road ? "No through road at the spot" : "No road figure for the spot") + (by.length ? (through ? ", and " : ", but ") + by[0].name + " is " + WAY.reach(by[0].km) + " away." : ". No school, market or terminal within a 10-minute walk.") + (life && life.here >= 5 ? " " + nf(life.here) + " shops and places are within 500 m." : ""), acc ? "way" : r.drivers ? "drivers" : "traffic");
+    var comes = (pl.up ? "You are on an upper floor, so people passing will not see you. " : "") +
+      (through ? "A through road at the spot" : road ? "No through road at the spot" : "No road figure for the spot") + (by.length ? (through ? ", and " : ", but ") + by[0].name + " is " + WAY.reach(by[0].km) + " away." : ". No school, market or terminal within a 10-minute walk.");
+    add("crowd", "What brings people here?", pl.up && draw === "good" ? "careful" : draw, comes + (life && life.here >= 5 ? " " + nf(life.here) + " shops and places are within 500 m." : ""), acc ? "way" : r.drivers ? "drivers" : "traffic", comes);
 
-    x = risk(rows, "Money to start"); var told = !!MONEY.budget(lot.budget);
+    x = risk(rows, "Money to start"); var told = !!MONEY.budget(lot.budget), extra = pl.tenure === "buy" ? " The price of the property is extra." : pl.unsure ? " Building work is not counted yet." : "";
     add("start", "Can you afford to open?", c.partial || !told ? "check" : FROM[x.level],
-      c.partial ? "No startup cost is published for it. Ask a supplier for a quote." : "About " + peso(c.total) + " to open" + (n(i.build) > 0 ? ", building work included" : "") + (!told ? ". Compare it with your budget." : x.level === "low" ? ", inside your budget." : ", above your budget.") + (pl.tenure === "buy" ? " The price of the property is extra." : pl.unsure ? " Building work is not counted yet." : ""), n(i.build) > 0 || pl.unsure ? "yours" : "money");
+      c.partial ? "No startup cost is published for it. Ask a supplier for a quote." : "About " + peso(c.total) + " to open" + (n(i.build) > 0 ? ", building work included" : "") + (!told ? ". Compare it with your budget." : x.level === "low" ? ", inside your budget." : ", above your budget.") + extra, n(i.build) > 0 || pl.unsure ? "yours" : "money",
+      c.partial ? "" : (!told ? "Compare it with your budget." : x.level === "low" ? "Inside your budget." : "Above your budget.") + extra);
 
     x = risk(rows, "Slow months"); y = MONEY.targets(i).even;
     add("bills", "Can it pay its own bills?", c.partial && !isFinite(y) ? "check" : FROM[x.level],
-      isFinite(y) ? "It needs about " + nf(Math.ceil(y)) + " " + (i.unit || "sale") + (Math.ceil(y) === 1 ? "" : "s") + (i.monthly ? " a month" : " a day") + " to pay the bills." : "Each sale costs more than it brings. Change the price or the supplies.", "money");
+      isFinite(y) ? "It needs about " + nf(Math.ceil(y)) + " " + (i.unit || "sale") + (Math.ceil(y) === 1 ? "" : "s") + (i.monthly ? " a month" : " a day") + " to pay the bills." : "Each sale costs more than it brings. Change the price or the supplies.", "money", isFinite(y) && !(c.partial) ? x.why : "");
 
     // Size first: a business that does not fit the lot is out whatever else is true.
     x = risk(rows, "Rain, flood and slope"); var vol = loc.volcano, danger = vol && vol.km <= 6, ash = vol && vol.km <= 14, space = LAND.fits(b.name, lot), small = space.level === 0, tight = space.level === 1;

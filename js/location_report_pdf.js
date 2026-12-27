@@ -7,8 +7,9 @@
  * from the same record and the same helpers as the web page (js/location_scene.js). What the customer
  * typed in the calculator, counted at the roadside or photographed is read from their own phone.
  *
- * PDF rules: page 1 stands alone (verdict, reasons, score, rings, the compare table, date, report
- * number); every section heading states its finding, in the same words as the web page
+ * PDF rules: page 1 stands alone as one picture (the spot, the score, the verdict and a panel for each
+ * question, the same panels as the web page, from js/location_info.js); page 2 answers the eleven questions
+ * in words and says why the score came out so; every section heading states its finding, in the same words as the web page
  * (js/location_idea.js); a table is kept on one page when it can fit, and repeats its heading row
  * when it cannot; what the customer told us, how to read the figures, the limits and the sources
  * come last; every page foot carries the report number, date, map release and a QR code that opens
@@ -304,37 +305,160 @@
             y -= h + 18; note((d.span > 60 ? "Years" : "Months") + " after opening. Each line starts at the money you put in."); y -= 4;
           }
 
-          /* ---- Page 1: stands alone. The score dial and the verdict first, then the reasons. ---- */
-          newPage();
-          page.drawRectangle({ x: 0, y: H - 6, width: W, height: 6, color: accent });
-          page.drawText("SEA ESTATES", { x: M, y: y - 11, size: 11, font: B, color: accent });
-          page.drawText("Location Business Report", { x: M + 86, y: y - 11, size: 11, font: F, color: mute });
-          // The quick report says what it is on its first page, before anything else.
-          if (a.quick) { var qt = "Quick version. Made automatically, not yet checked by a person."; page.drawText(qt, { x: W - M - B.widthOfTextAtSize(qt, 9), y: y - 11, size: 9, font: B, color: accent }); }
-          y -= 26;
-          text(where + "   (" + Number(p.lat).toFixed(5) + ", " + Number(p.lon).toFixed(5) + ")", { size: 10, color: mute, after: 14 });
-          var score = Math.max(0, Math.min(100, Number(v.score) || 0)), dial = 118, top0 = y, tx = M + dial + 22;
-          arc(M, y, 50, 1, line, 9); arc(M, y, 50, score / 100, accent, 9);
-          var sc = clean(v.score);
-          page.drawText(sc, { x: M + dial / 2 - B.widthOfTextAtSize(sc, 34) / 2, y: y - dial / 2 - 8, size: 34, font: B, color: ink });
-          page.drawText("out of 100", { x: M + dial / 2 - F.widthOfTextAtSize("out of 100", 9) / 2, y: y - dial / 2 - 22, size: 9, font: F, color: mute });
-          var sentence = wrap(v.sentence, B, 17, W - M - tx), sy = y - Math.max(0, (dial - 20 - sentence.length * 22 - 22) / 2);
-          sentence.forEach(function (ln) { page.drawText(ln, { x: tx, y: sy - 17, size: 17, font: B, color: ink }); sy -= 22; });
-          var conf = { high: ["We are very sure (high confidence)", 3], medium: ["We are fairly sure (medium confidence)", 2], low: ["We are less sure (low confidence)", 1] }[v.confidence] || ["", 0];
-          if (conf[0]) {
-            sy -= 8;
-            page.drawRectangle({ x: tx, y: sy - 15, width: 40 + B.widthOfTextAtSize(conf[0], 9.5) + 10, height: 18, color: soft });
-            [0, 1, 2].forEach(function (i) { page.drawCircle({ x: tx + 10 + i * 9, y: sy - 6, size: 3, color: i < conf[1] ? accent : undefined, borderColor: i < conf[1] ? accent : grey, borderWidth: 0.8 }); });
-            page.drawText(conf[0], { x: tx + 40, y: sy - 9.5, size: 9.5, font: B, color: ink });
-            sy -= 20;
-          }
-          y = Math.min(top0 - dial + 4, sy) - 12;
-          // The report in one minute closes page 1; the score and its reasons open page 2.
+          /* ---- Page 1: stands alone. One picture: the spot, the score and the verdict, then a panel for each
+           * question. A report without the questions (no business was ranked) opens with the dial and the verdict. ---- */
           var BR = S && C && bizAll.length ? window.ESREALTY_LR_BRIEF || null : null, bb = BR && S.bizOf(r, no), bi = BR && S.inputsOf(r, no, lot, bb), ten = BR ? BR.questions(r, bb, bi, lot, (order || {}).goal || {}) : [], TONE = { good: ok, careful: accent, problem: bad, check: mute };
+          var IN = BR && window.ESREALTY_LR_INFO || null, score = Math.max(0, Math.min(100, Number(v.score) || 0));
+          // The drawings of the panels, each inside the room it is given.
+          var PICS = {
+            count: function (q, x, yy, w, h, st) {
+              var keyH = q.key.length ? 20 : 0; yy -= crowdOf(q.glyph, q.n, 12, x, yy, w, h - keyH - 10, 12, function (i) { return { color: i < q.on ? st.on : st.off }; }) + 3;
+              q.key.forEach(function (t, i) { page.drawCircle({ x: x + 3, y: yy - 5, size: 3, color: i ? st.off : st.on }); page.drawText(clean(t), { x: x + 10, y: yy - 7.5, size: 7.5, font: F, color: st.text }); yy -= 10; });
+              if (q.one && yy - 9 > 0) page.drawText(clean(q.one), { x: x, y: yy - 7.5, size: 7.5, font: B, color: st.text });
+            },
+            hundred: function (q, x, yy, w, h, st) {
+              var says = wrap(q.says, B, 7.5, w).length * 10.2; yy -= crowdOf(q.glyph, 100, 25, x, yy, w, h - says - 3, 9, function (i) { return { color: i < q.on ? st.on : st.off, opacity: i < q.on && q.under ? 0.5 : 1 }; }) + 3; textAt(q.says, x, yy, w, { size: 7.5, bold: true, color: st.text });
+            },
+            rivals: function (q, x, yy, w, h, st) {
+              [["Here", num(q.here), 0, q.here], ["Similar", q.usual, q.lo, q.hi]].forEach(function (t, i) {
+                page.drawText(t[0], { x: x, y: yy - 7, size: 7.5, font: F, color: st.say }); page.drawText(clean(t[1]), { x: x, y: yy - 17, size: 9.5, font: B, color: st.text });
+                if (q.bars) strip2(x + 52, yy - 13, w - 52, t[2] / q.top, t[3] / q.top, st, i ? grey : st.on);
+                else crowdOf(q.glyph, Math.max(1, t[3]), q.top > 7 ? 14 : 7, x + 52, yy, w - 52, 19, 13, function (j) { return !t[3] ? { borderColor: grey, borderWidth: 1.4, borderDashArray: [3, 2.5] } : i ? (j < t[2] ? { color: grey } : { borderColor: st.on, borderWidth: 1.4 }) : { color: st.on }; });
+                yy -= 24;
+              });
+            },
+            road: function (q, x, yy, w, h, st) {
+              var fit = q.rows.slice(0, Math.max(1, Math.floor((h + 4) / 23))), step = Math.min(27, (h + 4) / fit.length);
+              fit.forEach(function (t) {
+                var nm = clean(t.name + (t.what ? ", " + t.what : "")), dw2 = B.widthOfTextAtSize(clean(t.says), 8); while (nm.length > 6 && F.widthOfTextAtSize(nm, 7.5) > w - dw2 - 6) nm = nm.slice(0, -4).replace(/\W+$/, "") + "..";
+                page.drawText(nm, { x: x, y: yy - 7, size: 7.5, font: F, color: st.say }); page.drawText(clean(t.says), { x: x + w - dw2, y: yy - 7, size: 8, font: B, color: t.none ? bad : st.text });
+                var len = (w - 10) * t.part, ry = yy - 15.5; page.drawLine({ start: { x: x + 5, y: ry }, end: { x: x + 5 + len, y: ry }, thickness: t.none ? 1.4 : 5, color: t.none ? bad : mute, dashArray: t.none ? [3, 3] : undefined });
+                if (!t.none) page.drawLine({ start: { x: x + 5, y: ry }, end: { x: x + 5 + len, y: ry }, thickness: 0.8, color: rgb(1, 1, 1), dashArray: [4, 4] });
+                page.drawCircle({ x: x + 5, y: ry, size: 4.2, color: accent }); page.drawCircle({ x: x + 5 + len, y: ry, size: 4.2, color: ink }); yy -= step;
+              });
+            },
+            want: function (q, x, yy, w, h, st) {
+              if (q.word) { page.drawLine({ start: { x: x + 7, y: yy - 8 }, end: { x: x + w - 7, y: yy - 8 }, thickness: 15, color: rgb(1, 1, 1), lineCap: PDFLib.LineCapStyle.Round }); page.drawCircle({ x: x + 9, y: yy - 7, size: 2.8, borderColor: accent, borderWidth: 1.1 }); page.drawLine({ start: { x: x + 11, y: yy - 9.2 }, end: { x: x + 13.4, y: yy - 11.6 }, thickness: 1.1, color: accent }); page.drawText(clean(q.word), { x: x + 18, y: yy - 11, size: 8.5, font: B, color: ink }); yy -= 21; }
+              if (q.spend) { page.drawText(clean(q.spend), { x: x, y: yy - 10, size: 11.5, font: B, color: st.text }); textAt(q.on, x, yy - 13, w, { size: 7.5, color: st.text }); }
+            },
+            stops: function (q, x, yy, w, h, st) {
+              var step = w / Math.max(q.rows.length, 3), at = function (i) { return x + step * (i + 0.5); }; if (!q.rows.length) return;
+              page.drawLine({ start: { x: at(0), y: yy - 11 }, end: { x: at(q.rows.length - 1), y: yy - 11 }, thickness: 1.2, color: rgb(0.81, 0.765, 0.718) });
+              q.rows.forEach(function (t, i) { var m = String(t.min); page.drawCircle({ x: at(i), y: yy - 11, size: 11, color: ink }); page.drawText(m, { x: at(i) - B.widthOfTextAtSize(m, 10) / 2, y: yy - 11.5, size: 10, font: B, color: rgb(1, 1, 1) }); page.drawText("min", { x: at(i) - F.widthOfTextAtSize("min", 5.5) / 2, y: yy - 17.5, size: 5.5, font: F, color: rgb(1, 1, 1) }); var nm = clean(t.name), z = 7.5; while (z > 5.5 && F.widthOfTextAtSize(nm, z) > step - 2) z -= 0.5; page.drawText(nm, { x: at(i) - F.widthOfTextAtSize(nm, z) / 2, y: yy - 31, size: z, font: F, color: st.text }); });
+            },
+            stack: function (q, x, yy, w, h, st) {
+              var tone = [ink, accent, grey, rgb(0.910, 0.769, 0.690), rgb(0.85, 0.81, 0.76)], at = x, sum = q.parts.reduce(function (t, z) { return t + Math.max(0.02, z.part); }, 0);
+              q.parts.forEach(function (t, i) { var pw = w * Math.max(0.02, t.part) / sum; page.drawRectangle({ x: at, y: yy - 11, width: Math.max(1, pw - 1), height: 11, color: tone[i % 5] }); at += pw; }); yy -= 15; var step = Math.min(11, (h - 15) / q.parts.length);
+              q.parts.forEach(function (t, i) { page.drawRectangle({ x: x, y: yy - 7.2, width: 5.5, height: 5.5, color: tone[i % 5] }); page.drawText(clean(t.name), { x: x + 9, y: yy - 7.5, size: 7.5, font: F, color: st.text }); var z = clean(t.says); page.drawText(z, { x: x + w - B.widthOfTextAtSize(z, 7.5), y: yy - 7.5, size: 7.5, font: B, color: st.text }); yy -= step; });
+            },
+          };
+          newPage();
+          if (IN) { poster(); newPage(); } else {
+            page.drawRectangle({ x: 0, y: H - 6, width: W, height: 6, color: accent });
+            page.drawText("SEA ESTATES", { x: M, y: y - 11, size: 11, font: B, color: accent });
+            page.drawText("Location Business Report", { x: M + 86, y: y - 11, size: 11, font: F, color: mute });
+            // The quick report says what it is on its first page, before anything else.
+            if (a.quick) { var qt = "Quick version. Made automatically, not yet checked by a person."; page.drawText(qt, { x: W - M - B.widthOfTextAtSize(qt, 9), y: y - 11, size: 9, font: B, color: accent }); }
+            y -= 26;
+            text(where + "   (" + Number(p.lat).toFixed(5) + ", " + Number(p.lon).toFixed(5) + ")", { size: 10, color: mute, after: 14 });
+            var score = Math.max(0, Math.min(100, Number(v.score) || 0)), dial = 118, top0 = y, tx = M + dial + 22;
+            arc(M, y, 50, 1, line, 9); arc(M, y, 50, score / 100, accent, 9);
+            var sc = clean(v.score);
+            page.drawText(sc, { x: M + dial / 2 - B.widthOfTextAtSize(sc, 34) / 2, y: y - dial / 2 - 8, size: 34, font: B, color: ink });
+            page.drawText("out of 100", { x: M + dial / 2 - F.widthOfTextAtSize("out of 100", 9) / 2, y: y - dial / 2 - 22, size: 9, font: F, color: mute });
+            var sentence = wrap(v.sentence, B, 17, W - M - tx), sy = y - Math.max(0, (dial - 20 - sentence.length * 22 - 22) / 2);
+            sentence.forEach(function (ln) { page.drawText(ln, { x: tx, y: sy - 17, size: 17, font: B, color: ink }); sy -= 22; });
+            var conf = { high: ["We are very sure (high confidence)", 3], medium: ["We are fairly sure (medium confidence)", 2], low: ["We are less sure (low confidence)", 1] }[v.confidence] || ["", 0];
+            if (conf[0]) {
+              sy -= 8;
+              page.drawRectangle({ x: tx, y: sy - 15, width: 40 + B.widthOfTextAtSize(conf[0], 9.5) + 10, height: 18, color: soft });
+              [0, 1, 2].forEach(function (i) { page.drawCircle({ x: tx + 10 + i * 9, y: sy - 6, size: 3, color: i < conf[1] ? accent : undefined, borderColor: i < conf[1] ? accent : grey, borderWidth: 0.8 }); });
+              page.drawText(conf[0], { x: tx + 40, y: sy - 9.5, size: 9.5, font: B, color: ink });
+              sy -= 20;
+            }
+            y = Math.min(top0 - dial + 4, sy) - 12;
+          }
           if (BR) {
             table([{ label: "Question", w: 160, bold: true }, { label: "Mark", w: 62 }, { label: "Answer", w: full - 222 }], ten.map(function (x) { return [x.q, { text: x.mark, bold: true, color: TONE[x.level] }, x.a]; }),
               { size: 10, title: BR.lead(ten) + ": " + BR.tally(ten), caption: "For " + BR.a(bb) + ". " + BR.short(ten) + " Good: the figures back it. Careful: they are mixed. You check: no map can answer it. The proof of each answer is on the pages that follow." });
-            section("Why this score", 300);
+            section("Why this score", IN ? 190 : 300);
+          }
+          /* The first page as a poster. The panels stand three in a row, as on a wide screen; the last takes what is left. */
+          function poster() {
+            var white = rgb(1, 1, 1), sand = rgb(0.96, 0.94, 0.913), pale = rgb(0.85, 0.81, 0.76), G = IN.grade(score), top = H - 26, strip = 118, ph = pics.photo && S.photoOf(r), nearM = (maps || {}).near;
+            page.drawRectangle({ x: 0, y: top, width: W, height: 26, color: ink });
+            page.drawText("SEA ESTATES", { x: M, y: top + 9, size: 11, font: B, color: white });
+            page.drawText("Location Business Report", { x: M + 86, y: top + 9, size: 11, font: F, color: pale });
+            // The quick report says what it is on its first page, before anything else.
+            var said = a.quick ? "Quick version. Made automatically, not yet checked by a person." : "Made " + clean(day(a.made_on) || a.made_on), sf = a.quick ? B : F;
+            page.drawText(said, { x: W - M - sf.widthOfTextAtSize(said, 8.5), y: top + 9, size: 8.5, font: sf, color: white });
+            if (ph) picture(0, top, W, strip, { half: ph.half_m, photo: pics.photo, photoHalf: ph.half_m }); else if (nearM) picture(0, top, W, strip, { half: nearM.half_m, map: nearM }); else strip = 0;
+            if (ph) { var cr = clean(ph.credit); page.drawRectangle({ x: 0, y: top - 11, width: F.widthOfTextAtSize(cr, 6.5) + 10, height: 11, color: ink, opacity: 0.7 }); page.drawText(cr, { x: 5, y: top - 8, size: 6.5, font: F, color: white }); }
+            // The dial stands on the edge of the photo.
+            var cx = M + 50, cy = top - strip - (strip ? 6 : 64), sc = clean(v.score), tx = cx + 74, ty = top - strip - 12;
+            page.drawCircle({ x: cx, y: cy, size: 59, color: white });
+            arc(cx - 52, cy + 52, 44, 1, line, 8); arc(cx - 52, cy + 52, 44, score / 100, TONE[G.level], 8);
+            page.drawText(sc, { x: cx - B.widthOfTextAtSize(sc, 32) / 2, y: cy - 8, size: 32, font: B, color: ink });
+            page.drawText("out of 100", { x: cx - F.widthOfTextAtSize("out of 100", 8.5) / 2, y: cy - 20, size: 8.5, font: F, color: mute });
+            ty -= textAt(where + "   (" + Number(p.lat).toFixed(5) + ", " + Number(p.lon).toFixed(5) + ")", tx, ty, W - M - tx, { size: 9, color: mute }) + 3;
+            var fs = 16; while (fs > 11 && wrap(v.sentence, B, fs, W - M - tx).length > 3) fs--;
+            wrap(v.sentence, B, fs, W - M - tx).forEach(function (ln) { page.drawText(ln, { x: tx, y: ty - fs, size: fs, font: B, color: ink }); ty -= fs * 1.25; });
+            ty -= 6; page.drawText(G.says, { x: tx, y: ty - 9, size: 9.5, font: B, color: TONE[G.level] });
+            var sure = { high: ["We are very sure", 3], medium: ["We are fairly sure", 2], low: ["We are less sure", 1] }[v.confidence], sx = tx + B.widthOfTextAtSize(G.says, 9.5) + 16;
+            if (sure) { [0, 1, 2].forEach(function (i) { page.drawCircle({ x: sx + i * 8, y: ty - 5.8, size: 2.7, color: i < sure[1] ? accent : undefined, borderColor: i < sure[1] ? accent : grey, borderWidth: 0.8 }); }); page.drawText(sure[0], { x: sx + 24, y: ty - 9, size: 9.5, font: B, color: ink }); }
+            ty = Math.min(ty - 24, cy - 66);
+            // The count of the answers, in words and as a strip.
+            page.drawText(clean(BR.lead(ten)), { x: M, y: ty - 13, size: 14, font: B, color: ink });
+            var tally = BR.tally(ten), forWhom = "For " + BR.a(bb); page.drawText(clean(tally), { x: W - M - F.widthOfTextAtSize(clean(tally), 9), y: ty - 12, size: 9, font: F, color: mute });
+            ty -= 21; var seg = (full - 3 * (ten.length - 1)) / ten.length, order4 = ["good", "careful", "problem", "check"], k = 0;
+            order4.forEach(function (lv) { ten.filter(function (q) { return q.level === lv; }).forEach(function () { page.drawRectangle(Object.assign({ x: M + k * (seg + 3), y: ty - 6, width: seg, height: 6 }, lv === "check" ? { color: white, borderColor: mute, borderWidth: 0.8 } : { color: TONE[lv] })); k++; }); });
+            ty -= 14; ty -= textAt(forWhom + ". Page 2 has the answers in words, and the proof is on the pages after it.", M, ty, full, { size: 8.5, color: mute }) + 7;
+            var I2 = IN.panels(ten, r, bb, bi), rank = IN.ranking(r, 3), todo = IN.todo(r), cells = [];
+            if (rank.length > 1) cells.push({ q: "Best backed at this spot", dark: true, draw: drawRank });
+            I2.panels.forEach(function (x) { cells.push(x); });
+            if (todo.length) cells.push({ q: "Do this next", dark: true, draw: drawNext });
+            var rows = Math.ceil(cells.length / 3), cw = full / 3, alone = rows > 1 && cells.length % 3 === 1 && cells[cells.length - 1].dark, ch2 = Math.min(215, (ty - FOOT - 8 - (alone ? 66 : 0)) / (alone ? rows - 1 : rows)), BG = { want: soft, bills: soft, crowd: sand, people: accent };
+            cells.forEach(function (q, i) {
+              var col = i % 3, x = M + col * cw, yt = ty - Math.floor(i / 3) * ch2, rh = alone && i === cells.length - 1 ? 66 : ch2, w = i === cells.length - 1 ? full - col * cw : cw, bg = q.dark ? ink : BG[q.id] || white, inv = q.dark || q.id === "people", px = x + 9, pw = w - 18, yy = yt - 10;
+              var st = { text: inv ? white : ink, say: inv ? (q.dark ? pale : white) : mute, on: q.dark ? rgb(0.910, 0.769, 0.690) : inv ? white : accent, off: q.dark ? rgb(0.3, 0.28, 0.27) : inv ? rgb(0.83, 0.58, 0.47) : rgb(0.85, 0.8, 0.76) };
+              page.drawRectangle({ x: x, y: yt - rh, width: w, height: rh, color: bg, borderColor: line, borderWidth: 0.7 });
+              var mw = q.mark ? B.widthOfTextAtSize(q.mark, 7.5) + 6 : 0;
+              if (mw && bg === white) page.drawText(q.mark, { x: x + w - 9 - B.widthOfTextAtSize(q.mark, 7.5), y: yy - 8.2, size: 7.5, font: B, color: TONE[q.level] });
+              else if (mw) { page.drawLine({ start: { x: x + w - 9 - mw, y: yy - 5.5 }, end: { x: x + w - 12, y: yy - 5.5 }, thickness: 11.5, color: white, lineCap: PDFLib.LineCapStyle.Round }); page.drawText(q.mark, { x: x + w - 7.5 - mw, y: yy - 8.2, size: 7.5, font: B, color: TONE[q.level] }); }
+              yy -= textAt(q.q, px, yy, pw - (mw ? mw + 10 : 0), { size: 8.5, bold: true, color: st.text }) + 3;
+              if (q.draw) { q.draw(px, yy - 4, pw, yy - 4 - (yt - rh) - 8, st); return; }
+              var bs2 = 20; while (bs2 > 12 && B.widthOfTextAtSize(clean(q.big), bs2) > pw) bs2--;
+              var bw = B.widthOfTextAtSize(clean(q.big), bs2), beside = F.widthOfTextAtSize(clean(q.head), 8) <= pw - bw - 5;
+              page.drawText(clean(q.big), { x: px, y: yy - bs2 * 0.8, size: bs2, font: B, color: st.text });
+              if (beside) { page.drawText(clean(q.head), { x: px + bw + 5, y: yy - bs2 * 0.8, size: 8, font: F, color: st.text }); yy -= bs2 + 4; } else yy -= bs2 + 2 + textAt(q.head, px, yy - bs2 - 1, pw, { size: 8, color: st.text });
+              var foot2 = wrap(q.so, F, 8, pw).length * 10.8, base = yt - rh + 7 + foot2; textAt(q.so, px, base, pw, { size: 8, color: st.say });
+              yy -= 3; if (q.pic) PICS[q.pic.type](q.pic, px, yy, pw, yy - base - 4, st);
+            });
+          }
+          function glyph(name, x, yTop, size, o) { page.drawSvgPath(IN.GLYPH[name], Object.assign({ x: x, y: yTop, scale: size / 24 }, o)); }
+          /* n figures in rows of at least `cols`, each as large as the room allows. Answers the height used. */
+          function crowdOf(name, n, cols, x, yTop, w, h, cell, paint) {
+            var g = 0, best = cols; for (var c = cols; c <= 2 * cols; c++) { var z = Math.min(cell, w / c, h / Math.ceil(n / c)); if (z > g + 0.01) { g = z; best = c; } } cols = best;
+            for (var i = 0; i < n; i++) glyph(name, x + (i % cols) * g, yTop - Math.floor(i / cols) * g, g * 0.86, paint(i)); return Math.ceil(n / cols) * g;
+          }
+          function strip2(x, yy, w, from, to, st, color) { page.drawRectangle({ x: x, y: yy, width: w, height: 5, color: st.off }); if (to > from) page.drawRectangle({ x: x + w * from, y: yy, width: Math.max(1.5, w * (to - from)), height: 5, color: color || st.on }); }
+          function drawRank(x, yy, w, h, st) {
+            var list = IN.ranking(r, 3), step = Math.min(34, h / list.length);
+            list.forEach(function (q) {
+              page.drawCircle({ x: x + 7, y: yy - 8, size: 7, color: q.n === 1 ? accent : undefined, borderColor: q.n === 1 ? accent : st.off, borderWidth: 0.9 });
+              page.drawText(String(q.n), { x: x + 7 - B.widthOfTextAtSize(String(q.n), 8) / 2, y: yy - 10.8, size: 8, font: B, color: st.text });
+              var nm = clean(q.name), ns = 9.5; while (ns > 7 && B.widthOfTextAtSize(nm, ns) > w - 21) ns -= 0.5;
+              page.drawText(nm, { x: x + 20, y: yy - 8, size: ns, font: B, color: st.text });
+              page.drawText(clean((q.asked ? "Your idea. " : "") + q.says), { x: x + 20, y: yy - 17.5, size: 7.5, font: F, color: st.say });
+              if (step > 27) strip2(x + 20, yy - 26, w - 20, 0, q.here ? Math.max(0.02, Math.min(1, q.here / q.top)) : 0, st); yy -= step;
+            });
+          }
+          function drawNext(x, yy, w, h, st) {
+            IN.todo(r).forEach(function (t, i) {
+              var tall = wrap(t, F, 9, w - 22).length * 12.2; if (tall > h) return;
+              page.drawCircle({ x: x + 7, y: yy - 7, size: 7, color: accent }); page.drawText(String(i + 1), { x: x + 7 - B.widthOfTextAtSize(String(i + 1), 8) / 2, y: yy - 9.8, size: 8, font: B, color: st.text });
+              textAt(t, x + 22, yy - 1, w - 22, { size: 9, color: st.text }); yy -= tall + 8; h -= tall + 8;
+            });
           }
           // A tick means good. A reason that is a plain fact (it names its subject) gets a plain mark.
           (v.reasons || []).forEach(function (x) {
@@ -343,15 +467,15 @@
             text(x.text, { size: 11.5, indent: 20, after: 6 });
           });
           y -= 8; page.drawLine({ start: { x: M, y: y }, end: { x: W - M, y: y }, thickness: 0.6, color: line }); y -= 14;
-          // The four score parts as bars, and the people rings beside them.
-          var top = y, colW = (W - 2 * M) / 2 - 10;
+          // The four score parts as bars. The people rings stand beside them when page 1 has no picture of the people.
+          var top = y, colW = IN ? full : full / 2 - 10;
           (v.score_parts || []).forEach(function (s) {
             page.drawText(clean((PART[s.name] || [s.name])[0]), { x: M, y: y - 9, size: 10, font: B, color: ink });
             bar(M + 92, y - 5.5, colW - 152, s.points / (s.max || 1));
             page.drawText(clean(s.points + " of " + s.max), { x: M + colW - 48, y: y - 9, size: 9.5, font: F, color: mute });
             y -= 22;
           });
-          var rings = people.rings || [], r05 = rings.filter(function (x) { return x.km === 0.5; })[0], r1 = rings.filter(function (x) { return x.km === 1; })[0];
+          var rings = IN ? [] : people.rings || [], r05 = rings.filter(function (x) { return x.km === 0.5; })[0], r1 = rings.filter(function (x) { return x.km === 1; })[0];
           if (r05 && r1) {
             var cx = W - M - colW / 2, cy = top - 70;
             page.drawCircle({ x: cx, y: cy, size: 62, color: rgb(0.99, 0.97, 0.95), borderColor: accent, borderWidth: 1, borderDashArray: [3, 4] });
@@ -406,10 +530,12 @@
           /* ---- See the location: one page of pictures ---- */
           var cells = S ? S.peopleCells((r.scene || {}).people) : [], near = (maps || {}).near, nearBy = near ? near.half_m : 1150;
           if (pics.photo || (maps && (maps.close || near))) {
-            newPage(); section("See the location", 200);
+            // The photo follows the comparison when the page has room for it.
+            if (!IN || y - FOOT < (pics.photo ? 390 : 330)) newPage(); section("See the location", 200);
             if (pics.photo) {
               var ph = S.photoOf(r);
-              picture(M, y, full, 300, { half: ph.half_m, photo: pics.photo, photoHalf: ph.half_m, rings: [[500, "500 m"]] }); y -= 306;
+              var pt = Math.min(300, y - FOOT - 44);
+              picture(M, y, full, pt, { half: ph.half_m, photo: pics.photo, photoHalf: ph.half_m, rings: [[500, "500 m"]] }); y -= pt + 6;
               note("Satellite photo, about " + S.dist(2 * ph.half_m) + " across, put together from " + (ph.passes > 1 ? ph.passes + " clear passes" : "one clear pass") + ", " + day(ph.from) + " to " + day(ph.to) + ". " + ph.credit + "."); y -= 6;
             }
             var duo = [], dw = (full - 16) / 2;
@@ -577,6 +703,7 @@
             });
             if (on1.others.length) textAt("Small dots are " + on1.others.length + " more of the same kind.", lx, ly - 3, lw, { size: 9, color: mute });
             // The figures of the same business, at the foot of the column beside the map.
+            // Heading and table stay on one page, so the heading is told how tall the table is.
             var facts = [[num(lead.b.here), "here now. Similar places usually have " + usualOf(lead.b)], lead.b.spending_month ? [pesos(lead.b.spending_month), "spent on this each month by families in reach"] : null].filter(Boolean), fy = y - big + facts.length * 46;
             if (fy < ly - 10) facts.forEach(function (q) { page.drawText(clean(q[0]), { x: lx, y: fy - 16, size: 18, font: B, color: ink }); textAt(q[1], lx, fy - 20, lw, { size: 9.5, color: mute }); fy -= 46; });
             y -= big + 14;
@@ -698,11 +825,11 @@
 
           var eco = BR ? BR.economy(r) : [];
           if (eco.length) {
-            section(BR.economyHead(r), 300);
-            table([{ label: "Figure", w: 70 }, { label: "What it is", w: 190, bold: true }, { label: "What it means for you", w: full - 260 }], eco.map(function (x) { return [{ text: x.big, bold: true }, x.label.charAt(0).toUpperCase() + x.label.slice(1), x.means]; }), { title: "The economy around the spot", caption: "From the statistics office and the central bank. The dates are beside each figure." });
+            var facts = [[{ label: "Figure", w: 70 }, { label: "What it is", w: 190, bold: true }, { label: "What it means for you", w: full - 260 }], eco.map(function (x) { return [{ text: x.big, bold: true }, x.label.charAt(0).toUpperCase() + x.label.slice(1), x.means]; }), { title: "The economy around the spot", close: true, caption: "From the statistics office and the central bank. The dates are beside each figure." }];
+            section(BR.economyHead(r), table(facts[0], facts[1], facts[2], "height"));
+            table(facts[0], facts[1], facts[2]);
           }
           if (BR) {
-            // Heading and table stay on one page, so the heading is told how tall the table is.
             var papers = [[{ label: "Paper", w: 135, bold: true }, { label: "Where", w: 125 }, { label: "Cost and time", w: 100 }, { label: "Why", w: full - 360 }], BR.papers(r, bb, lot).map(function (x) { return [x.what, x.where, x.cost, x.why]; }), { title: "In this order", caption: "Fees and days change, so ask each office. We did not check any paper of this lot." }];
             section("Papers to get before you spend", Math.min(BODY - 60, table(papers[0], papers[1], papers[2], "height")));
             table(papers[0], papers[1], papers[2]);
