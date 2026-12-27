@@ -122,8 +122,7 @@
 .lr .lr-check a { display: inline; min-height: 0; }
 .lr-check input { width: 22px; height: 22px; margin: .15rem 0 0; flex: none; accent-color: var(--sf-accent); }
 
-/* Step 1 */
-/* Three lists, then the map. On a phone the province and the town share a row, so the map is not far below. */
+/* The three lists of areas (step 1), then the map with the pin (step 4) */
 .lr-area { display: grid; gap: .75rem; margin: 1rem 0 0; }
 .lr .lr-area select { min-width: 0; width: 100%; text-overflow: ellipsis; }
 .lr .lr-area select:disabled { background: var(--sf-paper-sunk); color: var(--sf-ink-mute); opacity: 1; }
@@ -138,14 +137,17 @@
 .lr-maplink form .lr-field { flex: 1 1 16rem; }
 .lr .lr-step [data-lr-search-status]:empty { display: none; }
 .lr-maphint { position: absolute; left: .75rem; right: .75rem; top: .75rem; z-index: 600; max-width: 34rem; pointer-events: none; }
-.lr-legend { display: flex; align-items: center; gap: .5rem; margin: 0 0 .75rem; color: var(--sf-ink-mute); font-size: .9375rem; }
-.lr-legend i { width: 1.1rem; height: 1.1rem; border-radius: 4px; background: rgba(68, 60, 54, .42); }
+.lr-legends { display: flex; flex-wrap: wrap; column-gap: 1.25rem; }
+.lr .lr-legend { display: flex; align-items: center; gap: .5rem; margin: 0 0 .5rem; color: var(--sf-ink-mute); font-size: .9375rem; }
+.lr-legend i { flex: none; width: 1.1rem; height: 1.1rem; border-radius: 4px; background: rgba(68, 60, 54, .42); }
+.lr-legend-lot i { box-sizing: border-box; border: 2px solid var(--sf-ink); border-radius: 0; background: rgba(180, 82, 31, .3); }
 .lr-map-wrap { position: relative; isolation: isolate; z-index: 0; margin: 1rem calc(-1 * var(--sf-gutter)) .75rem; }
 @media (min-width: 720px) { .lr-map-wrap { margin-inline: 0; border-radius: var(--sf-r-lg); overflow: hidden; } }
-.lr-map { height: clamp(19rem, calc(100svh - 25rem), 36rem); background: var(--sf-paper-sunk); z-index: 0; }
-@media (min-width: 1000px) { .lr-map { height: clamp(18rem, calc(100svh - 28.5rem), 40rem); } }
+.lr-map { height: clamp(19rem, calc(100svh - 27.5rem), 36rem); background: var(--sf-paper-sunk); z-index: 0; }
+@media (min-width: 1000px) { .lr-map { height: clamp(18rem, calc(100svh - 30rem), 40rem); } }
 .lr .lr-map .leaflet-control-attribution a { min-height: 0 !important; display: inline; }
 .lr-pin { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -100%); pointer-events: none; z-index: 500; filter: drop-shadow(0 3px 4px rgba(20, 17, 15, .35)); }
+.lr-pin svg { display: block; } /* the tip of the pin is the spot itself */
 .lr-pin-up { transform: translate(-50%, -100%) translateY(-10px); }
 .lr details { border-top: 1px solid var(--sf-line); padding: .25rem 0; }
 .lr summary { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-weight: 700; cursor: pointer; list-style: none; }
@@ -1030,9 +1032,8 @@
 .lr-floor-no { color: var(--sf-ink-mute); }
 
 /* The shops nearby: what the customer knows about them, before and after paying. */
-.lr .lr-pinhint { display: flex; gap: .6rem; align-items: flex-start; margin: .5rem 0 0; padding: .6rem .9rem; border-radius: var(--sf-r); background: var(--sf-accent-soft); box-shadow: 0 8px 24px rgba(20, 17, 15, .16); font-size: .9375rem; line-height: 1.4; }
+.lr .lr-pinhint { display: flex; gap: .6rem; align-items: flex-start; margin: 0; padding: .6rem .9rem; border-radius: var(--sf-r); background: var(--sf-accent-soft); box-shadow: 0 8px 24px rgba(20, 17, 15, .16); font-size: .9375rem; line-height: 1.4; }
 .lr-pinhint .lr-ico { flex: none; color: var(--sf-accent-hover); }
-/* On a short screen the hint would stand on the pin; the line above the map says the same. */
 .lr-shops { margin: 1.5rem 0; }
 .lr .lr-shopfold .lr-addshop { border: 0; }
 .lr-shoplist { list-style: none; margin: .25rem 0 0; padding: 0; border-top: 1px solid var(--sf-line); }
@@ -1084,7 +1085,6 @@
 .lr a.lr-osm.lr-osm { display: inline-block; min-height: 0 !important; min-width: 0; line-height: 1.4; padding: 0; font-size: .75rem; font-weight: 400; color: var(--sf-ink-soft); text-decoration: none; }
 .lr .lr-spotmap a.lr-osm.lr-osm { position: absolute; right: 0; bottom: 0; padding: .1rem .4rem; background: rgba(255, 255, 255, .82); }
 .lr .lr-hero a.lr-osm.lr-osm { display: block; }
-@media (min-width: 1000px) { .lr-onphone { display: none; } }
 .lr-side > .lr-spotmap { margin: -1.25rem -1.25rem 1rem; border-radius: var(--sf-r-lg) var(--sf-r-lg) 0 0; }
 
 /* An answered question shows its answer only. The radio buttons stay in the page for the form. */

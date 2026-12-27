@@ -55,41 +55,41 @@
     var out = [], lot = form.lot || {}, p = PLACE.of(lot), add = function (k, level, step, say, vars) { out.push({ k: k, level: level, step: step, say: say, vars: vars || {} }); };
     var idea = form.mode === "idea", list = idea && IDEA ? (form.ideas || []).filter(Boolean).map(function (t) { return { text: t, k: IDEA.classify(t) }; }) : [];
 
-    if (form.lat == null || form.lon == null) add("pin", "stop", 1, "There is no pin yet.");
-    else if (env.sure === false) add("pin", "stop", 1, "We do not cover this spot yet. Choose another area.");
-    else if (form.pinBy === "list") add("pin", "warn", 1, "The pin is only in the middle of the barangay. Move it to your exact lot.");
-    else add("pin", "ok", 1, "The pin is on the spot you chose.");
+    if (form.lat == null || form.lon == null) add("pin", "stop", 1, "Choose the area first.");
+    else if (env.sure === false) add("pin", "stop", 4, "We do not cover this spot yet. Choose another area.");
+    else if (form.pinBy === "list") add("pin", "warn", 4, "The pin is only in the middle of the barangay. Move it to your exact lot.");
+    else add("pin", "ok", 4, "The pin is on the spot you chose.");
 
-    if (form.way && form.way.level !== "ok") add("road", "warn", 1, "No road is near this pin on the map.");
-    else if (form.way) add("road", "ok", 1, "A road is near the pin.");
+    if (form.way && form.way.level !== "ok") add("road", "warn", 4, "No road is near this pin on the map.");
+    else if (form.way) add("road", "ok", 4, "A road is near the pin.");
 
     if (env.sure) add("map", "ok", 1, "Our map knows this area well enough.");
 
-    if (!p.told) add("place", "stop", 2, "Tell us about the place first."); else add("place", "ok", 2, "We know what kind of place it is.");
+    if (!p.told) add("place", "stop", 1, "Tell us about the place first."); else add("place", "ok", 1, "We know what kind of place it is.");
     var room = LAND.roomOf(lot), typed = p.inside ? lot.floor : lot.sqm, exact = room && room.exact;
-    if (typed && !LAND.readSize(typed)) add("size", "stop", 3, "We cannot read the size. Write it like 350 or 2 hectares.");
-    else if (!room) add("size", "warn", 3, "You gave no size, so the report cannot leave out what is too big for it.");
-    else add("size", "ok", 3, "We know the size.");
+    if (typed && !LAND.readSize(typed)) add("size", "stop", 2, "We cannot read the size. Write it like 350 or 2 hectares.");
+    else if (!room) add("size", "warn", 2, "You gave no size, so the report cannot leave out what is too big for it.");
+    else add("size", "ok", 2, "We know the size.");
     // One figure against another: a slip in either shows.
     var rent = p.tenure === "rent" ? MONEY.amount(lot.rent) : 0, price = p.tenure === "buy" ? MONEY.amount(lot.price) : 0, land = LAND.sizeOf(lot), over = function (sum, size, lim) { return !size || !sum ? 0 : sum / size.lo < lim[0] ? -1 : sum / size.hi > lim[1] ? 1 : 0; };
     var r = over(rent, room, RENT), q = over(price, p.unit ? room : land, PRICE);
-    if (r) add("rent", "warn", 2, r < 0 ? "The rent looks too low for this size. Is it for one month?" : "The rent looks too high for this size. Is it for one month?");
-    if (q) add("price", "warn", 2, q < 0 ? "The asking price looks too low for this size. Is a zero missing?" : "The asking price looks too high for this size. Check the zeros.");
+    if (r) add("rent", "warn", 1, r < 0 ? "The rent looks too low for this size. Is it for one month?" : "The rent looks too high for this size. Is it for one month?");
+    if (q) add("price", "warn", 1, q < 0 ? "The asking price looks too low for this size. Is a zero missing?" : "The asking price looks too high for this size. Check the zeros.");
     var front = LAND.readFront ? LAND.readFront(lot.frontage) : 0;
-    if (front && land && !p.unit && front > land.hi / 2) add("front", "warn", 3, "The road front is too long for this lot size. Check both.");
+    if (front && land && !p.unit && front > land.hi / 2) add("front", "warn", 2, "The road front is too long for this lot size. Check both.");
 
-    if (idea && !(form.ideas || []).filter(Boolean).length) add("idea", "stop", 4, "Choose the business.");
+    if (idea && !(form.ideas || []).filter(Boolean).length) add("idea", "stop", 3, "Choose the business.");
     list.forEach(function (x, i) {
       var key = i ? "idea2" : "idea", f = x.k.type === "business" ? LAND.fits(x.k.key, lot) : null;
-      if (!f) add(key, "stop", 4, "Choose the business from the list.");
-      else if (f.level === 0) add(key, "warn", 4, "\u201c{idea}\u201d does not fit this place. The report will say so and rank the ones that fit.", { idea: x.text });
-      else add(key, "ok", 4, "We can test \u201c{idea}\u201d.", { idea: x.text });
+      if (!f) add(key, "stop", 3, "Choose the business from the list.");
+      else if (f.level === 0) add(key, "warn", 3, "\u201c{idea}\u201d does not fit this place. The report will say so and rank the ones that fit.", { idea: x.text });
+      else add(key, "ok", 3, "We can test \u201c{idea}\u201d.", { idea: x.text });
     });
     var first = list[0] && list[0].k.type === "business" ? list[0] : null, budget = MONEY.budget(lot.budget);
     if (first && budget && budget.high) {
       var low = MONEY.start(first.k.key).reduce(function (t, o) { return Math.min(t, o.low); }, Infinity);
-      if (isFinite(low) && budget.high < low * BUDGET_STEP) add("budget", "warn", 4, "Your budget is below the lowest published cost for \u201c{idea}\u201d, about \u20b1{low}.", { idea: first.text, low: nf(low) });
-      else if (isFinite(low)) add("budget", "ok", 4, "Your budget can open a small one.");
+      if (isFinite(low) && budget.high < low * BUDGET_STEP) add("budget", "warn", 3, "Your budget is below the lowest published cost for \u201c{idea}\u201d, about \u20b1{low}.", { idea: first.text, low: nf(low) });
+      else if (isFinite(low)) add("budget", "ok", 3, "Your budget can open a small one.");
     }
 
     var c = SHOPS.counts(form.shops);

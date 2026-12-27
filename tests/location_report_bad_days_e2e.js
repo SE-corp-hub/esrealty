@@ -43,7 +43,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     };
     ["esrealty_lr_orders_v1", "esrealty_lr_mine_v1"].forEach(k => localStorage.removeItem(k));
     // Answers kept on this phone from before the lists: a pin that is not covered, and a business typed in.
-    localStorage.setItem("esrealty_lr_form_v1", JSON.stringify({ lat: 13.695, lon: 121.1284, place: { barangay: "Poblacion IV", town: "Bauan", province: "Batangas" }, pinOk: true, pinBy: "map", shops: [], noted: "", again: false, mode: "idea", ideas: ["piggery", ""], about: "", experience: "", lot: { tenure: "Mine", use_now: "Empty", work: "Build new", area: "200 to 500 sqm", sqm: "350", road: "Main road", budget: "\u20b1300,000 to \u20b11 million" }, contact: {}, consent: false, broker: false, listing_id: "", agent_slug: "", key: "key-one" }));
+    localStorage.setItem("esrealty_lr_form_v1", JSON.stringify({ lat: 13.695, lon: 121.1284, place: { barangay: "Poblacion IV", town: "Bauan", province: "Batangas" }, pinOk: true, pinBy: "map", pinSaid: true, shops: [], noted: "", again: false, mode: "idea", ideas: ["piggery", ""], about: "", experience: "", lot: { tenure: "Mine", use_now: "Empty", work: "Build new", area: "200 to 500 sqm", sqm: "350", road: "Main road", budget: "\u20b1300,000 to \u20b11 million" }, contact: {}, consent: false, broker: false, listing_id: "", agent_slug: "", key: "key-one" }));
 
     /* ---- no signal ---- */
     location.hash = "#/location-report?step=6";
@@ -53,19 +53,17 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     chk("no signal: the page never says that orders are not open", !/Orders open soon/.test(text("[data-lr]")) && /We cannot reach the order desk/.test(text(".lr-dock")), text(".lr-dock"));
     location.hash = "#/location-report?step=6"; await until(() => q("[data-lr-pay]"));
     location.hash = "#/location-report?step=1"; await until(() => /list of areas did not load/.test(text("[data-lr]")));
-    chk("no signal: the list of areas says so, offers to try again, and nothing can be chosen", !!q("[data-lr-retry]") && !q("[data-lr-area-province]") && q("[data-lr-confirm]").disabled === true, text("[data-lr]").slice(0, 300));
+    chk("no signal: the list of areas says so, offers to try again, and nothing can be chosen", !!q("[data-lr-retry]") && !q("[data-lr-area-province]") && !q("[data-lr-area]"), text("[data-lr]").slice(0, 300));
     signal = true; q("[data-lr-retry]").click();
     await until(() => q("[data-lr-area-province]") && !q("[data-lr-area-province]").disabled);
-    chk("the signal is back: a kept pin that is not covered is taken out, and the lists start again", saved().lat === null && !saved().pinOk && q("[data-lr-area-province]").value === "" && saved().lot.sqm === "350", JSON.stringify(saved()).slice(0, 200));
+    chk("the signal is back: a kept pin that is not covered goes back to the chosen barangay, and the answers stay", saved().pinOk === true && saved().pinBy === "list" && saved().pinSaid === false && saved().lat !== 13.695 && q("[data-lr-area-barangay]").value === "Poblacion IV" && saved().lot.sqm === "350", JSON.stringify(saved()).slice(0, 200));
     location.hash = "#/location-report?step=6"; await wait(200);
-    chk("the pay screen does not open without an area", text("[data-lr] h1") === "Choose the area" && /step=1$/.test(location.hash), text("[data-lr] h1") + " " + location.hash);
-    const choose = (key, v) => { const el = q("[data-lr-area-" + key + "]"); el.value = v; el.dispatchEvent(new Event("change", { bubbles: true })); };
-    await until(() => q("[data-lr-area-province]") && !q("[data-lr-area-province]").disabled);
-    choose("province", "Batangas"); // the one town of this list answers itself
-    choose("barangay", "Poblacion IV"); location.hash = "#/location-report?step=6";
+    chk("the pay screen does not open before the customer has looked at that pin", text("[data-lr] h1") === "Pin the exact spot" && /step=4$/.test(location.hash), text("[data-lr] h1") + " " + location.hash);
+    await until(() => q("[data-lr-confirm]") && !q("[data-lr-confirm]").disabled); q("[data-lr-confirm]").click(); await until(() => /step=5/.test(location.hash));
+    location.hash = "#/location-report?step=6";
     await until(() => q(".lr-chk-stop"));
-    chk("a business typed in before the lists stops the order before payment, with a way to fix it", /Choose the business from the list/.test(text(".lr-chk-stop")) && !!q('.lr-chk-stop a[href="#/location-report?step=4"]') && q("[data-lr-paybtn]").disabled === true && !q("[data-lr-noted]"), text("[data-lr-checks]") || location.hash + " " + text("[data-lr]"));
-    location.hash = "#/location-report?step=4"; await until(() => q("[data-lr-goal]"));
+    chk("a business typed in before the lists stops the order before payment, with a way to fix it", /Choose the business from the list/.test(text(".lr-chk-stop")) && !!q('.lr-chk-stop a[href="#/location-report?step=3"]') && q("[data-lr-paybtn]").disabled === true && !q("[data-lr-noted]"), text("[data-lr-checks]") || location.hash + " " + text("[data-lr]"));
+    location.hash = "#/location-report?step=3"; await until(() => q("[data-lr-goal]"));
     const best = q('[data-lr-goal] input[name="mode"][value="best"]'); best.checked = true; best.dispatchEvent(new Event("change", { bubbles: true }));
     location.hash = "#/location-report?step=6"; await until(() => q("[data-lr-paybtn]") && !q("[data-lr-paybtn]").disabled);
     chk("with the answers right, Pay works, with the price on it", /999/.test(text("[data-lr-paybtn]")) && !q("[data-lr-pay] [data-lr-retry]"), text("[data-lr-paybtn]"));

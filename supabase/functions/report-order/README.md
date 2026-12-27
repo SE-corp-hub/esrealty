@@ -242,10 +242,10 @@ and take their names and section headings from one file, `js/location_idea.js`:
 - **One main button, always in the same place.** Every step ends in a bar at the foot of the screen
   with Back, the main button and one line that says what is chosen so far. The bar lets go while the
   customer types, so it never covers a field or the keyboard.
-- **Every step shows the customer's own place.** Step 1 is the map itself, with the search on top of
-  it. Steps 2 to 6, the waiting page and the saved orders carry a still map with the pin. Once a size
-  is known the lot is drawn on it at its real size, as a square, and the page says the shape is a
-  guess. The people counts of step 5 stand on the map inside the 1 km circle.
+- **The customer sees their own place.** Step 4 is the map itself. The pay step, the waiting page, the saved
+  orders and, on a wide screen, the card beside the form carry a still map with the pin. Once the pin is
+  confirmed, the size step also draws the lot on such a map at its real size, as a square, and says the shape
+  is a guess. The people counts of step 5 stand on the map inside the 1 km circle.
 - **A question folds to its answer.** On the place step an answered question shows only the card that
   was tapped, with Change beside it, so the next question is always in view.
 - **Ask with pictures, keep the rest folded.** Lot sizes are cards with a comparison ("a basketball
@@ -264,7 +264,7 @@ and take their names and section headings from one file, `js/location_idea.js`:
 
 ### The still maps and the small pictures
 
-The still maps are the same OpenStreetMap tiles the step 1 map uses, a few for each picture, with the
+The still maps are the same OpenStreetMap tiles the map of step 4 uses, a few for each picture, with the
 credit beside them. They are drawn by `spotMap()` in `js/location_report.js`. With no signal the pin and the
 lot still show on a plain ground.
 
@@ -370,10 +370,23 @@ The sample report holds an example order (`about.sample_order`: 350 sqm, 12 m of
 lot picture shows there too. Tests: `tests/location_access.py` (made-up road maps, needs numpy, scipy and
 shapely), `tests/location_way_node.js`, `tests/location_land_node.js`.
 
-## The place first: whose it is, what is there, what must be built
+## The form first, then the pin
 
-The steps are **Spot, Place, Size, Goal, Area, Pay**. Right after the pin the customer answers three
-questions on cards, and each answer opens the next (`js/location_place.js`):
+**The owner's words** (2026-12-27): "Fill out form first then pin location. On the form will automatically move pin and
+small adjustments for customer to locate the location". (Until then the pin came first.)
+
+The steps are **Place, Size, Goal, Pin, Area, Pay**. Choosing the barangay on step 1 moves the pin there without the
+customer seeing a map. Step 4 opens the map with the pin already in that barangay and the lot drawn to scale around its
+tip, so the customer only moves the map a little, or uses their location or a map link. In the grey, "Put the pin back"
+returns it to the barangay. The area and the payment open only after "Yes, this is the spot" (`form.pinSaid`), and any
+later move of the pin, or another barangay, asks for that word again. A saved pin that is no longer covered goes back to
+the chosen barangay, and the other answers stay. The pin of a paid order is still changed on one page with the lists and the
+map (`?step=1&change=<order>`).
+
+### Whose it is, what is there, what must be built
+
+On step 1, once the barangay is chosen, the customer answers three questions on cards, and each answer opens the next
+(`js/location_place.js`):
 
 | Question | Answers | What it changes |
 |---|---|---|
@@ -414,8 +427,8 @@ businesses, and `tests/location_report_e2e.js` walks a lot, a unit and a house.
 are closed long time ago, how it will be updated, can get from establishments on other sources".
 
 **The check before payment** (`js/location_screen.js`). The pay step reads every answer once more and
-shows one card with three kinds of line. A *stop* turns Pay off until it is fixed: no pin, a pin in the
-water, no answer about the place, a size that cannot be read, an idea that is not a business. A *warning*
+shows one card with three kinds of line. A *stop* turns Pay off until it is fixed: no area, a pin in the
+grey, no answer about the place, a size that cannot be read, an idea that is not a business. A *warning*
 needs one tick, "I have read this": no road by the pin, a pin that is only the middle of a barangay, a
 thin map, a rent, price or road front that does not fit the size, an idea that does not fit the place or
 has no figures, a budget below the lowest published cost, the same report bought before. A new warning

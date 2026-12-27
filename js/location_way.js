@@ -7,7 +7,7 @@
  *   road     a road at the lot (40 m or less from its middle)     setback  behind the first row of lots (120 m)
  *   track    only a dirt track                                    path     only a footpath
  *   off      no road: the nearest is up to 400 m away             none     nothing within 400 m
- * It also reads the country's road pictures (data/location-snapshot/ways, made by ways.py), so step 1 of
+ * It also reads the country's road pictures (data/location-snapshot/ways, made by ways.py), so the pin step of
  * the page can tell a customer before they pay that a pin has no road. */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
