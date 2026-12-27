@@ -5,9 +5,12 @@
 #
 #   python tools/location/snapshot.py Batangas 13.94 121.16 data/location-snapshot/batangas.json
 #
+# It also writes the shops of the province, one small file for each 0.05 degree (folder "shops"), so the
+# page can ask the customer which of the shops near the pin have closed, before they pay.
+#
 # The two numbers are any point inside the province (used to find its outline). Run monthly by
 # .github/workflows/location-snapshot.yml. Uses the same free data as loc.py, no key.
-import sys, json, math, datetime, collections, numpy as np, rasterio, rasterio.features, shapely, pyarrow.dataset as ds
+import sys, os, json, math, datetime, collections, numpy as np, rasterio, rasterio.features, shapely, shapely.prepared, pyarrow.dataset as ds
 from rasterio.windows import from_bounds
 from rasterio.enums import Resampling
 sys.argv, ARGV = sys.argv[:1], sys.argv
@@ -44,6 +47,26 @@ def names(name, box):
         elif len(after) == 2: bgys.setdefault((after[1][1], after[0][1]), [after[1][1], after[0][1], la, lo])
     return sorted(towns.values()), sorted(bgys.values(), key=lambda x: (x[1], x[0]))
 
+CUT = 0.05        # one file of shops covers this many degrees each way
+
+def shops(A, g, folder):
+    # Every shop the calculator counts, with the kinds it counts as: [id, name, latitude, longitude, kinds].
+    kinds = list(loc.B); of = collections.defaultdict(list); made = {}
+    for k, b in enumerate(kinds):
+        for p in A.find(b): of[p[8]].append(k)
+    box = shapely.prepared.prep(g.buffer(0.012)); files = collections.defaultdict(list)
+    for p in A.P:
+        if p[8] in of and p[2] and box.contains(shapely.Point(p[1], p[0])):
+            y, x = round(p[0], 5), round(p[1], 5)
+            files[f"{math.floor(y / CUT + 1e-9) * CUT:.2f}_{math.floor(x / CUT + 1e-9) * CUT:.2f}"].append([p[8], p[2][:60], y, x, of[p[8]]])
+    os.makedirs(folder, exist_ok=True)
+    for f in os.listdir(folder): os.remove(os.path.join(folder, f))
+    for f, rows in files.items():
+        with open(os.path.join(folder, f + ".json"), "w") as o: json.dump(sorted(rows), o, separators=(",", ":"), ensure_ascii=False)
+    with open(os.path.join(folder, "index.json"), "w") as o:
+        json.dump({"release": loc.rel.split("/")[-1], "cut": CUT, "kinds": [[b, loc.B[b][2]] for b in kinds], "files": sorted(files)}, o, separators=(",", ":"))
+    print(f"{sum(map(len, files.values())):,} shops in {len(files)} files")
+
 def main(name, lat, lon, out_path):
     g = province(name, lat, lon); x0, y0, x1, y1 = g.bounds
     half = max(x1 - x0, y1 - y0) / 2 + 0.06
@@ -51,6 +74,7 @@ def main(name, lat, lon, out_path):
     loc.HALF = max(0.45, round(half + 0.005, 2))
     A = loc.Area((y0 + y1) / 2, (x0 + x1) / 2); n, S = A.n, loc.S
     print(f"{name}: grid {n} x {n}, {len(A.P)} places, map release {loc.rel.split('/')[-1]}", flush=True)
+    shops(A, g, os.path.join(os.path.dirname(out_path), "shops"))
     # The visitor sees what is within a walk, 500 m and 1 km. The 3 km ring only tells how full the map is there.
     places = A.grid([p[0] for p in A.P], [p[1] for p in A.P])
     P05, P1, P3 = A.ring(A.pop, .5), A.ring(A.pop, 1), A.ring(A.pop, 3)

@@ -1,7 +1,7 @@
 import {
-  cleanFacts, cleanPlace, contactMatches, DEFAULT_PRICE_CENTAVOS, inPhilippines, isLinkCode, isOrderNo, linkCode,
-  looksLikeEmail, looksLikePhone, manilaLabel, noticeText, numberGuard, ORDER_EXPIRES_MS, orderNoFrom,
-  PRIVACY_NOTICE_VERSION, PRODUCT, readPaidEvent, readySlot, sameText, sha256Hex, str, validateOrder,
+  cleanFacts, cleanNoted, cleanPlace, cleanShops, contactMatches, DEFAULT_PRICE_CENTAVOS, inPhilippines, isLinkCode, isOrderNo, linkCode,
+  looksLikeEmail, looksLikePhone, manilaLabel, mergeShops, noticeText, numberGuard, ORDER_EXPIRES_MS, orderNoFrom,
+  PRIVACY_NOTICE_VERSION, PRODUCT, readPaidEvent, readySlot, sameOrder, sameText, sha256Hex, SHOPS_MOST, str, validateOrder,
   validateReport, verifyPaymongoSignature,
 } from "./logic.ts";
 
@@ -275,7 +275,7 @@ async function expireCheckout(sessionId: string) {
   }
 }
 
-const PUBLIC_COLUMNS = "id, order_no, link_hash, status, product, price_centavos, lat, lon, place, goal, lot, facts, lang, ready_by, paid_at, created_at, checkout_at, paymongo_session_id, report, report_version, quick_report, quick_at, quick_note, delivered_at, first_opened_at, rating, pin_changes, question, refunded_at, contact_email, contact_phone, contact_name";
+const PUBLIC_COLUMNS = "id, order_no, link_hash, status, product, price_centavos, lat, lon, place, goal, lot, facts, shops, lang, ready_by, paid_at, created_at, checkout_at, paymongo_session_id, report, report_version, quick_report, quick_at, quick_note, quick_again, delivered_at, first_opened_at, rating, pin_changes, question, refunded_at, contact_email, contact_phone, contact_name";
 
 // Finds the order for a customer call. The same answer for "no such order" and "wrong code".
 async function customerOrder(ctx: Ctx, req: Request, orderNo: string): Promise<any> {
@@ -300,7 +300,7 @@ function publicView(o: any, s: { priceCentavos: number; quick: boolean }) {
   const waiting = o.status === "paid" || o.status === "preparing";
   return {
     order_no: o.order_no, status: o.status, product: o.product, price_centavos: o.price_centavos,
-    lat: o.lat, lon: o.lon, place: o.place, goal: o.goal, lot: o.lot, facts: o.facts, lang: o.lang,
+    lat: o.lat, lon: o.lon, place: o.place, goal: o.goal, lot: o.lot, facts: o.facts, shops: o.shops || [], lang: o.lang,
     ready_by: o.ready_by, paid_at: o.paid_at, created_at: o.created_at, refunded_at: o.refunded_at,
     can_change_pin: (o.status === "awaiting_payment" || o.status === "paid") && o.pin_changes < 1,
     can_add_facts: o.status === "awaiting_payment" || o.status === "paid",
@@ -310,6 +310,9 @@ function publicView(o: any, s: { priceCentavos: number; quick: boolean }) {
     // The quick report shows only until the checked one is published.
     quick: waiting && o.quick_report ? o.quick_report : null,
     quick_coming: waiting && !o.quick_report && !o.quick_note && s.quick && !!o.paid_at && Date.now() - Date.parse(o.paid_at) < QUICK_WAIT_MS,
+    // The shops were corrected, so the quick report is being counted again. The old one stays until then.
+    quick_again: waiting && !!o.quick_report && o.quick_again === true,
+    quick_at: waiting && o.quick_report ? o.quick_at : null,
     delivered_at: o.delivered_at,
     current_price_centavos: s.priceCentavos,
   };
@@ -391,6 +394,21 @@ async function createOrder(ctx: Ctx, req: Request) {
   if (key) {
     const { data } = await ctx.admin.from("report_orders").select("*").eq("idempotency_key", key).maybeSingle();
     if (data) order = data;
+    // The payment page did not open the first time and the customer changed an answer before trying again.
+    if (order && order.status === "awaiting_payment") {
+      const { data: fresh, error } = await ctx.admin.from("report_orders").update({ ...v.order }).eq("id", order.id).eq("status", "awaiting_payment").select("*").maybeSingle();
+      if (error) { console.error("report-order retry", error.message); throw new HttpError(500, "Could not save the order. Please try again"); }
+      if (fresh) order = fresh;
+    }
+  }
+  // The same customer, spot and question, already paid: asked once, so nobody pays twice by accident.
+  if (!order && body.again !== true) {
+    const since = new Date(Date.now() - 30 * 86400000).toISOString(), box = 0.001;
+    const { data: near } = await ctx.admin.from("report_orders").select("lat, lon, goal, contact_email, contact_phone").in("status", ["paid", "preparing", "ready"])
+      .gte("created_at", since).gte("lat", v.order.lat - box).lte("lat", v.order.lat + box).gte("lon", v.order.lon - box).lte("lon", v.order.lon + box).limit(50);
+    if ((near || []).some((o: any) => sameOrder(o, v.order) && [v.order.contact_email, v.order.contact_phone].some((c) => c && contactMatches(o, c)))) {
+      return json({ error: "You already paid for this report. Your link was sent when you paid", twice: true }, 409);
+    }
   }
   if (!order) {
     const now = new Date().toISOString();
@@ -410,7 +428,7 @@ async function createOrder(ctx: Ctx, req: Request) {
       } else if (error && error.code !== "23505") { console.error("report-order insert", error.message); throw new HttpError(500, "Could not save the order. Please try again"); }
     }
     if (!order) throw new HttpError(500, "Could not save the order. Please try again");
-    await event(ctx, order.id, "created", { lang: order.lang, mode: order.goal && order.goal.mode });
+    await event(ctx, order.id, "created", { lang: order.lang, mode: order.goal && order.goal.mode, noted: cleanNoted(body.noted) });
     await count(ctx, "order_started");
   }
   if (order.status !== "awaiting_payment") return json({ ok: true, order_no: order.order_no, status: order.status, duplicated: true });
@@ -451,12 +469,39 @@ async function saveFacts(ctx: Ctx, req: Request, orderNo: string) {
     if (o.pin_changes >= 1) return json({ error: "The pin was already changed once" }, 409);
     patch.lat = Math.round(lat * 1e6) / 1e6; patch.lon = Math.round(lon * 1e6) / 1e6;
     patch.place = cleanPlace(pin.place); patch.pin_changes = 1; patch.snapshot = null;
+    // What was said of the shops belongs to the old spot when the pin moved farther than a short walk.
+    if (Math.hypot((lat - o.lat) * 111000, (lon - o.lon) * 108000) > 300) patch.shops = [];
   }
   if (!Object.keys(patch).length) return json({ error: "Nothing to save" }, 400);
   const { error } = await ctx.admin.from("report_orders").update(patch).eq("id", o.id).in("status", ["awaiting_payment", "paid"]);
   if (error) throw new HttpError(500, "Could not save. Please try again");
   await event(ctx, o.id, patch.pin_changes ? "pin_changed" : "facts_added");
-  return json({ ok: true });
+  // The quick report was counted for the old pin.
+  return json({ ok: true, again: patch.pin_changes ? await countAgain(ctx, o) : false });
+}
+
+// What the customer knows about the shops nearby, sent from the order page: some have closed, one is missing.
+async function saveShops(ctx: Ctx, req: Request, orderNo: string) {
+  const o = await customerOrder(ctx, req, orderNo);
+  if (!["awaiting_payment", "paid", "preparing", "ready"].includes(o.status)) return json({ error: "This order can no longer be changed" }, 409);
+  const said = cleanShops((await readJson(req)).shops);
+  if (!said.length) return json({ error: "Tap a shop or add one first" }, 400);
+  if (!(await allow(ctx, "shops", 10))) return json({ error: "Too many messages. Please try again in an hour" }, 429);
+  const shops = mergeShops(o.shops, said);
+  const { error } = await ctx.admin.from("report_orders").update({ shops }).eq("id", o.id);
+  if (error) throw new HttpError(500, "Could not save. Please try again");
+  const n = (state: string) => said.filter((x) => x.state === state).length;
+  await event(ctx, o.id, "shops_told", { closed: n("closed"), open: n("open"), missing: n("new") });
+  const again = o.quick_report || !o.quick_note ? await countAgain(ctx, o) : false;
+  if (o.status === "ready") await tellStaff(ctx, "Shops corrected: " + o.order_no, "The customer says " + n("closed") + " closed, " + n("open") + " open and " + n("new") + " missing. Check them, then publish a corrected report.");
+  return json({ ok: true, shops, again });
+}
+async function countAgain(ctx: Ctx, o: any): Promise<boolean> {
+  if (!["paid", "preparing"].includes(o.status)) return false;
+  const { data, error } = await ctx.admin.rpc("report_quick_again", { p_id: o.id });
+  if (error) { console.error("report-order count again", error.message); return false; }
+  if (data === true) await startQuickJob();
+  return data === true;
 }
 
 async function afterDelivery(ctx: Ctx, req: Request, orderNo: string, action: string) {
@@ -612,7 +657,8 @@ async function adminCall(ctx: Ctx, req: Request, parts: string[]) {
   if (req.method === "GET" && !action) {
     const { data: events } = await ctx.admin.from("report_events").select("kind, detail, created_at").eq("order_id", id).order("created_at", { ascending: true }).limit(200);
     const { link_hash: _h, idempotency_key: _k, ...rest } = o;
-    return json({ order: rest, events: events || [] });
+    const { data: checks } = await ctx.admin.rpc("report_shops_near", { p_lat: o.lat, p_lon: o.lon });
+    return json({ order: rest, events: events || [], checks: checks || [] });
   }
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
@@ -621,6 +667,21 @@ async function adminCall(ctx: Ctx, req: Request, parts: string[]) {
     if (!moved || !moved.length) return json({ error: "Only a paid order can be started" }, 409);
     await event(ctx, id, "started", {}, null, who.id);
     return json({ ok: true });
+  }
+  // Shops a person called, looked up or visited. Kept for every later order nearby, and this order is counted again.
+  if (action === "shops") {
+    const body = await readJson(req), k = Math.cos(o.lat * Math.PI / 180);
+    const rows = (Array.isArray(body.checks) ? body.checks : []).slice(0, SHOPS_MOST).map((c: any) => {
+      const word = cleanShops([c])[0], at = /^(-?\d{1,4}),(-?\d{1,4})$/.exec(String((c || {}).at || ""));
+      if (!word || !word.id || !at) return null;
+      return { id: word.id, name: word.name, state: word.state, how: ["call", "page", "map", "visit"].includes(c.how) ? c.how : "visit", checked_on: new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10), checked_by: who.id,
+        lat: Math.round((o.lat - Number(at[2]) / 110900) * 1e6) / 1e6, lon: Math.round((o.lon + Number(at[1]) / (111320 * k)) * 1e6) / 1e6 };
+    }).filter(Boolean);
+    if (!rows.length) return json({ error: "Mark at least one shop as open or closed" }, 400);
+    const { error: upErr } = await ctx.admin.from("report_shop_checks").upsert(rows, { onConflict: "id" });
+    if (upErr) { console.error("report-order shop checks", upErr.message); throw new HttpError(500, "Could not save the checks"); }
+    await event(ctx, id, "shops_checked", { n: rows.length, closed: rows.filter((r: any) => r.state === "closed").length }, null, who.id);
+    return json({ ok: true, saved: rows.length, again: await countAgain(ctx, o) });
   }
   if (action === "check" || action === "publish") {
     const body = await readJson(req, 700_000);
@@ -699,6 +760,7 @@ export function makeHandler(deps: Deps) {
     if (a === "orders" && b && !c && req.method === "GET") return await getOrder(ctx, req, b);
     if (a === "orders" && b && req.method === "POST") {
       if (c === "facts") return await saveFacts(ctx, req, b);
+      if (c === "shops") return await saveShops(ctx, req, b);
       if (c === "pay") return await payAgain(ctx, req, b);
       if (c === "rating" || c === "wrong" || c === "question" || c === "broker") return await afterDelivery(ctx, req, b, c);
     }

@@ -2,7 +2,9 @@
 /* Turns the calculator's figures into the first draft of a Location Business Report record.
  *
  *   python tools/location/loc.py data 13.826 121.003 census=94016 grow=1.08 > data.json
- *   node tools/location/draft_report.js data.json LR-ABCDEFGH > report.json
+ *   node tools/location/draft_report.js data.json LR-ABCDEFGH [order.json] > report.json
+ *
+ * order.json may hold { shops, checks }: what the customer said of the shops nearby, and the office's own checks.
  *
  * Every table (people, spending, businesses, rivals) and the list of calculator numbers is filled
  * from data.json. The sentences are left as "WRITE: ..." notes for the person who makes the report:
@@ -15,6 +17,7 @@
 const fs = require("fs");
 const MONEY = require("../../js/location_money.js");
 const WAY = require("../../js/location_way.js");
+const SHOPS = require("../../js/location_shops.js");
 const { searchFor } = require("./search_demand.js");
 const { economyFor, volcanoFor } = require("./economy.js");
 
@@ -28,7 +31,9 @@ function entry(b, note) {
   // sari-sari stores, which maps miss.
   for (const k of ["people_low", "people_typical", "people_here", "likely"]) if (b[k] != null) out[k] = b[k];
   if (b.spending_group) out.group = b.spending_group;
-  const rivals = (b.rivals || []).map((r) => (r.at ? { name: r.name, km: r.km, at: r.at } : { name: r.name, km: r.km }));
+  const rivals = (b.rivals || []).map((r) => { const o = { name: r.name, km: r.km }; for (const k of ["at", "id", "ok", "on"]) if (r[k]) o[k] = r[k]; return o; });
+  // Shops left out as closed, added by name or confirmed open, and how many of the rest may have closed.
+  for (const k of ["on_map", "gone", "extra", "sure", "may_close"]) if (b[k] != null) out[k] = b[k];
   if (!rivals.length && b.nearest) rivals.push(b.nearest_at ? { name: b.nearest, km: b.nearest_km, at: b.nearest_at } : { name: b.nearest, km: b.nearest_km });
   if (rivals.length) out.rivals = rivals;
   if (b.dots) out.dots = b.dots;
@@ -72,7 +77,16 @@ function whatIf(d, b) {
   return out;
 }
 
-function draft(d, orderNo, today) {
+// What the customer said of the shops nearby and what the office checked goes into every count first, so the
+// ranking, the sentences and the tables all start from the same numbers (js/location_shops.js).
+function count(d, order) {
+  const told = SHOPS.merge(order.shops || [], order.checks || []);
+  for (const b of d.businesses || []) SHOPS.apply(b, told);
+  return told;
+}
+
+function draft(d, orderNo, today, order) {
+  const told = count(d, order || {}), by = (who) => told.filter((x) => x.by === who).length;
   const people = d.people || {}, roofs = d.roof_check || {}, spend = d.spending_month || {};
   const rings = [0.3, 0.5, 1].filter((km) => people[km] != null).map((km) => {
     const mid = Math.round(people[km]);
@@ -84,6 +98,7 @@ function draft(d, orderNo, today) {
   const gap = (b) => (b.usual > 0 ? (b.usual - b.here) / b.usual : b.here === 0 ? 0 : -1);
   const businesses = (d.businesses || []).filter((b) => b.size !== "bigger" && b.usual >= 0.5 && b.here < b.usual).sort((a, b) => gap(b) - gap(a) || b.spending_month - a.spending_month).slice(0, 8)
     .map((b) => entry(b, "WRITE: one or two sentences on why this fits, using only figures from this record."));
+  const thin = "Maps are slow to drop a closed shop. In a check of 31 cities abroad about 3 in 10 of the places on this map had closed, and nobody has published such a check for the Philippines.";
   const parts = sceneParts(d), sources = [{ name: "Overture Maps places, buildings and roads (OpenStreetMap contributors and others)", date: d.map_release }, { name: "Meta population map" }, { name: "PSA Family Income and Expenditure Survey", date: "2023" }, { name: "PSA census of population" }, { name: "ESA WorldCover land cover", date: "2021" }];
   if (parts.scene && parts.scene.photo) sources.push({ name: "Copernicus Sentinel-2 satellite photos", date: parts.scene.photo.from + " to " + parts.scene.photo.to });
   if (parts.traffic && (parts.traffic.roads || []).some((x) => x.basis === "counts")) sources.push({ name: "JICA and DPWH traffic count survey, 65 places", date: "2019" });
@@ -96,10 +111,11 @@ function draft(d, orderNo, today) {
   if (eco) { parts.economy = eco.economy; sources.push(...eco.sources.filter((x) => sources.length < 19)); }
   if (parts.access) sources.push({ name: "Overture Maps road network, measured along the roads", date: d.map_release });
   if (volcano) sources.push({ name: "PHIVOLCS list of active volcanoes" });
+  if (sources.length < 20) sources.push({ name: SHOPS.SRC.name, date: SHOPS.SRC.date });
   return {
     v: 1,
     about: { order_no: orderNo, made_on: today, map_release: d.map_release, census_year: 2024, version: 1,
-      sources },
+      ...(told.length ? { shops: { you: by("you"), us: by("us") } } : {}), sources },
     place: { lat: d.lat, lon: d.lon, barangay: (d.place || {}).barangay || "", town: (d.place || {}).town || "", province: (d.place || {}).province || "", region: (d.place || {}).region || "" },
     verdict: {
       sentence: "WRITE: the answer in one sentence.",
@@ -122,18 +138,19 @@ function draft(d, orderNo, today) {
       avoid: ["WRITE: a business the figures do not back, and the figure that says so."],
       land_facts: ["WRITE: facts about the land only. Do not recommend a land use."],
       visit_checklist: ["Count the shops open within 500 m at 7 AM and at 5 PM.", "Ride a tricycle from the main road to the lot. Note the time, the fare, and if the driver knows the place.", "Measure the road frontage and the road width.", "Ask the barangay hall which new subdivisions or roads are planned.", "Check the tax declaration and the zoning certificate at the municipal hall."],
-      limits: ["This is a data report made from maps and public statistics. It is not an appraisal, a feasibility study or legal advice, and it does not promise income.", "Shops that are not on the map are not counted. Check the rivals on the ground before you spend."],
+      limits: ["This is a data report made from maps and public statistics. It is not an appraisal, a feasibility study or legal advice, and it does not promise income.", "Shops that are not on the map are not counted" + (told.length ? ", except those you added" : "") + ". Check the rivals on the ground before you spend.",
+        thin + (told.length ? " Where shops here were checked, the usual number is lowered to match, because the shops of the similar places were not." : "")],
       next_step: "WRITE: the one thing to do next.",
     },
     // 300 m and 500 m are how the distances of the businesses are written in a sentence.
-    numbers: (d.numbers || []).concat([300, 500]),
+    numbers: (d.numbers || []).concat([300, 500, 31]),
   };
 }
 
-module.exports = { draft, entry, whatIf };
+module.exports = { draft, entry, whatIf, count };
 if (require.main === module) {
-  const [file, orderNo] = process.argv.slice(2);
-  if (!file || !/^LR-[A-Z0-9]{8}$/.test(orderNo || "")) { console.error("Use: node tools/location/draft_report.js data.json LR-XXXXXXXX"); process.exit(2); }
+  const [file, orderNo, orderFile] = process.argv.slice(2);
+  if (!file || !/^LR-[A-Z0-9]{8}$/.test(orderNo || "")) { console.error("Use: node tools/location/draft_report.js data.json LR-XXXXXXXX [order.json]"); process.exit(2); }
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date());
-  process.stdout.write(JSON.stringify(draft(JSON.parse(fs.readFileSync(file, "utf8")), orderNo, today), null, 1) + "\n");
+  process.stdout.write(JSON.stringify(draft(JSON.parse(fs.readFileSync(file, "utf8")), orderNo, today, orderFile ? JSON.parse(fs.readFileSync(orderFile, "utf8")) : {}), null, 1) + "\n");
 }

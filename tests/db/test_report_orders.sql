@@ -118,6 +118,48 @@ insert into public.site_settings (key, value) values ('locationReport', '{"enabl
 insert into results select 'the job gets nothing while the owner has the quick report off', public.report_quick_waiting() = 0 and (select count(*) = 0 from public.report_quick_claim(3)), '';
 delete from public.site_settings where key = 'locationReport';
 insert into results select 'and gets the order again when it is back on', public.report_quick_waiting() = 1, '';
+
+-- 5c. Shops that were corrected: counted again ----------------------------------------------------
+create temp table ag as select 1 as n, public.report_quick_again('0a000000-0000-0000-0000-000000000001') as ok;
+insert into results select 'a corrected shop puts the order in line again, and the first quick report stays',
+  (select ok from ag where n = 1) and (select quick_again and quick_report->>'v' = '1' and quick_tries = 0 from public.report_orders where order_no = 'LR-TEST0001')
+  and public.report_quick_waiting() = 2, '';
+insert into ag select 2, public.report_quick_again('0a000000-0000-0000-0000-000000000001');
+insert into results select 'a second correction before the job runs stands in the same place', (select ok from ag where n = 2) and (select quick_agains = 1 from public.report_orders where order_no = 'LR-TEST0001'), '';
+insert into public.report_shop_checks (id, name, lat, lon, state, how) values ('1de5a404', 'Near and checked', 13.8265, 121.0035, 'closed', 'visit'), ('1de5a405', 'Too far', 13.86, 121.003, 'closed', 'visit');
+insert into public.report_shop_checks (id, name, lat, lon, state, how, checked_on) values ('1de5a406', 'Checked long ago', 13.8265, 121.0035, 'closed', 'call', current_date - 200);
+update public.report_orders set shops = '[{"id":"1de5a404","name":"Near and checked","state":"open"}]' where order_no = 'LR-TEST0001';
+create temp table claim2 as select * from public.report_quick_claim(3);
+insert into results select 'the job is handed the customer''s words and the office''s fresh checks nearby',
+  (select shops->0->>'state' = 'open' and jsonb_array_length(checks) = 1 and checks->0->>'id' = '1de5a404' and checks->0->>'state' = 'closed' from claim2 where order_no = 'LR-TEST0001'), (select checks::text from claim2 where order_no = 'LR-TEST0001');
+insert into ag select 3, public.report_quick_again('0a000000-0000-0000-0000-000000000001');
+insert into results select 'a run that still counted the old answers cannot save them',
+  (select ok from ag where n = 3) and not public.report_quick_save('0a000000-0000-0000-0000-000000000001', '{"v":9}'::jsonb)
+  and (select quick_report->>'v' = '1' from public.report_orders where order_no = 'LR-TEST0001'), '';
+create temp table claim3 as select * from public.report_quick_claim(3);
+insert into sv select 3, public.report_quick_save('0a000000-0000-0000-0000-000000000001', '{"v":3}'::jsonb);
+insert into results select 'the new count replaces the first quick report, once',
+  (select ok from sv where n = 3) and not public.report_quick_save('0a000000-0000-0000-0000-000000000001', '{"v":4}'::jsonb)
+  and (select quick_report->>'v' = '3' and not quick_again from public.report_orders where order_no = 'LR-TEST0001'), '';
+insert into ag select 4, public.report_quick_again('0a000000-0000-0000-0000-000000000001');
+create temp table sk2 as select public.report_quick_skip('0a000000-0000-0000-0000-000000000001', 'The automatic job failed twice') as ok;
+insert into results select 'a second count that fails keeps the report the customer has, and the Super Admin hears',
+  (select ok from ag where n = 4) and (select ok from sk2)
+  and (select quick_report->>'v' = '3' and quick_note is null and not quick_again from public.report_orders where order_no = 'LR-TEST0001')
+  and exists (select 1 from public.notifications where title = 'Count the shops by hand: LR-TEST0001'), '';
+insert into ag select 5, public.report_quick_again('0a000000-0000-0000-0000-000000000001');
+insert into results select 'one order is counted again three times at most', (select not ok from ag where n = 5), '';
+insert into results select 'a shop''s check needs a real id, a place in the country and an answer',
+  pg_temp.outcome($q$insert into public.report_shop_checks (id, name, lat, lon, state) values ('nope', 'x', 13.8, 121, 'open')$q$) like 'error:%'
+  and pg_temp.outcome($q$insert into public.report_shop_checks (id, name, lat, lon, state) values ('1de5a409', 'x', 35, 139, 'open')$q$) like 'error:%'
+  and pg_temp.outcome($q$insert into public.report_shop_checks (id, name, lat, lon, state) values ('1de5a409', 'x', 13.8, 121, 'maybe')$q$) like 'error:%', '';
+select pg_temp.as_user('11111111-1111-1111-1111-111111111111'); set local role authenticated;
+insert into x select pg_temp.outcome($q$select count(*) from public.report_shop_checks$q$);
+insert into x select pg_temp.outcome($q$select public.report_quick_again('0a000000-0000-0000-0000-000000000001')$q$);
+insert into x select pg_temp.outcome($q$select public.report_shops_near(13.8, 121)$q$);
+reset role; select pg_temp.as_service();
+insert into results select 'a signed-in user can neither read the checks nor ask for a count', (select count(*) = 3 and bool_and(v = 'refused') from x), (select string_agg(v, ',') from x);
+delete from x;
 delete from public.report_orders where order_no = 'LR-TEST0005';
 update public.report_orders set status = 'paid' where order_no = 'LR-TEST0001';
 

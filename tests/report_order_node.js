@@ -18,7 +18,7 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail || 
 
 /* ---- A pretend Supabase: just the calls the handler makes ---- */
 function fakeDb() {
-  const t = { report_orders: [], report_events: [], report_funnel_daily: [], site_settings: [], profiles: [], crm_leads: [], notifications: [], rate: {} };
+  const t = { report_orders: [], report_events: [], report_funnel_daily: [], site_settings: [], profiles: [], crm_leads: [], notifications: [], report_shop_checks: [], rate: {} };
   const UNIQUE = { report_orders: ["order_no", "idempotency_key", "paymongo_payment_id"], report_events: ["event_key"] };
   const field = (row, col) => col.indexOf("->>") !== -1 ? (row[col.split("->>")[0]] || {})[col.split("->>")[1]] : row[col];
   function q(table) {
@@ -30,6 +30,8 @@ function fakeDb() {
       eq(col, v) { s.filters.push((r) => field(r, col) === v); return api; },
       in(col, list) { s.filters.push((r) => list.indexOf(field(r, col)) !== -1); return api; },
       gte(col, v) { s.filters.push((r) => field(r, col) != null && field(r, col) >= v); return api; },
+      lte(col, v) { s.filters.push((r) => field(r, col) != null && field(r, col) <= v); return api; },
+      upsert(rows) { s.op = "upsert"; s.payload = rows; return api; },
       lt(col, v) { s.filters.push((r) => field(r, col) != null && field(r, col) < v); return api; },
       is(col, v) { s.filters.push((r) => (field(r, col) == null ? null : field(r, col)) === v); return api; },
       order(col, o) { s.orderBy = [col, !(o && o.ascending === false)]; return api; },
@@ -39,6 +41,7 @@ function fakeDb() {
     };
     async function run() {
       const rows = t[table];
+      if (s.op === "upsert") { for (const x of s.payload) { const had = rows.find((r) => r.id === x.id); if (had) Object.assign(had, x); else rows.push(Object.assign({}, x)); } return { data: null, error: null }; }
       if (s.op === "insert") {
         const row = Object.assign({}, s.payload);
         for (const u of UNIQUE[table] || []) if (row[u] != null && rows.some((r) => r[u] === row[u])) return { data: null, error: { code: "23505", message: "duplicate key " + u } };
@@ -71,6 +74,8 @@ function fakeDb() {
       if (name === "consume_listing_inquiry_rate_limit") { const k = args.p_request_key_hash; t.rate[k] = (t.rate[k] || 0) + 1; return { data: t.rate[k] <= args.p_limit, error: null }; }
       if (name === "report_funnel_hit") { const row = t.report_funnel_daily.find((r) => r.step === args.p_step); if (row) row.n++; else t.report_funnel_daily.push({ day: "today", step: args.p_step, n: 1 }); return { data: null, error: null }; }
       if (name === "report_notify_staff") { t.notifications.push({ title: args.p_title, body: args.p_body }); return { data: 1, error: null }; }
+      if (name === "report_shops_near") return { data: t.report_shop_checks.filter((x) => Math.abs(x.lat - args.p_lat) <= 0.012 && Math.abs(x.lon - args.p_lon) <= 0.0125).map((x) => ({ id: x.id, name: x.name, state: x.state, on: x.checked_on })), error: null };
+      if (name === "report_quick_again") { const o = t.report_orders.find((x) => x.id === args.p_id); o.quick_agains = (o.quick_agains || 0) + 1; if (o.quick_agains > 3) return { data: false, error: null }; o.quick_again = !!o.quick_report; o.quick_note = null; return { data: true, error: null }; }
       if (name === "agent_page_lookup") return { data: null, error: null };
       return { data: null, error: { message: "unknown rpc " + name } };
     },
@@ -199,6 +204,16 @@ function goodReport(orderNo) {
     c("a retried submit returns the same order", again.body.order_no === order.order_no && db.tables.report_orders.filter((o) => o.idempotency_key === "k-1").length === 1);
     const code = r.body.code, no = order.order_no;
 
+    /* 2b. Answers changed before the payment page opened; the notes that were read; the number */
+    net.failCheckout = true;
+    const failed = await call("POST", "/orders", { ...GOOD_ORDER, contact: { phone: "0917 555 0101" }, noted: ["pin", "map", "<script>"] }, { "idempotency-key": "k-retry", ip: "81" });
+    net.failCheckout = false;
+    const later = await call("POST", "/orders", { ...GOOD_ORDER, lat: 13.9, contact: { phone: "0917 555 0101" }, goal: { mode: "idea", ideas: ["Bakery"] } }, { "idempotency-key": "k-retry", ip: "81" }), retried = db.tables.report_orders.filter((o) => o.idempotency_key === "k-retry");
+    c("answers changed before paying replace the old ones on the same order", failed.status >= 500 && later.status === 201 && retried.length === 1 && retried[0].lat === 13.9 && retried[0].goal.ideas[0] === "Bakery", failed.status + " " + JSON.stringify(later));
+    c("the notes the customer read are kept with the order, by their short names", (db.tables.report_events.find((e) => e.kind === "created" && e.order_id === retried[0].id) || { detail: {} }).detail.noted.join() === "pin,map");
+    c("a landline, which cannot receive the link, is refused with an example", (await call("POST", "/orders", { ...GOOD_ORDER, contact: { phone: "043 723 1234" } }, { ip: "82" })).body.error.indexOf("0917 123 4567") !== -1);
+    c("a pin the page found to be in the water is refused", (await call("POST", "/orders", { ...GOOD_ORDER, place: { water: true } }, { ip: "82" })).status === 400);
+
     /* 3. The private link */
     r = await call("GET", "/orders/" + no);
     c("an order without its link code is not found", r.status === 404);
@@ -229,6 +244,40 @@ function goodReport(orderNo) {
     order.quick_report = quickOne; order.quick_at = new Date().toISOString();
     r = await call("GET", "/orders/" + no, null, { "x-report-code": code });
     c("quick: once the job saves it the customer reads it, while the order still waits for the checked report", r.body.status === "paid" && r.body.report === null && !!r.body.quick && r.body.quick.about.quick === true && r.body.quick_coming === false);
+    /* 4b. The shops nearby: what the customer says is saved and counted again */
+    const SHOP = { id: "1de5a404", name: "Ka Idro's Bakery", state: "closed" };
+    r = await call("POST", "/orders/" + no + "/shops", { shops: [SHOP] });
+    c("shops: a call without the link code is not found", r.status === 404);
+    r = await call("POST", "/orders/" + no + "/shops", { shops: [{ id: "zz", name: "x", state: "closed" }, "junk"] }, { "x-report-code": code });
+    c("shops: an answer that names no shop of the map is refused", r.status === 400);
+    r = await call("POST", "/orders/" + no + "/shops", { shops: [SHOP, { name: "Aling Nena", state: "new", kind: "bakery" }] }, { "x-report-code": code });
+    c("shops: a closed one and a missing one are saved, and the quick report is counted again", r.status === 200 && r.body.again === true && order.shops.length === 2 && order.quick_again === true && db.tables.report_events.some((e) => e.kind === "shops_told" && e.detail.closed === 1 && e.detail.missing === 1), JSON.stringify(r.body));
+    r = await call("GET", "/orders/" + no, null, { "x-report-code": code });
+    c("shops: the customer sees that it is being counted again and still reads the first one", r.body.quick_again === true && !!r.body.quick && r.body.quick_coming === false && r.body.shops.length === 2);
+    r = await call("POST", "/orders/" + no + "/shops", { shops: [{ ...SHOP, state: "open" }] }, { "x-report-code": code });
+    c("shops: a later answer about the same shop replaces the earlier one", order.shops.length === 2 && order.shops.find((x) => x.id === SHOP.id).state === "open");
+    order.quick_again = false;
+    const staff0 = { Authorization: "Bearer aaa.staff.zzz" };
+    r = await call("POST", "/admin/orders/" + order.id + "/shops", { checks: [{ ...SHOP, at: "120,-150", how: "visit" }] });
+    c("shops: only staff may save a check", r.status === 401 && !db.tables.report_shop_checks.length);
+    r = await call("POST", "/admin/orders/" + order.id + "/shops", { checks: [{ ...SHOP }, { name: "No id", state: "closed", at: "1,1" }] }, staff0);
+    c("shops: a check needs the shop's id and its place", r.status === 400);
+    r = await call("POST", "/admin/orders/" + order.id + "/shops", { checks: [{ ...SHOP, at: "120,-150", how: "smoke signals" }] }, staff0);
+    const kept = db.tables.report_shop_checks[0] || {}, away = Math.hypot((kept.lat - 13.826) * 111000, (kept.lon - 121.003) * 108100);
+    c("shops: the office's check is kept with its place, day and person, and the order is counted again", r.status === 200 && r.body.saved === 1 && r.body.again === true && kept.state === "closed" && kept.how === "visit" && kept.checked_by === "staff-1" && /^\d{4}-\d{2}-\d{2}$/.test(kept.checked_on) && Math.abs(away - Math.hypot(120, 150)) < 3, JSON.stringify(kept));
+    r = await call("GET", "/admin/orders/" + order.id, null, staff0);
+    c("shops: the next order nearby starts from it", r.body.checks.length === 1 && r.body.checks[0].id === SHOP.id && r.body.checks[0].state === "closed");
+    order.quick_again = false;
+
+    /* 4c. The same report is never paid twice by accident */
+    r = await call("POST", "/orders", { ...GOOD_ORDER, lat: 13.8261 }, { "idempotency-key": "k-twice", ip: "91" });
+    c("twice: the same person, spot and question is asked first", r.status === 409 && r.body.twice === true && !db.tables.report_orders.some((o) => o.idempotency_key === "k-twice"), JSON.stringify(r));
+    r = await call("POST", "/orders", { ...GOOD_ORDER, contact: { email: "ben@x.ph" } }, { "idempotency-key": "k-other", ip: "92" });
+    const stranger = r.status;
+    r = await call("POST", "/orders", { ...GOOD_ORDER, goal: { mode: "idea", ideas: ["Bakery"] } }, { "idempotency-key": "k-idea", ip: "93" });
+    c("twice: another person, or another question, is a new order", stranger === 201 && r.status === 201);
+    r = await call("POST", "/orders", { ...GOOD_ORDER, again: true }, { "idempotency-key": "k-again", ip: "94" });
+    c("twice: and the customer may still buy it again", r.status === 201);
     const paidCount = () => (db.tables.report_funnel_daily.find((x) => x.step === "paid") || {}).n;
     r = await call("POST", "/webhook/paymongo", ev, { "paymongo-signature": signed(ev) });
     c("webhook: the same message twice changes nothing", r.status === 200 && r.body.repeated === true && paidCount() === 1 && db.tables.report_events.filter((e) => e.kind === "paid").length === 1);

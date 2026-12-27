@@ -23,6 +23,7 @@ Public. A customer call for one order sends the private code in the header `x-re
 | `POST /orders` | Saves the order and opens a PayMongo checkout. Header `Idempotency-Key`; 5 an hour per visitor. Signed-in staff may order while the page is off |
 | `GET /orders/<no>` | Status, the quick report while the order waits, and the checked report once it is published |
 | `POST /orders/<no>/facts` | Extra answers, and one pin change, before work starts |
+| `POST /orders/<no>/shops` | Shops near the pin that have closed, are open, or are missing. The quick report is counted again |
 | `POST /orders/<no>/pay` | A new checkout for an unpaid or expired order |
 | `POST /orders/<no>/rating`, `/wrong`, `/question`, `/broker` | After delivery: rating, wrong detail, one follow-up question, a broker call (one CRM lead) |
 | `POST /resend` | Sends the private link again if the order number and contact match. Always the same answer |
@@ -37,6 +38,7 @@ Staff (approved Super Admin or Broker, `Authorization: Bearer <token>`):
 | `GET /admin/orders` | The queue, the 30-day counts, the settings and which services are set up |
 | `GET /admin/orders/<id>` | One order with its history |
 | `POST /admin/orders/<id>/start` | Paid to being prepared |
+| `POST /admin/orders/<id>/shops` | What the office found out about the shops nearby. Kept for later orders |
 | `POST /admin/orders/<id>/check` | Checks a report and lists what to fix. Saves nothing |
 | `POST /admin/orders/<id>/publish` | Checks again, saves the report, tells the customer. A second publish is a correction |
 | `POST /admin/orders/<id>/refund` | Full refund through PayMongo, with a reason |
@@ -327,6 +329,54 @@ says which use is best.
 Our own choices, not published figures: the floor bands, the list for upper floors and its half weight, and
 the 8 years. Tests: `tests/location_place_node.js` runs every mix of the three answers with the sizes and
 businesses, and `tests/location_report_e2e.js` walks a lot, a unit and a house.
+
+## Checked before payment, and closed shops
+
+**The owner's words:** "a proper screening of input before paying for report" and "some establishments
+are closed long time ago, how it will be updated, can get from establishments on other sources".
+
+**The check before payment** (`js/location_screen.js`). The pay step reads every answer once more and
+shows one card with three kinds of line. A *stop* turns Pay off until it is fixed: no pin, a pin in the
+water, no answer about the place, a size that cannot be read, an idea that is not a business. A *warning*
+needs one tick, "I have read this": no road by the pin, a pin that is only the middle of a barangay, a
+thin map, a rent, price or road front that does not fit the size, an idea that does not fit the place or
+has no figures, a budget below the lowest published cost, the same report bought before. A new warning
+asks for the tick again. The rest is folded. The email box asks about a likely slip ("gmial.com") and the
+mobile number must be a Philippine mobile or a full number with its country code. The function repeats
+what it can by itself, answers 409 with `twice: true` when the same contact already paid for the same
+spot and question in the last 30 days, and lets it through with `again: true`: the customer may want it.
+The keys of the warnings that were ticked are in the order's history.
+
+**Why the map shows closed shops.** The free map (Overture) is read fresh for each order from the newest
+monthly release, so a new release is used by itself. In Bauan 98 of 100 places on it come from Facebook
+pages, and a page stays up after its shop has closed. A check of 31 cities abroad found about 3 in 10
+places on it had closed (Mapricot, November 2026). There is no such check for the Philippines, so the
+report says "about 1 of these 4 may have closed" and never that a shop is closed unless a person said so.
+
+**Who can correct it** (`js/location_shops.js`). The office's word is above the customer's, because it was checked:
+
+1. The customer, at the free numbers (step 5) and on the order page: Open, Closed, or add a shop the map
+   does not have. After payment the quick report is counted again, at most three times an order.
+2. The office, on the order in Brokerage > Report orders, "Shops to check", with a link to look each shop
+   up. What it finds goes in `report_shop_checks` and is used by every order nearby for 180 days.
+
+A closed shop leaves the count, the map and the list, and the report names it with who said so. The usual
+number of similar places comes from the same map, closed shops and all, so it is lowered by the same
+share where the shops here were checked. An added shop counts and has no pin. `loc.py` gives each rival
+its map id, and a shop that is not in the calculator's list for this pin is ignored.
+
+**Other sources, and why they are not in the count.** Google Maps may be looked at by a person, but its
+data may not be drawn on another map or kept (Google Maps Platform terms), and it is not perfect either:
+in one test of 86 shops known to have closed it still showed about 27% as open or had no page for them.
+Foursquare's open list needs an account and an agreement. The government lists that would help are the
+FDA's drugstores and the DOE's LPG outlets; neither has been read yet. OpenStreetMap has not been tested
+as a second list of shops.
+
+**Files and upkeep.** The monthly job makes `data/location-snapshot/shops/` (the shops of Batangas, in
+144 small files by place) and `cover.png` with `cover.json` (how full the map is anywhere in the country, one dot
+for about 1 km) with the free numbers. Outside Batangas step 5 has no list, and the shops can be corrected on
+the order page. Tests: `location_screen_node`, `location_shops_node`, `quick_report_node`,
+`report_order_node`, `test_report_orders.sql` and the browser test.
 
 ## Pictures, demand, traffic and money
 

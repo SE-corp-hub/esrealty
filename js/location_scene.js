@@ -34,7 +34,8 @@
   }
   function rivalsOn(b, half) {
     var named = [], used = {}, others = [];
-    (b.rivals || []).forEach(function (x, i) { var s = spot(x.at); if (s) { used[x.at] = 1; if (Math.abs(s[0]) <= half && Math.abs(s[1]) <= half) named.push({ n: i + 1, name: x.name, km: x.km, x: s[0], y: s[1] }); } });
+    // The eight nearest get a number and a name; the rest stay small dots.
+    (b.rivals || []).slice(0, 8).forEach(function (x, i) { var s = spot(x.at); if (s) { used[x.at] = 1; if (Math.abs(s[0]) <= half && Math.abs(s[1]) <= half) named.push({ n: i + 1, name: x.name, km: x.km, x: s[0], y: s[1] }); } });
     String(b.dots || "").split(" ").forEach(function (t) { var s = spot(t); if (s && !used[t] && Math.abs(s[0]) <= half && Math.abs(s[1]) <= half) others.push({ x: s[0], y: s[1] }); });
     return { named: named, others: others };
   }

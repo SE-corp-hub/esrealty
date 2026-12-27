@@ -34,6 +34,13 @@ const gz = ZLIB.gzipSync(raw).length;
 c("the file stays under 400 KB when compressed (it is read on a phone)", gz < 400 * 1024, gz + " bytes");
 c("and under 1 MB as stored", raw.length < 1024 * 1024, raw.length + " bytes");
 
+// The shops people can mark as closed, in small files by place.
+const ix = JSON.parse(L("data/location-snapshot/shops/index.json")), dir = PATH.join(ROOT, "data/location-snapshot/shops"), names = FS.readdirSync(dir).filter((f) => f !== "index.json").map((f) => f.replace(".json", ""));
+const all = names.map((f) => JSON.parse(FS.readFileSync(PATH.join(dir, f + ".json"), "utf8")));
+c("the shop files are those of the index, from the same map as the free numbers", names.sort().join() === ix.files.slice().sort().join() && ix.release === d.release && ix.cut === 0.05, names.length + " " + ix.files.length + " " + ix.release + " " + d.release);
+c("every shop has an id, a name, a place in its own file and its kinds", all.every((rows, i) => rows.every((x) => /^[0-9a-f]{8}$/.test(x[0]) && x[1] && x[1].length <= 60 && (Math.floor(x[2] / ix.cut + 1e-9) * ix.cut).toFixed(2) + "_" + (Math.floor(x[3] / ix.cut + 1e-9) * ix.cut).toFixed(2) === names[i] && x[4].length && x[4].every((k) => ix.kinds[k]))));
+c("more than 10,000 shops, and no file is heavy for a phone", all.reduce((n, r) => n + r.length, 0) > 10000 && all.every((r) => JSON.stringify(r).length < 200000), String(all.reduce((n, r) => n + r.length, 0)));
+
 const loc = L("tools/location/loc.py"), snap = L("tools/location/snapshot.py"), wf = L(".github/workflows/location-snapshot.yml");
 c("the calculator copy prints its figures as one record", /elif a\[1\] in \("data","full"\): print\(json\.dumps\(data\(/.test(loc));
 c("with the roof check", /out\["roof_check"\]=\{"house_roofs_1km"/.test(loc));

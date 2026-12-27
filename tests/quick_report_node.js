@@ -202,7 +202,23 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == 
   c("a failed run opens an issue for the owner", /Scheduled job failed: Location quick report/.test(wf));
   const mig = L("supabase/migrations/0024_report_orders.sql");
   c("only the service key may call the job's database functions", ["report_quick_waiting()", "report_quick_claim(integer)", "report_quick_save(uuid, jsonb)", "report_quick_skip(uuid, text)"].every((fn) => mig.indexOf("revoke all on function public." + fn + " from public, anon, authenticated;") !== -1));
-  c("the job is handed no contact details", /returns table\(id uuid, order_no text, lat double precision, lon double precision, place jsonb, goal jsonb, lot jsonb, tries smallint\)/.test(mig));
+  c("the job is handed no contact details", /returns table\(id uuid, order_no text, lat double precision, lon double precision, place jsonb, goal jsonb, lot jsonb, tries smallint, shops jsonb, checks jsonb\)/.test(mig));
+
+  /* The shops the customer and the office spoke about (js/location_shops.js) */
+  const bakery = (more) => { const f = data(), rows = f.businesses.find((x) => x.name === "bakery").rivals; return quick(f, { order_no: NO, goal: { mode: "idea", ideas: ["bakery"] }, lot: { ...small, road: "Main road", use_now: "Empty", work: "Build new", tenure: "Mine" }, place: { town: "Bauan" }, ...more(rows) }, "2026-12-27").report; };
+  const word = (state, n) => (rows) => rows.slice(0, n).map((x) => ({ id: x.id, name: x.name, state })), bak = (rep) => rep.businesses.find((x) => x.name === "bakery");
+  const plain = bakery(() => ({})), one = bakery((rows) => ({ shops: word("closed", 1)(rows) })), allShut = bakery((rows) => ({ shops: word("closed", 9)(rows) })), seen = bakery((rows) => ({ checks: word("open", 9)(rows).map((x) => ({ ...x, on: "2026-12-20" })) }));
+  const mixed = bakery((rows) => ({ shops: [...word("closed", 1)(rows), { name: "Aling Nena Bakery", state: "new", kind: "bakery" }], checks: [{ id: rows[0].id, name: rows[0].name, state: "open", on: "2026-12-20" }] }));
+  c("nothing said: the report counts the map, and says how many may have closed", bak(plain).here === 4 && bak(plain).may_close === 1 && !plain.about.shops && plain.checks.limits.some((s) => /31 cities abroad about 3 in 10/.test(s)) && plain.about.sources.some((s) => /Mapricot/.test(s.name)));
+  c("a shop the customer called closed is left out of the count and the sentence says so", bak(one).here === 3 && bak(one).on_map === 4 && bak(one).gone.length === 1 && /We count 3 within 500 m, with closed ones left out/.test(one.verdict.ideas[0].why) && one.about.shops.you === 1 && one.about.quick_notes.some((s) => /what you told us about the shops/.test(s)), JSON.stringify(one.verdict.ideas));
+  c("when the customer's word changes the answer, the report says it rests on it", plain.verdict.ideas[0].call === "not_backed" && allShut.verdict.ideas[0].call !== "not_backed" && /All 4 on the map within 500 m have closed/.test(allShut.verdict.ideas[0].why) && /rests on what you told us/.test(allShut.verdict.ideas[0].why));
+  c("shops the office found open are marked with the day, and nothing rests on the customer's word", bak(seen).here === 4 && bak(seen).rivals.every((x) => x.ok === "us" && x.on === "2026-12-20") && bak(seen).may_close === undefined && !(seen.about.quick_notes || []).some((s) => /what you told us/.test(s)));
+  c("the office's check wins, and a missing shop joins the count", bak(mixed).here === 5 && !bak(mixed).gone && bak(mixed).extra[0].name === "Aling Nena Bakery");
+  c("each of them passes the checks of a published report", [plain, one, allShut, seen, mixed].every((x) => problems(x).length === 0), JSON.stringify([one, allShut, mixed].map(problems)));
+  const badRow = JSON.parse(JSON.stringify(one)); bak(badRow).here = 9;
+  c("a count above what the map and the added shops hold is refused", problems(badRow).some((x) => /Is more than the map/.test(x.problem)));
+  let handed = null; const saw = await job.main(["--run"], { today: "2026-12-27", out: () => {}, calc: async () => data(), check: async (rep) => { handed = rep; return []; }, run: async (sql) => (/report_quick_claim/.test(sql) ? [{ id: "0a000000-0000-0000-0000-000000000001", order_no: NO, lat: 13.7925, lon: 121.0085, tries: 1, goal: { mode: "idea", ideas: ["bakery"] }, lot: small, place: { town: "Bauan" }, shops: word("closed", 1)(data().businesses.find((x) => x.name === "bakery").rivals), checks: [] }] : [{ ok: true }]) });
+  c("the job hands the shops and the checks to the report", saw.made === 1 && bak(handed).here === 3);
 
   const ok = checks.every((x) => x.ok) && checks.length >= 40;
   console.log("\n[quick_report_node] " + checks.length + " checks");

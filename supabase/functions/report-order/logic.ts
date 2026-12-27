@@ -20,6 +20,14 @@ export function looksLikePhone(text: string): boolean {
   return digits.length >= 7 && digits.length <= 15 && !/^(\d)\1+$/.test(digits);
 }
 
+// An order needs a number that can receive the link by text: a Philippine mobile number, or a foreign number
+// written with its + sign. js/location_screen.js (phoneOk) says the same on the page.
+export function looksLikeMobile(text: string): boolean {
+  const t = text.trim(), d = t.replace(/\D/g, "");
+  if (/^(\d)\1+$/.test(d)) return false;
+  return /^(63|0)?9\d{9}$/.test(d) || (t[0] === "+" && d.slice(0, 2) !== "63" && d.length >= 8 && d.length <= 15);
+}
+
 export function looksLikeEmail(text: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(text) && text.length <= 254;
 }
@@ -166,6 +174,25 @@ export function cleanPlace(raw: unknown) { return cleanMap(raw, PLACE_KEYS, 120)
 export function cleanLot(raw: unknown) { return cleanMap(raw, LOT_KEYS, 200); }
 export function cleanFacts(raw: unknown) { return cleanMap(raw, FACT_KEYS, 600); }
 
+/* What somebody says about the shops near the pin, as js/location_shops.js writes it: open or closed for a shop
+ * of the map (known by the first eight characters of its id), or the name of one the map misses. */
+export const SHOPS_MOST = 40;
+export type ShopWord = { id?: string; name: string; state: "open" | "closed" | "new"; kind?: string };
+export function cleanShops(raw: unknown): ShopWord[] {
+  const out: ShopWord[] = [], seen = new Set<string>();
+  for (const x of Array.isArray(raw) ? raw.slice(0, 200) : []) {
+    if (!x || typeof x !== "object" || out.length >= SHOPS_MOST) continue;
+    const name = str(String((x as any).name ?? "").replace(/[<>]/g, " ").replace(/\s+/g, " "), 60), id = /^[0-9a-f]{8}$/.test(String((x as any).id)) ? String((x as any).id) : "", state = String((x as any).state);
+    const key = id || "+" + name.toLowerCase().replace(/[^a-z0-9\u00f1]/g, "");
+    if (!name || seen.has(key)) continue;
+    if (state === "new") { if (!/[a-z\u00f1]{2}/i.test(name)) continue; seen.add(key); out.push({ name, state, kind: str((x as any).kind, 40) }); }
+    else if (id && (state === "open" || state === "closed")) { seen.add(key); out.push({ id, name, state }); }
+  }
+  return out;
+}
+// Later words win over earlier ones about the same shop.
+export function mergeShops(had: unknown, now: unknown): ShopWord[] { return cleanShops([...cleanShops(now), ...cleanShops(had)]); }
+
 export function cleanSnapshot(raw: unknown): Record<string, number | string> | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const out: Record<string, number | string> = {};
@@ -182,7 +209,7 @@ export function cleanSnapshot(raw: unknown): Record<string, number | string> | n
 
 export function validateOrder(body: Record<string, unknown>): { ok: true; order: Record<string, any> } | { ok: false; error: string } {
   const lat = Number(body.lat), lon = Number(body.lon);
-  if (!inPhilippines(lat, lon)) return { ok: false, error: "The pin must be on land in the Philippines" };
+  if (!inPhilippines(lat, lon) || ((body.place || {}) as any).water === true) return { ok: false, error: "The pin must be on land in the Philippines" };
   const goalRaw = (body.goal && typeof body.goal === "object" ? body.goal : {}) as Record<string, unknown>;
   const mode = goalRaw.mode === "idea" ? "idea" : "best";
   const ideas = (Array.isArray(goalRaw.ideas) ? goalRaw.ideas : []).map((x) => str(x, 80)).filter(Boolean).slice(0, 2);
@@ -192,7 +219,7 @@ export function validateOrder(body: Record<string, unknown>): { ok: true; order:
   const email = str(contact.email, 254).toLowerCase();
   const phone = str(contact.phone, 50);
   if (email && !looksLikeEmail(email)) return { ok: false, error: "The email address looks wrong" };
-  if (phone && !looksLikePhone(phone)) return { ok: false, error: "The mobile number looks wrong" };
+  if (phone && !looksLikeMobile(phone)) return { ok: false, error: "The mobile number looks wrong. Write it like 0917 123 4567" };
   if (!email && !phone) return { ok: false, error: "Give an email or a mobile number so we can send the report link" };
   if (body.consent !== true) return { ok: false, error: "Please agree to the privacy notice to continue" };
   const agentSlug = str(body.agent_slug, 70).toLowerCase();
@@ -206,6 +233,7 @@ export function validateOrder(body: Record<string, unknown>): { ok: true; order:
       // The business details count only when the customer asked about their own idea.
       goal: mode === "idea" ? { mode, ideas, about: str(goalRaw.about, 200), experience: str(goalRaw.experience, 40) } : { mode, ideas: [] },
       lot: cleanLot(body.lot),
+      shops: cleanShops(body.shops),
       contact_name: str(contact.name, 160) || null,
       contact_email: email || null,
       contact_phone: phone || null,
@@ -215,6 +243,20 @@ export function validateOrder(body: Record<string, unknown>): { ok: true; order:
       lang: body.lang === "fil" ? "fil" : "en",
     },
   };
+}
+
+/* The notes the customer read and ticked before paying (js/location_screen.js), by their short names. Kept with the
+ * order's history, so a later question about a thin map or a missing road can be answered. */
+export function cleanNoted(raw: unknown): string[] {
+  return (Array.isArray(raw) ? raw : []).map((x) => String(x)).filter((x) => /^[a-z0-9]{2,8}$/.test(x)).slice(0, 14);
+}
+
+/* The same person paying twice for the same spot and question, for example from two open tabs. The caller asks
+ * the customer once, then lets it through. */
+export function sameOrder(a: any, b: any): boolean {
+  const d = Math.hypot((Number(a.lat) - Number(b.lat)) * 111000, (Number(a.lon) - Number(b.lon)) * 108000);
+  const ask = (o: any) => { const g = o.goal || {}; return (g.mode === "idea" ? (g.ideas || []).map((x: unknown) => String(x).trim().toLowerCase()).sort().join("|") : "best"); };
+  return d <= 60 && ask(a) === ask(b);
 }
 
 export function contactMatches(order: { contact_email?: string | null; contact_phone?: string | null }, typed: string): boolean {
@@ -375,6 +417,10 @@ export function validateReport(report: unknown, orderNo: string): Problem[] {
     if (x.cost_notes != null && (!Array.isArray(x.cost_notes) || x.cost_notes.length > 12)) bad(w + ".cost_notes", "At most 12 cost lines");
     if (x.dots != null && !(typeof x.dots === "string" && x.dots.length <= 1200 && SPOTS.test(x.dots))) bad(w + ".dots", "Must be spots such as 120,-45 300,80");
     if (Array.isArray(x.rivals) && x.rivals.some((r: any) => isObj(r) && r.at != null && !SPOT.test(String(r.at)))) bad(w + ".rivals", "A rival's place must be written as 120,-45");
+    // Shops left out as closed, added by name, or confirmed open, and how many of the rest may have closed.
+    for (const k of ["gone", "extra"]) if (x[k] != null && !(Array.isArray(x[k]) && x[k].length <= 12 && x[k].every((r: any) => isObj(r) && isText(r.name, 80) && (r.by === "you" || r.by === "us")))) bad(w + "." + k, "Needs up to 12 names, each with who said it");
+    for (const k of ["on_map", "sure", "may_close"]) if (x[k] != null && !(Number.isInteger(x[k]) && x[k] >= 0)) bad(w + "." + k, "Needs a count");
+    if (x.on_map != null && isNum(x.here) && x.here > x.on_map + ((x.extra || []) as unknown[]).length) bad(w + ".here", "Is more than the map and the added shops together");
     if (x.start != null) {
       if (!Array.isArray(x.start) || x.start.length > 4) bad(w + ".start", "At most 4 startup costs");
       else x.start.forEach((o: any, j: number) => { if (!isObj(o) || !isText(o.label, 80) || !isNum(o.low) || o.low <= 0 || (o.high != null && (!isNum(o.high) || o.high < o.low)) || !isText(o.source, 120)) bad(w + ".start[" + j + "]", "Needs what it buys, the lowest and highest cost, and the source"); });

@@ -1,9 +1,9 @@
 "use strict";
 /* The paid Location Business Report in a browser, start to finish, with the report-order function
    and the map search stubbed so it runs offline:
-   the menu link while the page is on, the five onboarding screens (the pin and its road, the land size,
-   the question, the free numbers, the payment), the order sent to the function,
-   the status page, the report page, the PDF and the spreadsheet, the rating, the Filipino pages,
+   the menu link while the page is on, the six onboarding screens (the pin and its road, the place, the size,
+   the question, the free numbers with the shops nearby, the check and the payment), the order sent to the
+   function, the status page, the shops corrected after paying, the report page, the PDF and the spreadsheet, the rating, the Filipino pages,
    and the back-office Report orders tab (queue, check, publish, settings).
    Desktop and phone widths in CI. */
 window.__msChecks = [];
@@ -21,15 +21,17 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     const CODE = "Ab3_".repeat(10) + "xyz", NO = "LR-TEST0001", ID = "11111111-2222-3333-4444-555555555555";
     const sample = await (await realFetch("data/location-snapshot/sample-report.json")).json();
     const report = JSON.parse(JSON.stringify(sample)); report.about.order_no = NO; delete report.about.sample_note;
-    let status = "paid", enabled = true, checkOk = false, quickState = "coming";
+    let status = "paid", enabled = true, checkOk = false, quickState = "coming", again = false, quickAt = "2026-12-26T05:03:00.000Z", paidBefore = true, told = [];
     // The quick report: the same shape, marked as not yet checked.
     const quickRep = JSON.parse(JSON.stringify(report)); quickRep.about.quick = true; quickRep.about.quick_notes = ["Your idea \u201cpiggery\u201d needs a person to check it. It will be in the checked report."];
     quickRep.verdict.sentence = "A water refilling station is worth a small test at this spot.";
+    // The calculator gives every shop an id; the public sample has none.
+    [report, quickRep].forEach(rep => rep.businesses.forEach((b, i) => (b.rivals || []).forEach((x, j) => { x.id = ("0000000" + (i * 100 + j).toString(16)).slice(-8); })));
     delete quickRep.about.sample_order; delete report.about.sample_order;
     const publicOrder = () => ({ order_no: NO, status, product: "location-business-report", price_centavos: 99900, lat: 13.7925, lon: 121.0085, place: { town: "Bauan", province: "Batangas" }, goal: { mode: "idea", ideas: ["water refilling station"] }, lot: { area: "200 to 500 sqm", sqm: "350", frontage: "12", road: "Main road", tenure: "One I plan to rent", use_now: "Empty", work: "Build new", rent: "15000", lease: "3", floor: "40" }, facts: {}, lang: "en",
       ready_by: "2026-12-26T10:00:00.000Z", paid_at: "2026-12-26T05:00:00.000Z", created_at: "2026-12-26T04:58:00.000Z", can_change_pin: status === "paid", can_add_facts: status === "paid", question_asked: false, rating: null,
       report: status === "ready" ? report : null, report_version: status === "ready" ? 1 : 0, current_price_centavos: 99900,
-      quick: status === "paid" && quickState === "quick" ? quickRep : null, quick_coming: status === "paid" && quickState === "coming" });
+      quick: status === "paid" && quickState === "quick" ? quickRep : null, quick_coming: status === "paid" && quickState === "coming", quick_again: again, quick_at: quickAt, shops: told });
     const adminOrder = () => Object.assign(publicOrder(), { id: ID, quick_report: quickRep, quick_at: "2026-12-26T05:03:00.000Z", contact_name: "Ana Reyes", contact_email: "ana@example.com", contact_phone: "", broker_followup: false, pin_changes: 0, report: null });
     window.fetch = function (url, init) {
       const u = new URL(String(url), location.href), p = u.pathname, method = (init && init.method) || "GET";
@@ -40,10 +42,13 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
       const path = p.replace(/^.*\/report-order/, "");
       sent.push({ method, path, body: init && init.body ? body() : null, headers: (init && init.headers) || {} });
       if (path === "/config") return reply(200, { enabled, paused: false, price_centavos: 99900, ready_by: "2026-12-26T10:00:00.000Z", seller: { name: "SEA ESTATES", address: "Lipa City", tin: "" }, notice_version: "2026-12-26", methods: ["qrph"], quick: true });
+      if (path === "/orders" && method === "POST" && paidBefore && !body().again) return reply(409, { error: "You already paid for this report.", twice: true });
+      if (path === "/orders/" + NO + "/shops") { told = body().shops; again = true; return reply(200, { ok: true, shops: told, again: true }); }
+      if (path === "/admin/orders/" + ID + "/shops") return reply(200, { ok: true, saved: body().checks.length, again: true });
       if (path === "/orders" && method === "POST") return reply(201, { ok: true, order_no: NO, code: CODE, checkout_url: location.origin + location.pathname + "#/report/" + NO + "." + CODE, ready_by: "2026-12-26T10:00:00.000Z", price_centavos: 99900 });
       if (path === "/orders/" + NO && method === "GET") return (init.headers || {})["x-report-code"] === CODE ? reply(200, publicOrder()) : reply(404, { error: "Order not found" });
       if (path === "/admin/orders") return reply(200, { orders: [adminOrder()], funnel: [{ day: "2026-12-26", step: "snapshot", n: 12 }, { day: "2026-12-26", step: "paid", n: 1 }], settings: { enabled: false, priceCentavos: 99900, dailyCap: 5, cutoffHour: 14, sellerName: "", sellerAddress: "", sellerTin: "" }, payments_ready: true, webhook_ready: true, email_ready: false, sms_ready: false });
-      if (path === "/admin/orders/" + ID && method === "GET") return reply(200, { order: adminOrder(), events: [{ kind: "paid", detail: {}, created_at: "2026-12-26T05:00:00.000Z" }] });
+      if (path === "/admin/orders/" + ID && method === "GET") return reply(200, { order: adminOrder(), events: [{ kind: "paid", detail: {}, created_at: "2026-12-26T05:00:00.000Z" }], checks: [] });
       if (path === "/admin/orders/" + ID + "/check") return reply(200, checkOk ? { ok: true, problems: [] } : { ok: false, problems: [{ where: "verdict.sentence", problem: "41,000 is not a figure from the calculator" }] });
       if (path === "/admin/orders/" + ID + "/publish") { status = "ready"; return reply(200, { ok: true, version: 1, notified: { email: false, sms: false } }); }
       return reply(200, { ok: true });
@@ -186,21 +191,58 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     chk("the price is on the button before payment is asked for", !!get && /₱999/.test(get.textContent), get && get.textContent);
     chk("the free numbers were counted once", sent.filter(s => s.path === "/hit").length === 1);
     chk("a sample report and the land study quote are offered", !!q('a[href="#/report/sample"]') && !!q('a[href="#/location-report?step=quote"]'));
+
+    /* ---- the shops nearby: maps are slow to drop a closed one ---- */
+    await until(() => q(".lr-shoplist [data-lr-tell]"));
+    const tellBtn = (i, state) => qa(".lr-shoplist li")[i].querySelector('[data-lr-tell="' + state + '"]'), shopName = text(".lr-shoplist li b");
+    chk("the shops nearby are listed with how far they are, each with Open and Closed to tap", /Do you know these shops/.test(text(".lr-shops h2")) && /\d+ m$/.test(text(".lr-shoplist li small")) && qa(".lr-shoplist [data-lr-tell]").every(b => b.getBoundingClientRect().height >= 43.5 && b.getAttribute("aria-pressed") === "false"), text(".lr-shoplist"));
+    tellBtn(0, "open").click(); const wasOpen = tellBtn(0, "open").getAttribute("aria-pressed"); tellBtn(0, "closed").click();
+    chk("a tap marks a shop, and another tap changes the answer", wasOpen === "true" && tellBtn(0, "open").getAttribute("aria-pressed") === "false" && tellBtn(0, "closed").getAttribute("aria-pressed") === "true");
+    q(".lr-addshop").open = true;
+    q("[data-lr-addshop]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); await wait(80);
+    chk("a missing shop needs a name", text("[data-lr-addshop] .lr-status").length > 5 && !q("[data-lr-drop]"), text("[data-lr-addshop] .lr-status"));
+    q('[data-lr-addshop] [name="shopname"]').value = "Aling Rosa Water"; q('[data-lr-addshop] [name="shopkind"]').value = "water refilling";
+    q("[data-lr-addshop]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await until(() => q("[data-lr-drop]"));
+    chk("a shop the map does not have can be added, and taken away again", /Aling Rosa Water/.test(text(".lr-shoplist li:last-child")) && /added by you/.test(text(".lr-shoplist li:last-child")) && q("[data-lr-drop]").textContent === "Remove");
+
+    /* ---- the check before payment ---- */
+    // A business typed over, then the browser's Forward button: the pay screen reads the answers again.
+    location.hash = "#/location-report?step=4"; await until(() => q("[data-lr-goal]"));
+    const leave = () => q('[data-lr-goal] [name="idea1"]').dispatchEvent(new Event("change", { bubbles: true }));
+    type("idea1", "piggery"); leave();
+    location.hash = "#/location-report?step=6"; await until(() => q("[data-lr-checks] li"));
+    chk("an answer we cannot test stops the order before payment, with a way to fix it", /Fix this first/.test(text("[data-lr-checks] h2")) && /piggery.*is not a business we can test/.test(text(".lr-chk-stop")) && !!q('.lr-chk-stop a[href="#/location-report?step=4"]') && q("[data-lr-paybtn]").disabled === true && !q("[data-lr-noted]"), text("[data-lr-checks]"));
+    location.hash = "#/location-report?step=4"; await until(() => q("[data-lr-goal]"));
+    type("idea1", "Water refilling station"); leave();
     location.hash = "#/location-report?step=6";
 
     /* ---- step 6: review and pay ---- */
-    await until(() => q("[data-lr-pay]"));
+    await until(() => q("[data-lr-pay]") && !q(".lr-chk-stop"));
+    chk("what may weaken the report is said before payment, with one box to tick; the rest is folded", /Read this before you pay/.test(text("[data-lr-checks] h2")) && qa(".lr-chk-warn").length >= 1 && qa("[data-lr-noted]").length === 1 && q("[data-lr-noted]").checked === false && q(".lr-chkok").open === false && /^\d+ answers are fine$/.test(text(".lr-chkok summary")) && q("[data-lr-paybtn]").disabled === false, text("[data-lr-checks]"));
     chk("the order summary shows the price, the spot and the question", /₱999/.test(text(".lr-order")) && /Bauan/.test(text(".lr-order")) && /Water refilling station/.test(text(".lr-order")) && /350 sqm/.test(text(".lr-order")), text(".lr-order"));
     chk("the pay screen says a quick report comes first and the checked one is final", /Quick report/.test(text(".lr-order")) && /about 5 minutes after you pay/.test(text(".lr-order")) && /Checked report/.test(text(".lr-order")) && /it may change the answer/.test(text(".lr-promises")), text(".lr-order"));
     chk("the refund rule and the limits line are shown before paying", /Full refund/.test(text(".lr-order")) && /not an appraisal, a feasibility study or legal advice/.test(text("[data-lr-pay]")));
     q("[data-lr-pay]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await wait(150);
     chk("no contact and no consent: both are asked for, and nothing is sent", /email or a mobile number/.test(text('[data-lr-err="email"]')) && /privacy notice/.test(text('[data-lr-err="consent"]')) && !sent.some(s => s.path === "/orders"));
-    q('[data-lr-pay] [name="email"]').value = "ana@example.com";
+    const payNow = () => q("[data-lr-pay]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     q('[data-lr-pay] [name="consent"]').checked = true;
-    q("[data-lr-pay]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    q('[data-lr-pay] [name="email"]').value = "ana@example.com"; payNow(); await wait(150);
+    chk("the notes have to be ticked as read before paying", /tick this box/.test(text("[data-lr-noted-err]")) && !sent.some(s => s.path === "/orders"), text("[data-lr-noted-err]"));
+    q("[data-lr-noted]").checked = true; q("[data-lr-noted]").dispatchEvent(new Event("change", { bubbles: true }));
+    q('[data-lr-pay] [name="email"]').value = "ana@gmial.com"; payNow(); await wait(150);
+    chk("a slip in the email address is caught, with the likely one to tap", /Did you mean ana@gmail\.com/.test(text('[data-lr-err="email"]')) && !sent.some(s => s.path === "/orders"), text('[data-lr-err="email"]'));
+    q("[data-lr-mail]").click();
+    chk("one tap corrects it", q('[data-lr-pay] [name="email"]').value === "ana@gmail.com" && text('[data-lr-err="email"]') === "");
+    q('[data-lr-pay] [name="email"]').value = "ana@example.com"; payNow();
+    await until(() => q("[data-lr-again]"));
+    chk("a report that was already paid is not sold twice by accident", /You already paid for this report/.test(text("[data-lr-pay-status]")) && !!q('[data-lr-pay-status] a[href="#/report"]') && /step=6/.test(location.hash), text("[data-lr-pay-status]"));
+    q("[data-lr-again]").click();
     await until(() => /^#\/report\/LR-TEST0001\./.test(location.hash));
-    const order = sent.filter(s => s.path === "/orders" && s.method === "POST")[0];
+    const orders = sent.filter(s => s.path === "/orders" && s.method === "POST"), order = orders[orders.length - 1];
+    chk("buying it again is the customer's own choice, and is sent once more", orders.length === 2 && orders[0].body.again === false && order.body.again === true, orders.length);
+    chk("the closed and the missing shop, and the notes that were read, travel with the order", !!order && order.body.shops.length === 2 && order.body.shops.some(x => x.state === "closed" && /^[0-9a-f]{8}$/.test(x.id) && x.name === shopName) && order.body.shops.some(x => x.state === "new" && x.name === "Aling Rosa Water" && x.kind === "water refilling") && order.body.noted.length >= 1, order && JSON.stringify([order.body.shops, order.body.noted]));
     chk("the order goes to the function with the pin, the question, consent and a repeat-safe key", !!order && Math.abs(order.body.lat - 13.7925) < 0.01 && order.body.goal.mode === "idea" && order.body.goal.ideas[0] === "Water refilling station" && order.body.consent === true && order.body.contact.email === "ana@example.com" && !!order.headers["Idempotency-Key"], order && JSON.stringify(order.body).slice(0, 200));
     chk("the business details and the whole lot travel with the order", !!order && order.body.goal.about === "Purified water with delivery" && order.body.lot.area === "200 to 500 sqm" && order.body.lot.sqm === "350" && order.body.lot.road === "Barangay road" && order.body.lot.utilities === "Electricity, Water line" && order.body.lot.tenure === "One I plan to rent" && order.body.lot.use_now === "Empty" && order.body.lot.work === "Build new" && order.body.lot.rent === "15000" && order.body.lot.lease === "3" && order.body.lot.floor === "40" && !!order.body.lot.budget, order && JSON.stringify(order.body.lot));
     chk("the free numbers travel with the order", !!order && !!order.body.snapshot && order.body.snapshot.p1 > 0);
@@ -223,6 +265,18 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     chk("the quick report appears by itself, under a notice that a person has not checked it", !!q(".lr-quick") && /A person has not checked it yet/.test(text(".lr-quick")) && /replaces this by/.test(text(".lr-quick")) && /may change the answer/.test(text(".lr-quick")) && text(".lr-report h1") === quickRep.verdict.sentence, text(".lr-quick"));
     chk("the notice shows where the order stands and what was left for a person", qa(".lr-quick .lr-stages li").length === 4 && /Checked by a person/.test(text(".lr-quick .lr-stages li.now")) && /piggery/.test(text(".lr-quick details")));
     chk("the quick report can be downloaded, and is not rated until the checked one arrives", !!q("[data-lr-pdf]") && !q("[data-lr-rate]") && !q("[data-lr-broker]") && !!q("[data-lr-facts]") && /quick version, not yet checked/.test(text(".lr-foot")));
+
+    /* ---- the shops, corrected after paying ---- */
+    chk("the order page asks which of the report's shops have closed, and nothing is sent before Send", /Is one of these closed/.test(text("[data-lr-shopform] h2")) && qa("[data-lr-shopform] [data-lr-tell]").length >= 2 && q("[data-lr-sendshops]").disabled === true);
+    q('[data-lr-shopform] [data-lr-tell="closed"]').click(); await wait(80);
+    chk("a tap there turns Send on", q("[data-lr-sendshops]").disabled === false && !sent.some(s => /\/shops$/.test(s.path)));
+    q("[data-lr-sendshops]").click();
+    await until(() => /We are counting again/.test(text(".lr-quick")));
+    const toldNow = sent.filter(s => s.path === "/orders/" + NO + "/shops")[0];
+    chk("Send saves it with the private code, and the page says the count is being made again", !!toldNow && toldNow.headers["x-report-code"] === CODE && toldNow.body.shops.length === 1 && toldNow.body.shops[0].state === "closed" && /We are counting again/.test(text(".lr-quick")), toldNow && JSON.stringify(toldNow.body));
+    quickRep.verdict.sentence = "A water refilling station is worth a small test here, counted again."; again = false; quickAt = "2026-12-26T05:20:00.000Z";
+    await until(() => text(".lr-report h1") === quickRep.verdict.sentence, 16000);
+    chk("the new count replaces the old one by itself", text(".lr-report h1") === quickRep.verdict.sentence && !/We are counting again/.test(text(".lr-quick")), text(".lr-report h1"));
 
     /* ---- the report ---- */
     status = "ready";
@@ -389,6 +443,13 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     q("[data-ro-open]").click();
     await until(() => q("[data-ro-json]"), 10000);
     chk("the order page shows the customer, the pin and the buttons for a paid order", /ana@example.com/.test(text("[data-ro-root]")) && !!q("[data-ro-start]") && !!q("[data-ro-maker]") && q("[data-ro-publish]").disabled === true);
+    const roShops = qa("[data-ro-shop]"), saidRow = roShops[0].closest("tr").textContent;
+    chk("staff see the shops to check, the one the customer named first, with a place to look each one up", roShops.length >= 2 && /Closed/.test(saidRow) && qa('[data-ro-root] a[href^="https://www.google.com/maps/search/"]').length === roShops.length && /Shops to check/.test(text("[data-ro-root]")), saidRow);
+    roShops[0].value = "closed"; q("#ro-how").value = "call"; q("[data-ro-shops]").click();
+    await until(() => sent.some(s => s.path === "/admin/orders/" + ID + "/shops"));
+    const found = sent.filter(s => s.path === "/admin/orders/" + ID + "/shops")[0];
+    chk("what staff found is saved with how they checked, only for the shops they marked", !!found && found.body.checks.length === 1 && found.body.checks[0].state === "closed" && found.body.checks[0].how === "call" && found.body.checks[0].id === roShops[0].getAttribute("data-ro-shop"), found && JSON.stringify(found.body));
+    await wait(300); await until(() => q("[data-ro-maker]"), 10000);
     q("[data-ro-maker]").click();
     const maker = await until(() => blobs.filter(b => b.type === "application/json")[0]);
     const makerText = maker ? await maker.text() : "";

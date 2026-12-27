@@ -54,14 +54,14 @@
   }
 
   /* What the report maker needs, and nothing that identifies the customer. */
-  function makerFile(o) {
+  function makerFile(o, checks) {
     return {
-      order_no: o.order_no, lat: o.lat, lon: o.lon, place: o.place || {}, goal: o.goal || {}, lot: o.lot || {}, facts: o.facts || {},
+      order_no: o.order_no, lat: o.lat, lon: o.lon, place: o.place || {}, goal: o.goal || {}, lot: o.lot || {}, facts: o.facts || {}, shops: o.shops || [], checks: checks || [],
       language_of_customer: o.lang || "en", ready_by: o.ready_by || null, paid_at: o.paid_at || null,
       steps: [
         "python tools/location/loc.py data " + o.lat + " " + o.lon + " > data.json",
         "python tools/location/loc.py near " + o.lat + " " + o.lon,
-        "node tools/location/draft_report.js data.json " + o.order_no + " > report.json",
+        "Save this file as order.json, so the shops that were checked count: node tools/location/draft_report.js data.json " + o.order_no + " order.json > report.json",
         "Write every sentence marked WRITE, using only figures from data.json and the near output, then load report.json in Report orders.",
         "Or, when the order has a quick report, press Start from the quick report in Report orders and correct it there.",
       ],
@@ -76,6 +76,22 @@
     return r;
   }
 
+  /* The shops a person should call, look up or visit for one order: those the customer spoke about first, then
+     the nearest competitors of the asked business and of the best ones, once each. `checks` are the office's own
+     answers of the last 180 days. A shop needs its id and its place, so the answer can be kept for later orders. */
+  function shopsToCheck(order, checks) {
+    var r = (order && (order.quick_report || order.report)) || {}, seen = {}, out = [], word = {}, ours = {};
+    ((order && order.shops) || []).forEach(function (x) { if (x.id) word[x.id] = x.state; });
+    (checks || []).forEach(function (x) { ours[x.id] = x; });
+    (r.businesses || []).slice().sort(function (a, b) { return (b.asked ? 1 : 0) - (a.asked ? 1 : 0); }).slice(0, 5).forEach(function (b) {
+      (b.gone || []).concat(b.rivals || []).forEach(function (x) {
+        if (!x.id || !x.at || seen[x.id]) return; seen[x.id] = 1;
+        out.push({ id: x.id, name: x.name, km: x.km, at: x.at, kind: b.name, said: word[x.id] || "", state: ours[x.id] ? ours[x.id].state : "", on: ours[x.id] ? ours[x.id].on : "" });
+      });
+    });
+    return out.sort(function (a, b) { return (b.said ? 1 : 0) - (a.said ? 1 : 0) || a.km - b.km; }).slice(0, 24);
+  }
+
   function settingsFromForm(get) {
     var price = Math.round(Number(get("price")) * 100), cap = Math.round(Number(get("cap"))), cutoff = Math.round(Number(get("cutoff")));
     var problems = [];
@@ -85,7 +101,7 @@
     return { problems: problems, value: { enabled: get("enabled") === true, quick: get("quick") !== false, priceCentavos: price, dailyCap: cap, cutoffHour: cutoff, sellerName: String(get("sellerName") || "").trim().slice(0, 160), sellerAddress: String(get("sellerAddress") || "").trim().slice(0, 240), sellerTin: String(get("sellerTin") || "").trim().slice(0, 40) } };
   }
 
-  var pure = { STATUS: STATUS, timeLeft: timeLeft, sortQueue: sortQueue, funnelTotals: funnelTotals, makerFile: makerFile, fromQuick: fromQuick, settingsFromForm: settingsFromForm, peso: peso };
+  var pure = { STATUS: STATUS, timeLeft: timeLeft, sortQueue: sortQueue, funnelTotals: funnelTotals, makerFile: makerFile, fromQuick: fromQuick, shopsToCheck: shopsToCheck, settingsFromForm: settingsFromForm, peso: peso };
   if (!win) return pure;
 
   /* ---------------- browser part ---------------- */
@@ -182,7 +198,7 @@
       '<div class="table-wrap mt-16"><table class="data">' +
       kv("Spot", esc(placeText(o)) + ' <a href="https://www.google.com/maps?q=' + encodeURIComponent(o.lat + "," + o.lon) + '" target="_blank" rel="noopener">Open in Google Maps</a>') +
       kv("Pin", esc(o.lat + ", " + o.lon) + (o.pin_changes ? " (changed once by the customer)" : "")) +
-      kv("Question", esc(question(o))) + kv("About the lot", pairs(o.lot)) + kv("Extra answers", pairs(o.facts)) + kv("Follow-up question", esc(o.question || "")) +
+      kv("Question", esc(question(o))) + kv("About the lot", pairs(o.lot)) + kv("Extra answers", pairs(o.facts)) + kv("Shops, the customer says", (o.shops || []).map(function (x) { return esc(x.name) + ": " + (x.state === "new" ? "missing from the map" + (x.kind ? " (" + esc(x.kind) + ")" : "") : esc(x.state)); }).join("<br>")) + kv("Follow-up question", esc(o.question || "")) +
       kv("Customer", esc([o.contact_name, o.contact_email, o.contact_phone].filter(Boolean).join(", ")) + (o.lang === "fil" ? " (reads the pages in Filipino)" : "")) +
       kv("Broker follow-up", o.broker_followup ? "Asked for a broker to call" : "") + kv("From listing", esc(o.listing_id || "")) +
       kv("Paid", o.paid_at ? esc(peso(o.price_centavos) + " on " + manila(o.paid_at) + (o.payment_method ? " by " + o.payment_method : "")) : "") +
@@ -195,6 +211,7 @@
       (o.status !== "awaiting_payment" && o.status !== "expired" ? '<button type="button" class="btn btn-sm" data-ro-link>Get the customer\u2019s link</button>' : "") + '</div>' +
       '<p class="mt-8" data-ro-link-out role="status" style="overflow-wrap:anywhere"></p></div>';
 
+    if (canReport) html += shopsHtml(o);
     if (canReport) {
       html += '<div class="card card-pad mb-24"><h3>' + (o.status === "ready" ? "Publish a corrected report" : "Load the finished report") + '</h3>' +
         '<p class="dim mt-8">Choose report.json or paste it below. The program checks its shape and refuses any figure in a sentence that the calculator did not produce.</p>' +
@@ -212,6 +229,18 @@
       '</div></div>';
     html += '<div class="card card-pad"><h3>What happened</h3>' + ((one.events || []).length ? '<div class="table-wrap mt-8"><table class="data">' + one.events.map(function (e) { return '<tr><td class="dim">' + esc(manila(e.created_at)) + '</td><td>' + esc(String(e.kind).replace(/_/g, " ")) + '</td><td class="dim tiny">' + esc(e.detail && Object.keys(e.detail).length ? JSON.stringify(e.detail).slice(0, 200) : "") + '</td></tr>'; }).join("") + '</table></div>' : '<p class="dim mt-8">Nothing yet.</p>') + '</div>';
     return html;
+  }
+  /* Call, look at the page or go there, then mark what you found. Saving counts this order's quick report again,
+     and every later order nearby starts from it for 180 days. */
+  function shopsHtml(o) {
+    var rows = shopsToCheck(o, one.checks), p = o.place || {}, area = [p.barangay, p.town, p.province].filter(Boolean).join(", ");
+    if (!rows.length) return "";
+    var link = function (x) { var q = encodeURIComponent([x.name, area].filter(Boolean).join(", ")); return '<a href="https://www.google.com/maps/search/?api=1&query=' + q + '" target="_blank" rel="noopener">Google Maps</a>, <a href="https://www.facebook.com/search/pages/?q=' + encodeURIComponent([x.name, p.town].filter(Boolean).join(" ")) + '" target="_blank" rel="noopener">Facebook</a>'; };
+    var pick = function (x) { return '<select class="input" data-ro-shop="' + esc(x.id) + '" aria-label="' + esc(x.name) + '" style="min-height:44px">' + [["", "Not checked"], ["open", "Open"], ["closed", "Closed"]].map(function (s) { return '<option value="' + s[0] + '"' + (x.state === s[0] ? " selected" : "") + '>' + s[1] + '</option>'; }).join("") + '</select>'; };
+    return '<div class="card card-pad mb-24"><h3>Shops to check</h3><p class="dim mt-8">Maps are slow to drop a closed shop. Call, look at the page or go there, then mark what you found. Google Maps and Facebook are for looking only: do not copy their text, photos or ratings into the report.</p>' +
+      '<div class="table-wrap mt-8"><table class="data"><tr><th>Shop</th><th>Away</th><th>Customer says</th><th>Look it up</th><th>What you found</th></tr>' +
+      rows.map(function (x) { return '<tr><td><b>' + esc(x.name) + '</b><br><span class="dim tiny">' + esc(x.kind) + '</span></td><td>' + esc(Math.round(Number(x.km) * 1000)) + ' m</td><td>' + esc(x.said ? x.said.charAt(0).toUpperCase() + x.said.slice(1) : "") + '</td><td>' + link(x) + '</td><td>' + pick(x) + (x.on ? '<br><span class="dim tiny">checked ' + esc(x.on) + '</span>' : "") + '</td></tr>'; }).join("") + '</table></div>' +
+      '<div class="mt-16" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><label for="ro-how">How did you check?</label><select class="input" id="ro-how" style="min-height:44px;width:auto"><option value="visit">Went there</option><option value="call">Called</option><option value="page">Looked at its page</option><option value="map">Looked at Google Maps</option></select><button type="button" class="btn btn-primary btn-sm" data-ro-shops>Save what I found</button></div></div>';
   }
   function checkHtml() {
     if (!checked) return "";
@@ -273,7 +302,14 @@
       var qo = el.querySelector("[data-ro-check-out]"); if (qo) qo.innerHTML = "";
       el.querySelectorAll("[data-ro-preview],[data-ro-publish]").forEach(function (b) { b.disabled = true; });
     }
-    else if (has("data-ro-maker")) download(one.order.order_no + "-for-the-report-maker.json", JSON.stringify(makerFile(one.order), null, 1));
+    else if (has("data-ro-shops")) {
+      var known = {}; shopsToCheck(one.order, one.checks).forEach(function (x) { known[x.id] = x; });
+      // Only what changed: an answer from last month keeps its own date.
+      var found = Array.prototype.map.call(el.querySelectorAll("[data-ro-shop]"), function (n) { var x = known[n.getAttribute("data-ro-shop")]; return n.value && n.value !== x.state ? { id: x.id, name: x.name, at: x.at, state: n.value, how: el.querySelector("#ro-how").value } : null; }).filter(Boolean);
+      if (!found.length) { toast("Mark at least one shop as open or closed first.", "err"); return; }
+      act("/shops", { checks: found }, function (d) { toast("Saved " + d.saved + (d.saved === 1 ? " shop." : " shops.") + (d.again ? " The quick report is being counted again." : ""), "ok"); loadOne(openId); });
+    }
+    else if (has("data-ro-maker")) download(one.order.order_no + "-for-the-report-maker.json", JSON.stringify(makerFile(one.order, one.checks), null, 1));
     else if (has("data-ro-link")) act("/link", {}, function (d) { var out = el.querySelector("[data-ro-link-out]"); if (out) out.textContent = d.link; });
     else if (has("data-ro-check")) { var r = parsed(); if (r) act("/check", { report: r }, function (d) { checked = { ok: !!d.ok, problems: d.problems || [] }; draw(); }); }
     else if (has("data-ro-preview")) {
@@ -281,7 +317,7 @@
       var out2 = el.querySelector("[data-ro-preview-out]");
       // The same shared files the public page loads, so the preview shows the maps and the calculator too.
       var load = win.ESREALTY_UTIL.loadScriptOnce, skip = function () {};
-      load("js/location_way.js?v=1", "ESREALTY_LR_WAY").then(function () { return load("js/location_place.js?v=1", "ESREALTY_LR_PLACE"); }).then(function () { return load("js/location_land.js?v=2", "ESREALTY_LR_LAND"); }).then(function () { return Promise.all([load("js/location_idea.js?v=3", "ESREALTY_LR_IDEA").catch(skip), load("js/location_money.js?v=3", "ESREALTY_LR_MONEY"), load("js/location_demand.js?v=2", "ESREALTY_LR_DEMAND")]); }).then(function () { return load("js/location_plan.js?v=1", "ESREALTY_LR_PLAN"); }).then(function () { return load("js/location_brief.js?v=4", "ESREALTY_LR_BRIEF"); }).then(function () { return load("js/location_scene.js?v=6", "ESREALTY_LR_SCENE"); }).catch(skip).then(function () { return load("js/location_report.js?v=11", "ESREALTY_LOCATION_REPORT"); }).then(function (LR) {
+      load("js/location_way.js?v=1", "ESREALTY_LR_WAY").then(function () { return load("js/location_place.js?v=1", "ESREALTY_LR_PLACE"); }).then(function () { return load("js/location_land.js?v=2", "ESREALTY_LR_LAND"); }).then(function () { return Promise.all([load("js/location_idea.js?v=3", "ESREALTY_LR_IDEA").catch(skip), load("js/location_money.js?v=3", "ESREALTY_LR_MONEY"), load("js/location_demand.js?v=2", "ESREALTY_LR_DEMAND"), load("js/location_shops.js?v=1", "ESREALTY_LR_SHOPS")]); }).then(function () { return Promise.all([load("js/location_plan.js?v=1", "ESREALTY_LR_PLAN"), load("js/location_screen.js?v=1", "ESREALTY_LR_SCREEN")]); }).then(function () { return load("js/location_brief.js?v=5", "ESREALTY_LR_BRIEF"); }).then(function () { return load("js/location_scene.js?v=7", "ESREALTY_LR_SCENE"); }).catch(skip).then(function () { return load("js/location_report.js?v=12", "ESREALTY_LOCATION_REPORT"); }).then(function (LR) {
         LR = LR || win.ESREALTY_LOCATION_REPORT;
         if (out2 && LR && LR.preview) out2.innerHTML = '<div class="sf-site mt-16" style="border:1px solid var(--border);border-radius:12px;min-height:0">' + LR.preview(rep) + '</div>';
       });

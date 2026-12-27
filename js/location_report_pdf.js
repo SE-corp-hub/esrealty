@@ -75,7 +75,7 @@
           var full = W - 2 * M;
           var nice = function (n) { return I ? I.title(n) : tidy(n); }, groupName = function (g) { return I ? I.group(g) : tidy(g); };
           var Hd = I ? I.heads(r) : { biz: "Businesses checked at this spot", people: "People and spending nearby", place: "The land around the spot", next: "What to do next" };
-          var S = window.ESREALTY_LR_SCENE || null, C = window.ESREALTY_LR_MONEY || null, Y = window.ESREALTY_LR_WAY || null, reach = function (km) { return Y ? Y.reach(km) : km + " km"; }, maps = S && S.mapsOf(r), no = a.order_no || "sample", lot = (order || {}).lot || {}, my = S ? S.mine(no) : {};
+          var S = window.ESREALTY_LR_SCENE || null, SH = window.ESREALTY_LR_SHOPS || null, C = window.ESREALTY_LR_MONEY || null, Y = window.ESREALTY_LR_WAY || null, reach = function (km) { return Y ? Y.reach(km) : km + " km"; }, maps = S && S.mapsOf(r), no = a.order_no || "sample", lot = (order || {}).lot || {}, my = S ? S.mine(no) : {};
           var where = clean([p.barangay, p.town, p.province].filter(Boolean).join(", "));
           var page, y;
           var qr = qrcode(0, "M"); qr.addData(String(link)); qr.make();
@@ -520,15 +520,16 @@
           /* ---- The proof: one finding per section ---- */
           if (y - FOOT < 400) newPage(); // the part before can leave most of a page free
           section(Hd.biz, 200);
-          text("A business ranks high when few like it are nearby and families nearby spend enough on it.", { size: 10, color: mute, after: 8 });
+          text("A business ranks high when few like it are nearby and families nearby spend enough on it." + (SH && bizAll.some(function (b) { return b.may_close; }) ? " " + SH.SLOW : ""), { size: 10, color: mute, after: 8 });
           if (bizAll.length && !cmpDone) compare();
           bizAll.forEach(function (b, i) {
-            var rivals = (b.rivals || []).slice(0, 8).map(function (x, k) { return (S && S.spot(x.at) ? (k + 1) + ". " : "") + (clean(x.name).trim() || "(name not in Latin letters)") + " " + x.km + " km" + (x.rating ? " (rated " + x.rating + ")" : ""); }).join("; ");
+            var rivals = (b.rivals || []).slice(0, 8).map(function (x, k) { return (S && S.spot(x.at) ? (k + 1) + ". " : "") + (clean(x.name).trim() || "(name not in Latin letters)") + " " + x.km + " km" + (x.rating ? " (rated " + x.rating + ")" : "") + (SH && SH.tag(x) ? " (" + SH.tag(x) + ")" : ""); }).join("; ");
+            var known = SH ? clean(SH.lines(b, true).join(" ")).trim() : "";
             var costs = (b.cost_notes || []).map(function (x) { return x.label + ": " + x.value + (x.source ? " [" + x.source + "]" : ""); }).join("; ");
             var here = Number(b.here) || 0, usual = Number(b.usual) || 0, most = Math.max(here, usual, 1);
             var gap = gapOf(b);
             var place = b.kind ? "Best place for it: " + b.kind + "." + (b.searches_month != null ? " Online searches a month: " + num(b.searches_month) + (b.search_area ? " (" + b.search_area + ")" : "") + "." : "") : "";
-            var h = 50 + (b.note ? heightOf(b.note, 10, full - 24) + 1 : 0) + (rivals ? heightOf("Nearest rivals: " + rivals, 9.5, full - 24) + 1 : 0) + (place ? heightOf(place, 9.5, full - 24) + 1 : 0) + (costs ? heightOf("Costs we assumed: " + costs, 9.5, full - 24) + 1 : 0) + 14;
+            var h = 50 + (b.note ? heightOf(b.note, 10, full - 24) + 1 : 0) + (rivals ? heightOf("Nearest rivals: " + rivals, 9.5, full - 24) + 1 : 0) + (known ? heightOf(known, 9.5, full - 24) + 1 : 0) + (place ? heightOf(place, 9.5, full - 24) + 1 : 0) + (costs ? heightOf("Costs we assumed: " + costs, 9.5, full - 24) + 1 : 0) + 14;
             need(Math.min(h, BODY));
             page.drawCircle({ x: M + 8, y: y - 8, size: 8, color: i === 0 ? accent : soft });
             var rk = String(i + 1); page.drawText(rk, { x: M + 8 - B.widthOfTextAtSize(rk, 9) / 2, y: y - 11.2, size: 9, font: B, color: i === 0 ? rgb(1, 1, 1) : ink });
@@ -551,6 +552,7 @@
             y -= 18;
             if (b.note) text(b.note, { size: 10, indent: 24, after: 1 });
             if (rivals) text((!b.here && (b.rivals || []).length === 1 ? "Nearest one: " : "Nearest rivals: ") + rivals, { size: 9.5, indent: 24, color: mute, after: 1 });
+            if (known) text(known, { size: 9.5, indent: 24, color: mute, after: 1 });
             if (place) text(place, { size: 9.5, indent: 24, color: mute, after: 1 });
             if (costs) text("Costs we assumed: " + costs, { size: 9.5, indent: 24, color: mute, after: 1 });
             y -= tight ? 3 : 6; if (i < bizAll.length - 1) page.drawLine({ start: { x: M, y: y }, end: { x: W - M, y: y }, thickness: 0.4, color: line }); y -= tight ? 5 : 8;
@@ -719,6 +721,23 @@
             ch.visit_checklist.forEach(function (s) { need(heightOf(s, 10.5, W - 2 * M - 18) + 4); page.drawRectangle({ x: M, y: y - 11, width: 9, height: 9, borderColor: ink, borderWidth: 0.8 }); text(s, { indent: 18, after: 4 }); });
             y -= 4;
           }
+          // The competitors by name, to tick on the visit: the map is slow to drop a shop that closed.
+          var look = (bizAll.filter(function (b) { return b.asked; })[0] || bizAll[0] || {}), seeAll = (look.rivals || []).filter(function (x) { return clean(x.name).trim() && Number(x.km) <= Number(look.radius_km); }).slice(0, 8);
+          if (seeAll.length) {
+            sub("Are these still open? " + nice(look.name), 20 + Math.ceil(seeAll.length / 2) * 20);
+            var cw = (full - 20) / 2;
+            for (var li = 0; li < seeAll.length; li += 2) {
+              need(20);
+              [0, 1].forEach(function (c) {
+                var x = seeAll[li + c]; if (!x) return; var x0 = M + c * (cw + 20), dist = reach(x.km), nm = wrap(clean(x.name).trim(), F, 10, cw - 128)[0];
+                page.drawText(nm, { x: x0, y: y - 10, size: 10, font: F, color: ink });
+                ["Open", "Closed"].forEach(function (w, k) { var bx = x0 + cw - 88 + k * 42; page.drawRectangle({ x: bx, y: y - 11, width: 8, height: 8, borderColor: ink, borderWidth: 0.7 }); page.drawText(w, { x: bx + 11, y: y - 10, size: 8.5, font: F, color: mute }); });
+                page.drawText(dist, { x: x0 + cw - 94 - F.widthOfTextAtSize(dist, 8.5), y: y - 10, size: 8.5, font: F, color: mute });
+              });
+              y -= 18;
+            }
+            y -= 6;
+          }
           if ((ch.avoid || []).length) { sub("What to avoid", listH(ch.avoid)); bullets(ch.avoid); y -= 4; }
           if ((ch.land_facts || []).length) { sub("Facts about the land", listH(ch.land_facts)); bullets(ch.land_facts); y -= 4; }
 
@@ -802,7 +821,11 @@
             .concat((v.ideas || []).map(function (d) { return ["Idea: " + d.name, d.call + ". " + d.why]; })) },
         { name: "Businesses", headers: ["Rank", "Business", "Kind", "Radius km", "On the map", "Usual", "Usual low", "Usual high", "Spending in reach a month", "Share needed low %", "Share needed high %", "Searches a month", "People within the radius", "People usually around one", "Note"],
           rows: (r.businesses || []).map(function (b, i) { return [i + 1, b.name, b.kind || "", b.radius_km, b.here, b.usual, b.usual_low == null ? "" : b.usual_low, b.usual_high == null ? "" : b.usual_high, b.spending_month || "", b.share_needed_low == null ? "" : b.share_needed_low, b.share_needed_high == null ? "" : b.share_needed_high, b.searches_month == null ? "" : b.searches_month, b.people_here == null ? "" : b.people_here, b.people_typical == null ? "" : b.people_typical, b.note || ""]; }) },
-        { name: "Rivals", headers: ["Business", "Rival", "Km", "Rating", "Reviews"], rows: [].concat.apply([], (r.businesses || []).map(function (b) { return (b.rivals || []).map(function (x) { return [b.name, x.name, x.km, x.rating == null ? "" : x.rating, x.reviews == null ? "" : x.reviews]; }); })) },
+        { name: "Rivals", headers: ["Business", "Rival", "Km", "Status", "Rating", "Reviews"], rows: [].concat.apply([], (r.businesses || []).map(function (b) {
+          var SH = window.ESREALTY_LR_SHOPS, who = function (x) { return x.by === "us" ? "our office checked" + (x.on ? " " + x.on : "") : "you said"; }, tag = function (x) { return SH && SH.tag(x) ? SH.tag(x).charAt(0).toUpperCase() + SH.tag(x).slice(1) : "On the map, not checked"; };
+          return (b.rivals || []).map(function (x) { return [b.name, x.name, x.km, tag(x), x.rating == null ? "" : x.rating, x.reviews == null ? "" : x.reviews]; })
+            .concat((b.gone || []).map(function (x) { return [b.name, x.name, x.km == null ? "" : x.km, "Closed, " + who(x) + ", not counted", "", ""]; }), (b.extra || []).map(function (x) { return [b.name, x.name, "", "Not on the map, " + (x.by === "us" ? "our office" : "you") + " added it", "", ""]; }));
+        })) },
         { name: "People", headers: ["Within km", "Low", "Likely", "High"], rows: (people.rings || []).map(function (x) { return [x.km, x.low, x.mid, x.high]; }) },
         { name: "Spending", headers: ["Group", "Within 500 m a month", "Within 1 km a month"], rows: (people.spending || []).map(function (x) { return [x.group, x.m500, x.km1]; }) },
         { name: "Location", headers: ["Item", "Value"], rows: (loc.land_cover || []).map(function (x) { return ["Ground within 1 km: " + x.name, x.pct_1km + "%"]; }).concat([["Average slope %", loc.slope_pct == null ? "" : loc.slope_pct], ["Height m", loc.height_m == null ? "" : loc.height_m], ["Buildings within 1 km", loc.buildings_1km == null ? "" : loc.buildings_1km]]).concat((loc.roads || []).map(function (x) { return ["Road: " + x.name, x.m + " m"]; })).concat((loc.neighbours || []).map(function (x) { return ["Beside: " + x.name, x.m + " m " + (x.side || "")]; })) },

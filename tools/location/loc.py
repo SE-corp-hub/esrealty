@@ -154,11 +154,11 @@ class Area:
         yy,xx=np.nonzero(a)
         s.pop=s.grid(t.f+(yy+.5)*t.e,t.c+(xx+.5)*t.a,a[yy,xx])
         s.P=[];seen=set()
-        for p in over("theme=places/type=place",["names","basic_category","taxonomy","confidence","bbox","operating_status","addresses"],lat,lon,HALF):
+        for p in over("theme=places/type=place",["id","names","basic_category","taxonomy","confidence","bbox","operating_status","addresses"],lat,lon,HALF):
             n=((p["names"] or {}).get("primary") or ""); la,lo=p["bbox"]["ymin"],p["bbox"]["xmin"]; t=p["taxonomy"] or {}
             key=(re.sub(r"\W","",n.lower())[:14],round(la/.003),round(lo/.003))
             if p["confidence"]<.5 or "closed" in (p["operating_status"] or "") or key in seen: continue
-            seen.add(key); s.P.append((la,lo,n,p["basic_category"] or "",((p["addresses"] or [{}])[0] or {}).get("locality") or "",t.get("primary") or "",(t.get("hierarchy") or [""])[0],p["confidence"]))
+            seen.add(key); s.P.append((la,lo,n,p["basic_category"] or "",((p["addresses"] or [{}])[0] or {}).get("locality") or "",t.get("primary") or "",(t.get("hierarchy") or [""])[0],p["confidence"],p["id"][:8]))
     def to_census(s,a,t):
         # The population map is of about 2020 and is wrong by a different amount in each town. Every town
         # whose whole outline is in the window is scaled to its own 2024 census count. A town whose count is
@@ -434,7 +434,10 @@ def data(lat,lon):
         if b=="sari-sari store": live=(ONE_FOR,ONE_FOR)
         B_.append({"name":b,"kind":KIND[B[b][4]],"size":"bigger" if b in BIGGER else "micro","radius_km":r,"here":here,**({"people_low":rounded(live[0]),"people_typical":rounded(live[1])} if live is not None else {}),"usual":round(float(v.mean()),1) if v.size else 0,"usual_low":int(q[0]),"usual_high":int(q[1]),"peers_with_fewer_pct":round(100*float((v<here).mean())) if v.size else 0,"peers_with_more_pct":round(100*float((v>here).mean())) if v.size else 0,
             "spending_group":B[b][3],"spending_month":round(hold[r]/HH*FAM*SPEND[B[b][3]]/12) if B[b][3] else 0,"nearest":nearest[2] if nearest else "","nearest_km":round(A.km(nearest),2 if A.km(nearest)<1 else 1) if nearest else None,**({"nearest_at":A.at(nearest)} if FULL and nearest else {}),
-            "rivals":[{"name":p[2],"km":round(A.km(p),2 if A.km(p)<1 else 1),**({"at":A.at(p)} if FULL else {})} for p in sorted(f,key=A.km)[:8] if A.km(p)<=r],
+            # `id` names the shop on the map from one release to the next, so a word that it closed can be kept (js/location_shops.js).
+            "rivals":[{"name":p[2],"km":round(A.km(p),2 if A.km(p)<1 else 1),"id":p[8],**({"at":A.at(p)} if FULL else {})} for p in sorted(f,key=A.km)[:12] if A.km(p)<=r],
+            # Of the similar places, how many in 100 have more than 0, 1, 2 ... of them: read again when closed shops are left out.
+            **({"more_at":" ".join(str(round(100*float((v>k).mean()))) for k in range(min(here,60)+6))} if v.size else {}),
             # Where the others stand, for the map of competitors: the 60 nearest, as text "x,y" in metres.
             **({"likely":rounded(hold[r]/ONE_FOR)} if b=="sari-sari store" else {}),
             **({"dots":" ".join(A.at(p) for p in sorted(f,key=A.km)[:60] if A.km(p)<=r)} if FULL else {})})

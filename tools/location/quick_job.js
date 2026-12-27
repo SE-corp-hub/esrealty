@@ -58,7 +58,7 @@ async function main(argv, deps = {}) {
   for (const o of Array.isArray(rows) ? rows : []) {
     if (!UUID.test(String(o.id))) { tally.failed++; continue; }
     try {
-      const res = quick(await figures(o.lat, o.lon), { order_no: o.order_no, goal: o.goal || {}, lot: o.lot || {}, place: o.place || {} }, today);
+      const res = quick(await figures(o.lat, o.lon), { order_no: o.order_no, goal: o.goal || {}, lot: o.lot || {}, place: o.place || {}, shops: o.shops || [], checks: o.checks || [] }, today);
       if (res.skip) { await skip(o.id, res.skip); tally.skipped++; continue; }
       const problems = await check(res.report, o.order_no);
       if (problems.length) {
