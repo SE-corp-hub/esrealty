@@ -3,8 +3,7 @@
  * check() reads the whole form and answers one line for each thing that was looked at:
  *   stop  the report cannot be made with this answer, so the pay button stays shut;
  *   warn  the report can be made, but it would say less or cost the customer a surprise: they tick once;
- *   ok    fine;
- *   tip   something they can still add.
+ *   ok    fine.
  * Each line names the step that puts it right. A wrong answer found here costs one tap; found after payment it
  * costs a refund. The server repeats the checks that need no map (report-order/logic.ts, validateOrder).
  *
@@ -103,7 +102,7 @@
     }
 
     var c = SHOPS.counts(form.shops);
-    if (c.all) add("shops", "ok", 5, "You told us about {n} of the shops nearby.", { n: c.all }); else if (env.shops) add("shops", "tip", 5, "You can still tell us which shops near the pin have closed.");
+    if (c.all) add("shops", "ok", 5, "You told us about {n} of the shops nearby.", { n: c.all });
 
     var now = env.now || 0, twice = form.lat == null ? null : (env.past || []).filter(function (o) { return o.paid && o.lat != null && metres(o, form) <= SAME_SPOT && now - n(o.at) < SAME_DAYS * 864e5 && String(o.idea || "") === String((list[0] || {}).text || "").toLowerCase(); })[0];
     if (twice) add("twice", "warn", 0, "You already ordered this report for this spot. See \u201cOrders on this phone\u201d first.");
@@ -113,7 +112,7 @@
    * only, so a new one asks again. */
   function sum(rows) {
     var of = function (l) { return rows.filter(function (x) { return x.level === l; }); }, w = of("warn");
-    return { stop: of("stop"), warn: w, ok: of("ok"), tip: of("tip"), key: w.map(function (x) { return x.k; }).sort().join(" ") };
+    return { stop: of("stop"), warn: w, ok: of("ok"), key: w.map(function (x) { return x.k; }).sort().join(" ") };
   }
 
   return { check: check, sum: sum, mailMeant: mailMeant, phoneOk: phoneOk, dot: dot, level: level, RENT: RENT, PRICE: PRICE };

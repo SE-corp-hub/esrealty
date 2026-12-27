@@ -28,10 +28,11 @@
   var FIL = {
     "Your report so far": "Ang report mo sa ngayon",
     "This is only the middle of the place. Move the map until the pin sits on your lot.": "Gitna lang ito ng lugar. Igalaw ang mapa hanggang nasa lote mo ang pin.",
-    "Do you know these shops?": "Kilala mo ba ang mga tindahang ito?",
-    "Maps are slow to drop a closed shop. Tap what you know, skip the rest.": "Matagal bago maalis sa mapa ang nagsarang tindahan. Pindutin ang alam mo, laktawan ang iba.",
-    "We have no shop like yours on the map nearby. Do you know one?": "Wala kaming nakitang katulad ng negosyo mo sa mapa rito. May alam ka ba?",
-    "Do you know a shop here that matters? Add it.": "May alam ka bang mahalagang tindahan dito? Idagdag ito.",
+    "Know a shop here that has closed?": "May alam ka bang tindahan dito na nagsara na?",
+    "You can skip this": "Puwede mo itong laktawan",
+    "Is a shop in the report closed?": "May nagsara na bang tindahan sa report?",
+    "You can skip this. If you tell us, we count again free.": "Puwede mo itong laktawan. Kung sasabihin mo, bibilangin namin ulit nang libre.",
+    "You can skip this. If you tell us, we check it and send a corrected report free.": "Puwede mo itong laktawan. Kung sasabihin mo, susuriin namin at ipapadala ang naitamang report nang libre.",
     "Open": "Bukas",
     "Closed": "Sarado na",
     "added by you": "idinagdag mo",
@@ -43,9 +44,6 @@
     "Type the name of the shop.": "I-type ang pangalan ng tindahan.",
     "Choose what it sells.": "Piliin kung ano ang tinda nito.",
     "Show more shops": "Ipakita ang iba pa",
-    "Is one of these closed?": "May sarado na ba sa mga ito?",
-    "Tell us and we count again. It is free.": "Sabihin mo at bibilangin namin ulit. Libre ito.",
-    "Tell us and we check it, then send you a corrected report free.": "Sabihin mo, susuriin namin, saka namin ipapadala ang naitamang report nang libre.",
     "Closed, our office checked": "Sarado na, sinuri ng opisina",
     "Open, our office checked": "Bukas, sinuri ng opisina",
     "Thank you. We are counting again.": "Salamat. Binibilang namin ulit.",
@@ -92,7 +90,6 @@
     "Your budget is below the lowest published cost for \u201c{idea}\u201d, about \u20b1{low}.": "Mas mababa ang budget mo sa pinakamababang nailathalang gastos para sa \u201c{idea}\u201d, mga \u20b1{low}.",
     "Your budget can open a small one.": "Kaya ng budget mo ang magbukas ng maliit.",
     "You told us about {n} of the shops nearby.": "May sinabi ka tungkol sa {n} tindahan sa malapit.",
-    "You can still tell us which shops near the pin have closed.": "Puwede mo pang sabihin kung aling tindahan malapit sa pin ang sarado na.",
     "You already ordered this report for this spot. See \u201cOrders on this phone\u201d first.": "Nag-order ka na ng report na ito para sa lugar na ito. Tingnan muna ang \u201cMga order sa phone na ito\u201d.",
     "Search, or move the map.": "Maghanap, o igalaw ang mapa.",
     "A real spot in Bauan town, Batangas": "Totoong lugar sa bayan ng Bauan, Batangas",
@@ -1076,18 +1073,30 @@
       '<label class="lr-field">' + E("What it sells") + '<select name="shopkind"><option value="">' + E("Choose") + '</option>' + keys.map(function (k) { return '<option value="' + esc(k) + '"' + (k === kind ? " selected" : "") + '>' + esc(kindName(k)) + '</option>'; }).join("") + '</select></label>' +
       '<div class="lr-cta"><button type="submit" class="lr-btn lr-btn-quiet">' + E("Add it") + '</button><p class="lr-status" role="status"></p></div></form></details>';
   }
-  function shopsAsk() {
+  /* Folded, because most people do not know and need not say: the map's own rule leaves out the shops that
+   * Facebook stopped listing (tools/location/listed.py). */
+  function shopFold(title, small, open, html) {
+    return '<details class="lr-group lr-shopfold"' + (open ? " open" : "") + '><summary>' + ico("shop") + '<span><b>' + E(title) + '</b><small>' + E(small) + '</small></span></summary>' + html + '</details>';
+  }
+  /* What was open and typed before a part is drawn again. */
+  function foldsOf(el) {
+    var f = el.querySelector(".lr-shopfold"), a = el.querySelector(".lr-addshop"), n = el.querySelector('[name="shopname"]');
+    return { fold: !!f && f.open, add: !!a && a.open, name: n ? n.value : "" };
+  }
+  function keepFolds(el, was) {
+    var a = el.querySelector(".lr-addshop"), n = el.querySelector('[name="shopname"]');
+    if (a) a.open = was.add; if (n) n.value = was.name;
+  }
+  function shopsAsk(open) {
     if (!SHOPS || !IDEA) return "";
     var all = shopsNear(), keys = ideaKeys(), some = all.slice(0, shopMore ? 18 : SHOPS.LISTED);
     // Outside the area of the free numbers there is no list yet; the report itself brings one.
-    if (!shopRows) return '<section class="lr-shops"><p class="lr-wait">' + E("Loading\u2026") + '</p></section>';
-    return '<section class="lr-shops"><h2>' + E("Do you know these shops?") + '</h2><p class="lr-fine">' +
-      (all.length ? E("Maps are slow to drop a closed shop. Tap what you know, skip the rest.") : keys.length ? E("We have no shop like yours on the map nearby. Do you know one?") : E("Do you know a shop here that matters? Add it.")) + '</p>' +
-      shopRowsHtml(some, form.shops) + (all.length > some.length && !shopMore ? '<button type="button" class="lr-link" data-lr-moreshops>' + E("Show more shops") + '</button>' : "") + addShop(keys[0]) + '</section>';
+    return '<section class="lr-shops">' + shopFold("Know a shop here that has closed?", "You can skip this", open, !shopRows ? '<p class="lr-wait">' + E("Loading\u2026") + '</p>' :
+      shopRowsHtml(some, form.shops) + (all.length > some.length && !shopMore ? '<button type="button" class="lr-link" data-lr-moreshops>' + E("Show more shops") + '</button>' : "") + addShop(keys[0])) + '</section>';
   }
   function paintShops() {
     var el = root && root.querySelector("[data-lr-shopbox]");
-    if (el) { var open = el.querySelector("details[open]"), typed = el.querySelector('[name="shopname"]'), had = typed && typed.value; el.innerHTML = shopsAsk(); if (open && el.querySelector("details")) { el.querySelector("details").open = true; if (had) el.querySelector('[name="shopname"]').value = had; } }
+    if (el) { var was = foldsOf(el); el.innerHTML = shopsAsk(was.fold); keepFolds(el, was); }
     paintChecks();
   }
   /* On the order page: the competitors of the report, to correct after paying. Nothing is sent before Send. */
@@ -1103,17 +1112,17 @@
     });
     return out.sort(function (a, b) { return a.m - b.m; });
   }
-  function shopForm(o, r) {
+  function shopForm(o, r, open) {
     if (!SHOPS || !IDEA || !r) return "";
     if (saidFor !== o.order_no) { said = []; saidFor = o.order_no; }
     var list = reportShops(r), told = SHOPS.clean(said.concat(o.shops || [])), top = (r.businesses || []).filter(function (b) { return b.asked; })[0] || (r.businesses || [])[0] || {};
-    return '<section class="lr-step lr-shops" id="lr-shopform" data-lr-shopform><h2>' + E("Is one of these closed?") + '</h2><p class="lr-fine">' + E(o.status === "ready" ? "Tell us and we check it, then send you a corrected report free." : "Tell us and we count again. It is free.") + '</p>' +
-      shopRowsHtml(list, told, said) + addShop(top.name) + '<div class="lr-cta"><button type="button" class="lr-btn lr-btn-primary" data-lr-sendshops' + (said.length ? "" : " disabled") + '>' + E("Send") + '</button><p class="lr-status" data-lr-shops-status role="status">' + esc(flash.shops || "") + '</p></div></section>';
+    return '<section class="lr-step lr-shops" data-lr-shopform>' + shopFold("Is a shop in the report closed?", o.status === "ready" ? "You can skip this. If you tell us, we check it and send a corrected report free." : "You can skip this. If you tell us, we count again free.", open || !!flash.shops,
+      shopRowsHtml(list, told, said) + addShop(top.name) + '<div class="lr-cta"><button type="button" class="lr-btn lr-btn-primary" data-lr-sendshops' + (said.length ? "" : " disabled") + '>' + E("Send") + '</button><p class="lr-status" data-lr-shops-status role="status">' + esc(flash.shops || "") + '</p></div>') + '</section>';
   }
   function paintShopForm() {
     var el = root && root.querySelector("[data-lr-shopform]"); if (!el || !order) return;
-    var box = document.createElement("div"), open = el.querySelector("details[open]"); box.innerHTML = shopForm(order, order.report || order.quick);
-    el.replaceWith(box.firstChild); if (open) root.querySelector("[data-lr-shopform] details").open = true;
+    var box = document.createElement("div"), was = foldsOf(el); box.innerHTML = shopForm(order, order.report || order.quick, was.fold);
+    keepFolds(box, was); el.replaceWith(box.firstChild);
   }
 
   /* How full the map is at the pin: 0 nobody lives there, 1 thin, 2 fair, 3 full. Batangas has it in the free
@@ -1127,21 +1136,21 @@
     if (!coverPic) coverPic = Promise.all([json(COVER_URL + ".json"), greys(COVER_URL + ".png")]);
     coverPic.then(function (p) { var d = SCREEN.dot(form.lat, form.lon, p[0]); if (cover.key === key && d) { cover.level = SCREEN.level([p[1](d.x, d.y)]); paintChecks(); } }, function () { coverPic = null; });
   }
-  function checks() { return SCREEN ? SCREEN.sum(SCREEN.check(form, { cover: cover.level, shops: shopsNear().length, past: read(ORDERS_KEY, []), now: Date.now() })) : null; }
+  function checks() { return SCREEN ? SCREEN.sum(SCREEN.check(form, { cover: cover.level, past: read(ORDERS_KEY, []), now: Date.now() })) : null; }
   /* The customer's answers as we read them, before they pay: what stops the order, what to know first (one
    * tick), and what is fine (folded). */
   function checksCard() {
     var s = checks(); if (!s) return "";
     var row = function (x) {
       var k = /^idea2?$/.test(x.k) && ideaKind(form.ideas[x.k === "idea" ? 0 : 1]), small = x.level === "warn" && k && k.type === "business" && tooSmall(k.key), v = {}; Object.keys(x.vars).forEach(function (n) { v[n] = x.vars[n]; });
-      return '<li class="lr-chk-' + x.level + '">' + ico({ stop: "cross", warn: "flag", ok: "check", tip: "plus" }[x.level]) + '<span>' + (small ? smallSays(k.key) + " " + E("The report will say so and rank the ones that fit.") : E(x.say, v)) + '</span>' +
+      return '<li class="lr-chk-' + x.level + '">' + ico({ stop: "cross", warn: "flag", ok: "check" }[x.level]) + '<span>' + (small ? smallSays(k.key) + " " + E("The report will say so and rank the ones that fit.") : E(x.say, v)) + '</span>' +
         (x.level === "ok" ? "" : x.step ? '<a href="#/location-report?step=' + x.step + '">' + E("Edit") + '</a>' : '<a href="#/report">' + E("Find my report") + '</a>') + '</li>';
     };
     var first = s.stop.concat(s.warn);
     return '<h2>' + E(s.stop.length ? "Fix this first" : s.warn.length ? "Read this before you pay" : "Your answers look right") + '</h2>' +
       (first.length ? '<ul class="lr-chklist">' + first.map(row).join("") + '</ul>' : "") +
       (s.warn.length && !s.stop.length ? '<label class="lr-check"><input type="checkbox" data-lr-noted' + (form.noted === s.key ? " checked" : "") + '><span>' + E("I have read this. Make the report with these answers.") + '</span></label><span class="lr-err" data-lr-noted-err role="alert"></span>' : "") +
-      '<details class="lr-chkok"><summary>' + ico("check") + '<span>' + E(s.ok.length === 1 ? "1 answer is fine" : "{n} answers are fine", { n: s.ok.length }) + '</span></summary><ul class="lr-chklist">' + s.ok.concat(s.tip).map(row).join("") + '</ul></details>';
+      '<details class="lr-chkok"><summary>' + ico("check") + '<span>' + E(s.ok.length === 1 ? "1 answer is fine" : "{n} answers are fine", { n: s.ok.length }) + '</span></summary><ul class="lr-chklist">' + s.ok.map(row).join("") + '</ul></details>';
   }
   function paintChecks() {
     var el = root && root.querySelector("[data-lr-checks]"); if (!el) return;
@@ -1456,9 +1465,9 @@
   }
 
   /* Which shops were left out or added, and how many of the rest may have closed. */
-  function shopNotes(b, ask) {
-    var t = SHOPS ? SHOPS.lines(b) : [], tell = ask && (b.rivals || []).some(function (x) { return x.id; }) ? ' <button type="button" class="lr-link" data-lr-jump="lr-shopform">Tell us which ones closed</button>' : "";
-    return t.length ? '<p class="lr-fine lr-shopnote">' + t.map(esc).join(" ") + tell + '</p>' : "";
+  function shopNotes(b) {
+    var t = SHOPS ? SHOPS.lines(b) : [];
+    return t.length ? '<p class="lr-fine lr-shopnote">' + t.map(esc).join(" ") + '</p>' : "";
   }
   /* The report: verdict first, then the proof, then what to do. `o` is absent for the sample. */
   function list(items, icon) { return items && items.length ? '<ul' + (icon ? ' class="lr-icolist"' : "") + '>' + items.map(function (s) { return '<li>' + (icon ? ico(icon) : "") + '<span>' + esc(s) + '</span></li>'; }).join("") + '</ul>' : ""; }
@@ -1495,7 +1504,7 @@
       var usually = b.usual_low != null && b.usual_high != null ? (b.usual_low === b.usual_high ? String(b.usual_high) : b.usual_low + " to " + b.usual_high) : "about " + b.usual;
       var more = (b.note ? '<p>' + esc(b.note) + '</p>' : "") +
         (b.rivals && b.rivals.length === 1 && !b.here ? '<p class="lr-fine">Nearest one: ' + esc(b.rivals[0].name) + ', ' + esc(reach(b.rivals[0].km)) + ' away.</p>' :
-        b.rivals && b.rivals.length ? '<h4>Nearest competitors (' + b.rivals.length + ')</h4><ul class="lr-rivals">' + b.rivals.map(function (x) { return '<li>' + esc(x.name) + ' <small>' + esc(reach(x.km)) + (x.rating ? ", rated " + esc(x.rating) + (x.reviews ? " from " + esc(num(x.reviews)) + " reviews" : "") : "") + (SHOPS && SHOPS.tag(x) ? ", " + esc(SHOPS.tag(x)) : "") + '</small></li>'; }).join("") + '</ul>' : "") + shopNotes(b, own && !plain) +
+        b.rivals && b.rivals.length ? '<h4>Nearest competitors (' + b.rivals.length + ')</h4><ul class="lr-rivals">' + b.rivals.map(function (x) { return '<li>' + esc(x.name) + ' <small>' + esc(reach(x.km)) + (x.rating ? ", rated " + esc(x.rating) + (x.reviews ? " from " + esc(num(x.reviews)) + " reviews" : "") : "") + (SHOPS && SHOPS.tag(x) ? ", " + esc(SHOPS.tag(x)) : "") + '</small></li>'; }).join("") + '</ul>' : "") + shopNotes(b) +
         (b.kind ? '<p class="lr-fine">Best place for it: ' + esc(b.kind) + '.</p>' : "") +
         (b.cost_notes && b.cost_notes.length ? '<h4>Costs we assumed</h4><ul class="lr-rivals">' + b.cost_notes.map(function (x) { return '<li>' + esc(x.label) + ': ' + esc(x.value) + (x.source ? ' <small>' + esc(x.source) + '</small>' : "") + '</li>'; }).join("") + '</ul>' : "");
       return '<li class="lr-biz' + (i === 0 ? " lr-biz-top" : "") + '" data-lr-in><div class="lr-biz-head"><span class="lr-rank">' + (i + 1) + '</span><h3>' + ico(bizIcon(b.name)) + '<span>' + esc(nice(b.name)) + '</span></h3><span class="lr-gap lr-gap-' + gap[0] + '">' + (gap[1] ? ico(gap[1]) : "") + gap[2] + '</span></div>' +

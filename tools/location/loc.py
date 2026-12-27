@@ -15,6 +15,7 @@
 import sys, re, math, os, json, time, collections, numpy as np, rasterio, rasterio.features, shapely, shapely.ops, pyarrow.dataset as ds, pyarrow.fs as fs
 from rasterio.windows import from_bounds
 from scipy.signal import fftconvolve
+from listed import listed  # leaves out the shops Facebook has stopped listing: listed.py beside this file
 os.environ.update(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR")
 POP="/vsicurl/https://dataforgood-fb-data.s3.amazonaws.com/hrsl-cogs/hrsl_general/hrsl_general-latest.vrt"
 # business: (map categories, words in the name, km its customers come from, spending group, kind)
@@ -154,7 +155,7 @@ class Area:
         yy,xx=np.nonzero(a)
         s.pop=s.grid(t.f+(yy+.5)*t.e,t.c+(xx+.5)*t.a,a[yy,xx])
         s.P=[];seen=set()
-        for p in over("theme=places/type=place",["id","names","basic_category","taxonomy","confidence","bbox","operating_status","addresses"],lat,lon,HALF):
+        for p in listed(over("theme=places/type=place",["id","names","basic_category","taxonomy","confidence","bbox","operating_status","addresses","sources"],lat,lon,HALF)):
             n=((p["names"] or {}).get("primary") or ""); la,lo=p["bbox"]["ymin"],p["bbox"]["xmin"]; t=p["taxonomy"] or {}
             key=(re.sub(r"\W","",n.lower())[:14],round(la/.003),round(lo/.003))
             if p["confidence"]<.5 or "closed" in (p["operating_status"] or "") or key in seen: continue
@@ -305,7 +306,7 @@ def near(lat,lon):
             if d<=500 and d<R.get(n,(9e9,))[0]: R[n]=(d,sd)
     print("ROADS within 500 m:"," ; ".join(f"{v[0]:.0f}m {v[1]} {n}" for n,v in sorted(R.items(),key=lambda x:x[1])[:10]) or "none mapped")
     print("NAMED PLACES within 1 km, nearest first:")
-    for p in sorted((where(shapely.Point(p["bbox"]["xmin"],p["bbox"]["ymin"]))+((p["names"] or {}).get("primary") or "",p["basic_category"] or "") for p in over("theme=places/type=place",["names","basic_category","confidence","bbox"],lat,lon,h) if p["confidence"]>=.5))[:30]:
+    for p in sorted((where(shapely.Point(p["bbox"]["xmin"],p["bbox"]["ymin"]))+((p["names"] or {}).get("primary") or "",p["basic_category"] or "") for p in listed(over("theme=places/type=place",["names","basic_category","confidence","bbox","sources"],lat,lon,h)) if p["confidence"]>=.5))[:30]:
         if p[0]<=1000: print(f"  {p[0]:.0f}m {p[1]} | {p[2]} | {p[3]}")
 def near_data(lat,lon):
     # The facts of `near` as one record, for the quick report. A part that cannot be read is left out.
@@ -349,7 +350,7 @@ def near_data(lat,lon):
                 if d<=500 and d<R.get(n,(9e9,))[0]: R[n]=(d,sd)
         return {"roads":[{"m":v[0],"side":v[1],"name":n[0],"class":n[1]} for n,v in sorted(R.items(),key=lambda x:x[1])[:8]]}
     def places_():
-        P=sorted(where(shapely.Point(p["bbox"]["xmin"],p["bbox"]["ymin"]))+((p["names"] or {}).get("primary") or "",p["basic_category"] or "") for p in over("theme=places/type=place",["names","basic_category","confidence","bbox"],lat,lon,h) if p["confidence"]>=.5)
+        P=sorted(where(shapely.Point(p["bbox"]["xmin"],p["bbox"]["ymin"]))+((p["names"] or {}).get("primary") or "",p["basic_category"] or "") for p in listed(over("theme=places/type=place",["names","basic_category","confidence","bbox","sources"],lat,lon,h)) if p["confidence"]>=.5)
         return {"places":[{"m":d,"side":sd,"name":n,"kind":c} for d,sd,n,c in P[:12] if d<=1000 and n]}
     def land_use_():
         L=sorted(where(shapely.from_wkb(l["geometry"]))+(l["class"] or "",(l["names"] or {}).get("primary") or "") for l in over("theme=base/type=land_use",["class","names","geometry"],lat,lon,h))

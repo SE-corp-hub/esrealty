@@ -10,6 +10,7 @@
 # A crowded city collects so many misplaced records that there only the drawn shapes count.
 import csv,math,os,re,collections,numpy as np,shapely,shapely.ops,pyarrow.dataset as ds
 from concurrent.futures import ThreadPoolExecutor
+from listed import listed
 HERE=os.path.dirname(os.path.abspath(__file__))
 REACH=5           # km around the pin
 CROWD=600000      # people within 5 km: the crowded city of the rule above
@@ -48,11 +49,11 @@ def drivers(lat,lon,table,people5=0):
     with ThreadPoolExecutor(6) as ex:
         ji=ex.submit(table,"theme=base/type=infrastructure",["names","class","geometry"],lat,lon,H)
         jg=ex.submit(table,"theme=base/type=land",["names","class","geometry"],lat,lon,H)
-        jp=ex.submit(table,"theme=places/type=place",["names","basic_category","taxonomy","confidence","bbox","operating_status"],lat,lon,H)
+        jp=ex.submit(table,"theme=places/type=place",["names","basic_category","taxonomy","confidence","bbox","operating_status","sources"],lat,lon,H)
         jl=ex.submit(table,"theme=base/type=land_use",["names","subtype","class","geometry"],lat,lon,H)
         jt=ex.submit(table,"theme=divisions/type=division",["subtype","names"],lat,lon,H*1.3)
         jb=ex.submit(table,"theme=buildings/type=building",box,lat,lon,H,.0003)
-        I,P,L,T,R=ji.result().to_pylist()+[r for r in jg.result().to_pylist() if r["class"]=="beach"],jp.result().to_pylist(),jl.result().to_pylist(),jt.result().to_pylist(),jb.result()
+        I,P,L,T,R=ji.result().to_pylist()+[r for r in jg.result().to_pylist() if r["class"]=="beach"],listed(jp.result().to_pylist()),jl.result().to_pylist(),jt.result().to_pylist(),jb.result()
     nm=lambda r:(lambda t:t if re.search("[A-Za-z0-9]",t) else "")(((r["names"] or {}).get("primary") or "").strip())
     wrong=far_towns({nm(t) for t in T if t["subtype"] in ("locality","county","borough")})
     wrong=re.compile(r"\b("+"|".join(sorted(wrong,key=len,reverse=True))+r")\b") if wrong else re.compile("(?!)")

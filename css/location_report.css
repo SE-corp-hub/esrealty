@@ -893,9 +893,9 @@
 /* The shops nearby: what the customer knows about them, before and after paying. */
 .lr-pinhint { display: flex; gap: .6rem; align-items: flex-start; margin: 0 0 1rem; padding: .8rem 1rem; border-radius: var(--sf-r); background: var(--sf-accent-soft); line-height: 1.45; }
 .lr-pinhint .lr-ico { flex: none; color: var(--sf-accent-hover); }
-.lr-shops { margin: 2rem 0; }
-.lr .lr-shops > h2 { margin: 0 0 .25rem; }
-.lr-shoplist { list-style: none; margin: .75rem 0 0; padding: 0; border-top: 1px solid var(--sf-line); }
+.lr-shops { margin: 1.5rem 0; }
+.lr .lr-shopfold .lr-addshop { border: 0; }
+.lr-shoplist { list-style: none; margin: .25rem 0 0; padding: 0; border-top: 1px solid var(--sf-line); }
 .lr-shoplist li { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; padding: .7rem 0; border-bottom: 1px solid var(--sf-line); }
 .lr-shoplist li > div:first-child { flex: 1 1 11rem; min-width: 0; }
 .lr-shoplist b { display: block; line-height: 1.3; overflow-wrap: anywhere; }
@@ -906,11 +906,10 @@
 .lr .lr-two button[aria-pressed="true"] { background: var(--sf-ink); border-color: var(--sf-ink); color: #fff; }
 .lr-shopby { display: inline-flex; gap: .4rem; align-items: center; color: var(--sf-ink-soft); font-size: .9375rem; }
 .lr-shopby .lr-ico { color: var(--sf-ok); }
-.lr .lr-shops > .lr-link { margin-top: .4rem; }
+.lr .lr-shopfold > .lr-link { margin-top: .4rem; }
 .lr-addshop form { display: grid; gap: .9rem; padding-bottom: .5rem; }
 .lr-addshop .lr-cta { margin: 0; }
 @media (min-width: 640px) { .lr-addshop form { grid-template-columns: 1fr 1fr; } .lr-addshop .lr-cta { grid-column: 1 / -1; } }
-#lr-shopform { scroll-margin-top: 6rem; }
 .lr-shopnote { max-width: 68ch; }
 /* The answers, looked at before payment. */
 .lr-checks { margin: 0 0 1.5rem; padding: 1.1rem 1.25rem .5rem; border: 1px solid var(--sf-line); border-radius: var(--sf-r-lg); background: var(--sf-paper); scroll-margin-top: 6rem; }

@@ -6,7 +6,7 @@ const S = require("../js/location_screen.js"), P = require("../js/location_place
 const checks = [], c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == null ? "" : String(detail).slice(0, 500) });
 const lot = (more) => Object.assign({ tenure: "Mine", use_now: "Empty", work: "Build new", area: "200 to 500 sqm", sqm: "350", road: "Main road" }, more);
 const form = (more, l) => Object.assign({ lat: 13.7925, lon: 121.0085, pinBy: "map", place: { town: "Bauan" }, way: { level: "ok" }, mode: "best", ideas: ["", ""], lot: lot(l) }, more);
-const env = (more) => Object.assign({ cover: 3, shops: 0, past: [], now: Date.parse("2026-12-27T04:00:00Z") }, more);
+const env = (more) => Object.assign({ cover: 3, past: [], now: Date.parse("2026-12-27T04:00:00Z") }, more);
 const of = (f, e) => S.check(f, env(e)), level = (rows, k) => (rows.filter((x) => x.k === k)[0] || {}).level;
 
 /* 1. A good order passes with nothing to read */
@@ -42,7 +42,7 @@ c("a pin set on the map, by the phone or from a link is not questioned", ["map",
 c("what is not known yet says nothing: the road, the map, the rent", !of(form({ way: null }), { cover: null }).some((x) => x.k === "road" || x.k === "map"));
 c("common rents and prices pass", [["40", "8000"], ["15", "15,000"], ["100", "35000"], ["6", "12,000"]].every(([sq, rent]) => !of(form({}, { tenure: "Rented", use_now: "Space inside a building", work: "Use it as it is", sqm: "", area: "", floor_area: "30 to 60 sqm", floor: sq, rent })).some((x) => x.k === "rent")) && ["350,000", "3.5M", "30,000,000"].every((price) => !of(form({}, { tenure: "One I plan to buy", price })).some((x) => x.k === "price")));
 c("an order that was never paid, is far away, old, or asked another thing is not the same one", [{ paid: false }, { lat: 13.80 }, { at: Date.parse("2026-09-01") }, { idea: "bakery" }].every((d) => !of(form(), { past: [Object.assign({ paid: true, lat: 13.7925, lon: 121.0085, idea: "", at: Date.parse("2026-12-20") }, d)] }).some((x) => x.k === "twice")));
-c("the shops are a hint, never a warning", level(of(form(), { shops: 4 }), "shops") === "tip" && level(of(form({ shops: [{ id: "1de5a404", name: "A", state: "closed" }] }), { shops: 4 }), "shops") === "ok");
+c("nobody is asked about the shops; what they did tell is counted as fine", !level(of(form()), "shops") && level(of(form({ shops: [{ id: "1de5a404", name: "A", state: "closed" }] })), "shops") === "ok");
 
 /* 5. Every mix of answers: never a crash, always a verdict on the pin, the place and the size */
 let mixes = 0, bad = 0;
@@ -50,7 +50,7 @@ P.TENURE.forEach((t) => P.NOW.forEach((n) => P.works(n.v).concat([{ v: "" }]).fo
   mixes++;
   try {
     const rows = of(form({ mode: idea ? "idea" : "best", ideas: [idea, ""] }, { tenure: t.v, use_now: n.v, work: w.v, sqm: sq, area: ar, floor: sq, floor_area: "30 to 60 sqm", budget, rent: "10,000", price: "2M" }));
-    if (["pin", "place", "size"].some((k) => !level(rows, k)) || rows.some((x) => ["stop", "warn", "ok", "tip"].indexOf(x.level) === -1 || !(x.step >= 0 && x.step <= 5)) || new Set(rows.map((x) => x.k)).size !== rows.length || rows.some((x) => /\{(\w+)\}/.test(x.say) && x.say.match(/\{(\w+)\}/g).some((v) => x.vars[v.slice(1, -1)] == null))) bad++;
+    if (["pin", "place", "size"].some((k) => !level(rows, k)) || rows.some((x) => ["stop", "warn", "ok"].indexOf(x.level) === -1 || !(x.step >= 0 && x.step <= 5)) || new Set(rows.map((x) => x.k)).size !== rows.length || rows.some((x) => /\{(\w+)\}/.test(x.say) && x.say.match(/\{(\w+)\}/g).some((v) => x.vars[v.slice(1, -1)] == null))) bad++;
   } catch (e) { bad++; if (bad === 1) console.log(e); }
 }))))));
 c("every mix of answers is checked without an error (" + mixes + " mixes)", bad === 0 && mixes > 4000, bad + " of " + mixes);
@@ -82,7 +82,7 @@ c("where the free numbers call Batangas well mapped, the picture never calls it 
 const page = L("js/location_report.js"), code = L("js/location_screen.js");
 const said = []; code.replace(/"((?:[^"\\\n]|\\.)*)"/g, (m, t) => { if (/^[A-Z\\{].*[.?]$/.test(t) && / /.test(t)) said.push(t); return m; });
 const missing = said.filter((t) => page.indexOf('    "' + t + '": "') === -1);
-c("every sentence of the check has its Filipino line (" + said.length + ")", said.length >= 30 && !missing.length, missing.join(" | "));
+c("every sentence of the check has its Filipino line (" + said.length + ")", said.length >= 29 && !missing.length, missing.join(" | "));
 c("the pay button waits for the check, and the notes that were read go with the order", /btn\.disabled = !canOrder\(\) \|\| !!\(s && s\.stop\.length\)/.test(page) && /form\.noted !== s\.key/.test(page) && /noted: s \? s\.warn\.map/.test(page));
 import(pathToFileURL(PATH.join(ROOT, "supabase/functions/report-order/logic.ts")).href).then((m) => {
   c("the server asks for the same kind of mobile number", good.every(m.looksLikeMobile) && !wrong.some(m.looksLikeMobile));

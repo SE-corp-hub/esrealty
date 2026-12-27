@@ -353,10 +353,17 @@ pages, and a page stays up after its shop has closed. A check of 31 cities abroa
 places on it had closed (Mapricot, November 2026). There is no such check for the Philippines, so the
 report says "about 1 of these 4 may have closed" and never that a shop is closed unless a person said so.
 
+**What leaves by itself** (`tools/location/listed.py`). The map keeps a shop for about two months after
+Facebook has stopped listing its page. A shop more than 40 days behind the newest list is left out at once,
+unless another source has it. In and around Batangas 84% of 3,961 such shops were gone from the next monthly
+release, against one of 55,703 that were up to date. In December 2026 the rule left out 761 of 18,334 shops in
+Batangas (4%). A page that Facebook still lists says nothing about the shop, so most closed ones stay.
+
 **Who can correct it** (`js/location_shops.js`). The office's word is above the customer's, because it was checked:
 
 1. The customer, at the free numbers (step 5) and on the order page: Open, Closed, or add a shop the map
-   does not have. After payment the quick report is counted again, at most three times an order.
+   does not have. It is one folded line that says it can be skipped, because the owner finds it too much work
+   to ask ("hide it or expandable"). Nothing else on the page asks for it. After payment the quick report is counted again, at most three times an order.
 2. The office, on the order in Brokerage > Report orders, "Shops to check", with a link to look each shop
    up. What it finds goes in `report_shop_checks` and is used by every order nearby for 180 days.
 
@@ -368,6 +375,11 @@ its map id, and a shop that is not in the calculator's list for this pin is igno
 **Other sources, and why they are not in the count.** Google Maps may be looked at by a person, but its
 data may not be drawn on another map or kept (Google Maps Platform terms), and it is not perfect either:
 in one test of 86 shops known to have closed it still showed about 27% as open or had no page for them.
+Facebook's own shops are the map we already use; its place search for apps ended in 2020. GrabFood's terms
+forbid scraping and data mining, and foodpanda's allow personal use only, so neither goes in a report that is
+sold. Grab does sell its map (GrabMaps, through Amazon Location Service, in Singapore): $0.50 for 1,000
+searches, $4 when the answers are kept, and it covers the Philippines. It gives names, kinds and opening hours
+but no "closed" mark, and how full it is in small towns is not known. It needs an AWS account; not built.
 Foursquare's open list needs an account and an agreement. The government lists that would help are the
 FDA's drugstores and the DOE's LPG outlets; neither has been read yet. OpenStreetMap has not been tested
 as a second list of shops.

@@ -194,10 +194,12 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
 
     /* ---- the shops nearby: maps are slow to drop a closed one ---- */
     await until(() => q(".lr-shoplist [data-lr-tell]"));
+    chk("the shops nearby are one folded line that can be skipped", q(".lr-shopfold").open === false && /Know a shop here that has closed\?\s*You can skip this$/.test(text(".lr-shopfold > summary")) && !qa(".lr-shoplist [data-lr-tell]").some(b => b.checkVisibility()) && q(".lr-shops").getBoundingClientRect().height < 110, q(".lr-shops").getBoundingClientRect().height);
+    q(".lr-shopfold").open = true;
     const tellBtn = (i, state) => qa(".lr-shoplist li")[i].querySelector('[data-lr-tell="' + state + '"]'), shopName = text(".lr-shoplist li b");
-    chk("the shops nearby are listed with how far they are, each with Open and Closed to tap", /Do you know these shops/.test(text(".lr-shops h2")) && /\d+ m$/.test(text(".lr-shoplist li small")) && qa(".lr-shoplist [data-lr-tell]").every(b => b.getBoundingClientRect().height >= 43.5 && b.getAttribute("aria-pressed") === "false"), text(".lr-shoplist"));
+    chk("one tap lists them with how far they are, each with Open and Closed", /\d+ m$/.test(text(".lr-shoplist li small")) && qa(".lr-shoplist [data-lr-tell]").every(b => b.getBoundingClientRect().height >= 43.5 && b.getAttribute("aria-pressed") === "false"), text(".lr-shoplist"));
     tellBtn(0, "open").click(); const wasOpen = tellBtn(0, "open").getAttribute("aria-pressed"); tellBtn(0, "closed").click();
-    chk("a tap marks a shop, and another tap changes the answer", wasOpen === "true" && tellBtn(0, "open").getAttribute("aria-pressed") === "false" && tellBtn(0, "closed").getAttribute("aria-pressed") === "true");
+    chk("a tap marks a shop, another tap changes the answer, and the list stays open", q(".lr-shopfold").open === true && wasOpen === "true" && tellBtn(0, "open").getAttribute("aria-pressed") === "false" && tellBtn(0, "closed").getAttribute("aria-pressed") === "true");
     q(".lr-addshop").open = true;
     q("[data-lr-addshop]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); await wait(80);
     chk("a missing shop needs a name", text("[data-lr-addshop] .lr-status").length > 5 && !q("[data-lr-drop]"), text("[data-lr-addshop] .lr-status"));
@@ -271,9 +273,9 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     chk("the quick report can be downloaded, and is not rated until the checked one arrives", !!q("[data-lr-pdf]") && !q("[data-lr-rate]") && !q("[data-lr-broker]") && !!q("[data-lr-facts]") && /quick version, not yet checked/.test(text(".lr-foot")));
 
     /* ---- the shops, corrected after paying ---- */
-    chk("the order page asks which of the report's shops have closed, and nothing is sent before Send", /Is one of these closed/.test(text("[data-lr-shopform] h2")) && qa("[data-lr-shopform] [data-lr-tell]").length >= 2 && q("[data-lr-sendshops]").disabled === true);
-    q('[data-lr-shopform] [data-lr-tell="closed"]').click(); await wait(80);
-    chk("a tap there turns Send on", q("[data-lr-sendshops]").disabled === false && !sent.some(s => /\/shops$/.test(s.path)));
+    chk("the order page asks which of the report's shops have closed, and nothing is sent before Send", q("[data-lr-shopform] .lr-shopfold").open === false && /Is a shop in the report closed\?\s*You can skip this/.test(text("[data-lr-shopform] summary")) && qa("[data-lr-shopform] [data-lr-tell]").length >= 2 && q("[data-lr-sendshops]").disabled === true);
+    q("[data-lr-shopform] .lr-shopfold").open = true; q('[data-lr-shopform] [data-lr-tell="closed"]').click(); await wait(80);
+    chk("a tap there turns Send on", q("[data-lr-shopform] .lr-shopfold").open === true && q("[data-lr-sendshops]").disabled === false && !sent.some(s => /\/shops$/.test(s.path)));
     q("[data-lr-sendshops]").click();
     await until(() => /We are counting again/.test(text(".lr-quick")));
     const toldNow = sent.filter(s => s.path === "/orders/" + NO + "/shops")[0];

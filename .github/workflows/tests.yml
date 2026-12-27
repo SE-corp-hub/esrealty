@@ -95,6 +95,8 @@ jobs:
         run: pip install --quiet numpy scipy "shapely>=2"
       - name: Run the road tests on small made-up maps
         run: python tests/location_access.py
+      - name: Run the test of which shops are left out
+        run: python tests/location_listed.py
 
   database-tests:
     name: Database access rules (Postgres)
