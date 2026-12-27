@@ -13,8 +13,8 @@ from rasterio.enums import Resampling
 sys.argv, ARGV = sys.argv[:1], sys.argv
 import loc
 
-STEP = 2          # every second grid cell: 0.005 degrees, about 550 m
-RING_CELLS = 4    # land cover is read at a quarter of a grid cell (about 70 m)
+STEP = 4          # every fourth grid cell: 0.005 degrees, about 550 m
+RING_CELLS = 2    # land cover is read at half of a grid cell (about 70 m)
 
 def province(name, lat, lon):
     b = lambda k: ds.field("bbox", k)
@@ -51,8 +51,10 @@ def main(name, lat, lon, out_path):
     loc.HALF = max(0.45, round(half + 0.005, 2))
     A = loc.Area((y0 + y1) / 2, (x0 + x1) / 2); n, S = A.n, loc.S
     print(f"{name}: grid {n} x {n}, {len(A.P)} places, map release {loc.rel.split('/')[-1]}", flush=True)
-    P1, P3 = A.ring(A.pop, 1), A.ring(A.pop, 3)
-    B3 = A.ring(A.grid([p[0] for p in A.P], [p[1] for p in A.P]), 3).round()
+    # The visitor sees what is within a walk, 500 m and 1 km. The 3 km ring only tells how full the map is there.
+    places = A.grid([p[0] for p in A.P], [p[1] for p in A.P])
+    P05, P1, P3 = A.ring(A.pop, .5), A.ring(A.pop, 1), A.ring(A.pop, 3)
+    B1, B3 = A.ring(places, 1).round(), A.ring(places, 3).round()
     # The province as a mask on the grid (row 0 is the south edge, as in loc.Area).
     t = rasterio.transform.from_origin(A.x0, A.y0 + n * S, S, S)
     land = rasterio.features.geometry_mask([g], (n, n), t, invert=True)[::-1]
@@ -60,6 +62,9 @@ def main(name, lat, lon, out_path):
     L = np.log(P3 + 1); m = land & (P3 > 300)
     e = np.quantile(L[m], np.linspace(0, 1, 21)); k = [m & (L >= u) & (L <= v) for u, v in zip(e, e[1:])]
     U3 = np.interp(L, [L[q].mean() for q in k], [B3[q].mean() for q in k])
+    L1 = np.log(P1 + 1); m = land & (P1 > 50)
+    e = np.quantile(L1[m], np.linspace(0, 1, 21)); k = [m & (L1 >= u) & (L1 <= v) for u, v in zip(e, e[1:])]
+    U1 = np.interp(L1, [L1[q].mean() for q in k], [B1[q].mean() for q in k])
     # House-size roofs within 1 km, from the building outlines' boxes (a box is a little larger than its roof).
     b = lambda q: ds.field("bbox", q)
     T = ds.dataset(f"{loc.rel}/theme=buildings/type=building/", filesystem=loc.s3).to_table(columns=["bbox"],
@@ -89,12 +94,12 @@ def main(name, lat, lon, out_path):
             ratio = B3[i, j] / max(U3[i, j], 1)
             s = "weak" if (ratio < .5 or P3[i, j] < 500) else "fair" if ratio < .8 else "strong"
             strength[s] += 1
-            cells.append([i // STEP, j // STEP, int(P1[i, j]), int(P3[i, j]), int(B3[i, j]), int(round(U3[i, j])), int(R1[i, j]), int(TREES[i, j]), int(CROPS[i, j]), int(BUILT[i, j]), int(GRASS[i, j]), s[0]])
+            cells.append([i // STEP, j // STEP, int(P05[i, j]), int(P1[i, j]), int(B1[i, j]), int(round(U1[i, j])), int(R1[i, j]), int(TREES[i, j]), int(CROPS[i, j]), int(BUILT[i, j]), int(GRASS[i, j]), s[0]])
     towns, bgys = names(name, (x0, y0, x1, y1))
     out = {"v": 1, "province": name, "release": loc.rel.split("/")[-1], "made": datetime.date.today().isoformat(), "population_year": 2020,
            "household_people": loc.REG["PH-40"][2] if name == "Batangas" else loc.REG[""][2],
            "lat0": round(A.y0 + S / 2, 6), "lon0": round(A.x0 + S / 2, 6), "step": S * STEP,
-           "cols": ["i", "j", "p1", "p3", "b3", "u3", "roofs", "trees", "crops", "built", "grass", "s"],
+           "cols": ["i", "j", "p05", "p1", "b1", "u1", "roofs", "trees", "crops", "built", "grass", "s"],
            "cells": cells, "towns": towns, "barangays": bgys}
     with open(out_path, "w") as f: json.dump(out, f, separators=(",", ":"), ensure_ascii=False)
     print(f"{len(cells):,} cells ({dict(strength)}), {len(towns)} towns, {len(bgys)} barangays -> {out_path}")

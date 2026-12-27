@@ -35,6 +35,7 @@
     ["car wash", /car ?wash/], ["gas station", /gas(oline)? ?station|fuel station|\bgasoline\b|\bgasolinahan/], ["water refilling", /^water$|water (refill|station|delivery|business)|refill|\btubig\b|purified|mineral water|alkaline/],
     ["milk tea/drinks", /milk ?tea|boba|juice|shake|\bbuko\b|lemonade/], ["coffee shop", /coffee|cafe|caf\u00e9|\bkape|kapihan/],
     ["pharmacy", /pharma|botika|drug ?store|mercury drug|watsons|generika|\btgp\b/], ["bakery", /bak(e|ery)|panader[iy]a|bread|tinapay|cake|pastr/],
+    ["sari-sari store", /sari.?sari|^sari\b|^tindahan$/], ["food stall/street food", /street ?food|food ?(stall|cart|kiosk|stand)|fish ?ball|kwek|isaw|ihaw|siomai|takoyaki|turon|palamig|siopao|shawarma|lechon manok|(bbq|barbecue|burger|lugaw|snack) ?(stand|stall|cart)/], ["fruit/vegetable stand", /fruit|vegetable|prutas|gulay/], ["tailoring/alterations", /tailor|patahi|sewing|modista|dress ?mak|alteration/],
     ["convenience/minimart", /sari|tindahan|mini ?(mart|grocery|stop)|convenience|7.?eleven|alfamart|uncle john|^store$|variety store|general merchandise/], ["grocery/supermarket", /grocery|supermarket|talipapa|wet market|palengke|tiangge/],
     ["rice mill", /rice ?mill|kiskisan/], ["meat/frozen/rice", /\bmeat|frozen|bigas|\brice\b|karne|chicken dealer|dressed chicken/], ["LPG", /\blpg\b|gasul/], ["laundry", /laund|labada/],
     ["salon/barber", /salon|barber|parlor|\bnails?\b|lash|pagupit/], ["school supplies", /school suppl/], ["printing/computer", /print|computer|piso ?net|internet caf|photocop|xerox/],
@@ -92,7 +93,7 @@
 
   // How each business of the calculator is named in a sentence.
   var NOUN = {
-    "sari-sari store": "a sari-sari store", "convenience/minimart": "a convenience store or minimart", "grocery/supermarket": "a grocery", "meat/frozen/rice": "a meat, frozen goods or rice store",
+    "sari-sari store": "a sari-sari store", "food stall/street food": "a food stall", "fruit/vegetable stand": "a fruit and vegetable stand", "tailoring/alterations": "a tailoring shop", "convenience/minimart": "a convenience store or minimart", "grocery/supermarket": "a grocery", "meat/frozen/rice": "a meat, frozen goods or rice store",
     "water refilling": "a water refilling station", "bakery": "a bakery", "LPG": "an LPG store", "laundry": "a laundry shop", "pharmacy": "a pharmacy", "salon/barber": "a salon or barber shop",
     "printing/computer": "a printing or computer shop", "tutorial/daycare": "a tutorial or daycare centre", "dorm/apartment": "an apartment or boarding house", "eatery/restaurant": "an eatery",
     "coffee shop": "a coffee shop", "milk tea/drinks": "a milk tea or drinks shop", "bar/nightlife": "a bar", "clothing/shoes": "a clothing or shoe store", "phones/electronics": "a phone and gadget store",
@@ -120,21 +121,23 @@
   /* The finding of each report section, as its heading. The page and the PDF both call this, so
    * the two never disagree. Every figure comes from the report record itself. */
   function nf(n) { return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+  function reach(km) { var m = Math.round((Number(km) || 0) * 1000); return m < 1000 ? m + " m" : (Math.round(m / 100) / 10) + " km"; }
   function heads(r) {
     r = r || {};
     var biz = r.businesses || [], top = biz[0], rings = (r.people || {}).rings || [], loc = r.location || {};
-    var r1 = rings.filter(function (x) { return x.km === 1; })[0], r3 = rings.filter(function (x) { return x.km === 3; })[0];
+    var r1 = rings.filter(function (x) { return x.km === 1; })[0], walk = ((r.access || {}).walkers || {}).min10, near = function (v) { v = Math.round(Number(v) || 0); var p = Math.pow(10, Math.max(0, String(v).length - 2)); return nf(Math.round(v / p) * p); };
     var out = { biz: "Businesses checked at this spot", people: "People and spending nearby", place: "The land around the spot", next: "What to do next" };
     if (top) {
       var here = Number(top.here) || 0, usual = Number(top.usual) || 0, name = title(top.name), bare = nounOf(top.name).replace(/^an? /, "") || name;
-      out.biz = here === 0 && usual > 0 ? "No " + bare + " within " + top.radius_km + " km"
+      out.biz = here === 0 && usual > 0 ? "No " + bare + " within " + reach(top.radius_km)
         : here < usual ? name + ": fewer here than usual"
         : "No business has a clear gap here";
     }
     // Where the roofs say far more people than the population map, the houses are the figure to trust.
     var rc = (r.people || {}).roof_check, roofs = rc && rc.people_from_roofs > 1.5 * rc.people_on_map;
-    if (roofs && r3) out.people = nf(rc.roofs) + " houses within 1 km, " + nf(r3.mid) + " people within 3 km";
-    else if (r1 && r3) out.people = "About " + nf(r1.mid) + " people within 1 km, " + nf(r3.mid) + " within 3 km";
+    var foot = walk == null ? "" : ", " + near(walk) + (roofs ? " people" : "") + " within a 10-minute walk";
+    if (roofs) out.people = nf(rc.roofs) + " houses within 1 km" + foot;
+    else if (r1) out.people = "About " + near(r1.mid) + " people within 1 km" + foot;
     else if (rings.length) out.people = "About " + nf(rings[rings.length - 1].mid) + " people within " + rings[rings.length - 1].km + " km";
     var cover = (loc.land_cover || []).slice().sort(function (a, b) { return b.pct_1km - a.pct_1km; })[0], sl = loc.slope_pct == null ? null : Number(loc.slope_pct);
     var ground = sl == null ? "" : sl < 3 ? "flat ground" : sl < 8 ? "a gentle slope" : sl < 18 ? "sloping ground" : "steep ground";

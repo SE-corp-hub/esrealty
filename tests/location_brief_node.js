@@ -38,7 +38,7 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 
   /* ---- the ten questions ---- */
   const all = ask(sample, "water refilling", { budget: "\u20b1100,000 to \u20b1300,000", tenure: "Mine" }, { experience: "No, this is my first" });
-  c("there are ten, each a question with a mark, a short answer and a section", all.length === 10 && all.every((x) => /\?$/.test(x.q) && B.MARK[x.level] === x.mark && x.a.length > 12 && x.a.length <= 130 && /\.$/.test(x.a) && x.to), all.filter((x) => x.a.length > 130).map((x) => x.a));
+  c("there are eleven, each a question with a mark, a short answer and a section", all.length === 11 && all[0].id === "access" && all.every((x) => /\?$/.test(x.q) && B.MARK[x.level] === x.mark && x.a.length > 12 && x.a.length <= 130 && /\.$/.test(x.a) && x.to), all.filter((x) => x.a.length > 130).map((x) => x.a));
   c("each question has its reason and its source", all.every((x) => B.WHY[x.id] && B.WHY[x.id].length === 2));
   c("no answer holds an empty figure", !all.concat(ask(sample, "pharmacy"), ask(sample, "grocery/supermarket")).some((x) => /NaN|undefined|null|Infinity/.test(x.a)));
   c("the plain words stay clear of licensed work and of promises", !/appraisal|feasibility study|highest and best use|guarantee/i.test(JSON.stringify([all, B.WHY, B.papers(sample, sample.businesses[0], {}), B.others(sample, {}), B.economy(sample)])));
@@ -47,18 +47,18 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
   c("experience moves the last question only", level(all, "ready") === "careful" && level(ask(sample, "water refilling", {}, { experience: "Yes" }), "ready") === "good" && level(ask(sample, "water refilling"), "ready") === "check");
   const near = clone(sample); near.location.volcano = { name: "Mayon", km: 5 };
   c("a volcano within 6 km is a problem and is named", level(ask(near, "water refilling"), "land") === "problem" && /Mayon volcano is 5 km away/.test(says(ask(near, "water refilling"), "land")));
-  const full = clone(sample); Object.assign(full.businesses[0], { here: 9, usual: 2, usual_low: 1, usual_high: 3 });
-  c("a crowded business has no room", level(ask(full, "water refilling"), "room") === "problem" && /9 are within/.test(says(ask(full, "water refilling"), "room")));
-  const bare = clone(sample); ["drivers", "economy", "traffic", "search"].forEach((k) => delete bare[k]); bare.businesses.forEach((b) => delete b.group);
-  c("an older report without the new parts still answers all ten", (() => { const q = ask(bare, "water refilling"); return q.length === 10 && !q.some((x) => /undefined|NaN/.test(x.a)) && level(q, "economy") === "check" && B.drivers(bare).length === 0 && B.economy(bare).length === 0; })());
-  c("the count adds up to ten and the heading never says good over a problem", (() => { const n = B.count(all); const bad = B.lead(ask(full, "water refilling")); return n.good + n.careful + n.problem + n.check === 10 && /problem/i.test(bad) && !/good/i.test(bad); })(), B.lead(ask(full, "water refilling")));
+  const full = clone(sample); Object.assign(full.businesses.find((b) => b.name === "water refilling"), { here: 9, usual: 2, usual_low: 1, usual_high: 3 });
+  c("a crowded business has no room", level(ask(full, "water refilling"), "room") === "problem" && /9 are within 500 m/.test(says(ask(full, "water refilling"), "room")));
+  const bare = clone(sample); ["drivers", "economy", "traffic", "search", "access"].forEach((k) => delete bare[k]); bare.businesses.forEach((b) => delete b.group);
+  c("an older report without the new parts still answers all of them", (() => { const q = ask(bare, "water refilling"); return q.length === 11 && level(q, "access") === "check" && !q.some((x) => /undefined|NaN/.test(x.a)) && level(q, "economy") === "check" && B.drivers(bare).length === 0 && B.economy(bare).length === 0; })());
+  c("the count adds up to eleven and the heading never says good over a problem", (() => { const n = B.count(all); const bad = B.lead(ask(full, "water refilling")); return n.good + n.careful + n.problem + n.check === 11 && /problem/i.test(bad) && !/good/i.test(bad); })(), B.lead(ask(full, "water refilling")));
   c("the short line names the best point and the first thing to watch", /^Best point: .+\. Watch first: .+\.$/.test(B.short(all)), B.short(all));
 
   /* ---- market drivers ---- */
   const water = sample.businesses.find((b) => b.name === "water refilling"), D = B.drivers(sample, water);
   c("at most ten places are shown, numbered from the nearest", D.length > 4 && D.length <= 10 && D.every((x, i) => x.n === i + 1 && (!i || D[i - 1].km <= x.km)));
-  c("the heading names a big employer or store within 5 km, not an office", /NYK Shipyard and Waltermart/.test(B.driverHead(sample)) && /No big crowd maker/.test(B.driverHead({ drivers: { places: [{ kind: "government", name: "Town hall", km: 1 }] } })));
-  c("a mall sells the same goods as a grocery, and helps a pharmacy only when near", B.effect("mall", 1, { group: "groceries" }) === "rival" && B.effect("mall", 1, { group: "health" }) === "helps" && B.effect("mall", 4, { group: "health" }) === "some" && B.effect("mall", 9, { group: "health" }) === "far");
+  c("the heading names a big employer or store within 5 km, not an office", /Waltermart San Pascual and Cocochem Agro Industrial Park are within 2 km/.test(B.driverHead(sample)) && /^No mall, factory or terminal within/.test(B.driverHead({ drivers: { places: [{ kind: "government", name: "Town hall", km: 1 }] } })));
+  c("a mall sells the same goods as a grocery, and helps a pharmacy only when people can walk from it", B.effect("mall", 0.8, { group: "groceries" }) === "rival" && B.effect("mall", 0.8, { group: "health" }) === "helps" && B.effect("mall", 1.4, { group: "health" }) === "far" && B.effect("factory", 3, { group: "eating out" }) === "far");
   c("numbers on the round map never cover each other", (() => { const P = B.layout(D, 0.17); return P.every((p, i) => Math.hypot(p.x, p.y) <= 1.001 && P.every((q, j) => i === j || Math.hypot(p.x - q.x, p.y - q.y) > 0.13)); })());
 
   /* ---- papers ---- */
@@ -75,7 +75,7 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 
   /* ---- wiring ---- */
   const page = L("js/location_report.js"), pdf = L("js/location_report_pdf.js"), loc = L("tools/location/loc.py");
-  c("the page, the PDF and the spreadsheet read the same ten answers", /S\.brief\(r, no, lot/.test(page) && /BR\.questions\(r, bb, bi, lot/.test(pdf) && /name: "Ten questions"/.test(pdf));
+  c("the page, the PDF and the spreadsheet read the same answers", /S\.brief\(r, no, lot/.test(page) && /BR\.questions\(r, bb, bi, lot/.test(pdf) && /name: "Questions"/.test(pdf));
   c("each town is scaled to its own census count, inside limits", /def to_census/.test(loc) && /ok=\.4<=q<=2\.5/.test(loc));
 
   for (const x of checks) console.log((x.ok ? "ok   " : "FAIL ") + x.name + (x.ok ? "" : "  [" + x.detail + "]"));

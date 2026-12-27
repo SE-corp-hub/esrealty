@@ -63,7 +63,7 @@ def photo(lat,lon,today,px=560,want=7,look=36):
     return {"data":"data:image/jpeg;base64,"+base64.b64encode(b.getvalue()).decode(),"half_m":PHOTO_HALF,"from":iso(days[0]),"to":iso(days[-1]),"passes":len(days),"credit":"Contains modified Copernicus Sentinel data "+days[-1][:4]}
 
 # ---------------------------------------------------------------- drawing paths
-MAIN=("motorway","trunk","primary"); MID=("secondary","tertiary"); SMALL=("residential","unclassified","living_street"); SKIP=("path","footway","steps","track","pedestrian","cycleway","bridleway")
+MAIN=("motorway","trunk","primary"); MID=("secondary","tertiary"); SMALL=("residential","unclassified","living_street","service"); SKIP=("path","footway","steps","track","pedestrian","cycleway","bridleway")
 def _parts(g):
     if g.is_empty: return
     if hasattr(g,"geoms"):
@@ -123,13 +123,13 @@ def maps(lat,lon,over):
                 if n not in seen or q.length>seen[n][0]: seen[n]=(q.length,m.x,m.y,MAIN.index(c) if c in MAIN else 3)
         o["roads"]=_spread([(x,y,n) for n,(l,x,y,r) in sorted(seen.items(),key=lambda v:(v[1][3],-v[1][0])) if abs(x)<half*.7 and abs(y)<half*.9 and math.hypot(x,y)>half*.12],gap*.9,4)
         return o
-    NEAR,WIDE,CLOSE=3300,10400,190
+    NEAR,WIDE,CLOSE=1150,3300,190  # the customers' 1 km, the wider area, and the lots beside the pin
     with cf.ThreadPoolExecutor(4) as ex:
         rn,wn,ww,lb=ex.submit(roads,NEAR),ex.submit(water,NEAR),ex.submit(water,WIDE),ex.submit(names,WIDE)
         bl=ex.submit(lambda:[flat(b["geometry"]) for b in over("theme=buildings/type=building",["geometry"],lat,lon,CLOSE*1.5/111000/k)])
         rn,wn,ww,lb,bl=[f.result() for f in (rn,wn,ww,lb,bl)]
     rw=[(flat(r["geometry"]),r["class"] or "",name(r)) for r in over("theme=transportation/type=segment",["class","names","geometry"],lat,lon,WIDE/111000/k*1.02) if r["class"] in MAIN+MID]
-    out={"near":draw(NEAR,rn,wn,lb,6,1100,True),"wide":draw(WIDE,rw,ww,[x for x in lb if x[0]<=1] or lb,35,3600,False)}
+    out={"near":draw(NEAR,rn,wn,lb,2.5,420,True),"wide":draw(WIDE,rw,ww,lb,8,1100,False)}
     box=shapely.box(-CLOSE,-CLOSE,CLOSE,CLOSE); cl=lambda c:_lines([g for g,x,_ in rn if x in c and g.intersects(box)],box,.6)
     out["close"]={"half_m":CLOSE,"roofs":_areas([g for g in bl if g.geom_type in("Polygon","MultiPolygon")],box,.5,8),"main":cl(MAIN+MID),"small":cl(SMALL+("service","unknown","")),"water":_areas([g for g,_ in wn if g.geom_type in("Polygon","MultiPolygon")],box,.6,20),"stream":_lines([g for g,_ in wn if g.geom_type in("LineString","MultiLineString")],box,.6)}
     return out
@@ -190,26 +190,29 @@ def traffic(lat,lon,over,people5,places):
     draws,seen,kinds=[],set(),collections.Counter()
     for m,sd,n,cat in places:
         low=n.lower(); kind=next((t for t,rx,words in DRAWS if re.search(rx,cat) and re.search(words,low)),None)
-        if kind and low not in seen and m<=1500 and not re.search(r"\b(old|former|closed)\b",low):
+        if kind and low not in seen and m<=1000 and not re.search(r"\b(old|former|closed)\b",low):
             seen.add(n.lower()); kinds[kind]+=1
             if kinds[kind]<=(3 if kind=="school" else 2): draws.append({"name":n[:80],"kind":kind,"m":m,"side":sd})  # the nearest few of each kind
     return {"roads":pick,"counted_near":near,"draws":draws[:8],"draws_by_kind":dict(kinds),"tested":{"counts":len(C),"in_range_pct":70}}
 
 # ---------------------------------------------------------------- where people live
-def people_grid(A):
-    # The population map around the pin as one digit a square (0 none, 9 the fullest), rows from the north.
-    c=A.n//2; h=12; a=A.pop[c-h:c+h+1,c-h:c+h+1][::-1]; top=float(a.max())
+def people_grid(A,S_=.00125):  # S_: the grid square of loc.py
+    # The population map within 1 km of the pin as one digit a square (0 none, 9 the fullest), rows from the north.
+    c=A.n//2; h=8; a=A.pop[c-h:c+h+1,c-h:c+h+1][::-1]; top=float(a.max())
     d=np.where(a>0,np.clip(np.ceil(9*np.sqrt(a/top)),1,9),0).astype(int) if top>0 else np.zeros_like(a,int)
-    return {"n":2*h+1,"cell":f"{round(.0025*111320*A.k)},{round(.0025*110900)}","rows":" ".join("".join(map(str,r)) for r in d)}
+    return {"n":2*h+1,"cell":f"{round(S_*111320*A.k)},{round(S_*110900)}","rows":" ".join("".join(map(str,r)) for r in d)}
 
-def scene(lat,lon,today,over,A,people5,table=None):
+def scene(lat,lon,today,over,A,people5,table=None,homes=None,town=""):
     # Every part stands alone: one that cannot be read is left out and named, and the report says so.
     out={}; missing=[]; k=math.cos(math.radians(lat))
     side=lambda dx,dy:"N NE E SE S SW W NW".split()[int((math.degrees(math.atan2(dx,dy))+382.5)%360//45)]
-    P=sorted((round(A.km(p)*1000),side((p[1]-lon)*k,p[0]-lat),p[2],p[3] or p[5]) for p in A.P if A.km(p)<=1.5 and p[7]>=(.75 if people5>DENSE else .5))  # a city centre collects places put there by mistake, so only sure ones count
-    with cf.ThreadPoolExecutor(4) as ex:
+    P=sorted((round(A.km(p)*1000),side((p[1]-lon)*k,p[0]-lat),p[2],p[3] or p[5]) for p in A.P if A.km(p)<=1 and p[7]>=(.75 if people5>DENSE else .5))  # a city centre collects places put there by mistake, so only sure ones count
+    # Every place within a walk, with where it stands in metres, for the way in.
+    spots=[((p[1]-lon)*111320*k,(lat-p[0])*110900,p[2],p[3] or p[5]) for p in A.P if A.km(p)<=1.2 and p[2] and p[7]>=(.75 if people5>DENSE else .5)]
+    with cf.ThreadPoolExecutor(5) as ex:
         import drivers  # malls, factories, ports and the rest that bring people: drivers.py beside this file
-        jobs={"drivers":ex.submit(drivers.drivers,lat,lon,table,people5),"photo":ex.submit(photo,lat,lon,today),"maps":ex.submit(maps,lat,lon,over),"traffic":ex.submit(traffic,lat,lon,over,people5,P),"people":ex.submit(people_grid,A)}
+        import access   # the nearest road, the way from the main road, who can reach the pin: access.py beside this file
+        jobs={"drivers":ex.submit(drivers.drivers,lat,lon,table,people5),"photo":ex.submit(photo,lat,lon,today),"maps":ex.submit(maps,lat,lon,over),"traffic":ex.submit(traffic,lat,lon,over,people5,P),"people":ex.submit(people_grid,A),"access":ex.submit(lambda:access.access(lat,lon,over,homes,A.fine,spots,access.centre(lat,lon,over,town),people5))}
         for n,j in jobs.items():
             try: out[n]=j.result()
             except Exception as e: missing.append(n)

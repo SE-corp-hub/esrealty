@@ -81,6 +81,21 @@ jobs:
           done
           exit $fail
 
+  location-roads:
+    name: Location report, the way in to a lot (Python)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: tools/location/requirements.txt
+      - name: Install what the road network needs
+        run: pip install --quiet numpy scipy "shapely>=2"
+      - name: Run the road tests on small made-up maps
+        run: python tests/location_access.py
+
   database-tests:
     name: Database access rules (Postgres)
     runs-on: ubuntu-latest

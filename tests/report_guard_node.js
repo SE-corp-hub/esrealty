@@ -17,8 +17,8 @@ function report() {
       confidence: "medium", confidence_why: "Coverage is 204 places against 274.",
       score: 60, score_parts: [{ name: "People", points: 15, max: 25 }, { name: "Gap", points: 15, max: 25 }, { name: "Access", points: 15, max: 25 }, { name: "Data", points: 15, max: 25 }],
     },
-    businesses: [{ name: "water refilling", radius_km: 2, here: 0, usual: 0.7, spending_month: 2500000 }],
-    people: { rings: [{ km: 1, low: 1300, mid: 1468, high: 9100 }, { km: 3, low: 27000, mid: 29276, high: 32000 }] },
+    businesses: [{ name: "water refilling", radius_km: 1, here: 0, usual: 0.7, spending_month: 2500000 }],
+    people: { rings: [{ km: 1, low: 1300, mid: 1468, high: 9100 }, { km: 0.5, low: 400, mid: 460, high: 520 }] },
     location: { notes: [] },
     checks: { avoid: [], land_facts: [], visit_checklist: ["Count the shops within 500 m at 7 AM and 5 PM."], limits: ["It is a data report, not an appraisal."], next_step: "Visit the site." },
     numbers: [1468, 29276, 204, 274, 0.53, 2500000],
@@ -46,7 +46,7 @@ function report() {
   c("a figure rounded to the hundred, and an exact one, pass", g.numberGuard(r).length === 0, JSON.stringify(g.numberGuard(r)));
   r = report(); r.verdict.sentence = "About 31,000 people live within 3 km.";
   c("rounding that changes the figure by more than 2.5% is refused", g.numberGuard(r).length === 1);
-  r = report(); r.verdict.sentence = "The 2024 census and 3 of the 5 nearest shops were checked, and the low end is 27,000.";
+  r = report(); r.verdict.sentence = "The 2024 census and 3 of the 5 nearest shops were checked, and the high end is 9,100.";
   c("years, small counts and figures from the report's own tables pass", g.numberGuard(r).length === 0, JSON.stringify(g.numberGuard(r)));
   c("the site-visit checklist is an instruction and is not checked", g.numberGuard(base).length === 0 && /500/.test(base.checks.visit_checklist[0]));
   c("the order's own price may be stated", (() => { const x = report(); x.verdict.confidence_why = "You paid P999 for this report."; return g.numberGuard(x, [999]).length === 0 && g.numberGuard(x).length === 1; })());

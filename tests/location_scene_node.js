@@ -20,7 +20,7 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 
   /* ---- the startup costs are published figures, each with its source ---- */
   const every = Object.keys(M.START).flatMap((k) => M.start(k).map((o) => [k, o]));
-  c("every startup cost names its source and year, and runs low to high", every.length >= 40 && every.every(([, o]) => o.source && /^20\d\d$/.test(o.year) && o.low > 0 && (o.high == null || o.high >= o.low)), every.filter(([, o]) => !(o.source && o.low > 0)).map((x) => x[0]).join(", "));
+  c("every startup cost names its source and year, and runs low to high", every.length >= 40 && every.every(([, o]) => o.source && /^(read in )?20\d\d$/.test(o.year) && o.low > 0 && (o.high == null || o.high >= o.low)), every.filter(([, o]) => !(o.source && o.low > 0)).map((x) => x[0]).join(", "));
   c("a business with no published cost has none, and is not given a guess", M.start("gym").length === 0 && M.defaults({ name: "gym" }, "Calabarzon", {}).setup === 0);
   c("every business with a cost or an example price is one the calculator knows", Object.keys(M.START).concat(Object.keys(M.RUN)).every((k) => data.businesses.some((b) => b.name === k)), Object.keys(M.START).concat(Object.keys(M.RUN)).filter((k) => !data.businesses.some((b) => b.name === k)).join(", "));
 
@@ -48,9 +48,9 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
   c("the five-year figure says which country it is from", low.rows.some((x) => /United States/.test(x.why) && /No Philippine figure is published/.test(x.why)));
 
   /* ---- maps, photo and traffic ---- */
-  const maps = S.mapsOf(sample), water = sample.businesses[0], f = S.frame(water, maps), on = S.rivalsOn(water, f.half);
-  c("the sample report carries a photo, three maps, a people grid and traffic", !!S.photoOf(sample) && maps.near.half_m === 3300 && maps.close.half_m === 190 && S.peopleCells(sample.scene.people).length > 100 && sample.traffic.roads.length >= 1);
-  c("a business with none in its circle is drawn far enough out to show the nearest one", water.here === 0 && on.named.length === 1 && f.half > 2000 && Math.abs(Math.hypot(on.named[0].x, on.named[0].y) / 1000 - water.rivals[0].km) < 0.1, JSON.stringify(on.named));
+  const maps = S.mapsOf(sample), lone = require("../tools/location/quick_report.js").quick(JSON.parse(L("tests/fixtures/location-full-noroad.json")), { order_no: "LR-TEST0001", goal: { mode: "best" }, lot: { area: "50 to 200 sqm" }, place: {} }, "2026-12-27").report, stall = lone.businesses.find((b) => b.here === 0 && b.rivals.length === 1 && b.radius_km < 1), f = S.frame(stall, S.mapsOf(lone)), on = S.rivalsOn(stall, f.half);
+  c("the sample report carries a photo, four maps, a people grid and traffic", !!S.photoOf(sample) && maps.near.half_m === 1150 && maps.wide.half_m === 3300 && maps.close.half_m === 190 && maps.access.half_m >= 450 && S.peopleCells(sample.scene.people).length > 100 && sample.traffic.roads.length >= 1);
+  c("a business with none in its circle is drawn far enough out to show the nearest one", on.named.length === 1 && f.half >= 1000 * stall.rivals[0].km && f.half > 2000 * stall.radius_km && Math.abs(Math.hypot(on.named[0].x, on.named[0].y) / 1000 - stall.rivals[0].km) < 0.1, JSON.stringify([stall.name, f.half, on.named]));
   c("only drawing letters pass into a map, never markup", S.safe("M0 0l5-3z") === "M0 0l5-3z" && S.safe('M0 0"/><script>') === "");
   c("only a JPEG made for the report passes as a photo", S.photoOf({ scene: { photo: { data: "https://example.com/a.jpg" } } }) === null && S.photoOf({ scene: { photo: { data: 'data:image/jpeg;base64,AA"onload=' } } }) === null);
   const rows = S.trafficRows(sample);
@@ -67,7 +67,7 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
   c("a draft carries the pictures and the traffic, and its sources name them", !!d.scene && !!d.traffic && d.about.sources.some((s) => /Sentinel-2/.test(s.name)) && d.about.sources.some((s) => /JICA/.test(s.name)));
   c("a report with its pictures stays under the size the function takes", size > 60000 && size < g.REPORT_MAX_BYTES, size);
   const wi = whatIf(data, data.businesses.filter((b) => b.name === "water refilling")[0]);
-  c("what could change is written from the calculator's figures", wi.length === 3 && wi.map((x) => x.tone).join() === "down,up,watch" && /about 50 of every 100/.test(wi[0].text), JSON.stringify(wi.map((x) => x.text)));
+  c("what could change is written from the calculator's figures", wi.length === 3 && wi.map((x) => x.tone).join() === "down,up,watch" && /There is 1 within 500 m\. .* about 67 of every 100/.test(wi[0].text), JSON.stringify(wi.map((x) => x.text)));
   c("no sentence on the money side promises an income", ![L("js/location_scene.js"), L("js/location_money.js")].some((s) => /you will earn|guaranteed|sure profit/i.test(s)) && /not a forecast or a promise of income/.test(L("js/location_scene.js")) && /not a forecast or a promise of income/.test(L("js/location_report_pdf.js")));
 
   /* ---- the spreadsheet's calculator ---- */

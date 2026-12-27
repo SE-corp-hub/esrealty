@@ -17,67 +17,79 @@ from rasterio.windows import from_bounds
 from scipy.signal import fftconvolve
 os.environ.update(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR")
 POP="/vsicurl/https://dataforgood-fb-data.s3.amazonaws.com/hrsl-cogs/hrsl_general/hrsl_general-latest.vrt"
-# business: (map categories, words in the name, km people travel for it, spending group, kind)
+# business: (map categories, words in the name, km its customers come from, spending group, kind)
+# The report is for micro businesses, 9 in 10 of all businesses in the country (DTI, 2023), and their buyers come
+# on foot or by a short tricycle ride. So nothing here reaches beyond 1 km, and what a house needs every day
+# reaches less: in Metro Manila three in four walks are 680 m or shorter (Tolentino and Sigua, 2022).
 # kind: N neighbourhood daily need, C town-centre shop or service, D destination people travel to, H roadside (passing traffic), B sells to businesses, L needs land
 B={
-"sari-sari store":("","sari.?sari|variety store",1,"groceries","N"),
-"convenience/minimart":("convenience_store","7-?eleven|alfamart|uncle john|dali|o!? ?save|mini ?mart",2,"groceries","N"),
-"grocery/supermarket":("grocery_store warehouse_club_store","grocery|supermarket|savemore|puregold|hypermarket",3,"groceries","C"),
-"meat/frozen/rice":("butcher_shop wholesaler produce_store","meat ?shop|frozen|bigasan|rice (store|dealer|retail)",2,"groceries","N"),
-"water refilling":("bottled_water_company","water (refill|station)|refilling station|purified (drinking )?water",2,"groceries","N"),
-"bakery":("bakery","bakery|bakeshop|panaderia|bakeshoppe",2,"groceries","N"),
-"LPG":("","lpg|gasul|solane",3,"housing+utilities","N"),
-"laundry":("laundry_service","laundr|labada",2,"personal care","N"),
-"pharmacy":("pharmacy_and_drug_store","pharmacy|botika|drugstore",2,"health","N"),
-"salon/barber":("beauty_salon barber hair_salon nail_salon","salon|barber",2,"personal care","N"),
-"printing/computer":("printing_service internet_cafe it_service_and_computer_repair","printing|internet caf|pisonet|computer shop",2,"phone+internet","N"),
-"tutorial/daycare":("tutoring_service preschool day_care_preschool","tutorial|daycare|day care|learning center",3,"education","N"),
-"dorm/apartment":("condominium service_apartment","dorm|bed ?space|boarding house|apartment|apartelle",3,"housing+utilities","N"),
-"eatery/restaurant":("restaurant fast_food_restaurant food_truck_stand diner","eatery|carinderia|lomi|grill",3,"eating out","C"),
-"coffee shop":("coffee_shop cafe","coffee|kape",3,"eating out","C"),
-"milk tea/drinks":("non_alcoholic_beverage_venue smoothie_juice_bar","milk ?tea|boba",2,"eating out","C"),
-"bar/nightlife":("bar lounge",r"resto ?bar|\bktv\b|videoke|karaoke",5,"alcohol+tobacco","C"),
-"clothing/shoes":("clothing_store shoe_store womens_clothing_store fashion_accessories_store",r"ukay|boutique|apparel|\brtw\b",3,"clothing","C"),
-"phones/electronics":("electronics_store","cellphone|gadget",3,"phone+internet","C"),
-"furniture/appliances":("furniture_store appliance_store home_goods_store","furniture|appliance",5,"durables","C"),
-"hardware":("hardware_store building_supply_store home_improvement_store","hardware|construction supply",3,"house upkeep","C"),
-"bank/lending/pawnshop":("bank_or_credit_union money_transfer_service installment_loans pawn_shop","pawnshop|lending|palawan|cebuana|lhuillier|remit",3,"","C"),
-"courier/cargo":("b2b_transportation_and_storage_service",r"j&t|\blbc\b|flash express|ninja ?van|courier|cargo",3,"","C"),
-"dental clinic":("dental_clinic","dental",5,"health","C"),
-"medical clinic/lab":("primary_care_or_general_clinic outpatient_care_facility diagnostics_imaging_or_lab_service pediatric_clinic reproductive_perinatal_and_womens_care","diagnostic|medical clinic|lying.?in",5,"health","C"),
-"optical":("vision_or_eye_care_clinic eyewear_store","optical|eye clinic",5,"health","C"),
-"gym":("gym",r"\bgym\b|fitness",3,"recreation","C"),
-"spa/massage":("wellness_service",r"\bspa\b|massage",5,"personal care","C"),
-"pet shop/vet":("animal_and_pet_store veterinarian pet_groomer",r"\bvet|animal clinic|pet shop|grooming",5,"recreation","C"),
-"private school":("private_school religious_school","academy|montessori",5,"education","C"),
-"car/motorcycle dealer":("auto_dealer vehicle_dealer","motortrade|motorcentral",5,"transport","C"),
-"gas station":("gas_station fueling_station","petron|shell|caltex|seaoil|phoenix",3,"transport","H"),
-"car wash":("car_wash auto_detailing",r"car ?wash|auto ?spa",3,"transport","H"),
-"auto/motor repair":("automotive_repair tire_dealer_and_repair motorcycle_repair auto_body_shop","vulcaniz|auto repair|talyer|motor ?shop",3,"transport","H"),
-"auto/motor parts":("vehicle_parts_store","auto ?(parts|supply)|motor ?parts",3,"transport","H"),
-"private pool/resort":("resort swimming_pool","resort|private pool",10,"hotels+resorts","D"),
-"hotel/inn":("hotel inn bed_and_breakfast",r"hotel|\binn\b|pension",10,"hotels+resorts","D"),
-"vacation rental/campsite":("private_lodging campground","airbnb|staycation|glamping|camp ?site",10,"hotels+resorts","D"),
-"events place":("event_venue","events? (place|venue|center|hall)|pavilion|function hall",10,"recreation","D"),
-"sports court/field":("sport_court sport_or_fitness_facility","covered court|badminton|pickleball|futsal",5,"recreation","D"),
-"amusement/attraction":("amusement_park water_park",r"theme park|playground|kiddie|\bzoo\b",10,"recreation","D"),
-"hospital":("hospital","hospital|medical center",10,"health","D"),
-"funeral/memorial":("funeral_service","funeral|memorial (park|garden)",10,"","D"),
-"farm/agri-tourism":("farm",r"\bfarm\b",10,"recreation","L"),
-"plant nursery/garden":("nursery_and_gardening_store","garden|plant nursery",5,"","L"),
-"storage/warehouse":("storage_facility warehouse","self.storage|warehouse|bodega",10,"","B"),
-"agri supply/feeds":("agricultural_service","agri|feeds|poultry supply",5,"","B"),
-"factory/manufacturing":("manufacturer","manufacturing|fabrication",10,"","B"),
-"construction/contractor":("building_or_construction_service contractor","construction|builders|contractor",10,"","B"),
-"subdivision/real estate office":("real_estate_service","realty|real estate|subdivision",10,"","B"),
+"sari-sari store":("","sari.?sari|variety store",.3,"groceries","N"),
+"convenience/minimart":("convenience_store","7-?eleven|alfamart|uncle john|dali|o!? ?save|mini ?mart",.5,"groceries","N"),
+"food stall/street food":("food_stand food_truck_stand street_vendor","street ?food|food ?(stall|cart|kiosk|stand)|fish ?ball|siomai|kwek|isaw|ihaw|turon|lechon manok|shawarma|takoyaki|siopao",.3,"eating out","N"),
+"fruit/vegetable stand":("produce_store","fruit ?(stand|store|stall|dealer)|fruits|vegetable|gulay|prutas",.5,"groceries","N"),
+"grocery/supermarket":("grocery_store warehouse_club_store","grocery|supermarket|savemore|puregold|hypermarket",1,"groceries","C"),
+"meat/frozen/rice":("butcher_shop wholesaler produce_store","meat ?shop|frozen|bigasan|rice (store|dealer|retail)",.5,"groceries","N"),
+"water refilling":("bottled_water_company","water (refill|station)|refilling station|purified (drinking )?water",.5,"groceries","N"),
+"bakery":("bakery","bakery|bakeshop|panaderia|bakeshoppe",.5,"groceries","N"),
+"LPG":("","lpg|gasul|solane",1,"","N"),
+"laundry":("laundry_service","laundr|labada",1,"personal care","N"),
+"pharmacy":("pharmacy_and_drug_store","pharmacy|botika|drugstore",1,"health","N"),
+"salon/barber":("beauty_salon barber hair_salon nail_salon","salon|barber",.5,"personal care","N"),
+"printing/computer":("printing_service internet_cafe it_service_and_computer_repair","printing|internet caf|pisonet|computer shop",.5,"phone+internet","N"),
+"tutorial/daycare":("tutoring_service preschool day_care_preschool","tutorial|daycare|day care|learning center",1,"education","N"),
+"dorm/apartment":("condominium service_apartment","dorm|bed ?space|boarding house|apartment|apartelle",1,"housing+utilities","N"),
+"eatery/restaurant":("restaurant fast_food_restaurant food_truck_stand diner","eatery|carinderia|lomi|grill",.5,"eating out","C"),
+"coffee shop":("coffee_shop cafe","coffee|kape",1,"eating out","C"),
+"milk tea/drinks":("non_alcoholic_beverage_venue smoothie_juice_bar","milk ?tea|boba",.5,"eating out","C"),
+"bar/nightlife":("bar lounge",r"resto ?bar|\bktv\b|videoke|karaoke",1,"alcohol+tobacco","C"),
+"tailoring/alterations":("sewing_and_alterations","tailor|patahian|modista|dress ?maker|alteration",1,"clothing","N"),
+"clothing/shoes":("clothing_store shoe_store womens_clothing_store fashion_accessories_store",r"ukay|boutique|apparel|\brtw\b",1,"clothing","C"),
+"phones/electronics":("electronics_store","cellphone|gadget",1,"phone+internet","C"),
+"furniture/appliances":("furniture_store appliance_store home_goods_store","furniture|appliance",1,"durables","C"),
+"hardware":("hardware_store building_supply_store home_improvement_store","hardware|construction supply",1,"house upkeep","C"),
+"bank/lending/pawnshop":("bank_or_credit_union money_transfer_service installment_loans pawn_shop","pawnshop|lending|palawan|cebuana|lhuillier|remit",1,"","C"),
+"courier/cargo":("b2b_transportation_and_storage_service",r"j&t|\blbc\b|flash express|ninja ?van|courier|cargo",1,"","C"),
+"dental clinic":("dental_clinic","dental",1,"health","C"),
+"medical clinic/lab":("primary_care_or_general_clinic outpatient_care_facility diagnostics_imaging_or_lab_service pediatric_clinic reproductive_perinatal_and_womens_care","diagnostic|medical clinic|lying.?in",1,"health","C"),
+"optical":("vision_or_eye_care_clinic eyewear_store","optical|eye clinic",1,"health","C"),
+"gym":("gym",r"\bgym\b|fitness",1,"recreation","C"),
+"spa/massage":("wellness_service",r"\bspa\b|massage",1,"personal care","C"),
+"pet shop/vet":("animal_and_pet_store veterinarian pet_groomer",r"\bvet|animal clinic|pet shop|grooming",1,"recreation","C"),
+"private school":("private_school religious_school","academy|montessori",1,"education","C"),
+"car/motorcycle dealer":("auto_dealer vehicle_dealer","motortrade|motorcentral",1,"transport","C"),
+"gas station":("gas_station fueling_station","petron|shell|caltex|seaoil|phoenix",1,"transport","H"),
+"car wash":("car_wash auto_detailing",r"car ?wash|auto ?spa",1,"transport","H"),
+"auto/motor repair":("automotive_repair tire_dealer_and_repair motorcycle_repair auto_body_shop","vulcaniz|auto repair|talyer|motor ?shop",1,"transport","H"),
+"auto/motor parts":("vehicle_parts_store","auto ?(parts|supply)|motor ?parts",1,"transport","H"),
+"private pool/resort":("resort swimming_pool","resort|private pool",1,"hotels+resorts","D"),
+"hotel/inn":("hotel inn bed_and_breakfast",r"hotel|\binn\b|pension",1,"hotels+resorts","D"),
+"vacation rental/campsite":("private_lodging campground","airbnb|staycation|glamping|camp ?site",1,"hotels+resorts","D"),
+"events place":("event_venue","events? (place|venue|center|hall)|pavilion|function hall",1,"recreation","D"),
+"sports court/field":("sport_court sport_or_fitness_facility","covered court|badminton|pickleball|futsal",1,"recreation","D"),
+"amusement/attraction":("amusement_park water_park",r"theme park|playground|kiddie|\bzoo\b",1,"recreation","D"),
+"hospital":("hospital","hospital|medical center",1,"health","D"),
+"funeral/memorial":("funeral_service","funeral|memorial (park|garden)",1,"","D"),
+"farm/agri-tourism":("farm",r"\bfarm\b",1,"recreation","L"),
+"plant nursery/garden":("nursery_and_gardening_store","garden|plant nursery",1,"","L"),
+"storage/warehouse":("storage_facility warehouse","self.storage|warehouse|bodega",1,"","B"),
+"agri supply/feeds":("agricultural_service","agri|feeds|poultry supply",1,"","B"),
+"factory/manufacturing":("manufacturer","manufacturing|fabrication",1,"","B"),
+"construction/contractor":("building_or_construction_service contractor","construction|builders|contractor",1,"","B"),
+"subdivision/real estate office":("real_estate_service","realty|real estate|subdivision",1,"","B"),
 }
+# Kinds that are rarely a micro business (up to P3 million in assets, land not counted, and at most 9 workers), or whose
+# buyers travel from far away. They are counted when a customer asks for one, but never put forward.
+BIGGER={"private school","car/motorcycle dealer","gas station","private pool/resort","hotel/inn","vacation rental/campsite","events place","sports court/field","amusement/attraction","hospital","funeral/memorial","farm/agri-tourism","storage/warehouse","factory/manufacturing","construction/contractor","subdivision/real estate office"}
 KIND={"N":"neighbourhood","C":"town centre","D":"destination","H":"roadside","B":"business buyers","L":"land-based","":"-"}
 GEN={"schools":"elementary_school high_school middle_school college_university place_of_learning","hospitals":"hospital","government offices":"government_office","churches":"christian_place_of_worship place_of_worship","factories":"manufacturer industrial_facility_or_service","markets/malls":"farmers_market market shopping_mall department_store","banks":"bank_or_credit_union","hotels/resorts":"hotel resort","transport":"public_transit_facility_or_service"}
 # PSA FIES 2023 family spending a year by region (pesos) and 2020 census people per household
 REG={"PH-00":("NCR",385050,3.8),"PH-15":("CAR",247860,4.1),"PH-01":("Ilocos",232440,4.1),"PH-02":("Cagayan Valley",214000,4.1),"PH-03":("Central Luzon",298700,4.1),"PH-40":("Calabarzon",310320,4.0),"PH-41":("Mimaropa",189770,4.1),"PH-05":("Bicol",202620,4.4),"PH-06":("Western Visayas",229740,4.1),"PH-07":("Central Visayas",218030,4.1),"PH-08":("Eastern Visayas",199910,4.2),"PH-09":("Zamboanga Peninsula",200930,4.3),"PH-10":("Northern Mindanao",202580,4.2),"PH-11":("Davao",204330,3.9),"PH-12":("Soccsksargen",202340,4.1),"PH-13":("Caraga",213120,4.2),"PH-14":("BARMM",168910,5.9),"NIR":("Negros Island",203840,4.1),"":("Philippines average",258050,4.1)}
 # national share of family spending by group (PSA FIES 2023)
 SPEND={"groceries":.3534,"eating out":.0557,"housing+utilities":.2294,"transport":.0678,"personal care":.037,"phone+internet":.0338,"education":.033,"health":.0296,"house upkeep":.0258,"durables":.0206,"clothing":.0193,"alcohol+tobacco":.0142,"recreation":.0084,"hotels+resorts":.0009}
-S=0.0025; HALF=0.45
+# Maps miss nearly all sari-sari stores. The country has about 1.3 million of them (Packworks, 2025) for 112.7 million
+# people (census, 2024): one for about every 87 people.
+ONE_FOR=87
+S=0.00125; HALF=0.45  # a grid square is about 140 m: small enough to tell 300 m from 500 m
 GROW=float(next((x[5:] for x in sys.argv if x.startswith("grow=")),1)); CENSUS=float(next((x[7:] for x in sys.argv if x.startswith("census=")),0)); sys.argv=[x for x in sys.argv if not x.startswith(("grow=","census="))]
 AUTO=len(sys.argv)>1 and sys.argv[1]=="data"
 FULL=len(sys.argv)>1 and sys.argv[1]=="full"  # `full` is `data` plus the facts of `near`, for the quick report
@@ -86,11 +98,17 @@ rel=sorted(f.path for f in s3.get_file_info(fs.FileSelector("overturemaps-us-wes
 SETS={}  # one opened dataset a theme: the first question to it reads the index of every file (20 s for buildings), later ones do not
 def table(theme,cols,lat,lon,h,least=0):
     # least: only shapes at least this many degrees wide and tall (large roofs)
-    b=lambda k:ds.field("bbox",k); f=(b("xmin")>lon-h)&(b("xmin")<lon+h)&(b("ymin")>lat-h)&(b("ymin")<lat+h)
+    # Everything that touches the window, so a long road or a lake that starts outside it is not missed.
+    b=lambda k:ds.field("bbox",k); f=(b("xmin")<lon+h)&(b("xmax")>lon-h)&(b("ymin")<lat+h)&(b("ymax")>lat-h)
     if least: f=f&(b("xmax")-b("xmin")>least)&(b("ymax")-b("ymin")>least)
     if theme not in SETS: SETS[theme]=ds.dataset(f"{rel}/{theme}/",filesystem=s3)
     return SETS[theme].to_table(columns=cols,filter=f)
-def over(theme,cols,lat,lon,h,least=0): return table(theme,cols,lat,lon,h,least).to_pylist()
+def over(theme,cols,lat,lon,h,least=0): return [latin(r) for r in table(theme,cols,lat,lon,h,least).to_pylist()] if "names" in cols else table(theme,cols,lat,lon,h,least).to_pylist()
+def latin(r):
+    # A few names on the map are in another alphabet only (Taal park is in Amharic). Then the English or Filipino name, or none.
+    n=r.get("names") or {}; p=n.get("primary") or ""
+    if p and not re.search("[A-Za-z0-9]",p): c=dict(n.get("common") or []); n["primary"]=c.get("en") or c.get("fil") or c.get("tl") or ""
+    return r
 def place(lat,lon):
     # barangay, town, province and region of a pin, the region's spending figures and the town's outline
     b=lambda k:ds.field("bbox",k); pt=shapely.Point(lon,lat); o=collections.defaultdict(list); code=""
@@ -129,6 +147,10 @@ class Area:
             w=from_bounds(s.x0,s.y0,s.x0+s.n*S,s.y0+s.n*S,r.transform); a=r.read(1,window=w,boundless=True); t=r.window_transform(w)
         a=np.where(a>0,a,0)*GROW; s.towns={}
         if FULL or AUTO: a=s.to_census(a,t)
+        if FULL:
+            # The people within 3.3 km on the map's own 30 m squares, in metres from the pin: access.py asks who can reach it.
+            la,lo=t.f+(np.arange(a.shape[0])+.5)*t.e,t.c+(np.arange(a.shape[1])+.5)*t.a; i,j=np.abs(la-lat)<=.03,np.abs(lo-lon)<=.03/s.k; c=a[np.ix_(i,j)]; y,x=np.nonzero(c)
+            s.fine=(np.column_stack([(lo[j][x]-lon)*111320*s.k,(lat-la[i][y])*110900]),c[y,x])
         yy,xx=np.nonzero(a)
         s.pop=s.grid(t.f+(yy+.5)*t.e,t.c+(xx+.5)*t.a,a[yy,xx])
         s.P=[];seen=set()
@@ -160,8 +182,10 @@ class Area:
     def grid(s,la,lo,w=None):
         return np.histogram2d(np.asarray(la),np.asarray(lo),bins=s.n,range=[[s.y0,s.y0+s.n*S],[s.x0,s.x0+s.n*S]],weights=w)[0]
     def ring(s,g,r):
-        m=int(r/111/S/s.k)+1; y,x=np.mgrid[-m:m+1,-m:m+1]*S*111
-        return np.clip(fftconvolve(g,(np.hypot(y,x*s.k)<=r).astype(float),mode="same"),0,None)
+        # A square on the edge of the circle counts by the part of it inside, so a circle of 300 m holds the right area.
+        m=int(r/111/S/s.k)+1; q=5 if r<=1 else 1; t=(np.arange((2*m+1)*q)-((2*m+1)*q-1)/2)/q*S*111
+        w=(np.hypot(t[:,None],t[None,:]*s.k)<=r).reshape(2*m+1,q,2*m+1,q).mean(axis=(1,3))
+        return np.clip(fftconvolve(g,w,mode="same"),0,None)
     def km(s,p): return math.hypot((p[0]-s.lat)*111,(p[1]-s.lon)*111*s.k)
     def at(s,p): return f"{round((p[1]-s.lon)*111320*s.k)},{round((s.lat-p[0])*110900)}"  # metres east and south of the pin
     def find(s,b):
@@ -169,14 +193,14 @@ class Area:
     def core(s):
         m=np.zeros((s.n,s.n),bool); e=int(.1/S); m[e:-e,e:-e]=True; return m
 def site(lat,lon):
-    A=Area(lat,lon); c=A.n//2; pr={r:A.ring(A.pop,r) for r in (1,2,3,5,10)}
+    A=Area(lat,lon); c=A.n//2; pr={r:A.ring(A.pop,r) for r in (.3,.5,1,5)}
     bgy,town,prov,(rn,FAM,HH)=place(lat,lon)
     print(f"SITE {lat},{lon}  map release {rel.split('/')[-1]}\nPLACE {bgy} | {town[1] if town else '?'} | {prov} | region {rn}: families spend P{FAM:,} a year, {HH} people per household")
     if town and town[2] is not None:
         tp=townpop(town[2]); print(f"TOWN CHECK {town[1]}: {tp:,.0f} people on this map (about 2020). If its 2024 census count differs by over 10%, run again with grow = census count / {tp:.0f}, for example grow=1.15. Used now: grow={GROW}")
     print(f"PEOPLE (about 2020 x grow {GROW})",{f"{r}km":int(v[c,c]) for r,v in pr.items()})
-    print("SPENDING pesos a month by all households in reach (estimate) | 1km | 2km | 3km | 5km | 10km")
-    for k,v in SPEND.items(): print(f"  {k} | "+" | ".join(f"{pr[r][c,c]/HH*FAM*v/12/1e6:.2f}M" for r in (1,2,3,5,10)))
+    print("SPENDING pesos a month by all households in reach (estimate) | 300m | 500m | 1km")
+    for k,v in SPEND.items(): print(f"  {k} | "+" | ".join(f"{pr[r][c,c]/HH*FAM*v/12/1e6:.2f}M" for r in (.3,.5,1)))
     for g,cs in GEN.items():
         d=sorted((A.km(p),p[2]) for p in A.P if p[3] in cs.split()); print(f"  {g}: 1km {sum(x[0]<=1 for x in d)}, 3km {sum(x[0]<=3 for x in d)}, nearest {d[0][1]} {d[0][0]:.1f}km" if d else f"  {g}: none")
     R={}
@@ -214,7 +238,7 @@ def scan(b,lat,lon):
     if not f: return print(f"No '{b}' on the map here. Try another word, or check Google Maps.")
     P=A.ring(A.pop,r)+1; L=np.log(P)
     G,T=[A.ring(A.grid([p[0] for p in x],[p[1] for p in x]),r).round() for x in (f,A.P)]
-    m=A.core()&(P>3000); e=np.quantile(L[m],np.linspace(0,1,21)); k=[m&(L>=u)&(L<=v) for u,v in zip(e,e[1:])]; x=[L[q].mean() for q in k]
+    m=A.core()&(P>3000*r*r); e=np.quantile(L[m],np.linspace(0,1,21)); k=[m&(L>=u)&(L<=v) for u,v in zip(e,e[1:])]; x=[L[q].mean() for q in k]
     E,U=[np.interp(L,x,[g[q].mean() for q in k]) for g in (G,T)]
     D=np.where(m,E*np.clip(T/U,0,1)-G,-9)  # places thin on the map get a smaller expected count
     print(f"{b}: {len(f)} on the map, radius {r}km\nlat,lon | town | people | here | usual | all places here/usual | short by")
@@ -341,15 +365,22 @@ def lots(G,sale=.65):
     for n,a in (("BP 220 socialized row house",28),("BP 220 socialized duplex",48),("BP 220 socialized single detached",64),("BP 220 economic row house",36),("BP 220 economic duplex",54),("BP 220 economic single detached",72),("PD 957 medium cost row house",50),("PD 957 medium cost duplex",80),("PD 957 medium cost single detached",100),("PD 957 open market row house",60),("PD 957 open market duplex",96),("PD 957 open market single detached",120),("Farm lot",1000)):
         q=int(G*sale/a); d=q/(G/1e4); p=3.5 if d<=150 else 4 if d<=160 else 5 if d<=175 else 6 if d<=200 else 7 if d<=225 else 9; f=1 if d<=150 else 1.5 if d<=225 else 2
         print(f"  {n} | {a} | {q} | {d:.0f} | "+("25% of each lot buildable" if a==1000 else "not required under 1 ha" if G<1e4 else f"{p}% = {G*p/100:,.0f} sqm | {f}% = {G*f/100:,.0f} sqm" if n[0]=="B" else "30% of gross must stay open space; parks 3.5% to 9% by density"))
+def rounded(v):  # two leading figures: 1,284 people is not known better than 1,300
+    v=float(v); p=10**max(0,len(str(int(v)))-2); return int(round(v/p)*p)
 def data(lat,lon):
     # The figures of `site` plus the roof count, as one record. "refund" lists the refund rules the pin fails.
-    out={"calc":"loc.py data v1","lat":lat,"lon":lon,"map_release":rel.split("/")[-1],"grow":GROW}
+    out={"calc":"loc.py data v2","lat":lat,"lon":lon,"map_release":rel.split("/")[-1],"grow":GROW}
     if not (4.2<=lat<=21.3 and 116.5<=lon<=127.2): return {**out,"refund":["The pin is outside the Philippines"]}
-    A=Area(lat,lon); c=A.n//2; pr={r:A.ring(A.pop,r) for r in (1,2,3,5,10)}
+    # Customers are counted within 1 km or less. 5 and 10 km only say what kind of area this is (a city, a town, a visitor
+    # island), to pick similar places and to choose the traffic figures. No customer and no peso is counted from them.
+    A=Area(lat,lon); c=A.n//2; pr={r:A.ring(A.pop,r) for r in (.3,.5,1,5,10)}; hold={r:float(v[c,c]) for r,v in pr.items()}
+    if FULL:
+        away=np.hypot(A.fine[0][:,0],A.fine[0][:,1])  # the map's own 30 m squares, exact at short distances
+        for r in (.3,.5,1): hold[r]=float(A.fine[1][away<=r*1000].sum())
     bgy,town,prov,(rn,FAM,HH)=place(lat,lon)
     out["place"]={"barangay":"" if bgy=="?" else bgy,"town":town[1] if town else "","province":"" if prov=="?" else prov,"region":rn}
     out["household"]={"spend_year":FAM,"people":HH}
-    out["people"]={str(r):int(v[c,c]) for r,v in pr.items()}
+    out["people"]={str(r):int(v) for r,v in hold.items()}
     rows=town_rows(town[1],rn,census()) if town else []; here=[r for r in rows if plain(r["province"])==plain(prov)] or rows
     row=here[0] if len(here)==1 else None; done=A.towns.get(town[1]) if town else None
     tp=done["on_map"] if done else townpop(town[2])*GROW if town and town[2] is not None else 0
@@ -364,47 +395,71 @@ def data(lat,lon):
         P_=[r for r in census() if r["province"]==row["province"] and r["region"]==row["region"]] if row["province"] else []
         if P_: out["town"]["province_growth"]=g(sum(int(r["people_2020"]) for r in P_),sum(int(r["people_2024"]) for r in P_))
     if town and town[2] is None: out["place"]["town_from"]="nearest town centre"
-    out["spending_month"]={k:{str(r):round(pr[r][c,c]/HH*FAM*v/12) for r in (1,2,3,5,10)} for k,v in SPEND.items()}
+    out["spending_month"]={k:{str(r):round(hold[r]/HH*FAM*v/12) for r in (.3,.5,1)} for k,v in SPEND.items()}
     s1,s5=pr[1][c,c],pr[5][c,c]
-    # Similar places are taken more than 5 km from the pin, so they do not share its shops. Where too few
-    # such places exist (the busiest spot of its area, a small island), the pin's own surroundings are used
-    # and the record says so: the comparison is then weak.
+    # Similar places have as many people within 1 km, stand in the same kind of area, and are about as busy with shops
+    # within 500 m: without the last rule a corner in a town centre would look crowded next to a back street.
+    # They are taken more than 5 km from the pin, so they do not share its shops. Where too few such places exist (the
+    # busiest spot of its area, a small island), the pin's own surroundings are used and the record says so: the
+    # comparison is then weak.
+    every=A.grid([p[0] for p in A.P],[p[1] for p in A.P]); shops=A.ring(every,.5); busy=sum(A.km(p)<=.5 for p in A.P)
     yy,xx=np.indices((A.n,A.n)); far=np.hypot((yy-c)*S*111,(xx-c)*S*111*A.k)>5
-    sim=lambda t:A.core()&(np.abs(np.log((pr[1]+1)/(s1+1)))<math.log(t))&(np.abs(np.log((pr[5]+1)/(s5+1)))<math.log(t))&(pr[1]>0)
+    sim=lambda t:A.core()&(np.abs(np.log((pr[1]+1)/(s1+1)))<math.log(t))&(np.abs(np.log((pr[5]+1)/(s5+1)))<math.log(t))&(pr[1]>0)&(shops>=.5*busy-1)&(shops<=2.5*busy+60)
     for tol in (1.25,1.5,2,3):
         m=sim(tol)&far
-        if m.sum()>=150: break
-    same=bool(m.sum()<25)
+        if m.sum()>=600: break  # squares of 140 m: 600 of them are about 12 square km
+    same=bool(m.sum()<100)
     if same: m=sim(tol)
-    T=A.ring(A.grid([p[0] for p in A.P],[p[1] for p in A.P]),3)
+    alike=A.core()&(np.abs(np.log((pr[1]+1)/(s1+1)))<math.log(tol))&(np.abs(np.log((pr[5]+1)/(s5+1)))<math.log(tol))  # as many people, however many shops
+    T=A.ring(every,3)  # how full the map is around here, measured wide so that one empty street does not decide it
     out["peers"]={"count":int(m.sum()),"tolerance":tol,"same_area":same}
-    out["coverage"]={"here":int(T[c,c]),"usual":round(float(np.median(T[m])),1) if m.any() else 0}
-    k=A.k; h=.011; roofs=0
+    out["coverage"]={"here":int(T[c,c]),"usual":round(float(np.median(T[alike&far])),1) if (alike&far).any() else 0}
+    # Shops and places within 500 m, against the same count at similar places: neighbours bring people too.
+    q5=np.quantile(shops[alike],[.25,.5,.75]) if alike.any() else (0,0,0)
+    out["neighbours"]={"here":int(busy),"usual":int(round(q5[1])),"usual_low":int(q5[0]),"usual_high":int(round(q5[2]))}
+    k=A.k; h=.011; homes=[]  # house-size roofs within 1 km, in metres east and south of the pin
     for b in over("theme=buildings/type=building",["geometry"],lat,lon,h):
         g=shapely.from_wkb(b["geometry"]); q=g.centroid
-        if math.hypot((q.y-lat)*111e3,(q.x-lon)*111e3*k)<=1000 and g.area*111e3*111e3*k<150: roofs+=1
-    out["roof_check"]={"house_roofs_1km":roofs,"people_from_roofs":round(roofs*HH),"people_on_map_1km":int(pr[1][c,c])}
+        if math.hypot((q.y-lat)*111e3,(q.x-lon)*111e3*k)<=1000 and g.area*111e3*111e3*k<150: homes.append(((q.x-lon)*111320*k,(lat-q.y)*110900))
+    roofs=len(homes)
+    out["roof_check"]={"house_roofs_1km":roofs,"people_from_roofs":round(roofs*HH),"people_on_map_1km":int(hold[1])}
     B_=[]
     for b in B:
         f=A.find(b); r=B[b][2]; g=A.ring(A.grid([p[0] for p in f],[p[1] for p in f]),r).round()
-        v=g[m]; here=int(g[c,c]); nearest=min(f,key=A.km) if f else None; q=np.quantile(v,[.25,.75]) if v.size else (0,0)
-        B_.append({"name":b,"kind":KIND[B[b][4]],"radius_km":r,"here":here,"usual":round(float(v.mean()),1) if v.size else 0,"usual_low":int(q[0]),"usual_high":int(q[1]),"peers_with_fewer_pct":round(100*float((v<here).mean())) if v.size else 0,"peers_with_more_pct":round(100*float((v>here).mean())) if v.size else 0,
-            "spending_group":B[b][3],"spending_month":round(pr[r][c,c]/HH*FAM*SPEND[B[b][3]]/12) if B[b][3] else 0,"nearest":nearest[2] if nearest else "","nearest_km":round(A.km(nearest),1) if nearest else None,**({"nearest_at":A.at(nearest)} if FULL and nearest else {}),
-            "rivals":[{"name":p[2],"km":round(A.km(p),1),**({"at":A.at(p)} if FULL else {})} for p in sorted(f,key=A.km)[:8] if A.km(p)<=r],
+        v=g[m]; here=sum(A.km(p)<=r for p in f); nearest=min(f,key=A.km) if f else None; q=np.quantile(v,[.25,.75]) if v.size else (0,0)
+        # How many people the shops of this kind in the region have within the same distance: the middle one, and the
+        # level three in four of them pass. A spot with fewer people than that has too few to live on.
+        at=[(int((p[0]-A.y0)/S),int((p[1]-A.x0)/S)) for p in f]; lives=[pr[r][i,j] for i,j in at if 0<=i<A.n and 0<=j<A.n]
+        live=np.quantile(lives,[.25,.5]) if len(lives)>=20 else None
+        if b=="sari-sari store": live=(ONE_FOR,ONE_FOR)
+        B_.append({"name":b,"kind":KIND[B[b][4]],"size":"bigger" if b in BIGGER else "micro","radius_km":r,"here":here,**({"people_low":rounded(live[0]),"people_typical":rounded(live[1])} if live is not None else {}),"usual":round(float(v.mean()),1) if v.size else 0,"usual_low":int(q[0]),"usual_high":int(q[1]),"peers_with_fewer_pct":round(100*float((v<here).mean())) if v.size else 0,"peers_with_more_pct":round(100*float((v>here).mean())) if v.size else 0,
+            "spending_group":B[b][3],"spending_month":round(hold[r]/HH*FAM*SPEND[B[b][3]]/12) if B[b][3] else 0,"nearest":nearest[2] if nearest else "","nearest_km":round(A.km(nearest),2 if A.km(nearest)<1 else 1) if nearest else None,**({"nearest_at":A.at(nearest)} if FULL and nearest else {}),
+            "rivals":[{"name":p[2],"km":round(A.km(p),2 if A.km(p)<1 else 1),**({"at":A.at(p)} if FULL else {})} for p in sorted(f,key=A.km)[:8] if A.km(p)<=r],
             # Where the others stand, for the map of competitors: the 60 nearest, as text "x,y" in metres.
+            **({"likely":rounded(hold[r]/ONE_FOR)} if b=="sari-sari store" else {}),
             **({"dots":" ".join(A.at(p) for p in sorted(f,key=A.km)[:60] if A.km(p)<=r)} if FULL else {})})
     out["businesses"]=sorted(B_,key=lambda x:x["here"]/(x["usual"]+.5))
     bad=[]
     if out["people"]["10"]==0: bad.append("The pin is in the sea")
-    if out["peers"]["count"]<25: bad.append("Fewer than 25 similar places to compare with")
+    if out["peers"]["count"]<100: bad.append("Fewer than 25 similar places to compare with")
     if out["coverage"]["usual"] and out["coverage"]["here"]<.5*out["coverage"]["usual"]: bad.append("Map coverage is under half of what similar places show")
     if CENSUS and tp and abs(tp/CENSUS-1)>.25: bad.append("The population map differs from the census count by more than 25%")
+    if FULL:
+        import access  # what the pin stands on and how people reach it: access.py beside this file
+        try: out["standing"]=access.standing(lat,lon,over)
+        except Exception as e: out["standing"]={}; print("standing step failed:",e,file=sys.stderr)
+        if "water" in out["standing"]: bad.insert(0,"The pin is in the water")
     out["refund"]=bad
     if FULL and not bad:
         import scene  # the satellite photo, the maps and the traffic: scene.py beside this file
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(2) as ex:
-            n=ex.submit(near_data,lat,lon); out["scene"]=scene.scene(lat,lon,time.strftime("%Y-%m-%d",time.gmtime(time.time()+8*3600)),over,A,out["people"]["5"],table); out["near"]=n.result()
+            n=ex.submit(near_data,lat,lon); out["scene"]=scene.scene(lat,lon,time.strftime("%Y-%m-%d",time.gmtime(time.time()+8*3600)),over,A,out["people"]["5"],table,homes,out["place"]["town"]); out["near"]=n.result()
+        # The way in is a figure of the report, not a picture, so it stands beside the other figures.
+        way=out["scene"].pop("access",None)
+        if way:
+            out["access"]=way["facts"]; out["scene"].setdefault("maps",{})["access"]=way["map"]
+            if way["facts"]["level"]=="none" and way["facts"].get("road",{}).get("m",9e9)>1500 and not way["facts"].get("walkers",{}).get("min15"): bad.append("No road or path is on the map within 1.5 km of the pin")
     nums=[]
     def walk(x):
         if isinstance(x,bool): return

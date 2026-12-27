@@ -1,18 +1,21 @@
 /* Paid Location Business Report: the report in one minute.
  *
- * Ten plain questions a buyer of a business spot must answer, each with a mark and one short answer
+ * Eleven plain questions a buyer of a business spot must answer, each with a mark and one short answer
  * taken from the report's own figures, so the page, the PDF and the spreadsheet say the same:
  *   good      the figures back it            careful  the figures are mixed
  *   problem   the figures are against it     check    no map can answer it: the customer checks
  * Also here: what the malls, factories and other market drivers nearby do for a business, the state of
  * the economy in plain words, the papers to get before spending, and other things to check.
  *
- * Why these ten: each has a study behind it (WHY). Why the limits between marks sit where they do: they
+ * The way in comes first: nothing else matters if customers cannot reach the spot. Customers are counted
+ * within 1 km or less, because the report is for micro businesses.
+ *
+ * Why these eleven: each has a study behind it (WHY). Why the limits between marks sit where they do: they
  * are the ones the score, the risk list and the signs of demand already use. */
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("./location_money.js"), require("./location_demand.js"), require("./location_idea.js"));
-  else root.ESREALTY_LR_BRIEF = factory(root.ESREALTY_LR_MONEY, root.ESREALTY_LR_DEMAND, root.ESREALTY_LR_IDEA);
-})(typeof self !== "undefined" ? self : this, function (MONEY, DEMAND, IDEA) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./location_money.js"), require("./location_demand.js"), require("./location_idea.js"), require("./location_way.js"), require("./location_land.js"));
+  else root.ESREALTY_LR_BRIEF = factory(root.ESREALTY_LR_MONEY, root.ESREALTY_LR_DEMAND, root.ESREALTY_LR_IDEA, root.ESREALTY_LR_WAY, root.ESREALTY_LR_LAND);
+})(typeof self !== "undefined" ? self : this, function (MONEY, DEMAND, IDEA, WAY, LAND) {
   "use strict";
   var MARK = { good: "Good", careful: "Careful", problem: "Problem", check: "You check" };
 
@@ -41,15 +44,16 @@
     government: { label: "Government office", icon: "building", brings: "People with papers to file, on weekdays", buys: ["eating out", "phone+internet"], rival: [] },
     visitors: { label: "Beach or visitor place", icon: "pin", brings: "Visitors, most on weekends and in the dry months", buys: ["eating out", "hotels+resorts", "recreation", "groceries", "personal care"], rival: [] },
   };
-  /* A big place changes the shops around it up to about a mile: a study of closed chain stores in the
-   * United States found the effect strongest within a quarter mile and small past two miles. */
-  var WALK = 1.6, REACH = 5;
+  /* Customers walk, so a big place helps a small shop only within 1 km. A study of closed chain stores in the
+   * United States found the effect strongest within a quarter mile. Farther ones, up to 5 km, give jobs and
+   * wages to the people who live here, and a mall there still takes shoppers. */
+  var WALK = 1, REACH = 5;
   function effect(kind, away, b) {
     var d = DRIVER[kind], g = b && b.group; if (!d || !g) return "";
     if (d.rival.indexOf(g) !== -1 && away <= REACH) return "rival";
-    return d.buys.indexOf(g) === -1 ? "" : away <= WALK ? "helps" : away <= REACH ? "some" : "far";
+    return d.buys.indexOf(g) === -1 ? "" : away <= WALK ? "helps" : "far";
   }
-  var EFFECT = { helps: "Helps you", some: "May help", rival: "Sells the same goods", far: "Too far to count on" };
+  var EFFECT = { helps: "Helps you", rival: "Sells the same goods", far: "Too far to walk from" };
   /* The ten that matter most, nearest first: the big employers, stores, markets and stations, then the rest. */
   function drivers(r, b) {
     var all = (((r && r.drivers) || {}).places || []).filter(function (x) { return DRIVER[x.kind]; }).map(function (x) {
@@ -59,10 +63,10 @@
     var pick = leading(all, 99).slice(0, 10);
     return pick.sort(function (x, y) { return x.km - y.km; }).map(function (x, i) { x.n = i + 1; return x; });
   }
-  /* Where the numbered places stand on a round map of 10 km. Near places get more room (the distance is drawn
+  /* Where the numbered places stand on a round map of 5 km. Near places get more room (the distance is drawn
    * as its square root), and places that would cover each other are moved apart a little. 0,0 is the pin, 1 the edge. */
   function layout(list, gap) {
-    var P = list.map(function (x) { var m = /^(-?\d+),(-?\d+)$/.exec(x.at || ""), dx = m ? Number(m[1]) : 0, dy = m ? Number(m[2]) : 0, d = Math.hypot(dx, dy) || 1, r = Math.min(1, Math.sqrt(x.km / 10)); return { n: x.n, x: (dx / d) * r, y: (dy / d) * r, km: x.km }; });
+    var P = list.map(function (x) { var m = /^(-?\d+),(-?\d+)$/.exec(x.at || ""), dx = m ? Number(m[1]) : 0, dy = m ? Number(m[2]) : 0, d = Math.hypot(dx, dy) || 1, r = Math.min(1, Math.sqrt(x.km / REACH)); return { n: x.n, x: (dx / d) * r, y: (dy / d) * r, km: x.km }; });
     for (var t = 0; t < 60; t++) for (var a = 0; a < P.length; a++) for (var b = -1; b < a; b++) {
       var q = b < 0 ? { x: 0, y: 0 } : P[b], dx = P[a].x - q.x, dy = P[a].y - q.y, d = Math.hypot(dx, dy) || 0.001; if (d >= gap) continue;
       var k = (gap - d) / d / (b < 0 ? 1 : 2) * 0.5; P[a].x += (dx || 0.01) * k; P[a].y += (dy || 0.01) * k; if (b >= 0) { q.x -= (dx || 0.01) * k; q.y -= (dy || 0.01) * k; }
@@ -70,7 +74,7 @@
     P.forEach(function (p) { var d = Math.hypot(p.x, p.y); if (d > 1) { p.x /= d; p.y /= d; } });
     return P;
   }
-  var RINGS = [1, 3, 5, 10].map(function (k) { return { km: k, r: Math.sqrt(k / 10) }; });
+  var RINGS = [1, 3, 5].map(function (k) { return { km: k, r: Math.sqrt(k / REACH) }; });
   // Within reach, the big employers and stores first, then whatever is nearest. Offices of government do not count as a draw.
   function leading(all, most) {
     var big = all.filter(function (x) { return x.kind !== "government" && x.km <= most; }), first = function (x) { return /^(mall|factory|market|port|terminal)$/.test(x.kind); };
@@ -79,16 +83,16 @@
   function driverHead(r) {
     var all = drivers(r), pick = [];
     leading(all, REACH).forEach(function (x) { if (pick.length < 2 && !pick.some(function (p) { return p.kind === x.kind; })) pick.push(x); });
-    if (!(r && r.drivers)) return "What brings people and money here";
-    if (!pick.length) return "No big crowd maker within " + REACH + " km";
-    return pick.map(function (x) { return x.name; }).join(" and ") + (pick.length > 1 ? " bring people within " : " brings people within ") + Math.max(1, Math.ceil(Math.max.apply(null, pick.map(function (x) { return x.km; })))) + " km";
+    if (!(r && r.drivers)) return "Big places around";
+    if (!pick.length) return "No mall, factory or terminal within " + REACH + " km";
+    return pick.map(function (x) { return x.name; }).join(" and ") + (pick.length > 1 ? " are within " : " is within ") + Math.max(1, Math.ceil(Math.max.apply(null, pick.map(function (x) { return x.km; })))) + " km";
   }
   function driverNote(r) {
-    var h = ((r && r.drivers) || {}).industrial_ha || {}, five = n(h["5"]), ten = n(h["10"]);
-    return ten >= 5 ? "Industrial land on the map: " + nf(five) + " hectares within 5 km and " + nf(ten) + " within 10 km. More industry means more wages spent nearby." : "";
+    var h = ((r && r.drivers) || {}).industrial_ha || {}, five = n(h["5"]);
+    return five >= 5 ? "Industrial land on the map: " + nf(five) + " hectares within 5 km. More industry means more wages in the houses around you." : "";
   }
 
-  /* ---------------- the ten questions ---------------- */
+  /* ---------------- the eleven questions ---------------- */
   function part(r, key) { var p = (((r && r.verdict) || {}).score_parts || []).filter(function (x) { return x.name === key; })[0]; return p ? n(p.points) / (n(p.max) || 1) : null; }
   function risk(rows, key) { return rows.filter(function (x) { return x.name === key; })[0] || null; }
   var FROM = { low: "good", medium: "careful", high: "problem" };
@@ -96,24 +100,27 @@
   function questions(r, b, i, lot, goal) {
     r = r || {}; lot = lot || {}; goal = goal || {};
     var out = [], add = function (id, q, level, says, to) { out.push({ id: id, n: out.length + 1, q: q, level: level, mark: MARK[level], a: says, to: to }); };
-    var loc = r.location || {}, rings = (r.people || {}).rings || [], r1 = rings.filter(function (x) { return x.km === 1; })[0], r3 = rings.filter(function (x) { return x.km === 3; })[0], rc = (r.people || {}).roof_check;
+    var loc = r.location || {}, rings = (r.people || {}).rings || [], r1 = rings.filter(function (x) { return x.km === 1; })[0], rc = (r.people || {}).roof_check, way = WAY.answer(r, lot), acc = WAY.of(r);
     var s = DEMAND.signs(r, b, i), c = MONEY.calc(i, b), rows = MONEY.risks(r, b, i, lot).rows, x, y;
+
+    add("access", "Can customers get there?", way.level, way.text, acc ? "way" : "traffic");
 
     var want = [s.search.level, s.money.level].filter(function (v) { return v != null; }), avg = want.reduce(function (t, v) { return t + v; }, 0) / (want.length || 1);
     add("want", "Do people want it?", !want.length ? "check" : avg >= 1.5 ? "good" : avg >= 0.75 || DEMAND.outside(r) ? "careful" : "problem",  // buyers from outside are in no figure
-      [s.search.n != null ? nf(s.search.n) + " Google searches a month in " + r.search.area : "", b.spending_month ? peso(b.spending_month) + " a month spent nearby on " + (b.group && IDEA ? IDEA.group(b.group).toLowerCase() : "this group of goods") + (n(b.here) > 1 && s.money.level !== 2 ? ", shared by " + nf(b.here) + " shops" : "") : ""].filter(Boolean).join(", ") + (want.length || b.spending_month ? "." : "No figure is published for it. Ask ten people nearby."), "demand");
+      [s.search.n != null ? nf(s.search.n) + " Google searches a month in " + r.search.area : "", b.spending_month && b.size !== "bigger" ? peso(b.spending_month) + " a month spent within " + WAY.reach(b.radius_km) + " on " + (b.group && IDEA ? IDEA.group(b.group).toLowerCase() : "this group of goods") + (n(b.here) > 1 && s.money.level !== 2 ? ", shared by " + nf(b.here) + " shops" : "") : ""].filter(Boolean).join(", ") + (s.search.n != null || (b.spending_month && b.size !== "bigger") ? "." : "No figure is published for it. Ask ten people nearby."), "demand");
 
-    x = part(r, "People"); var roofs = rc && rc.people_from_roofs > 1.5 * rc.people_on_map;
-    add("people", "Are enough customers close by?", x == null ? "check" : x >= 0.7 ? "good" : x >= 0.4 ? "careful" : "problem",
-      (roofs ? "About " + nf(rc.roofs) + " houses within 1 km" : r1 ? "About " + near(r1.mid) + " people within 1 km" : "") + (r3 ? (roofs || r1 ? ", " : "About ") + near(r3.mid) + " people within 3 km." : "."), "people");
+    // Against what shops of this kind usually have around them; for a bigger business, whose buyers travel, no walk can tell.
+    x = part(r, "People"); var e1 = WAY.enough(r, b), roofs = rc && rc.people_from_roofs > 1.5 * rc.people_on_map, foot = acc && acc.walkers;
+    add("people", "Are enough customers close by?", b.size === "bigger" ? "check" : e1 ? ["problem", "careful", "good"][e1.level] : x == null ? "check" : x >= 0.7 ? "good" : x >= 0.4 ? "careful" : "problem",
+      e1 && b.size !== "bigger" ? DEMAND.peopleSay(b, e1) : (roofs ? "About " + nf(rc.roofs) + " houses within 1 km" : r1 ? "About " + near(r1.mid) + " people live within 1 km" : "No people figure") + (foot ? ", " + near(foot.min10) + (roofs ? " people" : "") + " within a 10-minute walk." : ".") + (b.size === "bigger" ? " Its buyers also travel from farther away." : ""), "people");
 
     add("room", "Is there room for one more?", s.room.level == null ? "check" : ["problem", "careful", "good"][s.room.level],
-      (n(b.here) ? nf(b.here) + (n(b.here) === 1 ? " is" : " are") + " within " + km(b.radius_km) : "None on the map within " + km(b.radius_km)) + ". Similar places have " + (b.usual_low != null && b.usual_low !== b.usual_high ? b.usual_low + " to " + b.usual_high : "about " + Math.max(n(b.usual_high), Math.round(n(b.usual)))) + ".", "map");
+      b.likely != null ? s.room.text : (n(b.here) ? nf(b.here) + (n(b.here) === 1 ? " is" : " are") + " within " + WAY.reach(b.radius_km) : "None on the map within " + WAY.reach(b.radius_km)) + ". Similar places have " + (b.usual_low != null && b.usual_low !== b.usual_high ? b.usual_low + " to " + b.usual_high : "about " + Math.max(n(b.usual_high), Math.round(n(b.usual)))) + ".", "map");
 
-    // A through road at the spot, or a crowd maker people can walk from.
-    x = part(r, "Access"); var D = drivers(r), by = leading(D, WALK), mid = leading(D, REACH), road = ((r.traffic || {}).roads || [])[0], through = road && road.beside && /^(trunk|primary|secondary|tertiary)$/.test(road["class"]);
-    add("crowd", "What brings people here?", through || by.length >= 2 || (x != null && x >= 0.7) ? "good" : by.length || mid.length || (x != null && x >= 0.4) ? "careful" : "problem",
-      (through ? "A through road at the spot" : road ? "No through road at the spot" : "No road figure for the spot") + (by.length ? (through ? ", and " : ", but ") + by[0].name + " is " + km(by[0].km) + " away." : mid.length ? ". The nearest big draw is " + mid[0].name + ", " + km(mid[0].km) + " away." : r.drivers ? ". No mall, factory or terminal within 5 km." : "."), r.drivers ? "drivers" : "traffic");
+    // A through road at the spot, or crowd makers people walk from. Shops nearby bring people too.
+    var N = WAY.places(r, b).filter(function (q) { return q.crowd; }), life = WAY.lively(r), D = acc ? N.map(function (q) { return { name: q.name, km: q.m / 1000 }; }) : leading(drivers(r), WALK), by = D, road = ((r.traffic || {}).roads || [])[0], through = road && road.beside && /^(trunk|primary|secondary|tertiary)$/.test(road["class"]);
+    add("crowd", "What brings people here?", acc && !WAY.open(acc) && !acc.no_cars ? "problem" : through || by.length >= 2 || (life && life.level === 2) ? "good" : by.length || (life && life.level === 1 && life.here >= 5) ? "careful" : "problem",
+      (through ? "A through road at the spot" : road ? "No through road at the spot" : "No road figure for the spot") + (by.length ? (through ? ", and " : ", but ") + by[0].name + " is " + WAY.reach(by[0].km) + " away." : ". No school, market or terminal within a 10-minute walk.") + (life && life.here >= 5 ? " " + nf(life.here) + " shops and places are within 500 m." : ""), acc ? "way" : r.drivers ? "drivers" : "traffic");
 
     x = risk(rows, "Money to start"); var told = !!MONEY.budget(lot.budget);
     add("start", "Can you afford to open?", c.partial || !told ? "check" : FROM[x.level],
@@ -123,13 +130,16 @@
     add("bills", "Can it pay its own bills?", c.partial && !isFinite(y) ? "check" : FROM[x.level],
       isFinite(y) ? "It needs about " + nf(Math.ceil(y)) + " " + (i.unit || "sale") + (Math.ceil(y) === 1 ? "" : "s") + (i.monthly ? " a month" : " a day") + " to pay the bills." : "Each sale costs more than it brings. Change the price or the supplies.", "money");
 
-    x = risk(rows, "Rain, flood and slope"); var vol = loc.volcano, danger = vol && vol.km <= 6, ash = vol && vol.km <= 14;
-    add("land", "Does the land suit it?", danger ? "problem" : FROM[x.level] === "good" && ash ? "careful" : FROM[x.level],
-      danger || ash ? vol.name + " volcano is " + km(vol.km) + " away. Get the PHIVOLCS certificate first." : x.why, "place");
+    // Size first: a business that does not fit the lot is out whatever else is true.
+    x = risk(rows, "Rain, flood and slope"); var vol = loc.volcano, danger = vol && vol.km <= 6, ash = vol && vol.km <= 14, space = LAND.fits(b.name, lot), small = space.level === 0, tight = space.level === 1;
+    add("land", "Does the land suit it?", danger || small ? "problem" : FROM[x.level] === "good" && (ash || tight) ? "careful" : FROM[x.level],
+      small ? (space.front ? "It needs " + space.front + " m of road front, more than your lot has." : "It needs at least " + LAND.say(space.least) + ", more than your lot has.") :
+      (tight ? "A tight fit: it usually takes about " + LAND.say(space.usual) + ". " : space.level === 2 ? "Your lot has room for it. " : "") + (danger || ash ? vol.name + " volcano is " + km(vol.km) + " away. Get the PHIVOLCS certificate first." : x.why), small || (tight && FROM[x.level] === "good" && !ash && !danger) ? "land" : "place");
 
     var farm = lot.land_class === "Farm land", rent = /rent/i.test(lot.tenure || "");
-    add("allowed", "Is it allowed there?", farm ? "careful" : "check",
-      farm ? "Farm land needs approval before you build. Ask the town hall first." : "We cannot see papers. Ask for the title and the zoning" + (rent ? ", and a written lease." : "."), "papers");
+    var park = loc["protected"];
+    add("allowed", "Is it allowed there?", park ? "problem" : farm ? "careful" : "check",
+      park ? "The map puts the spot inside " + park + ". Ask the environment office first." : farm ? "Farm land needs approval before you build. Ask the town hall first." : "We cannot see papers. Ask for the title and the zoning" + (rent ? ", and a written lease." : "."), "papers");
 
     var e = r.economy || {}, g = e.region, t = e.town, dear = e.prices && e.prices.pct > 4;
     add("economy", "Is the economy helping?", !g && !t ? "check" : (g ? g.growth >= g.country : true) && (!t || t.growth == null || t.growth >= 0.8) && !dear ? "good" : "careful",
@@ -145,8 +155,8 @@
     var c = count(list), one = function (v, t) { return v ? v + " " + t : ""; };
     return [one(c.good, "good"), one(c.careful, "to be careful with"), one(c.problem, c.problem === 1 ? "problem" : "problems"), one(c.check, "for you to check")].filter(Boolean).join(", ");
   }
-  var STRONG = { want: "people want it", people: "enough people live close by", room: "there is room for one more", crowd: "people already pass or come here", start: "it fits your budget", bills: "slow months still pay the bills", land: "the land suits it", economy: "the area is growing", ready: "you know the work" };
-  var WEAK = { want: "weak signs that people want one more", people: "few people live close by", room: "there are already many", crowd: "few people pass the spot", start: "it costs more than your budget", bills: "slow months do not pay the bills", land: "flood, slope or volcano", allowed: "farm land needs approval", economy: "prices are rising fast", ready: "it is your first one" };
+  var STRONG = { access: "customers can get there", want: "people want it", people: "enough people live close by", room: "there is room for one more", crowd: "people already pass or come here", start: "it fits your budget", bills: "slow months still pay the bills", land: "the land suits it", economy: "the area is growing", ready: "you know the work" };
+  var WEAK = { access: "how customers get there", want: "weak signs that people want one more", people: "few people live close by", room: "there are already many", crowd: "few people pass the spot", start: "it costs more than your budget", bills: "slow months do not pay the bills", land: "flood, slope or volcano", allowed: "what may be built on this land", economy: "prices are rising fast", ready: "it is your first one" };
   /* One line: the best point and the first thing to watch. */
   function short(list) {
     var good = list.filter(function (x) { return x.level === "good" && STRONG[x.id]; })[0], bad = list.filter(function (x) { return x.level === "problem"; })[0] || list.filter(function (x) { return x.level === "careful" && x.id !== "economy"; })[0] || list.filter(function (x) { return x.level === "careful"; })[0];
@@ -156,10 +166,11 @@
 
   /* What each question rests on. */
   var WHY = {
+    access: ["Nobody buys from a shop they cannot reach.", "Overture Maps road network; Civil Code, Articles 649 to 651, right of way"],
     want: ["Money and searches show real demand before you spend.", "University of Minnesota Extension, market area analysis; Google Trends research (Choi and Varian, 2012)"],
-    people: ["A shop lives on the people who can reach it.", "Huff (1963), trade areas; University of Minnesota Extension, people needed for each business"],
+    people: ["A small shop lives on the people who can walk to it. In Metro Manila three in four walks are 680 m or shorter.", "Tolentino and Sigua (2022), walking in Metro Manila; University of Minnesota Extension, people needed for each business"],
     room: ["Each extra shop shares the same buyers.", "Bresnahan and Reiss (1991), entry and market size"],
-    crowd: ["Big places bring buyers to the small shops around them. When a chain store closed, shops within a mile fell about 3%.", "Shoag and Veuger, Shops and the City, United States; Moretti (2010): one factory job brings about 1.6 local service jobs"],
+    crowd: ["Busy neighbours bring buyers. Shops that sell different things earn more side by side, and when a chain store closed, shops within a mile fell about 3%.", "Yoshimura and others (2021), shops in clusters; Shoag and Veuger, Shops and the City, United States; Moretti (2010): one factory job brings about 1.6 local service jobs"],
     start: ["Running out of cash closes more shops than bad ideas.", "JPMorgan Chase Institute (2016): half of small firms hold under 27 days of cash"],
     bills: ["A loss is the first reason small firms close: 41% of closures.", "McKenzie and Paffhausen, World Bank (2017), 14,000 small firms in 12 countries"],
     land: ["Flood, slope and volcanoes stop a business that was doing well.", "PHIVOLCS and PAGASA; about 20 typhoons a year, 8 or 9 cross the country"],
@@ -191,13 +202,14 @@
     [/water refill/i, "Drinking water permit", "City or town health office", "The water is tested in an accredited laboratory, and the permit is renewed each year."],
     [/clinic|dental|laborator|hospital/i, "Health facility licence", "Department of Health, and PRC for each professional", "Needed before the first patient."],
     [/gas station|LPG/i, "Fuel or LPG permit", "Department of Energy and the fire bureau", "It sets the distance from houses."],
-    [/restaurant|eatery|fast food|bakery|coffee|milk tea|catering|meat|frozen/i, "Sanitary permit and health cards", "City or town health office", "Every person who handles food needs a card."],
+    [/restaurant|eatery|food stall|fast food|bakery|coffee|milk tea|catering|meat|frozen/i, "Sanitary permit and health cards", "City or town health office", "Every person who handles food needs a card."],
     [/hotel|resort|inn|lodging|pool/i, "Tourism accreditation", "Department of Tourism", "Asked for by booking partners and many towns."],
     [/school|daycare|tutorial/i, "School or daycare permit", "DepEd, or the town\u2019s social welfare office for daycare", "Needed once you teach or care for children as a school."],
   ];
   function papers(r, b, lot) {
     lot = lot || {}; var rows = [], add = function (what, where, cost, why) { rows.push({ what: what, where: where, cost: cost, why: why }); };
     add("Certified copy of the title", "Registry of Deeds, or online at the LRA", "Ask for the fee", "Shows the real owner, loans on the land and claims.");
+    if (WAY.noRoad(WAY.of(r), lot)) add("Written right of way", "The owner of the land between, then a notary and the Registry of Deeds", "The price you agree on", "Without it the owner can close the way in (Civil Code, Article 649).");
     add("Zoning certificate", "Planning office at the city or town hall", "Ask for the fee", "Says if this business may open on this lot.");
     if (lot.land_class === "Farm land") add("Land conversion order", "Department of Agrarian Reform", "Months, so start here", "Farm land may not be built on without it.");
     if (/rent/i.test(lot.tenure || "")) add("Written lease, signed before a notary", "You and the owner", "Notary fee", "Fixes the rent, its yearly rise and who keeps what you build.");
@@ -215,6 +227,7 @@
     return [
       { name: "Power cuts", ask: "Ask the neighbours how often the power goes out.", why: "Firms name electricity as their biggest problem more than anything else (18.1%)." },
       { name: "Water and internet", ask: "Open a tap and test your phone signal at the lot.", why: "No open map shows either." },
+      { name: "Jeepney and tricycle routes", ask: "Ask a driver which routes pass, until what hour, and the fare from the town.", why: "No open map shows them, and most buyers have no car." },
       { name: "Sellers not on any map", ask: "Count stalls, carts and home sellers within 500 m.", why: "34.1% of firms compete with unregistered sellers." },
       { name: "What opens next", ask: "Ask the planning office of " + town + " which malls, roads and subdivisions are approved.", why: "One new store can change a street in a year." },
       { name: "Parking and stopping", ask: "Check that a tricycle and a car can stop in front.", why: "Buyers pass by a shop where they cannot stop." },

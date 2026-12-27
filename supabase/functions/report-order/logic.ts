@@ -169,7 +169,7 @@ export function cleanFacts(raw: unknown) { return cleanMap(raw, FACT_KEYS, 600);
 export function cleanSnapshot(raw: unknown): Record<string, number | string> | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const out: Record<string, number | string> = {};
-  for (const k of ["p1", "p3", "b3", "u3", "roofs", "trees", "crops", "built"]) {
+  for (const k of ["p05", "p1", "b1", "u1", "roofs", "trees", "crops", "built"]) {
     const n = Number((raw as Record<string, unknown>)[k]);
     if (isFinite(n) && n >= 0 && n < 1e8) out[k] = Math.round(n);
   }
@@ -251,8 +251,9 @@ function sceneProblems(scene: unknown, bad: Say): void {
   if (maps != null && !isObj(maps)) bad("scene.maps", "Must be a record");
   else for (const k of Object.keys(maps || {})) {
     const m = maps[k], w = "scene.maps." + k;
-    if (!["near", "wide", "close"].includes(k) || !isObj(m) || !isNum(m.half_m)) { bad(w, "Must be near, wide or close, with its size in metres"); continue; }
-    for (const part of ["main", "mid", "small", "water", "stream", "roofs"]) if (m[part] != null && !(typeof m[part] === "string" && m[part].length <= 90000 && PATH_TEXT.test(m[part]))) bad(w + "." + part, "Must be a drawing path of plain numbers");
+    if (!["near", "wide", "close", "access"].includes(k) || !isObj(m) || !isNum(m.half_m)) { bad(w, "Must be near, wide, close or access, with its size in metres"); continue; }
+    for (const part of ["gap", "town"]) if (m[part] != null && !SPOT.test(String(m[part]))) bad(w + "." + part, "Must be a place such as 120,-45");
+    for (const part of ["main", "mid", "small", "track", "way", "walk", "water", "stream", "roofs"]) if (m[part] != null && !(typeof m[part] === "string" && m[part].length <= 90000 && PATH_TEXT.test(m[part]))) bad(w + "." + part, "Must be a drawing path of plain numbers");
     for (const part of ["labels", "roads"]) if (m[part] != null && !(Array.isArray(m[part]) && m[part].length <= 10 && m[part].every((l: any) => isObj(l) && isText(l.t, 60) && SPOT.test(String(l.at))))) bad(w + "." + part, "Needs up to 10 names with their places");
   }
   const people = scene.people;
@@ -282,12 +283,26 @@ function searchProblems(s: unknown, bad: Say): void {
 
 /* The market drivers (malls, factories, ports and the rest) and the economy facts: only the shapes the
  * page draws, each figure a number and each place on the map. */
+/* The way in (tools/location/access.py): what the page says about it comes from these facts alone. */
+const ACCESS_LEVELS = ["road", "setback", "track", "path", "off", "none"];
+const NEAR_KINDS = ["mall", "market", "school", "college", "terminal", "hospital", "church", "hall", "grocery", "food", "bank", "gas", "health"];
+function accessProblems(a: unknown, bad: Say): void {
+  if (a == null) return;
+  if (!isObj(a) || !ACCESS_LEVELS.includes(a.level)) return bad("access.level", "Must be " + ACCESS_LEVELS.join(", "));
+  const metres = (v: unknown) => isNum(v) && v >= 0 && v < 200000;
+  if (a.road != null && (!isObj(a.road) || !metres(a.road.m) || !isText(a.road.label, 60) || (a.road.at != null && !SPOT.test(String(a.road.at))))) bad("access.road", "Needs the kind of road, its distance and its place");
+  if (a.level !== "none" && !isObj(a.road)) bad("access.road", "Needs the nearest road");
+  if (a.main != null && (!isObj(a.main) || !metres(a.main.m) || !isNum(a.main.min) || !Array.isArray(a.main.steps) || a.main.steps.length > 6 || !a.main.steps.every((s: any) => isObj(s) && isText(s.name, 120) && metres(s.m)))) bad("access.main", "Needs the metres, the minutes and up to 6 steps");
+  if (a.town != null && (!isObj(a.town) || !isText(a.town.name, 80))) bad("access.town", "Needs the name of the town centre");
+  if (a.near != null && (!Array.isArray(a.near) || a.near.length > 10 || !a.near.every((x: any) => isObj(x) && isText(x.name, 80) && NEAR_KINDS.includes(x.kind) && metres(x.m) && isNum(x.min) && SPOT.test(String(x.at))))) bad("access.near", "Needs up to 10 places with a known kind, the metres, the minutes and the place");
+  for (const k of ["walkers", "homes", "shops_walk"]) if (a[k] != null && (!isObj(a[k]) || !Object.values(a[k]).every((v) => isNum(v) && v >= 0))) bad("access." + k, "Needs a count for each walk");
+}
 const DRIVER_KINDS = ["mall", "factory", "market", "port", "terminal", "hospital", "college", "government", "visitors"];
 function driverProblems(d: unknown, bad: Say): void {
   if (d == null) return;
   if (!isObj(d) || !Array.isArray(d.places) || d.places.length > 20) return bad("drivers", "Needs up to 20 places");
   d.places.forEach((x: any, i: number) => {
-    if (!isObj(x) || !isText(x.name, 80) || !DRIVER_KINDS.includes(x.kind) || !isNum(x.km) || x.km < 0 || x.km > 10 || (x.at != null && !SPOT.test(String(x.at)))) bad("drivers.places[" + i + "]", "Needs a name, a known kind and its distance up to 10 km");
+    if (!isObj(x) || !isText(x.name, 80) || !DRIVER_KINDS.includes(x.kind) || !isNum(x.km) || x.km < 0 || x.km > 5 || (x.at != null && !SPOT.test(String(x.at)))) bad("drivers.places[" + i + "]", "Needs a name, a known kind and its distance up to 5 km");
   });
   const ha = d.industrial_ha;
   if (ha != null && (!isObj(ha) || !Object.values(ha).every((v) => isNum(v) && v >= 0))) bad("drivers.industrial_ha", "Needs hectares for each distance");
@@ -354,6 +369,8 @@ export function validateReport(report: unknown, orderNo: string): Problem[] {
     const w = "businesses[" + i + "]";
     if (!isObj(x) || !isText(x.name, 80)) return bad(w, "Needs a name");
     for (const k of ["radius_km", "here", "usual", "spending_month"]) if (!isNum(x[k]) || x[k] < 0) bad(w + "." + k, "Needs a number");
+    // Customers are counted within a walk: no business of the report reaches farther than 1 km.
+    if (isNum(x.radius_km) && x.radius_km > 1) bad(w + ".radius_km", "Must be 1 km or less");
     if (x.rivals != null && (!Array.isArray(x.rivals) || x.rivals.length > 25)) bad(w + ".rivals", "At most 25 rivals");
     if (x.cost_notes != null && (!Array.isArray(x.cost_notes) || x.cost_notes.length > 12)) bad(w + ".cost_notes", "At most 12 cost lines");
     if (x.dots != null && !(typeof x.dots === "string" && x.dots.length <= 1200 && SPOTS.test(x.dots))) bad(w + ".dots", "Must be spots such as 120,-45 300,80");
@@ -363,9 +380,12 @@ export function validateReport(report: unknown, orderNo: string): Problem[] {
       else x.start.forEach((o: any, j: number) => { if (!isObj(o) || !isText(o.label, 80) || !isNum(o.low) || o.low <= 0 || (o.high != null && (!isNum(o.high) || o.high < o.low)) || !isText(o.source, 120)) bad(w + ".start[" + j + "]", "Needs what it buys, the lowest and highest cost, and the source"); });
     }
   });
+  if (report.bigger != null && (!Array.isArray(report.bigger) || report.bigger.length > 20 || !report.bigger.every((x: any) => isObj(x) && isText(x.name, 80) && ["here", "usual_low", "usual_high"].every((k) => isNum(x[k]) && x[k] >= 0)))) bad("bigger", "Needs up to 20 bigger businesses, each with the number here and the usual range");
   sceneProblems(report.scene, bad);
   trafficProblems(report.traffic, bad);
   searchProblems(report.search, bad);
+  accessProblems(report.access, bad);
+  if (report.neighbours != null && (!isObj(report.neighbours) || !["here", "usual_low", "usual_high"].every((k) => isNum(report.neighbours[k])))) bad("neighbours", "Needs the shops here and the usual range");
   driverProblems(report.drivers, bad);
   economyProblems(report.economy, bad);
   if (report.what_if != null) {
@@ -376,6 +396,7 @@ export function validateReport(report: unknown, orderNo: string): Problem[] {
   const people = report.people;
   if (!isObj(people) || !Array.isArray(people.rings) || people.rings.length < 2 || people.rings.length > 6) bad("people.rings", "Needs the people within each distance");
   else people.rings.forEach((r: any, i: number) => {
+    if (isObj(r) && isNum(r.km) && r.km > 1) bad("people.rings[" + i + "].km", "Must be 1 km or less");
     if (!isObj(r) || !isNum(r.km) || !isNum(r.low) || !isNum(r.mid) || !isNum(r.high) || r.low > r.mid || r.mid > r.high) bad("people.rings[" + i + "]", "Needs km and a low, middle and high count in order");
   });
 

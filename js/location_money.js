@@ -12,9 +12,9 @@
  * The calculator never says what a business will earn. It answers "with these numbers, how many
  * customers cover the costs", and shows a slow, a planned and a busy month side by side. */
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory();
-  else root.ESREALTY_LR_MONEY = factory();
-})(typeof self !== "undefined" ? self : this, function () {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./location_way.js"));
+  else root.ESREALTY_LR_MONEY = factory(root.ESREALTY_LR_WAY);
+})(typeof self !== "undefined" ? self : this, function (WAY) {
   "use strict";
 
   var SRC = {
@@ -27,6 +27,7 @@
     wash: ["Moneymax, car wash guide", "2023"],
     home: ["Home Credit, sari-sari store guide", "2026"],
     fil: ["FilipiKnow business guide", "2025"],
+    street: ["FilipiKnow street food guide", "read in 2026"],
     diary: ["Business Diary Philippines", "2025"],
     pfa: ["Philippine Franchise Association, The Generics Pharmacy", "2026"],
     topf: ["TopFranchise, education franchises", "2026"],
@@ -35,6 +36,8 @@
   // [what it buys, lowest, highest (0 means "and up"), source, what is not in it]
   var START = {
     "sari-sari store": [["Small starter store", 5000, 10000, "home"], ["Well stocked store", 15000, 50000, "home"]],
+    "food stall/street food": [["Street food stall", 5000, 20000, "street"], ["Barbecue or ihaw-ihaw stand", 5000, 15000, "max"]],
+    "fruit/vegetable stand": [["Fruit and vegetable stand", 5000, 15000, "max"]],
     "convenience/minimart": [["Own mini grocery", 70000, 200000, "max"], ["7-Eleven franchise", 3500000, 5000000, "seven"]],
     "grocery/supermarket": [["Small grocery", 70000, 200000, "max"]],
     "meat/frozen/rice": [["Rice store", 50000, 100000, "zcom"], ["Meat shop franchise", 1500000, 2800000, "zfran"]],
@@ -74,7 +77,7 @@
 
   // [what one sale is, price, cost of goods %, staff, power, water and other bills a month, sold by the month]
   var RUN = {
-    "sari-sari store": ["customer", 40, 87, 0, 2000], "convenience/minimart": ["customer", 120, 82, 2, 15000], "grocery/supermarket": ["customer", 300, 85, 2, 15000],
+    "sari-sari store": ["customer", 40, 87, 0, 2000], "food stall/street food": ["customer", 50, 55, 0, 3000], "fruit/vegetable stand": ["customer", 100, 78, 0, 1500], "tailoring/alterations": ["job", 150, 20, 0, 2500], "convenience/minimart": ["customer", 120, 82, 2, 15000], "grocery/supermarket": ["customer", 300, 85, 2, 15000],
     "meat/frozen/rice": ["customer", 250, 85, 1, 6000], "water refilling": ["jug", 25, 15, 1, 8000], "bakery": ["customer", 60, 55, 2, 12000], "LPG": ["tank", 1000, 90, 1, 5000],
     "laundry": ["load", 180, 30, 1, 5000], "pharmacy": ["customer", 200, 75, 2, 12000], "salon/barber": ["customer", 200, 10, 2, 6000], "printing/computer": ["customer", 50, 40, 1, 6000],
     "tutorial/daycare": ["session", 250, 5, 2, 10000], "dorm/apartment": ["room", 3500, 5, 0, 3000, 1], "eatery/restaurant": ["customer", 100, 50, 2, 10000], "coffee shop": ["customer", 150, 35, 3, 20000],
@@ -91,9 +94,9 @@
   // States (no Philippine figure is published).
   var OPEN5 = { retail: 62, food: 59, service: 60, health: 65, school: 59, property: 63, fun: 59, transport: 54, maker: 60, finance: 57, all: 51 };
   var SECTOR = {
-    retail: ["sari-sari store", "convenience/minimart", "grocery/supermarket", "meat/frozen/rice", "water refilling", "LPG", "pharmacy", "clothing/shoes", "phones/electronics", "furniture/appliances", "hardware", "optical", "car/motorcycle dealer", "gas station", "auto/motor parts", "plant nursery/garden", "agri supply/feeds", "bakery"],
-    food: ["eatery/restaurant", "coffee shop", "milk tea/drinks", "bar/nightlife", "hotel/inn", "vacation rental/campsite", "private pool/resort"],
-    service: ["laundry", "salon/barber", "printing/computer", "spa/massage", "pet shop/vet", "car wash", "auto/motor repair", "funeral/memorial"],
+    retail: ["sari-sari store", "fruit/vegetable stand", "convenience/minimart", "grocery/supermarket", "meat/frozen/rice", "water refilling", "LPG", "pharmacy", "clothing/shoes", "phones/electronics", "furniture/appliances", "hardware", "optical", "car/motorcycle dealer", "gas station", "auto/motor parts", "plant nursery/garden", "agri supply/feeds", "bakery"],
+    food: ["eatery/restaurant", "food stall/street food", "coffee shop", "milk tea/drinks", "bar/nightlife", "hotel/inn", "vacation rental/campsite", "private pool/resort"],
+    service: ["laundry", "tailoring/alterations", "salon/barber", "printing/computer", "spa/massage", "pet shop/vet", "car wash", "auto/motor repair", "funeral/memorial"],
     health: ["dental clinic", "medical clinic/lab", "hospital"], school: ["tutorial/daycare", "private school"], property: ["dorm/apartment", "subdivision/real estate office", "storage/warehouse"],
     fun: ["gym", "events place", "sports court/field", "amusement/attraction", "farm/agri-tourism"], transport: ["courier/cargo"], maker: ["factory/manufacturing"], finance: ["bank/lending/pawnshop"],
   };
@@ -179,7 +182,10 @@
   function risks(r, b, i, lot) {
     var out = [], add = function (name, level, why) { out.push({ name: name, level: level, why: why }); };
     var v = (r && r.verdict) || {}, loc = (r && r.location) || {}, tr = (r && r.traffic) || {}, c = calc(i, b), here = n(b.here), usual = n(b.usual), high = n(b.usual_high == null ? b.usual : b.usual_high);
-    add("Competitors", here > high ? "high" : here >= usual && here > 0 ? "medium" : "low", here + " within " + b.radius_km + " km. Similar places usually have " + (b.usual_low != null && b.usual_low !== b.usual_high ? b.usual_low + " to " + b.usual_high : b.usual_high != null ? b.usual_high : usual) + ".");
+    var way = (r && r.access) || (lot && lot.road === "No road yet") ? WAY.answer(r, lot) : null;
+    if (way) add("Getting there", { good: "low", careful: "medium", check: "medium", problem: "high" }[way.level], way.text);
+    if (b.likely != null) add("Competitors", "medium", "Maps miss most of them. About " + b.likely + (b.likely === 1 ? " is" : " are") + " likely within " + WAY.reach(b.radius_km) + ".");
+    else add("Competitors", here > high ? "high" : here >= usual && here > 0 ? "medium" : "low", here + " within " + WAY.reach(b.radius_km) + ". Similar places usually have " + (b.usual_low != null && b.usual_low !== b.usual_high ? b.usual_low + " to " + b.usual_high : b.usual_high != null ? b.usual_high : usual) + ".");
     if (c.share != null) add("Buyers you need", c.share < 5 ? "low" : c.share <= 15 ? "medium" : "high", "Your plan needs " + pct(c.share) + " of what families nearby spend on this group of goods.");
     var bud = budget(lot && lot.budget);
     if (c.partial) add("Money to start", "medium", "No startup cost is published for it. Ask a supplier for a quote first.");
@@ -187,7 +193,7 @@
     var slow = c.cases[0];
     add("Slow months", slow.left >= 0 ? "low" : slow.left > -0.25 * fixed(i) ? "medium" : "high", slow.left >= 0 ? "Bills are still covered with 3 in 10 fewer sales." : "With 3 in 10 fewer sales the month ends short.");
     var road = (tr.roads || [])[0], kind = String(b.kind || "");
-    if (road && (kind === "roadside" || kind === "town centre" || kind === "destination")) { var ok = road.beside && /^(trunk|primary|secondary|tertiary)$/.test(road["class"]); add("Passing customers", ok ? "low" : kind === "destination" ? "medium" : "high", ok ? "The spot is on a through road." : "This business lives on people passing, and the map shows no through road at the spot."); }
+    if (road && (kind === "roadside" || kind === "town centre" || kind === "destination")) { var ok = road.beside && /^(trunk|primary|secondary|tertiary)$/.test(road["class"]), crowd = !ok && kind === "town centre" && WAY.open(WAY.of(r)) ? WAY.places(r, b).filter(function (x) { return x.crowd && x.min <= 5; })[0] : null; add("Passing customers", ok ? "low" : kind === "destination" || crowd ? "medium" : "high", ok ? "The spot is on a through road." : crowd ? "It is not on a through road, but " + crowd.name + " is a " + crowd.min + "-minute walk away." : "This business lives on people passing, and the map shows no through road at the spot."); }
     var wet = !!(loc.low_spot || loc.low_coast), steep = n(loc.slope_pct) >= 18;
     add("Rain, flood and slope", wet || steep || /flood/i.test((lot && lot.ground) || "") ? "high" : loc.water_m != null && loc.water_m <= 100 || n(loc.slope_pct) >= 8 ? "medium" : "low", wet ? "The spot is on low ground. Check the flood maps." : steep ? "The ground is steep. Ask an engineer before you build." : loc.water_m != null && loc.water_m <= 100 ? "Water is close by. Ask about flooding." : n(loc.slope_pct) >= 8 ? "The ground slopes, so building can cost more." : "Nothing on the map points to flood or slope trouble.");
     var open5 = survive(b.name);

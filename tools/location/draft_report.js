@@ -14,6 +14,7 @@
 "use strict";
 const fs = require("fs");
 const MONEY = require("../../js/location_money.js");
+const WAY = require("../../js/location_way.js");
 const { searchFor } = require("./search_demand.js");
 const { economyFor, volcanoFor } = require("./economy.js");
 
@@ -22,6 +23,10 @@ const { economyFor, volcanoFor } = require("./economy.js");
 // published startup costs, each with its source.
 function entry(b, note) {
   const out = { name: b.name, kind: b.kind, radius_km: b.radius_km, here: b.here, usual: b.usual, usual_low: b.usual_low, usual_high: b.usual_high, spending_month: b.spending_month || 0 };
+  if (b.size) out.size = b.size;
+  // How many people the shops of this kind usually have within the same distance, and the likely number of
+  // sari-sari stores, which maps miss.
+  for (const k of ["people_low", "people_typical", "people_here", "likely"]) if (b[k] != null) out[k] = b[k];
   if (b.spending_group) out.group = b.spending_group;
   const rivals = (b.rivals || []).map((r) => (r.at ? { name: r.name, km: r.km, at: r.at } : { name: r.name, km: r.km }));
   if (!rivals.length && b.nearest) rivals.push(b.nearest_at ? { name: b.nearest, km: b.nearest_km, at: b.nearest_at } : { name: b.nearest, km: b.nearest_km });
@@ -40,6 +45,10 @@ function sceneParts(d) {
   if (s.photo || s.maps || s.people) { out.scene = {}; for (const k of ["photo", "maps", "people"]) if (s[k]) out.scene[k] = s[k]; }
   if (s.traffic && ((s.traffic.roads || []).length || (s.traffic.draws || []).length)) out.traffic = s.traffic;
   if (s.drivers && (s.drivers.places || []).length) out.drivers = s.drivers;
+  // How customers get there, how lively the spot is, and what the pin stands on.
+  if (d.access) out.access = d.access;
+  if (d.neighbours) out.neighbours = d.neighbours;
+  if (d.standing && Object.keys(d.standing).length) out.standing = d.standing;
   return out;
 }
 
@@ -48,8 +57,8 @@ function sceneParts(d) {
 function whatIf(d, b) {
   const out = [], near = d.near || {}, rc = d.roof_check || {}, hh = d.household || {}, here = Number(b.here) || 0;
   const keep = Math.round((100 * (here + 1)) / (here + 2));
-  if (keep >= 95) out.push({ name: "A new competitor opens", tone: "watch", text: "There are already " + here.toLocaleString("en-US") + " within " + b.radius_km + " km, so one more changes little. What matters here is being better or nearer than the shops on your own street." });
-  else out.push({ name: "A new competitor opens", tone: "down", pct: keep, of: 100, text: here === 0 ? "You would be the only one on the map now. With one more shop and buyers split evenly, you would keep about " + keep + " of every 100 customers." : "There are " + here + " within " + b.radius_km + " km. With one more and buyers split evenly, you would keep about " + keep + " of every 100 customers." });
+  if (keep >= 95) out.push({ name: "A new competitor opens", tone: "watch", text: "There are already " + here.toLocaleString("en-US") + " within " + WAY.reach(b.radius_km) + ", so one more changes little. What matters here is being better or nearer than the shops on your own street." });
+  else out.push({ name: "A new competitor opens", tone: "down", pct: keep, of: 100, text: here === 0 ? "You would be the only one on the map now. With one more shop and buyers split evenly, you would keep about " + keep + " of every 100 customers." : (here === 1 ? "There is 1" : "There are " + here) + " within " + WAY.reach(b.radius_km) + ". With one more and buyers split evenly, you would keep about " + keep + " of every 100 customers." });
   if (b.spending_group && b.spending_month > 0 && hh.spend_year && d.people) {
     const at = Number(d.people[String(b.radius_km)]) || 0, per100 = at > 0 ? Math.round(((b.spending_month / at) * hh.people * 100) / 1000) * 1000 : 0;
     const more = rc.people_from_roofs > 1.5 * rc.people_on_map_1km;
@@ -65,7 +74,7 @@ function whatIf(d, b) {
 
 function draft(d, orderNo, today) {
   const people = d.people || {}, roofs = d.roof_check || {}, spend = d.spending_month || {};
-  const rings = [1, 2, 3, 5, 10].filter((km) => people[km] != null).map((km) => {
+  const rings = [0.3, 0.5, 1].filter((km) => people[km] != null).map((km) => {
     const mid = Math.round(people[km]);
     // The population map has been up to about 15% off the census in the towns checked; within
     // 1 km the count of house roofs is the high end when it says more people live there.
@@ -73,7 +82,7 @@ function draft(d, orderNo, today) {
     return { km, low: Math.round(mid * 0.85), mid, high };
   });
   const gap = (b) => (b.usual > 0 ? (b.usual - b.here) / b.usual : b.here === 0 ? 0 : -1);
-  const businesses = (d.businesses || []).filter((b) => b.usual >= 0.5 && b.here < b.usual).sort((a, b) => gap(b) - gap(a) || b.spending_month - a.spending_month).slice(0, 8)
+  const businesses = (d.businesses || []).filter((b) => b.size !== "bigger" && b.usual >= 0.5 && b.here < b.usual).sort((a, b) => gap(b) - gap(a) || b.spending_month - a.spending_month).slice(0, 8)
     .map((b) => entry(b, "WRITE: one or two sentences on why this fits, using only figures from this record."));
   const parts = sceneParts(d), sources = [{ name: "Overture Maps places, buildings and roads (OpenStreetMap contributors and others)", date: d.map_release }, { name: "Meta population map" }, { name: "PSA Family Income and Expenditure Survey", date: "2023" }, { name: "PSA census of population" }, { name: "ESA WorldCover land cover", date: "2021" }];
   if (parts.scene && parts.scene.photo) sources.push({ name: "Copernicus Sentinel-2 satellite photos", date: parts.scene.photo.from + " to " + parts.scene.photo.to });
@@ -85,6 +94,7 @@ function draft(d, orderNo, today) {
   // The growth of the town and region, prices, loans and jobs; and the nearest active volcano.
   const eco = economyFor(d, today), volcano = volcanoFor(d);
   if (eco) { parts.economy = eco.economy; sources.push(...eco.sources.filter((x) => sources.length < 19)); }
+  if (parts.access) sources.push({ name: "Overture Maps road network, measured along the roads", date: d.map_release });
   if (volcano) sources.push({ name: "PHIVOLCS list of active volcanoes" });
   return {
     v: 1,
@@ -98,22 +108,25 @@ function draft(d, orderNo, today) {
       score: 0, score_parts: [{ name: "People", points: 0, max: 25 }, { name: "Gap", points: 0, max: 25 }, { name: "Access", points: 0, max: 25 }, { name: "Data", points: 0, max: 25 }],
     },
     businesses,
+    // Bigger businesses are not ranked: buyers travel to them. Their count shows on "What your lot has room for".
+    bigger: (d.businesses || []).filter((b) => b.size === "bigger").map((b) => ({ name: b.name, here: b.here, usual_low: b.usual_low, usual_high: b.usual_high })),
     people: {
       rings,
       roof_check: roofs.house_roofs_1km != null ? { roofs: roofs.house_roofs_1km, people_from_roofs: roofs.people_from_roofs, people_on_map: roofs.people_on_map_1km, note: "WRITE: which of the two figures to trust here, and why." } : undefined,
-      spending: Object.keys(spend).map((group) => ({ group, km1: spend[group][1], km3: spend[group][3] })),
+      spending: Object.keys(spend).map((group) => ({ group, m500: spend[group]["0.5"], km1: spend[group]["1"] })),
     },
     ...parts,
     what_if: (d.businesses || []).length ? whatIf(d, (businesses[0] && d.businesses.find((x) => x.name === businesses[0].name)) || d.businesses[0]) : [],
-    location: { notes: ["WRITE: land cover, slope, roads and what is beside the lot, from `loc.py near`."], ...(volcano ? { volcano } : {}) },
+    location: { notes: ["WRITE: how the lot is reached, land cover, slope and what is beside it, from `access` and `near`."], ...(volcano ? { volcano } : {}) },
     checks: {
       avoid: ["WRITE: a business the figures do not back, and the figure that says so."],
       land_facts: ["WRITE: facts about the land only. Do not recommend a land use."],
-      visit_checklist: ["Count the shops open within 500 m at 7 AM and at 5 PM.", "Measure the road frontage and the road width.", "Ask the barangay hall which new subdivisions or roads are planned.", "Check the tax declaration and the zoning certificate at the municipal hall."],
+      visit_checklist: ["Count the shops open within 500 m at 7 AM and at 5 PM.", "Ride a tricycle from the main road to the lot. Note the time, the fare, and if the driver knows the place.", "Measure the road frontage and the road width.", "Ask the barangay hall which new subdivisions or roads are planned.", "Check the tax declaration and the zoning certificate at the municipal hall."],
       limits: ["This is a data report made from maps and public statistics. It is not an appraisal, a feasibility study or legal advice, and it does not promise income.", "Shops that are not on the map are not counted. Check the rivals on the ground before you spend."],
       next_step: "WRITE: the one thing to do next.",
     },
-    numbers: d.numbers || [],
+    // 300 m and 500 m are how the distances of the businesses are written in a sentence.
+    numbers: (d.numbers || []).concat([300, 500]),
   };
 }
 

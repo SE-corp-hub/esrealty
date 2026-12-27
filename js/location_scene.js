@@ -1,6 +1,8 @@
 /* Paid Location Business Report: the pictures and the calculator of the report page.
  *
  *   see      the satellite photo, a close-up plan and where people live, plus the customer's own photos
+ *   way      how customers get there: the access map, the way in and the places within a walk
+ *   land     the lot drawn to scale, what fits on it, and uses to tap on and off
  *   map      the map of competitors, one business at a time
  *   demand   the signs that people want a business here, and what the province searches for on Google
  *   traffic  vehicles a day on the roads by the spot, what draws people there, and a 15-minute counter
@@ -11,9 +13,9 @@
  * in js/location_money.js, the rules of demand in js/location_demand.js. What the customer types, counts or photographs stays on their own phone:
  * the calculator and the count in its storage, the photos only while the page is open. */
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("./location_money.js"), null, require("./location_demand.js"), require("./location_brief.js"));
-  else root.ESREALTY_LR_SCENE = factory(root.ESREALTY_LR_MONEY, root, root.ESREALTY_LR_DEMAND, root.ESREALTY_LR_BRIEF);
-})(typeof self !== "undefined" ? self : this, function (MONEY, win, DEMAND, BRIEF) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./location_money.js"), null, require("./location_demand.js"), require("./location_brief.js"), require("./location_way.js"), require("./location_land.js"));
+  else root.ESREALTY_LR_SCENE = factory(root.ESREALTY_LR_MONEY, root, root.ESREALTY_LR_DEMAND, root.ESREALTY_LR_BRIEF, root.ESREALTY_LR_WAY, root.ESREALTY_LR_LAND);
+})(typeof self !== "undefined" ? self : this, function (MONEY, win, DEMAND, BRIEF, WAY, LAND) {
   "use strict";
 
   /* ---------------- shared by the page and the PDF ---------------- */
@@ -25,7 +27,7 @@
    * as the nearest one when there is none inside it. */
   function frame(b, maps) {
     if (!maps) return null;
-    var far = (Number(b.radius_km) || 2) * 1000;
+    var far = (Number(b.radius_km) || 1) * 1000;
     if (!Number(b.here)) (b.rivals || []).forEach(function (x) { var s = spot(x.at); if (s) far = Math.max(far, Math.max(Math.abs(s[0]), Math.abs(s[1])) * 1.12); });
     var half = Math.round(far * 1.07), name = half <= ((maps.near || {}).half_m || 0) * 1.02 ? "near" : maps.wide ? "wide" : "near", m = maps[name];
     return m ? { name: name, map: m, half: Math.min(half, m.half_m) } : null;
@@ -37,9 +39,9 @@
     return { named: named, others: others };
   }
   /* Place names that fit the part of the map shown and keep clear of the pins. */
-  function labelsOn(m, half, clear, most) {
+  function labelsOn(m, half, clear, most, names) {
     var out = [];
-    (m.labels || []).forEach(function (l) {
+    (names || m.labels || []).forEach(function (l) {
       var s = spot(l.at); if (!s || Math.abs(s[0]) > half * 0.78 || Math.abs(s[1]) > half * 0.92) return;
       var near = (clear || []).concat([{ x: 0, y: 0 }]).concat(out).some(function (c) { return Math.abs(c.x - s[0]) < half * 0.3 && Math.abs(c.y - s[1]) < half * 0.1; });
       if (!near && out.length < (most || 6)) out.push({ t: l.t, x: s[0], y: s[1] });
@@ -52,6 +54,25 @@
     if (!c) return [];
     rows.forEach(function (row, j) { for (var i = 0; i < row.length; i++) { var v = Number(row[i]); if (v > 0) out.push({ x: Math.round((i - mid - 0.5) * c[0]), y: Math.round((j - mid - 0.5) * c[1]), w: c[0], h: c[1], v: v }); } });
     return out;
+  }
+  /* The access map: one picture of the walk around the spot and, when the main road is farther out, one of the
+   * whole way in. `gap` is the piece with no road, from the spot to the nearest one. */
+  var FOOT = 850, DOOR = 260;
+  function wayViews(r) {
+    var m = (mapsOf(r) || {}).access; if (!m) return [];
+    // In a town the nearest places stand so close that their pins would hide each other: a closer picture comes first.
+    var next = WAY.places(r, null).filter(function (p) { return p.m <= DOOR * 0.8; }).length >= 4 && m.half_m > DOOR * 1.6 ? [{ id: "door", half: DOOR, label: "Next door" }] : [];
+    return next.concat(m.half_m > FOOT * 1.3 ? [{ id: "foot", half: FOOT, label: "Within a walk" }, { id: "whole", half: m.half_m, label: "From the main road" }] : [{ id: "foot", half: m.half_m, label: "Within a walk" }]);
+  }
+  function wayMap(r, b, id) {
+    var m = (mapsOf(r) || {}).access, a = WAY.of(r); if (!m || !a) return null;
+    var v = wayViews(r).filter(function (x) { return x.id === id; })[0] || wayViews(r)[0], half = v.half, inside = function (p) { return p && Math.abs(p[0]) <= half * 0.96 && Math.abs(p[1]) <= half * 0.96; };
+    var pins = v.id !== "whole" ? WAY.places(r, b).map(function (p) { var s = spot(p.at); return inside(s) ? { n: p.n, name: p.name, x: s[0], y: s[1], same: p.same } : null; }).filter(Boolean) : [];
+    var gap = spot(m.gap), town = spot(m.town), none = a.level === "off" || a.level === "none";
+    // Two places in the same building would hide each other, so the later one moves aside.
+    pins.forEach(function (p, i) { for (var k = 0; k < 8 && pins.slice(0, i).concat([{ x: 0, y: 0 }]).some(function (q) { return Math.hypot(q.x - p.x, q.y - p.y) < half * 0.085; }); k++) { var t = i * 2.4 + k; p.x += Math.cos(t) * half * 0.06; p.y += Math.sin(t) * half * 0.06; } });
+    return { view: v, half: half, map: m, pins: pins, gap: gap && none && inside(gap) ? { x: gap[0], y: gap[1], m: (a.road || {}).m } : null, town: inside(town) && a.town && Math.hypot(town[0], town[1]) > half * 0.12 ? { t: a.town.name + " centre", x: town[0], y: town[1] } : null,
+      roads: labelsOn(m, half, pins, 4, m.roads) };
   }
   function round2(v) { v = Math.round(Number(v) || 0); var p = v >= 100 ? Math.pow(10, String(v).length - 2) : 1; return Math.round(v / p) * p; }
   function nf(n) { return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
@@ -124,6 +145,8 @@
   }
   function keep(no) { if (!win) return; try { var all = readAll(); all[no] = mineNow[no]; var names = Object.keys(all); while (names.length > 12) delete all[names.shift()]; win.localStorage.setItem(KEY, JSON.stringify(all)); } catch (e) { /* storage is full or off: the page still works */ } }
   function photosOf(no) { return photos[no] || []; }
+  /* The lot with the size typed on the report page, which wins over the one in the order. */
+  function lotNow(no, lot) { var m = mine(no).land || {}, out = Object.assign({}, lot || {}); if (m.sqm) out.sqm = m.sqm; if (m.front) out.frontage = m.front; return out; }
   function bizOf(r, no) { var want = mine(no).biz || firstBiz(r), all = r.businesses || []; return all.filter(function (b) { return b.name === want; })[0] || all[0] || null; }
   function inputsOf(r, no, lot, b) {
     var d = MONEY.defaults(b, (r.place || {}).region, lot), typed = ((mine(no).calc || {})[b.name]) || {};
@@ -135,7 +158,7 @@
 
   /* ---------------- the page ---------------- */
   function page(ui) {
-    var esc = ui.esc, ico = ui.ico, nice = ui.nice, view = "photo", viewOf = "", ticking = null;
+    var esc = ui.esc, ico = ui.ico, nice = ui.nice, view = "photo", viewOf = "", wayNow = "foot", ticking = null;
 
     function mapBox(o) {
       // Streets, water and roofs are one drawing; names and pins are real text on top, so they stay readable on a phone.
@@ -144,12 +167,13 @@
       return '<div class="lr-mapbox' + (o.cls ? " " + o.cls : "") + '" role="img" aria-label="' + esc(o.say) + '"><svg viewBox="' + [-h, -h, 2 * h, 2 * h].join(" ") + '" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
         (o.photo ? '<image href="' + o.photo + '" x="' + -o.photoHalf + '" y="' + -o.photoHalf + '" width="' + 2 * o.photoHalf + '" height="' + 2 * o.photoHalf + '"/>' : "") +
         (o.cells || []).map(function (c) { return '<rect class="lr-m-cell" x="' + c.x + '" y="' + c.y + '" width="' + c.w + '" height="' + c.h + '" style="opacity:' + (0.08 + 0.09 * c.v).toFixed(2) + '"/>'; }).join("") +
-        line(m.water, "lr-m-water") + line(m.stream, "lr-m-stream") + line(m.roofs, "lr-m-roof") + line(m.small, "lr-m-small") + line(m.mid, "lr-m-mid") + line(m.main, "lr-m-main") +
+        line(m.water, "lr-m-water") + line(m.stream, "lr-m-stream") + line(m.roofs, "lr-m-roof") + line(m.walk, "lr-m-walk") + line(m.track, "lr-m-track") + line(m.small, "lr-m-small") + line(m.mid, "lr-m-mid") + line(m.main, "lr-m-main") + line(m.way, "lr-m-way") +
+        (o.gap ? '<path class="lr-m-gap" d="M0 0L' + o.gap.x + " " + o.gap.y + '"/>' : "") +
         (o.rings || []).map(function (k) { return '<circle class="lr-m-ring" r="' + k[0] + '"/>'; }).join("") + '</svg>' +
         (o.rings || []).map(function (k) { return k[0] <= h ? '<span class="lr-m-dist" style="' + at(0, -k[0]) + '">' + esc(k[1]) + '</span>' : ""; }).join("") +
         (o.labels || []).map(function (l) { return '<span class="lr-m-name" style="' + at(l.x, l.y) + '">' + esc(l.t) + '</span>'; }).join("") +
         (o.others || []).map(function (p) { return '<i class="lr-m-dot" style="' + at(p.x, p.y) + '"></i>'; }).join("") +
-        (o.pins || []).slice().reverse().map(function (p) { return '<b class="lr-m-pin" style="' + at(p.x, p.y) + '">' + p.n + '</b>'; }).join("") +
+        (o.pins || []).slice().reverse().map(function (p) { return '<b class="lr-m-pin' + (p.same ? " lr-m-same" : "") + '" style="' + at(p.x, p.y) + '">' + p.n + '</b>'; }).join("") + (o.gap ? '<span class="lr-m-dist lr-m-none" style="' + at(o.gap.x / 2, o.gap.y / 2) + '">' + esc(o.gap.say) + '</span>' : "") +
         '<span class="lr-m-you" style="' + at(0, 0) + '">' + ico("pin") + '</span></div>';
     }
     function chips(name, list, now) { return '<div class="lr-tabs" role="group" aria-label="' + esc(name) + '">' + list.map(function (x) { return '<button type="button" ' + x[0] + ' aria-pressed="' + (x[1] === now) + '">' + esc(x[2]) + '</button>'; }).join("") + '</div>'; }
@@ -162,7 +186,7 @@
       if (view === "photo") out = mapBox({ half: ph.half_m, photo: ph.data, photoHalf: ph.half_m, cls: "lr-mapbox-photo", rings: [[500, "500 m"], [1000, "1 km"]], say: "Satellite photo of the area around the spot, about " + dist(2 * ph.half_m) + " across" }) +
         '<p class="lr-src">Satellite photo put together from ' + (ph.passes > 1 ? esc(ph.passes) + " clear passes" : "one clear pass") + ', ' + esc(day(ph.from)) + ' to ' + esc(day(ph.to)) + '. ' + esc(ph.credit) + '.</p>';
       else if (view === "close" && maps.close) out = mapBox({ half: maps.close.half_m, map: maps.close, rings: [[50, "50 m"], [150, "150 m"]], say: "Plan of the buildings and roads within " + maps.close.half_m + " metres of the spot" }) + '<p class="lr-src">Buildings, roads and water within ' + esc(maps.close.half_m) + ' m, from Overture Maps and OpenStreetMap contributors. New buildings can be missing.</p>';
-      else if (cells.length) out = mapBox({ half: (maps.near || {}).half_m || 3300, map: { water: (maps.near || {}).water, stream: (maps.near || {}).stream, mid: (maps.near || {}).mid, main: (maps.near || {}).main }, cells: cells, labels: labelsOn(maps.near || {}, (maps.near || {}).half_m || 3300, [], 5), rings: [[1000, "1 km"], [3000, "3 km"]], say: "Map of where people live within 3 kilometres. Darker squares hold more people." }) + '<p class="lr-src">Darker squares hold more people. Meta population map, about 2020.</p>';
+      else if (cells.length) out = mapBox({ half: (maps.near || {}).half_m || 1150, map: { water: (maps.near || {}).water, stream: (maps.near || {}).stream, mid: (maps.near || {}).mid, main: (maps.near || {}).main }, cells: cells, labels: labelsOn(maps.near || {}, (maps.near || {}).half_m || 1150, [], 5), rings: [[500, "500 m"], [1000, "1 km"]], say: "Map of where people live within 1 kilometre. Darker squares hold more people." }) + '<p class="lr-src">Darker squares hold more people. Meta population map, about 2020.</p>';
       return out;
     }
     function day(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || "")); return m ? Number(m[3]) + " " + "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[m[2] - 1] + " " + m[1] : ""; }
@@ -184,14 +208,39 @@
         (list.length < 4 ? '<label class="lr-btn lr-btn-quiet lr-file"><input type="file" accept="image/*" multiple data-lr-photo>' + (list.length ? "Add another photo" : "Add photos") + '</label>' : "") + '<p class="lr-status" data-lr-photo-status role="status"></p>';
     }
 
-    /* 2. The map of competitors */
+    /* 2. How customers get there: the access map, the way in, and who else brings people */
+    function wayPicture(r, no) {
+      var b = bizOf(r, no), w = wayMap(r, b, wayNow), a = WAY.of(r); if (!w) return "";
+      var m = w.map, whole = w.view.id === "whole", say = WAY.head(r) + ". " + (w.gap ? "The nearest road is " + dist(w.gap.m) + " away. " : "") + w.pins.map(function (p) { return p.n + ", " + p.name; }).join("; ");
+      return mapBox({ half: w.half, map: whole ? { water: m.water, stream: m.stream, small: m.small, mid: m.mid, main: m.main, way: m.way } : m, cls: "lr-mapbox-way", pins: w.pins, gap: w.gap ? { x: w.gap.x, y: w.gap.y, say: "No road, " + dist(w.gap.m) } : null, labels: w.roads.concat(w.town ? [w.town] : []), say: say }) +
+        '<ul class="lr-key">' + (m.way ? '<li><i class="lr-key-way"></i>Way in from the main road</li>' : "") + (w.gap ? '<li><i class="lr-key-gap"></i>No road here</li>' : "") + (!whole && m.walk ? '<li><i class="lr-key-walk"></i>Within a 10-minute walk</li>' : "") + (w.pins.length ? '<li><i class="lr-key-pin"></i>Brings people</li>' : "") + (w.pins.some(function (p) { return p.same; }) ? '<li><i class="lr-key-pin lr-key-same"></i>Sells the same</li>' : "") + '</ul>';
+    }
+    function wayPlaces(r, no) {
+      var b = bizOf(r, no), list = WAY.places(r, b);
+      return list.length ? '<ol class="lr-draws lr-walks">' + list.map(function (x) { return '<li' + (x.same ? ' class="lr-walk-same"' : "") + '><i>' + x.n + '</i><div><b>' + esc(x.name) + '</b><small>' + esc(x.label) + '</small><span>' + esc(x.brings) + '.</span></div><p><strong>' + esc(x.min) + ' min</strong>' + (x.same ? '<em class="lr-draw-rival">' + esc(x.says) + '</em>' : '<small>' + esc(dist(x.m)) + '</small>') + '</p></li>'; }).join("") + '</ol>' : '<p class="lr-note">No school, market, church or shop is on the map within a 10-minute walk.</p>';
+    }
+    function way(r, no, lot) {
+      var a = WAY.of(r); if (!a) return "";
+      var views = wayViews(r), tiles = WAY.tiles(r), steps = WAY.steps(r), watch = WAY.watch(r, lot), fix = WAY.fix(r, lot), life = WAY.lively(r), pass = WAY.passing(r), main = a.main || {}, p = r.place || {};
+      if (!views.some(function (v) { return v.id === wayNow; })) wayNow = views.length ? views[0].id : "foot";
+      return '<section class="lr-proof" id="lr-s-way"><h2>' + esc(WAY.head(r)) + '</h2>' + (views.length > 1 ? chips("Which map", views.map(function (v) { return ['data-lr-way="' + v.id + '"', v.id, v.label]; }), wayNow) : "") + '<div data-lr-waymap>' + wayPicture(r, no) + '</div>' +
+        (fix.length ? '<div class="lr-fix"><h3>How to get a way in</h3><ol>' + fix.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join("") + '</ol></div>' : "") +
+        '<ul class="lr-tiles">' + tiles.map(function (t) { return '<li class="lr-tile">' + ico(t.icon) + '<b>' + esc(t.big) + '</b><span>' + esc(t.says) + '</span></li>'; }).join("") + '</ul>' +
+        (steps.length > 1 || main.m > 400 ? '<details><summary>The way in, road by road</summary><ol class="lr-route"><li><b>' + esc(main.name || "The main road") + '</b><span>' + esc(main.label) + '</span></li>' + steps.map(function (s) { return '<li><b>' + esc(s.name) + '</b><span>' + esc(dist(s.m)) + '</span></li>'; }).join("") + '<li><b>The spot</b><span>' + (WAY.open(a) ? "" : a.road && a.road.m ? "the last " + esc(dist(a.road.m)) + " has no road" : "") + '</span></li></ol></details>' : "") +
+        '<h3>Who is within a walk, and who they bring</h3><div data-lr-walks>' + wayPlaces(r, no) + '</div>' + (life ? '<p>' + esc(life.text) + '</p>' : "") + (pass ? '<p>' + esc(pass) + '</p>' : "") +
+        (watch.length ? '<h3>Check on your visit</h3><ul class="lr-icolist">' + watch.map(function (x) { return '<li>' + ico("flag") + '<span>' + esc(x) + '</span></li>'; }).join("") + '</ul>' : "") +
+        '<div class="lr-links"><a class="lr-btn lr-btn-quiet" href="https://www.google.com/maps/dir/?api=1&amp;destination=' + Number(p.lat) + "," + Number(p.lon) + '" target="_blank" rel="noopener">Directions on Google Maps</a></div>' +
+        '<p class="lr-src">Worked out on the road network of Overture Maps and OpenStreetMap. Walking at 75 m a minute. New roads, gates and jeepney routes can be missing.</p></section>';
+    }
+
+    /* 3. The map of competitors */
     function rivalMap(r, no) {
       var b = bizOf(r, no), f = b && frame(b, mapsOf(r)); if (!f) return "";
-      var on = rivalsOn(b, f.half), here = Number(b.here) || 0, km = Number(b.radius_km), shown = on.named.length + on.others.length;
-      var title = here === 0 ? "None within " + km + " km" + (b.rivals && b.rivals[0] ? ". The nearest is " + b.rivals[0].km + " km away" : "") : here + " within " + km + " km";
+      var on = rivalsOn(b, f.half), here = Number(b.here) || 0, km = Number(b.radius_km), far = WAY.reach(km), shown = on.named.length + on.others.length;
+      var title = here === 0 ? "None within " + far + (b.rivals && b.rivals[0] ? ". The nearest is " + WAY.reach(b.rivals[0].km) + " away" : "") : here + " within " + far;
       return '<p class="lr-m-head"><b>' + esc(nice(b.name)) + '</b> ' + esc(title) + '.</p>' +
-        mapBox({ half: f.half, map: f.map, rings: [[km * 1000, km + " km"]], pins: on.named, others: on.others, labels: labelsOn(f.map, f.half, on.named, 5), say: "Map of competitors. " + nice(b.name) + ": " + title }) +
-        (on.named.length ? '<ol class="lr-m-list">' + on.named.map(function (x) { return '<li><b>' + x.n + '</b><span>' + esc(x.name) + '</span><small>' + esc(x.km) + ' km</small></li>'; }).join("") + '</ol>' : "") +
+        mapBox({ half: f.half, map: f.map, rings: [[km * 1000, far]], pins: on.named, others: on.others, labels: labelsOn(f.map, f.half, on.named, 5, f.half < 700 ? f.map.roads : null), say: "Map of competitors. " + nice(b.name) + ": " + title }) +
+        (on.named.length ? '<ol class="lr-m-list">' + on.named.map(function (x) { return '<li><b>' + x.n + '</b><span>' + esc(x.name) + '</span><small>' + esc(WAY.reach(x.km)) + '</small></li>'; }).join("") + '</ol>' : "") +
         (here > 60 ? '<p class="lr-fine">The 60 nearest are drawn. ' : shown < here ? '<p class="lr-fine">' : '<p class="lr-fine">') + (on.others.length ? "Small dots are the others. " : "") + 'Shops that are not on the map are not shown.</p><p class="lr-src">Map data: Overture Maps, OpenStreetMap contributors.</p>';
     }
     function map(r, no) {
@@ -229,10 +278,10 @@
           var a = pc(x.low), z = pc(x.high), real = x.low === x.high;
           return '<li class="' + (x.road ? "" : "lr-traffic-ref") + '"><div><b>' + esc(x.name) + '</b><small>' + esc(x.sub) + '</small></div><strong>' + esc(x.text) + '</strong>' + (x.basis === "none" ? "" : '<span class="lr-range' + (real ? " lr-range-one" : "") + '" aria-hidden="true"><i style="left:' + (real ? 0 : a).toFixed(1) + '%;width:' + Math.max(1.5, real ? z : z - a).toFixed(1) + '%"></i></span>') + '</li>';
         }).join("") + '</ul>' : "") +
-        (rush ? '<div class="lr-tiles"><div class="lr-tile">' + ico("clock") + '<b>' + esc(rush.rush) + '</b><span>vehicles in the busiest hour on ' + esc(rush.name) + '</span></div>' + (t.draws_by_kind && t.draws_by_kind.school && t.draws_by_kind.school <= 30 ? '<div class="lr-tile">' + ico("school") + '<b>' + esc(t.draws_by_kind.school) + '</b><span>' + (t.draws_by_kind.school === 1 ? "school" : "schools") + ' within 1.5 km, busy at 7 AM and 4 PM</span></div>' : "") + '</div>' : "") +
+        (rush ? '<div class="lr-tiles"><div class="lr-tile">' + ico("clock") + '<b>' + esc(rush.rush) + '</b><span>vehicles in the busiest hour on ' + esc(rush.name) + '</span></div>' + (t.draws_by_kind && t.draws_by_kind.school && t.draws_by_kind.school <= 30 ? '<div class="lr-tile">' + ico("school") + '<b>' + esc(t.draws_by_kind.school) + '</b><span>' + (t.draws_by_kind.school === 1 ? "school" : "schools") + ' within 1 km, busy at 7 AM and 4 PM</span></div>' : "") + '</div>' : "") +
         '<details><summary>Where these figures come from</summary><ul class="lr-plain">' + d.rows.filter(function (x) { return x.source && !seen[x.source] && (seen[x.source] = 1); }).map(function (x) { return '<li>' + esc(x.source) + '</li>'; }).join("") +
         (d.rows.some(function (x) { return x.basis === "counts"; }) ? '<li>We tested the estimate on ' + esc((t.tested || {}).counts || 65) + ' places with a real count: 7 in 10 fell inside the range shown.</li><li>The two lighter rows are real counts on national roads, for comparison.</li>' : "") + '<li>Nobody counted this exact spot. Your own count is better than any estimate.</li></ul></details>' +
-        ((t.draws || []).length && !r.drivers ? '<h3>What brings people here</h3><ul class="lr-near">' + t.draws.slice(0, 6).map(function (x) { return '<li><span>' + ico(DRAW[x.kind] || "pin") + esc(x.name) + ' <small>' + esc(x.kind) + '</small></span><b>' + esc(dist(x.m)) + '</b></li>'; }).join("") + '</ul><p class="lr-src">From the map. A few may be placed wrongly, so check them on your visit.</p>' : "") +
+        ((t.draws || []).length && !r.drivers && !r.access ? '<h3>What brings people here</h3><ul class="lr-near">' + t.draws.slice(0, 6).map(function (x) { return '<li><span>' + ico(DRAW[x.kind] || "pin") + esc(x.name) + ' <small>' + esc(x.kind) + '</small></span><b>' + esc(dist(x.m)) + '</b></li>'; }).join("") + '</ul><p class="lr-src">From the map. A few may be placed wrongly, so check them on your visit.</p>' : "") +
         (own ? '<div class="lr-count"><h3>Count it yourself in 15 minutes</h3><p class="lr-fine">Stand at the lot at a busy hour, press start, then tap once for everyone who passes.</p><div data-lr-count-box>' + counter(no) + '</div></div>' : "") + '</section>';
     }
     function counter(no) {
@@ -302,11 +351,56 @@
       return '<h3>What could change at this spot</h3><ul class="lr-change">' + list.map(function (x) { return '<li class="lr-change-' + esc(x.tone) + '">' + ico(x.tone === "up" ? "people" : x.tone === "down" ? "flag" : "slope") + '<div><b>' + esc(x.name) + '</b><p>' + esc(x.text) + '</p></div></li>'; }).join("") + '</ul>';
     }
 
-    /* 6. The report in one minute: ten questions, each opening its proof */
+    /* 6. The report in one minute: eleven questions, each opening its proof */
     var MARKS = { good: "check", careful: "flag", problem: "cross", check: "search" };
     function questions(r, no, lot, goal) { var b = bizOf(r, no); return BRIEF && b ? BRIEF.questions(r, b, inputsOf(r, no, lot, b), lot, goal) : []; }
+    /* What the lot has room for: the lot seen from above with the road at the bottom, small shops in front. */
+    function landPicture(p) {
+      var W = 340, H = Math.min(420, W * p.d / p.w), k = Math.min(W / p.w, H / p.d), w = p.w * k, h = p.d * k, ox = (W - w) / 2, road = 34, names = {}, m = LAND.bar(p.w), f = function (v) { return v.toFixed(1); };
+      var body = p.blocks.map(function (b) {
+        var x = ox + b.x * k, y = h - (b.y + b.h) * k, bw = b.w * k, bh = b.h * k, cx = x + bw / 2, cy = y + bh / 2; names[b.set] = 1;
+        var out = '<rect class="lr-lot-' + b.set + (b.id === "drive" ? " lr-lot-drive" : "") + '" x="' + f(x + 1) + '" y="' + f(y + 1) + '" width="' + f(Math.max(1, bw - 2)) + '" height="' + f(Math.max(1, bh - 2)) + '" rx="2"/>';
+        return b.n ? out + '<text class="lr-lot-n lr-lot-n-' + b.set + '" x="' + f(cx) + '" y="' + f(cy + 5.5) + '" text-anchor="middle">' + b.n + '</text>' : out;
+      }).join("");
+      return '<svg class="lr-lot" viewBox="0 0 ' + W + ' ' + f(h + road + 26) + '" role="img" aria-label="' + esc("The lot from above, " + LAND.say(p.sqm) + ": " + p.blocks.filter(function (b) { return b.n; }).map(function (b) { return b.n + " " + blockName(b) + ", about " + LAND.say(LAND.round(b.sqm)); }).join("; ")) + '">' + body +
+        '<rect class="lr-lot-edge" x="' + f(ox) + '" y="0" width="' + f(w) + '" height="' + f(h) + '" rx="3"/>' +
+        '<g class="lr-lot-road' + (p.land.noRoad ? " lr-lot-noroad" : "") + '"><rect x="0" y="' + f(h + 5) + '" width="' + W + '" height="' + (road - 7) + '" rx="3"/><text x="' + W / 2 + '" y="' + f(h + 24) + '" text-anchor="middle">' + (p.land.noRoad ? "No road yet" : "Road in front") + '</text></g>' +
+        '<g class="lr-lot-bar"><path d="M' + f(ox) + ' ' + f(h + road + 10) + 'h' + f(m * k) + 'm0 -4v8m' + f(-m * k) + ' -8v8"/><text x="' + f(ox + m * k + 8) + '" y="' + f(h + road + 15) + '">' + nf(m) + ' m</text></g></svg>';
+    }
+    function useOf(id) { return LAND.useOf(id); }
+    function blockName(b) { return LAND.blockName(b, nice); }
+    function landBody(r, no, lot) {
+      var p = LAND.plan(r, lotNow(no, lot), mine(no).land); if (!p) return '<p class="lr-note">Type the size above, for example 350 sqm or 2 hectares. The picture and the list then show what fits.</p>';
+      var blocks = p.blocks.filter(function (b) { return b.n; }), big = p.uses.filter(function (x) { return x.level > 0; }), no2 = p.uses.filter(function (x) { return x.level === 0; }), kinds = LAND.kinds(lotNow(no, lot)), rules = LAND.rules(r, lotNow(no, lot)), crops = p.sqm >= 1000 && !p.land.town;
+      return '<div class="lr-lot-two"><figure class="lr-lot-fig">' + landPicture(p) + '<figcaption>' + (p.thick ? "The road and the lot are to scale. The smallest uses are drawn larger so you can see them." : "Drawn to scale.") + ' ' + (p.given ? "The width is your " + nf(p.front) + " m of road front." : p.badFront ? "The front you typed does not match the size, so the shape is only a guess." : "The shape is a guess. Type the road front to correct it.") + '</figcaption></figure>' +
+        '<div><ul class="lr-tiles"><li class="lr-tile">' + ico("home") + '<b>' + (p.exact ? "" : "About ") + esc(LAND.say(p.sqm)) + '</b><span>as big as ' + esc(LAND.like(p.sqm)) + '</span></li><li class="lr-tile">' + ico("check") + '<b>' + (p.used >= 99 && p.left === 0 ? "All" : p.used + "%") + '</b><span>of the land is used in this picture</span></li></ul>' +
+        '<ol class="lr-lot-list">' + blocks.map(function (b) { return '<li><i class="lr-lot-k lr-lot-k-' + b.set + '">' + b.n + '</i><div><b>' + esc(blockName(b)) + '</b><small>about ' + esc(LAND.say(LAND.round(b.sqm))) + '</small><span>' + esc(LAND.blockSays(b, p, r)) + '</span></div></li>'; }).join("") + '</ol></div></div>' +
+        (big.length ? '<h3>Tap to add or take off a use</h3><div class="lr-lot-uses" role="group" aria-label="Uses of the land">' + big.map(function (x) { return '<button type="button" data-lr-use="' + x.id + '" aria-pressed="' + (p.on.indexOf(x.id) !== -1) + '">' + esc(x.name) + '</button>'; }).join("") + '</div>' : "") +
+        (p.on.length ? '<h3>Check before you spend</h3><ul class="lr-icolist">' + p.on.map(function (id) { return '<li>' + ico("flag") + '<span><b>' + esc(useOf(id).name) + '.</b> ' + esc(useOf(id).first) + '</span></li>'; }).join("") + '</ul>' : "") +
+        (rules.length ? '<h3>Rules for land like this</h3><ul class="lr-papers">' + rules.map(function (x) { return '<li><b>' + esc(x.name) + '</b><span>' + esc(x.text) + '</span><small>' + esc(x.by) + '</small></li>'; }).join("") + '</ul>' : "") +
+        (crops ? '<details><summary>What farms earn, crop by crop</summary>' + cropTable() + '</details>' : "") +
+        (no2.length || kinds.no.length ? '<details><summary>What does not fit here</summary><ul class="lr-papers">' + no2.map(function (x) { return '<li><b>' + esc(x.name) + '</b><span>' + esc(x.why) + '.</span></li>'; }).join("") + kinds.no.filter(function (k) { return !LAND.USES.some(function (u) { return u.key === k; }); }).map(function (k) { return '<li><b>' + esc(nice(k)) + '</b><span>Needs at least ' + esc(LAND.say(LAND.fits(k, lotNow(no, lot)).least)) + '.</span></li>'; }).join("") + '</ul></details>' : "");
+    }
+    function cropTable() {
+      var top = LAND.CROPS[0].net;
+      return '<table class="lr-table lr-crops"><caption>Average left after costs, for each hectare in a year</caption><thead><tr><th scope="col">Crop</th><th scope="col">Pesos a hectare</th></tr></thead><tbody>' + LAND.CROPS.map(function (c) { return '<tr><th scope="row">' + esc(c.name) + '<i style="width:' + Math.max(1, Math.round(100 * Math.max(0, c.net) / top)) + '%"></i></th><td>' + esc((c.net < 0 ? "\u2212" : "") + nf(Math.abs(c.net))) + '</td></tr>'; }).join("") + '</tbody></table><p class="lr-src">' + esc(LAND.CROPS_BY) + '. Averages of many farms, not a promise: prices, pests and typhoons change them each season.</p>';
+    }
+    function land(r, no, lot) {
+      if (!LAND) return "";
+      var m = mine(no).land || {}, l = lot || {}, size = LAND.sizeOf(l);
+      return '<section class="lr-proof" id="lr-s-land"><h2>' + esc(LAND.head(r, lotNow(no, lot), m)) + '</h2>' +
+        '<div class="lr-calc-in lr-lot-in"><label><span>Size of the lot</span><input type="text" name="lrl-sqm" maxlength="40" autocomplete="off" value="' + esc(m.sqm || l.sqm || "") + '" placeholder="' + esc(size && !size.exact ? l.area : "350 sqm, or 2 hectares") + '"></label><label><span>Road front in metres</span><input type="text" inputmode="decimal" name="lrl-front" maxlength="20" autocomplete="off" value="' + esc(m.front || l.frontage || "") + '"></label></div><p class="lr-err" data-lr-landerr role="alert"></p>' +
+        '<div data-lr-landbody>' + landBody(r, no, lot) + '</div>' +
+        '<p class="lr-note">This checks space only. It does not say which use of the land is best. That advice must be signed by a licensed professional. <a href="#/location-report?step=quote">Ask for a Reviewed Land Use Study</a></p>' +
+        '<p class="lr-src">Space needed: published shop, court, station and school sizes (AEDO, 7-Eleven, FIBA, Caltex, DepEd), and the National Building Code for parking. Where nothing is published, the size is our estimate.</p></section>';
+    }
+    /* The plan again after a tap or a new size, with its heading and the question about the land. */
+    function landAgain(o) {
+      put(o, "[data-lr-landbody]", landBody(o.r, o.no, o.lot)); var h = o.root.querySelector("#lr-s-land h2"); if (h) h.textContent = LAND.head(o.r, lotNow(o.no, o.lot), mine(o.no).land);
+    }
+
     function brief(r, no, lot, goal) {
-      var q = questions(r, no, lot, goal), b = bizOf(r, no); if (!q.length) return "";
+      var q = questions(r, no, lotNow(no, lot), goal), b = bizOf(r, no); if (!q.length) return "";
       return '<section class="lr-brief" id="lr-s-brief"><h2>' + esc(BRIEF.lead(q)) + '</h2><p class="lr-brief-for">For ' + esc(BRIEF.a(b)) + ': <b>' + esc(BRIEF.tally(q)) + '</b>. ' + esc(BRIEF.short(q)) + '</p>' +
         '<ol class="lr-qs">' + q.map(function (x) {
           return '<li><button type="button" class="lr-q lr-q-' + x.level + '" data-lr-jump="lr-s-' + x.to + '">' + ico(MARKS[x.level]) + '<span><b>' + esc(x.q) + '</b><span><em>' + esc(x.mark) + '.</em> ' + esc(x.a) + '</span></span></button></li>';
@@ -320,7 +414,7 @@
       return '<section class="lr-proof" id="lr-s-drivers"><h2>' + esc(BRIEF.driverHead(r)) + '</h2>' + (list.length ? '<div class="lr-radar" role="img" aria-label="' + esc(list.map(function (x) { return x.name + ", " + x.km + " km"; }).join("; ")) + '">' +
         BRIEF.RINGS.map(function (k) { return '<i class="lr-radar-ring" style="inset:' + (50 - 46 * k.r).toFixed(1) + '%"></i><span style="top:' + (50 - 46 * k.r).toFixed(1) + '%">' + k.km + ' km</span>'; }).join("") +
         P.map(function (p, i) { return '<b class="lr-radar-pin lr-radar-' + (list[i].effect === "rival" ? "rival" : "draw") + '" style="' + at(p) + '">' + p.n + '</b>'; }).join("") + '<span class="lr-radar-you">' + ico("pin") + '</span></div>' +
-        '<ol class="lr-draws">' + list.map(function (x) { return '<li><i>' + x.n + '</i><div><b>' + esc(x.name) + '</b><small>' + esc(x.label) + (x.ha >= 1 ? ", " + nf(x.ha) + " hectares" : "") + '</small><span>' + esc(x.brings) + '.</span></div><p><strong>' + esc(x.km) + ' km</strong>' + (x.says ? '<em class="lr-draw-' + x.effect + '">' + esc(x.says) + '</em>' : "") + '</p></li>'; }).join("") + '</ol>' : '<p class="lr-note">The map shows no mall, factory, market or terminal within 10 km.</p>') +
+        '<ol class="lr-draws">' + list.map(function (x) { return '<li><i>' + x.n + '</i><div><b>' + esc(x.name) + '</b><small>' + esc(x.label) + (x.ha >= 1 ? ", " + nf(x.ha) + " hectares" : "") + '</small><span>' + esc(x.brings) + '.</span></div><p><strong>' + esc(x.km) + ' km</strong>' + (x.says ? '<em class="lr-draw-' + x.effect + '">' + esc(x.says) + '</em>' : "") + '</p></li>'; }).join("") + '</ol>' : '<p class="lr-note">The map shows no mall, factory, market or terminal within 5 km.</p>') +
         (note ? '<p>' + esc(note) + '</p>' : "") + '<p class="lr-src">The marks are for ' + esc(BRIEF.a(b)) + '. From the open map; a few places may have moved or closed, so check them on your visit.</p></section>';
     }
 
@@ -340,7 +434,9 @@
     function put(o, sel, html) { var el = o.root.querySelector(sel); if (el) el.innerHTML = html; }
     function press(o, sel, on) { o.root.querySelectorAll(sel).forEach(function (n) { n.setAttribute("aria-pressed", on(n) ? "true" : "false"); }); }
     /* The parts written for one business follow the business picked and the figures typed. */
-    function again(o) {
+    function again(o, onlyBrief) {
+      if (LAND && !onlyBrief) landAgain(o);
+      put(o, "[data-lr-waymap]", wayPicture(o.r, o.no)); put(o, "[data-lr-walks]", wayPlaces(o.r, o.no));
       [["#lr-s-brief", brief(o.r, o.no, o.lot, o.goal)], ["#lr-s-drivers", drivers(o.r, o.no)], ["#lr-s-papers", papers(o.r, o.no, o.lot)]].forEach(function (x) {
         var el = o.root.querySelector(x[0]); if (!el || !x[1]) return;
         var box = el.ownerDocument.createElement("div"); box.innerHTML = x[1]; var now = box.firstChild, head = el.querySelector("summary h2");
@@ -350,9 +446,15 @@
     }
     function answerAgain(o) { put(o, "[data-lr-answer]", answer(o.r, o.no, o.lot, bizOf(o.r, o.no))); }
     function click(t, o) {
-      t = t.closest("[data-lr-view],[data-lr-biz],[data-lr-count-go],[data-lr-tap],[data-lr-photo-off],[data-lr-calc-reset]"); if (!t) return false;
+      t = t.closest("[data-lr-use],[data-lr-view],[data-lr-way],[data-lr-biz],[data-lr-count-go],[data-lr-tap],[data-lr-photo-off],[data-lr-calc-reset]"); if (!t) return false;
       var my = mine(o.no);
-      if (t.hasAttribute("data-lr-view")) { view = t.getAttribute("data-lr-view"); put(o, "[data-lr-see]", seeView(o.r)); press(o, "[data-lr-view]", function (n) { return n.getAttribute("data-lr-view") === view; }); }
+      if (t.hasAttribute("data-lr-use")) {
+        var id = t.getAttribute("data-lr-use"), l = my.land = my.land || {}, on = LAND.plan(o.r, lotNow(o.no, o.lot), l).on.slice(), at = on.indexOf(id);
+        if (at === -1) on.push(id); else on.splice(at, 1);
+        l.on = on; keep(o.no); landAgain(o); var same = o.root.querySelector('[data-lr-use="' + id + '"]'); if (same) same.focus({ preventScroll: true });
+      }
+      else if (t.hasAttribute("data-lr-view")) { view = t.getAttribute("data-lr-view"); put(o, "[data-lr-see]", seeView(o.r)); press(o, "[data-lr-view]", function (n) { return n.getAttribute("data-lr-view") === view; }); }
+      else if (t.hasAttribute("data-lr-way")) { wayNow = t.getAttribute("data-lr-way"); put(o, "[data-lr-waymap]", wayPicture(o.r, o.no)); press(o, "[data-lr-way]", function (n) { return n.getAttribute("data-lr-way") === wayNow; }); }
       else if (t.hasAttribute("data-lr-biz")) {
         my.biz = t.getAttribute("data-lr-biz"); keep(o.no);
         press(o, "[data-lr-biz]", function (n) { return n.getAttribute("data-lr-biz") === my.biz; });
@@ -377,6 +479,15 @@
     }
     function typed(t, o) {
       var m = /^lrc-(\w+)$/.exec(t.name || ""), b;
+      if (/^lrl-/.test(t.name || "")) {
+        // A size that cannot be read says so and keeps the last picture; an empty box goes back to the order's own size.
+        var ln = mine(o.no).land = mine(o.no).land || {}, text = t.value.trim(), sqm = t.name === "lrl-sqm", good = sqm ? LAND.readSize(text) : LAND.readFront(text);
+        put(o, "[data-lr-landerr]", text && !good && /\d/.test(text) ? (sqm ? "Write the size in sqm or hectares, for example 350 or 2 hectares." : "Write the road front in metres, for example 12.") : "");
+        if (text && !good) return true;
+        // Other sizes fit other uses, so the taps start again with the size.
+        if (sqm) { ln.sqm = text; delete ln.on; } else ln.front = text;
+        keep(o.no); landAgain(o); again(o, true); return true;
+      }
       if (!m && t.name !== "lrOption") return false;
       var my = mine(o.no); b = bizOf(o.r, o.no); my.calc = my.calc || {}; var v = my.calc[b.name] = my.calc[b.name] || {};
       if (m) { if (t.value === "") return true; v[m[1]] = Math.max(0, Number(t.value) || 0); }
@@ -408,8 +519,8 @@
     /* The chosen button of a sliding row is brought into sight. */
     function show(o) { o.root.querySelectorAll(".lr-tabs").forEach(function (row) { var on = row.querySelector('[aria-pressed="true"]'); if (on && row.scrollWidth > row.clientWidth) row.scrollLeft = on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2; }); }
     function bind(o) { show(o); var c = mine(o.no).count; if (c && c.started && !ticking) { if (Date.now() - c.started >= 900000) { finish(o); put(o, "[data-lr-count-box]", counter(o.no)); } else run(o); } }
-    return { see: see, map: map, demand: demand, traffic: traffic, money: money, whatIf: whatIf, brief: brief, drivers: drivers, economy: economy, papers: papers, click: click, typed: typed, picked: picked, bind: bind };
+    return { see: see, way: way, land: land, map: map, demand: demand, traffic: traffic, money: money, whatIf: whatIf, brief: brief, drivers: drivers, economy: economy, papers: papers, click: click, typed: typed, picked: picked, bind: bind };
   }
 
-  return { page: page, safe: safe, spot: spot, photoOf: photoOf, mapsOf: mapsOf, frame: frame, rivalsOn: rivalsOn, labelsOn: labelsOn, peopleCells: peopleCells, trafficRows: trafficRows, trafficHead: trafficHead, countSays: countSays, moneyLines: moneyLines, peso: peso, months: months, sold: sold, range: range, dist: dist, demandRows: demandRows, sideBySide: sideBySide, tens: tens, firstBiz: firstBiz, mine: mine, photosOf: photosOf, bizOf: bizOf, inputsOf: inputsOf };
+  return { page: page, safe: safe, spot: spot, photoOf: photoOf, mapsOf: mapsOf, frame: frame, rivalsOn: rivalsOn, wayMap: wayMap, wayViews: wayViews, labelsOn: labelsOn, peopleCells: peopleCells, trafficRows: trafficRows, trafficHead: trafficHead, countSays: countSays, moneyLines: moneyLines, peso: peso, months: months, sold: sold, range: range, dist: dist, demandRows: demandRows, sideBySide: sideBySide, tens: tens, firstBiz: firstBiz, mine: mine, lotNow: lotNow, photosOf: photosOf, bizOf: bizOf, inputsOf: inputsOf };
 });

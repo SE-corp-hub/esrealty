@@ -1,8 +1,9 @@
 /* Paid Location Business Report: the public pages (loaded by js/storefront.js only when one of
  * its routes opens, so every other page stays as light as before).
  *
- *   #/location-report            four onboarding screens: find the lot, free snapshot, goal and
- *                                lot, review and pay (?step=1..4), plus ?step=quote
+ *   #/location-report            five screens (?step=1..5): find the lot (and is there a road?), the
+ *                                lot with its size first, the question or idea, the free area
+ *                                numbers, review and pay; plus ?step=quote
  *   #/report/<order>.<code>      the private status page, then the report itself
  *   #/report/sample              a real sample report
  *   #/report                     orders saved on this phone, and "lost my link"
@@ -19,12 +20,22 @@
   var esc = U.esc || function (v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (ch) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]; }); };
   var API = String(window.ESREALTY_API_BASE || "").replace(/\/listing-api\/api$/, "/report-order");
   var SNAPSHOT_URL = "data/location-snapshot/batangas.json";
+  var WAYS_URL = "data/location-snapshot/ways/";
   var SAMPLE_URL = "data/location-snapshot/sample-report.json";
   var FORM_KEY = "esrealty_lr_form_v1", ORDERS_KEY = "esrealty_lr_orders_v1";
   var NOTICE_VERSION = "2026-12-26";
 
   var FIL = {
-    "shops and places within 3 km": "tindahan at lugar sa loob ng 3 km",
+    "shops and places within 1 km": "tindahan at lugar sa loob ng 1 km",
+    "people within 500 m": "tao sa loob ng 500 m",
+    "A road is near the pin.": "May daan malapit sa pin.",
+    "Only a path or a dirt track is near this pin. Cars cannot reach it.": "Daanan ng tao o lupang daan lang ang malapit sa pin. Hindi ito maaabot ng kotse.",
+    "No road is near this pin. The nearest is about {m} m away.": "Walang daan malapit sa pin na ito. Ang pinakamalapit ay mga {m} m ang layo.",
+    "No road is within 1 km of this pin. Check that it sits on your lot.": "Walang daan sa loob ng 1 km ng pin na ito. Tiyakin na nasa lote mo ang pin.",
+    "Move the pin to the road": "Ilipat ang pin sa daan",
+    "If the lot really has no road, keep the pin. The report will show how to get a way in.": "Kung wala talagang daan ang lote, huwag galawin ang pin. Ipapakita ng report kung paano magkaroon ng daan.",
+    "No road reaches this pin, so customers cannot get there yet. The report will say so and show how to get a way in.": "Walang daan papunta sa pin na ito, kaya hindi pa makakarating ang mga customer. Sasabihin ito ng report at ipapakita kung paano magkaroon ng daan.",
+    "How customers get there, on a map": "Paano makakarating ang customer, sa mapa",
     "houses within 1 km": "bahay sa loob ng 1 km",
     "Fewer than usual for this many people.": "Mas kaunti kaysa karaniwan para sa ganito karaming tao.",
     "More than usual for this many people.": "Mas marami kaysa karaniwan para sa ganito karaming tao.",
@@ -59,11 +70,38 @@
     "Milk tea or coffee shop": "Milk tea o coffee shop",
     "Hardware": "Hardware",
     "Apartment or boarding house": "Apartment o boarding house",
-    "Tell us about the lot": "Ikuwento ang lote",
-    "Tap what fits. It takes about a minute.": "Pindutin ang tugma. Mga isang minuto lang ito.",
-    "Size and road": "Sukat at kalsada",
-    "Exact size in sqm (optional)": "Eksaktong sukat sa sqm (opsyonal)",
-    "for example 350": "halimbawa 350",
+    "How big is the land?": "Gaano kalaki ang lupa?",
+    "The size decides which businesses fit.": "Ang sukat ang nagsasabi kung anong negosyo ang kasya.",
+    "Exact size (optional)": "Eksaktong sukat (opsyonal)",
+    "for example 350 sqm, or 2 hectares": "halimbawa 350 sqm, o 2 ektarya",
+    "Write it in sqm or hectares, for example 350 or 2 hectares.": "Isulat sa sqm o ektarya, halimbawa 350 o 2 ektarya.",
+    "The dark box is a basketball court.": "Basketball court ang maitim na kahon.",
+    "The dark box is a parked car.": "Nakaparadang kotse ang maitim na kahon.",
+    "{n} of {all}": "{n} sa {all}",
+    "kinds of business fit this size": "uri ng negosyo ang kasya rito",
+    "Road and position": "Kalsada at puwesto",
+    "Your lot:": "Ang lote mo:",
+    "{n} of {all} kinds of business fit it.": "Kasya rito ang {n} sa {all} uri ng negosyo.",
+    "We rank the ones that fit your lot and this spot.": "Ira-ranggo namin ang mga kasya sa lote mo at bagay sa lugar.",
+    "Rank the ones that fit instead": "I-ranggo na lang ang mga kasya",
+    "{name} needs at least {n}, more than your lot has.": "Kailangan ng {name} ng hindi bababa sa {n}, mas malaki sa lote mo.",
+    "{name} needs about {n} m of road front, more than your lot has.": "Kailangan ng {name} ng mga {n} m na harap sa kalsada, mas mahaba sa lote mo.",
+    "The report will say so and rank the ones that fit.": "Sasabihin ito ng report at ira-ranggo ang mga kasya.",
+    "What your lot has room for": "Ano ang kasya sa lote mo",
+    "Under 50 sqm": "Wala pang 50 sqm",
+    "50 to 200 sqm": "50 hanggang 200 sqm",
+    "5,000 sqm to 1 hectare": "5,000 sqm hanggang 1 ektarya",
+    "1 to 5 hectares": "1 hanggang 5 ektarya",
+    "Over 5 hectares": "Higit 5 ektarya",
+    "Food stall or food cart": "Food stall o food cart",
+    "Car wash": "Car wash",
+    "Sports court": "Sports court",
+    "Private pool or resort": "Private pool o resort",
+    "Events place": "Events place",
+    "Farm that takes visitors": "Farm na may bisita",
+    "Plant nursery": "Plant nursery",
+    "Storage or warehouse": "Storage o bodega",
+    "Gas station": "Gas station",
     "Frontage in metres (optional)": "Harapan sa metro (opsyonal)",
     "Where the lot sits": "Puwesto ng lote",
     "Corner lot": "Kanto",
@@ -104,11 +142,8 @@
     "Buildings": "Mga gusali",
     "Grass": "Damuhan",
     "Move the map until the pin sits on the lot. The area numbers are free.": "Igalaw ang mapa hanggang nasa lote ang pin. Libre ang mga numero ng paligid.",
-    "About {p3} people live within 3 km.": "Mga {p3} tao ang nakatira sa loob ng 3 km.",
-    "places on the map within 3 km": "lugar sa mapa sa loob ng 3 km",
-    "house roofs within 1 km": "bubong ng bahay sa loob ng 1 km",
+    "About {p1} people live within 1 km, a walk of about 15 minutes.": "Mga {p1} tao ang nakatira sa loob ng 1 km, mga 15 minutong lakad.",
     "About {n} people by roofs, {p1} on the map. The report checks which is right.": "Mga {n} tao ayon sa bubong, {p1} sa mapa. Sinusuri ng report kung alin ang tama.",
-    "Ground within 1 km": "Lupa sa loob ng 1 km",
     "Strong data": "Malakas ang datos",
     "Fair data": "Katamtaman ang datos",
     "Thin data": "Manipis ang datos",
@@ -154,11 +189,6 @@
     "The area around this spot": "Ang paligid ng lugar na ito",
     "Free. These numbers come from open map data and are the same ones the full report starts from.": "Libre. Galing ang mga bilang na ito sa bukas na datos ng mapa, at dito rin nagsisimula ang buong report.",
     "people within 1 km": "tao sa loob ng 1 km",
-    "people within 3 km": "tao sa loob ng 3 km",
-    "About {p3} people live within 3 km of this spot, and {p1} within 1 km.": "Mga {p3} tao ang nakatira sa loob ng 3 km mula rito, at {p1} sa loob ng 1 km.",
-    "{b3} businesses and places are on the map within 3 km. Spots in Batangas with this many people around usually show about {u3}.": "{b3} negosyo at lugar ang nasa mapa sa loob ng 3 km. Sa mga lugar sa Batangas na ganito karami ang tao, karaniwang mga {u3}.",
-    "Within 1 km the ground is mostly {a} ({x}%) and {b} ({y}%). Buildings cover {built}%.": "Sa loob ng 1 km, karamihan ng lupa ay {a} ({x}%) at {b} ({y}%). {built}% ang may gusali.",
-    "{roofs} house-size roofs stand within 1 km. At {hh} people a home that is about {n} people, against {p1} on the population map. The full report checks which is right.": "{roofs} bubong na kasinlaki ng bahay ang nasa loob ng 1 km. Sa {hh} tao kada bahay, mga {n} tao iyon, laban sa {p1} sa mapa ng populasyon. Sinusuri ito ng buong report.",
     "trees": "puno", "crops": "taniman", "built-up land": "may gusali", "grass": "damuhan",
     "Data strength: strong.": "Lakas ng datos: malakas.",
     "Data strength: fair.": "Lakas ng datos: katamtaman.",
@@ -326,6 +356,8 @@
     return s;
   }
   function E(text, vars) { return esc(T(text, vars)); }
+  /* A business inside a sentence. Filipino uses the English names, without "a" in front. */
+  function noun(key) { var t = (IDEA && IDEA.NOUN[key]) || key; return lang() === "fil" ? T(t).replace(/^an? /, "") : t; }
 
   /* ---------------- small helpers ---------------- */
   function num(n) { return new Intl.NumberFormat("en-PH", { maximumFractionDigits: 0 }).format(Math.round(Number(n) || 0)); }
@@ -444,7 +476,7 @@
   function dots(n) { return '<span class="lr-dots" aria-hidden="true">' + [1, 2, 3].map(function (i) { return '<i' + (i <= n ? ' class="on"' : "") + '></i>'; }).join("") + '</span>'; }
   /* The order: the pin, what the customer wants to know (and their business, if they have one in mind),
    * the lot in full, the free look at the area, then payment for the result. */
-  var STEPS = ["Spot", "Goal", "Lot", "Area", "Pay"];
+  var STEPS = ["Spot", "Lot", "Goal", "Area", "Pay"];
   function progress(n) {
     return '<ol class="lr-steps" data-lr-in aria-label="' + E("Step {n} of 5", { n: n }) + '">' + STEPS.map(function (s, i) {
       return '<li class="' + (i + 1 < n ? "done" : i + 1 === n ? "now" : "") + '"' + (i + 1 === n ? ' aria-current="step"' : "") + '><i></i><span>' + E(s) + '</span></li>';
@@ -456,14 +488,40 @@
   function priceText() { return peso(config ? config.price_centavos : 99900); }
 
   /* The one drawn idea of the page: distance rings around the pin. */
-  function rings(p1, p3) {
-    return '<svg class="lr-rings" data-lr-in viewBox="0 0 320 280" role="img" aria-label="' + esc(T("people within 1 km") + ": " + num(p1) + ". " + T("people within 3 km") + ": " + num(p3)) + '">' +
-      '<circle class="lr-ring lr-ring-3" cx="160" cy="156" r="112"/><circle class="lr-ring lr-ring-1" cx="160" cy="156" r="40"/>' +
+  function rings(p05, p1) {
+    return '<svg class="lr-rings" data-lr-in viewBox="0 0 320 280" role="img" aria-label="' + esc(T("people within 500 m") + ": " + num(p05) + ". " + T("people within 1 km") + ": " + num(p1)) + '">' +
+      '<circle class="lr-ring lr-ring-3" cx="160" cy="156" r="112"/><circle class="lr-ring lr-ring-1" cx="160" cy="156" r="56"/>' +
       '<path class="lr-ring-pin" d="M160 140c-6.6 0-12 5.2-12 11.6 0 8.2 12 20.4 12 20.4s12-12.200 12-20.400c0-6.400-5.400-11.600-12-11.600z"/><circle cx="160" cy="152" r="4" fill="#fff"/>' +
-      '<text class="lr-ring-n" x="160" y="106" text-anchor="middle" data-lr-count="' + Math.round(p1) + '" data-lr-fmt="near">' + esc(near(p1)) + '</text><text class="lr-ring-l" x="160" y="213" text-anchor="middle">1 km</text>' +
-      '<text class="lr-ring-n" x="160" y="30" text-anchor="middle" data-lr-count="' + Math.round(p3) + '" data-lr-fmt="near">' + esc(near(p3)) + '</text><text class="lr-ring-l" x="160" y="258" text-anchor="middle">3 km</text></svg>';
+      '<text class="lr-ring-n" x="160" y="92" text-anchor="middle" data-lr-count="' + Math.round(p05) + '" data-lr-fmt="near">' + esc(near(p05)) + '</text><text class="lr-ring-l" x="160" y="204" text-anchor="middle">500 m</text>' +
+      '<text class="lr-ring-n" x="160" y="30" text-anchor="middle" data-lr-count="' + Math.round(p1) + '" data-lr-fmt="near">' + esc(near(p1)) + '</text><text class="lr-ring-l" x="160" y="258" text-anchor="middle">1 km</text></svg>';
   }
   /* ---------------- step 1: find the lot ---------------- */
+  /* Is there a road at the pin? Read from the country's road pictures (tools/location/ways.py), on this
+   * phone: the pin is sent nowhere. `form.way` keeps the answer, so the free area page can warn as well. */
+  var wayPics = {}, waySeq = 0, wayTimer = null;
+  function wayPic(name) {
+    if (!wayPics[name]) wayPics[name] = new Promise(function (ok, no) {
+      var im = new Image();
+      im.onload = function () { try { var cv = document.createElement("canvas"); cv.width = im.naturalWidth; cv.height = im.naturalHeight; var x = cv.getContext("2d", { willReadFrequently: true }); x.imageSmoothingEnabled = false; x.drawImage(im, 0, 0); var d = x.getImageData(0, 0, cv.width, cv.height).data, w = cv.width; ok(function (i, j) { return window.ESREALTY_LR_WAY.shade(d[4 * (j * w + i)]); }); } catch (e) { no(e); } };
+      im.onerror = no; im.src = WAYS_URL + name + ".png";
+    });
+    return wayPics[name];
+  }
+  function checkWay() {
+    var W = window.ESREALTY_LR_WAY, lat = form.lat, lon = form.lon, seq = ++waySeq;
+    clearTimeout(wayTimer); form.way = null;
+    if (!W || lat == null || !inPH(lat, lon)) { paintWay(); return; }
+    wayTimer = setTimeout(function () {
+      wayPic(W.tile(lat, lon).name).then(function (at) { return W.check(at, lat, lon); }, function () { return null; }).then(function (k) { if (seq !== waySeq) return; form.way = k; saveForm(); paintWay(); });
+    }, 250);
+  }
+  function wayLine() {
+    var k = form.way; if (!k || form.place.water) return "";
+    if (k.level === "ok") return '<p class="lr-wayok">' + ico("check") + '<span>' + E("A road is near the pin.") + '</span></p>';
+    return '<div class="lr-waybad">' + ico("road") + '<div><p><b>' + (k.level === "path" ? E("Only a path or a dirt track is near this pin. Cars cannot reach it.") : k.level === "far" ? E("No road is near this pin. The nearest is about {m} m away.", { m: num(Math.round(k.road.m / 10) * 10) }) : E("No road is within 1 km of this pin. Check that it sits on your lot.")) + '</b></p>' +
+      '<p>' + E("If the lot really has no road, keep the pin. The report will show how to get a way in.") + '</p>' + (k.road ? '<button type="button" class="lr-btn lr-btn-quiet" data-lr-toroad>' + E("Move the pin to the road") + '</button>' : "") + '</div></div>';
+  }
+  function paintWay() { var el = root && root.querySelector("[data-lr-way]"); if (el) el.innerHTML = wayLine(); }
   function step1(params) {
     var changing = params.get("change") || "";
     var towns = snap ? snap.towns.map(function (t) { return '<option value="' + esc(t[0]) + '"' + (form.place.town === t[0] ? " selected" : "") + '>' + esc(t[0]) + '</option>'; }).join("") : "";
@@ -477,7 +535,7 @@
       '<details class="lr-nomap"><summary>' + E("Pick from a list instead") + '</summary><div class="lr-fields">' +
       '<label>' + E("City or town") + '<select data-lr-town><option value="">' + E("Choose") + '</option>' + towns + '</select></label>' +
       '<label>' + E("Barangay") + '<select data-lr-bgy><option value="">' + E("Choose") + '</option>' + bgyOptions(form.place.town) + '</select></label></div></details>' +
-      '<div class="lr-cta"><p class="lr-place" data-lr-place role="status">' + placeLine() + '</p><button type="button" class="lr-btn lr-btn-primary" data-lr-confirm="' + esc(changing) + '"' + (form.pinOk ? "" : " disabled") + '>' + E(changing ? "Use this spot for my order" : "Yes, this is the lot") + '</button>' +
+      '<div class="lr-cta"><p class="lr-place" data-lr-place role="status">' + placeLine() + '</p><div data-lr-way role="status">' + wayLine() + '</div><button type="button" class="lr-btn lr-btn-primary" data-lr-confirm="' + esc(changing) + '"' + (form.pinOk ? "" : " disabled") + '>' + E(changing ? "Use this spot for my order" : "Yes, this is the lot") + '</button>' +
       (changing ? '<p class="lr-status" data-lr-change-status role="status"></p>' : "") + '</div></section>';
   }
   function bgyOptions(town) {
@@ -499,7 +557,7 @@
       if (hit) { form.place = { barangay: hit.barangay, town: hit.town, province: hit.province }; form.pinOk = true; }
       else reverseLater();
     }
-    saveForm(); paintPlace();
+    saveForm(); paintPlace(); checkWay();
     if (!fromMap && map) map.setView([form.lat, form.lon], Math.max(map.getZoom(), 16), { animate: false });
   }
   function paintPlace() {
@@ -579,12 +637,12 @@
     var c = cellAt(form.lat, form.lon);
     if (!c) return '<p class="lr-note">' + E("There is no free snapshot for this spot yet. Snapshots cover Batangas for now. The paid report works anywhere in the Philippines.") + '</p>';
     var covers = [["Trees", c.trees], ["Crops", c.crops], ["Buildings", c.built], ["Grass", c.grass]].sort(function (a, b) { return b[1] - a[1]; });
-    var busy = c.u3 > 0 ? c.b3 / c.u3 : 1, busyText = busy < 0.8 ? "Fewer than usual for this many people." : busy > 1.2 ? "More than usual for this many people." : "About usual for this many people.";
+    var busy = c.u1 >= 5 || c.b1 >= 5 ? c.b1 / Math.max(1, c.u1) : 1, busyText = busy < 0.8 ? "Fewer than usual for this many people." : busy > 1.2 ? "More than usual for this many people." : "About usual for this many people.";
     var strength = { s: ["We know this area well", "The map here is full.", 3], f: ["We know this area fairly well", "Some shops may be missing. A person checks the report.", 2], w: ["Little is mapped here", "A person checks first. If it is too little, you get a refund.", 1] }[c.s] || ["We know this area fairly well", "", 2];
-    return '<div class="lr-snap"><figure class="lr-hero">' + rings(c.p1, c.p3) +
-      '<figcaption class="lr-snap-text">' + E("About {p3} people live within 3 km.", { p3: near(c.p3) }) + '</figcaption></figure>' +
+    return '<div class="lr-snap"><figure class="lr-hero">' + rings(c.p05, c.p1) +
+      '<figcaption class="lr-snap-text">' + E("About {p1} people live within 1 km, a walk of about 15 minutes.", { p1: near(c.p1) }) + '</figcaption></figure>' +
       '<ul class="lr-tiles">' +
-      '<li class="lr-tile" data-lr-in>' + ico("shop") + '<b data-lr-count="' + Math.round(c.b3) + '">' + esc(num(c.b3)) + '</b><span>' + E("shops and places within 3 km") + '</span><small>' + E(busyText) + '</small></li>' +
+      '<li class="lr-tile" data-lr-in>' + ico("shop") + '<b data-lr-count="' + Math.round(c.b1) + '">' + esc(num(c.b1)) + '</b><span>' + E("shops and places within 1 km") + '</span><small>' + E(busyText) + '</small></li>' +
       '<li class="lr-tile" data-lr-in>' + ico("home") + '<b data-lr-count="' + Math.round(c.roofs) + '">' + esc(num(c.roofs)) + '</b><span>' + E("houses within 1 km") + '</span></li>' +
       '<li class="lr-tile lr-tile-wide" data-lr-in>' + ico("leaf") + '<h3>' + E("What covers the land nearby") + '</h3><div class="lr-rows">' +
       covers.map(function (x) { return '<span>' + E(x[0]) + '</span>' + bar(x[1]) + '<b>' + esc(x[1]) + '%</b>'; }).join("") + '</div></li>' +
@@ -592,7 +650,7 @@
       '<p class="lr-fine">' + E("Open map data, {release}. Population from about 2020.", { release: String(snap.release).slice(0, 10) }) + '</p></div>';
   }
   function stepArea() {
-    var adds = [["rank", "Best businesses, ranked"], ["pin", "Rivals by name and distance"], ["wallet", "Spending within reach"], ["bulb", "Your own idea, checked"], ["clipboard", "Site-visit checklist"], ["doc", "PDF and spreadsheet"]];
+    var adds = [["rank", "Best businesses, ranked"], ["road", "How customers get there, on a map"], ["pin", "Rivals by name and distance"], ["home", "What your lot has room for"], ["wallet", "Spending within reach"], ["bulb", "Your own idea, checked"], ["clipboard", "Site-visit checklist"], ["doc", "PDF and spreadsheet"]];
     var cta;
     if (configState === "idle" || configState === "loading") cta = '<p class="lr-wait">' + E("Loading…") + '</p>';
     else if (canOrder()) cta = '<a class="lr-btn lr-btn-primary" href="#/location-report?step=5">' + E("Get the report, {price}", { price: priceText() }) + '</a>' + (config.ready_by ? '<p class="lr-fine lr-ready">' + ico("clock") + E("Ready by {time}", { time: manilaTime(config.ready_by) }) + '</p>' : "");
@@ -600,15 +658,15 @@
     else cta = '<p class="lr-note">' + E("Orders open soon. You can still talk to a broker about this lot.") + '</p><a class="lr-btn lr-btn-quiet" href="#/property-value?service=broker">' + E("Talk to a broker") + '</a>';
     return '<section class="lr-step lr-snapshot">' + backLink(3) + progress(4) + '<h1>' + E("The area around this spot") + '</h1>' +
       '<p class="lr-where">' + ico("pin") + '<span>' + esc(placeLabel(form.place) || form.place.label || "") + '</span> <a href="#/location-report?step=1">' + E("Change the pin") + '</a></p>' +
-      snapshotBody() + previewNote() +
+      (form.way && form.way.level !== "ok" ? '<p class="lr-note lr-note-way">' + ico("road") + '<span>' + E("No road reaches this pin, so customers cannot get there yet. The report will say so and show how to get a way in.") + '</span></p>' : "") + snapshotBody() + previewNote() +
       '<div class="lr-adds"><h2>' + E("In the full report") + '</h2><ul>' + adds.map(function (a) { return '<li>' + ico(a[0]) + '<span>' + E(a[1]) + '</span></li>'; }).join("") + '</ul>' +
       '<p><a href="#/report/sample">' + E("See a sample report") + '</a></p></div>' +
       '<div class="lr-cta">' + cta + '</div>' +
       '<p class="lr-fine"><a href="#/location-report?step=quote">' + E("Need advice on the land itself? Ask for a Reviewed Land Use Study quote.") + '</a></p></section>';
   }
-  /* ---------------- step 2: the goal, and the business if there is one ---------------- */
   /* The lot and business questions. Each is a row of chips, and "I don't know" is always an answer. */
-  var LOT_SIZE = ["Under 200 sqm", "200 to 500 sqm", "500 to 1,000 sqm", "1,000 to 5,000 sqm", "Over 5,000 sqm", "I don't know"];
+  var LAND = window.ESREALTY_LR_LAND || null;   // sizes and the space each business needs
+  var LOT_SIZE = (LAND ? LAND.SIZES.map(function (x) { return x.label; }) : ["Under 200 sqm", "200 to 500 sqm", "500 to 1,000 sqm", "1,000 to 5,000 sqm", "Over 5,000 sqm"]).concat(["I don't know"]);
   var LOT_ROAD = ["Main road", "Barangay road", "Narrow street or alley", "No road yet", "I don't know"];
   var LOT_POSITION = ["Corner lot", "Middle of the block", "Behind other lots", "I don't know"];
   var LOT_USE = ["Empty", "House", "Shop or building", "Farm or trees"];
@@ -617,7 +675,27 @@
   var LOT_TENURE = ["Mine", "Rented", "One I plan to buy", "One I plan to rent", "I don't know"];
   var LOT_CLASS = ["Residential", "Commercial", "Farm land", "I don't know"];
   var BUDGETS = ["Under \u20b1100,000", "\u20b1100,000 to \u20b1300,000", "\u20b1300,000 to \u20b11 million", "Over \u20b11 million", "Not sure yet"];
-  var IDEA_PICKS = ["Sari-sari store or mini grocery", "Water refilling station", "Pharmacy", "Laundry shop", "Eatery or carinderia", "Milk tea or coffee shop", "Hardware", "Apartment or boarding house"];
+  /* Ideas to tap, with their name in the calculator. Only those that fit the lot are shown, and a big lot
+   * starts with the ones that use the land. */
+  var IDEA_PICKS = [["Sari-sari store or mini grocery", "sari-sari store"], ["Water refilling station", "water refilling"], ["Food stall or food cart", "food stall/street food"], ["Eatery or carinderia", "eatery/restaurant"], ["Pharmacy", "pharmacy"], ["Laundry shop", "laundry"], ["Milk tea or coffee shop", "coffee shop"], ["Hardware", "hardware"], ["Apartment or boarding house", "dorm/apartment"], ["Car wash", "car wash"], ["Sports court", "sports court/field"],
+    ["Private pool or resort", "private pool/resort"], ["Events place", "events place"], ["Farm that takes visitors", "farm/agri-tourism"], ["Plant nursery", "plant nursery/garden"], ["Storage or warehouse", "storage/warehouse"], ["Gas station", "gas station"]];
+  function picksFor(lot) {
+    var size = LAND && LAND.sizeOf(lot), list = IDEA_PICKS.filter(function (p) { return !size || LAND.fits(p[1], lot).level !== 0; });
+    if (size && size.sqm >= 1000) list = list.filter(function (p) { return LAND.fits(p[1], lot).usual >= 250; }).concat(list.filter(function (p) { return LAND.fits(p[1], lot).usual < 250; }));
+    return list.slice(0, 8);
+  }
+  /* "200 to 500 sqm" with a picture of the lot beside something everyone knows, both to the same scale. */
+  function sizePic(sqm) {
+    var W = 132, H = 88, court = sqm >= 420, k = Math.sqrt(W * H / sqm), a = court ? [28, 15] : [5, 2.5], w = Math.max(3, a[0] * k), h = Math.max(2, a[1] * k);
+    if (w > W - 6) { h *= (W - 6) / w; w = W - 6; }
+    return '<svg class="lr-size-pic" viewBox="0 0 ' + (W + 4) + ' ' + (H + 4) + '" aria-hidden="true"><rect class="lr-size-lot" x="2" y="2" width="' + W + '" height="' + H + '" rx="3"/><rect class="lr-size-ref" x="' + (8).toFixed(1) + '" y="' + Math.max(6, H - h - 4).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="1"/></svg>';
+  }
+  function sizeSays(lot) {
+    var z = LAND && LAND.sizeOf(lot); if (!z) return "";
+    var k = LAND.kinds(lot), n = k.fit.length + k.tight.length;
+    return sizePic(z.sqm) + '<span><b>' + esc(z.exact ? LAND.say(z.sqm) : T(lot.area)) + '</b><small>' + E(z.sqm >= 420 ? "The dark box is a basketball court." : "The dark box is a parked car.") + '</small></span>' +
+      '<span><b>' + E("{n} of {all}", { n: n, all: k.all }) + '</b><small>' + E("kinds of business fit this size") + '</small></span>';
+  }
   function chips(name, legend, options, value, multi) {
     var on = multi ? String(value || "").split(", ") : [value];
     return '<fieldset class="lr-chips"><legend>' + E(legend) + '</legend>' + options.map(function (o) {
@@ -630,21 +708,22 @@
     return '<label class="lr-field">' + E(label) + '<input name="' + name + '" value="' + esc(value || "") + '" maxlength="80" ' + (attrs || "") + '><small>' + E(hint) + '</small></label>';
   }
   function stepGoal() {
-    var idea = form.mode === "idea";
-    return '<section class="lr-step">' + backLink(1) + progress(2) + '<h1>' + E("What do you want to know?") + '</h1>' +
+    var idea = form.mode === "idea", size = LAND && LAND.sizeText(form.lot), k = size && LAND.kinds(form.lot);
+    return '<section class="lr-step">' + backLink(2) + progress(3) + '<h1>' + E("What do you want to know?") + '</h1>' +
+      (size ? '<p class="lr-where lr-fits">' + ico("home") + '<span>' + E("Your lot:") + ' <b>' + esc(T(size)) + '</b>. ' + E("{n} of {all} kinds of business fit it.", { n: k.fit.length + k.tight.length, all: k.all }) + '</span> <a href="#/location-report?step=2">' + E("Edit") + '</a></p>' : "") +
       '<form data-lr-goal novalidate><div class="lr-choices">' +
-      '<label class="lr-choice"><input type="radio" name="mode" value="best"' + (idea ? "" : " checked") + '><span>' + ico("shop") + '<b>' + E("What business fits here?") + '</b><small>' + E("We rank the best ones for this spot.") + '</small></span></label>' +
+      '<label class="lr-choice"><input type="radio" name="mode" value="best"' + (idea ? "" : " checked") + '><span>' + ico("shop") + '<b>' + E("What business fits here?") + '</b><small>' + E(size ? "We rank the ones that fit your lot and this spot." : "We rank the best ones for this spot.") + '</small></span></label>' +
       '<label class="lr-choice"><input type="radio" name="mode" value="idea"' + (idea ? " checked" : "") + '><span>' + ico("bulb") + '<b>' + E("Is my business idea good here?") + '</b><small>' + E("We test up to two ideas.") + '</small></span></label></div>' +
       // The business the customer has in mind: asked only when they picked their own idea.
       '<div class="lr-ideas" data-lr-ideas' + (idea ? "" : " hidden") + '>' + sec("bulb", "Your business idea") +
-      '<div class="lr-picks" role="group" aria-label="' + E("Common ideas") + '">' + IDEA_PICKS.map(function (p) { return '<button type="button" data-lr-pick="' + esc(T(p)) + '">' + E(p) + '</button>'; }).join("") + '</div>' +
+      '<div class="lr-picks" role="group" aria-label="' + E("Common ideas") + '">' + picksFor(form.lot).map(function (p) { return '<button type="button" data-lr-pick="' + esc(T(p[0])) + '">' + E(p[0]) + '</button>'; }).join("") + '</div>' +
       '<label class="lr-field">' + E("Business idea") + '<input name="idea1" maxlength="80" value="' + esc(form.ideas[0] || "") + '"><small>' + E("Tap one above, or type your own.") + '</small><span class="lr-err" data-lr-idea-err role="alert"></span></label>' +
       '<div class="lr-say" data-lr-say="idea1" role="status"></div>' +
       area("about", "What will you sell or offer? (optional)", form.about) +
       chips("experience", "Have you run this kind of business before?", ["Yes", "No, this is my first"], form.experience) +
       '<label class="lr-field">' + E("A second idea (optional)") + '<input name="idea2" maxlength="80" value="' + esc(form.ideas[1] || "") + '"></label><div class="lr-say" data-lr-say="idea2" role="status"></div></div>' +
       sec("wallet", "Budget to start") + chips("budget", "How much can you put in?", BUDGETS, form.lot.budget) +
-      '<div class="lr-cta"><button type="submit" class="lr-btn lr-btn-primary">' + E("Continue") + '</button></div></form></section>';
+      '<div class="lr-cta"><button type="submit" class="lr-btn lr-btn-primary">' + E("See the area") + '</button></div></form></section>';
   }
   /* What the customer typed as an idea, sorted by js/location_idea.js (the quick report uses the same
      file). The line under the field says at once what the report will do with it. */
@@ -653,7 +732,7 @@
   function loadIdea() {
     if (IDEA || ideaAsked || !U.loadScriptOnce) return;
     ideaAsked = true;
-    U.loadScriptOnce("js/location_idea.js?v=2", "ESREALTY_LR_IDEA").then(function (m) { IDEA = m; sayIdeas(); if (routeNow && routeNow.path.indexOf("report/") === 0 && typeof redraw === "function") redraw(); }, function () { ideaAsked = false; });
+    U.loadScriptOnce("js/location_idea.js?v=3", "ESREALTY_LR_IDEA").then(function (m) { IDEA = m; sayIdeas(); if (routeNow && routeNow.path.indexOf("report/") === 0 && typeof redraw === "function") redraw(); }, function () { ideaAsked = false; });
   }
   /* The pictures, the maps and the calculator of the report (js/location_scene.js, with the sums of
    * js/location_money.js). The site loads both before this file; without them the page still draws,
@@ -667,8 +746,10 @@
   /* The report on the screen, for the parts that answer to taps and typing. */
   function openReport() {
     var r = routeNow && routeNow.path === "report/sample" ? sample : order && (order.report || order.quick);
-    return r && root ? { r: r, no: (r.about || {}).order_no || "", lot: lotOf(routeNow.path === "report/sample" ? null : order), goal: ((routeNow.path === "report/sample" ? null : order) || {}).goal || {}, root: root } : null;
+    return r && root ? { r: r, no: (r.about || {}).order_no || "", lot: lotOf(routeNow.path === "report/sample" ? example(r) : order), goal: ((routeNow.path === "report/sample" ? example(r) : order) || {}).goal || {}, root: root } : null;
   }
+  /* The sample has no order: its made-up lot and question are kept in the report itself. */
+  function example(r) { return ((r || {}).about || {}).sample_order || null; }
   function lotOf(o) { return Object.assign({}, (o || {}).lot || {}, (o || {}).facts || {}); }
   function ideaKind(text) { return IDEA && String(text || "").trim() ? IDEA.classify(text) : null; }
   function sayIdea(name) {
@@ -677,13 +758,20 @@
     var k = ideaKind(input.value), two = name === "idea1" ? twoIdeas(root) : null;
     box.className = "lr-say" + (k ? " lr-say-" + (two ? "business" : k.type) : "");
     if (!k) box.innerHTML = "";
-    else if (two) box.innerHTML = ico("check") + '<span>' + E("We will check two ideas:") + " " + esc(T(IDEA.NOUN[two[2].key])) + " " + E("and") + " " + esc(T(IDEA.NOUN[two[3].key])) + '</span>';
-    else if (k.type === "business") box.innerHTML = ico("check") + '<span>' + E("We will check this as:") + " " + esc(T(IDEA.NOUN[k.key] || k.key)) + '</span>';
+    else if (two) box.innerHTML = ico("check") + '<span>' + E("We will check two ideas:") + " " + esc(noun(two[2].key)) + " " + E("and") + " " + esc(noun(two[3].key)) + '</span>';
+    else if (k.type === "business" && tooSmall(k.key)) { box.className = "lr-say lr-say-other"; box.innerHTML = ico("flag") + '<span>' + smallSays(k.key) + '</span><span class="lr-say-acts"><button type="button" class="lr-btn lr-btn-quiet" data-lr-best>' + E("Rank the ones that fit instead") + '</button></span>'; }
+    else if (k.type === "business") box.innerHTML = ico("check") + '<span>' + E("We will check this as:") + " " + esc(noun(k.key)) + '</span>';
     else if (k.type === "unknown") box.innerHTML = ico("flag") + '<span>' + E(IDEA.SAY.unknown) + '</span>';
     else box.innerHTML = ico("cross") + '<span>' + E(IDEA.SAY[k.why]) + '</span>' +
       '<span class="lr-say-acts"><button type="button" class="lr-btn lr-btn-quiet" data-lr-best>' + E("Rank the best businesses instead") + '</button>' +
       (k.why === "sell" ? '<a class="lr-btn lr-btn-quiet" href="#/property-value?service=sell">' + E("Open the Value Guide") + '</a>' : "") + '</span>';
     return k;
+  }
+  /* An idea that needs more land than the lot has is said at once, before any payment. */
+  function tooSmall(key) { return !!LAND && LAND.fits(key, form.lot).level === 0; }
+  function smallSays(key) {
+    var f = LAND.fits(key, form.lot), name = noun(key); name = name.charAt(0).toUpperCase() + name.slice(1);
+    return f.front && LAND.sizeOf(form.lot) && LAND.sizeOf(form.lot).hi >= f.least ? E("{name} needs about {n} m of road front, more than your lot has.", { name: name, n: f.front }) : E("{name} needs at least {n}, more than your lot has.", { name: name, n: LAND.say(f.least) });
   }
   function sayIdeas() { sayIdea("idea1"); sayIdea("idea2"); }
   // "bakery and coffee shop" in the first box with the second box empty: two ideas, one for each box.
@@ -700,14 +788,17 @@
     if (two) { f.querySelector('[name="idea1"]').value = two[0]; f.querySelector('[name="idea2"]').value = two[1]; }
   }
 
-  /* ---------------- step 3: the lot, in full ---------------- */
+  /* ---------------- step 2: the lot, size first ---------------- */
+  /* The size comes right after the pin, because it decides which businesses can fit at all. */
   function stepLot() {
     var l = form.lot, rented = /rent/i.test(l.tenure || "");
-    return '<section class="lr-step">' + backLink(2) + progress(3) + '<h1>' + E("Tell us about the lot") + '</h1>' +
-      '<p class="lr-lede">' + E("Tap what fits. It takes about a minute.") + '</p>' +
+    return '<section class="lr-step">' + backLink(1) + progress(2) + '<h1>' + E("How big is the land?") + '</h1>' +
+      '<p class="lr-lede">' + E("The size decides which businesses fit.") + '</p>' +
       '<form data-lr-lot novalidate>' +
-      sec("pin", "Size and road") + chips("area", "Lot size", LOT_SIZE, l.area) +
-      '<div class="lr-fields">' + field("sqm", "Exact size in sqm (optional)", "for example 350", l.sqm, 'inputmode="numeric"') + field("frontage", "Frontage in metres (optional)", "for example 12", l.frontage, 'inputmode="decimal"') + '</div>' +
+      chips("area", "Lot size", LOT_SIZE, l.area) +
+      '<div class="lr-fields"><label class="lr-field">' + E("Exact size (optional)") + '<input name="sqm" value="' + esc(l.sqm || "") + '" maxlength="40" autocomplete="off"><small>' + E("for example 350 sqm, or 2 hectares") + '</small><span class="lr-err" data-lr-err="sqm" role="alert"></span></label>' + field("frontage", "Frontage in metres (optional)", "for example 12", l.frontage, 'inputmode="decimal"') + '</div>' +
+      '<div class="lr-size" data-lr-size role="status">' + sizeSays(l) + '</div>' +
+      sec("road", "Road and position") +
       chips("road", "Road in front", LOT_ROAD, l.road) + chips("position", "Where the lot sits", LOT_POSITION, l.position) +
       sec("home", "What is on it") + chips("use_now", "On the lot now", LOT_USE, l.use_now) + chips("ground", "The ground", LOT_GROUND, l.ground) +
       chips("utilities", "Already at the lot", LOT_UTIL, l.utilities, true) +
@@ -715,7 +806,19 @@
       '<div class="lr-fields" data-lr-rent' + (rented ? "" : " hidden") + '>' + field("rent", "Monthly rent", "for example 15,000", l.rent, 'inputmode="numeric"') + '</div>' +
       chips("land_class", "Land class on the tax declaration", LOT_CLASS, l.land_class) +
       '<div class="lr-fields">' + area("beside", "What stands beside the lot? (optional)", l.beside) + '</div>' +
-      '<div class="lr-cta"><button type="submit" class="lr-btn lr-btn-primary">' + E("See the area") + '</button></div></form></section>';
+      '<div class="lr-cta"><button type="submit" class="lr-btn lr-btn-primary">' + E("Continue") + '</button></div></form></section>';
+  }
+  /* The picture and the count follow the size as it is typed or tapped; a typed size moves the tapped one. */
+  function saySize(f, typed) {
+    if (!LAND || !f) return;
+    var box = f.querySelector("[data-lr-size]"), text = f.querySelector('[name="sqm"]').value.trim(), v = LAND.readSize(text), err = f.querySelector('[data-lr-err="sqm"]');
+    if (typed && v) { var r = f.querySelector('[name="area"][value="' + LAND.bandOf(v).label + '"]'); if (r) r.checked = true; var ae = f.querySelector('[data-lr-err="area"]'); if (ae) ae.textContent = ""; }
+    if (!typed) {
+      // A tapped size that does not agree with the typed one means the typed one is old.
+      var on = f.querySelector('[name="area"]:checked'); if (v && on && on.value !== LAND.bandOf(v).label) { f.querySelector('[name="sqm"]').value = ""; text = ""; v = 0; }
+    }
+    if (err && (!text || v)) err.textContent = "";
+    var now = f.querySelector('[name="area"]:checked'); if (box) box.innerHTML = sizeSays({ sqm: v ? text : "", area: now ? now.value : "" });
   }
   function keepLot(d, keys) {
     keys.forEach(function (k) { var v = d.getAll(k).map(function (x) { return String(x).trim(); }).filter(Boolean).join(", ").slice(0, 200); if (v) form.lot[k] = v; else delete form.lot[k]; });
@@ -730,6 +833,7 @@
     saveForm();
   }
   function readLot(f) {
+    var z = LAND && LAND.readSize(f.querySelector('[name="sqm"]').value); if (z) saySize(f, true);
     keepLot(new FormData(f), ["area", "sqm", "frontage", "road", "position", "use_now", "ground", "utilities", "tenure", "rent", "land_class", "beside"]);
     if (!/rent/i.test(form.lot.tenure || "")) delete form.lot.rent;
     saveForm();
@@ -742,9 +846,10 @@
     return '<section class="lr-step">' + backLink(4) + progress(5) + '<h1>' + E("Review and pay") + '</h1>' + previewNote() +
       '<div class="lr-order"><div class="lr-order-top">' + ico("doc") + '<div><b>' + E("Location Business Report") + '</b><span>' + esc(placeLabel(form.place) || form.place.label || "") + '</span></div><strong>' + esc(priceText()) + '</strong></div>' +
       '<dl><dt>' + E("Question") + '</dt><dd>' + esc(q) + '</dd>' +
-      '<dt>' + E("Lot") + '</dt><dd>' + esc([form.lot.sqm ? form.lot.sqm + " sqm" : T(form.lot.area || ""), T(form.lot.road || "")].filter(Boolean).join(", ")) + ' <a href="#/location-report?step=3">' + E("Edit") + '</a></dd>' +
+      '<dt>' + E("Lot") + '</dt><dd>' + esc([T((LAND && LAND.sizeText(form.lot)) || form.lot.area || ""), T(form.lot.road || "")].filter(Boolean).join(", ")) + ' <a href="#/location-report?step=2">' + E("Edit") + '</a></dd>' +
       (config && config.quick ? '<dt>' + E("Quick report") + '</dt><dd>' + E("about 5 minutes after you pay") + '</dd>' : "") +
       (config && config.ready_by ? '<dt>' + E(config.quick ? "Checked report" : "Ready") + '</dt><dd>' + E("by {time}", { time: manilaTime(config.ready_by) }) + '</dd>' : "") + '</dl>' +
+      (form.mode === "idea" ? form.ideas.map(function (t) { var k = ideaKind(t); return k && k.type === "business" && tooSmall(k.key) ? '<p class="lr-note">' + smallSays(k.key) + ' ' + E("The report will say so and rank the ones that fit.") + '</p>' : ""; }).join("") : "") +
       '<ul class="lr-promises">' + (config && config.quick ? '<li>' + ico("check") + '<span>' + E("The quick report is automatic. The report checked by a person is the final one, and it may change the answer.") + '</span></li>' : "") + '<li>' + ico("check") + '<span>' + E("Full refund if the data is too thin or the report is late.") + '</span></li>' +
       '<li>' + ico("check") + '<span>' + E("A wrong detail is corrected free.") + '</span></li></ul>' +
       '<p class="lr-fine">' + E("No refund once a good report is delivered.") + (lang() === "fil" ? ' ' + E("The report itself is in English.") : "") + '</p></div>' +
@@ -774,7 +879,7 @@
     btn.disabled = true; status.className = "lr-status"; status.textContent = T("Opening the payment page…");
     var c = cellAt(form.lat, form.lon);
     var body = {
-      lat: form.lat, lon: form.lon, place: form.place, snapshot: c ? { p1: c.p1, p3: c.p3, b3: c.b3, u3: c.u3, roofs: c.roofs, trees: c.trees, crops: c.crops, built: c.built, strength: { s: "strong", f: "fair", w: "weak" }[c.s], release: snap.release } : null,
+      lat: form.lat, lon: form.lon, place: form.place, snapshot: c ? { p05: c.p05, p1: c.p1, b1: c.b1, u1: c.u1, roofs: c.roofs, trees: c.trees, crops: c.crops, built: c.built, strength: { s: "strong", f: "fair", w: "weak" }[c.s], release: snap.release } : null,
       goal: { mode: form.mode, ideas: form.ideas.filter(Boolean), about: form.about || "", experience: form.experience || "" }, lot: form.lot, contact: form.contact, consent: true, broker_followup: form.broker,
       listing_id: form.listing_id || "", agent_slug: form.agent_slug || "", lang: lang()
     };
@@ -909,22 +1014,22 @@
   /* Names and section findings come from js/location_idea.js, which the PDF reads too, so the page
    * and the PDF never disagree. The site loads it before this file; if it is missing the page still
    * draws, with the names as the report holds them. */
-  var REASON_ICON = { rivals: "shop", people: "people", spending: "wallet" };
+  var REASON_ICON = { access: "road", rivals: "shop", people: "people", spending: "wallet" };
   function nice(name) { return IDEA ? IDEA.title(name) : String(name == null ? "" : name); }
   function groupName(g) { return IDEA ? IDEA.group(g) : String(g == null ? "" : g); }
   function findings(r) { return IDEA ? IDEA.heads(r) : { biz: "Businesses checked at this spot", people: "People and spending nearby", place: "The land around the spot", next: "What to do next" }; }
   /* Pesos in millions for a table column whose heading carries the unit. */
   function mil(n) { n = (Number(n) || 0) / 1e6; return n > 0 && n < 0.05 ? "under 0.1" : n.toFixed(1).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
-  /* The proof sits folded under its finding: the ten questions and the row of buttons open it. */
+  /* The proof sits folded under its finding: the eleven questions and the row of buttons open it. */
   function fold(html) { return html.replace(/^<section class="lr-proof" id="([\w-]+)"><h2>([\s\S]*?)<\/h2>([\s\S]*)<\/section>$/, '<details class="lr-proof lr-fold" id="$1"><summary><h2>$2</h2></summary>$3</details>'); }
   /* Opens a section with everything it sits in, and says how the button that opens all of them stands. */
   function unfold(el) { for (; el && el !== root; el = el.parentNode) if (el.classList && el.classList.contains("lr-fold")) el.open = true; }
   function reportPage(r, o, plain, quick) {
     if (!IDEA) loadIdea();
-    var H = findings(r), S = scenes(), no = (r.about || {}).order_no || "", lot = lotOf(o), own = !!o;
+    var H = findings(r), S = scenes(), no = (r.about || {}).order_no || "", lot = lotOf(o || example(r)), own = !!o;
     var v = r.verdict || {}, a = r.about || {}, p = r.place || {}, loc = r.location || {}, ch = r.checks || {}, people = r.people || {};
     var rc = people.roof_check, ringsRows = (people.rings || []);
-    var r1 = ringsRows.filter(function (x) { return x.km === 1; })[0], r3 = ringsRows.filter(function (x) { return x.km === 3; })[0];
+    var r1 = ringsRows.filter(function (x) { return x.km === 1; })[0], r05 = ringsRows.filter(function (x) { return x.km === 0.5; })[0], W = window.ESREALTY_LR_WAY, reach = function (km) { return W ? W.reach(km) : km + " km"; };
     var conf = { high: ["We are very sure", 3], medium: ["We are fairly sure", 2], low: ["We are less sure", 1] }[v.confidence] || ["", 0];
     var score = Math.max(0, Math.min(100, Number(v.score) || 0)), grade = score >= 70 ? "Strong location" : score >= 50 ? "Fair location" : "Weak location";
     var pct = function (n, d) { return d > 0 ? 100 * n / d : 0; };
@@ -934,12 +1039,13 @@
       var gap = here === 0 ? ["none", "check", "None nearby"] : here < usual ? ["few", "check", "Fewer than usual"] : here > Math.max(usual, Number(b.usual_high) || 0) ? ["many", "", "More than usual"] : ["same", "", "About usual"];
       var usually = b.usual_low != null && b.usual_high != null ? (b.usual_low === b.usual_high ? String(b.usual_high) : b.usual_low + " to " + b.usual_high) : "about " + b.usual;
       var more = (b.note ? '<p>' + esc(b.note) + '</p>' : "") +
-        (b.rivals && b.rivals.length === 1 && !b.here ? '<p class="lr-fine">Nearest one: ' + esc(b.rivals[0].name) + ', ' + esc(b.rivals[0].km) + ' km away.</p>' :
-        b.rivals && b.rivals.length ? '<h4>Nearest competitors (' + b.rivals.length + ')</h4><ul class="lr-rivals">' + b.rivals.map(function (x) { return '<li>' + esc(x.name) + ' <small>' + esc(x.km) + ' km' + (x.rating ? ", rated " + esc(x.rating) + (x.reviews ? " from " + esc(num(x.reviews)) + " reviews" : "") : "") + '</small></li>'; }).join("") + '</ul>' : "") +
+        (b.rivals && b.rivals.length === 1 && !b.here ? '<p class="lr-fine">Nearest one: ' + esc(b.rivals[0].name) + ', ' + esc(reach(b.rivals[0].km)) + ' away.</p>' :
+        b.rivals && b.rivals.length ? '<h4>Nearest competitors (' + b.rivals.length + ')</h4><ul class="lr-rivals">' + b.rivals.map(function (x) { return '<li>' + esc(x.name) + ' <small>' + esc(reach(x.km)) + (x.rating ? ", rated " + esc(x.rating) + (x.reviews ? " from " + esc(num(x.reviews)) + " reviews" : "") : "") + '</small></li>'; }).join("") + '</ul>' : "") +
         (b.kind ? '<p class="lr-fine">Best place for it: ' + esc(b.kind) + '.</p>' : "") +
         (b.cost_notes && b.cost_notes.length ? '<h4>Costs we assumed</h4><ul class="lr-rivals">' + b.cost_notes.map(function (x) { return '<li>' + esc(x.label) + ': ' + esc(x.value) + (x.source ? ' <small>' + esc(x.source) + '</small>' : "") + '</li>'; }).join("") + '</ul>' : "");
       return '<li class="lr-biz' + (i === 0 ? " lr-biz-top" : "") + '" data-lr-in><div class="lr-biz-head"><span class="lr-rank">' + (i + 1) + '</span><h3>' + esc(nice(b.name)) + '</h3><span class="lr-gap lr-gap-' + gap[0] + '">' + (gap[1] ? ico(gap[1]) : "") + gap[2] + '</span></div>' +
-        '<ul class="lr-facts-row"><li>' + ico("shop") + '<span><b>' + esc(num(here)) + '</b> ' + (here === 1 ? "competitor" : "competitors") + ' within ' + esc(b.radius_km) + ' km. Similar places usually have ' + esc(usually) + '.</span></li>' +
+        '<ul class="lr-facts-row"><li>' + ico("shop") + '<span><b>' + esc(num(here)) + '</b> ' + (here === 1 ? "competitor" : "competitors") + ' within ' + esc(reach(b.radius_km)) + '. Similar places usually have ' + esc(usually) + '.</span></li>' +
+        (b.people_typical && W && W.enough(r, b) ? '<li>' + ico("people") + '<span>About <b>' + esc(num(W.two(W.enough(r, b).people))) + '</b> people live within ' + esc(reach(b.radius_km)) + '. ' + (b.likely != null ? "The country has one for every " + esc(num(b.people_typical)) + " people." : "Shops of this kind usually have about " + esc(num(b.people_typical)) + " around them.") + '</span></li>' : "") +
         (b.spending_month ? '<li>' + ico("wallet") + '<span><b>' + esc(pesos(b.spending_month)) + '</b> spent on this each month by families nearby.</span></li>' : "") +
         (share ? '<li>' + ico("rank") + '<span>You would need <b>' + esc(share) + '</b> of that spending.</span></li>' : "") +
         (b.searches_month != null ? '<li>' + ico("people") + '<span><b>' + esc(num(b.searches_month)) + '</b> online searches a month' + (b.search_area ? " (" + esc(b.search_area) + ")" : "") + '.</span></li>' : "") + '</ul>' +
@@ -951,22 +1057,22 @@
     var compare = (r.businesses || []).length ? '<table class="lr-table lr-cmp"><caption>How each business compares at this spot, best first</caption><thead><tr><th scope="col">Business</th><th scope="col">Here</th><th scope="col">Usual</th><th scope="col">Spent<small>\u20b1M a month</small></th></tr></thead><tbody>' +
       r.businesses.map(function (b, i) {
         var here = Number(b.here) || 0, usual = b.usual_low != null && b.usual_high != null ? (b.usual_low === b.usual_high ? String(b.usual_high) : b.usual_low + " to " + b.usual_high) : String(b.usual);
-        return '<tr' + (i === 0 ? ' class="lr-cmp-top"' : "") + '><th scope="row"><div class="lr-cmp-name"><span class="lr-cmp-rank">' + (i + 1) + '</span><span>' + esc(nice(b.name)) + '<small>' + (b.asked ? "your idea, " : "") + 'within ' + esc(b.radius_km) + ' km</small></span></div></th><td>' + esc(num(here)) + '</td><td>' + esc(usual) + '</td><td>' + (b.spending_month ? esc(mil(b.spending_month)) : "\u2013") + '</td></tr>';
+        return '<tr' + (i === 0 ? ' class="lr-cmp-top"' : "") + '><th scope="row"><div class="lr-cmp-name"><span class="lr-cmp-rank">' + (i + 1) + '</span><span>' + esc(nice(b.name)) + '<small>' + (b.asked ? "your idea, " : "") + 'within ' + esc(reach(b.radius_km)) + '</small></span></div></th><td>' + esc(num(here)) + '</td><td>' + esc(usual) + '</td><td>' + (b.spending_month ? esc(mil(b.spending_month)) : "\u2013") + '</td></tr>';
       }).join("") + '</tbody></table><p class="lr-src">Here: businesses of this kind on the map. Usual: the range in similar places. Spent: what families in reach spend on it each month, in millions of pesos.</p>' : "";
-    var spend = (people.spending || []).slice().sort(function (x, y) { return y.km3 - x.km3; }), spendTop = spend.length ? spend[0].km3 : 1;
+    var spend = (people.spending || []).slice().sort(function (x, y) { return y.km1 - x.km1; }), spendTop = spend.length ? spend[0].km1 : 1;
     var cover = (loc.land_cover || []).slice().sort(function (x, y) { return y.pct_1km - x.pct_1km; });
     var sl = Number(loc.slope_pct);
     var tiles = [loc.slope_pct != null ? ["slope", sl < 3 ? "Flat" : sl < 8 ? "Gentle slope" : sl < 18 ? "Sloping" : "Steep", "the ground nearby"] : null,
-      loc.buildings_1km != null ? ["building", num(loc.buildings_1km), "buildings within 1 km"] : null, (loc.roads || []).length ? ["road", num(loc.roads[0].m) + " m", "to the nearest road"] : null].filter(Boolean);
-    var parts = S ? { see: S.see(r, no, own), map: S.map(r, no), demand: S.demand(r, no, lot), traffic: S.traffic(r, no, own), money: S.money(r, no, lot), change: S.whatIf(r), brief: S.brief(r, no, lot, (o || {}).goal || {}), drivers: S.drivers(r, no), economy: S.economy(r), papers: S.papers(r, no, lot) } : { see: "", map: "", demand: "", traffic: "", money: "", change: "", brief: "", drivers: "", economy: "", papers: "" };
-    var jump = [["see", "Location", parts.see], ["biz", "Businesses", 1], ["map", "Competitors", parts.map], ["people", "People", 1], ["demand", "Demand", parts.demand], ["drivers", "What brings people", parts.drivers], ["traffic", "Traffic", parts.traffic], ["place", "Land", 1], ["money", "Money and risk", parts.money], ["economy", "Economy", parts.economy], ["papers", "Papers", parts.papers], ["next", "Next steps", 1]].filter(function (j) { return j[2]; });
+      loc.buildings_1km != null ? ["building", num(loc.buildings_1km), "buildings within 1 km"] : null, !r.access && (loc.roads || []).length ? ["road", num(loc.roads[0].m) + " m", "to the nearest road"] : null].filter(Boolean);
+    var parts = S ? { see: S.see(r, no, own), way: S.way(r, no, lot), land: S.land(r, no, lot), map: S.map(r, no), demand: S.demand(r, no, lot), traffic: S.traffic(r, no, own), money: S.money(r, no, lot), change: S.whatIf(r), brief: S.brief(r, no, lot, (o || example(r) || {}).goal || {}), drivers: S.drivers(r, no), economy: S.economy(r), papers: S.papers(r, no, lot) } : { see: "", way: "", land: "", map: "", demand: "", traffic: "", money: "", change: "", brief: "", drivers: "", economy: "", papers: "" };
+    var jump = [["see", "Location", parts.see], ["way", "Getting there", parts.way], ["land", "Your lot", parts.land], ["biz", "Businesses", 1], ["map", "Competitors", parts.map], ["people", "People", 1], ["demand", "Demand", parts.demand], ["drivers", "Big places", parts.drivers], ["traffic", "Traffic", parts.traffic], ["place", "The ground", 1], ["money", "Money and risk", parts.money], ["economy", "Economy", parts.economy], ["papers", "Papers", parts.papers], ["next", "Next steps", 1]].filter(function (j) { return j[2]; });
     var actions = o ? '<div class="lr-actions"><button type="button" class="lr-btn lr-btn-primary" data-lr-pdf>' + ico("download") + E("Download PDF") + '</button><button type="button" class="lr-btn lr-btn-quiet" data-lr-xlsx>' + E("Download spreadsheet") + '</button><p class="lr-status" data-lr-dl-status role="status"></p></div>' : "";
     var after = o && !quick ? '<section class="lr-after"><h2>' + E("Talk to a SEA ESTATES broker") + '</h2><p>' + E("A broker can walk the lot with you and check the papers.") + '</p><div class="lr-cta"><button type="button" class="lr-btn lr-btn-primary" data-lr-broker>' + E("Talk to a SEA ESTATES broker") + '</button><p class="lr-status" data-lr-broker-status role="status"></p></div>' +
       '<div class="lr-rate" data-lr-rate><p>' + E("Was this report useful?") + '</p><div role="group" aria-label="' + E("Was this report useful?") + '">' + [1, 2, 3, 4, 5].map(function (n) { return '<button type="button" data-lr-star="' + n + '" aria-label="' + n + ' of 5" aria-pressed="' + (o.rating === n ? "true" : "false") + '"' + (o.rating >= n ? ' class="on"' : "") + '>' + ico("star") + '</button>'; }).join("") + '</div><p class="lr-status" data-lr-rate-status role="status">' + (o.rating ? E("Thank you.") : "") + '</p></div>' +
       '<details class="lr-say"><summary>' + E("Report a wrong detail") + '</summary><form data-lr-say="wrong"><textarea name="text" maxlength="600" rows="3" aria-label="' + E("Report a wrong detail") + '"></textarea><button type="submit" class="lr-btn lr-btn-quiet">' + E("Send") + '</button><p class="lr-status" role="status"></p></form></details>' +
       (o.question_asked ? "" : '<details class="lr-say"><summary>' + E("Ask one follow-up question") + '</summary><form data-lr-say="question"><textarea name="text" maxlength="600" rows="3" aria-label="' + E("Ask one follow-up question") + '"></textarea><button type="submit" class="lr-btn lr-btn-quiet">' + E("Send") + '</button><p class="lr-status" role="status"></p></form></details>') + '</section>' : "";
     /* The answer stands alone at the top. Why it came out so (the idea's own check, the three reasons, the
-     * score) is one tap away; without the ten questions it stays open. */
+     * score) is one tap away; without the eleven questions it stays open. */
     var why = '<details class="lr-why"' + (parts.brief ? "" : " open") + '><summary>Why this score</summary>' + ((v.ideas || []).length ? '<div class="lr-idea-calls"><h2>' + (o || plain ? "Your idea, checked" : "The customer\u2019s idea, checked") + '</h2>' + v.ideas.map(function (d) { return '<div class="lr-idea lr-idea-' + esc(d.call) + '"><h3>' + esc(d.name) + ' <span>' + ico(d.call === "go" ? "check" : d.call === "test" ? "flag" : "cross") + esc(CALL[d.call] || "") + '</span></h3><p>' + esc(d.why) + '</p><p class="lr-fine"><b>What would change this:</b> ' + esc(d.would_change) + '</p></div>'; }).join("") + '</div>' : "") +
       '<ol class="lr-reasons" data-lr-in>' + (v.reasons || []).map(function (x) { var t = REASON_ICON[x.topic]; return '<li' + (t ? ' class="lr-reason-fact"' : "") + '>' + ico(t || "check") + '<span>' + esc(x.text) + '</span></li>'; }).join("") + '</ol>' +
       '<div class="lr-score" data-lr-in><ul>' + (v.score_parts || []).map(function (s) { return '<li aria-label="' + esc(PART[s.name] || s.name) + ': ' + esc(s.points) + ' of ' + esc(s.max) + '"><span>' + esc(PART[s.name] || s.name) + '</span>' + bar(pct(s.points, s.max || 1)) + '<span><b>' + esc(s.points) + '</b> of ' + esc(s.max) + '</span></li>'; }).join("") + '</ul></div>' +
@@ -979,17 +1085,17 @@
       '<div class="lr-top-text"><h1>' + esc(v.sentence || "") + '</h1>' +
       '<p class="lr-pills"><span class="lr-conf"><b>' + grade + '</b></span><span class="lr-conf lr-conf-' + esc(v.confidence) + '">' + dots(conf[1]) + '<b>' + esc(conf[0]) + '</b></span></p></div></div>' +
       why + '</header>' + parts.brief + actions +
-      '<nav class="lr-jump" aria-label="Report sections">' + jump.map(function (j) { return '<button type="button" data-lr-jump="lr-s-' + j[0] + '">' + j[1] + '</button>'; }).join("") + '</nav><p class="lr-openall"><button type="button" class="lr-link" data-lr-openall aria-expanded="false">Open every section</button></p>' + parts.see + [
-      '<section class="lr-proof" id="lr-s-biz"><h2>' + esc(H.biz) + '</h2><p class="lr-fine">A business ranks high when few like it are nearby and families nearby spend enough on it.</p>' + compare + parts.map +
+      '<nav class="lr-jump" aria-label="Report sections">' + jump.map(function (j) { return '<button type="button" data-lr-jump="lr-s-' + j[0] + '">' + j[1] + '</button>'; }).join("") + '</nav><p class="lr-openall"><button type="button" class="lr-link" data-lr-openall aria-expanded="false">Open every section</button></p>' + parts.see + parts.way + parts.land + [
+      '<section class="lr-proof" id="lr-s-biz"><h2>' + esc(H.biz) + '</h2><p class="lr-fine">This report ranks micro businesses, the kind run by up to nine people. Customers are counted within 1 km or less, because they walk. A business ranks high when enough people live within a walk of it and few like it are there.</p>' + compare + parts.map +
       '<h3>Why the top ' + (biz.length >= 3 ? "three" : biz.length === 2 ? "two" : "one") + '</h3><ol class="lr-bizlist">' + bizTop + '</ol>' +
       (bizRest ? '<details class="lr-morebiz"><summary>Show ' + (biz.length - 3) + ' more businesses</summary><ol class="lr-bizlist" start="4">' + bizRest + '</ol></details>' : "") + '</section>',
-      '<section class="lr-proof" id="lr-s-people"><h2>' + esc(H.people) + '</h2><div class="lr-snap">' + (r1 && r3 ? '<figure class="lr-hero">' + rings(r1.mid, r3.mid) + '<figcaption>People living within 1 km and 3 km</figcaption></figure>' : "") +
+      '<section class="lr-proof" id="lr-s-people"><h2>' + esc(H.people) + '</h2><div class="lr-snap">' + (r05 && r1 ? '<figure class="lr-hero">' + rings(r05.mid, r1.mid) + '<figcaption>People living within 500 m and 1 km</figcaption></figure>' : "") +
       (rc ? '<div class="lr-tile" data-lr-in>' + ico("home") + '<b data-lr-count="' + Math.round(rc.roofs) + '">' + esc(num(rc.roofs)) + '</b><span>houses within 1 km</span></div>' : "") + '</div>' +
       '<details><summary>See all the numbers</summary>' +
       (rc ? '<div class="lr-pair"><span>People, counted by houses</span>' + bar(pct(rc.people_from_roofs, Math.max(rc.people_from_roofs, rc.people_on_map))) + '<b>' + esc(num(rc.people_from_roofs)) + '</b><span>People, on the population map</span>' + bar(pct(rc.people_on_map, Math.max(rc.people_from_roofs, rc.people_on_map)), true) + '<b>' + esc(num(rc.people_on_map)) + '</b></div>' + (rc.note ? '<p class="lr-fine">' + esc(rc.note) + '</p>' : "") : "") +
-      '<table class="lr-table"><caption>People living near the spot</caption><thead><tr><th scope="col">Within</th><th scope="col">Low</th><th scope="col">Likely</th><th scope="col">High</th></tr></thead><tbody>' + ringsRows.map(function (x) { return '<tr><th scope="row">' + esc(x.km) + ' km</th><td>' + esc(num(x.low)) + '</td><td>' + esc(num(x.mid)) + '</td><td>' + esc(num(x.high)) + '</td></tr>'; }).join("") + '</tbody></table></details>' +
-      (spend.length ? '<h3>What families within 3 km spend each month</h3><div class="lr-rows lr-rows-wide" data-lr-in>' + spend.slice(0, 5).map(function (x) { return '<span>' + esc(groupName(x.group)) + '</span>' + bar(pct(x.km3, spendTop)) + '<b>' + esc(pesos(x.km3)) + '</b>'; }).join("") + '</div>' +
-      '<details><summary>See all ' + spend.length + '</summary><table class="lr-table"><caption>What families spend each month, in \u20b1 million, biggest first</caption><thead><tr><th scope="col">Spent on</th><th scope="col">Within 1 km</th><th scope="col">Within 3 km</th></tr></thead><tbody>' + spend.map(function (x) { return '<tr><th scope="row">' + esc(groupName(x.group)) + '</th><td>' + esc(mil(x.km1)) + '</td><td>' + esc(mil(x.km3)) + '</td></tr>'; }).join("") + '</tbody></table></details>' : "") + '</section>', parts.demand, parts.drivers, parts.traffic,
+      '<table class="lr-table"><caption>People living near the spot</caption><thead><tr><th scope="col">Within</th><th scope="col">Low</th><th scope="col">Likely</th><th scope="col">High</th></tr></thead><tbody>' + ringsRows.map(function (x) { return '<tr><th scope="row">' + esc(reach(x.km)) + '</th><td>' + esc(num(x.low)) + '</td><td>' + esc(num(x.mid)) + '</td><td>' + esc(num(x.high)) + '</td></tr>'; }).join("") + '</tbody></table></details>' +
+      (spend.length ? '<h3>What families within 1 km spend each month</h3><div class="lr-rows lr-rows-wide" data-lr-in>' + spend.slice(0, 5).map(function (x) { return '<span>' + esc(groupName(x.group)) + '</span>' + bar(pct(x.km1, spendTop)) + '<b>' + esc(pesos(x.km1)) + '</b>'; }).join("") + '</div>' +
+      '<details><summary>See all ' + spend.length + '</summary><table class="lr-table"><caption>What families spend each month, in \u20b1 million, biggest first</caption><thead><tr><th scope="col">Spent on</th><th scope="col">Within 500 m</th><th scope="col">Within 1 km</th></tr></thead><tbody>' + spend.map(function (x) { return '<tr><th scope="row">' + esc(groupName(x.group)) + '</th><td>' + esc(mil(x.m500)) + '</td><td>' + esc(mil(x.km1)) + '</td></tr>'; }).join("") + '</tbody></table></details>' : "") + '</section>', parts.demand, parts.drivers, parts.traffic,
       '<section class="lr-proof" id="lr-s-place"><h2>' + esc(H.place) + '</h2>' +
       (tiles.length ? '<ul class="lr-tiles lr-tiles-3">' + tiles.map(function (t) { return '<li class="lr-tile">' + ico(t[0]) + '<b>' + esc(t[1]) + '</b><span>' + t[2] + '</span></li>'; }).join("") + '</ul>' : "") +
       (cover.length ? '<h3>What covers the land nearby</h3><div class="lr-rows" data-lr-in>' + cover.map(function (x) { return '<span>' + esc(groupName(x.name)) + '</span>' + bar(x.pct_1km) + '<b>' + esc(x.pct_1km) + '%</b>'; }).join("") + '</div>' : "") +
@@ -1012,9 +1118,9 @@
     var step = r.params.get("step") || "1";
     if (step === "quote") return quoteStep();
     if (step !== "1" && (form.lat == null || !form.pinOk)) step = "1";
-    if (step !== "1" && step !== "2" && form.mode === "idea" && !form.ideas[0]) step = "2";
-    if ((step === "4" || step === "5") && !(form.lot.area && form.lot.road)) step = "3";
-    return step === "2" ? stepGoal() : step === "3" ? stepLot() : step === "4" ? stepArea() : step === "5" ? stepPay() : step1(r.params);
+    if (step !== "1" && step !== "2" && !(form.lot.area && form.lot.road)) step = "2";
+    if ((step === "4" || step === "5") && form.mode === "idea" && !form.ideas[0]) step = "3";
+    return step === "2" ? stepLot() : step === "3" ? stepGoal() : step === "4" ? stepArea() : step === "5" ? stepPay() : step1(r.params);
   }
   function redraw() {
     if (!root || !root.isConnected) return;
@@ -1089,7 +1195,7 @@
     var r = routeNow, step = r.params.get("step") || "1";
     if (r.path === "location-report") {
       loadConfig(); loadSnapshot();
-      if (step === "2") { loadIdea(); sayIdeas(); }
+      if (step === "3" || step === "5") { loadIdea(); sayIdeas(); }
       if (root.querySelector("#lr-map")) { map = null; mountMap(); }
       if (step === "4" && !flash.hit && cellAt(form.lat, form.lon)) { flash.hit = true; call("POST", "/hit", { step: "snapshot" }).catch(function () {}); }
     }
@@ -1112,14 +1218,16 @@
         var stop = ["idea1", "idea2"].filter(function (n) { var k = sayIdea(n); return k && k.type === "other"; })[0];
         if (stop) { var inp = f.querySelector('[name="' + stop + '"]'); inp.setAttribute("aria-invalid", "true"); inp.focus(); return; }
       }
-      flash.focusNext = true; location.hash = "#/location-report?step=3";
+      flash.focusNext = true; location.hash = "#/location-report?step=4";
     }
     else if (f.matches("[data-lr-lot]")) {
       ev.preventDefault(); readLot(f);
       var need = { area: T("Choose the lot size. \u201cI don\u2019t know\u201d is fine."), road: T("Choose the road in front. \u201cI don\u2019t know\u201d is fine.") }, missing = Object.keys(need).filter(function (k) { return !form.lot[k]; });
       Object.keys(need).forEach(function (k) { var el = f.querySelector('[data-lr-err="' + k + '"]'); if (el) el.textContent = form.lot[k] ? "" : need[k]; });
+      var typed = f.querySelector('[name="sqm"]').value.trim();
+      if (typed && LAND && !LAND.readSize(typed)) { f.querySelector('[data-lr-err="sqm"]').textContent = T("Write it in sqm or hectares, for example 350 or 2 hectares."); f.querySelector('[name="sqm"]').focus(); return; }
       if (missing.length) { var firstChip = f.querySelector('[name="' + missing[0] + '"]'); if (firstChip) firstChip.focus(); return; }
-      flash.focusNext = true; location.hash = "#/location-report?step=4";
+      flash.focusNext = true; location.hash = "#/location-report?step=3";
     }
     else if (f.matches("[data-lr-pay]")) { ev.preventDefault(); submitOrder(f); }
     else if (f.matches("[data-lr-quote]")) {
@@ -1152,13 +1260,13 @@
   function onClick(ev) {
     var sc = scenes(), open = sc && openReport();
     if (open && root.contains(ev.target) && sc.click(ev.target, open)) return;
-    var t = ev.target.closest("[data-lr-locate],[data-lr-confirm],[data-lr-copy],[data-lr-payagain],[data-lr-pdf],[data-lr-xlsx],[data-lr-broker],[data-lr-star],[data-lr-jump],[data-lr-openall],[data-lr-pick],[data-lr-best]");
+    var t = ev.target.closest("[data-lr-locate],[data-lr-toroad],[data-lr-confirm],[data-lr-copy],[data-lr-payagain],[data-lr-pdf],[data-lr-xlsx],[data-lr-broker],[data-lr-star],[data-lr-jump],[data-lr-openall],[data-lr-pick],[data-lr-best]");
     if (!t || !root.contains(t)) return;
     var code = orderKey.split(".")[1];
     if (t.hasAttribute("data-lr-best")) {
       // "Rank the best businesses instead": drop the ideas and go on with the other question.
       var gf = root.querySelector("[data-lr-goal]");
-      if (gf) { readGoal(gf); form.mode = "best"; form.ideas = ["", ""]; flash.focusNext = true; location.hash = "#/location-report?step=3"; }
+      if (gf) { readGoal(gf); form.mode = "best"; form.ideas = ["", ""]; flash.focusNext = true; location.hash = "#/location-report?step=4"; }
     } else if (t.hasAttribute("data-lr-pick")) {
       var ideaBox = root.querySelector('[name="idea1"]');
       if (ideaBox) { ideaBox.value = t.getAttribute("data-lr-pick"); var ie = root.querySelector("[data-lr-idea-err]"); if (ie) ie.textContent = ""; sayIdea("idea1"); }
@@ -1175,6 +1283,8 @@
       var st = root.querySelector("[data-lr-search-status]");
       if (!navigator.geolocation) { say(st, T("Your phone did not share its location. Move the map by hand, or search.")); return; }
       navigator.geolocation.getCurrentPosition(function (pos) { say(st, ""); setPin(pos.coords.latitude, pos.coords.longitude); }, function () { say(st, T("Your phone did not share its location. Move the map by hand, or search.")); }, { enableHighAccuracy: true, timeout: 10000 });
+    } else if (t.hasAttribute("data-lr-toroad")) {
+      if (form.way && form.way.road) setPin(form.way.road.lat, form.way.road.lon);
     } else if (t.hasAttribute("data-lr-confirm")) {
       var changing = t.getAttribute("data-lr-confirm");
       if (!changing) { flash.focusNext = true; location.hash = "#/location-report?step=2"; return; }
@@ -1191,7 +1301,7 @@
     } else if (t.hasAttribute("data-lr-pdf") || t.hasAttribute("data-lr-xlsx")) {
       var ds = root.querySelector("[data-lr-dl-status]"), pdf = t.hasAttribute("data-lr-pdf");
       say(ds, pdf ? T("Making the PDF…") : ""); t.disabled = true;
-      U.loadScriptOnce("js/location_report_pdf.js?v=10", "ESREALTY_LR_PDF").then(function (m) { return pdf ? m.pdf(order.report || order.quick, location.href, order) : m.xlsx(order.report || order.quick, order); })
+      U.loadScriptOnce("js/location_report_pdf.js?v=11", "ESREALTY_LR_PDF").then(function (m) { return pdf ? m.pdf(order.report || order.quick, location.href, order) : m.xlsx(order.report || order.quick, order); })
         .then(function (file) { say(ds, ""); download(file.bytes, file.name, file.type); }, function (err) { say(ds, (err && err.message) || "Could not make the file. Please try again.", true); })
         .then(function () { t.disabled = false; });
     } else if (t.hasAttribute("data-lr-broker")) {
@@ -1206,7 +1316,8 @@
   }
   function onInput(ev) {
     var t = ev.target, sc = scenes(), open = sc && openReport();
-    if (open && t.type === "number" && sc.typed(t, open)) return;
+    if (open && (t.type === "number" || /^lrl-/.test(t.name)) && sc.typed(t, open)) return;
+    if (t.name === "sqm" && t.form && t.form.matches("[data-lr-lot]")) saySize(t.form, true);
     if (t.name === "idea1" || t.name === "idea2") { t.removeAttribute("aria-invalid"); sayIdea(t.name); }
   }
   function onChange(ev) {
@@ -1214,6 +1325,7 @@
     if (open && ((t.type === "radio" && sc.typed(t, open)) || (t.type === "file" && sc.picked(t, open)))) return;
     if (t.matches("[data-lr-town]")) { form.place = { town: t.value, province: snap ? snap.province : "" }; var b = root.querySelector("[data-lr-bgy]"); b.innerHTML = '<option value="">' + E("Choose") + '</option>' + bgyOptions(t.value); var town = snap.towns.filter(function (x) { return x[0] === t.value; })[0]; if (town) setPin(town[1], town[2]); }
     else if (t.matches("[data-lr-bgy]") && t.value) { var p = t.value.split(","); setPin(Number(p[0]), Number(p[1])); }
+    else if (t.name === "area" && t.form && t.form.matches("[data-lr-lot]")) saySize(t.form, false);
     else if (t.name === "mode" && t.form && t.form.matches("[data-lr-goal]")) { var box = root.querySelector("[data-lr-ideas]"); if (box) box.hidden = t.value !== "idea"; }
     else if (t.name === "tenure" && t.form && t.form.matches("[data-lr-lot]")) { var rentBox = root.querySelector("[data-lr-rent]"); if (rentBox) rentBox.hidden = !/rent/i.test(t.value); }
   }
@@ -1226,7 +1338,7 @@
   var cssAdded = false;
   function ensureCss() {
     if (cssAdded) return; cssAdded = true;
-    var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/location_report.css?v=8"; document.head.appendChild(l);
+    var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/location_report.css?v=9"; document.head.appendChild(l);
   }
 
   window.ESREALTY_LOCATION_REPORT = {

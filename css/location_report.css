@@ -62,7 +62,7 @@
 }
 
 /* Fields */
-.lr-fields { display: grid; gap: 1rem; margin: .75rem 0; }
+.lr-fields { display: grid; align-items: start; gap: 1rem; margin: .75rem 0; }
 @media (min-width: 640px) { .lr-fields { grid-template-columns: 1fr 1fr; } .lr-fields > label:has(textarea) { grid-column: 1 / -1; } }
 .lr-field, .lr-search label, .lr-nomap label { display: grid; gap: .35rem; font-weight: 600; }
 .lr input:not([type=radio]):not([type=checkbox]), .lr select, .lr textarea { font: inherit; font-size: 1rem; font-weight: 400; min-height: 48px; padding: .6rem .75rem; border: 1px solid #A39A92; border-radius: var(--sf-r-sm); background: var(--sf-paper); color: var(--sf-ink); width: 100%; box-sizing: border-box; }
@@ -605,3 +605,80 @@
 }
 @keyframes lr-enter { from { opacity: 0; transform: translateY(10px); } }
 @keyframes lr-pulse { from { opacity: .7; transform: scale(1); } to { opacity: 0; transform: scale(1.9); } }
+
+/* ---------- How customers get there ---------- */
+.lr-mapbox .lr-m-walk { stroke: var(--sf-accent-soft); stroke-width: 13px; }
+.lr-mapbox .lr-m-track { stroke: #A39A92; stroke-width: 1.4px; stroke-dasharray: 5 5; }
+.lr-mapbox .lr-m-way { stroke: var(--sf-accent); stroke-width: 6px; }
+.lr-mapbox .lr-m-gap { stroke: var(--sf-err); stroke-width: 3px; stroke-dasharray: 2 8; }
+.lr-m-none { color: var(--sf-err); }
+.lr-m-same { background: var(--sf-err); }
+.lr-key { list-style: none; display: flex; flex-wrap: wrap; gap: .35rem 1.25rem; margin: 0 0 1.25rem; padding: 0; color: var(--sf-ink-soft); }
+.lr-key li { display: flex; align-items: center; gap: .5rem; }
+.lr-key i { flex: none; width: 1.5rem; height: .4rem; border-radius: 99px; background: var(--sf-accent); }
+.lr-key .lr-key-walk { height: .8rem; background: var(--sf-accent-soft); box-shadow: inset 0 0 0 1px var(--sf-accent-line); }
+.lr-key .lr-key-gap { height: 0; border-top: 3px dotted var(--sf-err); border-radius: 0; background: none; }
+.lr-key .lr-key-pin { width: 1rem; height: 1rem; background: var(--sf-ink); }
+.lr-key .lr-key-same { background: var(--sf-err); }
+.lr-fix { margin: 0 0 1.25rem; padding: 1rem 1.1rem; border-radius: var(--sf-r); background: var(--sf-accent-soft); }
+.lr-fix h3 { margin-top: 0; }
+.lr-fix ol { margin: 0; padding-left: 1.25rem; display: grid; gap: .5rem; }
+.lr-route { list-style: none; margin: .5rem 0 1rem; padding: 0; }
+.lr-route li { position: relative; display: flex; justify-content: space-between; gap: 1rem; padding: .55rem 0 .55rem 1.75rem; }
+.lr-route li::before { content: ""; position: absolute; left: .25rem; top: 1rem; width: .7rem; height: .7rem; border-radius: 50%; background: var(--sf-ink); }
+.lr-route li:not(:last-child)::after { content: ""; position: absolute; left: .55rem; top: 1.7rem; bottom: -.95rem; width: 2px; background: var(--sf-line); }
+.lr-route li:last-child::before { background: var(--sf-accent); }
+.lr-route b { overflow-wrap: anywhere; }
+.lr-route span { flex: none; max-width: 50%; text-align: right; color: var(--sf-ink-mute); font-variant-numeric: tabular-nums; }
+.lr-walks .lr-walk-same > i { background: var(--sf-err); }
+
+/* Step 1 and the free area page: is there a road at the pin? */
+.lr-wayok { display: flex; align-items: center; gap: .5rem; margin: 0 0 .75rem; color: var(--sf-ok); font-weight: 600; }
+.lr-wayok .lr-ico { width: 1.15rem; height: 1.15rem; }
+.lr-waybad { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); gap: .75rem; margin: 0 0 1rem; padding: 1rem; border-radius: var(--sf-r); background: var(--sf-accent-soft); }
+.lr-waybad > .lr-ico { width: 1.5rem; height: 1.5rem; color: var(--sf-accent-hover); }
+.lr-waybad p { margin: 0 0 .6rem; line-height: 1.45; }
+.lr-note-way { display: flex; gap: .7rem; align-items: flex-start; }
+.lr-note-way .lr-ico { flex: none; width: 1.4rem; height: 1.4rem; }
+
+/* The size of the lot on the form: the lot and something everyone knows, to the same scale. */
+.lr-size { display: grid; grid-template-columns: 7.5rem 1fr; gap: .35rem 1rem; align-items: center; margin: .25rem 0 1.25rem; padding: 1rem; border-radius: var(--sf-r); background: var(--sf-paper-sunk); }
+.lr-size:empty { display: none; }
+.lr-size-pic { grid-row: span 2; width: 100%; height: auto; }
+.lr-size-lot { fill: var(--sf-accent-soft); stroke: var(--sf-accent); stroke-width: 2; }
+.lr-size-ref { fill: var(--sf-ink); }
+.lr-size b { display: block; font-size: 1.125rem; line-height: 1.25; }
+.lr .lr-size small { display: block; color: var(--sf-ink-soft); font-size: .9375rem !important; line-height: 1.35; }
+.lr-fits { margin-bottom: 1rem; }
+/* What the lot has room for. Colour is never alone: each piece has its number and its name in the list. */
+.lr-lot-in { grid-template-columns: 1fr 1fr; }
+.lr-lot-fig { margin: 0 0 1rem; }
+.lr-lot { display: block; width: 100%; max-width: 30rem; margin: 0 auto; height: auto; }
+.lr-lot-fig figcaption { max-width: 30rem; margin: .5rem auto 0; color: var(--sf-ink-mute); font-size: .9375rem; line-height: 1.4; }
+.lr-lot-edge { fill: none; stroke: var(--sf-ink); stroke-width: 2; }
+.lr-lot-shop, .lr-lot-k-shop { fill: var(--sf-accent); background: var(--sf-accent); color: #fff; }
+.lr-lot-build, .lr-lot-k-build { fill: var(--sf-ink-soft); background: var(--sf-ink-soft); color: #fff; }
+.lr-lot-open, .lr-lot-k-open { fill: var(--sf-accent-line); background: var(--sf-accent-line); color: var(--sf-ink); }
+.lr-lot-grow, .lr-lot-k-grow { fill: var(--sf-ok); background: var(--sf-ok); color: #fff; }
+.lr-lot-cars, .lr-lot-k-cars { fill: var(--sf-line); background: var(--sf-line); color: var(--sf-ink); }
+.lr-lot-left, .lr-lot-k-left { fill: var(--sf-paper-sunk); background: var(--sf-paper-sunk); color: var(--sf-ink); }
+.lr-lot-left { stroke: #A39A92; stroke-dasharray: 5 4; }
+.lr-lot-n { font: 800 16px var(--sf-font); fill: #fff; }
+.lr-lot-n-open, .lr-lot-n-cars, .lr-lot-n-left { fill: var(--sf-ink); }
+.lr-lot-road rect { fill: var(--sf-line); }
+.lr-lot-road text, .lr-lot-bar text { font: 600 15px var(--sf-font); fill: var(--sf-ink); }
+.lr-lot-noroad rect { fill: none; stroke: var(--sf-err); stroke-width: 2; stroke-dasharray: 6 5; }
+.lr-lot-noroad text { fill: var(--sf-err); }
+.lr-lot-bar path { fill: none; stroke: var(--sf-ink); stroke-width: 2; }
+.lr-lot-list { list-style: none; margin: 1rem 0; padding: 0; }
+.lr-lot-list li { display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: .75rem; padding: .7rem 0; border-bottom: 1px solid var(--sf-line-soft); }
+.lr-lot-k { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: var(--sf-r-sm); font-style: normal; font-weight: 800; font-size: 1rem; }
+.lr-lot-list b { display: inline; line-height: 1.3; }
+.lr .lr-lot-list small { margin-left: .5rem; color: var(--sf-ink-mute); font-size: .9375rem !important; }
+.lr-lot-list span { display: block; margin-top: .15rem; color: var(--sf-ink-soft); line-height: 1.4; }
+.lr-lot-uses { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 1.1rem; }
+.lr .lr-lot-uses button { min-height: 44px; padding: .35rem .95rem; border-radius: 999px; border: 1px solid #A39A92; background: var(--sf-paper); color: var(--sf-ink); font: inherit; font-size: 1rem; font-weight: 600; cursor: pointer; transition: transform .12s var(--sf-ease); }
+.lr .lr-lot-uses button:active { transform: scale(.97); }
+.lr .lr-lot-uses button[aria-pressed="true"] { background: var(--sf-ink); border-color: var(--sf-ink); color: #fff; }
+.lr-crops th[scope="row"] i { display: block; height: 6px; margin-top: .3rem; border-radius: 3px; background: var(--sf-ok); }
+@media (min-width: 900px) { .lr-lot-two { display: grid; grid-template-columns: minmax(0, 26rem) minmax(0, 1fr); gap: 2rem; align-items: start; } }

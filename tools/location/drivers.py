@@ -1,5 +1,5 @@
 # What drives the market around a pin: the malls, factories, public markets, ports, terminals, hospitals,
-# colleges, offices of government and visitor places within 10 km that bring people and wages to an area.
+# colleges, offices of government and visitor places within 5 km that bring people and wages to an area.
 # loc.py `full` adds them to the record as "drivers". Free data, no key: Overture Maps places, land use,
 # town names and large roofs.
 #
@@ -11,7 +11,7 @@
 import csv,math,os,re,collections,numpy as np,shapely,shapely.ops,pyarrow.dataset as ds
 from concurrent.futures import ThreadPoolExecutor
 HERE=os.path.dirname(os.path.abspath(__file__))
-REACH=10          # km around the pin
+REACH=5           # km around the pin
 CROWD=600000      # people within 5 km: the crowded city of the rule above
 ROOF=1500         # sqm: a roof this large is a store, a plant or a public building, not a house
 LEAST={"mall":0,"factory":2,"port":2,"college":1,"hospital":.5}  # hectares of drawn land that count by themselves
@@ -53,7 +53,7 @@ def drivers(lat,lon,table,people5=0):
         jt=ex.submit(table,"theme=divisions/type=division",["subtype","names"],lat,lon,H*1.3)
         jb=ex.submit(table,"theme=buildings/type=building",box,lat,lon,H,.0003)
         I,P,L,T,R=ji.result().to_pylist()+[r for r in jg.result().to_pylist() if r["class"]=="beach"],jp.result().to_pylist(),jl.result().to_pylist(),jt.result().to_pylist(),jb.result()
-    nm=lambda r:((r["names"] or {}).get("primary") or "").strip()
+    nm=lambda r:(lambda t:t if re.search("[A-Za-z0-9]",t) else "")(((r["names"] or {}).get("primary") or "").strip())
     wrong=far_towns({nm(t) for t in T if t["subtype"] in ("locality","county","borough")})
     wrong=re.compile(r"\b("+"|".join(sorted(wrong,key=len,reverse=True))+r")\b") if wrong else re.compile("(?!)")
     misplaced=lambda n:wrong.search(" ".join(simple(n)))
@@ -111,14 +111,14 @@ def drivers(lat,lon,table,people5=0):
             if any(abs(r["m"]-o["m"])<1500 and math.hypot((r["at"][0]-o["at"][0])*111320*k,(r["at"][1]-o["at"][1])*110900)<(400 if not (w&o["w"]) else 1200) for o in keep): continue
             keep.append({**r,"w":w})
         for r in sorted(keep,key=lambda r:r["m"]): out.append({"kind":kind,"name":r["name"][:80],"km":round(r["m"]/1000,1),"side":r["side"],"at":"%d,%d"%(flat(*r["at"])[0],-flat(*r["at"])[1]),**({"ha":round(r["ha"]) if r["ha"]>=1 else round(r["ha"],1)} if r.get("ha") else {})})
-    count={kd:{str(r):sum(1 for x in out if x["kind"]==kd and x["km"]<=r) for r in (1,3,5,10)} for kd,*_ in KINDS}
+    count={kd:{str(r):sum(1 for x in out if x["kind"]==kd and x["km"]<=r) for r in (1,3,5)} for kd,*_ in KINDS}
     pick=[]
     for kd,*_ in KINDS:
         rows=[x for x in out if x["kind"]==kd]
         # The nearest two of each kind, and for factories the largest site too.
         take=rows[:2]+([max(rows,key=lambda x:x.get("ha",0))] if kd=="factory" and rows else [])
         pick+=[x for i,x in enumerate(take) if x not in take[:i]]
-    return {"reach_km":REACH,"places":sorted(pick,key=lambda x:x["km"])[:16],"count":count,"industrial_ha":{str(r):round(sum(ha for m,ha in land if m<=r*1000)) for r in (3,5,10)}}
+    return {"reach_km":REACH,"places":sorted(pick,key=lambda x:x["km"])[:16],"count":count,"industrial_ha":{str(r):round(sum(ha for m,ha in land if m<=r*1000)) for r in (1,3,5)}}
 if __name__=="__main__":
     import sys,json,time
     a,b,p5=float(sys.argv[1]),float(sys.argv[2]),(sys.argv+["0"])[3]; sys.argv=["x"]

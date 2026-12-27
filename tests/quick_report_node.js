@@ -1,7 +1,9 @@
 /* The quick Location Business Report: the report written by rule a few minutes after payment
  * (tools/location/quick_report.js) and the job that makes and saves it (tools/location/quick_job.js).
  * Runs on the calculator's real record for a test pin in Bauan, Batangas
- * (tests/fixtures/location-full-bauan.json, from `loc.py full 13.826 121.003`). No network. */
+ * town (tests/fixtures/location-full-bauan.json, from `loc.py full 13.7925 121.0085`), for a pin no road
+ * reaches (location-full-noroad.json, 13.826 121.003) and for a farm (location-full-farm.json,
+ * 13.8168 121.0045). The long map lines in them are cut short. No network. */
 const fs = require("fs");
 const PATH = require("path");
 const { pathToFileURL } = require("url");
@@ -12,9 +14,10 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == 
 
 (async () => {
   const { quick, matchIdea, NOUN } = require("../tools/location/quick_report.js");
-  const job = require("../tools/location/quick_job.js");
+  const LAND = require("../js/location_land.js"), job = require("../tools/location/quick_job.js");
   const logic = await import(pathToFileURL(PATH.join(ROOT, "supabase/functions/report-order/logic.ts")).href);
-  const data = () => JSON.parse(L("tests/fixtures/location-full-bauan.json"));
+  const at = (name) => JSON.parse(L("tests/fixtures/location-full-" + name + ".json"));
+  const data = () => at("bauan");
   const NO = "LR-TESTQ234";
   const small = { area: "200 to 500 sqm", sqm: "350", frontage: "12", road: "Barangay road", position: "Middle of the block", ground: "Low, floods at times", land_class: "Farm land" };
   const idea = { order_no: NO, goal: { mode: "idea", ideas: ["Water refilling station", "piggery"] }, lot: small, place: { barangay: "San Teodoro", town: "Bauan", province: "Batangas" } };
@@ -32,15 +35,15 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == 
   c("an unchecked report never claims high confidence, and holds points back", r.verdict.confidence !== "high" && parts[3].points <= 20);
   c("the same record gives the same report", JSON.stringify(quick(data(), idea, "2026-12-26")) === JSON.stringify(a));
   c("it uses the customer's barangay when the map has none", r.place.barangay === "San Teodoro" && r.place.town === "Bauan");
-  c("the people within 1 km and 3 km are in the table", r.people.rings.some((x) => x.km === 1) && r.people.rings.some((x) => x.km === 3) && r.people.roof_check.note.length > 20);
-  c("the location has its ground cover, slope, roads and neighbours", r.location.land_cover.length >= 3 && r.location.slope_pct === 6 && r.location.height_m === 121 && r.location.roads[0].m === 311 && r.location.neighbours.some((n) => n.name === "Lumina Homes Bauan" && n.side === "south-west"));
+  c("only people within a walk are in the table: 300 m, 500 m and 1 km", r.people.rings.map((x) => x.km).join() === "0.3,0.5,1" && r.people.roof_check.note.length > 20 && r.businesses.every((x) => x.radius_km <= 1));
+  c("the location has its ground cover, slope, roads and neighbours", r.location.land_cover.length >= 3 && r.location.slope_pct === 6 && r.location.height_m === 24 && r.location.roads[0].m === 3 && r.location.neighbours.some((n) => n.name === "Bauan Public Market"));
   c("an unlabelled place on the map is not named as a neighbour", !r.location.neighbours.some((n) => /real estate service|sport/.test(n.kind)));
   c("the limits still say what the report is not", r.checks.limits.some((s) => /not an appraisal, a feasibility study or legal advice/.test(s)) && r.checks.land_facts.some((s) => /were not checked/.test(s)));
 
   /* 2. The customer's idea and lot */
   const calls = r.verdict.ideas || [];
-  c("the customer's idea is checked against the same figures", calls.length === 1 && calls[0].name === "Water refilling station" && calls[0].call === "test" && /None is on the map within 2 km/.test(calls[0].why));
-  c("the verdict answers the customer's question", /^A water refilling station is worth a small test/.test(r.verdict.sentence) && /No water refilling station is on the map within 2 km/.test(r.verdict.reasons[0].text));
+  c("the customer's idea is checked against the same figures", calls.length === 1 && calls[0].name === "Water refilling station" && calls[0].call === "test" && /already shows 1 within 500 m/.test(calls[0].why));
+  c("the verdict answers the customer's question", /^A water refilling station is worth a small test/.test(r.verdict.sentence) && /the map shows 1 within 500 m/.test(r.verdict.reasons[0].text) && /About 5,900 people live within 500 m/.test(r.verdict.reasons[1].text));
   c("an idea that is not a business is not tested, and the customer is told why", (r.about.quick_notes || []).some((s) => /piggery/.test(s) && /farming/.test(s) && /not tested/.test(s)));
   const junk = quick(data(), { ...idea, goal: { mode: "idea", ideas: ["junk shop"] } }, "2026-12-26").report;
   c("a business with no figures is left to a person, and the report still ranks the best ones", (junk.about.quick_notes || []).some((s) => /junk shop/.test(s) && /checked report/.test(s)) && !junk.verdict.ideas && junk.businesses.length >= 1 && problems(junk).length === 0);
@@ -50,7 +53,7 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == 
   const b = quick(data(), best, "2026-12-26").report;
   c("without an idea the verdict names the best-backed business", /is the best-backed business at this spot\.$/.test(b.verdict.sentence) && !b.verdict.ideas && problems(b).length === 0, b.verdict.sentence);
   c("businesses come best first, each with a reason from the figures", b.businesses.length >= 3 && b.businesses.length <= 8 && b.businesses.every((x) => /similar places have more/.test(x.note)));
-  const main = quick(data(), { order_no: NO, goal: { mode: "best" }, lot: { area: "1,000 to 5,000 sqm", road: "Main road" }, place: {} }, "2026-12-26").report;
+  const main = quick(at("farm"), { order_no: NO, goal: { mode: "best" }, lot: { area: "1,000 to 5,000 sqm", road: "Main road" }, place: {} }, "2026-12-26").report;
   c("a large lot on a main road is offered roadside businesses too", main.businesses.some((x) => x.kind === "roadside") && problems(main).length === 0);
   const acc = (road) => quick(data(), { order_no: NO, goal: { mode: "best" }, lot: { area: "I don't know", road }, place: {} }, "2026-12-26").report.verdict.score_parts[2].points;
   c("the road the customer names moves the easy-to-reach part", acc("Main road") >= 20 && acc("No road yet") <= 5 && acc("Barangay road") >= 14 && acc("Main road") > acc("Narrow street or alley"));
@@ -78,17 +81,33 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == 
   const hi = quick(hub, { ...best, goal: { mode: "idea", ideas: ["coffee shop"] } }, "2026-12-26").report;
   hub.businesses.forEach((x) => { if (x.name === "coffee shop") { x.here = 482; x.usual_low = 350; x.usual_high = 400; x.peers_with_more_pct = 3; } }); hub.numbers.push(482, 350, 400);
   const hc = quick(hub, { ...best, goal: { mode: "idea", ideas: ["coffee shop"] } }, "2026-12-26").report;
-  c("in a busy centre a crowded count does not sink the customer's idea: the call is to test it on the ground", !!hi && hc.verdict.ideas[0].call === "test" && /needs a test on the ground/.test(hc.verdict.sentence) && /Buyers from outside/.test(hc.verdict.ideas[0].why) && problems(hc).length === 0, hc.verdict.sentence + " " + JSON.stringify(problems(hc)));
+  c("in a busy centre a crowded count does not sink the customer's idea: the call is to test it on the ground", !!hi && hc.verdict.ideas[0].call === "test" && /needs a check on the ground/.test(hc.verdict.sentence) && /Buyers from outside/.test(hc.verdict.ideas[0].why) && problems(hc).length === 0, hc.verdict.sentence + " " + JSON.stringify(problems(hc)));
   const alone = data(); alone.peers.same_area = true;
   const ar = quick(alone, best, "2026-12-26").report;
   c("a spot with no similar places away from it gets no best-backed claim", /^No business clearly stands out/.test(ar.verdict.sentence) && ar.verdict.confidence === "low" && /comparison is rough/.test(ar.verdict.confidence_why) && (ar.about.quick_notes || []).some((s) => /own surroundings/.test(s)) && ar.checks.avoid.length === 0 && problems(ar).length === 0, ar.verdict.sentence);
-  const bigs = data(); bigs.businesses.forEach((x) => { if (x.name === "car/motorcycle dealer" || x.name === "private school") { x.here = 0; x.usual = 3; x.usual_low = 2; x.usual_high = 4; x.peers_with_more_pct = 99; x.kind = "town centre"; } });
-  const br = quick(bigs, best, "2026-12-26").report;
-  c("a small lot is not offered a car dealer or a school", !br.businesses.some((x) => /dealer|school/.test(x.name)) && (br.about.quick_notes || []).some((s) => /bigger lot/.test(s)), br.businesses.map((x) => x.name).join(","));
-  const bi = quick(bigs, { ...best, goal: { mode: "idea", ideas: ["car dealer"] } }, "2026-12-26").report;
-  c("and an idea that needs a bigger lot is told so", /needs a bigger lot/.test(bi.verdict.ideas[0].why) && problems(bi).length === 0, bi.verdict.ideas[0].why);
-  const wide = quick(bigs, { ...best, lot: { ...small, area: "1,000 to 5,000 sqm" } }, "2026-12-26").report;
-  c("a big lot is", wide.businesses.some((x) => /dealer|school/.test(x.name)));
+  // Big businesses are kept apart from the small ones, and the land size decides what is offered.
+  c("small businesses are ranked; the big kinds are listed on their own", r.businesses.every((x) => x.size !== "bigger") && r.bigger.some((x) => x.name === "private school") && !r.businesses.some((x) => /dealer|school|gas station|hotel/.test(x.name)));
+  const school = (lot) => quick(data(), { ...best, goal: { mode: "idea", ideas: ["private school"] }, lot }, "2026-12-26").report;
+  c("an idea too big for the lot is told how much land it needs", /needs more land than this lot has/.test(school(small).verdict.sentence) && school(small).verdict.ideas[0].call === "not_backed" && /at least 1,000 sqm/.test(school(small).verdict.ideas[0].why) && problems(school(small)).length === 0);
+  c("the same idea on a big lot is not refused for its size", !/more land/.test(JSON.stringify(school({ area: "5,000 sqm to 1 hectare", road: "Main road" }).verdict)));
+  const stall = quick(data(), { ...best, lot: { area: "Under 50 sqm", sqm: "6", road: "Main road" } }, "2026-12-26").report;
+  c("a 6 sqm stall is only offered what fits in it", stall.businesses.length >= 1 && stall.businesses.every((x) => LAND.fits(x.name, { sqm: "6", area: "Under 50 sqm" }).level > 0), stall.businesses.map((x) => x.name).join());
+
+  /* 3c. Every kind of spot and lot: with a road, with none, a farm, and each size of land */
+  const off = quick(at("noroad"), { order_no: NO, goal: { mode: "best" }, lot: { area: "200 to 500 sqm", road: "I don't know" }, place: {} }, "2026-12-26").report;
+  c("a pin no road reaches is told so first, before any business", /^No road reaches this spot on the map/.test(off.verdict.sentence) && off.verdict.reasons[0].topic === "access" && /312 m away/.test(off.verdict.reasons[0].text) && off.verdict.score_parts[2].points <= 5 && problems(off).length === 0, off.verdict.sentence);
+  const said = quick(at("noroad"), { order_no: NO, goal: { mode: "best" }, lot: { area: "200 to 500 sqm", road: "Barangay road" }, place: {} }, "2026-12-26").report;
+  c("when the customer says there is a road, the map's distance is still shown", !/^No road/.test(said.verdict.sentence) && said.location.notes.some((x) => /nearest road on the map is 312 m away/.test(x)));
+  const farm = quick(at("farm"), { order_no: NO, goal: { mode: "best" }, lot: { area: "5,000 sqm to 1 hectare", sqm: "8000", road: "Barangay road", land_class: "Farm land" }, place: {} }, "2026-12-26").report;
+  c("a farm with few people nearby is told so, and pointed to what the land has room for", /Too few people live within a walk/.test(farm.verdict.sentence) && /room for uses that need land/.test(farm.verdict.sentence) && farm.verdict.score < 50, farm.verdict.sentence);
+  const areas = LAND.SIZES.map((x) => x.label).concat("I don't know"), ways = ["Main road", "Barangay road", "Narrow street or alley", "No road yet", "I don't know"], classes = ["Residential", "Commercial", "Farm land", "I don't know"], wrongs = [];
+  let tried = 0;
+  for (const spot of ["bauan", "noroad", "farm"]) for (const area of areas) for (const road of ways) for (const land_class of classes) for (const goal of [{ mode: "best" }, { mode: "idea", ideas: ["Water refilling station"] }]) {
+    const lot = { area, road, land_class }, one = quick(at(spot), { order_no: NO, goal, lot, place: {} }, "2026-12-26"); tried++;
+    const bad = !one.report ? ["skipped: " + one.skip] : problems(one.report).map((x) => x.where + " " + x.problem).concat(/undefined|NaN|\[object/.test(JSON.stringify({ v: one.report.verdict, b: one.report.businesses.map((x) => x.note), c: one.report.checks, n: one.report.about.quick_notes }) + LAND.head(one.report, lot)) ? ["an empty value in a sentence"] : [], one.report.businesses.some((x) => x.radius_km > 1) ? ["a circle wider than 1 km"] : [], one.report.businesses.some((x) => !x.asked && LAND.fits(x.name, lot).level === 0) ? ["a business too big for the lot"] : []);
+    if (bad.length) wrongs.push([spot, area, road, land_class, goal.mode, bad[0]].join(" / "));
+  }
+  c("every mix of spot, land size, road, land class and question makes a report that passes", tried === 1080 && wrongs.length === 0, tried + " tried, " + wrongs.length + " wrong: " + wrongs.slice(0, 3).join(" | "));
   const hill = data(); hill.near.slope_pct = 29; hill.near.water = [{ m: 100, side: "SW", name: "swimming_pool" }]; hill.near.low_coast = false; hill.near.height_m = 7; hill.near.cover = { "built-up": 57, water: 28, trees: 15 };
   const hf = quick(hill, best, "2026-12-26").report.checks.land_facts;
   c("steep ground and low ground near open water are pointed out", hf.some((s) => /steep/.test(s) && /landslide/.test(s)) && hf.some((s) => /storm surge/.test(s)));
@@ -108,8 +127,8 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == 
   const loc = L("tools/location/loc.py");
   const names = Array.from(loc.matchAll(/^"([^"]+)":\("/gm)).map((m) => m[1]);
   c("every business of the calculator has a name for a sentence", names.length >= 50 && names.every((n) => !!NOUN[n]), names.filter((n) => !NOUN[n]).join(","));
-  const picks = /var IDEA_PICKS = (\[[^\]]+\])/.exec(L("js/location_report.js"));
-  const pickList = picks ? JSON.parse(picks[1]) : [];
+  const picks = /var IDEA_PICKS = (\[\[[\s\S]+?\]\])[;,]/.exec(L("js/location_report.js"));
+  const pickList = picks ? JSON.parse(picks[1]).map((p) => p[0]) : [];
   c("every quick pick on the goal screen is matched to a business", pickList.length >= 6 && pickList.every((p) => names.indexOf(matchIdea(p)) !== -1), pickList.filter((p) => names.indexOf(matchIdea(p)) === -1).join(","));
   c("Tagalog and everyday words are matched too", matchIdea("Botika sa kanto") === "pharmacy" && matchIdea("karinderya") === "eatery/restaurant" && matchIdea("paupahan") === "dorm/apartment" && matchIdea("piggery") === "" && matchIdea("panaderya") === "bakery" && matchIdea("boarding house") === "dorm/apartment" && matchIdea("home bakery") === "bakery");
   const IDEA = require("../js/location_idea.js");
@@ -127,11 +146,11 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == 
   const plainRep = quick(data(), best, "2026-12-26").report;
   c("every spending group and ground cover has a plain name", plainRep.people.spending.length > 5 && plainRep.people.spending.concat(plainRep.location.land_cover.map((x) => ({ group: x.name }))).every((x) => !/[\/+]/.test(IDEA.group(x.group)) && /^[A-Z]/.test(IDEA.group(x.group))) && IDEA.group("housing+utilities") === "Housing and utilities" && IDEA.group("durables") === "Appliances and furniture");
   const hd = IDEA.heads(plainRep), three = plainRep.verdict.reasons.map((x) => x.topic);
-  c("each section heading of a report states its finding, from the report's own figures", /within \d+ km$|fewer here than usual$|^No business has a clear gap here$/.test(hd.biz) && /^(About )?[\d,]+ (people|houses) within 1 km, [\d,]+ (people )?within 3 km$/.test(hd.people) && /nearby|ground|slope/.test(hd.place) && hd.next === "What to do next", JSON.stringify(hd));
+  c("each section heading of a report states its finding, from the report's own figures", /within \d+ km$|fewer here than usual$|^No business has a clear gap here$/.test(hd.biz) && /^(About )?[\d,]+ (people|houses) within 1 km, [\d,]+ (people )?within a 10-minute walk$/.test(hd.people) && /nearby|ground|slope/.test(hd.place) && hd.next === "What to do next", JSON.stringify(hd));
   c("a heading never claims a gap the figures do not show", IDEA.heads({ businesses: [{ name: "bakery", here: 4, usual: 2, usual_low: 1, usual_high: 3, radius_km: 2 }] }).biz === "No business has a clear gap here" && IDEA.heads({ businesses: [{ name: "bakery", here: 0, usual: 2, radius_km: 2 }] }).biz === "No bakery within 2 km" && IDEA.heads({}).biz === "Businesses checked at this spot");
   c("each reason names its subject, so a plain fact is not marked with a tick", three[0] === "rivals" && three[1] === "people" && ["spending", "rivals"].indexOf(three[2]) !== -1 && problems(plainRep).length === 0, three.join(","));
-  const tall = data(); tall.near.cover = { "built-up": 81, trees: 17, bare: 2 }; tall.near.slope_pct = 19;
-  const tallRep = quick(tall, best, "2026-12-26").report, slopeHill = data(); slopeHill.near.slope_pct = 19;
+  const tall = at("farm"); tall.near.cover = { "built-up": 81, trees: 17, bare: 2 }; tall.near.slope_pct = 19;
+  const tallRep = quick(tall, best, "2026-12-26").report, slopeHill = at("farm"); slopeHill.near.slope_pct = 19;
   const hillRep = quick(slopeHill, best, "2026-12-26").report;
   c("a steep reading in a built-up centre is left out and said to be left out; a real hill keeps it", tallRep.location.slope_pct === undefined && tallRep.checks.land_facts.some((x) => /slope is not shown/.test(x)) && !tallRep.checks.land_facts.some((x) => /is steep/.test(x)) && !/steep|slope/.test(IDEA.heads(tallRep).place) && problems(tallRep).length === 0
     && hillRep.location.slope_pct === 19 && hillRep.checks.land_facts.some((x) => /is steep/.test(x)) && /steep ground/.test(IDEA.heads(hillRep).place), IDEA.heads(tallRep).place + " | " + IDEA.heads(hillRep).place);

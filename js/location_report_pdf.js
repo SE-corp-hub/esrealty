@@ -3,7 +3,7 @@
  * download is asked for). pdf-lib, the QR tool and the spreadsheet writer are the site's own
  * vendored copies; nothing is sent anywhere.
  *
- * The pictures (satellite photo, close-up plan, people map, competitor maps, the money line) are drawn
+ * The pictures (satellite photo, close-up plan, people map, access map, competitor maps, the money line) are drawn
  * from the same record and the same helpers as the web page (js/location_scene.js). What the customer
  * typed in the calculator, counted at the roadside or photographed is read from their own phone.
  *
@@ -66,7 +66,7 @@
           var full = W - 2 * M;
           var nice = function (n) { return I ? I.title(n) : tidy(n); }, groupName = function (g) { return I ? I.group(g) : tidy(g); };
           var Hd = I ? I.heads(r) : { biz: "Businesses checked at this spot", people: "People and spending nearby", place: "The land around the spot", next: "What to do next" };
-          var S = window.ESREALTY_LR_SCENE || null, C = window.ESREALTY_LR_MONEY || null, maps = S && S.mapsOf(r), no = a.order_no || "sample", lot = (order || {}).lot || {}, my = S ? S.mine(no) : {};
+          var S = window.ESREALTY_LR_SCENE || null, C = window.ESREALTY_LR_MONEY || null, Y = window.ESREALTY_LR_WAY || null, reach = function (km) { return Y ? Y.reach(km) : km + " km"; }, maps = S && S.mapsOf(r), no = a.order_no || "sample", lot = (order || {}).lot || {}, my = S ? S.mine(no) : {};
           var where = clean([p.barangay, p.town, p.province].filter(Boolean).join(", "));
           var page, y;
           var qr = qrcode(0, "M"); qr.addData(String(link)); qr.make();
@@ -131,7 +131,7 @@
             // The title travels with its table: it never sits alone at the foot of a page.
             if (o.title) total += 26;
             if (onlyIfItFits && y - total < FOOT + 8) return 0;
-            need(total <= BODY ? total : headH + 80 + (o.title ? 26 : 0));
+            need(total <= BODY && !(o.flow && y - total * 0.35 > FOOT + 8) ? total : headH + 80 + (o.title ? 26 : 0));
             if (o.title) sub(o.title);
             head();
             rows.forEach(function (row, ri) {
@@ -180,13 +180,15 @@
             (o.cells || []).forEach(function (c) { var q = at(c.x, c.y + c.h); page.drawRectangle({ x: q[0], y: q[1], width: c.w * k, height: c.h * k, color: accent, opacity: 0.08 + 0.09 * c.v }); });
             var m = o.map || {}, path = function (d, opt) { d = S.safe(d); if (d) page.drawSvgPath(d, Object.assign({ x: cx, y: cy, scale: k }, opt)); };
             var stroke = function (d, pt, color) { path(d, { borderColor: color, borderWidth: pt / k, borderLineCap: L.LineCapStyle.Round }); };
-            path(m.water, { color: rgb(0.83, 0.9, 0.93) }); stroke(m.stream, 0.7, rgb(0.72, 0.84, 0.89)); path(m.roofs, { color: rgb(0.86, 0.8, 0.75) });
-            if (!o.lean) stroke(m.small, 0.45, rgb(0.82, 0.79, 0.76)); stroke(m.mid, 0.9, rgb(0.66, 0.62, 0.59)); stroke(m.main, 1.7, rgb(0.42, 0.38, 0.35));
+            path(m.water, { color: rgb(0.83, 0.9, 0.93) }); stroke(m.stream, 0.7, rgb(0.72, 0.84, 0.89)); path(m.roofs, { color: rgb(0.86, 0.8, 0.75) }); stroke(m.walk, 5, rgb(0.98, 0.89, 0.82));
+            if (m.track && !o.lean) path(m.track, { borderColor: rgb(0.7, 0.64, 0.58), borderWidth: 0.6 / k, borderDashArray: [2.5 / k, 2.5 / k] });
+            if (!o.lean) stroke(m.small, 0.45, rgb(0.82, 0.79, 0.76)); stroke(m.mid, 0.9, rgb(0.66, 0.62, 0.59)); stroke(m.main, 1.7, rgb(0.42, 0.38, 0.35)); stroke(m.way, 3, accent);
+            if (o.gap) { var g = at(o.gap.x, o.gap.y), gt = "No road, " + S.dist(o.gap.m), gw = B.widthOfTextAtSize(gt, 7.5), gx = (cx + g[0]) / 2, gy = (cy + g[1]) / 2; page.drawLine({ start: { x: cx, y: cy }, end: { x: g[0], y: g[1] }, thickness: 1.8, color: bad, dashArray: [3, 3] }); page.drawRectangle({ x: gx - gw / 2 - 3, y: gy - 5, width: gw + 6, height: 11, color: rgb(1, 1, 1), opacity: 0.92 }); page.drawText(gt, { x: gx - gw / 2, y: gy - 2.5, size: 7.5, font: B, color: bad }); }
             (o.rings || []).forEach(function (q) { page.drawCircle({ x: cx, y: cy, size: q[0] * k, borderColor: o.photo ? rgb(1, 1, 1) : accent, borderWidth: 1, borderDashArray: [3, 3] }); });
             (o.labels || []).forEach(function (l) { var q = at(l.x, l.y), t = clean(l.t), tw = F.widthOfTextAtSize(t, 7); page.drawRectangle({ x: q[0] - tw / 2 - 1.5, y: q[1] - 3.5, width: tw + 3, height: 8, color: rgb(1, 1, 1), opacity: 0.75 }); page.drawText(t, { x: q[0] - tw / 2, y: q[1] - 2, size: 7, font: F, color: mute }); });
             (o.rings || []).forEach(function (q) { if (q[0] * k > h / 2 - 5) return; var tw = B.widthOfTextAtSize(q[1], 7); page.drawRectangle({ x: cx - tw / 2 - 3, y: cy + q[0] * k - 4.5, width: tw + 6, height: 9, color: rgb(1, 1, 1) }); page.drawText(q[1], { x: cx - tw / 2, y: cy + q[0] * k - 2.5, size: 7, font: B, color: ink }); });
             (o.others || []).forEach(function (q) { var z = at(q.x, q.y); page.drawCircle({ x: z[0], y: z[1], size: 2, color: mute, borderColor: rgb(1, 1, 1), borderWidth: 0.6 }); });
-            (o.pins || []).slice().reverse().forEach(function (q) { var z = at(q.x, q.y), t = String(q.n); page.drawCircle({ x: z[0], y: z[1], size: 5.4, color: ink, borderColor: rgb(1, 1, 1), borderWidth: 0.8 }); page.drawText(t, { x: z[0] - B.widthOfTextAtSize(t, 6.5) / 2, y: z[1] - 2.3, size: 6.5, font: B, color: rgb(1, 1, 1) }); });
+            (o.pins || []).slice().reverse().forEach(function (q) { var z = at(q.x, q.y), t = String(q.n); page.drawCircle({ x: z[0], y: z[1], size: 5.4, color: q.same ? bad : ink, borderColor: rgb(1, 1, 1), borderWidth: 0.8 }); page.drawText(t, { x: z[0] - B.widthOfTextAtSize(t, 6.5) / 2, y: z[1] - 2.3, size: 6.5, font: B, color: rgb(1, 1, 1) }); });
             page.drawCircle({ x: cx, y: cy, size: 5, color: accent, borderColor: rgb(1, 1, 1), borderWidth: 1.6 });
             page.pushOperators(L.popGraphicsState());
             page.drawRectangle({ x: x, y: yTop - h, width: w, height: h, borderColor: line, borderWidth: 0.7 });
@@ -337,20 +339,20 @@
             page.drawText(clean(s.points + " of " + s.max), { x: M + colW - 48, y: y - 9, size: 9.5, font: F, color: mute });
             y -= 22;
           });
-          var rings = people.rings || [], r1 = rings.filter(function (x) { return x.km === 1; })[0], r3 = rings.filter(function (x) { return x.km === 3; })[0];
-          if (r1 && r3) {
+          var rings = people.rings || [], r05 = rings.filter(function (x) { return x.km === 0.5; })[0], r1 = rings.filter(function (x) { return x.km === 1; })[0];
+          if (r05 && r1) {
             var cx = W - M - colW / 2, cy = top - 70;
             page.drawCircle({ x: cx, y: cy, size: 62, color: rgb(0.99, 0.97, 0.95), borderColor: accent, borderWidth: 1, borderDashArray: [3, 4] });
-            page.drawCircle({ x: cx, y: cy, size: 22, borderColor: accent, borderWidth: 1.2, color: rgb(0.97, 0.9, 0.86) });
+            page.drawCircle({ x: cx, y: cy, size: 31, borderColor: accent, borderWidth: 1.2, color: rgb(0.97, 0.9, 0.86) });
             page.drawCircle({ x: cx, y: cy, size: 3.5, color: accent });
-            var n1 = num(r1.mid), n3 = num(r3.mid);
-            page.drawText(n1, { x: cx - B.widthOfTextAtSize(n1, 11) / 2, y: cy + 27, size: 11, font: B, color: ink });
-            page.drawText(n3, { x: cx - B.widthOfTextAtSize(n3, 11) / 2, y: cy + 46, size: 11, font: B, color: ink });
-            page.drawText("1 km", { x: cx - F.widthOfTextAtSize("1 km", 7.5) / 2, y: cy - 16, size: 7.5, font: F, color: mute });
-            page.drawText("3 km", { x: cx - F.widthOfTextAtSize("3 km", 7.5) / 2, y: cy - 54, size: 7.5, font: F, color: mute });
-            page.drawText("people living within 1 km and 3 km", { x: cx - F.widthOfTextAtSize("people living within 1 km and 3 km", 8.5) / 2, y: cy - 76, size: 8.5, font: F, color: mute });
+            var n1 = num(r05.mid), n2 = num(r1.mid), under = "people living within 500 m and 1 km";
+            page.drawText(n1, { x: cx - B.widthOfTextAtSize(n1, 11) / 2, y: cy + 11, size: 11, font: B, color: ink });
+            page.drawText(n2, { x: cx - B.widthOfTextAtSize(n2, 11) / 2, y: cy + 42, size: 11, font: B, color: ink });
+            page.drawText("500 m", { x: cx - F.widthOfTextAtSize("500 m", 7.5) / 2, y: cy - 20, size: 7.5, font: F, color: mute });
+            page.drawText("1 km", { x: cx - F.widthOfTextAtSize("1 km", 7.5) / 2, y: cy - 52, size: 7.5, font: F, color: mute });
+            page.drawText(under, { x: cx - F.widthOfTextAtSize(under, 8.5) / 2, y: cy - 76, size: 8.5, font: F, color: mute });
           }
-          y = Math.min(y, r1 && r3 ? top - 152 : y) - 4;
+          y = Math.min(y, r05 && r1 ? top - 152 : y) - 4;
           if (v.confidence_why) text("Why: " + v.confidence_why, { size: 10, color: mute, after: 8 });
           (v.ideas || []).forEach(function (d) {
             var label = { go: "Good fit", test: "Try small first", not_backed: "Not a good fit here" }[d.call] || "", tone = d.call === "go" ? ok : d.call === "test" ? accent : rgb(0.64, 0.17, 0.14);
@@ -375,7 +377,7 @@
             if (hasShare) cols.push({ label: "Share needed", w: 55.28, align: "r" });
             var rows = bizAll.slice(0, only || bizAll.length).map(function (b, i) {
               var here = Number(b.here) || 0, good = here <= (Number(b.usual) || 0);
-              var row = [String(i + 1), nice(b.name), b.radius_km + " km", { text: num(here), bold: true }, usualOf(b), { text: "  " + gapOf(b), color: good ? ok : mute, bold: good }, b.spending_month ? mil(b.spending_month) : "-"];
+              var row = [String(i + 1), nice(b.name), reach(b.radius_km), { text: num(here), bold: true }, usualOf(b), { text: "  " + gapOf(b), color: good ? ok : mute, bold: good }, b.spending_month ? mil(b.spending_month) : "-"];
               if (hasShare) row.push(b.share_needed_low != null ? b.share_needed_low + "% to " + b.share_needed_high + "%" : "-");
               return row;
             });
@@ -390,7 +392,7 @@
           }
 
           /* ---- See the location: one page of pictures ---- */
-          var cells = S ? S.peopleCells((r.scene || {}).people) : [], near = (maps || {}).near, full3 = near ? near.half_m : 3300;
+          var cells = S ? S.peopleCells((r.scene || {}).people) : [], near = (maps || {}).near, nearBy = near ? near.half_m : 1150;
           if (pics.photo || (maps && (maps.close || near))) {
             newPage(); section("See the location", 200);
             if (pics.photo) {
@@ -400,7 +402,7 @@
             }
             var duo = [], dw = (full - 16) / 2;
             if (maps && maps.close) duo.push(["Up close: buildings, roads and water within " + maps.close.half_m + " m", { half: maps.close.half_m, map: maps.close, rings: [[50, "50 m"], [150, "150 m"]] }]);
-            if (cells.length) duo.push(["Where people live: darker squares hold more people", { half: full3, map: { water: near && near.water, main: near && near.main, mid: near && near.mid }, cells: cells, rings: [[1000, "1 km"], [3000, "3 km"]], labels: near ? S.labelsOn(near, full3, [], 4) : [] }]);
+            if (cells.length) duo.push(["Where people live: darker squares hold more people", { half: nearBy, map: { water: near && near.water, main: near && near.main, mid: near && near.mid }, cells: cells, rings: [[500, "500 m"], [1000, "1 km"]], labels: near ? S.labelsOn(near, nearBy, [], 4) : [] }]);
             if (duo.length) {
               need(dw + 34);
               duo.forEach(function (q, i) { textAt(q[0], M + i * (dw + 16), y, dw, { size: 9.5, bold: true }); picture(M + i * (dw + 16), y - 18, dw, dw, q[1]); });
@@ -412,6 +414,72 @@
               need(30 + tallOf(rowsOf[0])); sub("Your own photos of the lot");
               rowsOf.forEach(function (row) { var th = tallOf(row); need(th + 10); row.forEach(function (im, i) { var kk = Math.min(ow / im.width, 230 / im.height); page.drawImage(im, { x: M + i * (dw + 16), y: y - im.height * kk, width: im.width * kk, height: im.height * kk }); }); y -= th + 10; });
             }
+          }
+
+          /* ---- How customers get there: the access map, its places beside it, then the way in ---- */
+          var wayTo = S && Y && Y.of(r), walkMap = wayTo && S.wayMap(r, S.bizOf(r, no), S.wayViews(r).length ? S.wayViews(r)[0].id : "foot");
+          if (walkMap) {
+            var views = S.wayViews(r), placesBy = Y.places(r, S.bizOf(r, no)), shown = {}; walkMap.pins.forEach(function (q) { shown[q.n] = 1; });
+            section(Y.head(r), 330);
+            var am = 296, ax = M + am + 16, aw = full - am - 16, ay = y;
+            picture(M, y, am, am, { half: walkMap.half, map: walkMap.map, gap: walkMap.gap, pins: walkMap.pins, labels: walkMap.roads.concat(walkMap.town ? [walkMap.town] : []), lean: String(walkMap.map.small || "").length > 15000 });
+            ay -= textAt("Within a walk", ax, ay, aw, { size: 13, bold: true }) + 4;
+            if (!placesBy.length) ay -= textAt("No school, market, church or shop is on the map within a 10-minute walk.", ax, ay, aw, { size: 10, color: mute });
+            placesBy.forEach(function (x) {
+              if (ay < y - am + 16) return;
+              page.drawCircle({ x: ax + 6, y: ay - 7, size: 6, color: x.same ? bad : ink }); page.drawText(String(x.n), { x: ax + 6 - B.widthOfTextAtSize(String(x.n), 7) / 2, y: ay - 9.5, size: 7, font: B, color: rgb(1, 1, 1) });
+              ay -= Math.max(16, textAt((clean(x.name).trim() || "(name not in Latin letters)") + ", " + x.min + " min", ax + 18, ay - 1, aw - 18, { size: 9.5 }) + 5);
+            });
+            y -= am + 6;
+            note((walkMap.map.way ? "Thick orange: the way in from the main road. " : "") + (walkMap.map.walk ? "Pale orange: the streets within a 10-minute walk. " : "") + "Black numbers bring people" + (walkMap.pins.some(function (q) { return q.same; }) ? ", red ones sell the same" : "") + ". Walking at 75 m a minute. Roads: Overture Maps, OpenStreetMap contributors.");
+            boxes(Y.tiles(r).map(function (t, i) { return { big: t.big, lines: [t.says], key: !i }; }));
+            var fixes = Y.fix(r, lot); if (fixes.length) { sub("How to get a way in", Math.min(170, 16 + listH(fixes))); bullets(fixes); y -= 4; }
+            var turns = Y.steps(r), whole = views.some(function (v) { return v.id === "whole"; }) && S.wayMap(r, null, "whole");
+            if (whole) {
+              var wm = Math.max(150, Math.min(200, y - FOOT - 60)), wx = M + wm + 16, ww = full - wm - 16, wy; need(wm + 40); sub("The way in from the main road"); wy = y;
+              picture(M, y, wm, wm, { half: whole.half, map: { water: whole.map.water, stream: whole.map.stream, small: whole.map.small, mid: whole.map.mid, main: whole.map.main, way: whole.map.way }, labels: whole.roads.concat(whole.town ? [whole.town] : []), lean: String(whole.map.small || "").length > 9000 });
+              [[(wayTo.main || {}).name || "The main road", (wayTo.main || {}).label || ""]].concat(turns.map(function (s) { return [s.name, Y.dist(s.m)]; }), [["The spot", Y.open(wayTo) ? "" : "the last " + Y.dist((wayTo.road || {}).m) + " has no road"]]).slice(0, 9).forEach(function (q, i, all) {
+                page.drawCircle({ x: wx + 4, y: wy - 7, size: 3, color: i === all.length - 1 ? accent : ink }); if (i < all.length - 1) page.drawLine({ start: { x: wx + 4, y: wy - 11 }, end: { x: wx + 4, y: wy - 24 }, thickness: 0.8, color: grey });
+                var qh = textAt(q[0] + (q[1] ? ", " + q[1] : ""), wx + 16, wy - 1, ww - 16, { size: 10, bold: i === all.length - 1 }); wy -= Math.max(20, qh + 6);
+              });
+              y -= wm + 12;
+            }
+            if (placesBy.length) table([{ label: "", w: 20 }, { label: "Name", w: 165, bold: true }, { label: "Who it brings", w: full - 290 }, { label: "Walk (m)", w: 50, align: "r" }, { label: "  For you", w: 55 }],
+              placesBy.map(function (x) { return [String(x.n), x.name, x.label + ". " + x.brings + ".", num(x.m), { text: "  " + (x.same ? "Rival" : "Helps"), color: x.same ? bad : ok, bold: true }]; }), { size: 8.5, close: true, flow: true, title: "Who is within a 10-minute walk, nearest first", caption: "The last column is for " + nice((S.bizOf(r, no) || {}).name || "this business").toLowerCase() + ". From the open map, at most two of a kind; a few may have moved or closed." });
+            var life = Y.lively(r), pass = Y.passing(r), look = Y.watch(r, lot);
+            if (life) text(life.text, { size: 10, after: 4 }); if (pass) text(pass, { size: 10, after: 8 });
+            if (look.length) { sub("Check on your visit", Math.min(170, 16 + listH(look))); bullets(look); y -= 4; }
+          }
+
+          /* ---- What the lot has room for: the lot to scale, its pieces beside it, then what to ask ---- */
+          var D = window.ESREALTY_LR_LAND || null, landLot = S && D ? S.lotNow(no, lot) : lot, tapped = S && D ? S.mine(no).land : null, P0 = S && D && D.plan(r, landLot, tapped);
+          if (P0) {
+            section(D.head(r, landLot, tapped), 320);
+            var tone = { shop: accent, build: rgb(0.27, 0.24, 0.21), open: rgb(0.91, 0.77, 0.69), grow: ok, cars: line, left: rgb(1, 1, 1) }, onDark = { shop: 1, build: 1, grow: 1 };
+            var pw = 230, ph = 270, k = Math.min(pw / P0.w, ph / P0.d), lw = P0.w * k, lh2 = P0.d * k, x0 = M + (pw - lw) / 2, base = y - lh2, tx = M + pw + 20, tw = full - pw - 20, ty = y;
+            P0.blocks.forEach(function (q) {
+              page.drawRectangle({ x: x0 + q.x * k + 0.6, y: base + q.y * k + 0.6, width: Math.max(0.5, q.w * k - 1.2), height: Math.max(0.5, q.h * k - 1.2), color: tone[q.set] });
+              if (q.n) { var t = String(q.n); page.drawText(t, { x: x0 + (q.x + q.w / 2) * k - B.widthOfTextAtSize(t, 10) / 2, y: base + (q.y + q.h / 2) * k - 3.5, size: 10, font: B, color: onDark[q.set] ? rgb(1, 1, 1) : ink }); }
+            });
+            page.drawRectangle({ x: x0, y: base, width: lw, height: lh2, borderColor: ink, borderWidth: 1.2 });
+            var rt = P0.land.noRoad ? "No road yet" : "Road in front";
+            page.drawRectangle(Object.assign({ x: M, y: base - 19, width: pw, height: 15 }, P0.land.noRoad ? { borderColor: bad, borderWidth: 1, borderDashArray: [4, 3] } : { color: line })); page.drawText(rt, { x: M + pw / 2 - B.widthOfTextAtSize(rt, 9) / 2, y: base - 15, size: 9, font: B, color: P0.land.noRoad ? bad : ink });
+            var bm = D.bar(P0.w), bx = x0; page.drawLine({ start: { x: bx, y: base - 28 }, end: { x: bx + bm * k, y: base - 28 }, thickness: 1.2, color: ink }); page.drawText(num(bm) + " m", { x: bx + bm * k + 5, y: base - 31, size: 8.5, font: F, color: ink });
+            P0.blocks.filter(function (q) { return q.n; }).forEach(function (q) {
+              page.drawRectangle({ x: tx, y: ty - 13, width: 14, height: 14, color: tone[q.set], borderColor: grey, borderWidth: q.set === "left" ? 0.8 : 0 }); page.drawText(String(q.n), { x: tx + 7 - B.widthOfTextAtSize(String(q.n), 9) / 2, y: ty - 9.5, size: 9, font: B, color: onDark[q.set] ? rgb(1, 1, 1) : ink });
+              ty -= textAt(D.blockName(q, nice) + ", about " + D.say(D.round(q.sqm)), tx + 21, ty, tw - 21, { size: 10, bold: true });
+              ty -= textAt(D.blockSays(q, P0, r), tx + 21, ty, tw - 21, { size: 8.5, color: mute }) + 6;
+            });
+            y = Math.min(base - 38, ty) - 4;
+            note((P0.thick ? "The lot is to scale; the smallest uses are drawn larger so you can see them. " : "Drawn to scale. ") + (P0.given ? "The width is your " + num(P0.front) + " m of road front." : "The shape is a guess, because the road front " + (P0.badFront ? "does not match the size." : "was not given.")) + " Tap other uses on the report page, then download this PDF again.");
+            boxes([{ big: (P0.exact ? "" : "About ") + D.say(P0.sqm), lines: ["as big as " + D.like(P0.sqm)], key: true }, { big: P0.used + "%", lines: ["of the land is used in this picture"] }, { big: String(D.kinds(landLot).fit.length + D.kinds(landLot).tight.length), lines: ["of " + D.kinds(landLot).all + " kinds of business fit this size"] }]);
+            text("This checks space only. It does not say which use of the land is best. That advice must be signed by a licensed professional: ask SEA ESTATES for a Reviewed Land Use Study.", { size: 9.5, after: 6 });
+            var able = P0.uses.filter(function (u) { return u.level > 0; });
+            if (able.length) table([{ label: "Use", w: 120, bold: true }, { label: "Usual space", w: 70, align: "r" }, { label: "On the map, 1 km", w: 62, align: "r" }, { label: "Searches a month", w: 62, align: "r" }, { label: "  Check first", w: full - 314 }],
+              able.map(function (u) { return [u.name + (P0.on.indexOf(u.id) !== -1 ? " (in the picture)" : ""), D.say(u.u.block), u.here == null ? "-" : num(u.here), u.searches == null ? "-" : num(u.searches), (u.why ? u.why + ". " : "") + u.u.first]; }),
+              { size: 8.5, close: true, flow: true, title: "Uses that need land and fit this lot", caption: "Space: published court, fit-out, station and school sizes where they exist, else our estimate. A dash means no figure." });
+            var law = D.rules(r, landLot); if (law.length) table([{ label: "Rule to ask about", w: 120, bold: true }, { label: "What it means", w: full - 270 }, { label: "Source", w: 150 }], law.map(function (q) { return [q.name, q.text, q.by]; }), { size: 8.5, close: true });
+            if (P0.sqm >= 1000 && !P0.land.town) table([{ label: "Crop", w: 130, bold: true }, { label: "", w: full - 230 }, { label: "Pesos a hectare", w: 100, align: "r" }], D.CROPS.map(function (c) { return [c.name, { bar: Math.max(0, c.net) / D.CROPS[0].net, color: ok }, (c.net < 0 ? "-" : "") + num(Math.abs(c.net))]; }), { size: 8.5, close: true, title: "What farms have left after costs, for each hectare in a year", caption: D.CROPS_BY + ". Averages of many farms, not a promise." });
           }
 
           /* ---- The proof: one finding per section ---- */
@@ -458,8 +526,8 @@
           var mapped = bizAll.map(function (b) { return { b: b, f: S && maps ? S.frame(b, maps) : null }; }).filter(function (q) { return q.f; });
           if (mapped.length) {
             var first = S.bizOf(r, no), lead = mapped.filter(function (q) { return q.b === first; })[0] || mapped[0], rest = mapped.filter(function (q) { return q !== lead; }).slice(0, 8), lean = String((near || {}).small || "").length > 15000;
-            var says = function (b) { var km = Number(b.radius_km), here = Number(b.here) || 0; return here ? here + " within " + km + " km" : "None in " + km + " km" + (b.rivals && b.rivals[0] ? ", nearest " + b.rivals[0].km + " km" : ""); };
-            var one = function (q, x, w, names) { var on = S.rivalsOn(q.b, q.f.half); picture(x, y, w, w, { half: q.f.half, map: q.f.map, lean: lean && !names, rings: [[Number(q.b.radius_km) * 1000, Number(q.b.radius_km) + " km"]], pins: on.named, others: on.others, labels: names ? S.labelsOn(q.f.map, q.f.half, on.named, 5) : [] }); return on; };
+            var says = function (b) { var here = Number(b.here) || 0; return here ? here + " within " + reach(b.radius_km) : "None in " + reach(b.radius_km) + (b.rivals && b.rivals[0] ? ", nearest " + reach(b.rivals[0].km) : ""); };
+            var one = function (q, x, w, names) { var on = S.rivalsOn(q.b, q.f.half); picture(x, y, w, w, { half: q.f.half, map: q.f.map, lean: lean && !names, rings: [[Number(q.b.radius_km) * 1000, reach(q.b.radius_km)]], pins: on.named, others: on.others, labels: names ? S.labelsOn(q.f.map, q.f.half, on.named, 5, q.f.half < 700 ? q.f.map.roads : null) : [] }); return on; };
             var big = 296, mw = (full - 36) / 4, mh = mw + 28 + 12 * Math.max.apply(null, [1].concat(rest.map(function (q) { return wrap(nice(q.b.name), B, 9, mw).length; })));
             var under = 48 + (rest.length ? mh * Math.min(2, Math.ceil(rest.length / 4)) + 20 : 0), left = y - FOOT - 8 - under;
             if (left < big && left >= 180) big = left; // a slightly smaller map keeps it all on this page
@@ -468,7 +536,7 @@
             ly -= textAt(nice(lead.b.name) + (lead.b.asked ? " (your idea)" : ""), lx, ly, lw, { size: 13, bold: true }) + 3; ly -= textAt(says(lead.b), lx, ly, lw, { size: 10, color: mute }) + 8;
             on1.named.forEach(function (x) {
               page.drawCircle({ x: lx + 6, y: ly - 7, size: 6, color: ink }); page.drawText(String(x.n), { x: lx + 6 - B.widthOfTextAtSize(String(x.n), 7) / 2, y: ly - 9.5, size: 7, font: B, color: rgb(1, 1, 1) });
-              ly -= Math.max(16, textAt((clean(x.name).trim() || "(name not in Latin letters)") + ", " + x.km + " km", lx + 18, ly - 1, lw - 18, { size: 9.5 }) + 5);
+              ly -= Math.max(16, textAt((clean(x.name).trim() || "(name not in Latin letters)") + ", " + reach(x.km), lx + 18, ly - 1, lw - 18, { size: 9.5 }) + 5);
             });
             if (on1.others.length) textAt("Small dots are " + on1.others.length + " more of the same kind.", lx, ly - 3, lw, { size: 9, color: mute });
             // The figures of the same business, at the foot of the column beside the map.
@@ -488,7 +556,7 @@
           section(Hd.people, 70 + rings.length * 21);
           if (rings.length) {
             table([{ label: "Within", w: full - 300, bold: true }, { label: "Low", w: 100, align: "r" }, { label: "Likely", w: 100, align: "r" }, { label: "High", w: 100, align: "r" }],
-              rings.map(function (x) { return [x.km + " km", num(x.low), { text: num(x.mid), bold: true }, num(x.high)]; }),
+              rings.map(function (x) { return [reach(x.km), num(x.low), { text: num(x.mid), bold: true }, num(x.high)]; }),
               { title: "People living near the spot", caption: "Figures from the population map, checked against a count of house-size roofs." });
           }
           var rc = people.roof_check;
@@ -504,10 +572,10 @@
           }
           if ((people.spending || []).length) {
             // One exhibit, not a chart and then a table of the same figures: the bar sits in the row.
-            var spend = people.spending.slice().sort(function (m, n) { return n.km3 - m.km3; }), smost = spend[0].km3 || 1;
-            table([{ label: "Spent on", w: 150, bold: true }, { label: "", w: full - 150 - 170 }, { label: "Within 1 km (P million)", w: 85, align: "r" }, { label: "Within 3 km (P million)", w: 85, align: "r" }],
-              spend.map(function (x) { return [groupName(x.group), { bar: x.km3 / smost }, mil(x.km1), { text: mil(x.km3), bold: true }]; }),
-              { title: "What families nearby spend each month, biggest first", caption: "The bar shows spending within 3 km." + (srcDate(/Expenditure|spending/i) ? " Source: " + srcDate(/Expenditure|spending/i) + ", for the households in reach." : "") });
+            var spend = people.spending.slice().sort(function (m, n) { return n.km1 - m.km1; }), smost = spend[0].km1 || 1;
+            table([{ label: "Spent on", w: 150, bold: true }, { label: "", w: full - 150 - 170 }, { label: "Within 500 m (P million)", w: 85, align: "r" }, { label: "Within 1 km (P million)", w: 85, align: "r" }],
+              spend.map(function (x) { return [groupName(x.group), { bar: x.km1 / smost }, mil(x.m500), { text: mil(x.km1), bold: true }]; }),
+              { title: "What families nearby spend each month, biggest first", caption: "The bar shows spending within 1 km." + (srcDate(/Expenditure|spending/i) ? " Source: " + srcDate(/Expenditure|spending/i) + ", for the households in reach." : "") });
           }
 
           var D = window.ESREALTY_LR_DEMAND || null, dRows = S && D ? S.demandRows(r, no, lot) : [];
@@ -516,7 +584,7 @@
             table([{ label: "Business", w: full - 5 * 76, bold: true }].concat(D.SIGNS.map(function (q) { return { label: q[1], w: 76 }; }), [{ label: "Together", w: 76 }]),
               dRows.map(function (x) { return [nice(x.name) + (x.asked ? " (your idea)" : "")].concat(D.SIGNS.map(function (q) { return { sig: x.s[q[0]].level }; }), [{ sig: x.s.level }]); }),
               { title: "Signs of demand for each business", top: dRows.map(function (x) { return x.asked; }).indexOf(true),
-                caption: "Searches: how often its word is typed into Google in the province. Money: what families in reach spend, shared between the shops there are, against what your plan sells. Room: how many there are against similar places. People: homes close by for a neighbourhood shop, a through road for the others. Together is their plain average; it needs two signs or more." + (D.outside(r) ? " Buyers from outside the area are in none of these figures." : "") });
+                caption: "Searches: how often its word is typed into Google in the province. Money: what families in reach spend, shared between the shops there are, against what your plan sells. Room: how many there are against similar places. People: for a neighbourhood shop, the people within a walk against what shops of its kind usually have around them; for the others, a through road or crowd makers. Together is their plain average; it needs two signs or more." + (D.outside(r) ? " Buyers from outside the area are in none of these figures." : "") });
             var db = S.bizOf(r, no), ds = D.signs(r, db, S.inputsOf(r, no, lot, db)), dw = D.SIGNS.map(function (q) { return q[1] + ": " + ds[q[0]].text; });
             sub("Why, for " + nice(db.name).toLowerCase(), Math.min(170, 16 + listH(dw))); bullets(dw); y -= 4;
             var words = D.top(r, 12, dRows.filter(function (x) { return x.asked || x.name === db.name; }).map(function (x) { return x.name; }));
@@ -535,15 +603,15 @@
             page.drawCircle({ x: rcx, y: rcy, size: 5, color: accent });
             BR.layout(draws, 0.17).forEach(function (q, k) { var qx = rcx + rad * 0.95 * q.x, qy = rcy - rad * 0.95 * q.y, qt = String(q.n); page.drawCircle({ x: qx, y: qy, size: 7.5, color: draws[k].effect === "rival" ? bad : ink, borderColor: rgb(1, 1, 1), borderWidth: 1 }); page.drawText(qt, { x: qx - B.widthOfTextAtSize(qt, 8.5) / 2, y: qy - 3, size: 8.5, font: B, color: rgb(1, 1, 1) }); });
             var ty = y - 8;
-            [["Big places bring buyers to the small shops around them.", true], ["The pull is strongest within a few hundred metres and mostly gone after about 1.6 km. Farther than that, count on wages spent at home, not on walk-in buyers."], [BR.driverNote(r)], ["North is up. Near places are drawn with more room than far ones."]].forEach(function (q) { if (q[0]) ty -= textAt(q[0], tx0, ty, W - M - tx0, { size: 10, bold: q[1], color: q[1] ? ink : mute }) + 8; });
+            [["Big places bring buyers to the small shops beside them.", true], ["Only the ones inside the 1 km ring send people on foot. The ones farther out give jobs and wages to the people who live here, and a mall there also takes shoppers."], [BR.driverNote(r)], ["North is up. Near places are drawn with more room than far ones."]].forEach(function (q) { if (q[0]) ty -= textAt(q[0], tx0, ty, W - M - tx0, { size: 10, bold: q[1], color: q[1] ? ink : mute }) + 8; });
             y -= 2 * rad + 14;
             table([{ label: "", w: 20 }, { label: "Name", w: 130, bold: true }, { label: "Who it brings", w: full - 335 }, { label: "Distance (km)", w: 55, align: "r" }, { label: "  Direction", w: 60 }, { label: "For this business", w: 70 }],
               draws.map(function (x) { return [String(x.n), x.name, x.label + (x.ha >= 1 ? ", " + num(x.ha) + " hectares" : "") + ". " + x.brings + ".", x.km, "  " + (SIDE[x.side] || "-"), { text: x.says || "-", color: x.effect === "rival" ? bad : x.effect === "far" || !x.effect ? mute : ok, bold: x.effect !== "far" && !!x.effect }]; }),
-              { title: "What drives the market within 10 km, nearest first", caption: "The marks are for " + BR.a(bb) + ". From the open map; a few places may have moved or closed." });
+              { title: "What drives the market within 5 km, nearest first", caption: "The marks are for " + BR.a(bb) + ". From the open map; a few places may have moved or closed." });
           }
 
           var tr = r.traffic, tRows = S && tr ? S.trafficRows(r) : null;
-          if (tRows && (tRows.rows.length || ((tr.draws || []).length && !draws.length))) {
+          if (tRows && (tRows.rows.length || ((tr.draws || []).length && !draws.length && !r.access))) {
             section(S.trafficHead(r), 160);
             if (tRows.rows.length) {
               table([{ label: "Road", w: 140, bold: true }, { label: "", w: 105 }, { label: "", w: full - 415 }, { label: "Vehicles a day", w: 90, align: "r" }, { label: "In the busiest hour", w: 80, align: "r" }],
@@ -555,7 +623,7 @@
             }
             var cs = S.countSays(my.count);
             if (cs) { sub("Your own count" + (my.count.on ? ", " + day(my.count.on.slice(0, 10)) + " at " + my.count.on.slice(11) : ""), 80); boxes([{ big: num(cs.car), lines: ["cars, vans, jeepneys and trucks an hour"] }, { big: num(cs.moto), lines: ["motorcycles and tricycles an hour"] }, { big: num(cs.walk), lines: ["people walking an hour"] }, { big: num(cs.low) + " to " + num(cs.high), lines: ["vehicles a day, if that was a busy hour"], key: true }]); }
-            if ((tr.draws || []).length && !draws.length) table([{ label: "Name", w: full - 280, bold: true }, { label: "Kind", w: 110 }, { label: "Distance (m)", w: 80, align: "r" }, { label: "  Direction", w: 90 }], tr.draws.map(function (x) { return [x.name, tidy(x.kind), num(x.m), "  " + (SIDE[x.side] || x.side || "-")]; }), { title: "What brings people here, within 1.5 km", caption: "From the map, the nearest of each kind. A few may be placed wrongly, so check them on your visit." });
+            if ((tr.draws || []).length && !draws.length && !r.access) table([{ label: "Name", w: full - 280, bold: true }, { label: "Kind", w: 110 }, { label: "Distance (m)", w: 80, align: "r" }, { label: "  Direction", w: 90 }], tr.draws.map(function (x) { return [x.name, tidy(x.kind), num(x.m), "  " + (SIDE[x.side] || x.side || "-")]; }), { title: "What brings people here, within 1 km", caption: "From the map, the nearest of each kind. A few may be placed wrongly, so check them on your visit." });
           }
 
           section(Hd.place, 140);
@@ -593,7 +661,7 @@
 
           var eco = BR ? BR.economy(r) : [];
           if (eco.length) {
-            section(BR.economyHead(r), 200);
+            section(BR.economyHead(r), 300);
             table([{ label: "Figure", w: 70 }, { label: "What it is", w: 190, bold: true }, { label: "What it means for you", w: full - 260 }], eco.map(function (x) { return [{ text: x.big, bold: true }, x.label.charAt(0).toUpperCase() + x.label.slice(1), x.means]; }), { title: "The economy around the spot", caption: "From the statistics office and the central bank. The dates are beside each figure." });
           }
           if (BR) {
@@ -639,13 +707,14 @@
           (v.score_parts || []).forEach(function (sp) { var m = PART[sp.name] || [sp.name, ""]; kv(m[0] + ": " + sp.points + " of " + sp.max, m[1] || "-"); });
           y -= 4;
           bullets([
+            "The report is for micro businesses, up to nine workers. Their customers walk, so people, spending and competitors are counted within 1 km or less.",
             "Competitors are businesses of the same kind on the map inside the distance shown. \"Usual\" is how many of them similar places show for this many people.",
             "Spending is what the families inside that distance spend on that kind of goods in a month, from the national family spending survey.",
             "People figures come from a population map and from a count of house-size roofs. Where the two differ, the report says which one to trust.",
             "How sure we are tells you how complete the map is here. A person checks the report against Google Maps before it is sent."
           ]);
           y -= 4;
-          if (BR) table([{ label: "Question", w: 130, bold: true }, { label: "Why it matters", w: 190 }, { label: "Where that comes from", w: full - 320 }], ten.map(function (x) { return [x.q, BR.WHY[x.id][0], { text: BR.WHY[x.id][1], color: mute }]; }), { size: 9, title: "Why these ten questions" });
+          if (BR) table([{ label: "Question", w: 130, bold: true }, { label: "Why it matters", w: 190 }, { label: "Where that comes from", w: full - 320 }], ten.map(function (x) { return [x.q, BR.WHY[x.id][0], { text: BR.WHY[x.id][1], color: mute }]; }), { size: 9, title: "Why these eleven questions" });
           if ((ch.limits || []).length) { sub("Limits of this report", listH(ch.limits)); bullets(ch.limits); }
           if (S && C && !costsShown) startSources();
           if ((a.sources || []).length) { y -= 6; var srcLine = a.sources.map(function (src) { return src.name + (src.date ? " (" + src.date + ")" : ""); }).join("; ") + "."; sub("Where the figures come from", heightOf(srcLine, 9.5, full) + 8); text(srcLine, { size: 9.5, color: mute, after: 4 }); }
@@ -694,11 +763,11 @@
         { name: "Summary", headers: ["Item", "Value"], rows: [["Report", a.order_no], ["Version", a.quick ? "Quick version, not yet checked by a person" : a.version || 1], ["Made", a.made_on], ["Map release", a.map_release], ["Place", [p.barangay, p.town, p.province].filter(Boolean).join(", ")], ["Latitude", p.lat], ["Longitude", p.lon], ["Verdict", v.sentence], ["Score", v.score], ["Confidence", v.confidence], ["Why", v.confidence_why]]
             .concat((v.reasons || []).map(function (x, i) { return ["Reason " + (i + 1), x.text]; })).concat((v.score_parts || []).map(function (s) { return ["Score: " + s.name, s.points + " of " + s.max]; }))
             .concat((v.ideas || []).map(function (d) { return ["Idea: " + d.name, d.call + ". " + d.why]; })) },
-        { name: "Businesses", headers: ["Rank", "Business", "Kind", "Radius km", "On the map", "Usual", "Usual low", "Usual high", "Spending in reach a month", "Share needed low %", "Share needed high %", "Searches a month", "Note"],
-          rows: (r.businesses || []).map(function (b, i) { return [i + 1, b.name, b.kind || "", b.radius_km, b.here, b.usual, b.usual_low == null ? "" : b.usual_low, b.usual_high == null ? "" : b.usual_high, b.spending_month || "", b.share_needed_low == null ? "" : b.share_needed_low, b.share_needed_high == null ? "" : b.share_needed_high, b.searches_month == null ? "" : b.searches_month, b.note || ""]; }) },
+        { name: "Businesses", headers: ["Rank", "Business", "Kind", "Radius km", "On the map", "Usual", "Usual low", "Usual high", "Spending in reach a month", "Share needed low %", "Share needed high %", "Searches a month", "People within the radius", "People usually around one", "Note"],
+          rows: (r.businesses || []).map(function (b, i) { return [i + 1, b.name, b.kind || "", b.radius_km, b.here, b.usual, b.usual_low == null ? "" : b.usual_low, b.usual_high == null ? "" : b.usual_high, b.spending_month || "", b.share_needed_low == null ? "" : b.share_needed_low, b.share_needed_high == null ? "" : b.share_needed_high, b.searches_month == null ? "" : b.searches_month, b.people_here == null ? "" : b.people_here, b.people_typical == null ? "" : b.people_typical, b.note || ""]; }) },
         { name: "Rivals", headers: ["Business", "Rival", "Km", "Rating", "Reviews"], rows: [].concat.apply([], (r.businesses || []).map(function (b) { return (b.rivals || []).map(function (x) { return [b.name, x.name, x.km, x.rating == null ? "" : x.rating, x.reviews == null ? "" : x.reviews]; }); })) },
         { name: "People", headers: ["Within km", "Low", "Likely", "High"], rows: (people.rings || []).map(function (x) { return [x.km, x.low, x.mid, x.high]; }) },
-        { name: "Spending", headers: ["Group", "Within 1 km a month", "Within 3 km a month"], rows: (people.spending || []).map(function (x) { return [x.group, x.km1, x.km3]; }) },
+        { name: "Spending", headers: ["Group", "Within 500 m a month", "Within 1 km a month"], rows: (people.spending || []).map(function (x) { return [x.group, x.m500, x.km1]; }) },
         { name: "Location", headers: ["Item", "Value"], rows: (loc.land_cover || []).map(function (x) { return ["Ground within 1 km: " + x.name, x.pct_1km + "%"]; }).concat([["Average slope %", loc.slope_pct == null ? "" : loc.slope_pct], ["Height m", loc.height_m == null ? "" : loc.height_m], ["Buildings within 1 km", loc.buildings_1km == null ? "" : loc.buildings_1km]]).concat((loc.roads || []).map(function (x) { return ["Road: " + x.name, x.m + " m"]; })).concat((loc.neighbours || []).map(function (x) { return ["Beside: " + x.name, x.m + " m " + (x.side || "")]; })) },
         { name: "Checks", headers: ["Kind", "Line"], rows: (ch.avoid || []).map(function (s) { return ["Avoid", s]; }).concat((ch.land_facts || []).map(function (s) { return ["Land fact", s]; })).concat((ch.visit_checklist || []).map(function (s) { return ["Site visit", s]; })).concat((ch.limits || []).map(function (s) { return ["Limit", s]; })).concat([["Next step", ch.next_step || ""]]) }
       ];
@@ -706,9 +775,22 @@
       if (S && C && all.length) {
         var no = a.order_no || "sample", lot = (order || {}).lot || {}, my = S.mine(no), b = S.bizOf(r, no), i = S.inputsOf(r, no, lot, b), side = S.sideBySide(r, no, lot), more = [];
         var BR = window.ESREALTY_LR_BRIEF;
+        var Y = window.ESREALTY_LR_WAY, acc = Y && Y.of(r);
+        if (acc) {
+          var life = Y.lively(r), pass = Y.passing(r), wk = acc.walkers || {};
+          more.push({ name: "Getting there", headers: ["Item", "Answer"], rows: [["Can customers get there?", Y.answer(r, lot).text]].concat(Y.tiles(r).map(function (t) { return [t.says.charAt(0).toUpperCase() + t.says.slice(1), t.big]; }))
+            .concat([["People within a 5-minute walk", wk.min5], ["People within a 10-minute walk", wk.min10], ["People within a 15-minute walk", wk.min15]].filter(function (x) { return x[1] != null; }))
+            .concat(Y.steps(r).map(function (s, k) { return ["Way in, part " + (k + 1) + ": " + s.name, Y.dist(s.m)]; })).concat(life ? [["Shops and places within 500 m", life.text]] : []).concat(pass ? [["People who pass the spot", pass]] : [])
+            .concat(Y.watch(r, lot).map(function (t) { return ["Check on your visit", t]; })).concat(Y.fix(r, lot).map(function (t) { return ["How to get a way in", t]; })) });
+          var LA = window.ESREALTY_LR_LAND, ll = LA && S.lotNow(no, lot), pl = LA && LA.plan(r, ll, S.mine(no).land), title = function (t) { return I ? I.title(t) : t; };
+          if (pl) more.push({ name: "Your lot", headers: ["Number in the picture", "Piece of the lot", "Square metres", "About it"], rows: pl.blocks.filter(function (q) { return q.n; }).map(function (q) { return [q.n, LA.blockName(q, title), q.sqm, LA.blockSays(q, pl, r)]; }) });
+          if (LA) more.push({ name: "Space needed", headers: ["Business", "Smallest, sqm", "Usual, sqm", "Fits your lot", "Where the size comes from"], rows: Object.keys(LA.SPACE).map(function (q) { var f = LA.fits(q, ll); return [title(q), f.least, f.usual, f.level == null ? "Size not given" : ["No", "Tight fit", "Yes"][f.level], f.by || "Our estimate"]; }) });
+          if (pl) more.push({ name: "Uses of the land", headers: ["Use", "Usual space, sqm", "Fits", "Why, or what to settle", "On the map within 1 km", "Searches a month", "Check first"], rows: pl.uses.map(function (u) { return [u.name, u.u.block, ["No", "With something to settle", "Yes"][u.level], u.why, u.here == null ? "" : u.here, u.searches == null ? "" : u.searches, u.u.first]; }).concat(LA.rules(r, ll).map(function (q) { return ["Rule: " + q.name, "", "", q.text, "", "", q.by]; })) });
+          more.push({ name: "Within a walk", headers: ["Number on the map", "Name", "Kind", "Walk, metres", "Walk, minutes", "Who it brings", "For this business"], rows: Y.places(r, b).map(function (x) { return [x.n, x.name, x.label, x.m, x.min, x.brings, x.says]; }) });
+        }
         if (BR) {
           var ten = BR.questions(r, b, i, lot, (order || {}).goal || {});
-          more.push({ name: "Ten questions", headers: ["Question", "Mark", "Answer", "Why it matters", "Where that comes from"], rows: ten.map(function (x) { return [x.q, x.mark, x.a, BR.WHY[x.id][0], BR.WHY[x.id][1]]; }) });
+          more.push({ name: "Questions", headers: ["Question", "Mark", "Answer", "Why it matters", "Where that comes from"], rows: ten.map(function (x) { return [x.q, x.mark, x.a, BR.WHY[x.id][0], BR.WHY[x.id][1]]; }) });
           if (r.drivers) more.push({ name: "Market drivers", headers: ["Name", "Kind", "Km", "Direction", "Hectares", "Who it brings", "For this business"], rows: BR.drivers(r, b).map(function (x) { return [x.name, x.label, x.km, x.side || "", x.ha || "", x.brings, x.says]; }) });
           if (r.economy) more.push({ name: "Economy", headers: ["Figure", "What it is", "What it means"], rows: BR.economy(r).map(function (x) { return [x.big, x.label, x.means]; }) });
           more.push({ name: "Papers and checks", headers: ["Paper or check", "Where, or what to do", "Cost and time", "Why"], rows: BR.papers(r, b, lot).map(function (x) { return [x.what, x.where, x.cost, x.why]; }).concat(BR.others(r, i).map(function (x) { return [x.name, x.ask, "", x.why]; })) });

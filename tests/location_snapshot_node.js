@@ -12,21 +12,21 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail || 
 
 const raw = L("data/location-snapshot/batangas.json");
 const d = JSON.parse(raw);
-const COLS = ["i", "j", "p1", "p3", "b3", "u3", "roofs", "trees", "crops", "built", "grass", "s"];
+const COLS = ["i", "j", "p05", "p1", "b1", "u1", "roofs", "trees", "crops", "built", "grass", "s"];
 c("version 1 for Batangas, with its map release and the day it was made", d.v === 1 && d.province === "Batangas" && /^\d{4}-\d{2}-\d{2}/.test(d.release) && /^\d{4}-\d{2}-\d{2}$/.test(d.made));
 c("the columns are the ones the page reads", JSON.stringify(d.cols) === JSON.stringify(COLS), JSON.stringify(d.cols));
 c("the grid origin and step are set", d.lat0 > 13 && d.lat0 < 14 && d.lon0 > 120 && d.lon0 < 121 && d.step === 0.005);
 c("between 8,000 and 14,000 squares (Batangas is about 3,100 sq km)", d.cells.length > 8000 && d.cells.length < 14000, String(d.cells.length));
 const bad = d.cells.filter((x) => !Array.isArray(x) || x.length !== COLS.length || x.slice(0, 11).some((n) => !Number.isInteger(n) || n < 0) || "swf".indexOf(x[11]) === -1 || x[11].length !== 1);
 c("every square holds whole, non-negative numbers and a data strength", bad.length === 0, JSON.stringify(bad[0]));
-c("people within 3 km are never fewer than within 1 km", d.cells.every((x) => x[3] >= x[2]));
+c("people within 1 km are never fewer than within 500 m", d.cells.every((x) => x[3] >= x[2]));
 c("land cover shares stay within 100%", d.cells.every((x) => x[7] + x[8] + x[9] + x[10] <= 101));
 const keys = new Set(d.cells.map((x) => x[0] + "," + x[1]));
 c("no square is listed twice", keys.size === d.cells.length);
 const at = (lat, lon) => { const i = Math.round((lat - d.lat0) / d.step), j = Math.round((lon - d.lon0) / d.step); return d.cells.find((x) => x[0] === i && x[1] === j); };
 const lipa = at(13.9411, 121.1631), bauan = at(13.826, 121.003), sea = at(13.60, 120.80);
-c("Lipa city centre is dense and well mapped", lipa && lipa[3] > 80000 && lipa[4] > 1000 && lipa[9] > 40, JSON.stringify(lipa));
-c("the rural Bauan test pin is thinly built", bauan && bauan[3] > 15000 && bauan[3] < 60000 && bauan[9] < 20, JSON.stringify(bauan));
+c("Lipa city centre is dense and well mapped", lipa && lipa[3] > 30000 && lipa[2] > 8000 && lipa[4] > 500 && lipa[9] > 40, JSON.stringify(lipa));
+c("the rural Bauan test pin is thinly built", bauan && bauan[3] > 500 && bauan[3] < 6000 && bauan[4] < 20 && bauan[9] < 20, JSON.stringify(bauan));
 c("open sea has no square", !sea);
 c("34 cities and towns, each with a centre", d.towns.length === 34 && d.towns.every((t) => typeof t[0] === "string" && t[1] > 13 && t[2] > 120), String(d.towns.length));
 c("about a thousand barangays, each with its town", d.barangays.length > 900 && d.barangays.length < 1500 && d.barangays.every((b) => b.length === 4 && typeof b[1] === "string" && b[2] > 13 && b[3] > 120) && d.barangays.some((b) => b[0] === "Durungao" && b[1] === "Bauan"), String(d.barangays.length));
