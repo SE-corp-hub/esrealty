@@ -190,9 +190,9 @@ and take their names and section headings from one file, `js/location_idea.js`:
 - The quick report leaves the slope out, and says so, when a built-up centre (60% or more built-up)
   reads 12% or steeper: there the height map reads tall buildings as slope.
 
-## Pictures, traffic and money
+## Pictures, demand, traffic and money
 
-Besides the tables, a report can hold five parts. Each is optional: when one is absent, the page,
+Besides the tables, a report can hold six parts. Each is optional: when one is absent, the page,
 the PDF and the spreadsheet leave its section out.
 
 | Part of the record | What it is | Made by |
@@ -200,6 +200,7 @@ the PDF and the spreadsheet leave its section out.
 | `scene.photo` | Satellite photo, 2.4 km across, from up to 7 clear Sentinel-2 passes | `tools/location/scene.py` |
 | `scene.maps`, `scene.people` | Street plans at 190 m, 3.3 km and 10.4 km; where people live | `tools/location/scene.py` |
 | `businesses[].rivals[].at`, `dots` | Where the competitors stand, in metres east and south of the pin | `loc.py` |
+| `search` | What the province types into Google, one line for each business, most searched first | `search_demand.js`, `search_words.csv` |
 | `traffic` | Vehicles a day on the roads by the spot, real counts nearby, what draws people | `scene.py`, `traffic_counts.csv` |
 | `businesses[].start`, `what_if` | Published startup costs with their sources; what could change at the spot | `js/location_money.js`, `draft_report.js` |
 
@@ -219,6 +220,36 @@ must be a JPEG inside the record; the check refuses anything else.
   The counts are from the provinces and do not fit there, so the report gives no number.
 
 The customer can count for 15 minutes on the page; that count goes in their own PDF.
+
+**Demand is four signs, not one number.** `js/location_demand.js` gives each business a weak, some or
+strong mark for each sign, and their plain average as the overall word:
+
+| Sign | Strong | Some | Weak |
+|---|---|---|---|
+| Searches: its word on Google, among every word measured in the province | top third | middle third | last third |
+| Money: spending in reach, shared with the shops there are, against what the plan sells | 20 times or more | 3 times or more | less |
+| Room: how many there are, against similar places | clearly fewer | inside the usual range | more |
+| People: homes within 1 km for a neighbourhood shop | 5,000 or more | 1,500 or more | fewer |
+| People: a through road for a shop that needs passers-by | at the spot | within 500 m | farther |
+
+The limits between the marks are Claude's own choice, not a published standard. A sign with no figure
+is left out. One sign gives no overall word, and two are never called strong. In a busy centre or a
+visitor area the overall word is never weak, because buyers from outside are in none of the figures.
+A neighbourhood shop is not marked down for few searches: people walk to it.
+
+**Search figures** come from the Google Ads keyword figures and sit in `tools/location/search_words.csv`
+(place, month, word, searches a month). Batangas, Batangas City and Lipa City are in it, to November
+2026. A province that is not in the table gets no search figures and the report says so. To add one:
+
+1. `node tools/location/search_demand.js --words` prints the 50 words to ask for
+   (`--missing Batangas` prints what a province in the table still lacks).
+2. Run them for the province with the Apify actor `memo23/keyword-metrics` (about $0.30 a run; mode
+   `metrics`, country `ph`, location such as `Laguna,Calabarzon,Philippines`) and download the JSON.
+3. `node tools/location/search_demand.js --add result.json --month 2026-12`, then commit the table.
+
+Refresh a province every six months or so. Google rounds the figures and counts close spellings
+together. Words that mean something else to most people (an app, a brand, a recipe) are left out on
+purpose; the list is in `LEFT_OUT`.
 
 **The calculator promises nothing.** `js/location_money.js` holds three kinds of figures: startup
 costs that a named guide or franchise list published (a business with none has none, and the page

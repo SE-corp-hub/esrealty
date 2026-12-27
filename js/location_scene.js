@@ -2,17 +2,18 @@
  *
  *   see      the satellite photo, a close-up plan and where people live, plus the customer's own photos
  *   map      the map of competitors, one business at a time
+ *   demand   the signs that people want a business here, and what the province searches for on Google
  *   traffic  vehicles a day on the roads by the spot, what draws people there, and a 15-minute counter
  *   money    startup cost, the risk and reward calculator, what-ifs and the risk list
  *
  * js/location_report.js calls page(ui) once and puts these parts in the report; the PDF uses the plain
  * functions at the top, so both draw the same map, the same rows and the same money line. The sums are
- * in js/location_money.js. What the customer types, counts or photographs stays on their own phone:
+ * in js/location_money.js, the rules of demand in js/location_demand.js. What the customer types, counts or photographs stays on their own phone:
  * the calculator and the count in its storage, the photos only while the page is open. */
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("./location_money.js"), null);
-  else root.ESREALTY_LR_SCENE = factory(root.ESREALTY_LR_MONEY, root);
-})(typeof self !== "undefined" ? self : this, function (MONEY, win) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./location_money.js"), null, require("./location_demand.js"));
+  else root.ESREALTY_LR_SCENE = factory(root.ESREALTY_LR_MONEY, root, root.ESREALTY_LR_DEMAND);
+})(typeof self !== "undefined" ? self : this, function (MONEY, win, DEMAND) {
   "use strict";
 
   /* ---------------- shared by the page and the PDF ---------------- */
@@ -111,6 +112,9 @@
   /* The businesses the calculator opens with: the report's order. */
   function firstBiz(r) { var all = (r && r.businesses) || [], asked = all.filter(function (b) { return b.asked; })[0]; return asked ? asked.name : all.length ? all[0].name : ""; }
 
+  /* The signs of demand for every business of the report, with the calculator's figures of this phone. */
+  function demandRows(r, no, lot) { return DEMAND && MONEY ? DEMAND.table(r, function (b) { return inputsOf(r, no, lot, b); }) : []; }
+
   /* ---------------- what the customer did on this phone ---------------- */
   var KEY = "esrealty_lr_mine_v1", photos = {}, mineNow = {};
   function readAll() { try { return JSON.parse(win.localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } }
@@ -195,7 +199,27 @@
       return '<div class="lr-rivalmap" id="lr-s-map"><h3>Where the competitors are</h3>' + bizChips(r, no, "Business on the map") + '<div data-lr-rivalmap>' + rivalMap(r, no) + '</div></div>';
     }
 
-    /* 3. Traffic */
+    /* 3. Demand */
+    function bars3(level, word) { return '<span class="lr-sig lr-sig-' + (level == null ? "none" : level) + '"><svg viewBox="0 0 20 16" aria-hidden="true">' + [0, 1, 2].map(function (k) { return '<rect x="' + (k * 7) + '" y="' + (10 - k * 5) + '" width="5" height="' + (6 + k * 5) + '" rx="1.5"' + (level != null && k <= level ? "" : ' class="off"') + '/>'; }).join("") + '</svg><span' + (word ? "" : ' class="lr-sr"') + '>' + (level == null ? "No figure" : DEMAND.WORD[level]) + '</span></span>'; }
+    function demandOf(r, no, lot) {
+      var b = bizOf(r, no), s = DEMAND.signs(r, b, inputsOf(r, no, lot, b)), k = s.search.rank, ICON = { search: "search", money: "wallet", room: "shop", near: "people" };
+      return (k ? '<div class="lr-place"><p><b>Number ' + k.place + ' of ' + k.of + '</b> most searched in ' + esc(r.search.area) + '</p><div class="lr-place-line" aria-hidden="true"><i style="left:' + (100 * (k.place - 1) / Math.max(1, k.of - 1)).toFixed(1) + '%"></i></div><p class="lr-place-ends" aria-hidden="true"><span>Most searched</span><span>Least</span></p></div>' : "") +
+        '<ul class="lr-risks lr-signl">' + DEMAND.SIGNS.map(function (x) { var q = s[x[0]]; return '<li><div>' + ico(ICON[x[0]]) + '<p><b>' + x[1] + '.</b> ' + esc(q.text) + '</p></div>' + bars3(q.level) + '</li>'; }).join("") + '</ul>';
+    }
+    function demand(r, no, lot) {
+      var rows = demandRows(r, no, lot); if (!rows.length) return "";
+      var idea = rows.filter(function (x) { return x.asked; }).map(function (x) { return x.name; }), top = DEMAND.top(r, 10, idea);
+      return '<section class="lr-proof" id="lr-s-demand"><h2>' + esc(DEMAND.head(rows, nice)) + '</h2>' +
+        '<table class="lr-table lr-signs"><caption>Signs of demand for each business</caption><thead><tr><th scope="col">Business</th>' + DEMAND.SIGNS.map(function (x) { return '<th scope="col">' + x[1] + '</th>'; }).join("") + '</tr></thead><tbody>' +
+        rows.map(function (x) { return '<tr><th scope="row">' + esc(nice(x.name)) + '<small>' + (x.asked ? "your idea, " : "") + (x.s.level == null ? "too little to say" : DEMAND.WORD[x.s.level].toLowerCase() + " demand") + '</small></th>' + DEMAND.SIGNS.map(function (q) { return '<td>' + bars3(x.s[q[0]].level) + '</td>'; }).join("") + '</tr>'; }).join("") + '</tbody></table>' +
+        '<p class="lr-src">Three bars are a strong sign, one bar is a weak one. Pale bars mean there is no figure.' + (DEMAND.outside(r) ? " Buyers from outside the area are in none of these figures." : "") + '</p>' +
+        '<h3>Pick a business to see why</h3>' + bizChips(r, no, "Business to look at") + '<div data-lr-demand aria-live="polite">' + demandOf(r, no, lot) + '</div>' +
+        (top.length ? '<h3>What people in ' + esc(r.search.area) + ' search for most</h3><ol class="lr-words" data-lr-in>' + top.map(function (x) {
+          return '<li' + (idea.indexOf(x.row.name) !== -1 ? ' class="lr-words-idea"' : "") + '><i>' + x.place + '</i><div><b>' + esc(x.row.other ? x.row.name : nice(x.row.name)) + '</b><small>\u201c' + esc(x.row.word) + '\u201d</small></div><strong>' + nf(x.row.n) + '</strong><span class="lr-range' + (x.cut ? " lr-range-cut" : "") + '" aria-hidden="true"><i style="left:0;width:' + (100 * x.part).toFixed(1) + '%"></i></span></li>';
+        }).join("") + '</ol><p class="lr-src">' + esc(DEMAND.note(r)) + (top[0].cut ? " The first bar is cut short to fit." : "") + '</p>' : '<p class="lr-note">Google search figures for this province are not in this report yet.</p>') + '</section>';
+    }
+
+    /* 4. Traffic */
     var DRAW = { school: "school", "market or mall": "shop", hospital: "plus", terminal: "road", church: "building", "city or town hall": "building", factory: "building" };
     function traffic(r, no, own) {
       var t = r.traffic, d = trafficRows(r); if (!t || !(d.rows.length || (t.draws || []).length)) return "";
@@ -220,7 +244,7 @@
     }
     function clock(s) { return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2); }
 
-    /* 4. Money: startup cost, the calculator, what-ifs, risks */
+    /* 5. Money: startup cost, the calculator, what-ifs, risks */
     function startChart(r, no, lot) {
       var all = sideBySide(r, no, lot), rows = all.filter(function (x) { return x.low; }), none = all.filter(function (x) { return !x.low; });
       if (!all.length) return "";
@@ -290,7 +314,7 @@
       else if (t.hasAttribute("data-lr-biz")) {
         my.biz = t.getAttribute("data-lr-biz"); keep(o.no);
         press(o, "[data-lr-biz]", function (n) { return n.getAttribute("data-lr-biz") === my.biz; });
-        put(o, "[data-lr-rivalmap]", rivalMap(o.r, o.no)); if (MONEY) { put(o, "[data-lr-calc]", form(o.r, o.no, o.lot, bizOf(o.r, o.no))); answerAgain(o); }
+        put(o, "[data-lr-rivalmap]", rivalMap(o.r, o.no)); if (DEMAND && MONEY) put(o, "[data-lr-demand]", demandOf(o.r, o.no, o.lot)); if (MONEY) { put(o, "[data-lr-calc]", form(o.r, o.no, o.lot, bizOf(o.r, o.no))); answerAgain(o); }
         show(o);
       } else if (t.hasAttribute("data-lr-tap")) { var k = t.getAttribute("data-lr-tap"); if (my.count && my.count.started) { my.count[k] = (my.count[k] || 0) + 1; t.querySelector("b").textContent = nf(my.count[k]); keep(o.no); } }
       else if (t.hasAttribute("data-lr-count-go")) { if (t.getAttribute("data-lr-count-go") === "start") { my.count = { car: 0, moto: 0, walk: 0, started: Date.now() }; keep(o.no); run(o); } else finish(o); put(o, "[data-lr-count-box]", counter(o.no)); }
@@ -341,8 +365,8 @@
     /* The chosen button of a sliding row is brought into sight. */
     function show(o) { o.root.querySelectorAll(".lr-tabs").forEach(function (row) { var on = row.querySelector('[aria-pressed="true"]'); if (on && row.scrollWidth > row.clientWidth) row.scrollLeft = on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2; }); }
     function bind(o) { show(o); var c = mine(o.no).count; if (c && c.started && !ticking) { if (Date.now() - c.started >= 900000) { finish(o); put(o, "[data-lr-count-box]", counter(o.no)); } else run(o); } }
-    return { see: see, map: map, traffic: traffic, money: money, whatIf: whatIf, click: click, typed: typed, picked: picked, bind: bind };
+    return { see: see, map: map, demand: demand, traffic: traffic, money: money, whatIf: whatIf, click: click, typed: typed, picked: picked, bind: bind };
   }
 
-  return { page: page, safe: safe, spot: spot, photoOf: photoOf, mapsOf: mapsOf, frame: frame, rivalsOn: rivalsOn, labelsOn: labelsOn, peopleCells: peopleCells, trafficRows: trafficRows, trafficHead: trafficHead, countSays: countSays, moneyLines: moneyLines, peso: peso, months: months, sold: sold, range: range, dist: dist, sideBySide: sideBySide, tens: tens, firstBiz: firstBiz, mine: mine, photosOf: photosOf, bizOf: bizOf, inputsOf: inputsOf };
+  return { page: page, safe: safe, spot: spot, photoOf: photoOf, mapsOf: mapsOf, frame: frame, rivalsOn: rivalsOn, labelsOn: labelsOn, peopleCells: peopleCells, trafficRows: trafficRows, trafficHead: trafficHead, countSays: countSays, moneyLines: moneyLines, peso: peso, months: months, sold: sold, range: range, dist: dist, demandRows: demandRows, sideBySide: sideBySide, tens: tens, firstBiz: firstBiz, mine: mine, photosOf: photosOf, bizOf: bizOf, inputsOf: inputsOf };
 });

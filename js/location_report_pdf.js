@@ -112,10 +112,10 @@
           function sub(s, with_) { need(40 + (with_ && with_ <= 170 ? with_ - 16 : 0)); y -= 4; text(s, { bold: true, size: 11, after: 4 }); }
           function note(s) { text(s, { size: 8.5, color: mute, after: 6 }); }
           /* A table: items in rows, measures in columns, the unit in the heading, numbers to the right.
-           * A cell is text, { text, bold, color } or { bar: 0..1 }. `top` tints the row the report is about. */
+           * A cell is text, { text, bold, color }, { bar: 0..1 } or { sig: 0, 1, 2 or null }. `top` tints the row the report is about. */
           function table(cols, rows, opt, onlyIfItFits) {
             var o = opt || {}, size = o.size || 9.5, lh = size * 1.35, hs = 8.5, hl = hs * 1.3;
-            var lines = function (c, col) { return c && typeof c === "object" && c.bar != null ? [""] : wrap(c && typeof c === "object" ? c.text : c, (col.bold || (c && c.bold)) ? B : F, size, col.w - 8); };
+            var lines = function (c, col) { return c && typeof c === "object" && (c.bar != null || c.sig !== undefined) ? [""] : wrap(c && typeof c === "object" ? c.text : c, (col.bold || (c && c.bold)) ? B : F, size, col.w - 8); };
             var headH = Math.max.apply(null, cols.map(function (c) { return wrap(c.label, B, hs, c.w - 8).length; })) * hl + 8;
             var rowH = function (row) { return Math.max.apply(null, row.map(function (c, i) { return lines(c, cols[i]).length; })) * lh + (tight || o.close ? 5 : 8); };
             var total = headH + rows.reduce(function (sum, row) { return sum + rowH(row); }, 0) + (o.caption ? heightOf(o.caption, 8.5, W - 2 * M) * 0.9 + 12 : 8);
@@ -141,6 +141,7 @@
               row.forEach(function (c, i) {
                 var col = cols[i], obj = c && typeof c === "object";
                 if (obj && c.bar != null) { if (c.bar) bar(x + 6, y - h / 2, col.w - 12, c.bar, c.color, c.from); }
+                else if (obj && c.sig !== undefined) signal(x + 4, y - h / 2 - 5, c.sig, size);
                 else {
                   var font = (col.bold || (obj && c.bold)) ? B : F, yy = y - (tight || o.close ? 2.5 : 4) - size + 1;
                   lines(c, col).forEach(function (ln) { page.drawText(ln, { x: col.align === "r" ? x + col.w - 4 - font.widthOfTextAtSize(ln, size) : x + 4, y: yy, size: size, font: font, color: (obj && c.color) || ink }); yy -= lh; });
@@ -157,6 +158,12 @@
             var h = 5, f = Math.max(0, Math.min(1, frac || 0)), a = Math.max(0, Math.min(f, from || 0));
             page.drawLine({ start: { x: x + h / 2, y: yy }, end: { x: x + w - h / 2, y: yy }, thickness: h, color: line, lineCap: PDFLib.LineCapStyle.Round });
             if (f > 0) page.drawLine({ start: { x: x + h / 2 + (w - h) * a, y: yy }, end: { x: x + h / 2 + Math.max(0.1, (w - h) * f), y: yy }, thickness: h, color: color || accent, lineCap: PDFLib.LineCapStyle.Round });
+          }
+          /* Three rising bars and their word: how strong a sign of demand is. */
+          function signal(x, yy, level, size) {
+            var color = level == null ? mute : [bad, accent, ok][level], t = level == null ? "No figure" : window.ESREALTY_LR_DEMAND.WORD[level];
+            [0, 1, 2].forEach(function (k) { page.drawRectangle({ x: x + k * 5, y: yy, width: 3.6, height: 4 + k * 3.2, color: level != null && k <= level ? color : line }); });
+            page.drawText(t, { x: x + 19, y: yy + 1, size: size, font: level == null ? F : B, color: color });
           }
           function tick(x, yy, color) { page.drawSvgPath("M0 4.5 L3.5 8 L9.5 0.5", { x: x, y: yy, borderColor: color || ok, borderWidth: 1.6, borderLineCap: PDFLib.LineCapStyle.Round }); }
           function arc(x, yTop, rad, frac, color, width) {
@@ -496,6 +503,22 @@
               { title: "What families nearby spend each month, biggest first", caption: "The bar shows spending within 3 km." + (srcDate(/Expenditure|spending/i) ? " Source: " + srcDate(/Expenditure|spending/i) + ", for the households in reach." : "") });
           }
 
+          var D = window.ESREALTY_LR_DEMAND || null, dRows = S && D ? S.demandRows(r, no, lot) : [];
+          if (dRows.length) {
+            section(D.head(dRows, nice), 150);
+            table([{ label: "Business", w: full - 5 * 76, bold: true }].concat(D.SIGNS.map(function (q) { return { label: q[1], w: 76 }; }), [{ label: "Together", w: 76 }]),
+              dRows.map(function (x) { return [nice(x.name) + (x.asked ? " (your idea)" : "")].concat(D.SIGNS.map(function (q) { return { sig: x.s[q[0]].level }; }), [{ sig: x.s.level }]); }),
+              { title: "Signs of demand for each business", top: dRows.map(function (x) { return x.asked; }).indexOf(true),
+                caption: "Searches: how often its word is typed into Google in the province. Money: what families in reach spend, shared between the shops there are, against what your plan sells. Room: how many there are against similar places. People: homes close by for a neighbourhood shop, a through road for the others. Together is their plain average; it needs two signs or more." + (D.outside(r) ? " Buyers from outside the area are in none of these figures." : "") });
+            var db = S.bizOf(r, no), ds = D.signs(r, db, S.inputsOf(r, no, lot, db)), dw = D.SIGNS.map(function (q) { return q[1] + ": " + ds[q[0]].text; });
+            sub("Why, for " + nice(db.name).toLowerCase(), Math.min(170, 16 + listH(dw))); bullets(dw); y -= 4;
+            var words = D.top(r, 12, dRows.filter(function (x) { return x.asked || x.name === db.name; }).map(function (x) { return x.name; }));
+            if (words.length) table([{ label: "Rank", w: 36 }, { label: "Business", w: 150, bold: true }, { label: "Typed into Google", w: 140 }, { label: "", w: full - 36 - 150 - 140 - 80 }, { label: "Searches a month", w: 80, align: "r" }],
+              words.map(function (x) { return [String(x.place), x.row.other ? x.row.name : nice(x.row.name), { text: x.row.word, color: mute }, { bar: x.part }, { text: num(x.row.n) + (x.cut ? "*" : ""), bold: true }]; }),
+              { title: "What people in " + r.search.area + " search for most, out of " + D.list(r).length + " businesses and services", top: words.map(function (x) { return x.row.name; }).indexOf(db.name), close: true,
+                caption: D.note(r) + (words[0].cut ? " * The first bar is cut short to fit." : "") });
+          }
+
           var tr = r.traffic, tRows = S && tr ? S.trafficRows(r) : null;
           if (tRows && (tRows.rows.length || (tr.draws || []).length)) {
             section(S.trafficHead(r), 160);
@@ -651,6 +674,10 @@
         more.push({ name: "Cost and risk", headers: ["Business", "Startup cost from", "Startup cost to", "Covers its bills at", "Risk"], rows: side.map(function (x) { return [x.name, x.low || "No figure published", x.low ? x.open ? "and up" : x.high : "", x.even, x.level]; }) });
         more.push({ name: "Startup costs", headers: ["Business", "What you would open", "From", "To", "Not in it", "Source", "Year"], rows: [].concat.apply([], all.map(function (q) { return (q.start || []).map(function (s) { return [q.name, s.label, s.low, s.high == null ? "and up" : s.high, s.without || "", s.source, s.year]; }); })) });
         more.push({ name: "Risks", headers: ["Risk", "Level", "Why"], rows: C.risks(r, b, i, lot).rows.map(function (x) { return [x.name, x.level, x.why]; }).concat((r.what_if || []).map(function (x) { return ["What if: " + x.name, "", x.text]; })) });
+        var D = window.ESREALTY_LR_DEMAND, dRows = D ? S.demandRows(r, no, lot) : [], level = function (l) { return l == null ? "No figure" : D.WORD[l]; };
+        if (dRows.length) more.push({ name: "Demand", headers: ["Business", "Together"].concat(D.SIGNS.map(function (q) { return q[1]; }), D.SIGNS.map(function (q) { return q[1] + ", why"; })), rows: dRows.map(function (x) { return [x.name, level(x.s.level)].concat(D.SIGNS.map(function (q) { return level(x.s[q[0]].level); }), D.SIGNS.map(function (q) { return x.s[q[0]].text; })); }) });
+        if (D && D.list(r).length) more.push({ name: "Searches", headers: ["Rank", "Business or service", "Typed into Google", "Searches a month"].concat(r.search.town ? ["In " + r.search.town] : [], ["Other words, searches a month"]),
+          rows: D.list(r).map(function (x) { return [D.rank(r, x.name).place, x.name, x.word, x.n].concat(r.search.town ? [x.town == null ? "" : x.town] : [], [(x.more || []).map(function (m) { return m[0] + " " + m[1]; }).join(", ")]); }).concat([["", D.note(r)]]) });
         if ((tr.roads || []).length) more.push({ name: "Traffic", headers: ["Road", "Kind", "Distance m", "Vehicles a day from", "Vehicles a day to", "In the busiest hour", "Where the figure comes from"],
           rows: S.trafficRows(r).rows.map(function (x) { return [x.name, x.sub, "", x.basis === "none" ? "Not published" : x.low, x.basis === "none" ? "" : x.high, x.rush, x.source || "Real count, 2019"]; }).map(function (row, k) { if (tr.roads[k]) { row[1] = tr.roads[k].label; row[2] = tr.roads[k].m; } return row; })
             .concat((function (c) { return c ? [["Your own count" + (my.count.on ? ", " + my.count.on : ""), "cars and trucks an hour", "", c.car, c.car, "", ""], ["Your own count", "motorcycles and tricycles an hour", "", c.moto, c.moto, "", ""], ["Your own count", "people walking an hour", "", c.walk, c.walk, "", ""]] : []; })(S.countSays(my.count))) });

@@ -281,7 +281,7 @@
       var out2 = el.querySelector("[data-ro-preview-out]");
       // The same shared files the public page loads, so the preview shows the maps and the calculator too.
       var load = win.ESREALTY_UTIL.loadScriptOnce, skip = function () {};
-      Promise.all([load("js/location_idea.js?v=2", "ESREALTY_LR_IDEA").catch(skip), load("js/location_money.js?v=1", "ESREALTY_LR_MONEY").then(function () { return load("js/location_scene.js?v=1", "ESREALTY_LR_SCENE"); }).catch(skip)]).then(function () { return load("js/location_report.js?v=6", "ESREALTY_LOCATION_REPORT"); }).then(function (LR) {
+      Promise.all([load("js/location_idea.js?v=2", "ESREALTY_LR_IDEA").catch(skip), Promise.all([load("js/location_money.js?v=1", "ESREALTY_LR_MONEY"), load("js/location_demand.js?v=1", "ESREALTY_LR_DEMAND")]).then(function () { return load("js/location_scene.js?v=2", "ESREALTY_LR_SCENE"); }).catch(skip)]).then(function () { return load("js/location_report.js?v=7", "ESREALTY_LOCATION_REPORT"); }).then(function (LR) {
         LR = LR || win.ESREALTY_LOCATION_REPORT;
         if (out2 && LR && LR.preview) out2.innerHTML = '<div class="sf-site mt-16" style="border:1px solid var(--border);border-radius:12px;min-height:0">' + LR.preview(rep) + '</div>';
       });

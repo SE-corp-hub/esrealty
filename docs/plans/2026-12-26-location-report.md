@@ -27,10 +27,11 @@ It ships switched off. The Super Admin turns it on in Brokerage > Report orders.
 | Tables | `supabase/migrations/0024_report_orders.sql` |
 | Calculator, draft tool, snapshot builder | `tools/location/` |
 | Batangas snapshot and the sample report | `data/location-snapshot/` (rebuilt monthly by `location-snapshot.yml`) |
+| Demand and searches | `tools/location/search_demand.js`, `search_words.csv`, `js/location_demand.js` (the four signs) |
 | Pictures, traffic, calculator | `tools/location/scene.py`, `traffic_counts.csv`, `traffic_fit.py`, `js/location_scene.js` (page and PDF parts), `js/location_money.js` (startup costs and sums) |
 | Quick report | `tools/location/quick_report.js` (the rules), `tools/location/quick_job.js` and `location-quick-report.yml` (the job, every five minutes) |
 | Late-order alert | `tools/report_orders_overdue.js`, a step in `lead-response.yml` |
-| Tests | `tests/report_order_node.js`, `report_guard_node.js`, `location_snapshot_node.js`, `paid_location_report_node.js`, `quick_report_node.js`, `location_scene_node.js`, `location_report_e2e.js`, `tests/db/test_report_orders.sql` |
+| Tests | `tests/report_order_node.js`, `report_guard_node.js`, `location_snapshot_node.js`, `paid_location_report_node.js`, `quick_report_node.js`, `location_scene_node.js`, `location_demand_node.js`, `location_report_e2e.js`, `tests/db/test_report_orders.sql` |
 
 ## Rules that must hold
 
@@ -95,6 +96,26 @@ Limits, said in the report too: the photo shows blocks and roads, not single hou
 estimate without motorcycles and tricycles; startup costs are from guides of 2022 to 2026; example
 prices are Claude's, to be changed by the customer; some places on the map are placed wrongly,
 mostly in city centres. How each is made is in `supabase/functions/report-order/README.md`.
+
+## Demand and searches (27 Dec 2026)
+
+The owner asked for what people search for most in the area, where the chosen business ranks, and
+other ways to find the demand of an area. Added to the page, the PDF (Bauan sample now 14 pages) and
+the spreadsheet (sheets "Demand" and "Searches"):
+
+- **Signs of demand**: searches, money, room and people for every business, each weak, some or strong.
+- **Where the chosen business ranks** among the 72 businesses and services measured in Batangas.
+- **Most searched in the province**: the first ten, with the customer's idea in its true place.
+
+Room follows the threshold method (people for each business, University of Minnesota Extension) and
+money follows market potential and surplus or leakage (University of Wisconsin Extension). Read and not
+used: phone location panels, Google Popular Times, Yelp counts, Google Trends' own data service, a
+Huff share model and tourism figures. They are paid, by application only, against terms, or not
+published for a town.
+
+Limits: figures are for the whole province; only Batangas, Batangas City and Lipa City are measured;
+18 kinds of business, coffee shop and pharmacy among them, have no figure yet; hotels are searched by
+people looking for a place elsewhere too.
 
 ## Left for later
 

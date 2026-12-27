@@ -71,11 +71,11 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
   c("no sentence on the money side promises an income", ![L("js/location_scene.js"), L("js/location_money.js")].some((s) => /you will earn|guaranteed|sure profit/i.test(s)) && /not a forecast or a promise of income/.test(L("js/location_scene.js")) && /not a forecast or a promise of income/.test(L("js/location_report_pdf.js")));
 
   /* ---- the spreadsheet's calculator ---- */
-  const w = { ESREALTY_UTIL: { loadScriptOnce: () => Promise.resolve(X) }, ESREALTY_LR_SCENE: S, ESREALTY_LR_MONEY: M, ESREALTY_LR_IDEA: IDEA };
+  const w = { ESREALTY_UTIL: { loadScriptOnce: () => Promise.resolve(X) }, ESREALTY_LR_SCENE: S, ESREALTY_LR_MONEY: M, ESREALTY_LR_IDEA: IDEA, ESREALTY_LR_DEMAND: require("../js/location_demand.js") };
   new Function("window", L("js/location_report_pdf.js"))(w);
   const file = await w.ESREALTY_LR_PDF.xlsx(sample, { lot: {} }), xml = Buffer.from(file.bytes).toString("utf8");
   c("the spreadsheet holds a working calculator: formulas with today's values", /<sheet name="Calculator"/.test(xml) && (xml.match(/<f>/g) || []).length >= 25 && /<f>B6\+B7\*B8\*26\*1\.21\+B9<\/f><v>\d/.test(xml), (xml.match(/<f>/g) || []).length);
-  c("and sheets for cost and risk, startup costs, risks and traffic", ["Cost and risk", "Startup costs", "Risks", "Traffic", "Rivals"].every((n) => xml.indexOf('<sheet name="' + n + '"') !== -1));
+  c("and sheets for cost and risk, startup costs, risks, demand, searches and traffic", ["Cost and risk", "Startup costs", "Risks", "Demand", "Searches", "Traffic", "Rivals"].every((n) => xml.indexOf('<sheet name="' + n + '"') !== -1));
   const text = Buffer.from(X.build([{ name: "A", headers: ["=1+1"], rows: [["=HYPERLINK(\"x\")", { sum: "1+1", now: 2 }]] }])).toString("utf8");
   c("text that looks like a formula stays text", !/<f>/.test(text) && /=HYPERLINK/.test(text));
 

@@ -271,6 +271,15 @@ function trafficProblems(t: unknown, bad: Say): void {
   if (t.draws != null && !(Array.isArray(t.draws) && t.draws.length <= 12 && t.draws.every((d: any) => isObj(d) && isText(d.name, 120) && isText(d.kind, 40) && isNum(d.m)))) bad("traffic.draws", "Needs up to 12 places with their kind and distance");
 }
 
+function searchProblems(s: unknown, bad: Say): void {
+  if (s == null) return;
+  if (!isObj(s) || !isText(s.area, 80) || !/^\d{4}-\d{2}$/.test(String(s.as_of))) return bad("search", "Needs the place and the last month of the figures, such as 2026-11");
+  if (!Array.isArray(s.rows) || !s.rows.length || s.rows.length > 150) return bad("search.rows", "Needs 1 to 150 words");
+  s.rows.forEach((x: any, i: number) => {
+    if (!isObj(x) || !isText(x.name, 80) || !isText(x.word, 80) || !isNum(x.n) || x.n < 0 || (x.more != null && !Array.isArray(x.more))) bad("search.rows[" + i + "]", "Needs a name, its word and the searches a month");
+  });
+}
+
 export function validateReport(report: unknown, orderNo: string): Problem[] {
   const p: Problem[] = [];
   const bad = (where: string, problem: string) => { if (p.length < 60) p.push({ where, problem }); };
@@ -335,6 +344,7 @@ export function validateReport(report: unknown, orderNo: string): Problem[] {
   });
   sceneProblems(report.scene, bad);
   trafficProblems(report.traffic, bad);
+  searchProblems(report.search, bad);
   if (report.what_if != null) {
     if (!Array.isArray(report.what_if) || report.what_if.length > 6) bad("what_if", "At most 6 lines");
     else report.what_if.forEach((x: any, i: number) => { if (!isObj(x) || !isText(x.name, 80) || !isText(x.text, 400) || !["up", "down", "watch"].includes(x.tone)) bad("what_if[" + i + "]", "Needs name, text and tone (up, down or watch)"); });

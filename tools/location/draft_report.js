@@ -14,6 +14,7 @@
 "use strict";
 const fs = require("fs");
 const MONEY = require("../../js/location_money.js");
+const { searchFor } = require("./search_demand.js");
 
 // One business of the calculator as a row of the report. `at` and `dots` say where the competitors
 // stand (metres east and south of the pin, as text), for the map of competitors; `start` holds the
@@ -75,6 +76,9 @@ function draft(d, orderNo, today) {
   if (parts.scene && parts.scene.photo) sources.push({ name: "Copernicus Sentinel-2 satellite photos", date: parts.scene.photo.from + " to " + parts.scene.photo.to });
   if (parts.traffic && (parts.traffic.roads || []).some((x) => x.basis === "counts")) sources.push({ name: "JICA and DPWH traffic count survey, 65 places", date: "2019" });
   if (parts.traffic && (parts.traffic.roads || []).some((x) => x.basis === "counted")) sources.push({ name: "MMDA average daily traffic", date: "2023" });
+  // What the province types into Google. Absent when the place is not in the table yet.
+  const search = searchFor(d.place);
+  if (search) { parts.search = search; sources.push({ name: "Google Ads keyword figures, searches a month in " + search.area, date: search.as_of }); }
   return {
     v: 1,
     about: { order_no: orderNo, made_on: today, map_release: d.map_release, census_year: 2024, version: 1,
