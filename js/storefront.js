@@ -45,9 +45,10 @@
     if (LR || lrLoading) return;
     lrLoading = true;
     // The shared files first: the report page reads them while it draws. The page still opens without them.
-    var load = window.ESREALTY_UTIL.loadScriptOnce, page = function () { return load("js/location_report.js?v=7", "ESREALTY_LOCATION_REPORT"); };
-    var scene = function () { return load("js/location_scene.js?v=2", "ESREALTY_LR_SCENE"); }, skip = function () {};
-    Promise.all([load("js/location_idea.js?v=2", "ESREALTY_LR_IDEA").catch(skip), Promise.all([load("js/location_money.js?v=1", "ESREALTY_LR_MONEY"), load("js/location_demand.js?v=1", "ESREALTY_LR_DEMAND")]).then(scene).catch(skip)]).then(page, page).then(function (mod) {
+    var load = window.ESREALTY_UTIL.loadScriptOnce, page = function () { return load("js/location_report.js?v=8", "ESREALTY_LOCATION_REPORT"); };
+    var scene = function () { return load("js/location_scene.js?v=3", "ESREALTY_LR_SCENE"); }, skip = function () {};
+    var brief = function () { return load("js/location_brief.js?v=1", "ESREALTY_LR_BRIEF"); };
+    Promise.all([load("js/location_idea.js?v=2", "ESREALTY_LR_IDEA").catch(skip), load("js/location_money.js?v=1", "ESREALTY_LR_MONEY"), load("js/location_demand.js?v=1", "ESREALTY_LR_DEMAND")]).then(brief).then(scene).catch(skip).then(page, page).then(function (mod) {
       LR = mod || window.ESREALTY_LOCATION_REPORT || null; lrLoading = false;
       if (LR && active && isReportRoute(route().path)) renderCurrent();
     }, function () { lrLoading = false; });

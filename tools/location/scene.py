@@ -202,13 +202,14 @@ def people_grid(A):
     d=np.where(a>0,np.clip(np.ceil(9*np.sqrt(a/top)),1,9),0).astype(int) if top>0 else np.zeros_like(a,int)
     return {"n":2*h+1,"cell":f"{round(.0025*111320*A.k)},{round(.0025*110900)}","rows":" ".join("".join(map(str,r)) for r in d)}
 
-def scene(lat,lon,today,over,A,people5):
+def scene(lat,lon,today,over,A,people5,table=None):
     # Every part stands alone: one that cannot be read is left out and named, and the report says so.
     out={}; missing=[]; k=math.cos(math.radians(lat))
     side=lambda dx,dy:"N NE E SE S SW W NW".split()[int((math.degrees(math.atan2(dx,dy))+382.5)%360//45)]
     P=sorted((round(A.km(p)*1000),side((p[1]-lon)*k,p[0]-lat),p[2],p[3] or p[5]) for p in A.P if A.km(p)<=1.5 and p[7]>=(.75 if people5>DENSE else .5))  # a city centre collects places put there by mistake, so only sure ones count
-    with cf.ThreadPoolExecutor(3) as ex:
-        jobs={"photo":ex.submit(photo,lat,lon,today),"maps":ex.submit(maps,lat,lon,over),"traffic":ex.submit(traffic,lat,lon,over,people5,P),"people":ex.submit(people_grid,A)}
+    with cf.ThreadPoolExecutor(4) as ex:
+        import drivers  # malls, factories, ports and the rest that bring people: drivers.py beside this file
+        jobs={"drivers":ex.submit(drivers.drivers,lat,lon,table,people5),"photo":ex.submit(photo,lat,lon,today),"maps":ex.submit(maps,lat,lon,over),"traffic":ex.submit(traffic,lat,lon,over,people5,P),"people":ex.submit(people_grid,A)}
         for n,j in jobs.items():
             try: out[n]=j.result()
             except Exception as e: missing.append(n)

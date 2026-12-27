@@ -315,6 +315,13 @@
             sy -= 20;
           }
           y = Math.min(top0 - dial + 4, sy) - 12;
+          // The report in one minute closes page 1; the score and its reasons open page 2.
+          var BR = S && C && bizAll.length ? window.ESREALTY_LR_BRIEF || null : null, bb = BR && S.bizOf(r, no), bi = BR && S.inputsOf(r, no, lot, bb), ten = BR ? BR.questions(r, bb, bi, lot, (order || {}).goal || {}) : [], TONE = { good: ok, careful: accent, problem: bad, check: mute };
+          if (BR) {
+            table([{ label: "Question", w: 160, bold: true }, { label: "Mark", w: 62 }, { label: "Answer", w: full - 222 }], ten.map(function (x) { return [x.q, { text: x.mark, bold: true, color: TONE[x.level] }, x.a]; }),
+              { size: 10, title: BR.lead(ten) + ": " + BR.tally(ten), caption: "For " + BR.a(bb) + ". " + BR.short(ten) + " Good: the figures back it. Careful: they are mixed. You check: no map can answer it. The proof of each answer is on the pages that follow." });
+            section("Why this score", 300);
+          }
           // A tick means good. A reason that is a plain fact (it names its subject) gets a plain mark.
           (v.reasons || []).forEach(function (x) {
             need(heightOf(x.text, 11.5, W - 2 * M - 20) + 6);
@@ -379,7 +386,7 @@
           var room = y - FOOT - 8 - 12, cmpDone = false, fits = Math.floor((room - 77) / 20.8);
           if (bizAll.length && fits >= Math.min(3, bizAll.length)) {
             y -= 4; page.drawLine({ start: { x: M, y: y }, end: { x: W - M, y: y }, thickness: 0.6, color: line }); y -= 8;
-            if (room - 90 >= bizAll.length * 20.8) { compare(); cmpDone = true; } else compare(Math.min(fits, 5, bizAll.length - 1));
+            if (room - 90 >= bizAll.length * 20.8) { compare(); cmpDone = true; } else if (!BR) compare(Math.min(fits, 5, bizAll.length - 1));
           }
 
           /* ---- See the location: one page of pictures ---- */
@@ -450,7 +457,7 @@
            * listed beside it, and the other businesses as small maps under it. */
           var mapped = bizAll.map(function (b) { return { b: b, f: S && maps ? S.frame(b, maps) : null }; }).filter(function (q) { return q.f; });
           if (mapped.length) {
-            var first = S.bizOf(r, no), lead = mapped.filter(function (q) { return q.b === first; })[0] || mapped[0], rest = mapped.filter(function (q) { return q !== lead; }), lean = String((near || {}).small || "").length > 15000;
+            var first = S.bizOf(r, no), lead = mapped.filter(function (q) { return q.b === first; })[0] || mapped[0], rest = mapped.filter(function (q) { return q !== lead; }).slice(0, 8), lean = String((near || {}).small || "").length > 15000;
             var says = function (b) { var km = Number(b.radius_km), here = Number(b.here) || 0; return here ? here + " within " + km + " km" : "None in " + km + " km" + (b.rivals && b.rivals[0] ? ", nearest " + b.rivals[0].km + " km" : ""); };
             var one = function (q, x, w, names) { var on = S.rivalsOn(q.b, q.f.half); picture(x, y, w, w, { half: q.f.half, map: q.f.map, lean: lean && !names, rings: [[Number(q.b.radius_km) * 1000, Number(q.b.radius_km) + " km"]], pins: on.named, others: on.others, labels: names ? S.labelsOn(q.f.map, q.f.half, on.named, 5) : [] }); return on; };
             var big = 296, mw = (full - 36) / 4, mh = mw + 28 + 12 * Math.max.apply(null, [1].concat(rest.map(function (q) { return wrap(nice(q.b.name), B, 9, mw).length; })));
@@ -505,7 +512,7 @@
 
           var D = window.ESREALTY_LR_DEMAND || null, dRows = S && D ? S.demandRows(r, no, lot) : [];
           if (dRows.length) {
-            section(D.head(dRows, nice), 150);
+            section(D.head(dRows, nice), Math.min(BODY - 60, 110 + dRows.length * 24));
             table([{ label: "Business", w: full - 5 * 76, bold: true }].concat(D.SIGNS.map(function (q) { return { label: q[1], w: 76 }; }), [{ label: "Together", w: 76 }]),
               dRows.map(function (x) { return [nice(x.name) + (x.asked ? " (your idea)" : "")].concat(D.SIGNS.map(function (q) { return { sig: x.s[q[0]].level }; }), [{ sig: x.s.level }]); }),
               { title: "Signs of demand for each business", top: dRows.map(function (x) { return x.asked; }).indexOf(true),
@@ -519,8 +526,24 @@
                 caption: D.note(r) + (words[0].cut ? " * The first bar is cut short to fit." : "") });
           }
 
+          var draws = BR ? BR.drivers(r, bb) : [];
+          if (draws.length) {
+            section(BR.driverHead(r), 300);
+            var rad = 104, rcx = M + rad, rcy = y - rad, tx0 = M + 2 * rad + 26;
+            BR.RINGS.slice().reverse().forEach(function (k) { page.drawCircle({ x: rcx, y: rcy, size: rad * k.r, color: k.km === 1 ? soft : undefined, borderColor: grey, borderWidth: 0.7, borderDashArray: [3, 3] }); });
+            BR.RINGS.forEach(function (k) { var kt = k.km + " km", kw = F.widthOfTextAtSize(kt, 7.5); page.drawRectangle({ x: rcx - kw / 2 - 2, y: rcy + rad * k.r - 4, width: kw + 4, height: 9, color: rgb(1, 1, 1) }); page.drawText(kt, { x: rcx - kw / 2, y: rcy + rad * k.r - 2.5, size: 7.5, font: F, color: mute }); });
+            page.drawCircle({ x: rcx, y: rcy, size: 5, color: accent });
+            BR.layout(draws, 0.17).forEach(function (q, k) { var qx = rcx + rad * 0.95 * q.x, qy = rcy - rad * 0.95 * q.y, qt = String(q.n); page.drawCircle({ x: qx, y: qy, size: 7.5, color: draws[k].effect === "rival" ? bad : ink, borderColor: rgb(1, 1, 1), borderWidth: 1 }); page.drawText(qt, { x: qx - B.widthOfTextAtSize(qt, 8.5) / 2, y: qy - 3, size: 8.5, font: B, color: rgb(1, 1, 1) }); });
+            var ty = y - 8;
+            [["Big places bring buyers to the small shops around them.", true], ["The pull is strongest within a few hundred metres and mostly gone after about 1.6 km. Farther than that, count on wages spent at home, not on walk-in buyers."], [BR.driverNote(r)], ["North is up. Near places are drawn with more room than far ones."]].forEach(function (q) { if (q[0]) ty -= textAt(q[0], tx0, ty, W - M - tx0, { size: 10, bold: q[1], color: q[1] ? ink : mute }) + 8; });
+            y -= 2 * rad + 14;
+            table([{ label: "", w: 20 }, { label: "Name", w: 130, bold: true }, { label: "Who it brings", w: full - 335 }, { label: "Distance (km)", w: 55, align: "r" }, { label: "  Direction", w: 60 }, { label: "For this business", w: 70 }],
+              draws.map(function (x) { return [String(x.n), x.name, x.label + (x.ha >= 1 ? ", " + num(x.ha) + " hectares" : "") + ". " + x.brings + ".", x.km, "  " + (SIDE[x.side] || "-"), { text: x.says || "-", color: x.effect === "rival" ? bad : x.effect === "far" || !x.effect ? mute : ok, bold: x.effect !== "far" && !!x.effect }]; }),
+              { title: "What drives the market within 10 km, nearest first", caption: "The marks are for " + BR.a(bb) + ". From the open map; a few places may have moved or closed." });
+          }
+
           var tr = r.traffic, tRows = S && tr ? S.trafficRows(r) : null;
-          if (tRows && (tRows.rows.length || (tr.draws || []).length)) {
+          if (tRows && (tRows.rows.length || ((tr.draws || []).length && !draws.length))) {
             section(S.trafficHead(r), 160);
             if (tRows.rows.length) {
               table([{ label: "Road", w: 140, bold: true }, { label: "", w: 105 }, { label: "", w: full - 415 }, { label: "Vehicles a day", w: 90, align: "r" }, { label: "In the busiest hour", w: 80, align: "r" }],
@@ -532,7 +555,7 @@
             }
             var cs = S.countSays(my.count);
             if (cs) { sub("Your own count" + (my.count.on ? ", " + day(my.count.on.slice(0, 10)) + " at " + my.count.on.slice(11) : ""), 80); boxes([{ big: num(cs.car), lines: ["cars, vans, jeepneys and trucks an hour"] }, { big: num(cs.moto), lines: ["motorcycles and tricycles an hour"] }, { big: num(cs.walk), lines: ["people walking an hour"] }, { big: num(cs.low) + " to " + num(cs.high), lines: ["vehicles a day, if that was a busy hour"], key: true }]); }
-            if ((tr.draws || []).length) table([{ label: "Name", w: full - 280, bold: true }, { label: "Kind", w: 110 }, { label: "Distance (m)", w: 80, align: "r" }, { label: "  Direction", w: 90 }], tr.draws.map(function (x) { return [x.name, tidy(x.kind), num(x.m), "  " + (SIDE[x.side] || x.side || "-")]; }), { title: "What brings people here, within 1.5 km", caption: "From the map, the nearest of each kind. A few may be placed wrongly, so check them on your visit." });
+            if ((tr.draws || []).length && !draws.length) table([{ label: "Name", w: full - 280, bold: true }, { label: "Kind", w: 110 }, { label: "Distance (m)", w: 80, align: "r" }, { label: "  Direction", w: 90 }], tr.draws.map(function (x) { return [x.name, tidy(x.kind), num(x.m), "  " + (SIDE[x.side] || x.side || "-")]; }), { title: "What brings people here, within 1.5 km", caption: "From the map, the nearest of each kind. A few may be placed wrongly, so check them on your visit." });
           }
 
           section(Hd.place, 140);
@@ -567,6 +590,17 @@
           }
 
           if (S && C && bizAll.length) moneyPart();
+
+          var eco = BR ? BR.economy(r) : [];
+          if (eco.length) {
+            section(BR.economyHead(r), 200);
+            table([{ label: "Figure", w: 70 }, { label: "What it is", w: 190, bold: true }, { label: "What it means for you", w: full - 260 }], eco.map(function (x) { return [{ text: x.big, bold: true }, x.label.charAt(0).toUpperCase() + x.label.slice(1), x.means]; }), { title: "The economy around the spot", caption: "From the statistics office and the central bank. The dates are beside each figure." });
+          }
+          if (BR) {
+            section("Papers to get before you spend", 200);
+            table([{ label: "Paper", w: 135, bold: true }, { label: "Where", w: 125 }, { label: "Cost and time", w: 100 }, { label: "Why", w: full - 360 }], BR.papers(r, bb, lot).map(function (x) { return [x.what, x.where, x.cost, x.why]; }), { title: "In this order", caption: "Fees and days change, so ask each office. We did not check any paper of this lot." });
+            table([{ label: "Check", w: 125, bold: true }, { label: "What to do", w: 210 }, { label: "Why", w: full - 335 }], BR.others(r, bi).map(function (x) { return [x.name, x.ask, x.why]; }), { title: "What no map can tell you", caption: "Shares of firms: World Bank Enterprise Survey, Philippines, 2023." });
+          }
 
           section(Hd.next, 120);
           if (ch.next_step) {
@@ -611,6 +645,7 @@
             "How sure we are tells you how complete the map is here. A person checks the report against Google Maps before it is sent."
           ]);
           y -= 4;
+          if (BR) table([{ label: "Question", w: 130, bold: true }, { label: "Why it matters", w: 190 }, { label: "Where that comes from", w: full - 320 }], ten.map(function (x) { return [x.q, BR.WHY[x.id][0], { text: BR.WHY[x.id][1], color: mute }]; }), { size: 9, title: "Why these ten questions" });
           if ((ch.limits || []).length) { sub("Limits of this report", listH(ch.limits)); bullets(ch.limits); }
           if (S && C && !costsShown) startSources();
           if ((a.sources || []).length) { y -= 6; var srcLine = a.sources.map(function (src) { return src.name + (src.date ? " (" + src.date + ")" : ""); }).join("; ") + "."; sub("Where the figures come from", heightOf(srcLine, 9.5, full) + 8); text(srcLine, { size: 9.5, color: mute, after: 4 }); }
@@ -670,6 +705,14 @@
       var S = window.ESREALTY_LR_SCENE, C = window.ESREALTY_LR_MONEY, I = window.ESREALTY_LR_IDEA, all = r.businesses || [], tr = r.traffic || {};
       if (S && C && all.length) {
         var no = a.order_no || "sample", lot = (order || {}).lot || {}, my = S.mine(no), b = S.bizOf(r, no), i = S.inputsOf(r, no, lot, b), side = S.sideBySide(r, no, lot), more = [];
+        var BR = window.ESREALTY_LR_BRIEF;
+        if (BR) {
+          var ten = BR.questions(r, b, i, lot, (order || {}).goal || {});
+          more.push({ name: "Ten questions", headers: ["Question", "Mark", "Answer", "Why it matters", "Where that comes from"], rows: ten.map(function (x) { return [x.q, x.mark, x.a, BR.WHY[x.id][0], BR.WHY[x.id][1]]; }) });
+          if (r.drivers) more.push({ name: "Market drivers", headers: ["Name", "Kind", "Km", "Direction", "Hectares", "Who it brings", "For this business"], rows: BR.drivers(r, b).map(function (x) { return [x.name, x.label, x.km, x.side || "", x.ha || "", x.brings, x.says]; }) });
+          if (r.economy) more.push({ name: "Economy", headers: ["Figure", "What it is", "What it means"], rows: BR.economy(r).map(function (x) { return [x.big, x.label, x.means]; }) });
+          more.push({ name: "Papers and checks", headers: ["Paper or check", "Where, or what to do", "Cost and time", "Why"], rows: BR.papers(r, b, lot).map(function (x) { return [x.what, x.where, x.cost, x.why]; }).concat(BR.others(r, i).map(function (x) { return [x.name, x.ask, "", x.why]; })) });
+        }
         more.push(calculatorSheet(X, C, Object.assign({ title: I ? I.title(b.name) : b.name }, b), i));
         more.push({ name: "Cost and risk", headers: ["Business", "Startup cost from", "Startup cost to", "Covers its bills at", "Risk"], rows: side.map(function (x) { return [x.name, x.low || "No figure published", x.low ? x.open ? "and up" : x.high : "", x.even, x.level]; }) });
         more.push({ name: "Startup costs", headers: ["Business", "What you would open", "From", "To", "Not in it", "Source", "Year"], rows: [].concat.apply([], all.map(function (q) { return (q.start || []).map(function (s) { return [q.name, s.label, s.low, s.high == null ? "and up" : s.high, s.without || "", s.source, s.year]; }); })) });

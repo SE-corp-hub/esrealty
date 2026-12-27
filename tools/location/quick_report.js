@@ -16,6 +16,7 @@
 "use strict";
 const fs = require("fs");
 const { draft, entry, whatIf } = require("./draft_report.js");
+const { volcanoFor } = require("./economy.js");
 const IDEA = require("../../js/location_idea.js");
 
 // How each business of the calculator is named in a sentence: shared with the form.
@@ -219,6 +220,8 @@ function quick(d, order, today) {
   if (near.low_spot) r.location.low_spot = true;
   if (near.low_coast) r.location.low_coast = true;
   if (water) r.location.water_m = water.m;
+  const volcano = volcanoFor(d);
+  if (volcano) r.location.volcano = volcano;
   for (const k of ["slope_pct", "height_m", "buildings_1km"]) if (near[k] != null && !(k === "slope_pct" && slopeOff)) r.location[k] = near[k];
 
   const facts = [];

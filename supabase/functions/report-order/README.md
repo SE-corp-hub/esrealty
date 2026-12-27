@@ -157,7 +157,7 @@ python tools/location/loc.py full <lat> <lon> > data.json
 node tools/location/draft_report.js data.json LR-XXXXXXXX > report.json
 ```
 
-`full` takes about 80 to 100 seconds and 5 GB of memory. It holds the tables, the ground around the
+`full` takes about 50 to 80 seconds and 5 GB of memory. It holds the tables, the ground around the
 lot (`near`), and the pictures and traffic (`scene`). "Start from the quick report" in Report orders
 is quicker: it already has all of them.
 
@@ -190,9 +190,50 @@ and take their names and section headings from one file, `js/location_idea.js`:
 - The quick report leaves the slope out, and says so, when a built-up centre (60% or more built-up)
   reads 12% or steeper: there the height map reads tall buildings as slope.
 
+## Ten questions first, proof below
+
+The report opens with the score and **ten plain questions**, each with one mark (Good, Careful,
+Problem, You check) and one short answer. Everything else is proof, folded under its finding. A tap on
+a question opens its proof; one button opens every section. The page, page 1 of the PDF and the sheet
+"Ten questions" read the same list from `js/location_brief.js`.
+
+| Question | What marks it |
+|---|---|
+| Do people want it? | The signs of demand |
+| Are enough customers close by? | People within 1 km and 3 km |
+| Is there room for one more? | How many are here, against similar places |
+| What brings people here? | The road at the spot and the market drivers |
+| Can you afford to open? | Published startup cost against the customer's budget |
+| Can it pay its own bills? | Customers a day needed, in the slow month too |
+| Does the land suit it? | Flood signs, slope, volcano, lot size |
+| Is it allowed there? | Never Good: nobody has seen the papers |
+| Is the economy helping? | Growth of the region and town against prices |
+| Are you ready to run it? | Experience, and three months of bills in cash |
+
+**Market drivers** (`tools/location/drivers.py`) are the places that bring people and wages: malls and
+big stores, factories, public markets, ports, terminals, hospitals, colleges, government offices and
+visitor places, up to 10 km away. They come from Overture's land use, large named buildings and
+places. A name that belongs to another town is dropped. Where more than 600,000 people live within
+5 km only places with a drawn shape count, because loose map points there are often misplaced. The
+list is not complete, and a new mall that is not open yet is not in it.
+
+**People follow the 2024 census.** `towns.csv` holds the 2020 and 2024 census count of all 1,642
+cities and towns. Each town that lies whole inside the map window is scaled to its own count, when
+the factor is between 0.4 and 2.5. On Boracay this cut the figure within 1 km from 24,258 to 11,106,
+close to what the roofs suggest.
+
+**The economy facts go out of date.** `tools/location/economy.json` holds the growth of the regions,
+prices, loan rate, jobs and home prices, each with its source and date. After `good_until`
+(30 June 2027) new reports leave them out by themselves; the census stays. To renew: put in the new
+figures, sources and dates, and move `as_of` and `good_until`. Do it each quarter.
+
+`volcanoes.csv` holds the 24 active volcanoes; one is named when it is within 30 km or so. Distance to
+an active fault, flood maps and landslide maps are not in the data, so the report sends the customer to
+HazardHunterPH and the PHIVOLCS certificate.
+
 ## Pictures, demand, traffic and money
 
-Besides the tables, a report can hold six parts. Each is optional: when one is absent, the page,
+Besides the tables, a report can hold these parts. Each is optional: when one is absent, the page,
 the PDF and the spreadsheet leave its section out.
 
 | Part of the record | What it is | Made by |
@@ -202,6 +243,8 @@ the PDF and the spreadsheet leave its section out.
 | `businesses[].rivals[].at`, `dots` | Where the competitors stand, in metres east and south of the pin | `loc.py` |
 | `search` | What the province types into Google, one line for each business, most searched first | `search_demand.js`, `search_words.csv` |
 | `traffic` | Vehicles a day on the roads by the spot, real counts nearby, what draws people | `scene.py`, `traffic_counts.csv` |
+| `drivers` | Malls, factories, ports and the rest within 10 km | `drivers.py` |
+| `economy`, `location.volcano` | Town and region growth, prices, loans, jobs; the nearest active volcano | `economy.js`, `economy.json`, `towns.csv`, `volcanoes.csv` |
 | `businesses[].start`, `what_if` | Published startup costs with their sources; what could change at the spot | `js/location_money.js`, `draft_report.js` |
 
 A report with its pictures is 90 to 200 KB. The function takes up to 450 KB (`REPORT_MAX_BYTES`), and

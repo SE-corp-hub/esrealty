@@ -11,9 +11,9 @@
  * in js/location_money.js, the rules of demand in js/location_demand.js. What the customer types, counts or photographs stays on their own phone:
  * the calculator and the count in its storage, the photos only while the page is open. */
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("./location_money.js"), null, require("./location_demand.js"));
-  else root.ESREALTY_LR_SCENE = factory(root.ESREALTY_LR_MONEY, root, root.ESREALTY_LR_DEMAND);
-})(typeof self !== "undefined" ? self : this, function (MONEY, win, DEMAND) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./location_money.js"), null, require("./location_demand.js"), require("./location_brief.js"));
+  else root.ESREALTY_LR_SCENE = factory(root.ESREALTY_LR_MONEY, root, root.ESREALTY_LR_DEMAND, root.ESREALTY_LR_BRIEF);
+})(typeof self !== "undefined" ? self : this, function (MONEY, win, DEMAND, BRIEF) {
   "use strict";
 
   /* ---------------- shared by the page and the PDF ---------------- */
@@ -232,7 +232,7 @@
         (rush ? '<div class="lr-tiles"><div class="lr-tile">' + ico("clock") + '<b>' + esc(rush.rush) + '</b><span>vehicles in the busiest hour on ' + esc(rush.name) + '</span></div>' + (t.draws_by_kind && t.draws_by_kind.school && t.draws_by_kind.school <= 30 ? '<div class="lr-tile">' + ico("school") + '<b>' + esc(t.draws_by_kind.school) + '</b><span>' + (t.draws_by_kind.school === 1 ? "school" : "schools") + ' within 1.5 km, busy at 7 AM and 4 PM</span></div>' : "") + '</div>' : "") +
         '<details><summary>Where these figures come from</summary><ul class="lr-plain">' + d.rows.filter(function (x) { return x.source && !seen[x.source] && (seen[x.source] = 1); }).map(function (x) { return '<li>' + esc(x.source) + '</li>'; }).join("") +
         (d.rows.some(function (x) { return x.basis === "counts"; }) ? '<li>We tested the estimate on ' + esc((t.tested || {}).counts || 65) + ' places with a real count: 7 in 10 fell inside the range shown.</li><li>The two lighter rows are real counts on national roads, for comparison.</li>' : "") + '<li>Nobody counted this exact spot. Your own count is better than any estimate.</li></ul></details>' +
-        ((t.draws || []).length ? '<h3>What brings people here</h3><ul class="lr-near">' + t.draws.slice(0, 6).map(function (x) { return '<li><span>' + ico(DRAW[x.kind] || "pin") + esc(x.name) + ' <small>' + esc(x.kind) + '</small></span><b>' + esc(dist(x.m)) + '</b></li>'; }).join("") + '</ul><p class="lr-src">From the map. A few may be placed wrongly, so check them on your visit.</p>' : "") +
+        ((t.draws || []).length && !r.drivers ? '<h3>What brings people here</h3><ul class="lr-near">' + t.draws.slice(0, 6).map(function (x) { return '<li><span>' + ico(DRAW[x.kind] || "pin") + esc(x.name) + ' <small>' + esc(x.kind) + '</small></span><b>' + esc(dist(x.m)) + '</b></li>'; }).join("") + '</ul><p class="lr-src">From the map. A few may be placed wrongly, so check them on your visit.</p>' : "") +
         (own ? '<div class="lr-count"><h3>Count it yourself in 15 minutes</h3><p class="lr-fine">Stand at the lot at a busy hour, press start, then tap once for everyone who passes.</p><div data-lr-count-box>' + counter(no) + '</div></div>' : "") + '</section>';
     }
     function counter(no) {
@@ -302,10 +302,52 @@
       return '<h3>What could change at this spot</h3><ul class="lr-change">' + list.map(function (x) { return '<li class="lr-change-' + esc(x.tone) + '">' + ico(x.tone === "up" ? "people" : x.tone === "down" ? "flag" : "slope") + '<div><b>' + esc(x.name) + '</b><p>' + esc(x.text) + '</p></div></li>'; }).join("") + '</ul>';
     }
 
+    /* 6. The report in one minute: ten questions, each opening its proof */
+    var MARKS = { good: "check", careful: "flag", problem: "cross", check: "search" };
+    function questions(r, no, lot, goal) { var b = bizOf(r, no); return BRIEF && b ? BRIEF.questions(r, b, inputsOf(r, no, lot, b), lot, goal) : []; }
+    function brief(r, no, lot, goal) {
+      var q = questions(r, no, lot, goal), b = bizOf(r, no); if (!q.length) return "";
+      return '<section class="lr-brief" id="lr-s-brief"><h2>' + esc(BRIEF.lead(q)) + '</h2><p class="lr-brief-for">For ' + esc(BRIEF.a(b)) + ': <b>' + esc(BRIEF.tally(q)) + '</b>. ' + esc(BRIEF.short(q)) + '</p>' +
+        '<ol class="lr-qs">' + q.map(function (x) {
+          return '<li><button type="button" class="lr-q lr-q-' + x.level + '" data-lr-jump="lr-s-' + x.to + '">' + ico(MARKS[x.level]) + '<span><b>' + esc(x.q) + '</b><span><em>' + esc(x.mark) + '.</em> ' + esc(x.a) + '</span></span></button></li>';
+        }).join("") + '</ol><p class="lr-src">Tap a question to see its proof.</p></section>';
+    }
+
+    /* 7. What drives the market: malls, factories, ports and the rest, on a round map */
+    function drivers(r, no) {
+      if (!BRIEF || !r.drivers) return "";
+      var b = bizOf(r, no), list = BRIEF.drivers(r, b), P = BRIEF.layout(list, 0.17), note = BRIEF.driverNote(r), at = function (p) { return "left:" + (50 + 46 * p.x).toFixed(1) + "%;top:" + (50 + 46 * p.y).toFixed(1) + "%"; };
+      return '<section class="lr-proof" id="lr-s-drivers"><h2>' + esc(BRIEF.driverHead(r)) + '</h2>' + (list.length ? '<div class="lr-radar" role="img" aria-label="' + esc(list.map(function (x) { return x.name + ", " + x.km + " km"; }).join("; ")) + '">' +
+        BRIEF.RINGS.map(function (k) { return '<i class="lr-radar-ring" style="inset:' + (50 - 46 * k.r).toFixed(1) + '%"></i><span style="top:' + (50 - 46 * k.r).toFixed(1) + '%">' + k.km + ' km</span>'; }).join("") +
+        P.map(function (p, i) { return '<b class="lr-radar-pin lr-radar-' + (list[i].effect === "rival" ? "rival" : "draw") + '" style="' + at(p) + '">' + p.n + '</b>'; }).join("") + '<span class="lr-radar-you">' + ico("pin") + '</span></div>' +
+        '<ol class="lr-draws">' + list.map(function (x) { return '<li><i>' + x.n + '</i><div><b>' + esc(x.name) + '</b><small>' + esc(x.label) + (x.ha >= 1 ? ", " + nf(x.ha) + " hectares" : "") + '</small><span>' + esc(x.brings) + '.</span></div><p><strong>' + esc(x.km) + ' km</strong>' + (x.says ? '<em class="lr-draw-' + x.effect + '">' + esc(x.says) + '</em>' : "") + '</p></li>'; }).join("") + '</ol>' : '<p class="lr-note">The map shows no mall, factory, market or terminal within 10 km.</p>') +
+        (note ? '<p>' + esc(note) + '</p>' : "") + '<p class="lr-src">The marks are for ' + esc(BRIEF.a(b)) + '. From the open map; a few places may have moved or closed, so check them on your visit.</p></section>';
+    }
+
+    /* 8. The economy, and 9. papers and other checks */
+    function economy(r) {
+      var e = BRIEF && r.economy ? BRIEF.economy(r) : []; if (!e.length) return "";
+      return '<section class="lr-proof" id="lr-s-economy"><h2>' + esc(BRIEF.economyHead(r)) + '</h2><ul class="lr-eco">' + e.map(function (x) { return '<li><b>' + esc(x.big) + '</b><div><strong>' + esc(x.label.charAt(0).toUpperCase() + x.label.slice(1)) + '</strong><span>' + esc(x.means) + '</span></div></li>'; }).join("") + '</ul><p class="lr-src">From the statistics office and the central bank. The dates are beside each figure.</p></section>';
+    }
+    function papers(r, no, lot) {
+      var b = bizOf(r, no); if (!BRIEF || !b) return "";
+      return '<section class="lr-proof" id="lr-s-papers"><h2>Papers to get before you spend</h2><ol class="lr-papers">' + BRIEF.papers(r, b, lot).map(function (x) { return '<li><b>' + esc(x.what) + '</b><span>' + esc(x.why) + '</span><small>' + esc(x.where) + '. ' + esc(x.cost) + '.</small></li>'; }).join("") + '</ol>' +
+        '<h3>What no map can tell you</h3><ul class="lr-papers lr-asks">' + BRIEF.others(r, inputsOf(r, no, lot, b)).map(function (x) { return '<li><b>' + esc(x.name) + '</b><span>' + esc(x.ask) + '</span><small>' + esc(x.why) + '</small></li>'; }).join("") + '</ul><p class="lr-src">Shares of firms: World Bank Enterprise Survey, Philippines, 2023. Fees change, so ask each office.</p></section>';
+    }
+
     /* What the customer does. Each handler answers true when the event was its own. `o` is the open
      * report: { r, no, lot, root }. */
     function put(o, sel, html) { var el = o.root.querySelector(sel); if (el) el.innerHTML = html; }
     function press(o, sel, on) { o.root.querySelectorAll(sel).forEach(function (n) { n.setAttribute("aria-pressed", on(n) ? "true" : "false"); }); }
+    /* The parts written for one business follow the business picked and the figures typed. */
+    function again(o) {
+      [["#lr-s-brief", brief(o.r, o.no, o.lot, o.goal)], ["#lr-s-drivers", drivers(o.r, o.no)], ["#lr-s-papers", papers(o.r, o.no, o.lot)]].forEach(function (x) {
+        var el = o.root.querySelector(x[0]); if (!el || !x[1]) return;
+        var box = el.ownerDocument.createElement("div"); box.innerHTML = x[1]; var now = box.firstChild, head = el.querySelector("summary h2");
+        if (head) { head.innerHTML = now.querySelector("h2").innerHTML; now.removeChild(now.querySelector("h2")); while (el.lastChild !== el.querySelector("summary")) el.removeChild(el.lastChild); while (now.firstChild) el.appendChild(now.firstChild); }
+        else el.innerHTML = now.innerHTML;
+      });
+    }
     function answerAgain(o) { put(o, "[data-lr-answer]", answer(o.r, o.no, o.lot, bizOf(o.r, o.no))); }
     function click(t, o) {
       t = t.closest("[data-lr-view],[data-lr-biz],[data-lr-count-go],[data-lr-tap],[data-lr-photo-off],[data-lr-calc-reset]"); if (!t) return false;
@@ -315,6 +357,7 @@
         my.biz = t.getAttribute("data-lr-biz"); keep(o.no);
         press(o, "[data-lr-biz]", function (n) { return n.getAttribute("data-lr-biz") === my.biz; });
         put(o, "[data-lr-rivalmap]", rivalMap(o.r, o.no)); if (DEMAND && MONEY) put(o, "[data-lr-demand]", demandOf(o.r, o.no, o.lot)); if (MONEY) { put(o, "[data-lr-calc]", form(o.r, o.no, o.lot, bizOf(o.r, o.no))); answerAgain(o); }
+        again(o);
         show(o);
       } else if (t.hasAttribute("data-lr-tap")) { var k = t.getAttribute("data-lr-tap"); if (my.count && my.count.started) { my.count[k] = (my.count[k] || 0) + 1; t.querySelector("b").textContent = nf(my.count[k]); keep(o.no); } }
       else if (t.hasAttribute("data-lr-count-go")) { if (t.getAttribute("data-lr-count-go") === "start") { my.count = { car: 0, moto: 0, walk: 0, started: Date.now() }; keep(o.no); run(o); } else finish(o); put(o, "[data-lr-count-box]", counter(o.no)); }
@@ -365,7 +408,7 @@
     /* The chosen button of a sliding row is brought into sight. */
     function show(o) { o.root.querySelectorAll(".lr-tabs").forEach(function (row) { var on = row.querySelector('[aria-pressed="true"]'); if (on && row.scrollWidth > row.clientWidth) row.scrollLeft = on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2; }); }
     function bind(o) { show(o); var c = mine(o.no).count; if (c && c.started && !ticking) { if (Date.now() - c.started >= 900000) { finish(o); put(o, "[data-lr-count-box]", counter(o.no)); } else run(o); } }
-    return { see: see, map: map, demand: demand, traffic: traffic, money: money, whatIf: whatIf, click: click, typed: typed, picked: picked, bind: bind };
+    return { see: see, map: map, demand: demand, traffic: traffic, money: money, whatIf: whatIf, brief: brief, drivers: drivers, economy: economy, papers: papers, click: click, typed: typed, picked: picked, bind: bind };
   }
 
   return { page: page, safe: safe, spot: spot, photoOf: photoOf, mapsOf: mapsOf, frame: frame, rivalsOn: rivalsOn, labelsOn: labelsOn, peopleCells: peopleCells, trafficRows: trafficRows, trafficHead: trafficHead, countSays: countSays, moneyLines: moneyLines, peso: peso, months: months, sold: sold, range: range, dist: dist, demandRows: demandRows, sideBySide: sideBySide, tens: tens, firstBiz: firstBiz, mine: mine, photosOf: photosOf, bizOf: bizOf, inputsOf: inputsOf };

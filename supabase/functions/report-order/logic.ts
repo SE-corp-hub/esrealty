@@ -280,6 +280,27 @@ function searchProblems(s: unknown, bad: Say): void {
   });
 }
 
+/* The market drivers (malls, factories, ports and the rest) and the economy facts: only the shapes the
+ * page draws, each figure a number and each place on the map. */
+const DRIVER_KINDS = ["mall", "factory", "market", "port", "terminal", "hospital", "college", "government", "visitors"];
+function driverProblems(d: unknown, bad: Say): void {
+  if (d == null) return;
+  if (!isObj(d) || !Array.isArray(d.places) || d.places.length > 20) return bad("drivers", "Needs up to 20 places");
+  d.places.forEach((x: any, i: number) => {
+    if (!isObj(x) || !isText(x.name, 80) || !DRIVER_KINDS.includes(x.kind) || !isNum(x.km) || x.km < 0 || x.km > 10 || (x.at != null && !SPOT.test(String(x.at)))) bad("drivers.places[" + i + "]", "Needs a name, a known kind and its distance up to 10 km");
+  });
+  const ha = d.industrial_ha;
+  if (ha != null && (!isObj(ha) || !Object.values(ha).every((v) => isNum(v) && v >= 0))) bad("drivers.industrial_ha", "Needs hectares for each distance");
+}
+function economyProblems(e: unknown, bad: Say): void {
+  if (e == null) return;
+  if (!isObj(e)) return bad("economy", "Must be a record");
+  if (e.town != null && (!isObj(e.town) || !isText(e.town.name, 80) || !isNum(e.town.people_2024) || (e.town.growth != null && (!isNum(e.town.growth) || Math.abs(e.town.growth) > 5)))) bad("economy.town", "Needs the town, its 2024 count and a growth of 5% a year at most");
+  if (e.region != null && (!isObj(e.region) || !isText(e.region.name, 60) || !isNum(e.region.growth) || !isNum(e.region.country) || !isNum(e.region.year))) bad("economy.region", "Needs the region, its growth, the country's and the year");
+  if (e.prices != null && (!isObj(e.prices) || !isNum(e.prices.pct) || !isText(e.prices.where, 60) || !/^\d{4}-\d{2}$/.test(String(e.prices.month)))) bad("economy.prices", "Needs the rise in prices, the place and the month");
+  for (const k of ["loans", "country", "jobs"]) if (e[k] != null && (!isObj(e[k]) || !isNum(e[k].pct))) bad("economy." + k, "Needs its figure");
+}
+
 export function validateReport(report: unknown, orderNo: string): Problem[] {
   const p: Problem[] = [];
   const bad = (where: string, problem: string) => { if (p.length < 60) p.push({ where, problem }); };
@@ -345,6 +366,8 @@ export function validateReport(report: unknown, orderNo: string): Problem[] {
   sceneProblems(report.scene, bad);
   trafficProblems(report.traffic, bad);
   searchProblems(report.search, bad);
+  driverProblems(report.drivers, bad);
+  economyProblems(report.economy, bad);
   if (report.what_if != null) {
     if (!Array.isArray(report.what_if) || report.what_if.length > 6) bad("what_if", "At most 6 lines");
     else report.what_if.forEach((x: any, i: number) => { if (!isObj(x) || !isText(x.name, 80) || !isText(x.text, 400) || !["up", "down", "watch"].includes(x.tone)) bad("what_if[" + i + "]", "Needs name, text and tone (up, down or watch)"); });

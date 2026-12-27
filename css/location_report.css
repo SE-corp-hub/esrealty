@@ -522,6 +522,66 @@
 .lr-change .lr-ico { flex: none; color: var(--sf-ink-mute); }
 .lr-change-up .lr-ico { color: var(--sf-ok); } .lr-change-down .lr-ico { color: var(--sf-err); }
 
+/* ---------------- the report in one minute: ten questions ---------------- */
+.lr-brief { margin: 1.5rem 0 .5rem; padding-top: 1.25rem; border-top: 1px solid var(--sf-line); scroll-margin-top: 5.5rem; }
+.lr .lr-brief h2 { margin: 0 0 .4rem; }
+.lr-brief-for { margin: 0 0 1rem; color: var(--sf-ink-soft); line-height: 1.5; }
+.lr-brief-for b { color: var(--sf-ink); }
+.lr-qs { list-style: none; margin: 0 0 1.25rem; padding: 0; border: 1px solid var(--sf-line); border-radius: var(--sf-r-lg); overflow: hidden; background: var(--sf-paper); }
+.lr-qs li + li { border-top: 1px solid var(--sf-line-soft); }
+.lr-q { --q: var(--sf-ink-soft); display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); gap: .8rem; align-items: center; width: 100%; min-height: 44px; padding: .8rem 1rem; border: 0; background: none; font: inherit; color: var(--sf-ink); text-align: left; cursor: pointer; }
+.lr-q > .lr-ico { box-sizing: border-box; width: 2.25rem; height: 2.25rem; padding: .5rem; border-radius: 50%; background: color-mix(in srgb, var(--q) 12%, #fff); color: var(--q); stroke-width: 2.5; }
+.lr-q > span > b { display: block; font-size: 1.0625rem; line-height: 1.3; }
+.lr-q > span > span { display: block; margin-top: .15rem; color: var(--sf-ink-soft); line-height: 1.4; }
+.lr-q em { font-style: normal; font-weight: 700; color: var(--q); }
+.lr-q-good { --q: var(--sf-ok); }
+.lr-q-careful { --q: var(--sf-accent-hover); }
+.lr-q-problem { --q: var(--sf-err); }
+.lr-q:active { background: var(--sf-paper-sunk); }
+.lr-q:focus-visible { outline-offset: -3px; }
+@media (hover: hover) and (pointer: fine) { .lr-q:hover { background: var(--sf-paper-sunk); } }
+@media (min-width: 900px) { .lr-qs { display: grid; grid-template-columns: 1fr 1fr; } .lr-qs li { border-bottom: 1px solid var(--sf-line-soft); } .lr-qs li + li { border-top: 0; } .lr-qs li:nth-child(odd) { border-right: 1px solid var(--sf-line-soft); } .lr-qs li:nth-last-child(-n+2) { border-bottom: 0; } }
+/* The proof, folded under its finding. */
+.lr .lr-fold { padding: 0; }
+.lr .lr-fold > summary { min-height: 56px; }
+.lr .lr-fold > summary h2 { margin: 0; font-size: 1.25rem; line-height: 1.3; }
+.lr .lr-fold[open] { padding-bottom: 1.25rem; }
+.lr .lr-verdict .lr-why { margin-top: 1.1rem; }
+.lr-openall { margin: .75rem 0 1rem; }
+/* What drives the market: a round map of 10 km. */
+.lr-radar { position: relative; width: min(100%, 24rem); aspect-ratio: 1; margin: .5rem auto 1.25rem; }
+.lr-radar-ring { position: absolute; border-radius: 50%; border: 1.5px dashed var(--sf-line); }
+.lr-radar-ring:first-child { background: var(--sf-accent-soft); }
+.lr-radar > span:not(.lr-radar-you) { position: absolute; left: 50%; transform: translate(-50%, -50%); padding: 0 .35rem; background: var(--sf-paper); border-radius: 4px; color: var(--sf-ink-mute); font-size: .875rem; }
+.lr-radar-pin { position: absolute; display: grid; place-items: center; width: 1.9rem; height: 1.9rem; margin: -.95rem 0 0 -.95rem; border-radius: 50%; border: 2px solid var(--sf-paper); background: var(--sf-ink); color: #fff; font-size: .9375rem; font-weight: 800; }
+.lr-radar-rival { background: var(--sf-err); }
+.lr-radar-you { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -85%); color: var(--sf-accent); }
+.lr-radar-you .lr-ico { width: 2rem; height: 2rem; fill: var(--sf-accent-soft); stroke-width: 2; }
+.lr-draws { list-style: none; margin: 0 0 1rem; padding: 0; }
+.lr-draws li { display: grid; grid-template-columns: 1.9rem minmax(0, 1fr) auto; gap: .75rem; padding: .75rem 0; border-bottom: 1px solid var(--sf-line-soft); }
+.lr-draws li > i { display: grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 50%; background: var(--sf-ink); color: #fff; font-style: normal; font-weight: 800; font-size: .9375rem; }
+.lr-draws b { display: block; overflow-wrap: anywhere; line-height: 1.3; }
+.lr-draws small { display: block; color: var(--sf-ink-mute); }
+.lr-draws div > span { display: block; margin-top: .2rem; color: var(--sf-ink-soft); line-height: 1.4; }
+.lr-draws p { margin: 0; text-align: right; max-width: 6.5rem; }
+.lr-draws strong { display: block; font-variant-numeric: tabular-nums; }
+.lr-draws em { display: block; font-style: normal; font-weight: 700; font-size: .9375rem; line-height: 1.25; color: var(--sf-ink-mute); }
+.lr-draws .lr-draw-helps, .lr-draws .lr-draw-some { color: var(--sf-ok); }
+.lr-draws .lr-draw-rival { color: var(--sf-err); }
+/* The economy, and the papers. */
+.lr-eco, .lr-papers { list-style: none; margin: 0 0 1rem; padding: 0; }
+.lr-eco li { display: grid; grid-template-columns: 6.75rem minmax(0, 1fr); gap: .9rem; align-items: baseline; padding: .8rem 0; border-bottom: 1px solid var(--sf-line-soft); }
+.lr-eco li > b { font-size: 1.625rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.lr-eco strong, .lr-eco span { display: block; line-height: 1.4; }
+.lr-eco span { color: var(--sf-ink-soft); }
+.lr-papers { counter-reset: paper; }
+.lr-papers li { position: relative; display: grid; gap: .15rem; padding: .75rem 0 .75rem 2.65rem; border-bottom: 1px solid var(--sf-line-soft); line-height: 1.4; }
+.lr-papers li::before { counter-increment: paper; content: counter(paper); position: absolute; left: 0; top: .75rem; display: grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 50%; background: var(--sf-paper-sunk); font-weight: 800; font-size: .9375rem; }
+.lr-papers.lr-asks li { padding-left: 0; }
+.lr-papers.lr-asks li::before { content: none; }
+.lr-papers span { color: var(--sf-ink-soft); }
+.lr-papers small { color: var(--sf-ink-mute); }
+
 @media (prefers-reduced-motion: no-preference) {
   /* A few beats on arrival say the quick report is being made; then the dot rests. */
   .lr-pulse { animation: lr-pulse 1.6s ease-in-out 4; }

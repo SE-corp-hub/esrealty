@@ -15,12 +15,14 @@
 const fs = require("fs");
 const MONEY = require("../../js/location_money.js");
 const { searchFor } = require("./search_demand.js");
+const { economyFor, volcanoFor } = require("./economy.js");
 
 // One business of the calculator as a row of the report. `at` and `dots` say where the competitors
 // stand (metres east and south of the pin, as text), for the map of competitors; `start` holds the
 // published startup costs, each with its source.
 function entry(b, note) {
   const out = { name: b.name, kind: b.kind, radius_km: b.radius_km, here: b.here, usual: b.usual, usual_low: b.usual_low, usual_high: b.usual_high, spending_month: b.spending_month || 0 };
+  if (b.spending_group) out.group = b.spending_group;
   const rivals = (b.rivals || []).map((r) => (r.at ? { name: r.name, km: r.km, at: r.at } : { name: r.name, km: r.km }));
   if (!rivals.length && b.nearest) rivals.push(b.nearest_at ? { name: b.nearest, km: b.nearest_km, at: b.nearest_at } : { name: b.nearest, km: b.nearest_km });
   if (rivals.length) out.rivals = rivals;
@@ -37,6 +39,7 @@ function sceneParts(d) {
   const s = d.scene || {}, out = {};
   if (s.photo || s.maps || s.people) { out.scene = {}; for (const k of ["photo", "maps", "people"]) if (s[k]) out.scene[k] = s[k]; }
   if (s.traffic && ((s.traffic.roads || []).length || (s.traffic.draws || []).length)) out.traffic = s.traffic;
+  if (s.drivers && (s.drivers.places || []).length) out.drivers = s.drivers;
   return out;
 }
 
@@ -79,6 +82,10 @@ function draft(d, orderNo, today) {
   // What the province types into Google. Absent when the place is not in the table yet.
   const search = searchFor(d.place);
   if (search) { parts.search = search; sources.push({ name: "Google Ads keyword figures, searches a month in " + search.area, date: search.as_of }); }
+  // The growth of the town and region, prices, loans and jobs; and the nearest active volcano.
+  const eco = economyFor(d, today), volcano = volcanoFor(d);
+  if (eco) { parts.economy = eco.economy; sources.push(...eco.sources.filter((x) => sources.length < 19)); }
+  if (volcano) sources.push({ name: "PHIVOLCS list of active volcanoes" });
   return {
     v: 1,
     about: { order_no: orderNo, made_on: today, map_release: d.map_release, census_year: 2024, version: 1,
@@ -98,7 +105,7 @@ function draft(d, orderNo, today) {
     },
     ...parts,
     what_if: (d.businesses || []).length ? whatIf(d, (businesses[0] && d.businesses.find((x) => x.name === businesses[0].name)) || d.businesses[0]) : [],
-    location: { notes: ["WRITE: land cover, slope, roads and what is beside the lot, from `loc.py near`."] },
+    location: { notes: ["WRITE: land cover, slope, roads and what is beside the lot, from `loc.py near`."], ...(volcano ? { volcano } : {}) },
     checks: {
       avoid: ["WRITE: a business the figures do not back, and the figure that says so."],
       land_facts: ["WRITE: facts about the land only. Do not recommend a land use."],

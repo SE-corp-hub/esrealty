@@ -79,12 +79,18 @@ REG={"PH-00":("NCR",385050,3.8),"PH-15":("CAR",247860,4.1),"PH-01":("Ilocos",232
 SPEND={"groceries":.3534,"eating out":.0557,"housing+utilities":.2294,"transport":.0678,"personal care":.037,"phone+internet":.0338,"education":.033,"health":.0296,"house upkeep":.0258,"durables":.0206,"clothing":.0193,"alcohol+tobacco":.0142,"recreation":.0084,"hotels+resorts":.0009}
 S=0.0025; HALF=0.45
 GROW=float(next((x[5:] for x in sys.argv if x.startswith("grow=")),1)); CENSUS=float(next((x[7:] for x in sys.argv if x.startswith("census=")),0)); sys.argv=[x for x in sys.argv if not x.startswith(("grow=","census="))]
+AUTO=len(sys.argv)>1 and sys.argv[1]=="data"
 FULL=len(sys.argv)>1 and sys.argv[1]=="full"  # `full` is `data` plus the facts of `near`, for the quick report
 s3=fs.S3FileSystem(anonymous=True,region="us-west-2")
 rel=sorted(f.path for f in s3.get_file_info(fs.FileSelector("overturemaps-us-west-2/release")))[-1]
-def over(theme,cols,lat,lon,h):
-    b=lambda k:ds.field("bbox",k)
-    return ds.dataset(f"{rel}/{theme}/",filesystem=s3).to_table(columns=cols,filter=(b("xmin")>lon-h)&(b("xmin")<lon+h)&(b("ymin")>lat-h)&(b("ymin")<lat+h)).to_pylist()
+SETS={}  # one opened dataset a theme: the first question to it reads the index of every file (20 s for buildings), later ones do not
+def table(theme,cols,lat,lon,h,least=0):
+    # least: only shapes at least this many degrees wide and tall (large roofs)
+    b=lambda k:ds.field("bbox",k); f=(b("xmin")>lon-h)&(b("xmin")<lon+h)&(b("ymin")>lat-h)&(b("ymin")<lat+h)
+    if least: f=f&(b("xmax")-b("xmin")>least)&(b("ymax")-b("ymin")>least)
+    if theme not in SETS: SETS[theme]=ds.dataset(f"{rel}/{theme}/",filesystem=s3)
+    return SETS[theme].to_table(columns=cols,filter=f)
+def over(theme,cols,lat,lon,h,least=0): return table(theme,cols,lat,lon,h,least).to_pylist()
 def place(lat,lon):
     # barangay, town, province and region of a pin, the region's spending figures and the town's outline
     b=lambda k:ds.field("bbox",k); pt=shapely.Point(lon,lat); o=collections.defaultdict(list); code=""
@@ -109,12 +115,21 @@ def townpop(g):
     with rasterio.open(POP) as r:
         w=from_bounds(*g.bounds,r.transform); a=r.read(1,window=w); t=r.window_transform(w)
     return float(np.where((a>0)&rasterio.features.geometry_mask([g],a.shape,t,invert=True),a,0).sum())
+def census():
+    # The 2020 and 2024 census count of every city and town (towns.csv, from the PSA's PSGC list).
+    import csv
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"towns.csv"),encoding="utf-8") as f: return list(csv.DictReader(f))
+def plain(n):
+    n=re.sub(r"\(.*?\)","",n.lower().replace("ñ","n")); return " ".join(w for w in re.sub(r"[^a-z]"," ",n).split() if w not in ("city","of","municipality","science"))
+def town_rows(name,region,rows): return [r for r in rows if plain(r["town"])==plain(name) and r["region"]==region]
 class Area:
     def __init__(s,lat,lon):
         s.lat,s.lon=lat,lon; s.k=math.cos(math.radians(lat)); s.n=int(2*HALF/S)+1; s.x0,s.y0=lon-HALF-S/2,lat-HALF-S/2
         with rasterio.open(POP) as r:
             w=from_bounds(s.x0,s.y0,s.x0+s.n*S,s.y0+s.n*S,r.transform); a=r.read(1,window=w,boundless=True); t=r.window_transform(w)
-        a=np.where(a>0,a,0)*GROW; yy,xx=np.nonzero(a)
+        a=np.where(a>0,a,0)*GROW; s.towns={}
+        if FULL or AUTO: a=s.to_census(a,t)
+        yy,xx=np.nonzero(a)
         s.pop=s.grid(t.f+(yy+.5)*t.e,t.c+(xx+.5)*t.a,a[yy,xx])
         s.P=[];seen=set()
         for p in over("theme=places/type=place",["names","basic_category","taxonomy","confidence","bbox","operating_status","addresses"],lat,lon,HALF):
@@ -122,6 +137,26 @@ class Area:
             key=(re.sub(r"\W","",n.lower())[:14],round(la/.003),round(lo/.003))
             if p["confidence"]<.5 or "closed" in (p["operating_status"] or "") or key in seen: continue
             seen.add(key); s.P.append((la,lo,n,p["basic_category"] or "",((p["addresses"] or [{}])[0] or {}).get("locality") or "",t.get("primary") or "",(t.get("hierarchy") or [""])[0],p["confidence"]))
+    def to_census(s,a,t):
+        # The population map is of about 2020 and is wrong by a different amount in each town. Every town
+        # whose whole outline is in the window is scaled to its own 2024 census count. A town whose count is
+        # less than 0.4 or more than 2.5 times the map's is left alone: the outline or the name is not the same.
+        if GROW!=1: return a
+        try:
+            b=lambda k:ds.field("bbox",k); T=[]; rows=census(); x1,y1=s.x0+s.n*S,s.y0+s.n*S
+            for r in ds.dataset(f"{rel}/theme=divisions/type=division_area/",filesystem=s3).to_table(columns=["names","region","geometry","is_land"],filter=(b("xmin")>s.x0)&(b("xmax")<x1)&(b("ymin")>s.y0)&(b("ymax")<y1)&(ds.field("country")=="PH")&(ds.field("subtype")=="locality")).to_pylist():
+                g=shapely.from_wkb(r["geometry"])
+                if not r["is_land"] or g.area<=.00012: continue
+                m=town_rows(r["names"]["primary"],"Negros Island" if r["region"] in ("PH-06","PH-07","PH-18") and town_rows(r["names"]["primary"],"Negros Island",rows) and not town_rows(r["names"]["primary"],REG.get(r["region"],REG[""])[0],rows) else REG.get(r["region"],REG[""])[0],rows)
+                if m: T.append((g,r["names"]["primary"],m))
+            if not T: return a
+            L=rasterio.features.rasterize([(g,i+1) for i,(g,_,_) in enumerate(T)],a.shape,transform=t,dtype="uint16"); on=np.bincount(L.ravel(),a.ravel(),len(T)+1); f=np.ones(len(T)+1,a.dtype)
+            for i,(g,n,m) in enumerate(T,1):
+                if on[i]<=0: continue
+                q=min((int(r["people_2024"])/on[i] for r in m),key=lambda x:abs(math.log(x)))
+                ok=.4<=q<=2.5; f[i]=q if ok else 1; s.towns[n]={"on_map":round(on[i]),"scale":round(q,2),"used":ok}
+            return a*f[L]
+        except Exception as e: print("census step failed:",e,file=sys.stderr); return a
     def grid(s,la,lo,w=None):
         return np.histogram2d(np.asarray(la),np.asarray(lo),bins=s.n,range=[[s.y0,s.y0+s.n*S],[s.x0,s.x0+s.n*S]],weights=w)[0]
     def ring(s,g,r):
@@ -315,8 +350,19 @@ def data(lat,lon):
     out["place"]={"barangay":"" if bgy=="?" else bgy,"town":town[1] if town else "","province":"" if prov=="?" else prov,"region":rn}
     out["household"]={"spend_year":FAM,"people":HH}
     out["people"]={str(r):int(v[c,c]) for r,v in pr.items()}
-    tp=townpop(town[2])*GROW if town and town[2] is not None else 0
-    out["town_check"]={"town":town[1] if town else "","on_map":round(tp),"census":round(CENSUS)}
+    rows=town_rows(town[1],rn,census()) if town else []; here=[r for r in rows if plain(r["province"])==plain(prov)] or rows
+    row=here[0] if len(here)==1 else None; done=A.towns.get(town[1]) if town else None
+    tp=done["on_map"] if done else townpop(town[2])*GROW if town and town[2] is not None else 0
+    out["town_check"]={"town":town[1] if town else "","on_map":round(tp),"census":round(CENSUS) or (int(row["people_2024"]) if row else 0)}
+    if done and done["used"]: out["town_check"]["scaled"]=done["scale"]; tp=0
+    if row:
+        # Growth a year between the counts of May 2020 and July 2024. Above 5% either way the town's border or its count changed, so it is not shown as growth.
+        g=lambda p,q:round(100*((q/p)**(12/50)-1),1)
+        out["town"]={"name":row["town"],"people_2020":int(row["people_2020"]),"people_2024":int(row["people_2024"]),"income_class":row["income_class"]}
+        y=g(int(row["people_2020"]),int(row["people_2024"]))
+        if abs(y)<=5: out["town"]["growth"]=y
+        P_=[r for r in census() if r["province"]==row["province"] and r["region"]==row["region"]] if row["province"] else []
+        if P_: out["town"]["province_growth"]=g(sum(int(r["people_2020"]) for r in P_),sum(int(r["people_2024"]) for r in P_))
     if town and town[2] is None: out["place"]["town_from"]="nearest town centre"
     out["spending_month"]={k:{str(r):round(pr[r][c,c]/HH*FAM*v/12) for r in (1,2,3,5,10)} for k,v in SPEND.items()}
     s1,s5=pr[1][c,c],pr[5][c,c]
@@ -358,7 +404,7 @@ def data(lat,lon):
         import scene  # the satellite photo, the maps and the traffic: scene.py beside this file
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(2) as ex:
-            n=ex.submit(near_data,lat,lon); out["scene"]=scene.scene(lat,lon,time.strftime("%Y-%m-%d",time.gmtime(time.time()+8*3600)),over,A,out["people"]["5"]); out["near"]=n.result()
+            n=ex.submit(near_data,lat,lon); out["scene"]=scene.scene(lat,lon,time.strftime("%Y-%m-%d",time.gmtime(time.time()+8*3600)),over,A,out["people"]["5"],table); out["near"]=n.result()
     nums=[]
     def walk(x):
         if isinstance(x,bool): return

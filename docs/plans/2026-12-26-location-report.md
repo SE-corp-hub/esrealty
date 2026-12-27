@@ -117,6 +117,24 @@ Limits: figures are for the whole province; only Batangas, Batangas City and Lip
 18 kinds of business, coffee shop and pharmacy among them, have no figure yet; hotels are searched by
 people looking for a place elsewhere too.
 
+## Ten questions, market drivers and the economy (27 Dec 2026)
+
+The owner asked for everything that backs up a report (business success, demand, land, economics,
+market drivers such as malls and factories, and other factors), then the gaps, with the simplest way for
+a customer to understand it. Built:
+
+- **Ten questions** open the page and the PDF; the proof is folded below. On a phone the first view of
+  the whole report went from 24,900 to 6,600 pixels tall.
+- **What brings people and money**: malls, factories, ports, hospitals, colleges and more within 10 km,
+  on a round map and in a list.
+- **The economy** of the town and region, prices, loans and jobs, left out by themselves when old.
+- **Papers** to ask for by lot and by business, and eight things no map can tell.
+- **People follow the 2024 census** in every town, and the nearest active volcano is named.
+
+Still open: competitors' ratings, people walking by, visitors, small shops missing from the map, income
+by town, flood and fault maps, real rents and land prices nearby, 18 search words, a fair comparison for
+city centres, a Philippine survival table, malls and roads not yet open.
+
 ## Left for later
 
 Lot comparison, the broker pack, the reviewed study as a product, automatic refunds, Apify rivals from a job, the report in Filipino.
