@@ -517,6 +517,51 @@ for about 1 km) with the free numbers. Outside Batangas step 5 has no list, and 
 the order page. Tests: `location_screen_node`, `location_shops_node`, `quick_report_node`,
 `report_order_node`, `test_report_orders.sql` and the browser test.
 
+### Names under the wrong business, and the Claude check
+
+Asked for by the owner on 2026-12-27 ("can claude ... check the location first and improve the result"). Reading the
+shop lists of San Nicolas, Santa Teresita, Mataasnakahoy and Bauan by hand, about one entry in eight did not belong.
+Two things look at that before a customer sees a report.
+
+**1. Rules on the name** (`tools/location/rightkind.py`, always on, no cost). The map files a computer shop under
+cafes and a driving school under private schools, and a single word used to be enough: "garden" made every garden
+resort, cemetery and garden restaurant a plant nursery, 674 of them around Batangas against 236 real entries, so
+the usual number of plant nurseries was far too high. Now a name that clearly tells another trade is not counted, a
+cash machine or a car park never is, a branch that names another town leaves, and a shop listed twice counts once.
+The rules run over all places within some 45 km, so "here" and "usual in similar places" are cleaned alike. They
+leave out about 3 in 100 counted entries around Batangas and Iloilo. In samples of 60 to 110 of those read by hand,
+all but a few were right to go. Bauan's usual number of plant nurseries fell from 3.6 to 0.8. In the four towns 21 of
+482 counted entries left, and the first business stayed the same. By the same reading about 7 in 100 of the rest still do
+not belong.
+
+**2. Claude reads what is left** (`tools/location/claude_check.js`, off until there is a key). For each paid order the
+job sends the numbered shop names with their kinds and distances, the town and barangay, the size and road of the
+lot, what is beside it and the first six businesses. It never sends the customer's name, contact, own words, order
+number or pin. Claude can answer only with line numbers, four reasons (wrong kind, other town, listed twice, not a
+shop) and one of four doubts about a business (local rules, a market nearby, space, buyers). Then the program counts and ranks again by
+its own rules:
+
+- a marked entry leaves the count; the usual number stays as it is;
+- a doubt only moves a business down. It is never "best-backed" or a clear yes to an idea, and the reader gets one
+  of our own four sentences. No word Claude writes reaches a customer;
+- the report says that an AI read the names, how many it left out, and that it can be wrong. Report orders lists
+  the entries and the doubts under "What the AI check marked", so the person who checks the report can disagree;
+- Claude is told never to judge whether a shop has closed;
+- when it marks over a third of the list (and more than six), refuses, takes over two and a half minutes, or answers in another form, its
+  answer is set aside and the report goes out as the rules made it. The job's log shows counts only.
+
+To turn it on: make a key at the Claude Console (platform.claude.com, paid apart from a Claude subscription), set a
+monthly spending limit there, and save the key as the **GitHub** secret `ANTHROPIC_API_KEY` (repository Settings >
+Secrets and variables > Actions). Never put it in the repository or in chat. To turn it off, remove the secret.
+
+What it costs is an estimate until the first real run: a question for Bauan (258 names) is about 6,000 tokens. With
+the answer that is likely ten to twenty US cents a report on `claude-opus-5-6` ($4 and $20 per million tokens in December 2026).
+The log line "Claude check" gives the real tokens. This model keeps what it is sent for 30 days, which is
+one more reason that nothing about the customer goes along.
+
+Not tested with a real key: the tests use answers written by hand, and the official SDK was tried against a stand-in
+server on the same machine. Watch the first reports. Tests: `location_rightkind.py`, `location_claude_check_node`.
+
 ## Pictures, demand, traffic and money
 
 Besides the tables, a report can hold these parts. Each is optional: when one is absent, the page,

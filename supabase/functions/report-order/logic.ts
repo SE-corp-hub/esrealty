@@ -2,7 +2,7 @@
 // tests/report_order_node.js and tests/report_guard_node.js can load this file as it is.
 // index.ts (same folder) does the talking to Supabase and PayMongo.
 
-export const PRIVACY_NOTICE_VERSION = "2026-12-26";
+export const PRIVACY_NOTICE_VERSION = "2026-12-27";
 export const PRODUCT = "location-business-report";
 export const DEFAULT_PRICE_CENTAVOS = 99900;
 export const ORDER_EXPIRES_MS = 60 * 60 * 1000;
@@ -413,6 +413,7 @@ function economyProblems(e: unknown, bad: Say): void {
   for (const k of ["loans", "country", "jobs"]) if (e[k] != null && (!isObj(e[k]) || !isNum(e[k].pct))) bad("economy." + k, "Needs its figure");
 }
 
+const AI_WHY = ["wrong_kind", "other_town", "listed_twice", "not_a_shop"], AI_DOUBT = ["rules", "market", "space", "buyers"];
 export function validateReport(report: unknown, orderNo: string): Problem[] {
   const p: Problem[] = [];
   const bad = (where: string, problem: string) => { if (p.length < 60) p.push({ where, problem }); };
@@ -428,6 +429,9 @@ export function validateReport(report: unknown, orderNo: string): Problem[] {
     if (!isText(about.map_release, 40)) bad("about.map_release", "Needs the map release date");
     if (!Array.isArray(about.sources) || !about.sources.length || about.sources.length > 20) bad("about.sources", "Needs 1 to 20 sources");
     else about.sources.forEach((s: any, i: number) => { if (!isObj(s) || !isText(s.name, 160)) bad("about.sources[" + i + "]", "Needs a name"); });
+    // What the AI check read, left out and doubted (tools/location/claude_check.js): names from the map and fixed words only.
+    const ai = about.ai, marks = (x: any, most: number, words: string[]) => Array.isArray(x) && x.length <= most && x.every((r: any) => isObj(r) && isText(r.name, 80) && words.includes(r.why));
+    if (ai != null && !(isObj(ai) && ai.by === "claude" && Number.isInteger(ai.read) && ai.read >= 0 && marks(ai.left_out, 200, AI_WHY) && marks(ai.doubts, 6, AI_DOUBT))) bad("about.ai", "Needs what was read, left out and doubted");
   }
 
   const place = report.place;

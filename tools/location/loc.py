@@ -16,6 +16,7 @@ import sys, re, math, os, json, time, collections, numpy as np, rasterio, raster
 from rasterio.windows import from_bounds
 from scipy.signal import fftconvolve
 from listed import listed  # leaves out the shops Facebook has stopped listing: listed.py beside this file
+from rightkind import misplaced,right  # leaves out what the shop's own name says is another trade, another town or listed twice: rightkind.py
 os.environ.update(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR")
 POP="/vsicurl/https://dataforgood-fb-data.s3.amazonaws.com/hrsl-cogs/hrsl_general/hrsl_general-latest.vrt"
 # business: (map categories, words in the name, km its customers come from, spending group, kind)
@@ -44,7 +45,7 @@ B={
 "milk tea/drinks":("non_alcoholic_beverage_venue smoothie_juice_bar","milk ?tea|boba",.5,"eating out","C"),
 "bar/nightlife":("bar lounge",r"resto ?bar|\bktv\b|videoke|karaoke",1,"alcohol+tobacco","C"),
 "tailoring/alterations":("sewing_and_alterations","tailor|patahian|modista|dress ?maker|alteration",1,"clothing","N"),
-"clothing/shoes":("clothing_store shoe_store womens_clothing_store fashion_accessories_store",r"ukay|boutique|apparel|\brtw\b",1,"clothing","C"),
+"clothing/shoes":("clothing_store shoe_store womens_clothing_store fashion_accessories_store",r"\bukay|boutique|apparel|\brtw\b",1,"clothing","C"),
 "phones/electronics":("electronics_store","cellphone|gadget",1,"phone+internet","C"),
 "furniture/appliances":("furniture_store appliance_store home_goods_store","furniture|appliance",1,"durables","C"),
 "hardware":("hardware_store building_supply_store home_improvement_store","hardware|construction supply",1,"house upkeep","C"),
@@ -160,6 +161,7 @@ class Area:
             key=(re.sub(r"\W","",n.lower())[:14],round(la/.003),round(lo/.003))
             if p["confidence"]<.5 or "closed" in (p["operating_status"] or "") or key in seen: continue
             seen.add(key); s.P.append((la,lo,n,p["basic_category"] or "",((p["addresses"] or [{}])[0] or {}).get("locality") or "",t.get("primary") or "",(t.get("hierarchy") or [""])[0],p["confidence"],p["id"][:8]))
+        gone=misplaced(s.P,s.k,{r["province"] for r in census() if r["province"]}); s.P=[p for p in s.P if p not in gone]
     def to_census(s,a,t):
         # The population map is of about 2020 and is wrong by a different amount in each town. Every town
         # whose whole outline is in the window is scaled to its own 2024 census count. A town whose count is
@@ -190,7 +192,11 @@ class Area:
     def km(s,p): return math.hypot((p[0]-s.lat)*111,(p[1]-s.lon)*111*s.k)
     def at(s,p): return f"{round((p[1]-s.lon)*111320*s.k)},{round((s.lat-p[0])*110900)}"  # metres east and south of the pin
     def find(s,b):
-        c,w=B[b][:2]; c=set(c.split()); return [p for p in s.P if p[3] in c or p[5] in c or re.search(w,p[2].lower())]
+        c,w=B[b][:2]; c=set(c.split()); o=[]
+        for p in s.P:
+            filed=p[3] in c or p[5] in c
+            if (filed or re.search(w,p[2].lower())) and right(b,p[2],p[5] or p[3],not filed): o.append(p)
+        return o
     def core(s):
         m=np.zeros((s.n,s.n),bool); e=int(.1/S); m[e:-e,e:-e]=True; return m
 def site(lat,lon):

@@ -15,7 +15,10 @@
  * of similar places that have more of it than this spot, and the people within a walk against the number
  * the shops of its kind usually have around them. It is weighed down when it depends on things the
  * figures do not see (passing traffic, visitors). A spot no road reaches says so before anything else.
- * When the figures are too thin to say anything, quick() answers { skip } and a person decides. */
+ * When the figures are too thin to say anything, quick() answers { skip } and a person decides.
+ *
+ * When Claude read the shop list first (claude_check.js), the record holds `ai`, and a business can hold a `doubt`.
+ * A doubt moves the business down and is said in one of the fixed sentences of DOUBT; it never moves one up. */
 "use strict";
 const fs = require("fs");
 const { draft, entry, whatIf } = require("./draft_report.js");
@@ -52,6 +55,13 @@ const NEXT = {
   "town centre": "Stand at the lot at 7 AM and at 5 PM and count the people who walk past. This business needs that walk-by traffic.",
   "roadside": "Count the vehicles that pass the lot in ten minutes at 7 AM and at 5 PM, and check that they can pull over safely.",
   "destination": "Ask two businesses of this kind nearby where their customers come from, and how full they are on weekdays.",
+};
+// What can speak against a business here (claude_check.js picks the word, the sentence is ours).
+const DOUBT = {
+  rules: "Ask the town hall about it first. There can be limits on this business near homes, schools or churches.",
+  market: "A market or a big store nearby may sell this already. Look inside before you plan it.",
+  space: "This place may be too small or too hard to reach for it. Measure before you plan it.",
+  buyers: "The people it needs may not be the ones who live here. Ask a few of them first.",
 };
 const nf = (n) => Math.round(n).toLocaleString("en-US");
 const money = (v) => (v >= 1e9 ? "\u20b1" + (v / 1e9).toFixed(1) + " billion" : v >= 1e6 ? "\u20b1" + (v / 1e6).toFixed(1) + " million" : "\u20b1" + nf(v));
@@ -113,7 +123,7 @@ function quick(d, order, today) {
   const place = PLACE.of(lot), hidden = (b) => place.up && LAND.UPSTAIRS.indexOf(b.name) === -1;
   // Farm supplies need farms around: left out where nearly all the ground is built up.
   const noFarms = ((near.cover || {})["built-up"] || 0) >= 70;
-  const weight = (b) => (tooBig(b) || (noFarms && b.name === "agri supply/feeds") ? 0 : (fit.weight[b.kind] != null ? fit.weight[b.kind] : 0.5) * (room(b).level === 1 ? 0.85 : 1) * (hidden(b) ? 0.5 : 1));
+  const weight = (b) => (tooBig(b) || (noFarms && b.name === "agri supply/feeds") ? 0 : (fit.weight[b.kind] != null ? fit.weight[b.kind] : 0.5) * (room(b).level === 1 ? 0.85 : 1) * (hidden(b) ? 0.5 : 1) * (DOUBT[b.doubt] ? 0.6 : 1));
   // On a map that misses shops, "none here" is weak news: its part of the score counts only as far as the map is
   // filled, so those businesses drop behind the ones the map does show (js/location_shops.js, unsure).
   const unsure = SHOPS.unsure, filled = SHOPS.filled(d), thinMap = SHOPS.thin(d), room1 = (b) => more(b) * (unsure(b) ? filled : 1);
@@ -124,7 +134,7 @@ function quick(d, order, today) {
   let ranked = open.filter((b) => score(b) > 0 && enough(b) > 0).sort(byScore).slice(0, 8);
   // A clear gap: fewer here than three in four similar places have, or more than half of them have
   // more, or none here where close to half of them have one.
-  const clear = (b) => !unsure(b) && (b.here < b.usual_low || more(b) >= 55 || (b.here === 0 && more(b) >= 45));
+  const clear = (b) => !unsure(b) && !DOUBT[b.doubt] && (b.here < b.usual_low || more(b) >= 55 || (b.here === 0 && more(b) >= 45));
   // Where nothing passes the rule (a city centre, a visitor town), the report still shows the three
   // businesses nearest to a gap, those least above their usual number, and says that none stands out.
   // sameArea: the similar places share this pin's own shops (the busiest spot of its area, a small island).
@@ -180,7 +190,7 @@ function quick(d, order, today) {
   };
   const likely = (b) => (b.likely >= 1 ? " Maps miss most of them: about " + nf(b.likely) + (b.likely === 1 ? " is" : " are") + " likely within " + far(b) + ", so count on foot." : "");
   const gapLine = (b) => SHOPS.shows(b, far(b)) + (unsure(b) ? ". Check Google Maps first." : b.likely != null ? "." + likely(b) : quiet && b.usual < 0.5 ? ", and similar places rarely have one." : more(b) < 10 ? ", and few similar places have more." : ", and about " + inTen(more(b)) + " in 10 similar places have more.") + (peopleLine(b) ? " " + peopleLine(b) : "");
-  r.businesses = ranked.map((b) => entry(b, gapLine(b) + (KIND_NOTE[b.kind] ? " " + KIND_NOTE[b.kind] : "")));
+  r.businesses = ranked.map((b) => entry(b, gapLine(b) + (DOUBT[b.doubt] ? " " + DOUBT[b.doubt] : "") + (KIND_NOTE[b.kind] ? " " + KIND_NOTE[b.kind] : "")));
 
   // The customer's own ideas, each against the same figures.
   const ideas = [];
@@ -200,7 +210,7 @@ function quick(d, order, today) {
     const outBy = !big ? null : takes.why === "ground" ? [" It needs open ground, and this is a space inside a building.", "A lot of its own, of about " + nf(takes.usual) + " sqm."] : takes.why === "building" ? [" It needs a building, and you chose to build none.", "A building on the lot, or a place that already has one."]
       : takes.why === "front" ? [" It needs a longer road front than this lot has.", "A lot with a longer front on the road."] : takes.floor ? [" It needs at least " + nf(takes.least) + " sqm of floor, more than this place has.", "A bigger space, of about " + nf(takes.usual) + " sqm."] : [" It needs at least " + nf(takes.least) + " sqm of land, more than this lot has.", "A bigger lot, of about " + nf(takes.usual) + " sqm."];
     if (big && takes.why === "ground") r.numbers.push(takes.usual);
-    const call = big ? "not_backed" : outside ? (noRoad ? "not_backed" : "test") : enough(b) === 0 || b.here > b.usual_high || (more(b) < 30 && !rare) ? "not_backed" : more(b) >= 60 && score(b) > 0 && !noRoad && !unsure(b) ? "go" : "test";
+    const call = big ? "not_backed" : outside ? (noRoad ? "not_backed" : "test") : enough(b) === 0 || b.here > b.usual_high || (more(b) < 30 && !rare) ? "not_backed" : more(b) >= 60 && score(b) > 0 && !noRoad && !unsure(b) && !DOUBT[b.doubt] ? "go" : "test";
     ideas.push({ name: String(text).slice(0, 80), call, key, outside, big, why0: takes.why || (takes.floor ? "floor" : ""), few: enough(b) === 0,
       why: (noRoad ? "No road reaches the spot yet. " : "") + (b.here === 0 || b.gone || b.extra ? SHOPS.shows(b, far(b), ".") : "The map already shows " + nf(b.here) + " within " + far(b) + ".") + (unsure(b) ? " Check Google Maps first." : b.likely != null ? likely(b) : rare ? " Similar places rarely have one." : " Similar places usually have " + usualRange(b) + (more(b) < 10 ? ", and few have more than this spot." : ", and about " + inTen(more(b)) + " in 10 have more than this spot.")) + (enough(b) === 0 && !bigger ? " " + peopleLine(b) : "") + (big ? outBy[0] : bigger ? " Its buyers also travel from farther than 1 km, and this report counts only the people within a walk." : outside ? (visitors ? " Visitors are not in these figures, so they cannot settle it here." : centre ? " Buyers from outside the area are not in these figures, so they cannot settle it here." : " Few places are like this spot, so these figures cannot settle it here.") : score(b) === 0 ? " " + KIND_NOTE[b.kind] : "") + (yourWord(b) && call !== "not_backed" ? " This rests on what you told us about the shops nearby, so look again before you spend." : ""),
       would_change: big ? outBy[1] : noRoad ? "A written right of way and a road that a tricycle can use." : call === "not_backed" ? "Proof that buyers will come from farther away, such as orders or bookings from other towns." : outside ? "A count of how busy the same shops nearby are, on a weekday and on a weekend." : "A count of the same shops on the ground. Small shops are often missing from the map." });
@@ -320,6 +330,15 @@ function quick(d, order, today) {
     if (row) row.asked = true; else r.businesses.push({ ...entry(subject, idea.why), asked: true });
   }
 
+  // What Claude marked: said among the limits, listed for the office, and counted under "left out".
+  if (d.ai) {
+    const n = d.ai.left_out.length;
+    r.about.ai = d.ai;
+    r.numbers.push(d.ai.read, n);
+    r.checks.limits.push("An AI (Claude) read the " + nf(d.ai.read) + " shop names behind the counts" + (n ? " and left out " + nf(n) + (n === 1 ? " entry" : " entries") + " that the map lists under the wrong business, in the wrong town or twice" : " and found none to leave out") + ". It can be wrong too, so a person checks the list again.");
+    r.about.sources = r.about.sources.slice(0, 19).concat({ name: "Claude, an AI by Anthropic: check of the shop names" });
+    if (n) notes.unshift("Left out of the counts by an AI check: " + nf(n) + (n === 1 ? " entry" : " entries") + " that the map lists under the wrong business, in the wrong town or twice.");
+  }
   delete r.about.census_year;
   // The page and the PDF mark a report with this flag as "not yet checked". Publishing removes it.
   r.about.quick = true;

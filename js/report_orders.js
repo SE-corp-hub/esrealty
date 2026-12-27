@@ -230,7 +230,7 @@
       (o.status !== "awaiting_payment" && o.status !== "expired" ? '<button type="button" class="btn btn-sm" data-ro-link>Get the customer\u2019s link</button>' : "") + '</div>' +
       '<p class="mt-8" data-ro-link-out role="status" style="overflow-wrap:anywhere"></p></div>';
 
-    if (canReport) html += shopsHtml(o);
+    if (canReport) html += aiHtml(o) + shopsHtml(o);
     if (canReport) {
       html += '<div class="card card-pad mb-24"><h3>' + (o.status === "ready" ? "Publish a corrected report" : "Load the finished report") + '</h3>' +
         '<p class="dim mt-8">Choose report.json or paste it below. The program checks its shape and refuses any figure in a sentence that the calculator did not produce.</p>' +
@@ -251,6 +251,17 @@
     html += '<div class="card card-pad"><h3>What happened</h3>' + ((one.events || []).length ? '<div class="table-wrap mt-8"><table class="data">' + one.events.map(function (e) { return '<tr><td class="dim">' + esc(manila(e.created_at)) + '</td><td>' + esc(String(e.kind).replace(/_/g, " ")) + '</td><td class="dim tiny">' + esc(e.detail && Object.keys(e.detail).length ? JSON.stringify(e.detail).slice(0, 200) : "") + '</td></tr>'; }).join("") + '</table></div>' : '<p class="dim mt-8">Nothing yet.</p>') + '</div>';
     return html;
   }
+  /* What the AI check left out of the counts and what it doubts (tools/location/claude_check.js), for a person to check. */
+  var AI_WHY = { wrong_kind: "Another kind of business", other_town: "Branch of another town", listed_twice: "Listed twice", not_a_shop: "Not a shop" };
+  var AI_DOUBT = { rules: "Local rules may limit it here", market: "A market or big store nearby may sell it", space: "The place may be too small or hard to reach", buyers: "Its buyers may not live here" };
+  function aiHtml(o) {
+    var ai = ((o.quick_report || {}).about || {}).ai; if (!ai) return "";
+    var out = ai.left_out || [], doubts = ai.doubts || [];
+    return '<div class="card card-pad mb-24"><h3>What the AI check marked</h3><p class="dim mt-8">Claude read ' + esc(ai.read) + ' shop names of the quick report. ' + (out.length ? "These entries are not in its counts. If one belongs there, correct the count before you publish." : "It left none out.") + '</p>' +
+      (out.length ? '<div class="table-wrap mt-8"><table class="data"><tr><th>Shop</th><th>Left out of</th><th>Why</th></tr>' + out.map(function (x) { return '<tr><td>' + esc(x.name) + '</td><td>' + esc(x.kind) + '</td><td>' + esc(AI_WHY[x.why] || x.why) + '</td></tr>'; }).join("") + '</table></div>' : "") +
+      (doubts.length ? '<h4 class="mt-16">Doubts about the first businesses</h4><ul class="mt-8">' + doubts.map(function (x) { return '<li><b>' + esc(x.name) + '</b>: ' + esc(AI_DOUBT[x.why] || x.why) + '</li>'; }).join("") + '</ul>' : "") + '</div>';
+  }
+
   /* Call, look at the page or go there, then mark what you found. Saving counts this order's quick report again,
      and every later order nearby starts from it for 180 days. */
   function shopsHtml(o) {

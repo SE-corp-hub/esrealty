@@ -20830,7 +20830,7 @@ const ccBtn = e.target.closest("[data-cc-calc]");
   function adminReportOrders() {
     const RO = window.ESREALTY_REPORT_ORDERS;
     if (RO) return RO.html();
-    window.ESREALTY_UTIL.loadScriptOnce("js/report_orders.js?v=2", "ESREALTY_REPORT_ORDERS").then(() => {
+    window.ESREALTY_UTIL.loadScriptOnce("js/report_orders.js?v=3", "ESREALTY_REPORT_ORDERS").then(() => {
       if (window.ESREALTY_REPORT_ORDERS && state.view === "admin" && state.adminTab === "report-orders") render();
     });
     return '<div class="card card-pad" role="status">Loading the report orders…</div>';
