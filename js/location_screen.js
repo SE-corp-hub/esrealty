@@ -47,31 +47,23 @@
     return t[0] === "+" && d.slice(0, 2) !== "63" && d.length >= 8 && d.length <= 15;
   }
 
-  /* ---------------- how full the map is ---------------- */
-  /* data/location-snapshot/cover.png (tools/location/cover.py): one dot for each 0.01 degree, north at the top. */
-  function dot(lat, lon, c) { var x = Math.floor((lon - c.lon0) / c.step + 1e-9), y = c.rows - 1 - Math.floor((lat - c.lat0) / c.step + 1e-9); return x >= 0 && y >= 0 && x < c.cols && y < c.rows ? { x: x, y: y } : null; }
-  /* The picture shows grey steps for its four answers. */
-  function level(rgb) { return [[255, 0], [225, 1], [190, 2], [60, 3]].sort(function (a, b) { return Math.abs(rgb[0] - a[0]) - Math.abs(rgb[0] - b[0]); })[0][1]; }
-
   /* ---------------- the checks ---------------- */
-  /* `env`: cover (0 to 3, null when not known), shops (how many the form listed), past (earlier orders of this
-   * phone: paid, lat, lon, idea, at), now (milliseconds). */
+  /* `env`: sure (is the pin in an area we cover: js/location_sure.js; null when not known), shops
+   * (how many the form listed), past (earlier orders of this phone: paid, lat, lon, idea, at), now (milliseconds). */
   function check(form, env) {
     form = form || {}; env = env || {};
-    var out = [], lot = form.lot || {}, p = PLACE.of(lot), place = form.place || {}, add = function (k, level, step, say, vars) { out.push({ k: k, level: level, step: step, say: say, vars: vars || {} }); };
+    var out = [], lot = form.lot || {}, p = PLACE.of(lot), add = function (k, level, step, say, vars) { out.push({ k: k, level: level, step: step, say: say, vars: vars || {} }); };
     var idea = form.mode === "idea", list = idea && IDEA ? (form.ideas || []).filter(Boolean).map(function (t) { return { text: t, k: IDEA.classify(t) }; }) : [];
 
     if (form.lat == null || form.lon == null) add("pin", "stop", 1, "There is no pin yet.");
-    else if (place.water) add("pin", "stop", 1, "The pin is in the water. Move it onto land.");
-    else if (/^(search|list)$/.test(form.pinBy || "")) add("pin", "warn", 1, "The pin is where the search put it, often the middle of the barangay. Move it to your exact lot.");
+    else if (env.sure === false) add("pin", "stop", 1, "We do not cover this spot yet. Choose another area.");
+    else if (form.pinBy === "list") add("pin", "warn", 1, "The pin is only in the middle of the barangay. Move it to your exact lot.");
     else add("pin", "ok", 1, "The pin is on the spot you chose.");
 
     if (form.way && form.way.level !== "ok") add("road", "warn", 1, "No road is near this pin on the map.");
     else if (form.way) add("road", "ok", 1, "A road is near the pin.");
 
-    if (env.cover === 0) add("map", "warn", 1, "Almost nobody lives near this pin. A shop here would have few customers.");
-    else if (env.cover === 1) add("map", "warn", 1, "Little is on the map here, so the report may say less. If it is too little, you get your money back.");
-    else if (env.cover) add("map", "ok", 1, env.cover === 3 ? "The map is full here." : "The map is fairly full here.");
+    if (env.sure) add("map", "ok", 1, "Our map knows this area well enough.");
 
     if (!p.told) add("place", "stop", 2, "Tell us about the place first."); else add("place", "ok", 2, "We know what kind of place it is.");
     var room = LAND.roomOf(lot), typed = p.inside ? lot.floor : lot.sqm, exact = room && room.exact;
@@ -86,11 +78,10 @@
     var front = LAND.readFront ? LAND.readFront(lot.frontage) : 0;
     if (front && land && !p.unit && front > land.hi / 2) add("front", "warn", 3, "The road front is too long for this lot size. Check both.");
 
-    if (idea && !(form.ideas || []).filter(Boolean).length) add("idea", "stop", 4, "Tell us the business idea to check.");
+    if (idea && !(form.ideas || []).filter(Boolean).length) add("idea", "stop", 4, "Choose the business.");
     list.forEach(function (x, i) {
       var key = i ? "idea2" : "idea", f = x.k.type === "business" ? LAND.fits(x.k.key, lot) : null;
-      if (x.k.type === "other") add(key, "stop", 4, "\u201c{idea}\u201d is not a business we can test.", { idea: x.text });
-      else if (x.k.type === "unknown") add(key, "warn", 4, "We have no figures for \u201c{idea}\u201d yet. A person will look at it, and the report still ranks other businesses.", { idea: x.text });
+      if (!f) add(key, "stop", 4, "Choose the business from the list.");
       else if (f.level === 0) add(key, "warn", 4, "\u201c{idea}\u201d does not fit this place. The report will say so and rank the ones that fit.", { idea: x.text });
       else add(key, "ok", 4, "We can test \u201c{idea}\u201d.", { idea: x.text });
     });
@@ -115,5 +106,5 @@
     return { stop: of("stop"), warn: w, ok: of("ok"), key: w.map(function (x) { return x.k; }).sort().join(" ") };
   }
 
-  return { check: check, sum: sum, mailMeant: mailMeant, phoneOk: phoneOk, dot: dot, level: level, RENT: RENT, PRICE: PRICE };
+  return { check: check, sum: sum, mailMeant: mailMeant, phoneOk: phoneOk, RENT: RENT, PRICE: PRICE };
 });

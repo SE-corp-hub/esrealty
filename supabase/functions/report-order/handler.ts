@@ -1,7 +1,7 @@
 import {
   cleanFacts, cleanMobile, cleanNoted, cleanPlace, cleanShops, contactMatches, DEFAULT_PRICE_CENTAVOS, inPhilippines, isLinkCode, isOrderNo, isPhMobile, linkCode,
   looksLikeEmail, looksLikePhone, manilaLabel, maskContact, mergeShops, noticeText, numberGuard, ORDER_EXPIRES_MS, orderNoFrom,
-  PRIVACY_NOTICE_VERSION, PRODUCT, readPaidEvent, readRefundEvent, readSession, readySlot, refundRefusal, sameOrder, sameText, sha256Hex, SHOPS_MOST, str, validateOrder,
+  NOT_COVERED, PRIVACY_NOTICE_VERSION, PRODUCT, readPaidEvent, readRefundEvent, readSession, readySlot, refundRefusal, sameOrder, sameText, sha256Hex, SHOPS_MOST, str, sureAt, validateOrder,
   validateReport, verifyPaymongoSignature, wrongSpot, type SessionPay,
 } from "./logic.ts";
 
@@ -40,6 +40,7 @@ let GOOGLE_MAPS_BROWSER_KEY = "";
 function configure(deps: Deps) {
   createClient = deps.createClient;
   env = deps.env;
+  areas = null;
   const list = (v: string) => v.split(",").map((x) => x.trim()).filter(Boolean);
   SITE_URL = (env("SITE_URL") ?? "https://esrealty.extraricestore.workers.dev").replace(/\/$/, "");
   PAYMONGO_SECRET_KEY = env("PAYMONGO_SECRET_KEY") ?? "";
@@ -426,6 +427,20 @@ async function getConfig(ctx: Ctx) {
   });
 }
 
+// The areas a report can be ordered for. The file comes from the site itself and changes every month, so it is read
+// again after an hour. When the site does not answer, the page's own check has to do: a sale is not refused for that.
+let areas: any = null, areasAt = 0;
+async function coveredPlace(lat: number, lon: number, chosen: any) {
+  if (!areas || Date.now() - areasAt > 3600_000) {
+    try {
+      const r = await fetch(SITE_URL + "/data/location-snapshot/sure.json", { signal: QUICKLY() }), d = r.ok ? await r.json() : null;
+      if (!d || !Array.isArray(d.towns) || !d.towns.length) throw new Error("status " + r.status);
+      areas = d; areasAt = Date.now();
+    } catch (err) { console.error("report-order areas", (err as Error).message); if (!areas) return cleanPlace(chosen); }
+  }
+  return sureAt(areas, lat, lon, chosen);
+}
+
 async function createOrder(ctx: Ctx, req: Request) {
   const body = await readJson(req);
   const s = await settings(ctx);
@@ -433,6 +448,9 @@ async function createOrder(ctx: Ctx, req: Request) {
   if (!s.enabled && !(await staff(ctx, req))) return json({ error: "Location reports are not open for orders yet" }, 403);
   const v = validateOrder(body);
   if (!v.ok) return json({ error: v.error }, 400);
+  const covered = await coveredPlace(v.order.lat, v.order.lon, v.order.place);
+  if (!covered) return json({ error: NOT_COVERED }, 400);
+  v.order.place = covered;
   // Twenty, not five: a mobile network puts many customers behind one address.
   if (!(await allow(ctx, "order", 20))) return json({ error: "Too many orders from this connection. Please try again in an hour" }, 429);
   const due = await promise(ctx, s, Date.now());
@@ -524,8 +542,10 @@ async function saveFacts(ctx: Ctx, req: Request, orderNo: string) {
     const lat = Number(pin.lat), lon = Number(pin.lon);
     if (!inPhilippines(lat, lon)) return json({ error: "The pin must be on land in the Philippines" }, 400);
     if (o.pin_changes >= 1) return json({ error: "The pin was already changed once" }, 409);
+    const covered = await coveredPlace(lat, lon, pin.place);
+    if (!covered) return json({ error: NOT_COVERED }, 400);
     patch.lat = Math.round(lat * 1e6) / 1e6; patch.lon = Math.round(lon * 1e6) / 1e6;
-    patch.place = cleanPlace(pin.place); patch.pin_changes = 1; patch.snapshot = null;
+    patch.place = covered; patch.pin_changes = 1; patch.snapshot = null;
     // What was said of the shops belongs to the old spot when the pin moved farther than a short walk.
     if (Math.hypot((lat - o.lat) * 111000, (lon - o.lon) * 108000) > 300) patch.shops = [];
   }

@@ -99,6 +99,8 @@ jobs:
         run: python tests/location_listed.py
       - name: Run the test of names under the wrong kind of business
         run: python tests/location_rightkind.py
+      - name: Run the test of the comparison with the whole country
+        run: python tests/location_country.py
 
   database-tests:
     name: Database access rules (Postgres)

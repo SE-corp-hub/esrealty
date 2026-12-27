@@ -169,12 +169,18 @@ How the quick report decides, so nobody has to guess:
   verdict reads "No business clearly stands out", and names the nearest to a gap. Where nothing
   qualifies at all (a city centre), the three businesses least above their usual number are shown.
 - Similar places are taken more than 5 km from the pin (`loc.py`), so they do not share its shops.
-  Where fewer than 25 such places exist, the pin's own surroundings are used, the record says
-  `same_area`, and the report makes no best-backed claim and lists nothing to avoid.
+  Where fewer than 25 such places exist nearby, and for a busy centre (500 places or more within 3 km, and twice
+  what places with as many people have), they come from the whole country instead (`tools/location/country.py`
+  and `data/location-snapshot/country.npz`; the record says `country`). A busy centre is held against centres
+  whose map is as full as its own, within one and a half times, because buyers from outside come to those too.
+  It takes 25 places in three towns or more. Where even that fails, the pin's own surroundings are used, the
+  record says `same_area`, and the report makes no best-backed claim and lists nothing to avoid.
 - A visitor area (40 or more places to stay, and either twice the usual number or three for every
-  thousand people within 10 km) and a busy centre (twice the shops of places with the same
-  number of people) are named in the notes, and confidence is low: buyers from outside are not in
-  the figures. There a crowded count does not sink the customer's idea; the call is to test it.
+  thousand people within 10 km) is named in the notes, and confidence is low: buyers from outside are not in
+  the figures. There a crowded count does not sink the customer's idea; the call is to test it. A busy centre
+  is treated the same way only where it could not be held against other centres. Where it could, the count
+  stands, and the report still says that buyers from outside are not in it. A loose match (people more than
+  twice as many or as few) taken from the whole country is never called sure.
 - The customer's own idea is called a good fit when 60% or more of similar places have more of it
   than this spot, not backed when under 30% do or the spot already has more than the usual range,
   and worth a small test in between. What the customer typed is sorted by `js/location_idea.js`,
@@ -512,10 +518,33 @@ it. Set the line again when a map release changes much. On such a spot:
 Google's shops are still never counted. A record made before this rule has no `places_1km` and reads as it did.
 
 **Files and upkeep.** The monthly job makes `data/location-snapshot/shops/` (the shops of Batangas, in
-144 small files by place) and `cover.png` with `cover.json` (how full the map is anywhere in the country, one dot
-for about 1 km) with the free numbers. Outside Batangas step 5 has no list, and the shops can be corrected on
-the order page. Tests: `location_screen_node`, `location_shops_node`, `quick_report_node`,
-`report_order_node`, `test_report_orders.sql` and the browser test.
+144 small files by place) with the free numbers, and the two files of the next section. Outside Batangas step 5 has
+no list, and the shops can be corrected on the order page. Tests: `location_screen_node`, `location_shops_node`,
+`quick_report_node`, `report_order_node`, `test_report_orders.sql` and the browser test.
+
+### Only areas where the report is sure
+
+**The owner's words** (2026-12-27): "Make the fill out form drop down and select only areas are sure." The form used
+to take a pin anywhere, and at 41 of 71 test pins it let people pay for a report that then said shops were missing.
+
+"Sure" is the report's own word: the automatic report would say "We are fairly sure" (confidence `medium`) at that spot.
+`tools/location/sure.py` puts the same rules to every dot of about 280 m where people live, with a margin of 6% on
+every limit, and writes `data/location-snapshot/sure.json`: the barangays where half the people or more live at sure
+dots, with those dots. The list of December 2026 has 4,083 barangays in 279 towns and cities of 66 provinces, about one
+in five people of the country. What keeps the rest off is nearly always the map: under 175 places within 1 km.
+
+- The form (`js/location_sure.js`) offers province, city or town, and barangay from that list. The map shows the rest
+  in grey; a pin, a link or "use my location" outside it is refused with the reason, and the pin stays where it was.
+  The business is a list too, of the kinds the report has figures for.
+- The function asks the same file before it takes an order (`coveredPlace` in `handler.ts`), so an old page or a
+  hand-made request cannot buy a report elsewhere. It keeps the file for an hour. When the file cannot be read the
+  order goes on: the form has checked it already.
+- **Change a rule of confidence in `quick_report.js` or `loc.py`, and change it in `sure.py` too**, then run it again
+  (about two and a half minutes): `python tools/location/sure.py data/location-snapshot/sure.json`. It writes
+  `country.npz` beside it: every dot with 120 places or more within 1 km and a sample of the quieter ones, with the
+  shops of each kind around them. The monthly job makes both.
+
+Tests: `location_sure_node`, `location_country.py`, `quick_report_node`, `report_order_node` and the two browser tests.
 
 ### Names under the wrong business, and the Claude check
 
@@ -554,13 +583,14 @@ To turn it on: make a key at the Claude Console (platform.claude.com, paid apart
 monthly spending limit there, and save the key as the **GitHub** secret `ANTHROPIC_API_KEY` (repository Settings >
 Secrets and variables > Actions). Never put it in the repository or in chat. To turn it off, remove the secret.
 
-What it costs is an estimate until the first real run: a question for Bauan (258 names) is about 6,000 tokens. With
-the answer that is likely ten to twenty US cents a report on `claude-opus-5-6` ($4 and $20 per million tokens in December 2026).
-The log line "Claude check" gives the real tokens. This model keeps what it is sent for 30 days, which is
-one more reason that nothing about the customer goes along.
+Tried with a real key on 2026-12-27, on four towns, twice each: 1.6 to 7.4 US cents a report on `claude-opus-5-6`
+($4 and $20 per million tokens in December 2026) and 4 to 14 seconds, the dearest one Bauan with 258 names. Both runs
+marked the same lines but one, and 14 of the 15 names found to be wrong by hand beforehand were caught. That is a
+small trial and nobody checked it on the ground, so watch the first reports. The log line "Claude check" gives the
+tokens of each. This model keeps what it is sent for 30 days, which is one more reason that nothing about the customer
+goes along.
 
-Not tested with a real key: the tests use answers written by hand, and the official SDK was tried against a stand-in
-server on the same machine. Watch the first reports. Tests: `location_rightkind.py`, `location_claude_check_node`.
+Tests: `location_rightkind.py`, `location_claude_check_node`.
 
 ## Pictures, demand, traffic and money
 

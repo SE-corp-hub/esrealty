@@ -103,9 +103,9 @@ function quick(d, order, today) {
   const lot = order.lot || {}, goal = order.goal || {}, near = d.near || {};
   if ((d.refund || []).length) return { skip: "The data is too thin for an automatic report: " + d.refund.join("; ") };
   const r = draft(d, order.order_no, today, order);
-  if (!r.place.town) r.place.town = (order.place || {}).town || "";
-  if (!r.place.barangay) r.place.barangay = (order.place || {}).barangay || "";
-  if (!r.place.province) r.place.province = (order.place || {}).province || "";
+  // The customer picked the place from PSA's list of names (sure.json). The map's own names can be wrong near a border.
+  const picked = order.place || {};
+  if (picked.town) Object.assign(r.place, { barangay: picked.barangay || "", town: picked.town, province: picked.province || "" });
   if (!r.place.town) return { skip: "The town of this pin is not on the map" };
   if (r.people.rings.length < 2) return { skip: "No people figures for this pin" };
 
@@ -138,6 +138,8 @@ function quick(d, order, today) {
   // Where nothing passes the rule (a city centre, a visitor town), the report still shows the three
   // businesses nearest to a gap, those least above their usual number, and says that none stands out.
   // sameArea: the similar places share this pin's own shops (the busiest spot of its area, a small island).
+  // country: they are taken from the whole country; centre: this is a busy centre held against other busy centres, whose
+  // buyers come from outside as well, so the count of shops is a fair comparison (Country in loc.py).
   const none = !ranked.length;
   const above = (b) => b.here / (b.usual_high + 0.5);
   // One or two lines are too few to compare, so those nearest to a gap also fill a short list up to three.
@@ -148,7 +150,7 @@ function quick(d, order, today) {
   if (quiet) ranked = micro.filter((b) => weight(b) > 0 && b.people_low > 0 && b.people_here != null).sort((a, b) => near0(b) - near0(a)).slice(0, 5);
   else if (ranked.length < 3) ranked = ranked.concat(micro.filter((b) => ranked.indexOf(b) === -1 && weight(b) > 0 && b.people_low > 0 && b.people_here != null).sort((a, b) => near0(b) - near0(a)).slice(0, 3 - ranked.length));
   if (!ranked.length) return { skip: "No business the map counts fits this lot" };
-  const sameArea = !!(d.peers || {}).same_area;
+  const sameArea = !!(d.peers || {}).same_area, country = !!(d.peers || {}).country, centres = !!(d.peers || {}).centre;
   const stands = !none && !sameArea && clear(ranked[0]);
 
   // A visitor area: many places to stay within 1 km, far more than similar places have or four or more for
@@ -162,7 +164,7 @@ function quick(d, order, today) {
 
   const left = open.filter((b) => score(b) === 0);
   // Many shops within 500 m bring people from farther than a walk. They are not counted.
-  const lively = !centre && !visitors && (d.neighbours || {}).here >= 100 && d.neighbours.here > d.neighbours.usual_high;
+  const lively = !centre && !centres && !visitors && (d.neighbours || {}).here >= 100 && d.neighbours.here > d.neighbours.usual_high;
   const needRoad = left.filter((b) => b.kind === "roadside" && !tooBig(b)).slice(0, 3).map((b) => bare(b.name));
   const outFor = (why) => left.filter((b) => tooBig(b) && (room(b).why || "") === why).slice(0, 3).map((b) => bare(b.name));
   const needLand = outFor("").concat(outFor("front")), needGround = outFor("ground"), needWalls = outFor("building");
@@ -171,6 +173,8 @@ function quick(d, order, today) {
   if (all.some(yourWord)) notes.push("The counts use what you told us about the shops nearby. A person checks it for the final report.");
   if (visitors) notes.push("This is a visitor area. Visitors are not in the people count, so businesses that serve them can do better than the figures say.");
   if (centre) notes.push("This is a busy centre. Buyers come here from beyond the people who live nearby, so the figures understate demand.");
+  if (centres) notes.push("This is a busy centre, so it is compared with other busy centres of the country. Buyers also come from beyond the people who live nearby. They are not counted.");
+  else if (country) notes.push("Few places nearby are like this spot, so it is compared with similar places in the whole country.");
   if (lively) notes.push("The spot is among many shops, so people also come from farther than 1 km. They are not counted.");
   if (sameArea) notes.push("Few places in this part of the country are like this spot, so it is compared with its own surroundings. Read the usual range as a rough guide.");
   if (needRoad.length) notes.push("Left out because they need a lot on a through road: " + needRoad.join(", ") + ".");
@@ -261,11 +265,11 @@ function quick(d, order, today) {
   ];
   r.verdict.score_parts = ["People", "Gap", "Access", "Data"].map((name, i) => ({ name, points: parts[i], max: 25 }));
   r.verdict.score = parts.reduce((a, b) => a + b, 0);
-  r.verdict.confidence = parts[3] >= 12 && !visitors && !centre && !sameArea && !thinMap ? "medium" : "low";
+  r.verdict.confidence = parts[3] >= 12 && !visitors && !centre && !sameArea && !thinMap && !(country && tol > 2) ? "medium" : "low";
   r.verdict.confidence_why = "The map holds " + nf(cov.here || 0) + " places in the area around this pin" + (cov.usual > 0 ? ". Similar areas usually show about " + nf(cov.usual) + (cov.here < cov.usual ? ", so some small shops may be missing from it" : "") : "") + "."
     + (thinMap ? " Within 1 km it has only " + nf(d.coverage.places_1km) + ", too few to be sure that a shop is not there." : "")
     + (sameArea ? " Few places are like this spot, so the comparison is rough." : tol >= 2 ? " The similar places are a loose match, so the usual range is rough." : "")
-    + (visitors ? " Visitors are not counted." : centre ? " Buyers from outside the area are not counted." : "");
+    + (visitors ? " Visitors are not counted." : centre || centres ? " Buyers from outside the area are not counted." : "");
 
   // The location: tiles, ground cover, neighbours and notes, from the `near` facts.
   const roads = (near.roads || []).slice(0, 3).map((x) => ({ name: x.name || (ROAD[x.class] || "Road") + " (no name on the map)", m: x.m }));
@@ -281,7 +285,7 @@ function quick(d, order, today) {
   if (water) add(cap(String(water.name)), water.m, water.side, "water");
   neighbours.sort((a, b) => a.m - b.m);
   const locNotes = [];
-  if ((d.place || {}).town_from) locNotes.push("The map has no outline for this town, so its name comes from the " + d.place.town_from + ". Check that it is the right town.");
+  if ((d.place || {}).town_from && !picked.town) locNotes.push("The map has no outline for this town, so its name comes from the " + d.place.town_from + ". Check that it is the right town.");
   const sides = Object.keys(near.by_side || {}), total = sides.reduce((s, k) => s + near.by_side[k], 0);
   if (sides.length && near.by_side[sides[0]] >= 0.4 * total && total >= 20) locNotes.push("Most of the nearby buildings stand to the " + SIDE[sides[0]] + ".");
   if (access) locNotes.push(WAY.open(access) ? "The map shows a road at the pin: " + (access.road.name || access.road.label.toLowerCase()) + "." : access.road && access.road.m < 1000 ? "The nearest road on the map is " + nf(access.road.m) + " m away, so check how the lot itself is reached." : "No road is on the map near the pin, so check how the lot itself is reached.");

@@ -16,6 +16,7 @@ import sys, re, math, os, json, time, collections, numpy as np, rasterio, raster
 from rasterio.windows import from_bounds
 from scipy.signal import fftconvolve
 from listed import listed  # leaves out the shops Facebook has stopped listing: listed.py beside this file
+from country import Country,COUNTRY,TOLS  # the similar places of the whole country: country.py
 from rightkind import misplaced,right  # leaves out what the shop's own name says is another trade, another town or listed twice: rightkind.py
 os.environ.update(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR")
 POP="/vsicurl/https://dataforgood-fb-data.s3.amazonaws.com/hrsl-cogs/hrsl_general/hrsl_general-latest.vrt"
@@ -406,26 +407,31 @@ def data(lat,lon):
     s1,s5=pr[1][c,c],pr[5][c,c]
     # Similar places have as many people within 1 km, stand in the same kind of area, and are about as busy with shops
     # within 500 m: without the last rule a corner in a town centre would look crowded next to a back street.
-    # They are taken more than 5 km from the pin, so they do not share its shops. Where too few such places exist (the
-    # busiest spot of its area, a small island), the pin's own surroundings are used and the record says so: the
-    # comparison is then weak.
+    # They are taken more than 5 km from the pin, so they do not share its shops, and from some 50 km around. Where too few
+    # such places exist there (the busiest spot of its area, a small island), and for a busy centre, whose like are the
+    # centres of other cities, they are taken from the whole country (Country). Where even those are too few, the
+    # pin's own surroundings are used and the record says so: the comparison is then weak.
     every=A.grid([p[0] for p in A.P],[p[1] for p in A.P]); shops=A.ring(every,.5); busy=sum(A.km(p)<=.5 for p in A.P)
     yy,xx=np.indices((A.n,A.n)); far=np.hypot((yy-c)*S*111,(xx-c)*S*111*A.k)>5
     sim=lambda t:A.core()&(np.abs(np.log((pr[1]+1)/(s1+1)))<math.log(t))&(np.abs(np.log((pr[5]+1)/(s5+1)))<math.log(t))&(pr[1]>0)&(shops>=.5*busy-1)&(shops<=2.5*busy+60)
-    for tol in (1.25,1.5,2,3):
+    for tol in TOLS:
         m=sim(tol)&far
         if m.sum()>=600: break  # squares of 140 m: 600 of them are about 12 square km
-    same=bool(m.sum()<100)
-    if same: m=sim(tol)
     alike=A.core()&(np.abs(np.log((pr[1]+1)/(s1+1)))<math.log(tol))&(np.abs(np.log((pr[5]+1)/(s5+1)))<math.log(tol))  # as many people, however many shops
     T=A.ring(every,3)  # how full the map is around here, measured wide so that one empty street does not decide it
-    out["peers"]={"count":int(m.sum()),"tolerance":tol,"same_area":same}
-    out["coverage"]={"here":int(T[c,c]),"usual":round(float(np.median(T[alike&far])),1) if (alike&far).any() else 0}
+    usual=float(np.median(T[alike&far])) if (alike&far).any() else 0; few=bool(m.sum()<100); wide=None
+    if (few or (T[c,c]>=500 and T[c,c]>=2*usual)) and os.path.exists(COUNTRY):
+        land=Country(); wide=land.like(lat,lon,s1,s5,busy,T[c,c])
+    same=few and not wide
+    if same: m=sim(tol)
+    if wide: tol,usual=wide["tolerance"],wide["usual"]
+    out["peers"]={"count":len(wide["dots"])*4 if wide else int(m.sum()),"tolerance":tol,"same_area":same,**({"country":True,"centre":wide["centre"],"towns":wide["towns"]} if wide else {})}
+    out["coverage"]={"here":int(T[c,c]),"usual":round(usual,1)}
     # And right around the pin: every place on the map within 1 km. Similar places can be just as badly mapped, so
     # whether "none here" means anything is told by this count alone (js/location_shops.js, thin).
     out["coverage"]["places_1km"]=int(sum(A.km(p)<=1 for p in A.P))
     # Shops and places within 500 m, against the same count at similar places: neighbours bring people too.
-    q5=np.quantile(shops[alike],[.25,.5,.75]) if alike.any() else (0,0,0)
+    near5=land.n05[wide["alike"]] if wide else shops[alike]; q5=np.quantile(near5,[.25,.5,.75]) if near5.size else (0,0,0)
     out["neighbours"]={"here":int(busy),"usual":int(round(q5[1])),"usual_low":int(q5[0]),"usual_high":int(round(q5[2]))}
     k=A.k; h=.011; homes=[]  # house-size roofs within 1 km, in metres east and south of the pin
     for b in over("theme=buildings/type=building",["geometry"],lat,lon,h):
@@ -435,8 +441,8 @@ def data(lat,lon):
     out["roof_check"]={"house_roofs_1km":roofs,"people_from_roofs":round(roofs*HH),"people_on_map_1km":int(hold[1])}
     B_=[]
     for b in B:
-        f=A.find(b); r=B[b][2]; g=A.ring(A.grid([p[0] for p in f],[p[1] for p in f]),r).round()
-        v=g[m]; here=sum(A.km(p)<=r for p in f); nearest=min(f,key=A.km) if f else None; q=np.quantile(v,[.25,.75]) if v.size else (0,0)
+        f=A.find(b); r=B[b][2]
+        v=land.count(wide["dots"],b) if wide else A.ring(A.grid([p[0] for p in f],[p[1] for p in f]),r).round()[m]; here=sum(A.km(p)<=r for p in f); nearest=min(f,key=A.km) if f else None; q=np.quantile(v,[.25,.75]) if v.size else (0,0)
         # How many people the shops of this kind in the region have within the same distance: the middle one, and the
         # level three in four of them pass. A spot with fewer people than that has too few to live on.
         at=[(int((p[0]-A.y0)/S),int((p[1]-A.x0)/S)) for p in f]; lives=[pr[r][i,j] for i,j in at if 0<=i<A.n and 0<=j<A.n]

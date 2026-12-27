@@ -85,6 +85,14 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == 
   const hub = data(); hub.coverage = { here: 11351, usual: 2497.5 }; hub.numbers.push(11351, 2498);
   const hr = quick(hub, best, "2026-12-26").report;
   c("a busy centre is named: buyers from outside are not counted", (hr.about.quick_notes || []).some((s) => /busy centre/.test(s)) && hr.verdict.confidence === "low" && hr.checks.avoid.length === 0 && problems(hr).length === 0);
+  // The same centre held against other busy centres of the country: their buyers come from outside too, so the count stands.
+  const like = data(); like.coverage = { ...like.coverage, here: 11351, usual: 9800 }; like.peers = { count: 900, tolerance: 1.5, same_area: false, country: true, centre: true, towns: 12 }; like.numbers.push(11351, 9800);
+  const lr = quick(like, best, "2026-12-26").report;
+  c("a busy centre compared with other busy centres is sure of the count, and still says whose buyers are not in it", lr.verdict.confidence === "medium" && (lr.about.quick_notes || []).some((s) => /compared with other busy centres of the country.*not counted/.test(s)) && /Buyers from outside the area are not counted/.test(lr.verdict.confidence_why) && problems(lr).length === 0, lr.verdict.confidence + " " + JSON.stringify(problems(lr)));
+  const wide = data(); wide.coverage = { ...wide.coverage, usual: wide.coverage.here }; wide.peers = { count: 400, tolerance: 2, same_area: false, country: true, centre: false, towns: 9 };
+  const wr = quick(wide, best, "2026-12-26").report; wide.peers.tolerance = 3; const loose = quick(wide, best, "2026-12-26").report;
+  c("a spot with too few similar places nearby is compared with the whole country, and says so", wr.verdict.confidence === "medium" && (wr.about.quick_notes || []).some((s) => /similar places in the whole country/.test(s)) && problems(wr).length === 0, wr.verdict.confidence_why);
+  c("but a loose match there is not called sure", loose.verdict.confidence === "low", loose.verdict.confidence);
   const hi = quick(hub, { ...best, goal: { mode: "idea", ideas: ["coffee shop"] } }, "2026-12-26").report;
   hub.businesses.forEach((x) => { if (x.name === "coffee shop") { x.here = 482; x.usual_low = 350; x.usual_high = 400; x.peers_with_more_pct = 3; } }); hub.numbers.push(482, 350, 400);
   const hc = quick(hub, { ...best, goal: { mode: "idea", ideas: ["coffee shop"] } }, "2026-12-26").report;
@@ -123,7 +131,10 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == 
   const tr = quick(town, best, "2026-12-26").report;
   c("a roof count far below the population map is not called close", !tr.people.roof_check || /far below/.test(tr.people.roof_check.note), tr.people.roof_check && tr.people.roof_check.note);
   const guess = data(); guess.place.town_from = "nearest town centre";
-  c("a town named from the nearest town centre is said to be so", quick(guess, best, "2026-12-26").report.location.notes.some((s) => /nearest town centre/.test(s)));
+  c("a town named from the nearest town centre is said to be so", quick(guess, { ...best, place: {} }, "2026-12-26").report.location.notes.some((s) => /nearest town centre/.test(s)));
+  const claim = data(); claim.place = { ...claim.place, barangay: "", town: "Delineation of a Boundary Claim", province: "Delineation of a Boundary Claim", town_from: "nearest town centre" };
+  const named = quick(claim, { ...best, place: { barangay: "Santa Ana", town: "Pateros", province: "Metro Manila" } }, "2026-12-26").report;
+  c("the place the customer picked from the list names the report, not a wrong name on the map", named.place.town === "Pateros" && named.place.barangay === "Santa Ana" && named.place.province === "Metro Manila" && named.place.region === claim.place.region && !/Delineation|nearest town centre/.test(JSON.stringify(named)));
   const rich = data(); rich.businesses.forEach((x) => { if (x.name === "water refilling") x.spending_month = 1291700000; }); if (Array.isArray(rich.numbers)) rich.numbers.push(1291700000);
   const rr = quick(rich, idea, "2026-12-26").report;
   c("large sums are written in billions, and the number check reads them", JSON.stringify(rr.verdict.reasons).indexOf("1.3 billion") !== -1 && problems(rr).length === 0, JSON.stringify(problems(rr)));
@@ -167,6 +178,7 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == 
   c("the server refuses an idea that has no word in it", !logic.validateOrder({ lat: 13.826, lon: 121.003, place: {}, goal: { mode: "idea", ideas: ["123", "?"] }, lot: { area: "Under 200 sqm", road: "Main road" }, contact: { name: "Ana", email: "ana@example.com" }, consent: true }).ok);
   c("the calculator gives the location facts as data", /def near_data\(lat,lon\):/.test(loc) && /a\[1\] in \("data","full"\)/.test(loc) && /"peers_with_more_pct"/.test(loc));
   c("similar places are taken away from the pin, and the record says when none exist", /far=np\.hypot\(.*\)>5/.test(loc) && /"same_area":same/.test(loc) && data().peers.same_area === false);
+  c("too few similar places nearby, or a busy centre: the whole country is asked before the report is refused", /if \(few or \(T\[c,c\]>=500 and T\[c,c\]>=2\*usual\)\) and os\.path\.exists\(COUNTRY\)/.test(loc) && /same=few and not wide/.test(loc) && fs.existsSync(PATH.join(ROOT, "data/location-snapshot/country.npz")));
   c("a town with no outline on the map is named from the nearest town centre", /town_from/.test(loc) && /type=division\//.test(loc));
   c("pools and fountains are not counted as water", /"swimming_pool","fountain"/.test(loc));
 

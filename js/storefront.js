@@ -45,10 +45,10 @@
     if (LR || lrLoading) return;
     lrLoading = true;
     // The shared files first: the report page reads them while it draws. The page still opens without them.
-    var load = window.ESREALTY_UTIL.loadScriptOnce, page = function () { return load("js/location_report.js?v=17", "ESREALTY_LOCATION_REPORT"); };
+    var load = window.ESREALTY_UTIL.loadScriptOnce, page = function () { return load("js/location_report.js?v=18", "ESREALTY_LOCATION_REPORT"); };
     var scene = function () { return load("js/location_scene.js?v=9", "ESREALTY_LR_SCENE"); }, skip = function () {};
-    var brief = function () { return Promise.all([load("js/location_brief.js?v=7", "ESREALTY_LR_BRIEF"), load("js/location_info.js?v=2", "ESREALTY_LR_INFO"), load("js/location_google.js?v=2", "ESREALTY_LR_GOOGLE").catch(skip)]); };
-    load("js/location_way.js?v=1", "ESREALTY_LR_WAY").then(function () { return load("js/location_place.js?v=1", "ESREALTY_LR_PLACE"); }).then(function () { return load("js/location_land.js?v=2", "ESREALTY_LR_LAND"); }).then(function () { return Promise.all([load("js/location_idea.js?v=4", "ESREALTY_LR_IDEA").catch(skip), load("js/location_money.js?v=4", "ESREALTY_LR_MONEY"), load("js/location_demand.js?v=3", "ESREALTY_LR_DEMAND"), load("js/location_shops.js?v=2", "ESREALTY_LR_SHOPS")]); }).then(function () { return Promise.all([load("js/location_plan.js?v=1", "ESREALTY_LR_PLAN"), load("js/location_screen.js?v=1", "ESREALTY_LR_SCREEN")]); }).then(brief).then(scene).catch(skip).then(page, page).then(function (mod) {
+    var brief = function () { return Promise.all([load("js/location_brief.js?v=8", "ESREALTY_LR_BRIEF"), load("js/location_info.js?v=2", "ESREALTY_LR_INFO"), load("js/location_google.js?v=2", "ESREALTY_LR_GOOGLE").catch(skip)]); };
+    Promise.all([load("js/location_way.js?v=1", "ESREALTY_LR_WAY"), load("js/location_sure.js?v=1", "ESREALTY_LR_SURE")]).then(function () { return load("js/location_place.js?v=1", "ESREALTY_LR_PLACE"); }).then(function () { return load("js/location_land.js?v=2", "ESREALTY_LR_LAND"); }).then(function () { return Promise.all([load("js/location_idea.js?v=4", "ESREALTY_LR_IDEA").catch(skip), load("js/location_money.js?v=4", "ESREALTY_LR_MONEY"), load("js/location_demand.js?v=3", "ESREALTY_LR_DEMAND"), load("js/location_shops.js?v=2", "ESREALTY_LR_SHOPS")]); }).then(function () { return Promise.all([load("js/location_plan.js?v=1", "ESREALTY_LR_PLAN"), load("js/location_screen.js?v=2", "ESREALTY_LR_SCREEN")]); }).then(brief).then(scene).catch(skip).then(page, page).then(function (mod) {
       LR = mod || window.ESREALTY_LOCATION_REPORT || null; lrLoading = false;
       if (LR && active && isReportRoute(route().path)) renderCurrent();
     }, function () { lrLoading = false; });

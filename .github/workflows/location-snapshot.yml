@@ -3,8 +3,8 @@ name: Location snapshot
 # Monthly: rebuilds the free location snapshot for Batangas (data/location-snapshot/batangas.json)
 # from the newest free map data, and commits it when it changed. The Location report page reads
 # this file, so a visitor sees real numbers for a pin at once. The same run writes the shops people can mark as
-# closed (data/location-snapshot/shops) and the picture that says where the map is too thin (cover.png). About
-# two minutes of work.
+# closed (data/location-snapshot/shops), the list of areas a customer can choose, for the whole country (sure.json),
+# and the places of the country a spot is compared with (country.npz). About five minutes of work.
 #
 # Run it by hand after a new map release, or to add a province (see tools/location/snapshot.py).
 
@@ -37,10 +37,10 @@ jobs:
         run: pip install --quiet -r tools/location/requirements.txt
       - name: Build the Batangas snapshot
         run: python tools/location/snapshot.py Batangas 13.94 121.16 data/location-snapshot/batangas.json
-      - name: Build the picture of how full the map is, for the whole country
-        run: python tools/location/cover.py data/location-snapshot/cover.png
-      - name: Check the file before it is committed
-        run: node tests/location_snapshot_node.js
+      - name: List the areas where the report is sure, for the whole country
+        run: python tools/location/sure.py data/location-snapshot/sure.json
+      - name: Check the files before they are committed
+        run: node tests/location_snapshot_node.js && node tests/location_sure_node.js
       - name: Commit when it changed
         run: |
           if git diff --quiet -- data/location-snapshot; then echo "No change."; exit 0; fi
