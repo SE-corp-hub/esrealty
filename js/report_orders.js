@@ -301,8 +301,8 @@
   var TRY = [["Bauan town", 13.7925, 121.0085], ["San Nicolas town", 13.9284, 120.951], ["Lipa City", 13.9411, 121.1631], ["Batangas City", 13.7565, 121.0583]];
   function tryGoogle() {
     var util = win.ESREALTY_UTIL, key = list && list.google_key; if (!key) return;
-    util.loadScriptOnce("js/location_google.js?v=1", "ESREALTY_LR_GOOGLE").then(function () {
-      if (!document.querySelector('link[href^="css/location_report.css"]')) { var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/location_report.css?v=15"; document.head.appendChild(l); }
+    util.loadScriptOnce("js/location_google.js?v=2", "ESREALTY_LR_GOOGLE").then(function () {
+      if (!document.querySelector('link[href^="css/location_report.css"]')) { var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/location_report.css?v=16"; document.head.appendChild(l); }
       var say = function (text, v) { return text.replace(/\{(\w+)\}/g, function (_m, k) { return v && v[k]; }); };
       var page = win.ESREALTY_LR_GOOGLE.page({ E: function (x, v) { return esc(say(x, v)); }, T: say, nice: function (n) { return n; }, lang: function () { return "en"; }, reach: function (km) { return km + " km"; } });
       var box = document.createElement("dialog");
@@ -370,7 +370,7 @@
       var out2 = el.querySelector("[data-ro-preview-out]");
       // The same shared files the public page loads, so the preview shows the maps and the calculator too.
       var load = win.ESREALTY_UTIL.loadScriptOnce, skip = function () {};
-      load("js/location_way.js?v=1", "ESREALTY_LR_WAY").then(function () { return load("js/location_place.js?v=1", "ESREALTY_LR_PLACE"); }).then(function () { return load("js/location_land.js?v=2", "ESREALTY_LR_LAND"); }).then(function () { return Promise.all([load("js/location_idea.js?v=3", "ESREALTY_LR_IDEA").catch(skip), load("js/location_money.js?v=3", "ESREALTY_LR_MONEY"), load("js/location_demand.js?v=2", "ESREALTY_LR_DEMAND"), load("js/location_shops.js?v=1", "ESREALTY_LR_SHOPS")]); }).then(function () { return Promise.all([load("js/location_plan.js?v=1", "ESREALTY_LR_PLAN"), load("js/location_screen.js?v=1", "ESREALTY_LR_SCREEN")]); }).then(function () { return Promise.all([load("js/location_brief.js?v=6", "ESREALTY_LR_BRIEF"), load("js/location_info.js?v=1", "ESREALTY_LR_INFO")]); }).then(function () { return load("js/location_scene.js?v=8", "ESREALTY_LR_SCENE"); }).catch(skip).then(function () { return load("js/location_report.js?v=14", "ESREALTY_LOCATION_REPORT"); }).then(function (LR) {
+      load("js/location_way.js?v=1", "ESREALTY_LR_WAY").then(function () { return load("js/location_place.js?v=1", "ESREALTY_LR_PLACE"); }).then(function () { return load("js/location_land.js?v=2", "ESREALTY_LR_LAND"); }).then(function () { return Promise.all([load("js/location_idea.js?v=4", "ESREALTY_LR_IDEA").catch(skip), load("js/location_money.js?v=4", "ESREALTY_LR_MONEY"), load("js/location_demand.js?v=3", "ESREALTY_LR_DEMAND"), load("js/location_shops.js?v=2", "ESREALTY_LR_SHOPS")]); }).then(function () { return Promise.all([load("js/location_plan.js?v=1", "ESREALTY_LR_PLAN"), load("js/location_screen.js?v=1", "ESREALTY_LR_SCREEN")]); }).then(function () { return Promise.all([load("js/location_brief.js?v=7", "ESREALTY_LR_BRIEF"), load("js/location_info.js?v=2", "ESREALTY_LR_INFO")]); }).then(function () { return load("js/location_scene.js?v=9", "ESREALTY_LR_SCENE"); }).catch(skip).then(function () { return load("js/location_report.js?v=16", "ESREALTY_LOCATION_REPORT"); }).then(function (LR) {
         LR = LR || win.ESREALTY_LOCATION_REPORT;
         if (out2 && LR && LR.preview) out2.innerHTML = '<div class="sf-site mt-16" style="border:1px solid var(--border);border-radius:12px;min-height:0">' + LR.preview(rep) + '</div>';
       });

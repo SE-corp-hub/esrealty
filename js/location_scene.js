@@ -246,7 +246,7 @@
     function rivalMap(r, no) {
       var b = bizOf(r, no), f = b && frame(b, mapsOf(r)); if (!f) return "";
       var on = rivalsOn(b, f.half), here = Number(b.here) || 0, km = Number(b.radius_km), far = WAY.reach(km), shown = on.named.length + on.others.length;
-      var title = here === 0 ? "None within " + far + (b.rivals && b.rivals[0] ? ". The nearest is " + WAY.reach(b.rivals[0].km) + " away" : "") : here + " within " + far;
+      var title = here === 0 && b.unsure ? "None on our map within " + far + ". It misses shops here, so check Google Maps" : here === 0 ? "None within " + far + (b.rivals && b.rivals[0] ? ". The nearest is " + WAY.reach(b.rivals[0].km) + " away" : "") : here + " within " + far;
       return '<p class="lr-m-head"><b>' + esc(nice(b.name)) + '</b> ' + esc(title) + '.</p>' +
         mapBox({ half: f.half, map: f.map, rings: [[km * 1000, far]], pins: on.named, others: on.others, labels: labelsOn(f.map, f.half, on.named, 5, f.half < 700 ? f.map.roads : null), say: "Map of competitors. " + nice(b.name) + ": " + title }) +
         (on.named.length ? '<ol class="lr-m-list">' + on.named.map(function (x) { return '<li><b>' + x.n + '</b><span>' + esc(x.name) + '</span><small>' + esc(WAY.reach(x.km)) + '</small></li>'; }).join("") + '</ol>' : "") +
@@ -473,7 +473,7 @@
     };
     function rankPanel(r) {
       var top = INFO.ranking(r, 3); if (top.length < 2) return "";
-      return '<section class="lr-panel lr-panel-rank"><header><h3>Best backed at this spot</h3></header><ol class="lr-podium">' + top.map(function (x) {
+      return '<section class="lr-panel lr-panel-rank"><header><h3>' + (top[0].unsure ? "First in the ranking" : "Best backed at this spot") + '</h3></header><ol class="lr-podium">' + top.map(function (x) {
         return '<li' + (x.n === 1 ? ' class="on"' : "") + '><i>' + x.n + '</i><div><p><b>' + esc(x.name) + '</b>' + (x.asked ? '<em>Your idea</em>' : "") + '</p><small>' + esc(x.says) + '</small><span class="lr-rv-bar lr-rv-full"><i style="width:' + (x.here ? Math.max(2, Math.min(100, 100 * x.here / x.top)) : 0).toFixed(1) + '%"></i></span></div></li>'; }).join("") +
         '</ol><p class="lr-one">The bar shows how full the area is already.</p><button type="button" class="lr-see" data-lr-jump="lr-s-biz">Compare them all</button></section>';
     }

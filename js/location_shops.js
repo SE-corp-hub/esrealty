@@ -103,10 +103,27 @@
     return b;
   }
 
+  /* ---------------- how full the map is ---------------- */
+  /* Small towns are badly mapped, and so are the places like them, so "none here, and one is usual" says little
+   * there. Every town centre has a pharmacy, a bakery, a hardware store, a grocery, an eatery, a salon, a water station,
+   * a repair shop, a pawnshop or lender and a laundry. Looking for those ten in 33 town centres of Batangas (December
+   * 2026 map), the map lacked 74 of 330: nearly all where it holds fewer than ENOUGH places of any kind within 1 km,
+   * and only 3 in the 16 centres above it. Below ENOUGH the map is called thin, and a business with none on it is `unsure`,
+   * never a gap: it counts for half at most, and for less the emptier the map is. */
+  var ENOUGH = 175;
+  function mapped(r) { var v = ((r && r.coverage) || {}).places_1km; return v == null ? null : n(v); }
+  function thin(r) { var v = mapped(r); return v != null && v < ENOUGH; }
+  function filled(r) { return thin(r) ? 0.5 * Math.max(0, mapped(r)) / ENOUGH : 1; }
+  /* None on a thin map, and nobody has looked: a shop that somebody added or marked closed is a look. Sari-sari
+   * stores have their own likely number, and a kind that similar places rarely have is told as rare. */
+  function unsure(b) { return !!(b && b.unsure) && !n(b.here) && !(b.gone || []).length && b.likely == null; }
+  function mark(r, list) { var is = thin(r); (list || []).forEach(function (b) { if (is && !n(b.here) && !(b.gone || []).length && b.likely == null) b.unsure = true; else delete b.unsure; }); return is; }
+
   /* ---------------- the words ---------------- */
   /* How the count of one business reads in a sentence: from the map as it is, or with the corrections in it. */
   function shows(b, far, tail) {
     var gone = (b.gone || []).length, extra = (b.extra || []).length, how = gone && extra ? "with closed ones left out and missing ones added" : gone ? "with closed ones left out" : extra ? "with missing ones added" : "";
+    if (unsure(b)) return "None is on our map within " + far + ", but it misses shops here" + (tail || "");
     if (!n(b.here)) return (!gone ? "None is on the map within " + far : gone === 1 ? "The only one on the map within " + far + " has closed" : "All " + gone + " on the map within " + far + " have closed") + (tail || "");
     return (how ? "We count " : "The map shows ") + nf(b.here) + " within " + far + (how ? ", " + how : "") + (tail || "");
   }
@@ -145,5 +162,5 @@
     }).filter(function (x) { return x.kind && (want.length || x.m <= 400); }).sort(function (a, b) { return a.m - b.m; });
   }
 
-  return { GONE: GONE, SRC: SRC, SLOW: SLOW, LISTED: LISTED, clean: clean, counts: counts, tell: tell, merge: merge, wordOn: wordOn, apply: apply, shows: shows, lines: lines, tag: tag, files: files, near: near, names: names };
+  return { GONE: GONE, SRC: SRC, SLOW: SLOW, ENOUGH: ENOUGH, filled: filled, thin: thin, unsure: unsure, mark: mark, LISTED: LISTED, clean: clean, counts: counts, tell: tell, merge: merge, wordOn: wordOn, apply: apply, shows: shows, lines: lines, tag: tag, files: files, near: near, names: names };
 });

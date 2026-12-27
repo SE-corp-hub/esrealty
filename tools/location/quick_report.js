@@ -114,14 +114,17 @@ function quick(d, order, today) {
   // Farm supplies need farms around: left out where nearly all the ground is built up.
   const noFarms = ((near.cover || {})["built-up"] || 0) >= 70;
   const weight = (b) => (tooBig(b) || (noFarms && b.name === "agri supply/feeds") ? 0 : (fit.weight[b.kind] != null ? fit.weight[b.kind] : 0.5) * (room(b).level === 1 ? 0.85 : 1) * (hidden(b) ? 0.5 : 1));
-  const score = (b) => (0.6 * more(b) + 40 * share(b)) * weight(b);
+  // On a map that misses shops, "none here" is weak news: its part of the score counts only as far as the map is
+  // filled, so those businesses drop behind the ones the map does show (js/location_shops.js, unsure).
+  const unsure = SHOPS.unsure, filled = SHOPS.filled(d), thinMap = SHOPS.thin(d), room1 = (b) => more(b) * (unsure(b) ? filled : 1);
+  const score = (b) => (0.6 * room1(b) + 40 * share(b)) * weight(b);
   const usualRange = (b) => (b.usual_low === b.usual_high ? nf(b.usual_low) : nf(b.usual_low) + " to " + nf(b.usual_high));
   const byScore = (a, b) => score(b) - score(a) || (b.spending_month || 0) - (a.spending_month || 0);
   const open = micro.filter((b) => b.usual >= 0.5 && b.here < b.usual && more(b) >= 35);
   let ranked = open.filter((b) => score(b) > 0 && enough(b) > 0).sort(byScore).slice(0, 8);
   // A clear gap: fewer here than three in four similar places have, or more than half of them have
   // more, or none here where close to half of them have one.
-  const clear = (b) => b.here < b.usual_low || more(b) >= 55 || (b.here === 0 && more(b) >= 45);
+  const clear = (b) => !unsure(b) && (b.here < b.usual_low || more(b) >= 55 || (b.here === 0 && more(b) >= 45));
   // Where nothing passes the rule (a city centre, a visitor town), the report still shows the three
   // businesses nearest to a gap, those least above their usual number, and says that none stands out.
   // sameArea: the similar places share this pin's own shops (the busiest spot of its area, a small island).
@@ -176,7 +179,7 @@ function quick(d, order, today) {
     return "About " + nf(b.people_here) + " people live within " + far(b) + ". " + (b.likely != null ? "The country has about one " + bare(b.name) + " for every " + nf(b.people_typical) + " people." : "One of this kind usually has about " + nf(b.people_typical) + " around it.");
   };
   const likely = (b) => (b.likely >= 1 ? " Maps miss most of them: about " + nf(b.likely) + (b.likely === 1 ? " is" : " are") + " likely within " + far(b) + ", so count on foot." : "");
-  const gapLine = (b) => SHOPS.shows(b, far(b)) + (b.likely != null ? "." + likely(b) : quiet && b.usual < 0.5 ? ", and similar places rarely have one." : more(b) < 10 ? ", and few similar places have more." : ", and about " + inTen(more(b)) + " in 10 similar places have more.") + (peopleLine(b) ? " " + peopleLine(b) : "");
+  const gapLine = (b) => SHOPS.shows(b, far(b)) + (unsure(b) ? ". Check Google Maps first." : b.likely != null ? "." + likely(b) : quiet && b.usual < 0.5 ? ", and similar places rarely have one." : more(b) < 10 ? ", and few similar places have more." : ", and about " + inTen(more(b)) + " in 10 similar places have more.") + (peopleLine(b) ? " " + peopleLine(b) : "");
   r.businesses = ranked.map((b) => entry(b, gapLine(b) + (KIND_NOTE[b.kind] ? " " + KIND_NOTE[b.kind] : "")));
 
   // The customer's own ideas, each against the same figures.
@@ -197,9 +200,9 @@ function quick(d, order, today) {
     const outBy = !big ? null : takes.why === "ground" ? [" It needs open ground, and this is a space inside a building.", "A lot of its own, of about " + nf(takes.usual) + " sqm."] : takes.why === "building" ? [" It needs a building, and you chose to build none.", "A building on the lot, or a place that already has one."]
       : takes.why === "front" ? [" It needs a longer road front than this lot has.", "A lot with a longer front on the road."] : takes.floor ? [" It needs at least " + nf(takes.least) + " sqm of floor, more than this place has.", "A bigger space, of about " + nf(takes.usual) + " sqm."] : [" It needs at least " + nf(takes.least) + " sqm of land, more than this lot has.", "A bigger lot, of about " + nf(takes.usual) + " sqm."];
     if (big && takes.why === "ground") r.numbers.push(takes.usual);
-    const call = big ? "not_backed" : outside ? (noRoad ? "not_backed" : "test") : enough(b) === 0 || b.here > b.usual_high || (more(b) < 30 && !rare) ? "not_backed" : more(b) >= 60 && score(b) > 0 && !noRoad ? "go" : "test";
+    const call = big ? "not_backed" : outside ? (noRoad ? "not_backed" : "test") : enough(b) === 0 || b.here > b.usual_high || (more(b) < 30 && !rare) ? "not_backed" : more(b) >= 60 && score(b) > 0 && !noRoad && !unsure(b) ? "go" : "test";
     ideas.push({ name: String(text).slice(0, 80), call, key, outside, big, why0: takes.why || (takes.floor ? "floor" : ""), few: enough(b) === 0,
-      why: (noRoad ? "No road reaches the spot yet. " : "") + (b.here === 0 || b.gone || b.extra ? SHOPS.shows(b, far(b), ".") : "The map already shows " + nf(b.here) + " within " + far(b) + ".") + (b.likely != null ? likely(b) : rare ? " Similar places rarely have one." : " Similar places usually have " + usualRange(b) + (more(b) < 10 ? ", and few have more than this spot." : ", and about " + inTen(more(b)) + " in 10 have more than this spot.")) + (enough(b) === 0 && !bigger ? " " + peopleLine(b) : "") + (big ? outBy[0] : bigger ? " Its buyers also travel from farther than 1 km, and this report counts only the people within a walk." : outside ? (visitors ? " Visitors are not in these figures, so they cannot settle it here." : centre ? " Buyers from outside the area are not in these figures, so they cannot settle it here." : " Few places are like this spot, so these figures cannot settle it here.") : score(b) === 0 ? " " + KIND_NOTE[b.kind] : "") + (yourWord(b) && call !== "not_backed" ? " This rests on what you told us about the shops nearby, so look again before you spend." : ""),
+      why: (noRoad ? "No road reaches the spot yet. " : "") + (b.here === 0 || b.gone || b.extra ? SHOPS.shows(b, far(b), ".") : "The map already shows " + nf(b.here) + " within " + far(b) + ".") + (unsure(b) ? " Check Google Maps first." : b.likely != null ? likely(b) : rare ? " Similar places rarely have one." : " Similar places usually have " + usualRange(b) + (more(b) < 10 ? ", and few have more than this spot." : ", and about " + inTen(more(b)) + " in 10 have more than this spot.")) + (enough(b) === 0 && !bigger ? " " + peopleLine(b) : "") + (big ? outBy[0] : bigger ? " Its buyers also travel from farther than 1 km, and this report counts only the people within a walk." : outside ? (visitors ? " Visitors are not in these figures, so they cannot settle it here." : centre ? " Buyers from outside the area are not in these figures, so they cannot settle it here." : " Few places are like this spot, so these figures cannot settle it here.") : score(b) === 0 ? " " + KIND_NOTE[b.kind] : "") + (yourWord(b) && call !== "not_backed" ? " This rests on what you told us about the shops nearby, so look again before you spend." : ""),
       would_change: big ? outBy[1] : noRoad ? "A written right of way and a road that a tricycle can use." : call === "not_backed" ? "Proof that buyers will come from farther away, such as orders or bookings from other towns." : outside ? "A count of how busy the same shops nearby are, on a weekday and on a weekend." : "A count of the same shops on the ground. Small shops are often missing from the map." });
   }
 
@@ -216,7 +219,7 @@ function quick(d, order, today) {
   const roomy = !place.inside && (LAND.sizeOf(lot) || {}).sqm >= 1000 && LAND.uses(r, lot).some((u) => u.level > 0 && u.set !== "shop");
   r.verdict.sentence = noRoad ? "No road reaches this spot" + (lot.road === "No road yet" ? "" : " on the map") + ", so customers cannot get there yet. Settle the way in before you plan " + noun(subject.name) + "."
     : quiet && !idea && !visitors && !centre ? (enough(top) > 0 ? "Few people live within a walk of this spot. " + cap(noun(top.name)) + " needs the fewest customers" + (roomy ? ", and the rest of the lot has room for more." : ".") : "Too few people live within a walk of this spot for a small shop. " + (roomy ? "The lot has room for uses that need land instead." : cap(noun(top.name)) + " comes nearest to enough."))
-    : !idea ? (stands ? cap(noun(top.name)) + " is the best-backed business at this spot." : "No business clearly stands out at this spot. " + (none ? "Every kind the map counts is at or above its usual number. " : "") + cap(noun(top.name)) + " is the nearest to a gap.")
+    : !idea ? (stands ? cap(noun(top.name)) + " is the best-backed business at this spot." : (unsure(top) && !none ? "Our map misses shops here, so no business can be called a gap yet. " + cap(noun(top.name)) + " comes first on the people nearby." : "No business clearly stands out at this spot. " + (none ? "Every kind the map counts is at or above its usual number. " : "") + cap(noun(top.name)) + " is the nearest to a gap."))
     : idea.call === "go" ? cap(noun(subject.name)) + " is a good fit at this spot on the map figures."
     : idea.call === "test" && idea.outside ? cap(noun(subject.name)) + " needs a check on the ground at this spot. The map figures cannot settle it here."
     : idea.call === "test" ? cap(noun(subject.name)) + " is worth a small test at this spot."
@@ -224,7 +227,7 @@ function quick(d, order, today) {
   // Each reason names its subject (`topic`), so the page can mark it for what it is about
   // (competitors, people, spending) instead of a tick on every line.
   r.verdict.reasons = [
-    { topic: "rivals", text: (subject.here === 0 && !subject.gone ? "No " + bare(subject.name) + " is on the map within " + far(subject) + (subject.nearest_km > 0 ? ", and the nearest one is " + subject.nearest_km + " km away." : ".")
+    { topic: "rivals", text: unsure(subject) ? "Our map shows no " + bare(subject.name) + " within " + far(subject) + ", but it misses shops here. Check Google Maps before you count on that." : (subject.here === 0 && !subject.gone ? "No " + bare(subject.name) + " is on the map within " + far(subject) + (subject.nearest_km > 0 ? ", and the nearest one is " + subject.nearest_km + " km away." : ".")
       : (subject.gone || subject.extra ? cap(bare(subject.name)) + ": " + SHOPS.shows(subject, far(subject), ".").replace(/^[A-Z]/, (c) => c.toLowerCase()) : "For " + noun(subject.name) + ", the map shows " + nf(subject.here) + " within " + far(subject) + ".") + (subject.likely != null ? "" : " Similar places usually have " + usualRange(subject) + ".")) + (subject.likely != null ? likely(subject) : "") },
     { topic: "people", text: peopleLine(subject) || (roofsLead ? nf(rc.roofs) + " house-size roofs stand within 1 km, which is about " + nf(rc.people_from_roofs) + " people."
       : roofsLow && p1 ? "The population map shows about " + nf(p1.mid) + " people within 1 km. The roof count suggests fewer, about " + nf(rc.people_from_roofs) + "."
@@ -241,15 +244,16 @@ function quick(d, order, today) {
   const parts = [
     // Half for the people who can walk here in ten minutes, half for everyone within 1 km.
     Math.round(12.5 * Math.min(1, Math.sqrt((walk.min10 != null ? walk.min10 : near1 / 3) / 4000)) + 12.5 * Math.min(1, Math.sqrt(near1 / 12000))),
-    quiet ? 0 : Math.round(25 * ranked.slice(0, 3).reduce((s, b) => s + more(b), 0) / (100 * Math.min(3, ranked.length))),
+    quiet ? 0 : Math.round(25 * ranked.slice(0, 3).reduce((s, b) => s + room1(b), 0) / (100 * Math.min(3, ranked.length))),
     accessPoints(lot, near, access),
     // Five points are held back until a person has checked the report.
-    clamp(Math.round(15 * (cov.usual > 0 ? Math.min(1, cov.here / cov.usual) : 0.5) + (sameArea ? 0 : tol <= 1.25 ? 10 : tol <= 1.5 ? 8 : tol <= 2 ? 5 : 2) - 5), 0, 20),
+    clamp(Math.round(15 * Math.min(thinMap ? cov.places_1km / SHOPS.ENOUGH : 1, cov.usual > 0 ? cov.here / cov.usual : 0.5) + (sameArea ? 0 : tol <= 1.25 ? 10 : tol <= 1.5 ? 8 : tol <= 2 ? 5 : 2) - 5), 0, 20),
   ];
   r.verdict.score_parts = ["People", "Gap", "Access", "Data"].map((name, i) => ({ name, points: parts[i], max: 25 }));
   r.verdict.score = parts.reduce((a, b) => a + b, 0);
-  r.verdict.confidence = parts[3] >= 12 && !visitors && !centre && !sameArea ? "medium" : "low";
+  r.verdict.confidence = parts[3] >= 12 && !visitors && !centre && !sameArea && !thinMap ? "medium" : "low";
   r.verdict.confidence_why = "The map holds " + nf(cov.here || 0) + " places in the area around this pin" + (cov.usual > 0 ? ". Similar areas usually show about " + nf(cov.usual) + (cov.here < cov.usual ? ", so some small shops may be missing from it" : "") : "") + "."
+    + (thinMap ? " Within 1 km it has only " + nf(d.coverage.places_1km) + ", too few to be sure that a shop is not there." : "")
     + (sameArea ? " Few places are like this spot, so the comparison is rough." : tol >= 2 ? " The similar places are a loose match, so the usual range is rough." : "")
     + (visitors ? " Visitors are not counted." : centre ? " Buyers from outside the area are not counted." : "");
 

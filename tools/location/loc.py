@@ -415,6 +415,9 @@ def data(lat,lon):
     T=A.ring(every,3)  # how full the map is around here, measured wide so that one empty street does not decide it
     out["peers"]={"count":int(m.sum()),"tolerance":tol,"same_area":same}
     out["coverage"]={"here":int(T[c,c]),"usual":round(float(np.median(T[alike&far])),1) if (alike&far).any() else 0}
+    # And right around the pin: every place on the map within 1 km. Similar places can be just as badly mapped, so
+    # whether "none here" means anything is told by this count alone (js/location_shops.js, thin).
+    out["coverage"]["places_1km"]=int(sum(A.km(p)<=1 for p in A.P))
     # Shops and places within 500 m, against the same count at similar places: neighbours bring people too.
     q5=np.quantile(shops[alike],[.25,.5,.75]) if alike.any() else (0,0,0)
     out["neighbours"]={"here":int(busy),"usual":int(round(q5[1])),"usual_low":int(q5[0]),"usual_high":int(round(q5[2]))}

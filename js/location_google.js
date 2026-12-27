@@ -44,9 +44,10 @@
     var win = window, on = null, seen = null, wait = null, bound = false;
     function pick(r, name) { var list = r.businesses || []; return list.filter(function (b) { return b.name === name; })[0] || list[0] || null; }
     function chosen() { var b = on.root.querySelector('[data-lr-biz][aria-pressed="true"]'); return pick(on.r, b && b.getAttribute("data-lr-biz")); }
-    function box(live) {
+    /* `thin`: our map misses shops around this spot (js/location_shops.js), so the list is what to look at first. */
+    function box(live, thin) {
       return '<div class="lr-google" data-lr-google="' + (live ? "live" : "link") + '"><h3>' + o.E(live ? "On Google Maps now" : "Look on Google Maps too") + '<span data-lr-google-what></span></h3><p class="lr-fine">' +
-        o.E(live ? "A second look at the same streets, live from Google Maps. It is not part of the score. Google can list closed shops too." : "Google Maps may show shops that our map does not have yet. They are not part of the score.") + '</p>' +
+        (thin ? o.E(live ? "Our map misses shops here, so check this list before you count on ours. It is not part of the score. Google can list closed shops too." : "Our map misses shops here, so check Google Maps before you count on ours. Its shops are not part of the score.") : o.E(live ? "A second look at the same streets, live from Google Maps. It is not part of the score. Google can list closed shops too." : "Google Maps may show shops that our map does not have yet. They are not part of the score.")) + '</p>' +
         (live ? '<p class="lr-google-says" data-lr-google-says role="status"></p><div data-lr-google-list></div>' : "") +
         '<div class="lr-links"><a class="lr-btn lr-btn-quiet" data-lr-google-link href="https://www.google.com/maps" target="_blank" rel="noopener">' + o.E("Open Google Maps") + '</a></div></div>';
     }

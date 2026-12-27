@@ -411,6 +411,8 @@
     "Look on Google Maps too": "Tingnan din sa Google Maps",
     "A second look at the same streets, live from Google Maps. It is not part of the score. Google can list closed shops too.": "Pangalawang tingin sa parehong mga kalye, live mula sa Google Maps. Hindi ito kasama sa score. May nakalista rin minsan sa Google na sarado na.",
     "Google Maps may show shops that our map does not have yet. They are not part of the score.": "Maaaring may mga tindahan sa Google Maps na wala pa sa mapa namin. Hindi sila kasama sa score.",
+    "Our map misses shops here, so check this list before you count on ours. It is not part of the score. Google can list closed shops too.": "May mga tindahan dito na wala sa mapa namin, kaya tingnan muna ang listahang ito bago umasa sa bilang namin. Hindi ito kasama sa score. May nakalista rin minsan sa Google na sarado na.",
+    "Our map misses shops here, so check Google Maps before you count on ours. Its shops are not part of the score.": "May mga tindahan dito na wala sa mapa namin, kaya tingnan muna ang Google Maps bago umasa sa bilang namin. Hindi kasama sa score ang mga tindahan nito.",
     "Open Google Maps": "Buksan ang Google Maps",
     "Shops on Google Maps": "Mga tindahan sa Google Maps",
     "Asking Google Maps\u2026": "Tinitingnan sa Google Maps\u2026",
@@ -1118,7 +1120,7 @@
   function loadIdea() {
     if (IDEA || ideaAsked || !U.loadScriptOnce) return;
     ideaAsked = true;
-    U.loadScriptOnce("js/location_idea.js?v=3", "ESREALTY_LR_IDEA").then(function (m) { IDEA = m; sayIdeas(); if (routeNow && routeNow.path.indexOf("report/") === 0 && typeof redraw === "function") redraw(); }, function () { ideaAsked = false; });
+    U.loadScriptOnce("js/location_idea.js?v=4", "ESREALTY_LR_IDEA").then(function (m) { IDEA = m; sayIdeas(); if (routeNow && routeNow.path.indexOf("report/") === 0 && typeof redraw === "function") redraw(); }, function () { ideaAsked = false; });
   }
   /* The pictures, the maps and the calculator of the report (js/location_scene.js, with the sums of
    * js/location_money.js). The site loads both before this file; without them the page still draws,
@@ -1718,7 +1720,7 @@
     var biz = (r.businesses || []).map(function (b, i) {
       var share = b.share_needed_low != null && b.share_needed_high != null ? b.share_needed_low + "% to " + b.share_needed_high + "%" : "";
       var here = Number(b.here) || 0, usual = Number(b.usual) || 0;
-      var gap = here === 0 ? ["none", "check", "None nearby"] : here < usual ? ["few", "check", "Fewer than usual"] : here > Math.max(usual, Number(b.usual_high) || 0) ? ["many", "", "More than usual"] : ["same", "", "About usual"];
+      var gap = b.unsure && !here ? ["same", "", "None on our map"] : here === 0 ? ["none", "check", "None nearby"] : here < usual ? ["few", "check", "Fewer than usual"] : here > Math.max(usual, Number(b.usual_high) || 0) ? ["many", "", "More than usual"] : ["same", "", "About usual"];
       var usually = b.usual_low != null && b.usual_high != null ? (b.usual_low === b.usual_high ? String(b.usual_high) : b.usual_low + " to " + b.usual_high) : "about " + b.usual;
       var more = (b.note ? '<p>' + esc(b.note) + '</p>' : "") +
         (b.rivals && b.rivals.length === 1 && !b.here ? '<p class="lr-fine">Nearest one: ' + esc(b.rivals[0].name) + ', ' + esc(reach(b.rivals[0].km)) + ' away.</p>' :
@@ -1726,7 +1728,7 @@
         (b.kind ? '<p class="lr-fine">Best place for it: ' + esc(b.kind) + '.</p>' : "") +
         (b.cost_notes && b.cost_notes.length ? '<h4>Costs we assumed</h4><ul class="lr-rivals">' + b.cost_notes.map(function (x) { return '<li>' + esc(x.label) + ': ' + esc(x.value) + (x.source ? ' <small>' + esc(x.source) + '</small>' : "") + '</li>'; }).join("") + '</ul>' : "");
       return '<li class="lr-biz' + (i === 0 ? " lr-biz-top" : "") + '" data-lr-in><div class="lr-biz-head"><span class="lr-rank">' + (i + 1) + '</span><h3>' + ico(bizIcon(b.name)) + '<span>' + esc(nice(b.name)) + '</span></h3><span class="lr-gap lr-gap-' + gap[0] + '">' + (gap[1] ? ico(gap[1]) : "") + gap[2] + '</span></div>' +
-        '<ul class="lr-facts-row"><li>' + ico("shop") + '<span><b>' + esc(num(here)) + '</b> ' + (here === 1 ? "competitor" : "competitors") + ' within ' + esc(reach(b.radius_km)) + '. Similar places usually have ' + esc(usually) + '.</span></li>' +
+        '<ul class="lr-facts-row"><li>' + ico("shop") + '<span>' + (b.unsure && !here ? "None on our map" : '<b>' + esc(num(here)) + '</b> ' + (here === 1 ? "competitor" : "competitors")) + ' within ' + esc(reach(b.radius_km)) + '. Similar places usually have ' + esc(usually) + '.</span></li>' +
         (b.people_typical && W && W.enough(r, b) ? '<li>' + ico("people") + '<span>About <b>' + esc(num(W.two(W.enough(r, b).people))) + '</b> people live within ' + esc(reach(b.radius_km)) + '. ' + (b.likely != null ? "The country has one for every " + esc(num(b.people_typical)) + " people." : "Shops of this kind usually have about " + esc(num(b.people_typical)) + " around them.") + '</span></li>' : "") +
         (b.spending_month ? '<li>' + ico("wallet") + '<span><b>' + esc(pesos(b.spending_month)) + '</b> spent on this each month by families nearby.</span></li>' : "") +
         (share ? '<li>' + ico("rank") + '<span>You would need <b>' + esc(share) + '</b> of that spending.</span></li>' : "") +
@@ -1739,7 +1741,7 @@
     var compare = (r.businesses || []).length ? '<table class="lr-table lr-cmp"><caption>How each business compares at this spot, best first</caption><thead><tr><th scope="col">Business</th><th scope="col">Here</th><th scope="col">Usual</th><th scope="col">Spent<small>\u20b1M a month</small></th></tr></thead><tbody>' +
       r.businesses.map(function (b, i) {
         var here = Number(b.here) || 0, usual = b.usual_low != null && b.usual_high != null ? (b.usual_low === b.usual_high ? String(b.usual_high) : b.usual_low + " to " + b.usual_high) : String(b.usual);
-        return '<tr' + (i === 0 ? ' class="lr-cmp-top"' : "") + '><th scope="row"><div class="lr-cmp-name"><span class="lr-cmp-rank">' + (i + 1) + '</span><span>' + esc(nice(b.name)) + '<small>' + (b.asked ? "your idea, " : "") + 'within ' + esc(reach(b.radius_km)) + '</small></span></div></th><td>' + esc(num(here)) + '</td><td>' + esc(usual) + '</td><td>' + (b.spending_month ? esc(mil(b.spending_month)) : "\u2013") + '</td></tr>';
+        return '<tr' + (i === 0 ? ' class="lr-cmp-top"' : "") + '><th scope="row"><div class="lr-cmp-name"><span class="lr-cmp-rank">' + (i + 1) + '</span><span>' + esc(nice(b.name)) + '<small>' + (b.asked ? "your idea, " : "") + 'within ' + esc(reach(b.radius_km)) + '</small></span></div></th><td>' + esc(num(here)) + (b.unsure && !here ? '<small>on our map</small>' : "") + '</td><td>' + esc(usual) + '</td><td>' + (b.spending_month ? esc(mil(b.spending_month)) : "\u2013") + '</td></tr>';
       }).join("") + '</tbody></table><p class="lr-src">Here: businesses of this kind on the map. Usual: the range in similar places. Spent: what families in reach spend on it each month, in millions of pesos.</p>' : "";
     var spend = (people.spending || []).slice().sort(function (x, y) { return y.km1 - x.km1; }), spendTop = spend.length ? spend[0].km1 : 1;
     var cover = (loc.land_cover || []).slice().sort(function (x, y) { return y.pct_1km - x.pct_1km; });
@@ -1769,7 +1771,7 @@
       '<div class="lr-top-text"><p class="lr-where">' + ico("pin") + '<span>' + esc(placeLabel(p)) + '</span></p><h1>' + esc(v.sentence || "") + '</h1>' +
       '<p class="lr-pills"><span class="lr-conf lr-grade"><b>' + grade + '</b></span><span class="lr-conf lr-conf-' + esc(v.confidence) + '">' + dots(conf[1]) + '<b>' + esc(conf[0]) + '</b></span></p>' + why + '</div></div></header>' + parts.brief +
       '<div class="lr-body"><nav class="lr-jump" aria-label="Report sections">' + jump.map(function (j) { return '<button type="button" data-lr-jump="lr-s-' + j[0] + '">' + j[1] + '</button>'; }).join("") + '</nav><div class="lr-main">' + parts.see + parts.way + (tight ? "" : parts.yours + parts.land) + (parts.brief ? '<div class="lr-folds-head"><h2>More proof</h2><button type="button" class="lr-link" data-lr-openall aria-expanded="false">Open every section</button></div>' : "") + [tight ? parts.yours : "", tight ? parts.land : "",
-      '<section class="lr-proof" id="lr-s-biz"><h2>' + esc(H.biz) + '</h2><p class="lr-fine">This report ranks micro businesses, the kind run by up to nine people. Customers are counted within 1 km or less, because they walk. A business ranks high when enough people live within a walk of it and few like it are there.</p>' + compare + parts.map + (own && googleList() && (r.businesses || []).length ? googleList().box(!!o.google_key) : "") +
+      '<section class="lr-proof" id="lr-s-biz"><h2>' + esc(H.biz) + '</h2><p class="lr-fine">This report ranks micro businesses, the kind run by up to nine people. Customers are counted within 1 km or less, because they walk. A business ranks high when enough people live within a walk of it and few like it are there.</p>' + compare + parts.map + (own && googleList() && (r.businesses || []).length ? googleList().box(!!o.google_key, !!SHOPS && SHOPS.thin(r)) : "") +
       '<h3>Why the top ' + (biz.length >= 3 ? "three" : biz.length === 2 ? "two" : "one") + '</h3><ol class="lr-bizlist">' + bizTop + '</ol>' +
       (bizRest ? '<details class="lr-morebiz"><summary>Show ' + (biz.length - 3) + ' more businesses</summary><ol class="lr-bizlist" start="4">' + bizRest + '</ol></details>' : "") + '</section>',
       '<section class="lr-proof" id="lr-s-people"><h2>' + esc(H.people) + '</h2><div class="lr-snap">' + (r05 && r1 ? '<figure class="lr-hero">' + rings(r05.mid, r1.mid) + '<figcaption>People living within 500 m and 1 km</figcaption></figure>' : "") +
@@ -2063,7 +2065,7 @@
     } else if (t.hasAttribute("data-lr-pdf") || t.hasAttribute("data-lr-xlsx")) {
       var ds = root.querySelector("[data-lr-dl-status]"), pdf = t.hasAttribute("data-lr-pdf");
       say(ds, pdf ? T("Making the PDF…") : ""); t.disabled = true;
-      U.loadScriptOnce("js/location_report_pdf.js?v=15", "ESREALTY_LR_PDF").then(function (m) { return pdf ? m.pdf(order.report || order.quick, pageLink(), order) : m.xlsx(order.report || order.quick, order); })
+      U.loadScriptOnce("js/location_report_pdf.js?v=16", "ESREALTY_LR_PDF").then(function (m) { return pdf ? m.pdf(order.report || order.quick, pageLink(), order) : m.xlsx(order.report || order.quick, order); })
         .then(function (file) { say(ds, ""); download(file.bytes, file.name, file.type); }, function (err) { say(ds, (err && err.message) || "Could not make the file. Please try again.", true); })
         .then(function () { t.disabled = false; });
     } else if (t.hasAttribute("data-lr-broker")) {
@@ -2112,7 +2114,7 @@
   var cssAdded = false;
   function ensureCss() {
     if (cssAdded) return; cssAdded = true;
-    var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/location_report.css?v=15"; document.head.appendChild(l);
+    var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/location_report.css?v=16"; document.head.appendChild(l);
   }
 
   window.ESREALTY_LOCATION_REPORT = {

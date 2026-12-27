@@ -74,7 +74,7 @@
   }
   function room(r, b) {
     var x = rivalsOf(b), big = x.here ? nf(x.here) : "None";
-    return { big: big, head: (x.here ? "like it" : "like it on the map") + " within " + WAY.reach(b.radius_km), pic: { type: "rivals", glyph: "shop", bars: x.top > 14, here: x.here, lo: x.lo, hi: x.hi, usual: x.usual, top: x.top } };
+    return { big: big, head: (x.here ? "like it" : b.unsure ? "like it on our map" : "like it on the map") + " within " + WAY.reach(b.radius_km), pic: { type: "rivals", glyph: "shop", bars: x.top > 14, here: x.here, lo: x.lo, hi: x.hi, usual: x.usual, top: x.top } };
   }
   /* Who else brings people, nearest first, one of each kind, on the minutes they are away. */
   function crowd(r, b) {
@@ -112,7 +112,7 @@
   }
   /* The best backed businesses, and the customer's own idea when it is not among them. */
   function ranking(r, most) {
-    var all = ((r && r.businesses) || []).map(function (b, k) { var x = rivalsOf(b); return { n: k + 1, name: title(b), key: b.name, asked: !!b.asked, here: x.here, usual: x.usual, top: x.top, hi: x.hi, lo: x.lo, reach: WAY.reach(b.radius_km), says: (x.here ? nf(x.here) + " here" : "None here") + ", usually " + x.usual }; });
+    var all = ((r && r.businesses) || []).map(function (b, k) { var x = rivalsOf(b); return { n: k + 1, name: title(b), key: b.name, asked: !!b.asked, here: x.here, usual: x.usual, top: x.top, hi: x.hi, lo: x.lo, reach: WAY.reach(b.radius_km), unsure: !!b.unsure && !x.here, says: b.unsure && !x.here ? "None on our map" : (x.here ? nf(x.here) + " here" : "None here") + ", usually " + x.usual }; });
     var top = all.slice(0, most || 3); return top.concat(all.slice(top.length).filter(function (x) { return x.asked; }).slice(0, 1));
   }
   /* What to watch, worst first, in the words of the questions. */

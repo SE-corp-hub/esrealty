@@ -37,6 +37,8 @@ function entry(b, note) {
   if (!rivals.length && b.nearest) rivals.push(b.nearest_at ? { name: b.nearest, km: b.nearest_km, at: b.nearest_at } : { name: b.nearest, km: b.nearest_km });
   if (rivals.length) out.rivals = rivals;
   if (b.dots) out.dots = b.dots;
+  // None on a map that misses shops here: said as such everywhere, and never called a gap.
+  if (SHOPS.unsure(b)) out.unsure = true;
   const start = MONEY.start(b.name);
   if (start.length) out.start = start;
   out.note = note;
@@ -53,6 +55,8 @@ function sceneParts(d) {
   // How customers get there, how lively the spot is, and what the pin stands on.
   if (d.access) out.access = d.access;
   if (d.neighbours) out.neighbours = d.neighbours;
+  // How full the map is right around the pin (js/location_shops.js, thin).
+  if ((d.coverage || {}).places_1km != null) out.coverage = { places_1km: d.coverage.places_1km };
   if (d.standing && Object.keys(d.standing).length) out.standing = d.standing;
   return out;
 }
@@ -63,7 +67,7 @@ function whatIf(d, b) {
   const out = [], near = d.near || {}, rc = d.roof_check || {}, hh = d.household || {}, here = Number(b.here) || 0;
   const keep = Math.round((100 * (here + 1)) / (here + 2));
   if (keep >= 95) out.push({ name: "A new competitor opens", tone: "watch", text: "There are already " + here.toLocaleString("en-US") + " within " + WAY.reach(b.radius_km) + ", so one more changes little. What matters here is being better or nearer than the shops on your own street." });
-  else out.push({ name: "A new competitor opens", tone: "down", pct: keep, of: 100, text: here === 0 ? "You would be the only one on the map now. With one more shop and buyers split evenly, you would keep about " + keep + " of every 100 customers." : (here === 1 ? "There is 1" : "There are " + here) + " within " + WAY.reach(b.radius_km) + ". With one more and buyers split evenly, you would keep about " + keep + " of every 100 customers." });
+  else out.push({ name: "A new competitor opens", tone: "down", pct: keep, of: 100, text: SHOPS.unsure(b) ? "None is on our map, but one may already be open. With one other shop and buyers split evenly, you would keep about " + keep + " of every 100 customers." : here === 0 ? "You would be the only one on the map now. With one more shop and buyers split evenly, you would keep about " + keep + " of every 100 customers." : (here === 1 ? "There is 1" : "There are " + here) + " within " + WAY.reach(b.radius_km) + ". With one more and buyers split evenly, you would keep about " + keep + " of every 100 customers." });
   if (b.spending_group && b.spending_month > 0 && hh.spend_year && d.people) {
     const at = Number(d.people[String(b.radius_km)]) || 0, per100 = at > 0 ? Math.round(((b.spending_month / at) * hh.people * 100) / 1000) * 1000 : 0;
     const more = rc.people_from_roofs > 1.5 * rc.people_on_map_1km;
@@ -82,6 +86,7 @@ function whatIf(d, b) {
 function count(d, order) {
   const told = SHOPS.merge(order.shops || [], order.checks || []);
   for (const b of d.businesses || []) SHOPS.apply(b, told);
+  SHOPS.mark(d, d.businesses);
   return told;
 }
 
@@ -95,7 +100,8 @@ function draft(d, orderNo, today, order) {
     const high = Math.round(Math.max(mid * 1.15, km === 1 && roofs.people_from_roofs ? roofs.people_from_roofs : 0));
     return { km, low: Math.round(mid * 0.85), mid, high };
   });
-  const gap = (b) => (b.usual > 0 ? (b.usual - b.here) / b.usual : b.here === 0 ? 0 : -1);
+  // On a map that misses shops, none here counts only as far as the map is filled.
+  const gap = (b) => (b.usual > 0 ? (b.usual - b.here) / b.usual : b.here === 0 ? 0 : -1) * (SHOPS.unsure(b) ? SHOPS.filled(d) : 1);
   const businesses = (d.businesses || []).filter((b) => b.size !== "bigger" && b.usual >= 0.5 && b.here < b.usual).sort((a, b) => gap(b) - gap(a) || b.spending_month - a.spending_month).slice(0, 8)
     .map((b) => entry(b, "WRITE: one or two sentences on why this fits, using only figures from this record."));
   const thin = "Maps are slow to drop a closed shop. In a check of 31 cities abroad about 3 in 10 of the places on this map had closed, and nobody has published such a check for the Philippines.";

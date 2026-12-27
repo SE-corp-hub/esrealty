@@ -414,7 +414,7 @@
             order4.forEach(function (lv) { ten.filter(function (q) { return q.level === lv; }).forEach(function () { page.drawRectangle(Object.assign({ x: M + k * (seg + 3), y: ty - 6, width: seg, height: 6 }, lv === "check" ? { color: white, borderColor: mute, borderWidth: 0.8 } : { color: TONE[lv] })); k++; }); });
             ty -= 14; ty -= textAt(forWhom + ". Page 2 has the answers in words, and the proof is on the pages after it.", M, ty, full, { size: 8.5, color: mute }) + 7;
             var I2 = IN.panels(ten, r, bb, bi), rank = IN.ranking(r, 3), todo = IN.todo(r), cells = [];
-            if (rank.length > 1) cells.push({ q: "Best backed at this spot", dark: true, draw: drawRank });
+            if (rank.length > 1) cells.push({ q: rank[0].unsure ? "First in the ranking" : "Best backed at this spot", dark: true, draw: drawRank });
             I2.panels.forEach(function (x) { cells.push(x); });
             if (todo.length) cells.push({ q: "Do this next", dark: true, draw: drawNext });
             var rows = Math.ceil(cells.length / 3), cw = full / 3, alone = rows > 1 && cells.length % 3 === 1 && cells[cells.length - 1].dark, ch2 = Math.min(215, (ty - FOOT - 8 - (alone ? 66 : 0)) / (alone ? rows - 1 : rows)), BG = { want: soft, bills: soft, crowd: sand, people: accent };
@@ -506,13 +506,14 @@
            * room for all of it there, so the first page holds the whole answer; else it opens page 2. */
           
           var usualOf = function (b) { return b.usual_low != null && b.usual_high != null ? (b.usual_low === b.usual_high ? String(b.usual_high) : b.usual_low + " to " + b.usual_high) : clean(b.usual); };
-          var gapOf = function (b) { var here = Number(b.here) || 0, usual = Number(b.usual) || 0; return here === 0 ? "None nearby" : here < usual ? "Fewer than usual" : here > Math.max(usual, Number(b.usual_high) || 0) ? "More than usual" : "About usual"; };
+          var unsure = function (b) { return !!b.unsure && !(Number(b.here) || 0); };
+          var gapOf = function (b) { var here = Number(b.here) || 0, usual = Number(b.usual) || 0; return unsure(b) ? "None on our map" : here === 0 ? "None nearby" : here < usual ? "Fewer than usual" : here > Math.max(usual, Number(b.usual_high) || 0) ? "More than usual" : "About usual"; };
           var hasShare = bizAll.some(function (b) { return b.share_needed_low != null; });
           function compare(only) {
             var cols = [{ label: "", w: 22 }, { label: "Business", w: hasShare ? 134 : 166, bold: true }, { label: "Within", w: 44, align: "r" }, { label: "Here", w: 38, align: "r" }, { label: "Usual", w: 54, align: "r" }, { label: "  Against usual", w: hasShare ? 92 : 100 }, { label: "Spent a month, P million", w: hasShare ? 60 : 75.28, align: "r" }];
             if (hasShare) cols.push({ label: "Share needed", w: 55.28, align: "r" });
             var rows = bizAll.slice(0, only || bizAll.length).map(function (b, i) {
-              var here = Number(b.here) || 0, good = here <= (Number(b.usual) || 0);
+              var here = Number(b.here) || 0, good = here <= (Number(b.usual) || 0) && !unsure(b);
               var row = [String(i + 1), nice(b.name), reach(b.radius_km), { text: num(here), bold: true }, usualOf(b), { text: "  " + gapOf(b), color: good ? ok : mute, bold: good }, b.spending_month ? mil(b.spending_month) : "-"];
               if (hasShare) row.push(b.share_needed_low != null ? b.share_needed_low + "% to " + b.share_needed_high + "%" : "-");
               return row;
@@ -662,8 +663,9 @@
             var nm = clean(nice(b.name));
             page.drawText(nm, { x: M + 24, y: y - 12, size: 12, font: B, color: ink });
             var side = (b.spending_month ? pesos(b.spending_month) + " a month in reach" : "") + (b.share_needed_low != null ? "   " + b.share_needed_low + "% to " + b.share_needed_high + "% needed" : "");
-            if (here <= usual) tick(M + 24 + B.widthOfTextAtSize(nm, 12) + 10, y - 3);
-            page.drawText(gap, { x: M + 24 + B.widthOfTextAtSize(nm, 12) + (here <= usual ? 24 : 10), y: y - 11.5, size: 9, font: B, color: here <= usual ? ok : mute });
+            var good = here <= usual && !unsure(b);
+            if (good) tick(M + 24 + B.widthOfTextAtSize(nm, 12) + 10, y - 3);
+            page.drawText(gap, { x: M + 24 + B.widthOfTextAtSize(nm, 12) + (good ? 24 : 10), y: y - 11.5, size: 9, font: B, color: good ? ok : mute });
             if (side) page.drawText(side, { x: W - M - F.widthOfTextAtSize(side, 9.5), y: y - 11.5, size: 9.5, font: F, color: ink });
             y -= 24;
             var half = (full - 24) / 2 - 8, lab1 = "Here, " + b.radius_km + " km", v1 = num(here), v2 = clean(b.usual) + (b.usual_low != null ? " (" + b.usual_low + " to " + b.usual_high + ")" : "");

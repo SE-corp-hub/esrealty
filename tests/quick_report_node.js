@@ -227,6 +227,36 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == 
   let handed = null; const saw = await job.main(["--run"], { today: "2026-12-27", out: () => {}, calc: async () => data(), check: async (rep) => { handed = rep; return []; }, run: async (sql) => (/report_quick_claim/.test(sql) ? [{ id: "0a000000-0000-0000-0000-000000000001", order_no: NO, lat: 13.7925, lon: 121.0085, tries: 1, goal: { mode: "idea", ideas: ["bakery"] }, lot: small, place: { town: "Bauan" }, shops: word("closed", 1)(data().businesses.find((x) => x.name === "bakery").rivals), checks: [] }] : [{ ok: true }]) });
   c("the job hands the shops and the checks to the report", saw.made === 1 && bak(handed).here === 3);
 
+  /* 7. A map that misses shops. In San Nicolas (Batangas) our map holds 43 places within 1 km
+   * and no laundry, where Google Maps lists some. None on such a map is not a gap. */
+  const SHOPS = require("../js/location_shops.js"), DEMAND = require("../js/location_demand.js"), MONEY = require("../js/location_money.js"), INFO = require("../js/location_info.js"), BRIEF = require("../js/location_brief.js");
+  const NONE = ["tutorial/daycare", "hardware", "clothing/shoes"];
+  const filledTo = (places) => { const d = data(); if (places != null) { d.coverage = { ...d.coverage, places_1km: places }; d.numbers.push(places); } for (const x of d.businesses) if (NONE.includes(x.name)) { x.here = 0; x.rivals = []; x.dots = ""; x.peers_with_more_pct = 90; } return d; };
+  const bizRow = (x, name) => x.businesses.find((b) => b.name === name), rank = (x, name) => x.businesses.findIndex((b) => b.name === name);
+  const fullMap = quick(filledTo(500), best, "2026-12-27").report, thinMap = quick(filledTo(50), best, "2026-12-27").report, oldRec = quick(filledTo(null), best, "2026-12-27").report;
+  c("a town the map holds well is told as before, and so is a record made before this rule", NONE.includes(fullMap.businesses[0].name) && /best-backed business/.test(fullMap.verdict.sentence) && !/"unsure"/.test(JSON.stringify(fullMap)) && JSON.stringify(oldRec.businesses) === JSON.stringify(fullMap.businesses) && oldRec.verdict.score === fullMap.verdict.score, fullMap.verdict.sentence);
+  const marked = thinMap.businesses.filter((b) => b.unsure);
+  c("on a thin map none here is marked, and only where the map shows none", marked.length >= 1 && thinMap.businesses.every((b) => !!b.unsure === (b.here === 0 && b.likely == null)));
+  const shown = thinMap.businesses.map((b, i) => (!b.unsure && b.here < b.usual_low ? i : -1)).filter((i) => i >= 0), blank = thinMap.businesses.map((b, i) => (b.unsure ? i : -1)).filter((i) => i >= 0);
+  c("those businesses fall down the list, and one the map does show leads it", NONE.includes(fullMap.businesses[0].name) && !thinMap.businesses[0].unsure && blank[0] > 0 && NONE.every((n) => { const was = rank(fullMap, n), is = rank(thinMap, n); return was === -1 || is === -1 || is > was; }) && shown.length > 0, thinMap.businesses.map((b) => b.name + ":" + b.here).join(", "));
+  c("and score lower, with less sureness", thinMap.verdict.score < fullMap.verdict.score && thinMap.verdict.confidence === "low" && /only 50, too few to be sure that a shop is not there/.test(thinMap.verdict.confidence_why));
+  const every0 = filledTo(50); every0.businesses.forEach((x) => { x.here = 0; x.rivals = []; x.dots = ""; });
+  const bare0 = quick(every0, best, "2026-12-27").report;
+  c("where the map shows none of anything, nothing is called a gap or best backed", /^Our map misses shops here, so no business can be called a gap yet\./.test(bare0.verdict.sentence) && /misses shops here\. Check Google Maps/.test(bare0.verdict.reasons[0].text) && !/only one on the map/.test(JSON.stringify(bare0.what_if)) && /may already be open/.test(bare0.what_if[0].text), bare0.verdict.sentence);
+  const asked0 = quick(every0, { ...best, goal: { mode: "idea", ideas: ["hardware store"] } }, "2026-12-27").report;
+  c("an idea is never a clear yes on a map that misses shops", asked0.verdict.ideas[0].call !== "go" && /misses shops here\. Check Google Maps first\./.test(asked0.verdict.ideas[0].why), JSON.stringify(asked0.verdict.ideas));
+  c("each of them passes the checks of a published report, every figure backed", [fullMap, thinMap, bare0, asked0].every((x) => problems(x).length === 0), JSON.stringify([fullMap, thinMap, bare0, asked0].map(problems)).slice(0, 300));
+  const u0 = bare0.businesses.find((b) => b.unsure), i0 = MONEY.defaults(u0, small, {}), q0 = BRIEF.questions(bare0, u0, i0, small, {}).find((x) => x.id === "room");
+  const nice = JSON.stringify([IDEA.gap(u0), IDEA.heads(bare0).biz, q0, DEMAND.signs(bare0, u0, i0).room, MONEY.risks(bare0, u0, i0, small).rows.find((x) => x.name === "Competitors"), INFO.ranking(bare0, 3)[0].says]);
+  c("the page, the PDF, the questions, the signs and the risks say the same", IDEA.gap(u0) === "None on our map" && IDEA.heads(bare0).biz === "Our map misses shops here" && q0.level === "check" && /Check Google Maps first/.test(q0.a) && MONEY.risks(bare0, u0, i0, small).rows.find((x) => x.name === "Competitors").level === "medium" && INFO.ranking(bare0, 3)[0].says === "None on our map", nice);
+  const looked = filledTo(50), one0 = looked.businesses.find((x) => x.name === "hardware");
+  const added = quick(looked, { ...best, shops: [{ name: "Aling Nena Hardware", state: "new", kind: "hardware" }] }, "2026-12-27").report;
+  c("a shop that somebody adds counts, and takes the mark away", one0.here === 1 && !one0.unsure && !(bizRow(added, "hardware") || {}).unsure);
+  const badMark = JSON.parse(JSON.stringify(thinMap)); badMark.businesses.find((b) => b.here > 0).unsure = true;
+  const badCover = JSON.parse(JSON.stringify(thinMap)); badCover.coverage.places_1km = "50";
+  c("the function refuses the mark on a business that is on the map, and a broken fill figure", problems(badMark).some((x) => /unsure/.test(x.where)) && problems(badCover).some((x) => x.where === "coverage"));
+  c("the line is 175 places within 1 km, and none counts for half at most below it", SHOPS.thin({ coverage: { places_1km: 174 } }) && !SHOPS.thin({ coverage: { places_1km: 175 } }) && !SHOPS.thin({}) && SHOPS.filled({ coverage: { places_1km: 500 } }) === 1 && SHOPS.filled({ coverage: { places_1km: 174 } }) < 0.5 && SHOPS.filled({ coverage: { places_1km: 0 } }) === 0);
+
   const ok = checks.every((x) => x.ok) && checks.length >= 40;
   console.log("\n[quick_report_node] " + checks.length + " checks");
   checks.forEach((x) => console.log("  [" + (x.ok ? "PASS" : "FAIL") + "] " + x.name + (x.ok ? "" : "  " + x.detail)));
