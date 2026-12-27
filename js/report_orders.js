@@ -86,10 +86,10 @@
     (r.businesses || []).slice().sort(function (a, b) { return (b.asked ? 1 : 0) - (a.asked ? 1 : 0); }).slice(0, 5).forEach(function (b) {
       (b.gone || []).concat(b.rivals || []).forEach(function (x) {
         if (!x.id || !x.at || seen[x.id]) return; seen[x.id] = 1;
-        out.push({ id: x.id, name: x.name, km: x.km, at: x.at, kind: b.name, said: word[x.id] || "", state: ours[x.id] ? ours[x.id].state : "", on: ours[x.id] ? ours[x.id].on : "" });
+        out.push({ id: x.id, name: x.name, km: x.km, at: x.at, kind: b.name, asked: !!b.asked, said: word[x.id] || "", state: ours[x.id] ? ours[x.id].state : "", on: ours[x.id] ? ours[x.id].on : "" });
       });
     });
-    return out.sort(function (a, b) { return (b.said ? 1 : 0) - (a.said ? 1 : 0) || a.km - b.km; }).slice(0, 24);
+    return out.sort(function (a, b) { return (b.said ? 1 : 0) - (a.said ? 1 : 0) || (b.asked ? 1 : 0) - (a.asked ? 1 : 0) || a.km - b.km; }).slice(0, 24);
   }
 
   function settingsFromForm(get) {

@@ -1057,15 +1057,16 @@
   function ideaKeys() { return form.mode === "idea" ? form.ideas.map(function (t) { var k = ideaKind(t); return k && k.type === "business" ? k.key : ""; }).filter(Boolean) : []; }
   function shopsNear() { return SHOPS && shopRows && shopIndex ? SHOPS.near(shopRows, shopIndex, form.lat, form.lon, ideaKeys()) : []; }
   function kindName(key) { var t = lang() === "fil" ? noun(key) : nice(key); return t.charAt(0).toUpperCase() + t.slice(1); }
-  /* One row for each shop with Open and Closed, then the ones that were added. `told` holds the answers. */
-  function shopRowsHtml(list, told) {
-    var by = {}; SHOPS.clean(told).forEach(function (x) { if (x.id) by[x.id] = x.state; });
+  /* One row for each shop with Open and Closed, then the ones that were added. `told` holds the answers;
+   * an added shop that was sent already (not in `unsent`) can no longer be taken back here. */
+  function shopRowsHtml(list, told, unsent) {
+    var by = {}, mine = function (x) { return !unsent || unsent.some(function (y) { return y.state === "new" && y.name === x.name; }); }; SHOPS.clean(told).forEach(function (x) { if (x.id) by[x.id] = x.state; });
     return '<ul class="lr-shoplist">' + list.map(function (x) {
       var b = function (state, label) { return '<button type="button" data-lr-tell="' + state + '" data-id="' + esc(x.id) + '" data-name="' + esc(x.name) + '" aria-pressed="' + (by[x.id] === state ? "true" : "false") + '">' + E(label) + '</button>'; };
       return '<li><div><b>' + esc(x.name) + '</b><small>' + esc(kindName(x.kind)) + (x.m != null ? ", " + esc(num(x.m)) + " m" : "") + '</small></div>' +
         (x.checked ? '<span class="lr-shopby">' + ico("check") + esc(x.checked) + '</span>' : '<div class="lr-two" role="group" aria-label="' + esc(x.name) + '">' + b("open", "Open") + b("closed", "Closed") + '</div>') + '</li>';
     }).join("") + SHOPS.clean(told).filter(function (x) { return x.state === "new"; }).map(function (x) {
-      return '<li><div><b>' + esc(x.name) + '</b><small>' + esc(kindName(x.kind)) + ", " + E("added by you") + '</small></div><button type="button" class="lr-link" data-lr-drop="' + esc(x.name) + '">' + E("Remove") + '</button></li>';
+      return '<li><div><b>' + esc(x.name) + '</b><small>' + esc(kindName(x.kind)) + ", " + E("added by you") + '</small></div>' + (mine(x) ? '<button type="button" class="lr-link" data-lr-drop="' + esc(x.name) + '">' + E("Remove") + '</button>' : "") + '</li>';
     }).join("") + '</ul>';
   }
   function addShop(kind) {
@@ -1107,7 +1108,7 @@
     if (saidFor !== o.order_no) { said = []; saidFor = o.order_no; }
     var list = reportShops(r), told = SHOPS.clean(said.concat(o.shops || [])), top = (r.businesses || []).filter(function (b) { return b.asked; })[0] || (r.businesses || [])[0] || {};
     return '<section class="lr-step lr-shops" id="lr-shopform" data-lr-shopform><h2>' + E("Is one of these closed?") + '</h2><p class="lr-fine">' + E(o.status === "ready" ? "Tell us and we check it, then send you a corrected report free." : "Tell us and we count again. It is free.") + '</p>' +
-      shopRowsHtml(list, told) + addShop(top.name) + '<div class="lr-cta"><button type="button" class="lr-btn lr-btn-primary" data-lr-sendshops' + (said.length ? "" : " disabled") + '>' + E("Send") + '</button><p class="lr-status" data-lr-shops-status role="status">' + esc(flash.shops || "") + '</p></div></section>';
+      shopRowsHtml(list, told, said) + addShop(top.name) + '<div class="lr-cta"><button type="button" class="lr-btn lr-btn-primary" data-lr-sendshops' + (said.length ? "" : " disabled") + '>' + E("Send") + '</button><p class="lr-status" data-lr-shops-status role="status">' + esc(flash.shops || "") + '</p></div></section>';
   }
   function paintShopForm() {
     var el = root && root.querySelector("[data-lr-shopform]"); if (!el || !order) return;
@@ -1765,7 +1766,11 @@
     } else if (t.hasAttribute("data-lr-drop")) {
       var off = function (list) { return SHOPS.clean(list).filter(function (x) { return x.state !== "new" || x.name !== t.getAttribute("data-lr-drop"); }); };
       if (inOrder) { said = off(said); paintShopForm(); } else { form.shops = off(form.shops); saveForm(); paintShops(); }
-    } else if (t.hasAttribute("data-lr-moreshops")) { shopMore = true; paintShops(); }
+      var next = root.querySelector(".lr-addshop summary"); if (next) next.focus({ preventScroll: true });
+    } else if (t.hasAttribute("data-lr-moreshops")) {
+      var had = root.querySelectorAll(".lr-shoplist [data-lr-tell]").length; shopMore = true; paintShops();
+      var fresh = root.querySelectorAll(".lr-shoplist [data-lr-tell]")[had]; if (fresh) fresh.focus({ preventScroll: true });
+    }
     else if (t.hasAttribute("data-lr-sendshops")) {
       t.disabled = true;
       call("POST", "/orders/" + order.order_no + "/shops", { shops: said }, { "x-report-code": code }).then(function (res) {

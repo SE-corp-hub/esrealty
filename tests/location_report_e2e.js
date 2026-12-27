@@ -205,6 +205,10 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     q("[data-lr-addshop]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await until(() => q("[data-lr-drop]"));
     chk("a shop the map does not have can be added, and taken away again", /Aling Rosa Water/.test(text(".lr-shoplist li:last-child")) && /added by you/.test(text(".lr-shoplist li:last-child")) && q("[data-lr-drop]").textContent === "Remove");
+    q("[data-lr-drop]").click();
+    chk("after Remove the keyboard stays in the list", !q("[data-lr-drop]") && document.activeElement === q(".lr-addshop summary"));
+    q('[data-lr-addshop] [name="shopname"]').value = "Aling Rosa Water"; q('[data-lr-addshop] [name="shopkind"]').value = "water refilling";
+    q("[data-lr-addshop]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); await until(() => q("[data-lr-drop]"));
 
     /* ---- the check before payment ---- */
     // A business typed over, then the browser's Forward button: the pay screen reads the answers again.
@@ -276,6 +280,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     chk("Send saves it with the private code, and the page says the count is being made again", !!toldNow && toldNow.headers["x-report-code"] === CODE && toldNow.body.shops.length === 1 && toldNow.body.shops[0].state === "closed" && /We are counting again/.test(text(".lr-quick")), toldNow && JSON.stringify(toldNow.body));
     quickRep.verdict.sentence = "A water refilling station is worth a small test here, counted again."; again = false; quickAt = "2026-12-26T05:20:00.000Z";
     await until(() => text(".lr-report h1") === quickRep.verdict.sentence, 16000);
+    chk("what was sent stays marked, and Send waits for a new answer", !!q('[data-lr-shopform] [data-lr-tell="closed"][aria-pressed="true"]') && !q("[data-lr-shopform] [data-lr-drop]") && q("[data-lr-sendshops]").disabled === true);
     chk("the new count replaces the old one by itself", text(".lr-report h1") === quickRep.verdict.sentence && !/We are counting again/.test(text(".lr-quick")), text(".lr-report h1"));
 
     /* ---- the report ---- */
