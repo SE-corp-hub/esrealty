@@ -182,6 +182,9 @@ function goodReport(orderNo) {
     c("the Google key comes with the quick and the final report, never before one", early.key === null && early.status === "awaiting_payment" && quick.key === KEY && full.key === KEY, JSON.stringify([early.key, quick.key, full.key]));
     c("the public settings and a new order never hold it", ![early, quick, full].some((x) => x.cfg.includes(KEY)));
     console.warn = (x) => warned.push(String(x));
+    const desk = setup({ GOOGLE_MAPS_BROWSER_KEY: KEY }), queue = (who) => desk.call("GET", "/admin/orders", null, who && { Authorization: "Bearer aaa." + who + ".zzz" });
+    const [nobody, buyer, worker] = [await queue(), await queue("buyer"), await queue("staff")];
+    c("staff get the key with the queue, to try the list without an order; nobody else does", worker.body.google_key === KEY && !JSON.stringify([nobody.body, buyer.body]).includes(KEY), JSON.stringify([nobody.status, buyer.status, worker.status]));
     const wrong = await seenWith("sk_live_" + "s".repeat(30), "ready"); console.warn = realWarn;
     c("a secret pasted in its place is never sent to a browser, nor written in the log", wrong.key === null && !wrong.cfg.includes("sk_live") && warned.length >= 1 && !warned.join().includes("sk_live"), warned.join());
   }

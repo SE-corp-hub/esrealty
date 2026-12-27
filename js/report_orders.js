@@ -187,6 +187,7 @@
     var html = '<div class="card card-pad mb-24"><div class="row spread"><div><h3>Location Business Report orders</h3><p class="dim mt-8">Paid orders are due at the time shown. Start an order, load the finished report, check it, then publish.</p></div>' +
       '<span class="badge ' + (s.enabled ? "green" : "gold") + '">' + (s.enabled ? "Open to the public" : "Switched off") + '</span></div>' +
       '<p class="mt-16" style="display:flex;flex-wrap:wrap;gap:8px">' + ready(list.payments_ready, "PayMongo key set", "No PayMongo key") + ready(list.webhook_ready, "Webhook secret set", "No webhook secret") + ready(list.email_ready, "Email notices on", "No email service") + ready(list.sms_ready, "SMS notices on", "No SMS service") + ready(list.google_ready, "Google Maps list on", "Google Maps list off") + '</p>' +
+      (list.google_key ? '<p class="mt-16"><button type="button" class="btn btn-sm" data-ro-google>Try the Google list</button></p>' : "") +
       (!list.email_ready && !list.sms_ready ? '<p class="dim tiny mt-8">With no email or SMS service the customer still sees the link on screen after paying. Use \u201cGet the customer\u2019s link\u201d on an order to send it by hand.</p>' : "") + '</div>';
     html += '<div class="ls-stat-row mb-24">' + stat("Due now", due.length) + stat("Customer waits for an answer", orders.filter(function (o) { return (o.asks || []).length || refundFailed(o); }).length) + FUNNEL.map(function (f) { return stat(f[1] + ", 30 days", totals[f[0]] || 0); }).join("") + '</div>';
     html += '<div class="card card-pad mb-24"><h3>Queue</h3>';
@@ -294,10 +295,41 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
   }
 
+  /* The live Google list for any town and shop, without an order: the same box and frame a customer gets, so it
+     shows whether the key works and how full Google is there. Each try is one list of Google's free monthly amount.
+     It has a window of its own, because the queue behind it is drawn again often. */
+  var TRY = [["Bauan town", 13.7925, 121.0085], ["San Nicolas town", 13.9284, 120.951], ["Lipa City", 13.9411, 121.1631], ["Batangas City", 13.7565, 121.0583]];
+  function tryGoogle() {
+    var util = win.ESREALTY_UTIL, key = list && list.google_key; if (!key) return;
+    util.loadScriptOnce("js/location_google.js?v=1", "ESREALTY_LR_GOOGLE").then(function () {
+      if (!document.querySelector('link[href^="css/location_report.css"]')) { var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/location_report.css?v=15"; document.head.appendChild(l); }
+      var say = function (text, v) { return text.replace(/\{(\w+)\}/g, function (_m, k) { return v && v[k]; }); };
+      var page = win.ESREALTY_LR_GOOGLE.page({ E: function (x, v) { return esc(say(x, v)); }, T: say, nice: function (n) { return n; }, lang: function () { return "en"; }, reach: function (km) { return km + " km"; } });
+      var box = document.createElement("dialog");
+      box.className = "card card-pad"; box.setAttribute("aria-labelledby", "ro-try-title"); box.setAttribute("data-ro-try", "");
+      box.style.cssText = "width:min(640px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;margin:auto;background:#FFFFFF";
+      box.innerHTML = '<div class="row spread"><h3 id="ro-try-title">Try the Google list</h3><button type="button" class="btn btn-ghost btn-sm" data-ro-try-close>Close</button></div>' +
+        '<p class="dim mt-8">What a customer sees under the competitor map, for shops within 1 km. Nothing is saved.</p>' +
+        '<form class="mt-16" style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end"><div class="field" style="flex:1 1 180px;margin:0"><label for="ro-try-town">Place</label><select class="input" id="ro-try-town" style="min-height:44px">' + TRY.map(function (x, i) { return '<option value="' + i + '">' + esc(x[0]) + '</option>'; }).join("") + '</select></div>' +
+        '<div class="field" style="flex:1 1 180px;margin:0"><label for="ro-try-shop">Shop</label><input class="input" id="ro-try-shop" value="bakery" maxlength="60" required style="min-height:44px"></div><button type="submit" class="btn btn-primary" style="min-height:44px">Show the list</button></form>' +
+        '<div class="sf-site lr" style="min-height:0;padding:0;margin-top:16px;background:none" data-ro-try-list></div>';
+      box.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var at = TRY[Number(box.querySelector("#ro-try-town").value)] || TRY[0], shop = box.querySelector("#ro-try-shop").value.trim(); if (!shop) return;
+        box.querySelector("[data-ro-try-list]").innerHTML = page.box(true);
+        page.bind(box, { place: { lat: at[1], lon: at[2] }, businesses: [{ name: shop, radius_km: 1 }] }, key);
+      });
+      box.addEventListener("click", function (ev) { if (ev.target.closest("[data-ro-try-close]")) box.close(); });
+      box.addEventListener("close", function () { box.remove(); });
+      document.body.appendChild(box); box.showModal();
+    }, function () { toast("The Google list could not be loaded. Try again.", "err"); });
+  }
+
   function onClick(ev) {
     var t = ev.target.closest("button"); if (!t || !alive() || !el.contains(t)) return;
     var has = function (name) { return t.hasAttribute(name); };
     if (has("data-ro-reload")) { list = null; draw(); loadList(); }
+    else if (has("data-ro-google")) tryGoogle();
     else if (has("data-ro-open")) loadOne(t.getAttribute("data-ro-open"));
     else if (has("data-ro-back")) { openId = ""; one = null; list = null; draw(); loadList(); }
     else if (has("data-ro-save-settings")) {

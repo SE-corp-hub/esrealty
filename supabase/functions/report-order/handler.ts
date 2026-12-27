@@ -790,7 +790,7 @@ async function adminCall(ctx: Ctx, req: Request, parts: string[]) {
     const since = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
     const { data: funnel } = await ctx.admin.from("report_funnel_daily").select("day, step, n").gte("day", since);
     const s = await settings(ctx);
-    return json({ orders: (data || []).map(({ paymongo_session_id: _s, checkout_at: _c, ...o }: any) => o), funnel: funnel || [], settings: s, payments_ready: !!PAYMONGO_SECRET_KEY, webhook_ready: !!PAYMONGO_WEBHOOK_SECRET, email_ready: !!RESEND_API_KEY, sms_ready: !!SEMAPHORE_API_KEY, google_ready: !!GOOGLE_MAPS_BROWSER_KEY });
+    return json({ orders: (data || []).map(({ paymongo_session_id: _s, checkout_at: _c, ...o }: any) => o), funnel: funnel || [], settings: s, payments_ready: !!PAYMONGO_SECRET_KEY, webhook_ready: !!PAYMONGO_WEBHOOK_SECRET, email_ready: !!RESEND_API_KEY, sms_ready: !!SEMAPHORE_API_KEY, google_ready: !!GOOGLE_MAPS_BROWSER_KEY, google_key: GOOGLE_MAPS_BROWSER_KEY || null });
   }
   const id = str(parts[2], 40);
   if (parts[1] !== "orders" || !/^[0-9a-f-]{36}$/.test(id)) return json({ error: "Not found" }, 404);

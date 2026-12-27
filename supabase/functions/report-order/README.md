@@ -470,17 +470,19 @@ left as it is. The scraping tools on GitHub were looked at the same day and left
   list in sight, once for each business they pick. The public sample and the staff preview have none.
 - `google-shops.html` (the frame): loads Google's code and draws the list. It tells the page "ready", "none" or
   "error" and its height, nothing else. It has its own rules in `_headers`, so the site's own stay strict.
-- The key comes with a paid report from `GET /orders/<no>`, never from `/config`, and is not in this public repository.
+- The key comes with a paid report from `GET /orders/<no>`, and to signed-in staff with the queue, never from
+  `/config`, and is not in this public repository.
 
 To turn it on (the owner does this, it needs a payment card):
 
 1. In Google Cloud, make a project, add billing, and enable **Maps JavaScript API** and **Places UI Kit**.
 2. Make an API key. Under "Application restrictions" choose Websites and enter the site's address followed by `/*`.
    Under "API restrictions" choose those two services only.
-3. Set a daily limit on both under Quotas, and a budget alert. Google's price list on 2026-12-27: 10,000 lists a
-   month free, then $1 for 1,000.
+3. Set a daily limit on both under Quotas (300 a day for "Places UI Kit - Query" stays in the free amount), and a
+   budget alert. Google's price list on 2026-12-27: 10,000 lists a month free, then $1 for 1,000.
 4. Save the key as the function secret `GOOGLE_MAPS_BROWSER_KEY`. Report orders then shows "Google Maps list on".
-5. Open a paid report and look at the list. When the site moves to another address, change the key's website too.
+5. Press **Try the Google list** there: pick a place and a shop, and the list opens as a customer would see it, with
+   no order needed. When the site moves to another address, change the key's website too.
 
 To turn it off, remove the secret.
 

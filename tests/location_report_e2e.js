@@ -47,7 +47,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
       if (path === "/admin/orders/" + ID + "/shops") return reply(200, { ok: true, saved: body().checks.length, again: true });
       if (path === "/orders" && method === "POST") return reply(201, { ok: true, order_no: NO, code: CODE, checkout_url: location.origin + location.pathname + "#/report/" + NO + "." + CODE, ready_by: "2026-12-26T10:00:00.000Z", price_centavos: 99900 });
       if (path === "/orders/" + NO && method === "GET") return (init.headers || {})["x-report-code"] === CODE ? reply(200, publicOrder()) : reply(404, { error: "Order not found" });
-      if (path === "/admin/orders") return reply(200, { orders: [adminOrder()], funnel: [{ day: "2026-12-26", step: "snapshot", n: 12 }, { day: "2026-12-26", step: "paid", n: 1 }], settings: { enabled: false, priceCentavos: 99900, dailyCap: 5, cutoffHour: 14, sellerName: "", sellerAddress: "", sellerTin: "" }, payments_ready: true, webhook_ready: true, email_ready: false, sms_ready: false });
+      if (path === "/admin/orders") return reply(200, { orders: [adminOrder()], funnel: [{ day: "2026-12-26", step: "snapshot", n: 12 }, { day: "2026-12-26", step: "paid", n: 1 }], settings: { enabled: false, priceCentavos: 99900, dailyCap: 5, cutoffHour: 14, sellerName: "", sellerAddress: "", sellerTin: "" }, payments_ready: true, webhook_ready: true, email_ready: false, sms_ready: false, google_ready: true, google_key: "AIza" + "x".repeat(35) });
       if (path === "/admin/orders/" + ID && method === "GET") return reply(200, { order: adminOrder(), events: [{ kind: "paid", detail: {}, created_at: "2026-12-26T05:00:00.000Z" }], checks: [] });
       if (path === "/admin/orders/" + ID + "/check") return reply(200, checkOk ? { ok: true, problems: [] } : { ok: false, problems: [{ where: "verdict.sentence", problem: "41,000 is not a figure from the calculator" }] });
       if (path === "/admin/orders/" + ID + "/publish") { status = "ready"; return reply(200, { ok: true, version: 1, notified: { email: false, sms: false } }); }
@@ -481,6 +481,15 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     chk("the queue lists the paid order with its place and a due time", /LR-TEST0001/.test(text("[data-ro-root]")) && /Bauan/.test(text("[data-ro-root]")) && /(left|Late by)/.test(text("[data-ro-root]")), text("[data-ro-root] table"));
     chk("the staff token goes with the call", sent.some(s => s.path === "/admin/orders" && s.headers.Authorization === "Bearer staff-token"));
     chk("readiness and the 30-day counts are shown", /PayMongo key set/.test(text("[data-ro-root]")) && /No email service/.test(text("[data-ro-root]")) && /Saw the free numbers/.test(text("[data-ro-root]")));
+    q("[data-ro-google]").click();
+    const tryBox = await until(() => q("dialog[data-ro-try][open]"), 5000);
+    q("#ro-try-town").selectedIndex = 1; q("#ro-try-shop").value = "drugstore"; tryBox.querySelector("form").requestSubmit();
+    const tryFrame = await until(() => tryBox.querySelector("iframe"), 5000), tryAt = tryFrame ? tryFrame.contentWindow.location.href + tryFrame.src : "";
+    chk("staff can try the Google list for a town and a shop, without an order", /q=drugstore/.test(tryAt) && /lat=13\.9284/.test(tryAt) && /km=1&/.test(tryAt) && tryBox.scrollWidth <= tryBox.clientWidth + 1, tryAt.slice(0, 40));
+    await until(() => /did not open/.test(tryBox.textContent), 14000);
+    chk("a key Google refuses is said in words, with the button to Google Maps", /did not open/.test(tryBox.textContent) && /drugstore%20near/.test(tryBox.querySelector("[data-lr-google-link]").href));
+    tryBox.querySelector("[data-ro-try-close]").click(); await wait(100);
+    chk("closing the trial leaves the queue as it was", !q("dialog[data-ro-try]") && !!q("[data-ro-open]"));
     q("#ro-enabled").checked = true; q("#ro-price").value = "1299";
     q("[data-ro-save-settings]").click();
     await until(() => sent.some(s => s.method === "UPSERT"));
