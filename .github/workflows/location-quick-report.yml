@@ -1,43 +1,15 @@
-# TRIAL BRANCH ONLY, never merged. Runs today's report on places all over the country, to plan the work. Open map
-# data only: no order, no customer, no database, no secret.
+# TRIAL BRANCH ONLY, never merged. Tries the place search with 40 names. No order, no customer, no secret.
 name: Location report - quick report
 on:
   workflow_dispatch: {}
 permissions:
   contents: read
 concurrency:
-  group: claude-check-trial
-  cancel-in-progress: false
+  group: country-trial-search
 jobs:
-  list:
+  search:
     runs-on: ubuntu-latest
-    outputs: { groups: "${{ steps.g.outputs.groups }}" }
-    steps:
-      - id: g
-        run: echo "groups=$(python3 -c 'print(list(range(24)))')" >> "$GITHUB_OUTPUT"
-  place:
-    needs: list
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      max-parallel: 17
-      matrix: { g: "${{ fromJSON(needs.list.outputs.groups) }}" }
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with: { node-version: 24 }
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.13", cache: pip, cache-dependency-path: tools/location/requirements.txt }
-      - run: pip install --quiet -r tools/location/requirements.txt
-      - run: node tools/location/country.js ${{ matrix.g }}
-  osm:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.13", cache: pip, cache-dependency-path: tools/location/requirements.txt }
-      - run: pip install --quiet -r tools/location/requirements.txt osmium
-      - run: curl -sSL -o ph.osm.pbf https://download.geofabrik.de/asia/philippines-latest.osm.pbf && ls -la ph.osm.pbf
-      - run: python tools/location/osm_compare.py ph.osm.pbf
+      - run: python3 tools/location/search_try.py
