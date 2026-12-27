@@ -12,9 +12,9 @@
  * Sizes are square metres of the lot, smallest and usual. `by` names the published source of the usual
  * size; "" is our own estimate and the page says so. */
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("./location_way.js"));
-  else root.ESREALTY_LR_LAND = factory(root.ESREALTY_LR_WAY);
-})(typeof self !== "undefined" ? self : this, function (WAY) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./location_way.js"), require("./location_place.js"));
+  else root.ESREALTY_LR_LAND = factory(root.ESREALTY_LR_WAY, root.ESREALTY_LR_PLACE);
+})(typeof self !== "undefined" ? self : this, function (WAY, PLACE) {
   "use strict";
 
   var HA = 10000, COURT = 420;   // a basketball court is 28 by 15 m (FIBA)
@@ -51,6 +51,18 @@
   function say(sqm) { return sqm >= HA ? (Math.round(sqm / 1000) / 10) + (Math.round(sqm / 1000) === 10 ? " hectare" : " hectares") : nf(sqm) + " sqm"; }
   /* For a size that is only worked out: two digits, so nobody reads it as measured. */
   function round(v) { var p = v < 100 ? 1 : Math.pow(10, String(Math.round(v)).length - 2); return Math.round(v / p) * p; }
+  /* The floor inside a house, a building or a unit, for a business that goes into it. */
+  var FLOORS = [{ label: "Under 15 sqm", lo: 3, hi: 15 }, { label: "15 to 30 sqm", lo: 15, hi: 30 }, { label: "30 to 60 sqm", lo: 30, hi: 60 }, { label: "60 to 120 sqm", lo: 60, hi: 120 }, { label: "120 to 300 sqm", lo: 120, hi: 300 }, { label: "Over 300 sqm", lo: 300, hi: 1500 }];
+  function floorBand(sqm) { return FLOORS.filter(function (s, i) { return sqm < s.hi || i === FLOORS.length - 1; })[0]; }
+  function floorOf(lot) {
+    lot = lot || {}; if (!PLACE.of(lot).inside) return null;
+    var v = readSize(lot.floor), b; if (v) return { sqm: v, lo: v, hi: v, exact: true };
+    b = FLOORS.filter(function (s) { return s.label === lot.floor_area; })[0];
+    return b ? { sqm: b.label === "Over 300 sqm" ? 500 : Math.round((b.lo + b.hi) / 2), lo: b.lo, hi: b.hi, exact: false } : null;
+  }
+  /* The size that decides what fits: the floor when the business goes inside, else the land. */
+  function roomOf(lot) { return floorOf(lot) || (PLACE.of(lot).unit ? null : sizeOf(lot)); }
+  function roomText(lot) { var f = floorOf(lot); return f ? (f.exact ? say(f.sqm) : lot.floor_area) : PLACE.of(lot).unit ? "" : sizeText(lot); }
   /* The size in the customer's own words: "350 sqm" when typed, "200 to 500 sqm" when tapped. */
   function sizeText(lot) { var s = sizeOf(lot); return !s ? "" : s.exact ? say(s.sqm) : (lot || {}).area; }
   /* Something to picture it by. */
@@ -80,18 +92,31 @@
     "plant nursery/garden": [80, 500, ""], "storage/warehouse": [100, 500, "aedo", 1], "agri supply/feeds": [20, 60, ""], "factory/manufacturing": [200, 1000, "", 1], "construction/contractor": [30, 200, ""], "subdivision/real estate office": [15, 30, ""],
   };
   var GAS_FRONT = 30;   // metres of road front a service station asks for (Caltex)
-  /* Whether a business fits the lot: level 2 room to spare, 1 a tight fit, 0 too small, null when nobody knows. */
+  // Uses that need open ground, so a unit inside a building cannot hold them.
+  var OUTDOOR = ["car wash", "sports court/field", "plant nursery/garden", "private pool/resort", "farm/agri-tourism", "gas station", "car/motorcycle dealer", "amusement/attraction"];
+  // What can open on bare land from a stall, a cart, a container, a tent or an open yard.
+  var NO_BUILDING = ["sari-sari store", "food stall/street food", "fruit/vegetable stand", "milk tea/drinks", "coffee shop", "phones/electronics", "car wash", "sports court/field", "plant nursery/garden", "farm/agri-tourism", "vacation rental/campsite", "amusement/attraction", "car/motorcycle dealer", "events place"];
+  /* Buyers come to these on purpose, so an upper floor does not hide them. */
+  var UPSTAIRS = ["tailoring/alterations", "salon/barber", "printing/computer", "tutorial/daycare", "dorm/apartment", "dental clinic", "medical clinic/lab", "optical", "gym", "spa/massage", "private school", "construction/contractor", "subdivision/real estate office"];
+  // A house or a building that is already there takes these with less than a new one on bare land would.
+  var INDOORS = { "vacation rental/campsite": [30, 80], "dorm/apartment": [40, 120], "events place": [100, 300], "hotel/inn": [100, 400], "private school": [150, 600] };
+  /* Whether a business fits the place: level 2 room to spare, 1 a tight fit, 0 not possible, null when nobody
+   * knows. `why` names the reason when it is not the size: "ground" (it needs open land), "building" (it
+   * needs one, and the customer builds none) or "front" (the road front is too short). */
   function fits(name, lot) {
-    var s = sizeOf(lot), n = SPACE[name], front = readFront((lot || {}).frontage);
+    var P = PLACE.of(lot), out = OUTDOOR.indexOf(name) !== -1, n = SPACE[name], front = readFront((lot || {}).frontage), within = P.inside && !out;
     if (!n) return { level: null, least: 0, usual: 0 };
-    var out = { level: null, least: n[0], usual: n[1], by: BY[n[2]] || "", car: !!n[3] };
-    if (s) out.level = s.hi < n[0] ? 0 : s.sqm >= n[1] ? 2 : 1;
-    if (name === "gas station" && front && front < GAS_FRONT) { out.level = 0; out.front = GAS_FRONT; }
-    return out;
+    if (within && INDOORS[name]) n = INDOORS[name].concat(["", n[3]]);
+    var s = within ? floorOf(lot) || (P.unit ? null : sizeOf(lot)) : sizeOf(lot), ans = { level: null, least: n[0], usual: n[1], by: BY[n[2]] || "", car: !!n[3], floor: within };
+    if (s) ans.level = s.hi < n[0] ? 0 : s.sqm >= n[1] ? 2 : 1;
+    if (P.unit && out) { ans.level = 0; ans.why = "ground"; }
+    else if (P.open && NO_BUILDING.indexOf(name) === -1) { ans.level = 0; ans.why = "building"; }
+    else if (name === "gas station" && front && front < GAS_FRONT) { ans.level = 0; ans.front = GAS_FRONT; ans.why = "front"; }
+    return ans;
   }
   /* Every business of the calculator, sorted into what fits and what does not. */
   function kinds(lot) {
-    var out = { fit: [], tight: [], no: [], all: Object.keys(SPACE).length, known: !!sizeOf(lot) };
+    var out = { fit: [], tight: [], no: [], all: Object.keys(SPACE).length, known: !!roomOf(lot) };
     Object.keys(SPACE).forEach(function (k) { var l = fits(k, lot).level; (l === 0 ? out.no : l === 1 ? out.tight : out.fit).push(k); });
     var need = function (a, b) { return SPACE[a][0] - SPACE[b][0]; };
     out.no.sort(need); return out;
@@ -132,7 +157,7 @@
     (loc.land_cover || []).forEach(function (x) { cover[x.name] = Number(x.pct_1km) || 0; });
     // Houses and shops all around: by the ground cover, the people within a walk, or the shops within 500 m.
     var acc = WAY.of(r), town = (cover["built-up"] || 0) >= 40 || (ring && Number(ring.mid) >= 8000) || Number(((r && r.neighbours) || {}).here) >= 100;
-    return { size: sizeOf(lot), front: readFront(lot.frontage), town: !!town, park: loc["protected"] || "", farm: lot.land_class === "Farm land", floods: /flood/i.test(lot.ground || "") || !!loc.low_spot || !!loc.low_coast, steep: !town && Number(loc.slope_pct) >= 18, slope: lot.ground === "Sloping", water: loc.water_m,
+    return { size: sizeOf(lot), open: PLACE.of(lot).open, front: readFront(lot.frontage), town: !!town, park: loc["protected"] || "", farm: lot.land_class === "Farm land", floods: /flood/i.test(lot.ground || "") || !!loc.low_spot || !!loc.low_coast, steep: !town && Number(loc.slope_pct) >= 18, slope: lot.ground === "Sloping", water: loc.water_m,
       noRoad: WAY.noRoad(acc, lot), alley: lot.road === "Narrow street or alley" || !!(acc && acc.no_cars), main: lot.road === "Main road" || ((!lot.road || lot.road === UNKNOWN) && /^(trunk|primary|secondary|tertiary)$/.test(((acc || {}).road || {})["class"] || "") && acc.level === "road"), people: ring ? Number(ring.mid) || 0 : null };
   }
   /* One use against the lot: level 2 fits, 1 fits with something to settle first, 0 does not fit. */
@@ -140,6 +165,7 @@
     var s = L.size, why = [], has = function (k) { return u.needs.indexOf(k) !== -1; };
     if (!s) return { level: null, why: "" };
     if (s.hi < u.least) return { level: 0, why: "Needs at least " + say(u.least) };
+    if (L.open && u.set === "build" && NO_BUILDING.indexOf(u.key) === -1) return { level: 0, why: "Needs a building, and you chose to build none" };
     if (has("main") && !L.main) return { level: 0, why: "Needs a main road" };
     if (has("front") && L.front && L.front < GAS_FRONT) return { level: 0, why: "Needs " + GAS_FRONT + " m of road front" };
     if (has("car") && L.alley) return { level: 0, why: "Needs a road a car can use" };
@@ -175,7 +201,9 @@
   /* The small shops of the front: the best ranked of the report that fit, up to three and up to half of the lot.
    * Where few people live within a walk there is one at most. */
   function shops(r, lot) {
-    var s = sizeOf(lot), out = [], taken = 0; if (!s) return out;
+    var s = sizeOf(lot), out = [], taken = 0, P = PLACE.of(lot), f; if (!s) return out;
+    // A house or a building that stays: the business goes into it, so it stands in the picture as it is.
+    if (P.inside) { f = floorOf(lot); return [{ id: "have", set: "shop", sqm: Math.round(Math.min(f ? f.sqm : 100, s.sqm * 0.7)) }]; }
     var all = ((r && r.businesses) || []).filter(function (b) { return b.size !== "bigger" && fits(b.name, lot).level && !USES.some(function (u) { return u.key === b.name; }); });
     all.sort(function (a, b) { return (b.asked ? 1 : 0) - (a.asked ? 1 : 0); });
     var good = all.filter(function (b) { var e = WAY.enough(r, b); return !(e && e.level === 0); }), room = Math.max(4, s.sqm * (s.sqm < 200 ? 0.85 : 0.5)), most = s.sqm < 60 ? 1 : 3;
@@ -223,7 +251,7 @@
   /* The whole plan. x runs along the road, y goes back from it, both in metres. */
   function plan(r, lot, mine) {
     lot = lot || {}; if (mine && mine.sqm) lot = Object.assign({}, lot, { sqm: mine.sqm, frontage: mine.front || lot.frontage || "" });
-    var s = sizeOf(lot); if (!s) return null;
+    var s = sizeOf(lot); if (!s || PLACE.of(lot).unit) return null;
     var sqm = s.sqm, L = land(r, lot), front = L.front, w = front && sqm / front / front <= 9 && front * front / sqm <= 9 ? front : 0, given = !!w;
     if (!w) w = Math.sqrt(sqm / 1.5);
     var d = sqm / w, S = shops(r, lot), on = picked(r, lot, mine), rows = uses(r, lot), U = USES.filter(function (u) { return on.indexOf(u.id) !== -1; }), out = [], n = 0;
@@ -255,8 +283,9 @@
   }
   function useOf(id) { return USES.filter(function (u) { return u.id === id; })[0]; }
   /* The words for each piece of the picture; `nice` turns the calculator's name of a business into plain words. */
-  function blockName(b, nice) { return b.set === "shop" ? nice(b.key) : b.id === "cars" ? "Parking for " + b.cars + (b.cars === 1 ? " car" : " cars") : b.id === "left" ? "Left open" : useOf(b.id).name; }
+  function blockName(b, nice) { return b.id === "have" ? "The building you have" : b.set === "shop" ? nice(b.key) : b.id === "cars" ? "Parking for " + b.cars + (b.cars === 1 ? " car" : " cars") : b.id === "left" ? "Left open" : useOf(b.id).name; }
   function blockSays(b, p, r) {
+    if (b.id === "have") return "The business goes in here. The size is a guess when it has more than one floor.";
     if (b.set === "shop") { var all = (r.businesses || []), at = all.map(function (x) { return x.name; }).indexOf(b.key); return all[at] && all[at].asked ? "Your idea." : at < 3 ? "Number " + (at + 1) + " in this report." : "Also ranked in this report."; }
     if (b.id === "cars") return "One slot is 2.5 by 5 m, with space to turn.";
     if (b.id === "left") return "For trees, a water tank and room to grow.";
@@ -287,9 +316,18 @@
   function head(r, lot, mine) {
     var p = plan(r, lot, mine); if (!p) return "Type the size of the lot to see what fits";
     var U = p.on.map(function (id) { return USES.filter(function (u) { return u.id === id; })[0].say; }), n = p.shops.length;
-    if (n) U.unshift(n === 1 ? "a small shop" : (n === 2 ? "two" : "three") + " small shops");
+    if (n && p.shops[0].id === "have") U.unshift("the building you have"); else if (n) U.unshift(n === 1 ? "a small shop" : (n === 2 ? "two" : "three") + " small shops");
     if (p.land.noRoad) return "Once a road reaches it, " + (p.exact ? "your " + say(p.sqm) : "this lot") + " could hold " + (list(U) || "one very small stall");
     return (p.exact ? "Your " + say(p.sqm) + (p.sqm >= HA && Math.round(p.sqm / 1000) !== 10 ? " have" : " has") : /^\d/.test(lot.area) ? "A lot of " + lot.area + " has" : "A lot " + lot.area.toLowerCase() + " has") + " room for " + (list(U) || "one very small stall");
   }
-  return { SIZES: SIZES, UNKNOWN: UNKNOWN, SPACE: SPACE, BY: BY, USES: USES, CROPS: CROPS, CROPS_BY: CROPS_BY, readSize: readSize, readFront: readFront, sizeOf: sizeOf, sizeText: sizeText, round: round, bandOf: bandOf, say: say, like: like, fits: fits, kinds: kinds, land: land, uses: uses, picked: picked, shops: shops, plan: plan, bar: bar, rules: rules, head: head, useOf: useOf, blockName: blockName, blockSays: blockSays };
+  /* The finding about the floor inside, for a business that goes into a space that is there. */
+  function floorHead(lot) {
+    var f = floorOf(lot), k = kinds(lot); if (!f) return "Type the floor size to see what fits";
+    return "Your " + (f.exact ? say(f.sqm) : "space of " + lot.floor_area.replace(/^(Under|Over)/, function (x) { return x.toLowerCase(); })) + " has room for " + (k.fit.length + k.tight.length) + " of " + k.all + " kinds of business";
+  }
+  /* Every business of the report against that floor, for the bars: what it usually takes, and if it fits. */
+  function floorRows(r, lot) {
+    return ((r && r.businesses) || []).filter(function (b) { return SPACE[b.name]; }).map(function (b) { var f = fits(b.name, lot); return { key: b.name, asked: !!b.asked, least: f.least, usual: f.usual, level: f.level, why: f.why || "" }; });
+  }
+  return { FLOORS: FLOORS, floorOf: floorOf, floorBand: floorBand, floorHead: floorHead, floorRows: floorRows, roomOf: roomOf, roomText: roomText, OUTDOOR: OUTDOOR, NO_BUILDING: NO_BUILDING, UPSTAIRS: UPSTAIRS, SIZES: SIZES, UNKNOWN: UNKNOWN, SPACE: SPACE, BY: BY, USES: USES, CROPS: CROPS, CROPS_BY: CROPS_BY, readSize: readSize, readFront: readFront, sizeOf: sizeOf, sizeText: sizeText, round: round, bandOf: bandOf, say: say, like: like, fits: fits, kinds: kinds, land: land, uses: uses, picked: picked, shops: shops, plan: plan, bar: bar, rules: rules, head: head, useOf: useOf, blockName: blockName, blockSays: blockSays };
 });

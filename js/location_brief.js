@@ -13,9 +13,9 @@
  * Why these eleven: each has a study behind it (WHY). Why the limits between marks sit where they do: they
  * are the ones the score, the risk list and the signs of demand already use. */
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("./location_money.js"), require("./location_demand.js"), require("./location_idea.js"), require("./location_way.js"), require("./location_land.js"));
-  else root.ESREALTY_LR_BRIEF = factory(root.ESREALTY_LR_MONEY, root.ESREALTY_LR_DEMAND, root.ESREALTY_LR_IDEA, root.ESREALTY_LR_WAY, root.ESREALTY_LR_LAND);
-})(typeof self !== "undefined" ? self : this, function (MONEY, DEMAND, IDEA, WAY, LAND) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./location_money.js"), require("./location_demand.js"), require("./location_idea.js"), require("./location_way.js"), require("./location_land.js"), require("./location_place.js"), require("./location_plan.js"));
+  else root.ESREALTY_LR_BRIEF = factory(root.ESREALTY_LR_MONEY, root.ESREALTY_LR_DEMAND, root.ESREALTY_LR_IDEA, root.ESREALTY_LR_WAY, root.ESREALTY_LR_LAND, root.ESREALTY_LR_PLACE, root.ESREALTY_LR_PLAN);
+})(typeof self !== "undefined" ? self : this, function (MONEY, DEMAND, IDEA, WAY, LAND, PLACE, PLAN) {
   "use strict";
   var MARK = { good: "Good", careful: "Careful", problem: "Problem", check: "You check" };
 
@@ -101,7 +101,7 @@
     r = r || {}; lot = lot || {}; goal = goal || {};
     var out = [], add = function (id, q, level, says, to) { out.push({ id: id, n: out.length + 1, q: q, level: level, mark: MARK[level], a: says, to: to }); };
     var loc = r.location || {}, rings = (r.people || {}).rings || [], r1 = rings.filter(function (x) { return x.km === 1; })[0], rc = (r.people || {}).roof_check, way = WAY.answer(r, lot), acc = WAY.of(r);
-    var s = DEMAND.signs(r, b, i), c = MONEY.calc(i, b), rows = MONEY.risks(r, b, i, lot).rows, x, y;
+    var s = DEMAND.signs(r, b, i), c = MONEY.calc(i, b), rows = MONEY.risks(r, b, i, lot).rows, pl = PLACE.of(lot), x, y;
 
     add("access", "Can customers get there?", way.level, way.text, acc ? "way" : "traffic");
 
@@ -119,12 +119,13 @@
 
     // A through road at the spot, or crowd makers people walk from. Shops nearby bring people too.
     var N = WAY.places(r, b).filter(function (q) { return q.crowd; }), life = WAY.lively(r), D = acc ? N.map(function (q) { return { name: q.name, km: q.m / 1000 }; }) : leading(drivers(r), WALK), by = D, road = ((r.traffic || {}).roads || [])[0], through = road && road.beside && /^(trunk|primary|secondary|tertiary)$/.test(road["class"]);
-    add("crowd", "What brings people here?", acc && !WAY.open(acc) && !acc.no_cars ? "problem" : through || by.length >= 2 || (life && life.level === 2) ? "good" : by.length || (life && life.level === 1 && life.here >= 5) ? "careful" : "problem",
+    var draw = acc && !WAY.open(acc) && !acc.no_cars ? "problem" : through || by.length >= 2 || (life && life.level === 2) ? "good" : by.length || (life && life.level === 1 && life.here >= 5) ? "careful" : "problem";
+    add("crowd", "What brings people here?", pl.up && draw === "good" ? "careful" : draw, (pl.up ? "You are on an upper floor, so people passing will not see you. " : "") +
       (through ? "A through road at the spot" : road ? "No through road at the spot" : "No road figure for the spot") + (by.length ? (through ? ", and " : ", but ") + by[0].name + " is " + WAY.reach(by[0].km) + " away." : ". No school, market or terminal within a 10-minute walk.") + (life && life.here >= 5 ? " " + nf(life.here) + " shops and places are within 500 m." : ""), acc ? "way" : r.drivers ? "drivers" : "traffic");
 
     x = risk(rows, "Money to start"); var told = !!MONEY.budget(lot.budget);
     add("start", "Can you afford to open?", c.partial || !told ? "check" : FROM[x.level],
-      c.partial ? "No startup cost is published for it. Ask a supplier for a quote." : "About " + peso(c.total) + " to open" + (!told ? ". Compare it with your budget." : x.level === "low" ? ", inside your budget." : ", above your budget."), "money");
+      c.partial ? "No startup cost is published for it. Ask a supplier for a quote." : "About " + peso(c.total) + " to open" + (n(i.build) > 0 ? ", building work included" : "") + (!told ? ". Compare it with your budget." : x.level === "low" ? ", inside your budget." : ", above your budget.") + (pl.tenure === "buy" ? " The price of the property is extra." : pl.unsure ? " Building work is not counted yet." : ""), n(i.build) > 0 || pl.unsure ? "yours" : "money");
 
     x = risk(rows, "Slow months"); y = MONEY.targets(i).even;
     add("bills", "Can it pay its own bills?", c.partial && !isFinite(y) ? "check" : FROM[x.level],
@@ -132,14 +133,15 @@
 
     // Size first: a business that does not fit the lot is out whatever else is true.
     x = risk(rows, "Rain, flood and slope"); var vol = loc.volcano, danger = vol && vol.km <= 6, ash = vol && vol.km <= 14, space = LAND.fits(b.name, lot), small = space.level === 0, tight = space.level === 1;
-    add("land", "Does the land suit it?", danger || small ? "problem" : FROM[x.level] === "good" && (ash || tight) ? "careful" : FROM[x.level],
-      small ? (space.front ? "It needs " + space.front + " m of road front, more than your lot has." : "It needs at least " + LAND.say(space.least) + ", more than your lot has.") :
-      (tight ? "A tight fit: it usually takes about " + LAND.say(space.usual) + ". " : space.level === 2 ? "Your lot has room for it. " : "") + (danger || ash ? vol.name + " volcano is " + km(vol.km) + " away. Get the PHIVOLCS certificate first." : x.why), small || (tight && FROM[x.level] === "good" && !ash && !danger) ? "land" : "place");
+    var place = pl.inside ? "space" : "lot";
+    add("land", pl.inside ? "Does the place suit it?" : "Does the land suit it?", danger || small ? "problem" : FROM[x.level] === "good" && (ash || tight) ? "careful" : FROM[x.level],
+      small ? PLAN.noSay(space) + (space.why === "building" ? ", and you chose to build none." : space.why === "ground" ? ", and this is a space inside a building." : ", more than your " + place + " has.") :
+      (tight ? "A tight fit: it usually takes about " + LAND.say(space.usual) + ". " : space.level === 2 ? "Your " + place + " has room for it. " : "") + (danger || ash ? vol.name + " volcano is " + km(vol.km) + " away. Get the PHIVOLCS certificate first." : x.why), small || (tight && FROM[x.level] === "good" && !ash && !danger) ? "land" : "place");
 
-    var farm = lot.land_class === "Farm land", rent = /rent/i.test(lot.tenure || "");
+    var farm = lot.land_class === "Farm land" || (pl.on === "farm" && !pl.open), rent = pl.tenure === "rent", home = pl.on === "house" && pl.work !== "rebuild";
     var park = loc["protected"];
-    add("allowed", "Is it allowed there?", park ? "problem" : farm ? "careful" : "check",
-      park ? "The map puts the spot inside " + park + ". Ask the environment office first." : farm ? "Farm land needs approval before you build. Ask the town hall first." : "We cannot see papers. Ask for the title and the zoning" + (rent ? ", and a written lease." : "."), "papers");
+    add("allowed", "Is it allowed there?", park ? "problem" : farm || home ? "careful" : "check",
+      park ? "The map puts the spot inside " + park + ". Ask the environment office first." : farm ? "Farm land needs approval before you build. Ask the town hall first." : home ? "A house needs a certificate for the new use before it can be a shop. Ask the building office." : "We cannot see papers. Ask for the title and the zoning" + (rent ? ", and a written lease." : "."), "papers");
 
     var e = r.economy || {}, g = e.region, t = e.town, dear = e.prices && e.prices.pct > 4;
     add("economy", "Is the economy helping?", !g && !t ? "check" : (g ? g.growth >= g.country : true) && (!t || t.growth == null || t.growth >= 0.8) && !dear ? "good" : "careful",
@@ -157,7 +159,7 @@
   }
   function tally(list) { return tallies(count(list)).map(function (x) { return x[1]; }).join(", "); }
   var STRONG = { access: "customers can get there", want: "people want it", people: "enough people live close by", room: "there is room for one more", crowd: "people already pass or come here", start: "it fits your budget", bills: "slow months still pay the bills", land: "the land suits it", economy: "the area is growing", ready: "you know the work" };
-  var WEAK = { access: "how customers get there", want: "weak signs that people want one more", people: "few people live close by", room: "there are already many", crowd: "few people pass the spot", start: "it costs more than your budget", bills: "slow months do not pay the bills", land: "flood, slope or volcano", allowed: "what may be built on this land", economy: "prices are rising fast", ready: "it is your first one" };
+  var WEAK = { access: "how customers get there", want: "weak signs that people want one more", people: "few people live close by", room: "there are already many", crowd: "few people pass the spot", start: "it costs more than your budget", bills: "slow months do not pay the bills", land: "if the place suits it", allowed: "what is allowed at this place", economy: "prices are rising fast", ready: "it is your first one" };
   /* A good answer in a few words. */
   function strong(x) { var t = STRONG[x.id] || x.q; return t.charAt(0).toUpperCase() + t.slice(1); }
   /* One line: the best point and the first thing to watch. */
@@ -214,8 +216,15 @@
     add("Certified copy of the title", "Registry of Deeds, or online at the LRA", "Ask for the fee", "Shows the real owner, loans on the land and claims.");
     if (WAY.noRoad(WAY.of(r), lot)) add("Written right of way", "The owner of the land between, then a notary and the Registry of Deeds", "The price you agree on", "Without it the owner can close the way in (Civil Code, Article 649).");
     add("Zoning certificate", "Planning office at the city or town hall", "Ask for the fee", "Says if this business may open on this lot.");
-    if (lot.land_class === "Farm land") add("Land conversion order", "Department of Agrarian Reform", "Months, so start here", "Farm land may not be built on without it.");
-    if (/rent/i.test(lot.tenure || "")) add("Written lease, signed before a notary", "You and the owner", "Notary fee", "Fixes the rent, its yearly rise and who keeps what you build.");
+    var p = PLACE.of(lot);
+    if (lot.land_class === "Farm land" || (p.on === "farm" && !p.open)) add("Land conversion order", "Department of Agrarian Reform", "Months, so start here", "Farm land may not be built on without it.");
+    if (p.tenure === "rent") add("Written lease, signed before a notary", "You and the owner", "Notary fee", "Fixes the rent, its yearly rise and who keeps what you build.");
+    if (p.tenure === "rent" && p.changes) add("Owner\u2019s written consent to the work", "The owner", "Free", "Without it the owner can stop the work or end the lease.");
+    if (p.unit) add("Approval of the building\u2019s manager", "The manager\u2019s office", "Often a bond for the work", "Sets the hours, signs, water, exhaust and how you may fit out the unit.");
+    if (p.tenure === "buy") add("Deed of sale and a new title", "Notary, BIR, treasurer, then the Registry of Deeds", "About 2.25% of the price in taxes, and fees", "The property is yours only when the title carries your name.");
+    if (p.work === "rebuild") add("Demolition permit", "Building office at the city or town hall", "\u20b13 for each sqm of floor", "Tearing down without it is fined up to \u20b110,000.");
+    if (p.changes) add("Building permit", "Building office at the city or town hall", "Fees by floor area, 2 to 8 weeks is usual", "Plans must be signed by a licensed architect or engineer.");
+    if (p.changes || p.on === "house") add(p.on === "house" && p.work !== "rebuild" ? "Certificate for the new use" : "Certificate of occupancy", "Building office and the fire bureau", p.on === "house" && p.work !== "rebuild" ? "\u20b15 for each sqm changed" : "About 8 working days when complete", p.on === "house" && p.work !== "rebuild" ? "A house may not be used as a shop without it (National Building Code, section 309)." : "You may not open before the finished work passes.");
     add("Hazard certificate", "PHIVOLCS, online", "\u20b1100 to \u20b1500, 3 to 20 days", "Says if a fault or a volcano is a danger at the lot.");
     add("Business name", "DTI, online", "\u20b1230 to \u20b12,030, same day", "Your name is yours for five years.");
     add("Barangay clearance and mayor\u2019s permit", "Barangay hall, then the city or town hall", "About 10 days", "Comes with the zoning, sanitary and fire checks.");

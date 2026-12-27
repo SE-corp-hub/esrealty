@@ -201,7 +201,7 @@ and take their names and section headings from one file, `js/location_idea.js`:
 - **The report opens with the verdict, then what to watch first.** The eleven answers are counted in
   one strip; problems and cautions are listed before the good ones, which fold.
 - **A row of sections follows the reader** and marks the one being read. On a wide screen it becomes a
-  list at the side. Long lists show the four nearest places and a button for the rest.
+  list at the side, which scrolls by itself in a low window. Long lists show the four nearest places and a button for the rest.
 - **The PDF and spreadsheet buttons stay in reach** at the foot of the customer's own report.
 - The back office preview uses the same page in one column, with no bar and no side list.
 - Sticky parts leave room for the keyboard focus (`scroll-margin`), and motion runs once and only when
@@ -276,7 +276,7 @@ bakery, 1 km for a pharmacy or laundry. Malls, factories and ports up to 10 km a
 background and never counted as customers. A business that usually needs more than a micro budget is
 listed apart (`report.bigger`), never as number 1.
 
-**The size of the land comes right after the pin** (`js/location_land.js`). The form then shows only the
+**The size comes before the business** (`js/location_land.js`). The form then shows only the
 businesses that fit, and says by how much a typed idea is too big. The quick report leaves out what the
 lot is too small for. "What your lot has room for" draws the lot to scale with small shops at the road
 and larger uses behind; the customer taps uses on and off. Sizes come from published guides where one
@@ -289,6 +289,44 @@ work of a licensed professional (RA 9646), so the section points to the Reviewed
 The sample report holds an example order (`about.sample_order`: 350 sqm, 12 m of road front) so the
 lot picture shows there too. Tests: `tests/location_access.py` (made-up road maps, needs numpy, scipy and
 shapely), `tests/location_way_node.js`, `tests/location_land_node.js`.
+
+## The place first: whose it is, what is there, what must be built
+
+The steps are **Spot, Place, Size, Goal, Area, Pay**. Right after the pin the customer answers three
+questions on cards, and each answer opens the next (`js/location_place.js`):
+
+| Question | Answers | What it changes |
+|---|---|---|
+| Is it yours? | own, rent now, plan to rent, plan to buy, just looking | rent and lease are asked and counted, or the price is asked and shown apart |
+| What is there now? | empty land, a house, a whole building, a unit or stall, a farm | the size asked is the land, or the floor inside |
+| Do you need to build? | only the answers that fit: build, keep it open, use as it is, renovate, tear down, not sure | building cost, permits and steps |
+
+The size step then asks only what fits the case (`asks`), and `clean` drops answers of a case that was
+changed, so an old answer never reaches a paid report. The words are kept in the order's `lot`
+(`LOT_KEYS` in `logic.ts`): `work`, `floor_area`, `floor`, `level`, `price`, `lease`, `old` are new. Orders
+made before have no `work` and still read as they did.
+
+**What fits.** Inside a house, a building or a unit the floor counts (`LAND.floorOf`), not the lot. What needs
+open ground (`OUTDOOR`) never fits a unit. When the land is kept open, only what can stand in the open
+is left (`NO_BUILDING`). On an upper floor, businesses that live on people passing count half in the quick
+report (`UPSTAIRS` lists those that do not).
+
+**What it costs.** `MONEY.RATE` holds pesos for each square metre to build, renovate and tear down, from the
+AEDO Construction guides of June to November 2026. **Renew them once a year** with `RATE_SRC`. The floor built
+is the one the business usually takes, held to the space there is, or the size the customer typed. A published
+startup cost that already holds the building work is not counted twice (`MONEY.holds`). The calculator then
+gives the building money 8 years to come back, never longer than the lease. The price of a place to buy
+stays out of the startup money.
+
+**What the page adds.** "Your plan" (`js/location_plan.js`, also in the PDF and the spreadsheet) shows what each
+way costs for the same business, the steps before opening with cost and time, and what to settle first: a
+lease shorter than the plan needs, who keeps a building on rented land (Civil Code, Article 1678), the
+certificate for the new use of a house (PD 1096), the conversion order for farm land. It compares costs and never
+says which use is best.
+
+Our own choices, not published figures: the floor bands, the list for upper floors and its half weight, and
+the 8 years. Tests: `tests/location_place_node.js` runs every mix of the three answers with the sizes and
+businesses, and `tests/location_report_e2e.js` walks a lot, a unit and a house.
 
 ## Pictures, demand, traffic and money
 

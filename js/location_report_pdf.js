@@ -47,8 +47,17 @@
   function day(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || "")); return m ? Number(m[3]) + " " + "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[m[2] - 1] + " " + m[1] : ""; }
 
   /* `order` is optional: when given, the PDF also lists what the customer told us. */
-  var LOT_LABEL = { area: "Lot size", sqm: "Exact size (sqm)", frontage: "Frontage (m)", road: "Road in front", position: "Where the lot sits", use_now: "On the lot now", ground: "The ground", utilities: "Already at the lot", land_class: "Land class on the tax declaration", tenure: "The lot is", rent: "Monthly rent", budget: "Budget to start", beside: "Beside the lot", costs: "Expected monthly costs", staff: "Staff", hours: "Opening hours", other: "Other notes" };
+  var LOT_LABEL = { tenure: "Whose place it is", use_now: "There now", work: "Building work", rent: "Monthly rent", lease: "Years of the lease", price: "Asking price", floor_area: "Floor space", floor: "Exact floor size", level: "Which floor", old: "To tear down", area: "Lot size", sqm: "Exact lot size", frontage: "Frontage (m)", road: "Road in front", position: "Where the lot sits", ground: "The ground", utilities: "Already at the lot", land_class: "Land class on the tax declaration", budget: "Budget to start", beside: "Beside the lot", costs: "Expected monthly costs", staff: "Staff", hours: "Opening hours", other: "Other notes" };
   var PART = { People: ["People nearby", "How many people live close to the spot."], Gap: ["Few competitors", "How few businesses of this kind are already nearby."], Access: ["Easy to reach", "How easy the spot is to reach by road."], Data: ["How sure we are", "How complete the map and the figures are for this area."] };
+  /* An answer about the place in the words of the form: "I own it", "Empty land", "40 sqm". */
+  function asSaid(lot, k) {
+    var A = window.ESREALTY_LR_PLACE, D = window.ESREALTY_LR_LAND, z;
+    if (A && k === "work") return A.labels({ use_now: lot.use_now, work: lot.work })[1] || lot.work;
+    if (A && (k === "tenure" || k === "use_now")) { var one = {}; one[k] = lot[k]; return A.labels(one)[0] || lot[k]; }
+    if (D && /^(floor|old|sqm)$/.test(k) && (z = D.readSize(lot[k]))) return D.say(z);
+    return lot[k];
+  }
+
   function pdf(report, link, order) {
     return Promise.all([window.ESREALTY_PDF_LIB.ensure(), U.loadScriptOnce("vendor/qrcode/qrcode.min.js?v=1", "qrcode")]).then(function (libs) {
       var PDFLib = window.PDFLib, qrcode = libs[1];
@@ -261,7 +270,7 @@
             section("Risk and reward: " + nice(b.name).toLowerCase(), 300);
             text(own ? "Worked out from the figures you typed." : "Worked out from example figures. Type your own on the report page, then download this PDF again.", { size: 10, color: mute, after: 8 });
             var U1 = i.unit, unitCap = U1.charAt(0).toUpperCase() + U1.slice(1);
-            kv2([["Setup and equipment", c.partial ? "Not known yet" : P(i.setup)], [unitCap + "s " + (i.monthly ? "a month" : "a day"), num(i.qty)], ["Price for each", P(i.sale) + " a " + U1], ["Cost of goods", i.goods + "% of the price"], ["Rent a month", P(i.rent)], ["Paid staff", num(i.staff)], ["Wage a day", P(i.wage)], ["Other bills a month", P(i.other)]].concat(i.monthly ? [] : [["Days open a month", num(i.days)]]));
+            kv2([["Setup and equipment", c.partial ? "Not known yet" : P(i.setup)]].concat(i.building ? [["Building or renovation", P(i.build)]] : [], [[unitCap + "s " + (i.monthly ? "a month" : "a day"), num(i.qty)], ["Price for each", P(i.sale) + " a " + U1], ["Cost of goods", i.goods + "% of the price"], ["Rent a month", P(i.rent)], ["Paid staff", num(i.staff)], ["Wage a day", P(i.wage)], ["Other bills a month", P(i.other)]]).concat(i.monthly ? [] : [["Days open a month", num(i.days)]]));
             y -= 6;
             boxes([{ big: P(m.total), lines: [c.partial ? "for the first three months of bills. The setup cost is not in it" : "money at risk to open"], key: true }, { big: isFinite(c.targets.even) ? num(Math.ceil(c.targets.even)) : "None", lines: [isFinite(c.targets.even) ? U1 + "s " + (i.monthly ? "a month" : "a day") + " to cover the bills" : "the price does not cover the goods"] }, c.partial ? { big: "Ask first", lines: ["No setup cost is published. Get a supplier's quote, type it on the report page and download again"] } : { big: plan.months === Infinity ? "Never" : S.months(plan).replace(/^In about /, ""), lines: ["to get your money back, if you sell " + S.sold(i.qty, i)] }]);
             var mtop = m.lines.reduce(function (sum, x) { return Math.max(sum, x.pesos); }, 1);
@@ -454,10 +463,33 @@
             if (look.length) { sub("Check on your visit", Math.min(170, 16 + listH(look))); bullets(look); y -= 4; }
           }
 
-          /* ---- What the lot has room for: the lot to scale, its pieces beside it, then what to ask ---- */
+          /* ---- The customer's own place: whose it is, what each way of using it costs, and the steps ---- */
+          var PN = window.ESREALTY_LR_PLAN || null, PL = window.ESREALTY_LR_PLACE || null, bp = S && PN && bizAll.length ? S.bizOf(r, no) : null;
+          if (bp && PL && PL.of(lot).on) {
+            var ip = S.inputsOf(r, no, lot, bp), ways = PN.ways(bp, p.region, lot, ip), topWay = ways.reduce(function (t, w) { return w.no ? t : Math.max(t, w.total); }, 1), road = PN.steps(bp, lot, ip), look = PN.watch(r, bp, lot, ip), asked = PL.of(lot).tenure === "buy" ? C.amount(lot.price) : 0;
+            section(PN.head(bp, lot, ip), 260);
+            boxes(PN.facts(lot).map(function (x) { return { big: x[1], lines: x[2] ? [x[2]] : [] }; }));
+            if (ways.length) table([{ label: "Way", w: 130, bold: true }, { label: "", w: full - 400 }, { label: "Building work", w: 145, align: "r" }, { label: "Money to open", w: 125, align: "r" }],
+              ways.map(function (w) { return [w.name + (w.mine ? " (your plan)" : ""), { bar: w.no ? 0 : w.total / topWay, color: w.mine ? accent : grey }, w.no ? w.no : w.low ? PN.span(w.low, w.high) : w.work ? PN.peso(w.work) : "None", { text: w.no ? "Not possible" : PN.peso(w.total), bold: true }]; }),
+              { title: "What each way costs for " + (BR ? BR.a(bp) : nice(bp.name).toLowerCase()), caption: "Money to open: setup, building work, permits" + (ip.rent ? ", rent deposit" : "") + " and three months of bills." + (asked ? " The price of the property, " + PN.peso(asked) + ", is extra." : "") + " Building costs: " + C.RATE_SRC + ". Ask for three quotes." });
+            if (road.length) table([{ label: "Step", w: 120, bold: true }, { label: "What to do", w: full - 320 }, { label: "Cost", w: 105 }, { label: "Time", w: 95 }], road.map(function (x) { return [x.n + ". " + x.name, x.text, x.cost || "-", x.time || "-"]; }), { size: 9, title: road.length + " steps before you open", flow: true });
+            if (look.length) table([{ label: "Settle first", w: 120, bold: true }, { label: "Why", w: full - 250 }, { label: "Source", w: 130 }], look.map(function (x) { return [x.level === "problem" ? { text: x.name, color: bad, bold: true } : x.name, x.text, x.by || "-"]; }), { size: 9, flow: true });
+            text("This compares costs. It does not say which use of the property is best. That advice must be signed by a licensed professional.", { size: 9.5, after: 6 });
+          }
+
+          /* ---- What the floor or the lot has room for: the lot to scale, its pieces beside it, then what to ask ---- */
           var D = window.ESREALTY_LR_LAND || null, landLot = S && D ? S.lotNow(no, lot) : lot, tapped = S && D ? S.mine(no).land : null, P0 = S && D && D.plan(r, landLot, tapped);
+          var inFloor = S && D ? D.floorOf(lot) : null, floors = inFloor ? D.floorRows(r, lot) : [];
+          if (inFloor) {
+            var most = floors.reduce(function (t, x) { return x.why === "ground" ? t : Math.max(t, x.usual); }, inFloor.sqm), noRoom = D.kinds(lot).no;
+            section(D.floorHead(lot), 60 + floors.length * 20);
+            if (floors.length) table([{ label: "Business", w: 150, bold: true }, { label: "", w: full - 400 }, { label: "Smallest", w: 70, align: "r" }, { label: "Usual", w: 70, align: "r" }, { label: "In your space", w: 110, align: "r" }],
+              floors.map(function (x) { return [nice(x.key) + (x.asked ? " (your idea)" : ""), { bar: x.why === "ground" ? 0 : x.usual / most, color: x.level === 0 ? grey : accent }, D.say(x.least), D.say(x.usual), x.why === "ground" ? "Needs open ground" : { text: ["Too big", "Tight", "Fits"][x.level] || "-", color: [bad, ink, ok][x.level] || ink, bold: true }]; }),
+              { title: "Floor space each business takes", caption: "Your space: " + D.roomText(lot) + ". Space: published shop and fit-out sizes where they exist, else our estimate. This checks space only, not which use is best." });
+            if (noRoom.length) text("No room here for: " + noRoom.map(function (q) { return nice(q).toLowerCase(); }).join(", ") + ".", { size: 9.5, color: mute, after: 8 });
+          }
           if (P0) {
-            section(D.head(r, landLot, tapped), 320);
+            section(inFloor ? "The land around the building" : D.head(r, landLot, tapped), 320);
             var tone = { shop: accent, build: rgb(0.27, 0.24, 0.21), open: rgb(0.91, 0.77, 0.69), grow: ok, cars: line, left: rgb(1, 1, 1) }, onDark = { shop: 1, build: 1, grow: 1 };
             var pw = 230, ph = 270, k = Math.min(pw / P0.w, ph / P0.d), lw = P0.w * k, lh2 = P0.d * k, x0 = M + (pw - lw) / 2, base = y - lh2, tx = M + pw + 20, tw = full - pw - 20, ty = y;
             P0.blocks.forEach(function (q) {
@@ -486,7 +518,7 @@
           }
 
           /* ---- The proof: one finding per section ---- */
-          if (!(pics.own.length && y - FOOT > 400)) newPage(); // the customer's photos can leave most of a page free
+          if (y - FOOT < 400) newPage(); // the part before can leave most of a page free
           section(Hd.biz, 200);
           text("A business ranks high when few like it are nearby and families nearby spend enough on it.", { size: 10, color: mute, after: 8 });
           if (bizAll.length && !cmpDone) compare();
@@ -697,7 +729,7 @@
             if (g.mode === "idea" && (g.ideas || []).length) said.push(["Your business idea", g.ideas.filter(Boolean).join("; ")]);
             if (g.about) said.push(["What you will sell or offer", g.about]);
             if (g.experience) said.push(["Run this kind of business before", g.experience]);
-            Object.keys(LOT_LABEL).forEach(function (k) { if (told[k]) said.push([LOT_LABEL[k], told[k]]); });
+            Object.keys(LOT_LABEL).forEach(function (k) { if (told[k]) said.push([LOT_LABEL[k], asSaid(told, k)]); });
           }
           var saidH = Math.min(260, Math.ceil(said.length / 2) * 25);
           section("About this report", said.length ? 30 + saidH : 140);
@@ -742,10 +774,10 @@
   /* The calculator as a working sheet: change a figure in column B and every line under it follows. The
    * sums are the ones of js/location_money.js, written as spreadsheet formulas. */
   function calculatorSheet(X, C, b, i) {
-    var f = X.formula, load = C.STAFF_LOAD, keep = ((Number(b.here) || 0) + 1) / ((Number(b.here) || 0) + 2), per = i.monthly ? " a month" : " a day";
-    var v = { bills: i.rent + i.staff * i.wage * 26 * load + i.other }; v.total = i.setup + (i.setup > 0 ? C.PERMITS : 0) + 3 * i.rent + 3 * v.bills; v.each = i.sale * (1 - i.goods / 100);
-    var rows = [["Setup and equipment, pesos", i.setup], [i.unit.charAt(0).toUpperCase() + i.unit.slice(1) + "s" + per, i.qty], ["Price for each " + i.unit + ", pesos", i.sale], ["Cost of goods, % of the price", i.goods], ["Rent a month, pesos", i.rent], ["Paid staff", i.staff], ["Wage a day for each, pesos", i.wage], ["Power, water and other bills a month, pesos", i.other], [i.monthly ? "Leave at 1" : "Days open a month", i.days], [],
-      ["Worked out from the figures above"], ["Bills a month", f("B6+B7*B8*26*" + load + "+B9", v.bills)], ["Money at risk to open", f("B2+IF(B2>0," + C.PERMITS + ",0)+3*B6+3*B13", v.total)], ["Left from each sale", f("B4*(1-B5/100)", v.each)], ["Sales" + per + " that cover the bills", f("IF(B15*B10>0,B13/(B15*B10),\"none\")", v.each * i.days > 0 ? v.bills / (v.each * i.days) : "none")], [],
+    var build, f = X.formula, load = C.STAFF_LOAD, keep = ((Number(b.here) || 0) + 1) / ((Number(b.here) || 0) + 2), per = i.monthly ? " a month" : " a day";
+    var v = { bills: i.rent + i.staff * i.wage * 26 * load + i.other }; build = Number(i.build) || 0; v.total = i.setup + build + (i.setup + build > 0 ? C.PERMITS : 0) + 3 * i.rent + 3 * v.bills; v.each = i.sale * (1 - i.goods / 100);
+    var rows = [["Setup and equipment, pesos", i.setup], [i.unit.charAt(0).toUpperCase() + i.unit.slice(1) + "s" + per, i.qty], ["Price for each " + i.unit + ", pesos", i.sale], ["Cost of goods, % of the price", i.goods], ["Rent a month, pesos", i.rent], ["Paid staff", i.staff], ["Wage a day for each, pesos", i.wage], ["Power, water and other bills a month, pesos", i.other], [i.monthly ? "Leave at 1" : "Days open a month", i.days], ["Building or renovation, pesos", build],
+      ["Worked out from the figures above"], ["Bills a month", f("B6+B7*B8*26*" + load + "+B9", v.bills)], ["Money at risk to open", f("B2+B11+IF(B2+B11>0," + C.PERMITS + ",0)+3*B6+3*B13", v.total)], ["Left from each sale", f("B4*(1-B5/100)", v.each)], ["Sales" + per + " that cover the bills", f("IF(B15*B10>0,B13/(B15*B10),\"none\")", v.each * i.days > 0 ? v.bills / (v.each * i.days) : "none")], [],
       ["Three ways it can go", "Sales" + per, "Sales a month, pesos", "Left each month, pesos", "Months to get the money back"]];
     var line = function (label, qty, sum, change) {
       var n = rows.length + 2, j = Object.assign({}, i, change ? change[0] : {}), bills = j.rent + j.staff * j.wage * 26 * load + j.other, left = qty * j.sale * (1 - j.goods / 100) * j.days - bills;
@@ -789,10 +821,14 @@
             .concat(Y.watch(r, lot).map(function (t) { return ["Check on your visit", t]; })).concat(Y.fix(r, lot).map(function (t) { return ["How to get a way in", t]; })) });
           var LA = window.ESREALTY_LR_LAND, ll = LA && S.lotNow(no, lot), pl = LA && LA.plan(r, ll, S.mine(no).land), title = function (t) { return I ? I.title(t) : t; };
           if (pl) more.push({ name: "Your lot", headers: ["Number in the picture", "Piece of the lot", "Square metres", "About it"], rows: pl.blocks.filter(function (q) { return q.n; }).map(function (q) { return [q.n, LA.blockName(q, title), q.sqm, LA.blockSays(q, pl, r)]; }) });
-          if (LA) more.push({ name: "Space needed", headers: ["Business", "Smallest, sqm", "Usual, sqm", "Fits your lot", "Where the size comes from"], rows: Object.keys(LA.SPACE).map(function (q) { var f = LA.fits(q, ll); return [title(q), f.least, f.usual, f.level == null ? "Size not given" : ["No", "Tight fit", "Yes"][f.level], f.by || "Our estimate"]; }) });
+          if (LA) more.push({ name: "Space needed", headers: ["Business", "Smallest, sqm", "Usual, sqm", LA.floorOf(lot) ? "Fits your space" : "Fits your lot", "Where the size comes from"], rows: Object.keys(LA.SPACE).map(function (q) { var f = LA.fits(q, ll); return [title(q), f.least, f.usual, f.why === "ground" ? "Needs open ground" : f.why === "building" ? "Needs a building" : f.level == null ? "Size not given" : ["No", "Tight fit", "Yes"][f.level], f.by || "Our estimate"]; }) });
           if (pl) more.push({ name: "Uses of the land", headers: ["Use", "Usual space, sqm", "Fits", "Why, or what to settle", "On the map within 1 km", "Searches a month", "Check first"], rows: pl.uses.map(function (u) { return [u.name, u.u.block, ["No", "With something to settle", "Yes"][u.level], u.why, u.here == null ? "" : u.here, u.searches == null ? "" : u.searches, u.u.first]; }).concat(LA.rules(r, ll).map(function (q) { return ["Rule: " + q.name, "", "", q.text, "", "", q.by]; })) });
           more.push({ name: "Within a walk", headers: ["Number on the map", "Name", "Kind", "Walk, metres", "Walk, minutes", "Who it brings", "For this business"], rows: Y.places(r, b).map(function (x) { return [x.n, x.name, x.label, x.m, x.min, x.brings, x.says]; }) });
         }
+        var PN = window.ESREALTY_LR_PLAN, PL = window.ESREALTY_LR_PLACE;
+        if (PN && PL && PL.of(lot).on) more.push({ name: "Your plan", headers: ["Kind", "Item", "What it means", "Cost, pesos", "Time or source"], rows: PN.facts(lot).map(function (x) { return ["Your place", x[1], x[2], "", ""]; })
+          .concat(PN.ways(b, (r.place || {}).region, lot, i).map(function (w) { return ["Way" + (w.mine ? ", your plan" : ""), w.name, w.no ? w.no : w.low ? "Building work " + PN.span(w.low, w.high) : "No building work", w.no ? "Not possible" : w.total, w.low ? C.RATE_SRC : ""]; }))
+          .concat(PN.steps(b, lot, i).map(function (x) { return ["Step " + x.n, x.name, x.text, x.cost, x.time]; }), PN.watch(r, b, lot, i).map(function (x) { return [x.level === "problem" ? "Problem" : "Settle first", x.name, x.text, "", x.by]; })) });
         if (BR) {
           var ten = BR.questions(r, b, i, lot, (order || {}).goal || {});
           more.push({ name: "Questions", headers: ["Question", "Mark", "Answer", "Why it matters", "Where that comes from"], rows: ten.map(function (x) { return [x.q, x.mark, x.a, BR.WHY[x.id][0], BR.WHY[x.id][1]]; }) });

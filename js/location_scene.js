@@ -13,9 +13,9 @@
  * in js/location_money.js, the rules of demand in js/location_demand.js. What the customer types, counts or photographs stays on their own phone:
  * the calculator and the count in its storage, the photos only while the page is open. */
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("./location_money.js"), null, require("./location_demand.js"), require("./location_brief.js"), require("./location_way.js"), require("./location_land.js"));
-  else root.ESREALTY_LR_SCENE = factory(root.ESREALTY_LR_MONEY, root, root.ESREALTY_LR_DEMAND, root.ESREALTY_LR_BRIEF, root.ESREALTY_LR_WAY, root.ESREALTY_LR_LAND);
-})(typeof self !== "undefined" ? self : this, function (MONEY, win, DEMAND, BRIEF, WAY, LAND) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./location_money.js"), null, require("./location_demand.js"), require("./location_brief.js"), require("./location_way.js"), require("./location_land.js"), require("./location_place.js"), require("./location_plan.js"));
+  else root.ESREALTY_LR_SCENE = factory(root.ESREALTY_LR_MONEY, root, root.ESREALTY_LR_DEMAND, root.ESREALTY_LR_BRIEF, root.ESREALTY_LR_WAY, root.ESREALTY_LR_LAND, root.ESREALTY_LR_PLACE, root.ESREALTY_LR_PLAN);
+})(typeof self !== "undefined" ? self : this, function (MONEY, win, DEMAND, BRIEF, WAY, LAND, PLACE, PLAN) {
   "use strict";
 
   /* ---------------- shared by the page and the PDF ---------------- */
@@ -119,7 +119,8 @@
   /* Every business of the report side by side: what it costs to open, the sales that cover its bills, and its risk. */
   function sideBySide(r, no, lot) {
     return ((r && r.businesses) || []).map(function (b) {
-      var o = b.start || [], i = inputsOf(r, no, lot, b), t = MONEY.targets(i);
+      // What opening costs at this place: the published setups that make sense in it, each with its building work.
+      var o = MONEY.options(b, lot).map(function (x) { var k = MONEY.build(b.name, lot, x.o); return { low: x.o.low + (k ? k.low : 0), high: x.o.high == null ? null : x.o.high + (k ? k.high : 0) }; }), i = inputsOf(r, no, lot, b), t = MONEY.targets(i);
       return { b: b, name: b.name, i: i, low: o.length ? Math.min.apply(null, o.map(function (x) { return x.low; })) : null, high: o.length ? Math.max.apply(null, o.map(function (x) { return x.high || x.low * 2; })) : null, open: o.some(function (x) { return x.high == null; }),
         cost: !o.length ? "No figure published" : o.length === 1 ? range(o[0]) : range({ low: Math.min.apply(null, o.map(function (x) { return x.low; })), high: Math.max.apply(null, o.map(function (x) { return x.high || x.low; })) }), even: sold(t.even, i), possible: isFinite(t.even), level: MONEY.risks(r, b, i, lot).level };
     });
@@ -149,8 +150,8 @@
   function lotNow(no, lot) { var m = mine(no).land || {}, out = Object.assign({}, lot || {}); if (m.sqm) out.sqm = m.sqm; if (m.front) out.frontage = m.front; return out; }
   function bizOf(r, no) { var want = mine(no).biz || firstBiz(r), all = r.businesses || []; return all.filter(function (b) { return b.name === want; })[0] || all[0] || null; }
   function inputsOf(r, no, lot, b) {
-    var d = MONEY.defaults(b, (r.place || {}).region, lot), typed = ((mine(no).calc || {})[b.name]) || {};
-    Object.keys(typed).forEach(function (k) { if (d[k] != null && isFinite(typed[k])) d[k] = Number(typed[k]); });
+    var typed = ((mine(no).calc || {})[b.name]) || {}, d = MONEY.defaults(b, (r.place || {}).region, lot, typed.option);
+    Object.keys(typed).forEach(function (k) { if (k !== "option" && typeof d[k] === "number" && isFinite(typed[k])) d[k] = Number(typed[k]); });
     // Until the customer types their own number of sales, it follows the other figures.
     if (typed.qty == null) { var t = MONEY.targets(d).aim; d.qty = isFinite(t) ? Math.max(1, Math.ceil(t)) : 1; }
     return d;
@@ -307,15 +308,17 @@
         return '<li><b>' + esc(nice(x.name)) + '</b><span>' + esc(x.cost) + '</span>' + (x.low ? '<span class="lr-range" aria-hidden="true"><i style="left:' + (100 * t.at(x.low)).toFixed(1) + '%;width:' + Math.max(2, 100 * (t.at(x.high) - t.at(x.low))).toFixed(1) + '%"></i></span>' : "") +
           '<small>' + (x.possible ? "Covers its bills at " + esc(x.even) : "The price does not cover the goods") + '</small>' + mark(x.level) + '</li>';
       }).join("") + '</ul>' + (t ? '<div class="lr-axis" aria-hidden="true">' + t.ticks.map(function (v, k) { return '<span style="left:' + (100 * k / Math.max(1, last)).toFixed(1) + '%">' + (v >= 1e6 ? "\u20b1" + v / 1e6 + "M" : v >= 1e3 ? "\u20b1" + v / 1e3 + "k" : "\u20b1" + v) + '</span>'; }).join("") + '</div>' : "") + '</div>' +
-        '<p class="lr-src">Startup cost from published guides and franchise lists, smallest setup to largest. Each step of the scale is ten times the one before. Sales and risk use the example figures of the calculator below.</p>';
+        '<p class="lr-src">Startup cost from published guides and franchise lists, smallest setup to largest' + (PLACE.of(lot).changes ? ", with the building work your place needs" : "") + '. Each step of the scale is ten times the one before. Sales and risk use the example figures of the calculator below.</p>';
     }
-    var FIELD = [["setup", "Setup and equipment (\u20b1)", 1000], ["qty", "", 1], ["sale", "", 1], ["goods", "Cost of goods (% of the price)", 1], ["rent", "Rent a month (\u20b1)", 500], ["staff", "Paid staff", 1], ["wage", "Wage a day for each (\u20b1)", 5], ["other", "Power, water and other bills a month (\u20b1)", 500], ["days", "Days open a month", 1]];
+    var FIELD = [["setup", "Setup and equipment (\u20b1)", 1000], ["build", "Building or renovation (\u20b1)", 1000], ["qty", "", 1], ["sale", "", 1], ["goods", "Cost of goods (% of the price)", 1], ["rent", "Rent a month (\u20b1)", 500], ["staff", "Paid staff", 1], ["wage", "Wage a day for each (\u20b1)", 5], ["other", "Power, water and other bills a month (\u20b1)", 500], ["days", "Days open a month", 1]];
     function form(r, no, lot, b) {
-      var i = inputsOf(r, no, lot, b), opts = b.start || [], label = { qty: i.monthly ? cap(i.unit) + "s sold or rented a month" : cap(i.unit) + "s a day", sale: "Price for each " + i.unit + " (\u20b1)" };
-      return (opts.length ? '<fieldset class="lr-opts"><legend>What you would open</legend>' + opts.map(function (o, k) { return '<label><input type="radio" name="lrOption" value="' + k + '"' + (k === i.option ? " checked" : "") + '><span><b>' + esc(o.label) + '</b><em>' + esc(range(o)) + '</em><small>' + esc(o.source) + ", " + esc(o.year) + (o.without ? ". Not in it: " + esc(o.without) : "") + '</small></span></label>'; }).join("") + '</fieldset>' : '<p class="lr-note">No startup cost is published for this business. Type the quote you get from a supplier.</p>') +
-        '<div class="lr-calc-in">' + FIELD.filter(function (f) { return !(f[0] === "days" && i.monthly); }).map(function (f) { return '<label><span>' + esc(f[1] || label[f[0]]) + '</span><input type="number" inputmode="decimal" min="0" step="any" data-step="' + f[2] + '" name="lrc-' + f[0] + '" ' + (f[0] === "setup" && !i.setup ? 'placeholder="Not known yet"' : 'value="' + (Math.round(i[f[0]] * 100) / 100) + '"') + '></label>'; }).join("") + '</div>' +
-        '<p class="lr-fine">These are example figures to start with, not a forecast. Change them to yours. The number of sales starts at what would bring your money back in ' + esc(i.aim >= 24 ? i.aim / 12 + " years" : i.aim + " months") + '. Staff starts at the top minimum wage of the region (' + esc(MONEY.WAGE_SRC) + ').' + (((mine(no).calc || {})[b.name]) ? ' <button type="button" class="lr-link" data-lr-calc-reset>Start over</button>' : "") + '</p>';
+      var i = inputsOf(r, no, lot, b), all = b.start || [], opts = MONEY.options(b, lot), work = MONEY.build(b.name, lot, all[i.option]), label = { qty: i.monthly ? cap(i.unit) + "s sold or rented a month" : cap(i.unit) + "s a day", sale: "Price for each " + i.unit + " (\u20b1)" };
+      return (opts.length ? '<fieldset class="lr-opts"><legend>What you would open</legend>' + opts.map(function (x) { var o = x.o, k = x.i; return '<label><input type="radio" name="lrOption" value="' + k + '"' + (k === i.option ? " checked" : "") + '><span><b>' + esc(o.label) + '</b><em>' + esc(range(o)) + '</em><small>' + esc(o.source) + ", " + esc(o.year) + (o.without ? ". Not in it: " + esc(o.without) : "") + '</small></span></label>'; }).join("") + '</fieldset>' : '<p class="lr-note">' + (all.length ? "The published cost is for a whole new building. You have one, so type your own quote for the furniture and the equipment." : "No startup cost is published for this business. Type the quote you get from a supplier.") + '</p>') +
+        (work ? '<p class="lr-fine">' + work.parts.map(function (x) { return esc(x.name) + ": " + esc(range({ low: x.low, high: x.high })) + "."; }).join(" ") + ' The calculator starts in the middle. ' + esc(work.by) + '.</p>' : i.building && MONEY.holds(all[i.option]) ? '<p class="lr-fine">The published cost already holds the building work.</p>' : i.building && !i.build ? '<p class="lr-fine">Building work is not counted yet. Type a quote when you have one.</p>' : "") +
+        '<div class="lr-calc-in">' + FIELD.filter(function (f) { return !(f[0] === "days" && i.monthly) && !(f[0] === "build" && !i.building); }).map(function (f) { return '<label><span>' + esc(f[1] || label[f[0]]) + '</span><input type="number" inputmode="decimal" min="0" step="any" data-step="' + f[2] + '" name="lrc-' + f[0] + '" ' + ((f[0] === "setup" || f[0] === "build") && !i[f[0]] ? 'placeholder="Not known yet"' : 'value="' + (Math.round(i[f[0]] * 100) / 100) + '"') + '></label>'; }).join("") + '</div>' +
+        '<p class="lr-fine">These are example figures to start with, not a forecast. Change them to yours. The number of sales starts at what would bring your money back in ' + esc(aimSays(i.aim)) + '. Staff starts at the top minimum wage of the region (' + esc(MONEY.WAGE_SRC) + ').' + (((mine(no).calc || {})[b.name]) ? ' <button type="button" class="lr-link" data-lr-calc-reset>Start over</button>' : "") + '</p>';
     }
+    function aimSays(m) { return m >= 24 ? Math.round(m / 6) / 2 + " years" : m + " months"; }
     function cap(s) { s = String(s); return s.charAt(0).toUpperCase() + s.slice(1); }
     function chart(c) {
       var d = moneyLines(c), W = 640, H = 300, L = 8, R = 136, T = 14, B = 30, x = function (m) { return L + (W - L - R) * m / d.span; }, y = function (v) { return T + (H - T - B) * (d.hi - v) / (d.hi - d.lo); };
@@ -372,6 +375,32 @@
         '<g class="lr-lot-road' + (p.land.noRoad ? " lr-lot-noroad" : "") + '"><rect x="0" y="' + f(h + 5) + '" width="' + W + '" height="' + (road - 7) + '" rx="3"/><text x="' + W / 2 + '" y="' + f(h + 24) + '" text-anchor="middle">' + (p.land.noRoad ? "No road yet" : "Road in front") + '</text></g>' +
         '<g class="lr-lot-bar"><path d="M' + f(ox) + ' ' + f(h + road + 10) + 'h' + f(m * k) + 'm0 -4v8m' + f(-m * k) + ' -8v8"/><text x="' + f(ox + m * k + 8) + '" y="' + f(h + road + 15) + '">' + nf(m) + ' m</text></g></svg>';
     }
+    /* 6a. From the place the customer has to opening day: the place, what each way costs, the steps, what to watch. */
+    function yours(r, no, lot) {
+      var b = bizOf(r, no); if (!PLAN || !b || !PLACE.of(lot).on) return "";
+      return '<section class="lr-proof" id="lr-s-yours"><h2>' + esc(PLAN.head(b, lot, inputsOf(r, no, lot, b))) + '</h2><div data-lr-yours>' + yoursBody(r, no, lot) + '</div></section>';
+    }
+    function yoursBody(r, no, lot) {
+      var b = bizOf(r, no), i = inputsOf(r, no, lot, b), ways = PLAN.ways(b, (r.place || {}).region, lot, i), able = ways.filter(function (w) { return !w.no; }), top = able.reduce(function (t, w) { return Math.max(t, w.total); }, 1), steps = PLAN.steps(b, lot, i), look = PLAN.watch(r, b, lot, i), price = PLACE.of(lot).tenure === "buy" ? MONEY.amount(lot.price) : 0;
+      return '<ul class="lr-tiles lr-tiles-3 lr-yours">' + PLAN.facts(lot).map(function (x) { return '<li class="lr-tile">' + ico(x[0]) + '<b>' + esc(x[1]) + '</b>' + (x[2] ? '<span>' + esc(x[2]) + '</span>' : "") + '</li>'; }).join("") + '</ul>' +
+        (ways.length ? '<h3>What each way costs for ' + esc(BRIEF.a(b)) + '</h3><ul class="lr-ways" data-lr-in>' + ways.map(function (w) {
+          return '<li' + (w.mine ? ' class="on"' : "") + '><b>' + esc(w.name) + (w.mine ? ' <em>Your plan</em>' : "") + '</b><strong>' + (w.no ? "Not possible" : esc(peso(w.total))) + '</strong>' + (w.no ? "" : ui.bar(100 * w.total / top, !w.mine)) + '<small>' + (w.no ? esc(w.no) + "." : w.work ? "Building work " + esc(peso(w.work)) + (w.low ? ", from " + esc(range({ low: w.low, high: w.high })) : "") + "." : "No building work.") + (w.partial && !w.no ? " Without the setup cost, which nobody publishes." : "") + '</small></li>';
+        }).join("") + '</ul><p class="lr-src">Money to open: setup, building work, permits' + (i.rent ? ", rent deposit" : "") + ' and three months of bills.' + (price ? ' The price of the property, ' + esc(peso(price)) + ', is extra.' : "") + ' Building costs: ' + esc(MONEY.RATE_SRC) + '. Ask for three quotes.</p>' : "") +
+        (steps.length ? '<h3>' + steps.length + ' steps before you open</h3><ol class="lr-road">' + steps.map(function (s) { return '<li><i>' + s.n + '</i><div><b>' + esc(s.name) + '</b><span>' + esc(s.text) + '</span>' + (s.cost || s.time ? '<small>' + [s.cost && ico("wallet") + esc(s.cost), s.time && ico("clock") + esc(s.time)].filter(Boolean).map(function (x) { return '<span>' + x + '</span>'; }).join("") + '</small>' : "") + '</div></li>'; }).join("") + '</ol>' : "") +
+        (look.length ? '<h3>Settle these first</h3><ul class="lr-icolist lr-look">' + look.map(function (x) { return '<li class="lr-look-' + x.level + '">' + ico(x.level === "problem" ? "cross" : "flag") + '<span><b>' + esc(x.name) + '.</b> ' + esc(x.text) + (x.by ? ' <small>' + esc(x.by) + '</small>' : "") + '</span></li>'; }).join("") + '</ul>' : "") +
+        '<p class="lr-note">This compares costs. It does not say which use of the property is best. That advice must be signed by a licensed professional.</p>';
+    }
+    function yoursAgain(o) {
+      var b = bizOf(o.r, o.no), el = o.root.querySelector("#lr-s-yours h2"); if (!el) return;
+      el.textContent = PLAN.head(b, o.lot, inputsOf(o.r, o.no, o.lot, b)); put(o, "[data-lr-yours]", yoursBody(o.r, o.no, o.lot));
+    }
+    /* The floor inside against what each business of the report usually takes. */
+    function floorBody(r, lot) {
+      var f = LAND.floorOf(lot), rows = LAND.floorRows(r, lot), k = LAND.kinds(lot), most = rows.reduce(function (t, x) { return x.why === "ground" ? t : Math.max(t, x.usual); }, f ? f.sqm : 1), scale = Math.min(most, f ? f.sqm * 3 : most), pct = function (v) { return Math.min(100, 100 * v / scale); }; if (!f) return "";
+      return '<p>The line is your ' + esc(LAND.roomText(lot).replace(/^Under/, "under").replace(/^Over/, "over")) + '. A bar that stops before it fits with room to spare.</p><ul class="lr-floor" data-lr-in style="--lr-mine:' + pct(f.sqm).toFixed(1) + '%">' + rows.map(function (x) {
+        return '<li><b>' + esc(nice(x.key)) + (x.asked ? ' <em>Your idea</em>' : "") + '</b>' + (x.why === "ground" ? '<span class="lr-floor-no">Needs open ground</span>' : ui.bar(pct(x.usual), x.level === 0)) + '<small class="lr-floor-' + (x.level == null ? "none" : x.level) + '">' + (x.why === "ground" ? "Not inside a building" : ["Too big, needs " + esc(LAND.say(x.least)), "Tight, usually " + esc(LAND.say(x.usual)), "Fits, usually " + esc(LAND.say(x.usual))][x.level]) + '</small></li>';
+      }).join("") + '</ul>' + (k.no.length ? '<details><summary>What does not fit here</summary><ul class="lr-papers">' + k.no.map(function (q) { var w = LAND.fits(q, lot); return '<li><b>' + esc(nice(q)) + '</b><span>' + esc(PLAN.noSay(w)) + '.</span></li>'; }).join("") + '</ul></details>' : "");
+    }
     function useOf(id) { return LAND.useOf(id); }
     function blockName(b) { return LAND.blockName(b, nice); }
     function landBody(r, no, lot) {
@@ -392,16 +421,19 @@
     }
     function land(r, no, lot) {
       if (!LAND) return "";
-      var m = mine(no).land || {}, l = lot || {}, size = LAND.sizeOf(l);
+      var m = mine(no).land || {}, l = lot || {}, size = LAND.sizeOf(l), P = PLACE.of(l), floor = P.inside ? LAND.floorOf(l) : null, note = '<p class="lr-note">This checks space only. It does not say which use of the property is best. That advice must be signed by a licensed professional. <a href="#/location-report?step=quote">Ask for a Reviewed Land Use Study</a></p>', src = '<p class="lr-src">Space needed: published shop, court, station and school sizes (AEDO, 7-Eleven, FIBA, Caltex, DepEd), and the National Building Code for parking. Where nothing is published, the size is our estimate.</p>';
+      // Inside a building the floor counts. The land around a house is drawn too, when its size was given.
+      if (floor && !(P.stands && size)) return '<section class="lr-proof" id="lr-s-land"><h2>' + esc(LAND.floorHead(l)) + '</h2>' + floorBody(r, l) + note + src + '</section>';
+      if (P.unit) return "";
+      if (floor) return '<section class="lr-proof" id="lr-s-land"><h2>' + esc(LAND.floorHead(l)) + '</h2>' + floorBody(r, l) + '<h3>The land around it</h3><div data-lr-landbody>' + landBody(r, no, lot) + '</div>' + note + src + '</section>';
       return '<section class="lr-proof" id="lr-s-land"><h2>' + esc(LAND.head(r, lotNow(no, lot), m)) + '</h2>' +
         '<div class="lr-calc-in lr-lot-in"><label><span>Size of the lot</span><input type="text" name="lrl-sqm" maxlength="40" autocomplete="off" value="' + esc(m.sqm || l.sqm || "") + '" placeholder="' + esc(size && !size.exact ? l.area : "350 sqm, or 2 hectares") + '"></label><label><span>Road front in metres</span><input type="text" inputmode="decimal" name="lrl-front" maxlength="20" autocomplete="off" value="' + esc(m.front || l.frontage || "") + '"></label></div><p class="lr-err" data-lr-landerr role="alert"></p>' +
         '<div data-lr-landbody>' + landBody(r, no, lot) + '</div>' +
-        '<p class="lr-note">This checks space only. It does not say which use of the land is best. That advice must be signed by a licensed professional. <a href="#/location-report?step=quote">Ask for a Reviewed Land Use Study</a></p>' +
-        '<p class="lr-src">Space needed: published shop, court, station and school sizes (AEDO, 7-Eleven, FIBA, Caltex, DepEd), and the National Building Code for parking. Where nothing is published, the size is our estimate.</p></section>';
+        note + src + '</section>';
     }
     /* The plan again after a tap or a new size, with its heading and the question about the land. */
     function landAgain(o) {
-      put(o, "[data-lr-landbody]", landBody(o.r, o.no, o.lot)); var h = o.root.querySelector("#lr-s-land h2"); if (h) h.textContent = LAND.head(o.r, lotNow(o.no, o.lot), mine(o.no).land);
+      put(o, "[data-lr-landbody]", landBody(o.r, o.no, o.lot)); var h = o.root.querySelector("#lr-s-land h2"); if (h && !LAND.floorOf(o.lot)) h.textContent = LAND.head(o.r, lotNow(o.no, o.lot), mine(o.no).land);
     }
 
     function brief(r, no, lot, goal) {
@@ -454,7 +486,7 @@
         else el.innerHTML = now.innerHTML;
       });
     }
-    function answerAgain(o) { put(o, "[data-lr-answer]", answer(o.r, o.no, o.lot, bizOf(o.r, o.no))); }
+    function answerAgain(o) { yoursAgain(o); put(o, "[data-lr-answer]", answer(o.r, o.no, o.lot, bizOf(o.r, o.no))); }
     function click(t, o) {
       t = t.closest("[data-lr-use],[data-lr-view],[data-lr-way],[data-lr-biz],[data-lr-count-go],[data-lr-tap],[data-lr-photo-off],[data-lr-calc-reset]"); if (!t) return false;
       var my = mine(o.no);
@@ -501,7 +533,7 @@
       if (!m && t.name !== "lrOption") return false;
       var my = mine(o.no); b = bizOf(o.r, o.no); my.calc = my.calc || {}; var v = my.calc[b.name] = my.calc[b.name] || {};
       if (m) { if (t.value === "") return true; v[m[1]] = Math.max(0, Number(t.value) || 0); }
-      else { var op = (b.start || [])[Number(t.value)]; v.option = Number(t.value); v.setup = MONEY.near((op.low + (op.high || op.low)) / 2); var box = o.root.querySelector('[name="lrc-setup"]'); if (box) box.value = v.setup; }
+      else { var op = (b.start || [])[Number(t.value)]; v.option = Number(t.value); v.setup = MONEY.near((op.low + (op.high || op.low)) / 2); delete v.build; put(o, "[data-lr-calc]", form(o.r, o.no, o.lot, b)); var on = o.root.querySelector('[name="lrOption"]:checked'); if (on) on.focus({ preventScroll: true }); }
       keep(o.no);
       if (v.qty == null) { var q = o.root.querySelector('[name="lrc-qty"]'); if (q) q.value = inputsOf(o.r, o.no, o.lot, b).qty; }
       answerAgain(o); return true;
@@ -529,7 +561,7 @@
     /* The chosen button of a sliding row is brought into sight. */
     function show(o) { o.root.querySelectorAll(".lr-tabs").forEach(function (row) { var on = row.querySelector('[aria-pressed="true"]'); if (on && row.scrollWidth > row.clientWidth) row.scrollLeft = on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2; }); }
     function bind(o) { show(o); var c = mine(o.no).count; if (c && c.started && !ticking) { if (Date.now() - c.started >= 900000) { finish(o); put(o, "[data-lr-count-box]", counter(o.no)); } else run(o); } }
-    return { see: see, way: way, land: land, map: map, demand: demand, traffic: traffic, money: money, whatIf: whatIf, brief: brief, drivers: drivers, economy: economy, papers: papers, click: click, typed: typed, picked: picked, bind: bind };
+    return { see: see, way: way, yours: yours, land: land, map: map, demand: demand, traffic: traffic, money: money, whatIf: whatIf, brief: brief, drivers: drivers, economy: economy, papers: papers, click: click, typed: typed, picked: picked, bind: bind };
   }
 
   return { page: page, safe: safe, spot: spot, photoOf: photoOf, mapsOf: mapsOf, frame: frame, rivalsOn: rivalsOn, wayMap: wayMap, wayViews: wayViews, labelsOn: labelsOn, peopleCells: peopleCells, trafficRows: trafficRows, trafficHead: trafficHead, countSays: countSays, moneyLines: moneyLines, peso: peso, months: months, sold: sold, range: range, dist: dist, demandRows: demandRows, sideBySide: sideBySide, tens: tens, firstBiz: firstBiz, mine: mine, lotNow: lotNow, photosOf: photosOf, bizOf: bizOf, inputsOf: inputsOf };

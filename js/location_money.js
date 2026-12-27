@@ -6,15 +6,16 @@
  * What is published and what is an example:
  *   START  amounts a named guide or franchise list published, each with its source and year. A
  *          business with no published figure has none here, and the report says so.
+ *   RATE   what building, renovating or tearing down costs for each square metre, as published.
  *   WAGE   the highest daily minimum wage of each region, as reported on 1 May 2026.
  *   RUN    example prices and costs to start the calculator with. They are nobody's forecast: the
  *          page marks them as examples and the customer changes them.
  * The calculator never says what a business will earn. It answers "with these numbers, how many
  * customers cover the costs", and shows a slow, a planned and a busy month side by side. */
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("./location_way.js"));
-  else root.ESREALTY_LR_MONEY = factory(root.ESREALTY_LR_WAY);
-})(typeof self !== "undefined" ? self : this, function (WAY) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./location_way.js"), require("./location_place.js"), require("./location_land.js"));
+  else root.ESREALTY_LR_MONEY = factory(root.ESREALTY_LR_WAY, root.ESREALTY_LR_PLACE, root.ESREALTY_LR_LAND);
+})(typeof self !== "undefined" ? self : this, function (WAY, PLACE, LAND) {
   "use strict";
 
   var SRC = {
@@ -69,6 +70,16 @@
     "storage/warehouse": [["Steel warehouse, 100 sqm", 1400000, 2200000, "aedo", "land and permits"]],
   };
 
+  // Pesos for each square metre of floor, lowest and highest, without land, permits, plans and equipment.
+  var RATE = {
+    small: [16000, 28000], shop: [27000, 38000], shell: [22000, 28000], renovate: [8000, 18000], house: [900, 1800], frame: [1500, 3000],
+  };
+  var RATE_SRC = "AEDO Construction cost guides, June to November 2026";
+  /* What a published startup cost already holds: the whole building, the work inside one, or only the stock
+   * and equipment. A cost that holds the work must not have it added again. */
+  var WHOLE = /boarding house|apartments, |warehouse|known-brand station/i, INSIDE = /fit-out|sqm shop|franchise|full self-service|known-brand kiosk/i;
+  function holds(o) { var t = String((o || {}).label || ""); return WHOLE.test(t) ? "building" : INSIDE.test(t) ? "fitout" : ""; }
+
   var WAGE = { "NCR": 695, "CAR": 505, "Ilocos": 505, "Cagayan Valley": 500, "Central Luzon": 600, "Calabarzon": 600, "Mimaropa": 455, "Bicol": 480, "Western Visayas": 550, "Central Visayas": 540, "Eastern Visayas": 470, "Zamboanga Peninsula": 464, "Northern Mindanao": 500, "Davao": 540, "Soccsksargen": 460, "Caraga": 475, "BARMM": 411, "Negros Island": 550 };
   var WAGE_SRC = "GMA News list of regional minimum wages, 1 May 2026";
   var PERMITS = 10000;
@@ -103,6 +114,7 @@
 
   function n(v) { v = Number(v); return isFinite(v) ? v : 0; }
   function clamp(x, lo, hi) { return Math.max(lo, Math.min(hi, x)); }
+  function nf(v) { return String(Math.round(n(v))).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
   function near(v) { v = Math.round(n(v)); var a = Math.abs(v), p = a >= 1e6 ? 1e4 : a >= 1e5 ? 1e3 : a >= 1e4 ? 100 : a >= 1000 ? 10 : 1; return Math.round(v / p) * p; }
 
   /* The published startup costs of one business, as the report stores them. */
@@ -129,22 +141,50 @@
   /* The first number in "₱15,000 a month" or "15k". */
   function amount(text) { var m = /(\d[\d,]*(?:\.\d+)?)\s*(k\b|thousand|million|m\b)?/i.exec(String(text || "")); if (!m) return 0; return n(m[1].replace(/,/g, "")) * (/^k|thou/i.test(m[2] || "") ? 1e3 : /^m/i.test(m[2] || "") ? 1e6 : 1); }
 
-  /* What the calculator opens with for one business of the report. `lot` holds the customer's answers. */
-  function defaults(b, region, lot) {
+  /* The building work for one business at this place: how many square metres, and what they cost. Null when
+   * nothing is built or changed, or when the published startup cost holds the work already. */
+  function build(key, lot, o) {
+    var P = PLACE.of(lot), has = holds(o), room = LAND.floorOf(lot), land = LAND.sizeOf(lot), fit = LAND.fits(key, lot), typed = LAND.readSize((lot || {}).floor), parts = [], said = /(\d+) sqm/.exec(String((o || {}).label || ""));
+    if (!P.changes) return null;
+    var open = LAND.OUTDOOR.indexOf(key) !== -1, sqm = open ? 20 : said ? Number(said[1]) : fit.usual || 30, add = function (name, area, rate) { parts.push({ name: name, sqm: area, low: area * rate[0], high: area * rate[1], rate: rate }); };
+    if (P.work === "renovate") {
+      sqm = Math.max(4, Math.min(sqm, room ? room.sqm : sqm));
+      if (!has) add("Renovation of " + nf(sqm) + " sqm", sqm, RATE.renovate);
+    } else {
+      if (typed) sqm = typed; else if (land) sqm = Math.max(4, Math.min(sqm, Math.round(land.sqm * 0.7)));
+      if (P.work === "rebuild") { var old = LAND.readSize((lot || {}).old) || Math.min(100, land ? Math.round(land.sqm * 0.6) : 100); add("Tearing down " + nf(old) + " sqm", old, P.on === "house" ? RATE.house : RATE.frame); }
+      if (has !== "building") add("Building " + nf(sqm) + " sqm", sqm, has === "fitout" ? RATE.shell : sqm <= 30 ? RATE.small : RATE.shop);
+    }
+    if (!parts.length) return null;
+    var low = parts.reduce(function (t, x) { return t + x.low; }, 0), high = parts.reduce(function (t, x) { return t + x.high; }, 0);
+    return { sqm: sqm, low: low, high: high, mid: (low + high) / 2, parts: parts, by: RATE_SRC };
+  }
+  /* The published options that make sense here: the price of a whole new building is no use to someone who has one. */
+  function options(b, lot) { var stands = PLACE.of(lot).inside; return (b.start || []).map(function (o, i) { return { o: o, i: i }; }).filter(function (x) { return !(stands && holds(x.o) === "building"); }); }
+
+  /* What the calculator opens with for one business of the report. `lot` holds the customer's answers;
+   * `option` is the published setup they tapped, when they did. */
+  function defaults(b, region, lot, option) {
     lot = lot || {};
-    var key = String(b.name || ""), r = RUN[key] || ["customer", 200, 60, 1, 8000], opts = b.start || [], bud = budget(lot.budget);
+    var key = String(b.name || ""), r = RUN[key] || ["customer", 200, 60, 1, 8000], opts = b.start || [], able = options(b, lot).map(function (x) { return x.i; }), bud = budget(lot.budget), P = PLACE.of(lot);
     // The published option that fits the customer's budget; else the smallest one.
-    var fit = opts.map(function (o, i) { return i; }).filter(function (i) { return bud && (bud.high == null || opts[i].low <= bud.high); }), pick = fit.length ? fit[bud.high == null ? fit.length - 1 : 0] : 0;
-    var o = opts[pick], rent = /rent/i.test(lot.tenure || "") ? amount(lot.rent) : 0;
+    var fit = able.filter(function (i) { return bud && (bud.high == null || opts[i].low <= bud.high); }), pick = able.indexOf(option) !== -1 ? option : fit.length ? fit[bud.high == null ? fit.length - 1 : 0] : able.length ? able[0] : -1;
+    var o = opts[pick], rent = P.tenure === "rent" ? amount(lot.rent) : 0, work = build(key, lot, o);
     var i = { option: o ? pick : -1, setup: o ? near((o.low + (o.high || o.low)) / 2) : bud ? near(bud.high ? (bud.low + bud.high) / 2 : bud.low) : 0, unit: r[0], monthly: !!r[5], sale: r[1], goods: r[2], staff: r[3], wage: wage(region), other: r[4], rent: rent, days: r[5] ? 1 : 26, aim: AIM[key] || 24, qty: 0 };
+    // Building work, when the place needs it. A building serves for many years, so the part of the money that
+    // goes into it is given eight years to come back; on rented land all of it must be back before the lease ends.
+    i.build = work ? near(work.mid) : 0; i.building = P.changes || P.unsure; i.work = P.work;
+    if (i.build && i.aim < 96) i.aim = Math.round((i.aim * i.setup + 96 * i.build) / (i.setup + i.build) / 6) * 6;
+    if (P.tenure === "rent" && P.lease) i.aim = Math.max(6, Math.min(i.aim, Math.round(P.lease * 12)));
     // Not a forecast: the number of sales that would bring the startup money back in the time aimed for.
     i.qty = Math.max(1, Math.ceil(targets(i).aim)); return i;
   }
   function fixed(i) { return n(i.rent) + n(i.staff) * n(i.wage) * 26 * STAFF_LOAD + n(i.other); }
+  var WORKS = { "new": "Building", renovate: "Renovation", rebuild: "Tearing down and building" };
   /* Everything needed before and at opening: the setup, permits, the usual three months to a landlord, and
    * three months of bills in hand while customers find the place. */
   function money(i) {
-    var f = fixed(i), lines = [["Setup and equipment", n(i.setup)], ["Permits and registration", n(i.setup) ? PERMITS : 0], ["Rent deposit and advance", 3 * n(i.rent)], ["Bills for the first three months", 3 * f]].filter(function (x) { return x[1] > 0; });
+    var f = fixed(i), lines = [["Setup and equipment", n(i.setup)], [WORKS[i.work] || "Building work", n(i.build)], ["Permits and registration", n(i.setup) || n(i.build) ? PERMITS : 0], ["Rent deposit and advance", 3 * n(i.rent)], ["Bills for the first three months", 3 * f]].filter(function (x) { return x[1] > 0; });
     return { lines: lines.map(function (x) { return { label: x[0], pesos: near(x[1]) }; }), total: near(lines.reduce(function (s, x) { return s + x[1]; }, 0)) };
   }
   function margin(i) { return n(i.sale) * (1 - clamp(n(i.goods), 0, 100) / 100); }
@@ -190,6 +230,11 @@
     var bud = budget(lot && lot.budget);
     if (c.partial) add("Money to start", "medium", "No startup cost is published for it. Ask a supplier for a quote first.");
     else add("Money to start", !bud ? "medium" : bud.high == null || c.total <= bud.high ? "low" : c.total <= bud.high * 1.5 ? "medium" : "high", bud ? (bud.high == null || c.total <= bud.high ? "It fits the budget you gave." : "It is above the budget you gave.") : "You did not give a budget, so compare it with what you can afford to lose.");
+    var P = PLACE.of(lot), plan = c.cases[1];
+    if (P.tenure === "rent") {
+      var end = Math.round(P.lease * 12), late = P.lease && !c.partial && plan.months > end + 0.5;
+      add("The lease", !P.lease ? "medium" : late ? "high" : P.builds ? "medium" : "low", !P.lease ? "You did not say how many years the lease runs. Spend nothing on the place before it is signed." : late ? "At this plan your money comes back after the lease ends. Ask for a longer one, or spend less." : P.builds ? "The money can come back in time, but what you build stays on the owner\u2019s land. Write in the lease who keeps it." : "The money can come back before the lease ends.");
+    }
     var slow = c.cases[0];
     add("Slow months", slow.left >= 0 ? "low" : slow.left > -0.25 * fixed(i) ? "medium" : "high", slow.left >= 0 ? "Bills are still covered with 3 in 10 fewer sales." : "With 3 in 10 fewer sales the month ends short.");
     var road = (tr.roads || [])[0], kind = String(b.kind || "");
@@ -205,5 +250,5 @@
   }
   function pct(v) { return v < 0.1 ? "under 0.1%" : v < 10 ? (Math.round(v * 10) / 10) + "%" : Math.round(v) + "%"; }
 
-  return { STAFF_LOAD: STAFF_LOAD, PERMITS: PERMITS, start: start, wage: wage, WAGE_SRC: WAGE_SRC, budget: budget, amount: amount, defaults: defaults, money: money, fixed: fixed, month: month, targets: targets, calc: calc, line: line, risks: risks, survive: survive, near: near, pct: pct, START: START, SRC: SRC, RUN: RUN, WAGE: WAGE };
+  return { RATE: RATE, RATE_SRC: RATE_SRC, holds: holds, build: build, options: options, STAFF_LOAD: STAFF_LOAD, PERMITS: PERMITS, start: start, wage: wage, WAGE_SRC: WAGE_SRC, budget: budget, amount: amount, defaults: defaults, money: money, fixed: fixed, month: month, targets: targets, calc: calc, line: line, risks: risks, survive: survive, near: near, pct: pct, START: START, SRC: SRC, RUN: RUN, WAGE: WAGE };
 });

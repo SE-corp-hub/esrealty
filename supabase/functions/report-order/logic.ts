@@ -158,8 +158,8 @@ function cleanMap(raw: unknown, keys: string[], max: number): Record<string, str
 }
 
 export const PLACE_KEYS = ["label", "barangay", "town", "province", "region"];
-// What the customer says about the lot: chips and short answers from the lot screen, and the budget.
-export const LOT_KEYS = ["area", "sqm", "frontage", "road", "position", "use_now", "ground", "utilities", "land_class", "tenure", "rent", "budget", "beside"];
+// What the customer says about the place: whose it is, what stands there, what must be built, its size, and the budget.
+export const LOT_KEYS = ["area", "sqm", "frontage", "road", "position", "use_now", "ground", "utilities", "land_class", "tenure", "rent", "budget", "beside", "work", "floor_area", "floor", "level", "price", "lease", "old"];
 export const FACT_KEYS = ["frontage", "beside", "rent", "costs", "staff", "hours", "other"];
 
 export function cleanPlace(raw: unknown) { return cleanMap(raw, PLACE_KEYS, 120); }

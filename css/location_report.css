@@ -20,7 +20,7 @@
 .lr a:focus-visible, .lr button:focus-visible, .lr input:focus-visible, .lr select:focus-visible, .lr textarea:focus-visible, .lr summary:focus-visible { outline: 3px solid var(--sf-accent); outline-offset: 2px; border-radius: var(--sf-r-sm); }
 .lr-ico { width: 1.5rem; height: 1.5rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 /* The steps, as a bar that fills. The ones behind can be tapped. */
-.lr-steps { list-style: none; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .4rem; padding: 0; margin: 0 0 1.25rem; }
+.lr-steps { list-style: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); gap: .4rem; padding: 0; margin: 0 0 1.25rem; }
 .lr-steps li { display: grid; align-content: end; gap: .4rem; min-height: 44px; font-size: .875rem; font-weight: 700; color: var(--sf-ink-mute); }
 .lr-steps a { display: grid; align-content: end; gap: .4rem; min-height: 44px; color: inherit; text-decoration: none; }
 .lr-steps i { display: block; position: relative; height: 4px; border-radius: 2px; background: var(--sf-line); overflow: hidden; }
@@ -250,6 +250,19 @@
 .lr .lr-cards small { font-weight: 400; line-height: 1.3; color: var(--sf-ink-mute); }
 .lr .lr-cards input:checked + span small { color: var(--sf-line); }
 /* Questions that can wait sit in folded rows; each row says what was answered. */
+/* A question answered with pictures: whose the place is, what is there, what must be built. */
+.lr-pics span { grid-template-columns: 1.75rem minmax(0, 1fr); column-gap: .75rem; align-content: center; min-height: 4.5rem; padding: .7rem .8rem; }
+.lr-pics .lr-ico { grid-row: span 2; align-self: center; width: 1.75rem; height: 1.75rem; color: var(--sf-accent-hover); }
+.lr-pics input:checked + span .lr-ico { color: #fff; }
+.lr-pics b { align-self: end; } .lr-pics small { align-self: start; }
+.lr-pics b:last-child { align-self: center; grid-row: span 2; }
+.lr-pics .lr-err { grid-template-columns: none; }
+@media (min-width: 640px) { .lr-pics:has(label:nth-of-type(4):last-of-type) { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 639px) { .lr-pics { grid-template-columns: 1fr; } .lr-pics span { min-height: 3.75rem; } }
+.lr [data-lr-ask][hidden], .lr [data-lr-more][hidden] { display: none; }
+[data-lr-ask] { scroll-margin: 6rem 0 9rem; }
+[data-lr-ask] > .lr-chips { margin-top: 2rem; }
+.lr [data-lr-more] { margin-top: 1rem; }
 .lr-groups { border-bottom: 1px solid var(--sf-line); }
 .lr .lr-group { padding: 0; }
 .lr .lr-group > summary { min-height: 64px; padding: .6rem 0; }
@@ -396,8 +409,8 @@
   .lr-report:not(.lr-report-plain) > .lr-head > .lr-verdict { position: sticky; top: calc(var(--lr-head) + 1rem); }
   .lr .lr-head > .lr-brief { margin: 0; padding: 0; border: 0; }
   .lr-report:not(.lr-report-plain) > .lr-body { display: grid; grid-template-columns: 11.5rem minmax(0, 1fr); gap: 3.5rem; align-items: start; margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--sf-line); }
-  .lr-report:not(.lr-report-plain) .lr-jump { top: calc(var(--lr-head) + 1rem); display: grid; gap: 0; margin: 0; padding: 0; background: none; border: 0; border-left: 2px solid var(--sf-line); overflow: visible; }
-  .lr .lr-report:not(.lr-report-plain) .lr-jump button { min-height: 40px; padding: 0 1rem; border: 0; border-left: 2px solid transparent; margin-left: -2px; border-radius: 0; background: none; text-align: left; color: var(--sf-ink-mute); font-weight: 600; }
+  .lr-report:not(.lr-report-plain) .lr-jump { top: calc(var(--lr-head) + 1rem); display: grid; gap: 0; margin: 0; padding: 0; background: none; border: 0; box-shadow: inset 2px 0 0 var(--sf-line); max-height: calc(100vh - var(--lr-head) - 7.5rem); overflow: hidden auto; }
+  .lr .lr-report:not(.lr-report-plain) .lr-jump button { min-height: 40px; padding: 0 1rem; border: 0; border-left: 2px solid transparent; border-radius: 0; background: none; text-align: left; color: var(--sf-ink-mute); font-weight: 600; }
   .lr .lr-report:not(.lr-report-plain) .lr-jump button[aria-current] { border-left-color: var(--sf-accent); background: none; color: var(--sf-ink); font-weight: 700; }
   .lr-main { max-width: 48rem; }
 }
@@ -844,3 +857,35 @@
 .lr .lr-lot-uses button[aria-pressed="true"] { background: var(--sf-ink); border-color: var(--sf-ink); color: #fff; }
 .lr-crops th[scope="row"] i { display: block; height: 6px; margin-top: .3rem; border-radius: 3px; background: var(--sf-ok); }
 @media (min-width: 900px) { .lr-lot-two { display: grid; grid-template-columns: minmax(0, 26rem) minmax(0, 1fr); gap: 2rem; align-items: start; } }
+
+/* Your plan: whose it is, what stands there and what must be done, then what each way costs. */
+.lr-yours .lr-tile > b { font-size: 1.125rem; letter-spacing: -.01em; line-height: 1.25; }
+.lr-ways { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; }
+.lr-ways li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .35rem 1rem; align-items: baseline; padding: .9rem 0; border-bottom: 1px solid var(--sf-line-soft); }
+.lr-ways li.on { margin: 0 -.9rem; padding: .9rem; border-bottom: 0; border-radius: var(--sf-r); background: var(--sf-accent-soft); }
+.lr-ways strong { font-size: 1.125rem; font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; }
+.lr-ways em, .lr-floor em { display: inline-block; margin-left: .35rem; padding: .05rem .5rem; border-radius: var(--sf-r-sm); background: var(--sf-ink); color: #fff; font-size: .875rem; font-style: normal; font-weight: 600; }
+.lr-ways .lr-bar, .lr-ways small { grid-column: 1 / -1; }
+.lr .lr-ways small { color: var(--sf-ink-soft); font-size: .9375rem; line-height: 1.4; }
+.lr-road { list-style: none; margin: 0 0 1rem; padding: 0; }
+.lr-road li { position: relative; display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: .9rem; padding-bottom: 1.25rem; }
+.lr-road li::before { content: ""; position: absolute; left: calc(1rem - 1px); top: 2.25rem; bottom: .25rem; width: 2px; background: var(--sf-line); }
+.lr-road li:last-child::before { content: none; }
+.lr-road i { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--sf-ink); color: #fff; font-style: normal; font-weight: 800; font-size: .9375rem; }
+.lr-road b { display: block; line-height: 1.35; padding-top: .25rem; }
+.lr-road div > span { display: block; color: var(--sf-ink-soft); line-height: 1.45; }
+.lr .lr-road small { display: flex; flex-wrap: wrap; gap: .15rem 1rem; margin-top: .3rem; font-size: .9375rem; font-weight: 600; color: var(--sf-ink); }
+.lr-road small span { display: inline-flex; align-items: center; gap: .35rem; }
+.lr-road .lr-ico { width: 1.1rem; height: 1.1rem; color: var(--sf-accent-hover); }
+.lr-look-check .lr-ico, .lr-look-careful .lr-ico { color: var(--sf-accent-hover); }
+.lr .lr-look small { display: block; color: var(--sf-ink-mute); }
+
+/* The floor inside: one line marks the customer's space, each bar is what a business usually takes. */
+.lr-floor { --lr-mine: 100%; list-style: none; margin: 0 0 1rem; padding: 0; }
+.lr-floor li { display: grid; gap: .35rem; padding: .7rem 0; border-bottom: 1px solid var(--sf-line-soft); }
+.lr-floor .lr-bar { position: relative; height: 12px; overflow: visible; }
+.lr-floor .lr-bar::after { content: ""; position: absolute; left: var(--lr-mine); top: -4px; bottom: -4px; width: 2px; margin-left: -2px; background: var(--sf-ink); }
+.lr .lr-floor small { font-size: .9375rem; color: var(--sf-ink-soft); }
+.lr .lr-floor .lr-floor-0 { color: var(--sf-err); font-weight: 600; }
+.lr .lr-floor .lr-floor-2 { color: var(--sf-ok); font-weight: 600; }
+.lr-floor-no { color: var(--sf-ink-mute); }

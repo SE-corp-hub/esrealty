@@ -22,6 +22,7 @@ const { volcanoFor } = require("./economy.js");
 const IDEA = require("../../js/location_idea.js");
 const WAY = require("../../js/location_way.js");
 const LAND = require("../../js/location_land.js");
+const PLACE = require("../../js/location_place.js");
 
 // How each business of the calculator is named in a sentence: shared with the form.
 const NOUN = IDEA.NOUN;
@@ -104,11 +105,13 @@ function quick(d, order, today) {
   const share = (b) => { const e = WAY.enough(r, b); return e ? Math.min(1, e.people / e.typical) : 0.5; };
   const micro = all.filter((b) => b.size !== "bigger");
   const more = (b) => Number(b.peers_with_more_pct) || 0;
-  // Too small a lot leaves a business out; a tight fit counts a little less.
+  // Too small a place leaves a business out; a tight fit counts a little less. So does an upper floor, for a
+  // business that lives on people passing.
   const room = (b) => LAND.fits(b.name, lot), tooBig = (b) => room(b).level === 0;
+  const place = PLACE.of(lot), hidden = (b) => place.up && LAND.UPSTAIRS.indexOf(b.name) === -1;
   // Farm supplies need farms around: left out where nearly all the ground is built up.
   const noFarms = ((near.cover || {})["built-up"] || 0) >= 70;
-  const weight = (b) => (tooBig(b) || (noFarms && b.name === "agri supply/feeds") ? 0 : (fit.weight[b.kind] != null ? fit.weight[b.kind] : 0.5) * (room(b).level === 1 ? 0.85 : 1));
+  const weight = (b) => (tooBig(b) || (noFarms && b.name === "agri supply/feeds") ? 0 : (fit.weight[b.kind] != null ? fit.weight[b.kind] : 0.5) * (room(b).level === 1 ? 0.85 : 1) * (hidden(b) ? 0.5 : 1));
   const score = (b) => (0.6 * more(b) + 40 * share(b)) * weight(b);
   const usualRange = (b) => (b.usual_low === b.usual_high ? nf(b.usual_low) : nf(b.usual_low) + " to " + nf(b.usual_high));
   const byScore = (a, b) => score(b) - score(a) || (b.spending_month || 0) - (a.spending_month || 0);
@@ -146,15 +149,19 @@ function quick(d, order, today) {
   // Many shops within 500 m bring people from farther than a walk. They are not counted.
   const lively = !centre && !visitors && (d.neighbours || {}).here >= 100 && d.neighbours.here > d.neighbours.usual_high;
   const needRoad = left.filter((b) => b.kind === "roadside" && !tooBig(b)).slice(0, 3).map((b) => bare(b.name));
-  const needLand = left.filter(tooBig).slice(0, 3).map((b) => bare(b.name));
+  const outFor = (why) => left.filter((b) => tooBig(b) && (room(b).why || "") === why).slice(0, 3).map((b) => bare(b.name));
+  const needLand = outFor("").concat(outFor("front")), needGround = outFor("ground"), needWalls = outFor("building");
   if (visitors) notes.push("This is a visitor area. Visitors are not in the people count, so businesses that serve them can do better than the figures say.");
   if (centre) notes.push("This is a busy centre. Buyers come here from beyond the people who live nearby, so the figures understate demand.");
   if (lively) notes.push("The spot is among many shops, so people also come from farther than 1 km. They are not counted.");
   if (sameArea) notes.push("Few places in this part of the country are like this spot, so it is compared with its own surroundings. Read the usual range as a rough guide.");
   if (needRoad.length) notes.push("Left out because they need a lot on a through road: " + needRoad.join(", ") + ".");
-  if (needLand.length) notes.push("Left out because they need a bigger lot: " + needLand.join(", ") + ".");
-  const size = LAND.sizeOf(lot);
-  if (size && size.sqm >= 1000 && !noRoad) notes.push("Small shops use only the front of a lot this big. The report also shows what the rest has room for.");
+  if (needLand.length) notes.push("Left out because they need a bigger " + (place.inside ? "space" : "lot") + ": " + needLand.slice(0, 3).join(", ") + ".");
+  if (needGround.length) notes.push("Left out because they need open ground: " + needGround.join(", ") + ".");
+  if (needWalls.length) notes.push("Left out because they need a building: " + needWalls.join(", ") + ".");
+  if (place.up) notes.push("The place is on an upper floor, so businesses that live on people passing count for less.");
+  const size = place.unit ? null : LAND.sizeOf(lot);
+  if (size && size.sqm >= 1000 && !noRoad && !place.inside) notes.push("Small shops use only the front of a lot this big. The report also shows what the rest has room for.");
 
   const far = (b) => WAY.reach(b.radius_km);
   const peopleLine = (b) => (b.people_typical && b.people_here != null ? "About " + nf(b.people_here) + " people live within " + far(b) + ". " + (b.likely != null ? "The country has about one " + bare(b.name) + " for every " + nf(b.people_typical) + " people." : "One of this kind usually has about " + nf(b.people_typical) + " around it.") : "");
@@ -175,11 +182,15 @@ function quick(d, order, today) {
     const bigger = b.size === "bigger", rare = b.usual < 0.5 && b.here <= b.usual_high;
     const outside = (sameArea || centre || bigger || (visitors && VISITOR_TRADE.indexOf(b.name) !== -1)) && !tooBig(b);
     const big = tooBig(b), takes = room(b);
-    if (big) r.numbers.push(takes.least, takes.usual, LAND.sizeOf(lot).sqm);
+    if (big && !/ground|building/.test(takes.why || "")) r.numbers.push(takes.least, takes.usual, (LAND.roomOf(lot) || { sqm: 0 }).sqm);
+    // What keeps it out of this place: the size, the road front, no open ground, or no building.
+    const outBy = !big ? null : takes.why === "ground" ? [" It needs open ground, and this is a space inside a building.", "A lot of its own, of about " + nf(takes.usual) + " sqm."] : takes.why === "building" ? [" It needs a building, and you chose to build none.", "A building on the lot, or a place that already has one."]
+      : takes.why === "front" ? [" It needs a longer road front than this lot has.", "A lot with a longer front on the road."] : takes.floor ? [" It needs at least " + nf(takes.least) + " sqm of floor, more than this place has.", "A bigger space, of about " + nf(takes.usual) + " sqm."] : [" It needs at least " + nf(takes.least) + " sqm of land, more than this lot has.", "A bigger lot, of about " + nf(takes.usual) + " sqm."];
+    if (big && takes.why === "ground") r.numbers.push(takes.usual);
     const call = big ? "not_backed" : outside ? (noRoad ? "not_backed" : "test") : enough(b) === 0 || b.here > b.usual_high || (more(b) < 30 && !rare) ? "not_backed" : more(b) >= 60 && score(b) > 0 && !noRoad ? "go" : "test";
-    ideas.push({ name: String(text).slice(0, 80), call, key, outside, big, few: enough(b) === 0,
-      why: (noRoad ? "No road reaches the spot yet. " : "") + (b.here === 0 ? "None is on the map within " + far(b) + "." : "The map already shows " + nf(b.here) + " within " + far(b) + ".") + (b.likely != null ? likely(b) : rare ? " Similar places rarely have one." : " Similar places usually have " + usualRange(b) + (more(b) < 10 ? ", and few have more than this spot." : ", and about " + inTen(more(b)) + " in 10 have more than this spot.")) + (enough(b) === 0 && !bigger ? " " + peopleLine(b) : "") + (big ? (takes.front ? " It needs a longer road front than this lot has." : " It needs at least " + nf(takes.least) + " sqm of land, more than this lot has.") : bigger ? " Its buyers also travel from farther than 1 km, and this report counts only the people within a walk." : outside ? (visitors ? " Visitors are not in these figures, so they cannot settle it here." : centre ? " Buyers from outside the area are not in these figures, so they cannot settle it here." : " Few places are like this spot, so these figures cannot settle it here.") : score(b) === 0 ? " " + KIND_NOTE[b.kind] : ""),
-      would_change: big ? (takes.front ? "A lot with a longer front on the road." : "A bigger lot, of about " + nf(takes.usual) + " sqm.") : noRoad ? "A written right of way and a road that a tricycle can use." : call === "not_backed" ? "Proof that buyers will come from farther away, such as orders or bookings from other towns." : outside ? "A count of how busy the same shops nearby are, on a weekday and on a weekend." : "A count of the same shops on the ground. Small shops are often missing from the map." });
+    ideas.push({ name: String(text).slice(0, 80), call, key, outside, big, why0: takes.why || (takes.floor ? "floor" : ""), few: enough(b) === 0,
+      why: (noRoad ? "No road reaches the spot yet. " : "") + (b.here === 0 ? "None is on the map within " + far(b) + "." : "The map already shows " + nf(b.here) + " within " + far(b) + ".") + (b.likely != null ? likely(b) : rare ? " Similar places rarely have one." : " Similar places usually have " + usualRange(b) + (more(b) < 10 ? ", and few have more than this spot." : ", and about " + inTen(more(b)) + " in 10 have more than this spot.")) + (enough(b) === 0 && !bigger ? " " + peopleLine(b) : "") + (big ? outBy[0] : bigger ? " Its buyers also travel from farther than 1 km, and this report counts only the people within a walk." : outside ? (visitors ? " Visitors are not in these figures, so they cannot settle it here." : centre ? " Buyers from outside the area are not in these figures, so they cannot settle it here." : " Few places are like this spot, so these figures cannot settle it here.") : score(b) === 0 ? " " + KIND_NOTE[b.kind] : ""),
+      would_change: big ? outBy[1] : noRoad ? "A written right of way and a road that a tricycle can use." : call === "not_backed" ? "Proof that buyers will come from farther away, such as orders or bookings from other towns." : outside ? "A count of how busy the same shops nearby are, on a weekday and on a weekend." : "A count of the same shops on the ground. Small shops are often missing from the map." });
   }
 
   // The verdict: the customer's idea when it was asked and matched, else the best-backed business.
@@ -192,14 +203,14 @@ function quick(d, order, today) {
   const spendOf = (b) => (b.size !== "bigger" && b.spending_month > 0 && b.spending_group ? "Households within " + far(b) + " spend about " + money(b.spending_month) + " a month on " + (GROUP[b.spending_group] || b.spending_group) + "." : "");
   const groceries = r.people.spending.find((x) => x.group === "groceries");
   // A big lot does not live on the shop in front: say that the rest of it has room for uses that need land.
-  const roomy = (LAND.sizeOf(lot) || {}).sqm >= 1000 && LAND.uses(r, lot).some((u) => u.level > 0 && u.set !== "shop");
+  const roomy = !place.inside && (LAND.sizeOf(lot) || {}).sqm >= 1000 && LAND.uses(r, lot).some((u) => u.level > 0 && u.set !== "shop");
   r.verdict.sentence = noRoad ? "No road reaches this spot" + (lot.road === "No road yet" ? "" : " on the map") + ", so customers cannot get there yet. Settle the way in before you plan " + noun(subject.name) + "."
     : quiet && !idea && !visitors && !centre ? (enough(top) > 0 ? "Few people live within a walk of this spot. " + cap(noun(top.name)) + " needs the fewest customers" + (roomy ? ", and the rest of the lot has room for more." : ".") : "Too few people live within a walk of this spot for a small shop. " + (roomy ? "The lot has room for uses that need land instead." : cap(noun(top.name)) + " comes nearest to enough."))
     : !idea ? (stands ? cap(noun(top.name)) + " is the best-backed business at this spot." : "No business clearly stands out at this spot. " + (none ? "Every kind the map counts is at or above its usual number. " : "") + cap(noun(top.name)) + " is the nearest to a gap.")
     : idea.call === "go" ? cap(noun(subject.name)) + " is a good fit at this spot on the map figures."
     : idea.call === "test" && idea.outside ? cap(noun(subject.name)) + " needs a check on the ground at this spot. The map figures cannot settle it here."
     : idea.call === "test" ? cap(noun(subject.name)) + " is worth a small test at this spot."
-    : cap(noun(subject.name)) + (idea.big ? " needs more land than this lot has." : idea.few ? " has too few people within a walk of this spot." : " is not backed by the figures at this spot.") + (stands && top.name !== subject.name ? " " + cap(noun(top.name)) + " is better backed." : "");
+    : cap(noun(subject.name)) + (idea.big ? { ground: " needs open ground, and this is a space inside a building.", building: " needs a building, and you chose to build none.", front: " needs a longer road front than this lot has.", floor: " needs more space than this place has." }[idea.why0] || " needs more land than this lot has." : idea.few ? " has too few people within a walk of this spot." : " is not backed by the figures at this spot.") + (stands && top.name !== subject.name ? " " + cap(noun(top.name)) + " is better backed." : "");
   // Each reason names its subject (`topic`), so the page can mark it for what it is about
   // (competitors, people, spending) instead of a tick on every line.
   r.verdict.reasons = [
