@@ -1410,6 +1410,7 @@
   function abroad(phone) { return !/^(63|0)?9\d{9}$/.test(phone.replace(/\D/g, "")); }
   function submitOrder(f) {
     var d = new FormData(f), status = f.querySelector("[data-lr-pay-status]"), btn = f.querySelector("[data-lr-paybtn]");
+    if (btn.disabled) return; // already on its way: a second press, or Enter, would close the payment page that is opening
     var email = String(d.get("email") || "").trim(), phone = String(d.get("phone") || "").trim();
     form.contact = { email: email, phone: phone, name: String(d.get("name") || "").trim() };
     form.consent = d.get("consent") === "on"; form.broker = d.get("broker") === "on"; saveForm();

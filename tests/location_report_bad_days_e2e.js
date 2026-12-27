@@ -75,7 +75,8 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     chk("back without paying: the answers are still there, and can be changed", saved().sent === NO && saved().lot.sqm === "350" && !!q('a[href="#/location-report?step=6"]'), text("[data-lr]"));
     const key = saved().key;
     q('a[href="#/location-report?step=6"]').click(); await until(() => q("[data-lr-pay]"));
-    fill("ben@example.com"); pay(); await until(() => location.hash === HERE);
+    const before = orders().length; fill("ben@example.com"); pay(); pay(); await until(() => location.hash === HERE);
+    chk("two quick presses on Pay send one order", orders().length === before + 1, orders().length - before);
     chk("a changed answer goes to the same order, not a second one", orders().slice(-1)[0].headers["Idempotency-Key"] === key && orders().slice(-1)[0].body.contact.email === "ben@example.com");
     q("[data-lr-payagain]") || await until(() => q("[data-lr-payagain]"));
     q("[data-lr-payagain]").click(); await until(() => text("[data-lr-payagain-status]"));
