@@ -97,7 +97,11 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
       chk("the end of the page shows the closing card with the scene to its side", /Request/.test(q("#hudLabel").textContent) && q("#end h2").getBoundingClientRect().top < w.innerHeight, q("#hudLabel").textContent);
       const canvas = q("#gl");
       chk("the scene canvas is drawn", canvas && canvas.width > 0 && w.getComputedStyle(canvas).display !== "none", canvas && canvas.width + "px");
-      chk("all nine scenes have played by the end", [0, 1, 2, 3, 4, 5, 6, 7, 8].every(i => w.__svc3d.S["p" + i] > 0.99), [0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => w.__svc3d.S["p" + i].toFixed(2)).join());
+      // The scenes catch up with the scroll one drawn frame at a time, and a runner without a graphics card
+      // draws few of them a second, so this waits for the last scene (25 s at most), not for a fixed time.
+      const allPlayed = () => [0, 1, 2, 3, 4, 5, 6, 7, 8].every(i => w.__svc3d.S["p" + i] > 0.99);
+      for (let t = 0; t < 100 && !allPlayed(); t++) await wait(250);
+      chk("all nine scenes have played by the end", allPlayed(), [0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => w.__svc3d.S["p" + i].toFixed(2)).join());
     } else {
       chk("fallback hides the scene and its controls", w.getComputedStyle(q("#gl")).display === "none" && w.getComputedStyle(q("#rail")).display === "none" && w.getComputedStyle(pause).display === "none", "gl " + w.getComputedStyle(q("#gl")).display + ", rail " + w.getComputedStyle(q("#rail")).display);
       chk("fallback shows a drawing for every service", chaps.every(s => { const dr = s.querySelector("svg.draw"); return dr && dr.getBoundingClientRect().height > 40; }), chaps.map(s => Math.round((s.querySelector("svg.draw") || { getBoundingClientRect: () => ({ height: 0 }) }).getBoundingClientRect().height)).join());
