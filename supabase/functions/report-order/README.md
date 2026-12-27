@@ -227,7 +227,7 @@ prices, loan rate, jobs and home prices, each with its source and date. After `g
 (30 June 2027) new reports leave them out by themselves; the census stays. To renew: put in the new
 figures, sources and dates, and move `as_of` and `good_until`. Do it each quarter.
 
-`volcanoes.csv` holds the 24 active volcanoes; one is named when it is within 30 km or so. Distance to
+`volcanoes.csv` holds the 24 active volcanoes; the nearest is named when it is within 60 km. Distance to
 an active fault, flood maps and landslide maps are not in the data, so the report sends the customer to
 HazardHunterPH and the PHIVOLCS certificate.
 
