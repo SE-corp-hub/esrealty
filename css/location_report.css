@@ -496,7 +496,7 @@
 .lr-signs th:not(:first-child), .lr-signs td { width: 17%; text-align: center; padding-left: .15rem; padding-right: .15rem; }
 .lr .lr-signs thead th { font-size: .8125rem; }
 .lr-signs tbody th { line-height: 1.3; }
-.lr .lr-signs small { font-size: .8125rem; }
+@media (max-width: 559px) { .lr-signs .lr-wide { display: none; } }
 .lr-signl li { align-items: center; }
 .lr-signl li > div { display: flex; gap: .7rem; align-items: flex-start; }
 .lr-signl .lr-ico { flex: none; width: 1.35rem; height: 1.35rem; margin-top: .1rem; color: var(--sf-accent-hover); }
