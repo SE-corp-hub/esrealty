@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Shops on Google Maps | SEA ESTATES</title>
+<!-- Shown only inside a paid location report (js/location_google.js), in a frame. Google's own list (Places UI
+     Kit) draws the shops and its credit line; nothing here reads, counts or keeps them. It is a page of its own so
+     that Google's code runs under its own rules (_headers, /google-shops) and the site's stay strict.
+     It is told what to look for behind the #, and tells the report only "ready", "none" or "error", and its height. -->
+<style>
+  html, body { margin: 0; background: #FFFFFF; }
+  body { font: 400 1rem/1.5 Inter, system-ui, sans-serif; color: #14110F; }
+  #list { display: flow-root; }
+  gmp-place-search { display: block; width: 100%; box-sizing: border-box; border: 0; color-scheme: light;
+    --gmp-mat-color-surface: #FFFFFF; --gmp-mat-color-on-surface: #14110F; --gmp-mat-color-on-surface-variant: #443C36;
+    --gmp-mat-color-primary: #97441A; --gmp-mat-font-family: Inter, system-ui, sans-serif; }
+</style>
+</head>
+<body>
+<main id="list"></main>
+<script>
+(function () {
+  "use strict";
+  var box = document.getElementById("list"), turn = 0, library = null, watch = null;
+  function tell(state, height) { if (window.parent !== window) window.parent.postMessage({ type: "lr-google", state: state, height: height || 0 }, location.origin); }
+  /* Only what makes sense is used: a browser key, a spot in the Philippines, a few plain words, 100 m to 5 km. */
+  function asked() {
+    var p = new URLSearchParams(location.hash.slice(1)), key = p.get("key") || "", lat = parseFloat(p.get("lat")), lon = parseFloat(p.get("lon")), km = parseFloat(p.get("km")), q = (p.get("q") || "").replace(/[^\p{L}\p{N} &'.,-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+    if (!/^AIza[\w-]{30,60}$/.test(key) || !(lat > 4 && lat < 22) || !(lon > 116 && lon < 127.5) || !(km >= 0.1 && km <= 5) || !q) return null;
+    return { key: key, lat: lat, lon: lon, km: km, q: q, lang: p.get("lang") === "fil" ? "fil" : "en" };
+  }
+  /* Google's code, once. */
+  function google(a) {
+    if (window.google && window.google.maps && window.google.maps.importLibrary) return window.google.maps.importLibrary("places");
+    library = library || new Promise(function (yes, no) {
+      window.lrGoogleReady = yes;
+      var s = document.createElement("script"); s.async = true; s.onerror = no;
+      s.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(a.key) + "&libraries=places&loading=async&callback=lrGoogleReady&region=PH&language=" + a.lang;
+      document.head.appendChild(s);
+    });
+    return library.then(function () { return window.google.maps.importLibrary("places"); });
+  }
+  function el(tag, set) { var x = document.createElement(tag); Object.keys(set || {}).forEach(function (k) { x[k] = set[k]; }); return x; }
+  function run() {
+    var a = asked(), me = ++turn;
+    if (watch) { watch.disconnect(); watch = null; }
+    box.textContent = "";
+    if (!a) return tell("error");
+    document.documentElement.lang = a.lang;
+    google(a).then(function () {
+      if (me !== turn) return;
+      if (!customElements.get("gmp-place-search")) return tell("error");
+      var up = a.km / 110.574, side = a.km / (111.32 * Math.cos(a.lat * Math.PI / 180));
+      var list = el("gmp-place-search"); list.setAttribute("truncation-preferred", ""); list.setAttribute("orientation", "vertical");
+      list.addEventListener("gmp-load", function () {
+        if (me !== turn) return;
+        if (!(list.places || []).length) return tell("none");
+        var say = function () { if (me === turn) tell("ready", box.getBoundingClientRect().height); };
+        say(); if (window.ResizeObserver) { watch = new ResizeObserver(say); watch.observe(box); }
+      });
+      list.addEventListener("gmp-error", function () { if (me === turn) tell("error"); });
+      list.appendChild(el("gmp-place-all-content"));
+      list.appendChild(el("gmp-place-text-search-request", { textQuery: a.q, maxResultCount: 8, locationRestriction: { north: a.lat + up, south: a.lat - up, east: a.lon + side, west: a.lon - side } }));
+      box.appendChild(list);
+    }).catch(function () { library = null; if (me === turn) tell("error"); });
+  }
+  window.gm_authFailure = function () { tell("error"); };
+  window.addEventListener("hashchange", run);
+  run();
+})();
+</script>
+</body>
+</html>

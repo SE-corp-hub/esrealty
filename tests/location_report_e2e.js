@@ -31,7 +31,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     const publicOrder = () => ({ order_no: NO, status, product: "location-business-report", price_centavos: 99900, lat: 13.7925, lon: 121.0085, place: { town: "Bauan", province: "Batangas" }, goal: { mode: "idea", ideas: ["water refilling station"] }, lot: { area: "200 to 500 sqm", sqm: "350", frontage: "12", road: "Main road", tenure: "One I plan to rent", use_now: "Empty", work: "Build new", rent: "15000", lease: "3", floor: "40" }, facts: {}, lang: "en",
       ready_by: "2026-12-26T10:00:00.000Z", paid_at: "2026-12-26T05:00:00.000Z", created_at: "2026-12-26T04:58:00.000Z", can_change_pin: status === "paid", can_add_facts: status === "paid", question_asked: false, rating: null,
       report: status === "ready" ? report : null, report_version: status === "ready" ? 1 : 0, current_price_centavos: 99900,
-      quick: status === "paid" && quickState === "quick" ? quickRep : null, quick_coming: status === "paid" && quickState === "coming", quick_again: again, quick_at: quickAt, shops: told });
+      quick: status === "paid" && quickState === "quick" ? quickRep : null, quick_coming: status === "paid" && quickState === "coming", quick_again: again, quick_at: quickAt, shops: told, google_key: status === "ready" ? "not-a-key" : null });
     const adminOrder = () => Object.assign(publicOrder(), { id: ID, quick_report: quickRep, quick_at: "2026-12-26T05:03:00.000Z", contact_name: "Ana Reyes", contact_email: "ana@example.com", contact_phone: "", broker_followup: false, pin_changes: 0, report: null });
     window.fetch = function (url, init) {
       const u = new URL(String(url), location.href), p = u.pathname, method = (init && init.method) || "GET";
@@ -279,6 +279,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     quickState = "quick";
     await until(() => q(".lr-quick"), 16000);
     chk("the quick report appears by itself, under a notice that a person has not checked it", !!q(".lr-quick") && /not yet checked by a person/.test(text(".lr-quick > summary")) && q(".lr-quick > summary").checkVisibility() && /A person has not checked it yet/.test(text(".lr-quick")) && /replaces this by/.test(text(".lr-quick")) && /may change the answer/.test(text(".lr-quick")) && text(".lr-report h1") === quickRep.verdict.sentence, text(".lr-quick"));
+    chk("without a Google key the report has the button to Google Maps, and loads nothing", q("[data-lr-google]").getAttribute("data-lr-google") === "link" && /query=.+near/.test(q("[data-lr-google-link]").href) && !q("[data-lr-google] iframe"));
     chk("the notice shows where the order stands and what was left for a person", qa(".lr-quick .lr-stages li").length === 4 && /Checked by a person/.test(text(".lr-quick .lr-stages li.now")) && /piggery/.test(text(".lr-quick")));
     chk("the quick report can be downloaded, and is not rated until the checked one arrives", !!q("[data-lr-pdf]") && !q("[data-lr-rate]") && !q("[data-lr-broker]") && !!q("[data-lr-facts]") && /quick version, not yet checked/.test(text(".lr-foot")));
 
@@ -375,6 +376,27 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     const shop1 = report.businesses.filter(b => b.here > 0 && (b.rivals || []).some(x => x.at))[0];
     qa("#lr-s-map [data-lr-biz]").filter(b => b.getAttribute("data-lr-biz") === shop1.name)[0].click();
     chk("the map of competitors changes with the business, pins and list in step", qa("#lr-s-map .lr-m-pin").length >= shop1.here && qa("#lr-s-map .lr-m-pin").length === qa("#lr-s-map .lr-m-list li").length && qa('#lr-s-money [data-lr-biz][aria-pressed="true"]')[0].getAttribute("data-lr-biz") === shop1.name, shop1.name);
+    /* The live Google list. The order's key is not a real one, so the frame loads nothing from Google; then a stand-in
+       for Google is put in the frame, and the frame and the report are watched together. */
+    const gbox = q("[data-lr-google]"), gsays = () => text("[data-lr-google-says]"), gframe = () => q("[data-lr-google] iframe");
+    chk("Google is not asked for anything before the list is in sight", gbox.getAttribute("data-lr-google") === "live" && !gframe());
+    q("#lr-s-biz").open = true; gbox.scrollIntoView({ block: "center" });
+    await until(() => /did not open/.test(gsays()));
+    chk("when the Google list does not open the page says so, leaves no gap and keeps the button", /did not open/.test(gsays()) && gframe().offsetHeight === 0 && gframe().getAttribute("aria-hidden") === "true" && /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=.+near%2013\.7925%2C121\.0085$/.test(q("[data-lr-google-link]").href), gsays());
+    const gw = gframe().contentWindow, gAsked = []; let gFound = 4;
+    gw.google = { maps: { importLibrary: () => { if (!gw.customElements.get("gmp-place-search")) gw.eval('customElements.define("gmp-place-search", class extends HTMLElement {})'); return Promise.resolve(); } } };
+    const gdoc = gw.document, gmake = gdoc.createElement.bind(gdoc);
+    gdoc.createElement = tag => { const n = gmake(tag); if (tag === "gmp-place-text-search-request") setTimeout(() => { gAsked.push(n.textQuery); const l = n.parentNode; l.places = Array(gFound).fill({}); l.style.height = gFound * 90 + "px"; l.dispatchEvent(new gw.Event("gmp-load")); }, 50); return n; };
+    const gask = words => { gw.location.hash = "#key=AIza" + "x".repeat(35) + "&lat=13.7925&lon=121.0085&q=" + encodeURIComponent(words) + "&km=1&lang=en"; };
+    gask("bakery"); await until(() => gframe().classList.contains("lr-google-on"));
+    chk("the list shows as tall as it is, can be reached by keyboard, and the page grows no wider", gAsked.join() === "bakery" && Math.abs(gframe().offsetHeight - 360) < 3 && !gframe().hasAttribute("aria-hidden") && gsays() === "" && document.documentElement.scrollWidth <= innerWidth + 1, gAsked.join() + " " + gframe().offsetHeight);
+    gFound = 0; gask("gym"); await until(() => /lists none/.test(gsays()));
+    chk("no shops on Google is said in words", /Google Maps lists none within about/.test(gsays()) && gframe().offsetHeight === 0, gsays());
+    window.postMessage({ type: "lr-google", state: "ready", height: 900 }, location.origin); await wait(120);
+    chk("a message that does not come from the frame changes nothing", gframe().offsetHeight === 0);
+    const wasLink = q("[data-lr-google-link]").href, nextBiz = qa("#lr-s-map [data-lr-biz]").filter(b => b.getAttribute("aria-pressed") !== "true")[0], sameFrame = gframe(); nextBiz.click();
+    chk("another business changes the heading, the button and the frame it already has", q("[data-lr-google-link]").href !== wasLink && text("[data-lr-google-what]") === ": " + nextBiz.textContent.replace(" (your idea)", "") && gframe() === sameFrame, text("[data-lr-google-what]"));
+    qa("#lr-s-map [data-lr-biz]").filter(b => b.getAttribute("data-lr-biz") === shop1.name)[0].click();
     chk("demand: every business has its four signs, each with a word for a screen reader", qa(".lr-signs tbody tr").length === report.businesses.length && qa(".lr-signs td").length === 4 * report.businesses.length && qa(".lr-signs td").every(td => /^(Weak|Some|Strong|No figure)$/.test(td.textContent.trim())));
     chk("demand: the most searched words are ranked, biggest first, and the customer's idea is marked", qa(".lr-words li").length >= 10 && qa(".lr-words li:not(.lr-words-idea) strong").map(n => Number(n.textContent.replace(/,/g, ""))).every((v, i, a) => !i || a[i - 1] >= v) && qa(".lr-words-idea").length === report.businesses.filter(b => b.asked && report.search.rows.some(x => x.name === b.name)).length && /inside Batangas/.test(text("#lr-s-demand")));
     const seen = report.search.rows.map(x => x.name), ranked = report.businesses.filter(b => seen.indexOf(b.name) !== -1), other = ranked[ranked.length - 1];
@@ -408,6 +430,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
 
     /* ---- the sample and Filipino ---- */
     location.hash = "#/report/sample"; await until(() => /Sample report/.test(text(".lr-note")));
+    chk("the public sample has nothing from Google in it", !!q("#lr-s-map") && !q("[data-lr-google]"));
     chk("the sample report is marked as a sample and has no download or rating", /Sample report/.test(text(".lr-note")) && !q("[data-lr-pdf]") && !q("[data-lr-star]"));
     chk("the sample shows the pictures and the calculator, without the photo box and the counter", qa("#lr-s-see [data-lr-view]").length >= 2 && !!q(".lr-cover image") && !!q("#lr-s-see svg") && !!q(".lr-calc-in") && !q("[data-lr-photo]") && !q("[data-lr-count-go]"));
     chk("the sample carries the same part", /empty land you own/.test(text("#lr-s-yours h2")) && qa(".lr-ways li.on").length === 1, text("#lr-s-yours h2"));

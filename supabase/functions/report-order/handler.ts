@@ -35,6 +35,7 @@ let SEMAPHORE_API_KEY = "";
 let SEMAPHORE_SENDER = "";
 let GITHUB_DISPATCH_TOKEN = "";
 let QUICK_JOB_REPO = "";
+let GOOGLE_MAPS_BROWSER_KEY = "";
 
 function configure(deps: Deps) {
   createClient = deps.createClient;
@@ -56,6 +57,11 @@ function configure(deps: Deps) {
   // Optional: lets a payment start the quick report job at once instead of at its next five-minute run.
   GITHUB_DISPATCH_TOKEN = (env("GITHUB_DISPATCH_TOKEN") ?? "").trim();
   QUICK_JOB_REPO = env("QUICK_JOB_REPO") ?? "SE-corp-hub/esrealty";
+  // Optional: the live Google Maps list in a paid report. This key goes to the customer's browser, so anything that
+  // does not look like a Google browser key (a secret pasted in the wrong box) is left out and never sent.
+  const mapsKey = (env("GOOGLE_MAPS_BROWSER_KEY") ?? "").trim();
+  GOOGLE_MAPS_BROWSER_KEY = /^AIza[\w-]{30,60}$/.test(mapsKey) ? mapsKey : "";
+  if (mapsKey && !GOOGLE_MAPS_BROWSER_KEY) console.warn("report-order: GOOGLE_MAPS_BROWSER_KEY does not look like a Google browser key, so the Google list stays off");
 }
 
 const corsHeaders = {
@@ -355,6 +361,8 @@ function publicView(o: any, s: { priceCentavos: number; quick: boolean }) {
     refund_link: o.status === "refunded" && o.refund_state === "claim" ? o.refund_link : null,
     sent_to: maskContact(o.contact_email, o.contact_phone),
     current_price_centavos: s.priceCentavos,
+    // Only with a report to show it in.
+    google_key: GOOGLE_MAPS_BROWSER_KEY && (o.status === "ready" || (waiting && o.quick_report)) ? GOOGLE_MAPS_BROWSER_KEY : null,
   };
 }
 
@@ -782,7 +790,7 @@ async function adminCall(ctx: Ctx, req: Request, parts: string[]) {
     const since = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
     const { data: funnel } = await ctx.admin.from("report_funnel_daily").select("day, step, n").gte("day", since);
     const s = await settings(ctx);
-    return json({ orders: (data || []).map(({ paymongo_session_id: _s, checkout_at: _c, ...o }: any) => o), funnel: funnel || [], settings: s, payments_ready: !!PAYMONGO_SECRET_KEY, webhook_ready: !!PAYMONGO_WEBHOOK_SECRET, email_ready: !!RESEND_API_KEY, sms_ready: !!SEMAPHORE_API_KEY });
+    return json({ orders: (data || []).map(({ paymongo_session_id: _s, checkout_at: _c, ...o }: any) => o), funnel: funnel || [], settings: s, payments_ready: !!PAYMONGO_SECRET_KEY, webhook_ready: !!PAYMONGO_WEBHOOK_SECRET, email_ready: !!RESEND_API_KEY, sms_ready: !!SEMAPHORE_API_KEY, google_ready: !!GOOGLE_MAPS_BROWSER_KEY });
   }
   const id = str(parts[2], 40);
   if (parts[1] !== "orders" || !/^[0-9a-f-]{36}$/.test(id)) return json({ error: "Not found" }, 404);

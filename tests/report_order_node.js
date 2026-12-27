@@ -168,6 +168,24 @@ function goodReport(orderNo) {
     return { db, net, call, on };
   }
 
+  /* 0. The browser key of the live Google list goes to a customer with a report, and to nobody else */
+  {
+    const KEY = "AIza" + "k".repeat(35), warned = [], realWarn = console.warn;
+    const seenWith = async (key, status) => {
+      const { call, on, db } = setup({ GOOGLE_MAPS_BROWSER_KEY: key }); on();
+      const made = await call("POST", "/orders", GOOD_ORDER), row = db.tables.report_orders[0];
+      if (status) { row.status = status; row[status === "ready" ? "report" : "quick_report"] = goodReport(row.order_no); row.paid_at = new Date().toISOString(); }
+      const cfg = await call("GET", "/config"), got = await call("GET", "/orders/" + made.body.order_no, null, { "x-report-code": made.body.code });
+      return { key: got.body.google_key, status: got.body.status, cfg: JSON.stringify(cfg.body) + JSON.stringify(made.body) };
+    };
+    const early = await seenWith(KEY), quick = await seenWith(KEY, "paid"), full = await seenWith(" " + KEY + "\n", "ready");
+    c("the Google key comes with the quick and the final report, never before one", early.key === null && early.status === "awaiting_payment" && quick.key === KEY && full.key === KEY, JSON.stringify([early.key, quick.key, full.key]));
+    c("the public settings and a new order never hold it", ![early, quick, full].some((x) => x.cfg.includes(KEY)));
+    console.warn = (x) => warned.push(String(x));
+    const wrong = await seenWith("sk_live_" + "s".repeat(30), "ready"); console.warn = realWarn;
+    c("a secret pasted in its place is never sent to a browser, nor written in the log", wrong.key === null && !wrong.cfg.includes("sk_live") && warned.length >= 1 && !warned.join().includes("sk_live"), warned.join());
+  }
+
   /* 1. Switch, config, validation */
   {
     const { call, on, db, net } = setup();
@@ -248,6 +266,7 @@ function goodReport(orderNo) {
     order.quick_report = quickOne; order.quick_at = new Date().toISOString();
     r = await call("GET", "/orders/" + no, null, { "x-report-code": code });
     c("quick: once the job saves it the customer reads it, while the order still waits for the checked report", r.body.status === "paid" && r.body.report === null && !!r.body.quick && r.body.quick.about.quick === true && r.body.quick_coming === false);
+    c("the Google list: without its key the page gets none", r.body.google_key === null);
     /* 4b. The shops nearby: what the customer says is saved and counted again */
     const SHOP = { id: "1de5a404", name: "Ka Idro's Bakery", state: "closed" };
     r = await call("POST", "/orders/" + no + "/shops", { shops: [SHOP] });

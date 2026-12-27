@@ -585,6 +585,13 @@
 .lr-rivalmap .lr-src { margin-top: 0; }
 .lr .lr-mapbox + .lr-src { margin-top: 0; margin-bottom: 1rem; }
 .lr-links { display: flex; flex-wrap: wrap; gap: .6rem; margin: 0 0 1.25rem; }
+/* The live Google Maps list, under our own map (js/location_google.js). Google's element draws what is in the frame. */
+.lr-google { margin: 0 0 1.75rem; padding: 1rem 1rem .25rem; border: 1px solid var(--sf-line); border-radius: var(--sf-r); background: var(--sf-paper); }
+.lr .lr-google h3 { margin-top: 0; }
+.lr .lr-google .lr-google-says { margin: 0 0 .75rem; font-weight: 600; }
+.lr .lr-google .lr-google-says:empty { display: none; }
+.lr-google-frame { display: block; width: 100%; border: 0; opacity: 0; transition: opacity .25s ease; }
+.lr-google-frame.lr-google-on { opacity: 1; margin-bottom: 1rem; }
 .lr-photos { list-style: none; padding: 0; margin: .5rem 0 .9rem; display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
 @media (min-width: 640px) { .lr-photos { grid-template-columns: repeat(4, 1fr); } }
 .lr-photos li { position: relative; }

@@ -24,6 +24,7 @@
 #
 # connect-src: wss://*.supabase.co is realtime (live notifications);
 # nominatim / overpass are address lookup and nearby places in the back office.
+# frame-src 'self' is google-shops.html, the live Google Maps list inside a paid location report (2026-12-27).
 # frame-src: www.youtube-nocookie.com plays a listing's YouTube video on its page (2026-11-09).
 # img-src / frame-src: OpenStreetMap tiles are served from the bare host
 # tile.openstreetmap.org, and the location pop-ups embed www.openstreetmap.org.
@@ -33,7 +34,7 @@
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
   Permissions-Policy: geolocation=(self), camera=(), microphone=(), payment=(), usb=()
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co https://tradersgag6.github.io https://images.unsplash.com https://*.basemaps.cartocdn.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://esrealty-market-scan.vercel.app https://nominatim.openstreetmap.org https://overpass-api.de https://lz4.overpass-api.de https://overpass.kumi.systems; frame-src https://www.google.com https://www.openstreetmap.org https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co https://tradersgag6.github.io https://images.unsplash.com https://*.basemaps.cartocdn.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://esrealty-market-scan.vercel.app https://nominatim.openstreetmap.org https://overpass-api.de https://lz4.overpass-api.de https://overpass.kumi.systems; frame-src 'self' https://www.google.com https://www.openstreetmap.org https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'
 
 # Fingerprinted, immutable-ish assets. The app shell must never be cached stale.
 /index.html
@@ -48,8 +49,13 @@
 /vendor/*
   Cache-Control: public, max-age=604800
 
+# The offline worker fetches the fonts and map tiles for the page, and a browser checks those fetches against the
+# worker's own policy (connect-src), not the page's. Under the policy above every one was refused, so from the second
+# visit on the site lost its font and its map tiles. The hosts are the ones sw.js keeps (found 2026-12-27).
 /sw.js
+  ! Content-Security-Policy
   Cache-Control: no-cache, must-revalidate
+  Content-Security-Policy: default-src 'self'; connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com https://*.basemaps.cartocdn.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org
 
 /data/*
   Cache-Control: public, max-age=3600
@@ -59,3 +65,13 @@
 /data/zonal-config.json
   ! Cache-Control
   Cache-Control: no-cache
+
+# The live Google Maps list inside a paid location report. Google's code runs on this page only, so the site's own
+# policy above stays strict. Only this site may frame it. Hosts and 'unsafe-eval' are from Google's guide
+# "Content Security Policy" for the Maps JavaScript API (read 2026-12-27).
+/google-shops*
+  ! X-Frame-Options
+  ! Content-Security-Policy
+  X-Frame-Options: SAMEORIGIN
+  X-Robots-Tag: noindex
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com blob:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com https://*.ggpht.com; connect-src data: blob: https://*.googleapis.com https://*.google.com https://*.gstatic.com; frame-src https://*.google.com; worker-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'

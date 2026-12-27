@@ -66,6 +66,7 @@ Function secrets (Supabase > Edge Functions > Secrets):
 | `SEMAPHORE_API_KEY`, `SEMAPHORE_SENDER` | optional | SMS notices |
 | `PAYMONGO_METHODS` | optional | Default `qrph,gcash,paymaya,card` |
 | `GITHUB_DISPATCH_TOKEN` | optional | Starts the quick report job the moment a payment arrives. A fine-grained GitHub token for this repository with Actions set to read and write. Without it the job's own five-minute schedule picks the order up |
+| `GOOGLE_MAPS_BROWSER_KEY` | optional | Turns on the live Google Maps list in a paid report (see "The live Google Maps list"). It goes to the customer's browser, so it must be a browser key limited to this site. Anything that does not look like one is ignored. Without it the report has a button to Google Maps only |
 | `PAYMONGO_CHECKOUT_URL`, `PAYMONGO_REFUND_URL`, `PAYMONGO_QRPH_REFUND_URL` | optional | Only if PayMongo moves its addresses |
 
 With no email or SMS key the customer still sees the link on screen after paying, and staff can
@@ -443,8 +444,8 @@ number of similar places comes from the same map, closed shops and all, so it is
 share where the shops here were checked. An added shop counts and has no pin. `loc.py` gives each rival
 its map id, and a shop that is not in the calculator's list for this pin is ignored.
 
-**Other sources, and why they are not in the count.** Google Maps may be looked at by a person, but its
-data may not be drawn on another map or kept (Google Maps Platform terms), and it is not perfect either:
+**Other sources, and why they are not in the count.** Google Maps may be looked at by a person or shown live by its
+own list (next part), but its data may not be drawn on another map or kept (Google Maps Platform terms), and it is not perfect either:
 in one test of 86 shops known to have closed it still showed about 27% as open or had no page for them.
 Facebook's own shops are the map we already use; its place search for apps ended in 2020. GrabFood's terms
 forbid scraping and data mining, and foodpanda's allow personal use only, so neither goes in a report that is
@@ -454,6 +455,39 @@ but no "closed" mark, and how full it is in small towns is not known. It needs a
 Foursquare's open list needs an account and an agreement. The government lists that would help are the
 FDA's drugstores and the DOE's LPG outlets; neither has been read yet. OpenStreetMap has not been tested
 as a second list of shops.
+
+### The live Google Maps list
+
+Asked for by the owner on 2026-12-27 ("google map is more updated", then "go with google cloud api"). Under the
+competitor map a paid report shows what Google Maps lists for the picked business around the spot, live, drawn by
+Google's own list (Places UI Kit). It is a second look for the reader. **It never enters the count, the score, the
+PDF or the spreadsheet, and nothing of it is read or saved**, because Google's terms forbid keeping names and
+addresses, collecting them by scraping, and making new content from them. The Places UI Kit is the one Google
+service whose terms let it stand beside a map that is not Google's (service terms, section 15), with its credit line
+left as it is. The scraping tools on GitHub were looked at the same day and left out: they break those terms.
+
+- `js/location_google.js` (the page): the box, the button, the frame. Google is asked only when the reader has the
+  list in sight, once for each business they pick. The public sample and the staff preview have none.
+- `google-shops.html` (the frame): loads Google's code and draws the list. It tells the page "ready", "none" or
+  "error" and its height, nothing else. It has its own rules in `_headers`, so the site's own stay strict.
+- The key comes with a paid report from `GET /orders/<no>`, never from `/config`, and is not in this public repository.
+
+To turn it on (the owner does this, it needs a payment card):
+
+1. In Google Cloud, make a project, add billing, and enable **Maps JavaScript API** and **Places UI Kit**.
+2. Make an API key. Under "Application restrictions" choose Websites and enter the site's address followed by `/*`.
+   Under "API restrictions" choose those two services only.
+3. Set a daily limit on both under Quotas, and a budget alert. Google's price list on 2026-12-27: 10,000 lists a
+   month free, then $1 for 1,000.
+4. Save the key as the function secret `GOOGLE_MAPS_BROWSER_KEY`. Report orders then shows "Google Maps list on".
+5. Open a paid report and look at the list. When the site moves to another address, change the key's website too.
+
+To turn it off, remove the secret.
+
+Tested against a stand-in, and Google's real code was loaded in the frame on 2026-12-27 with a key it refuses.
+**Not yet seen: a real list with a real key**, so how full it is in small towns and in what order the shops come is
+not known. Google also asks a site that uses it to name Google Maps in its terms and privacy notice; the notice
+does, and the lawyer should read that line. Tests: `location_google_node`, `report_order_node`, the browser test.
 
 **Files and upkeep.** The monthly job makes `data/location-snapshot/shops/` (the shops of Batangas, in
 144 small files by place) and `cover.png` with `cover.json` (how full the map is anywhere in the country, one dot

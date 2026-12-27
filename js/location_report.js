@@ -407,6 +407,15 @@
     "Spreadsheet": "Spreadsheet",
     "Real map, made-up lot": "Totoong mapa, gawa-gawang lote",
     "Get one for your lot.": "Kumuha para sa lote mo.",
+    "On Google Maps now": "Nasa Google Maps ngayon",
+    "Look on Google Maps too": "Tingnan din sa Google Maps",
+    "A second look at the same streets, live from Google Maps. It is not part of the score. Google can list closed shops too.": "Pangalawang tingin sa parehong mga kalye, live mula sa Google Maps. Hindi ito kasama sa score. May nakalista rin minsan sa Google na sarado na.",
+    "Google Maps may show shops that our map does not have yet. They are not part of the score.": "Maaaring may mga tindahan sa Google Maps na wala pa sa mapa namin. Hindi sila kasama sa score.",
+    "Open Google Maps": "Buksan ang Google Maps",
+    "Shops on Google Maps": "Mga tindahan sa Google Maps",
+    "Asking Google Maps\u2026": "Tinitingnan sa Google Maps\u2026",
+    "Google Maps lists none within about {far}.": "Walang nakalista sa Google Maps sa loob ng mga {far}.",
+    "The Google list did not open. The button below still works.": "Hindi nabuksan ang listahan ng Google. Gumagana pa rin ang button sa ibaba.",
     "Order a report": "Mag-order ng report",
     "Open every section": "Buksan ang lahat ng bahagi",
     "Close every section": "Isara ang lahat ng bahagi",
@@ -1120,6 +1129,13 @@
     if (!scenePage && S) scenePage = S.page({ esc: esc, ico: ico, bar: bar, nice: nice });
     return scenePage;
   }
+  /* The live Google Maps list of a paid report (js/location_google.js). The sample and the staff preview have none. */
+  var googlePage = null;
+  function googleList() {
+    var G = window.ESREALTY_LR_GOOGLE;
+    if (!googlePage && G) googlePage = G.page({ E: E, T: T, nice: nice, lang: lang, reach: function (km) { var W = window.ESREALTY_LR_WAY; return W ? W.reach(km) : km + " km"; } });
+    return googlePage;
+  }
   /* The report on the screen, for the parts that answer to taps and typing. */
   function openReport() {
     var r = routeNow && routeNow.path === "report/sample" ? sample : order && (order.report || order.quick);
@@ -1753,7 +1769,7 @@
       '<div class="lr-top-text"><p class="lr-where">' + ico("pin") + '<span>' + esc(placeLabel(p)) + '</span></p><h1>' + esc(v.sentence || "") + '</h1>' +
       '<p class="lr-pills"><span class="lr-conf lr-grade"><b>' + grade + '</b></span><span class="lr-conf lr-conf-' + esc(v.confidence) + '">' + dots(conf[1]) + '<b>' + esc(conf[0]) + '</b></span></p>' + why + '</div></div></header>' + parts.brief +
       '<div class="lr-body"><nav class="lr-jump" aria-label="Report sections">' + jump.map(function (j) { return '<button type="button" data-lr-jump="lr-s-' + j[0] + '">' + j[1] + '</button>'; }).join("") + '</nav><div class="lr-main">' + parts.see + parts.way + (tight ? "" : parts.yours + parts.land) + (parts.brief ? '<div class="lr-folds-head"><h2>More proof</h2><button type="button" class="lr-link" data-lr-openall aria-expanded="false">Open every section</button></div>' : "") + [tight ? parts.yours : "", tight ? parts.land : "",
-      '<section class="lr-proof" id="lr-s-biz"><h2>' + esc(H.biz) + '</h2><p class="lr-fine">This report ranks micro businesses, the kind run by up to nine people. Customers are counted within 1 km or less, because they walk. A business ranks high when enough people live within a walk of it and few like it are there.</p>' + compare + parts.map +
+      '<section class="lr-proof" id="lr-s-biz"><h2>' + esc(H.biz) + '</h2><p class="lr-fine">This report ranks micro businesses, the kind run by up to nine people. Customers are counted within 1 km or less, because they walk. A business ranks high when enough people live within a walk of it and few like it are there.</p>' + compare + parts.map + (own && googleList() && (r.businesses || []).length ? googleList().box(!!o.google_key) : "") +
       '<h3>Why the top ' + (biz.length >= 3 ? "three" : biz.length === 2 ? "two" : "one") + '</h3><ol class="lr-bizlist">' + bizTop + '</ol>' +
       (bizRest ? '<details class="lr-morebiz"><summary>Show ' + (biz.length - 3) + ' more businesses</summary><ol class="lr-bizlist" start="4">' + bizRest + '</ol></details>' : "") + '</section>',
       '<section class="lr-proof" id="lr-s-people"><h2>' + esc(H.people) + '</h2><div class="lr-snap">' + (r05 && r1 ? '<figure class="lr-hero">' + rings(r05.mid, r1.mid) + '<figcaption>People living within 500 m and 1 km</figcaption></figure>' : "") +
@@ -1876,6 +1892,7 @@
     animate();
     var sc = scenes(), open = sc && r.path.indexOf("report/") === 0 && openReport();
     if (open) sc.bind(open);
+    if (googleList() && r.path.indexOf("report/") === 0) googleList().bind(root, (order && (order.report || order.quick)) || {}, order && order.google_key);
     var first = root.querySelector("h1");
     if (first && flash.focusNext) { first.setAttribute("tabindex", "-1"); try { first.focus({ preventScroll: true }); } catch (e) {} flash.focusNext = false; }
   }
@@ -1971,7 +1988,7 @@
   }
   function onClick(ev) {
     var sc = scenes(), open = sc && openReport();
-    if (open && root.contains(ev.target) && sc.click(ev.target, open)) return;
+    if (open && root.contains(ev.target) && sc.click(ev.target, open)) { if (googleList()) googleList().follow(); return; }
     var t = ev.target.closest("[data-lr-reask],[data-lr-locate],[data-lr-toroad],[data-lr-confirm],[data-lr-copy],[data-lr-payagain],[data-lr-pdf],[data-lr-xlsx],[data-lr-broker],[data-lr-star],[data-lr-jump],[data-lr-openall],[data-lr-pick],[data-lr-best],[data-lr-tell],[data-lr-drop],[data-lr-moreshops],[data-lr-sendshops],[data-lr-mail],[data-lr-mailok],[data-lr-again],[data-lr-retry],[data-lr-refund]");
     if (!t || !root.contains(t)) return;
     var code = orderKey.split(".")[1];
@@ -2095,7 +2112,7 @@
   var cssAdded = false;
   function ensureCss() {
     if (cssAdded) return; cssAdded = true;
-    var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/location_report.css?v=14"; document.head.appendChild(l);
+    var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/location_report.css?v=15"; document.head.appendChild(l);
   }
 
   window.ESREALTY_LOCATION_REPORT = {
