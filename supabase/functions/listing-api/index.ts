@@ -99,7 +99,7 @@ const stringValue = (value: unknown, max: number, field: string, required = fals
 // and * (which the API treats as %) is dropped. Place names contain none of these.
 // The privacy notice the visitor agreed to (js/storefront.js, "Last updated"). Stored with each
 // consent so it is known later which wording a person accepted (B1). Change both together.
-const PRIVACY_NOTICE_VERSION = "2026-12-26";
+const PRIVACY_NOTICE_VERSION = "2026-12-27";
 const likeLiteral = (value: string) => value.replace(/[\\%_]/g, "\\$&").replace(/\*/g, "");
 
 // Free-text search (H2): up to 4 words, each must appear in the title, description, address,

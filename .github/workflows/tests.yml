@@ -97,6 +97,8 @@ jobs:
         run: python tests/location_access.py
       - name: Run the test of which shops are left out
         run: python tests/location_listed.py
+      - name: Run the test of names under the wrong kind of business
+        run: python tests/location_rightkind.py
 
   database-tests:
     name: Database access rules (Postgres)

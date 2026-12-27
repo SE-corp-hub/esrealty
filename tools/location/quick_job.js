@@ -9,6 +9,9 @@
 //   node tools/location/quick_job.js --count   how many orders wait (sets the step output "waiting")
 //   node tools/location/quick_job.js --run     makes them, three at most in one run
 //
+// With an ANTHROPIC_API_KEY, Claude reads the shop list and the first businesses before the report is saved
+// (claude_check.js). Without one, or when that check fails, the report goes out as the rules made it.
+//
 // Uses public.report_quick_waiting / _claim / _save / _skip (migration 0024). The repository is
 // public, so the log shows counts only: no order numbers, pins, answers or report text.
 "use strict";
@@ -18,6 +21,7 @@ const { execFile } = require("child_process");
 const { pathToFileURL } = require("url");
 const { runSql, dollarTag } = require("../supabase_sql.js");
 const { quick } = require("./quick_report.js");
+const claude = require("./claude_check.js");
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -39,6 +43,16 @@ async function problemsOf(report, orderNo) {
 
 function notSetUp(e) { return /report_quick_(waiting|claim)/.test(String(e && e.message)) && /does not exist|not exist/i.test(String(e && e.message)); }
 
+// The report again after Claude read the shop list. Whatever goes wrong, the first report stands.
+async function second(ai, record, order, res, { today, check, out }) {
+  try {
+    const { d, used } = await claude.check(ai, record, order, res.report), again = quick(d, order, today);
+    out("Claude check: " + d.ai.read + " names read, " + d.ai.left_out.length + " left out, " + d.ai.doubts.length + " doubts (" + used.input + " tokens in, " + used.output + " out).");
+    if (again.skip || (await check(again.report, order.order_no)).length) { out("Claude check: the new report did not pass the checks, so the first one is used."); return res; }
+    return again;
+  } catch (e) { out("Claude check left out: " + String(e && e.message).slice(0, 80)); return res; }
+}
+
 async function main(argv, deps = {}) {
   const run = deps.run || runSql, out = deps.out || console.log, figures = deps.calc || calc, check = deps.check || problemsOf;
   const today = deps.today || new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date());
@@ -54,12 +68,17 @@ async function main(argv, deps = {}) {
   try { rows = await run("select * from public.report_quick_claim(3)"); }
   catch (e) { if (!notSetUp(e)) throw e; out("Not set up yet: apply migration 0024. Nothing was made."); return { made: 0, skipped: 0, failed: 0 }; }
   const tally = { made: 0, skipped: 0, failed: 0 };
+  let ai = null;
+  if (Array.isArray(rows) && rows.length) try { ai = deps.ai !== undefined ? deps.ai : claude.client(); } catch (e) { out("Claude check: its tools are not installed, so it was left out."); }
   const skip = (id, why) => { const t = dollarTag(why); return run("select public.report_quick_skip('" + id + "'::uuid, " + t + why + t + ") as ok"); };
   for (const o of Array.isArray(rows) ? rows : []) {
     if (!UUID.test(String(o.id))) { tally.failed++; continue; }
     try {
-      const res = quick(await figures(o.lat, o.lon), { order_no: o.order_no, goal: o.goal || {}, lot: o.lot || {}, place: o.place || {}, shops: o.shops || [], checks: o.checks || [] }, today);
+      const order = { order_no: o.order_no, goal: o.goal || {}, lot: o.lot || {}, place: o.place || {}, shops: o.shops || [], checks: o.checks || [] };
+      const record = await figures(o.lat, o.lon), copy = () => JSON.parse(JSON.stringify(record));
+      let res = quick(copy(), order, today);
       if (res.skip) { await skip(o.id, res.skip); tally.skipped++; continue; }
+      if (ai) res = await second(ai, record, order, res, { today, check, out });
       const problems = await check(res.report, o.order_no);
       if (problems.length) {
         out("A quick report did not pass the checks (" + problems.length + "): " + problems.slice(0, 5).map((p) => p.where).join(", "));

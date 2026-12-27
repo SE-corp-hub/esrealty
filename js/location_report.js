@@ -23,7 +23,7 @@
   var WAYS_URL = "data/location-snapshot/ways/";
   var SAMPLE_URL = "data/location-snapshot/sample-report.json";
   var FORM_KEY = "esrealty_lr_form_v1", ORDERS_KEY = "esrealty_lr_orders_v1";
-  var NOTICE_VERSION = "2026-12-26";
+  var NOTICE_VERSION = "2026-12-27";
 
   var FIL = {
     "Your report so far": "Ang report mo sa ngayon",
