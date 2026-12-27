@@ -151,12 +151,13 @@ def kind_of(cat,name):
     if re.search(r"\b(old|former|closed)\b",low): return None
     return next((k for k,rx,words in BRINGS if re.search(rx,cat or "") and re.search(words,low)),None)
 
+NOT_WATER=("swimming_pool","fountain","reflecting_pool","wastewater","water_storage","basin")  # sure.py keeps its pins out of the rest
 def standing(lat,lon,over):
     # What the pin stands on: water, a small island, or land where a business is limited.
     out={}; p=shapely.Point(lon,lat); k=math.cos(math.radians(lat))
     def on(theme): return [(r["subtype"] or "",r["class"] or "",(r["names"] or {}).get("primary") or "",g) for r in over("theme=base/type="+theme,["class","subtype","names","geometry"],lat,lon,.0004) for g in [shapely.from_wkb(r["geometry"])] if g.geom_type in("Polygon","MultiPolygon") and g.contains(p)]
     with cf.ThreadPoolExecutor(4) as ex: water,land,use,infra=ex.map(on,("water","land","land_use","infrastructure"))
-    wet=[x for x in water if x[1] not in("swimming_pool","fountain","reflecting_pool","wastewater","water_storage","basin")]
+    wet=[x for x in water if x[1] not in NOT_WATER]
     if wet: x=min(wet,key=lambda x:x[3].area); out["water"]={"kind":x[1] or x[0] or "water","name":x[2]}
     size=lambda g:max((g.bounds[2]-g.bounds[0])*111*k,(g.bounds[3]-g.bounds[1])*111)
     isle=sorted((size(x[3]),x[2]) for x in land if x[1] in("island","islet"))

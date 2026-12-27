@@ -2,7 +2,7 @@
 /* The paid Location Business Report on a bad day, in a browser, with the report-order function stubbed:
    no signal at the pay screen and on the order's page, a price that changed while the page was open, an order that
    was already paid in another browser, coming back from the payment page (paid, not paid, nobody knows), a wrong
-   contact, a late report and its refund, a refund that waits for the customer, the server's messages in Filipino,
+   contact, answers kept from before the lists, a late report and its refund, a refund that waits for the customer, the server's messages in Filipino,
    and the staff queue: who waits for an answer, and a refund PayMongo refuses.
    The good day is location_report_e2e. Desktop and phone widths in CI. */
 window.__msChecks = [];
@@ -20,10 +20,11 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     let signal = false, price = 99900, sends = { email: true, sms: true }, answer = null, refuse = true;
     const o = { order_no: NO, status: "awaiting_payment", product: "location-business-report", price_centavos: 99900, lat: 13.7925, lon: 121.0085, place: { town: "Bauan", province: "Batangas" }, goal: { mode: "best", ideas: [] }, lot: { sqm: "350" }, facts: {}, shops: [], lang: "en",
       ready_by: "2026-12-26T10:00:00.000Z", created_at: "2026-12-26T04:58:00.000Z", report: null, report_version: 0, current_price_centavos: 99900, quick: null, quick_coming: false, quick_again: false, pay_asked: false, late: false, refund_asked: false, refund_state: null, refund_link: null, sent_to: "an***@example.com" };
+    const AREAS = { v: 1, release: "2026-12-16.0", made: "2026-12-27", borders: "test", lat0: 4, lon0: 116, step: 0.0025, towns: [["Batangas", "Bauan", [["Poblacion IV", 13.7925, 121.0085, [3916, 2002, 3, 3917, 2002, 3]], ["San Teodoro", 13.826, 121.003, [3930, 2000, 3]]]]] };
     window.fetch = function (url, init) {
       const u = new URL(String(url), location.href), method = (init && init.method) || "GET";
       const reply = (code, body) => Promise.resolve(new Response(JSON.stringify(body), { status: code, headers: { "Content-Type": "application/json" } }));
-      if (/nominatim/.test(u.hostname)) return reply(200, /reverse/.test(u.pathname) ? { address: { village: "Poblacion IV", town: "Bauan", state: "Batangas" } } : []);
+      if (/location-snapshot\/sure\.json$/.test(u.pathname)) return signal ? reply(200, AREAS) : Promise.reject(new TypeError("Failed to fetch"));
       if (!/\/report-order\//.test(u.pathname)) return realFetch.apply(window, arguments);
       const path = u.pathname.replace(/^.*\/report-order/, ""), body = init && init.body ? JSON.parse(init.body) : null;
       if (!signal) return Promise.reject(new TypeError("Failed to fetch"));
@@ -41,7 +42,8 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
       return reply(200, { ok: true });
     };
     ["esrealty_lr_orders_v1", "esrealty_lr_mine_v1"].forEach(k => localStorage.removeItem(k));
-    localStorage.setItem("esrealty_lr_form_v1", JSON.stringify({ lat: 13.695, lon: 121.1284, place: { barangay: "Poblacion IV", town: "Bauan", province: "Batangas" }, pinOk: true, pinBy: "map", shops: [], noted: "", again: false, mode: "best", ideas: ["", ""], about: "", experience: "", lot: { tenure: "Mine", use_now: "Empty", work: "Build new", area: "200 to 500 sqm", sqm: "350", road: "Main road", budget: "\u20b1300,000 to \u20b11 million" }, contact: {}, consent: false, broker: false, listing_id: "", agent_slug: "", key: "key-one" }));
+    // Answers kept on this phone from before the lists: a pin that is not covered, and a business typed in.
+    localStorage.setItem("esrealty_lr_form_v1", JSON.stringify({ lat: 13.695, lon: 121.1284, place: { barangay: "Poblacion IV", town: "Bauan", province: "Batangas" }, pinOk: true, pinBy: "map", pinSaid: true, shops: [], noted: "", again: false, mode: "idea", ideas: ["piggery", ""], about: "", experience: "", lot: { tenure: "Mine", use_now: "Empty", work: "Build new", area: "200 to 500 sqm", sqm: "350", road: "Main road", budget: "\u20b1300,000 to \u20b11 million" }, contact: {}, consent: false, broker: false, listing_id: "", agent_slug: "", key: "key-one" }));
 
     /* ---- no signal ---- */
     location.hash = "#/location-report?step=6";
@@ -50,12 +52,22 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     location.hash = "#/location-report?step=5"; await until(() => q(".lr-dock [data-lr-retry]"));
     chk("no signal: the page never says that orders are not open", !/Orders open soon/.test(text("[data-lr]")) && /We cannot reach the order desk/.test(text(".lr-dock")), text(".lr-dock"));
     location.hash = "#/location-report?step=6"; await until(() => q("[data-lr-pay]"));
-    signal = true; window.dispatchEvent(new Event("online"));
-    await until(() => q("[data-lr-paybtn]") && !q("[data-lr-paybtn]").disabled);
-    chk("the signal is back: Pay works by itself, with the price on it", /999/.test(text("[data-lr-paybtn]")) && !q("[data-lr-pay] [data-lr-retry]"), text("[data-lr-paybtn]"));
-
-    await until(() => /A person prepares it/.test(text(".lr-next"))); // the map file of the province may still be on its way
-    chk("little is mapped at this spot: a person prepares the report, and nobody is promised five minutes", /A person prepares it/.test(text(".lr-next")) && !/5 minutes/.test(text("[data-lr]")) && !/quick report is automatic/.test(text(".lr-promises")), text(".lr-next"));
+    location.hash = "#/location-report?step=1"; await until(() => /list of areas did not load/.test(text("[data-lr]")));
+    chk("no signal: the list of areas says so, offers to try again, and nothing can be chosen", !!q("[data-lr-retry]") && !q("[data-lr-area-province]") && !q("[data-lr-area]"), text("[data-lr]").slice(0, 300));
+    signal = true; q("[data-lr-retry]").click();
+    await until(() => q("[data-lr-area-province]") && !q("[data-lr-area-province]").disabled);
+    chk("the signal is back: a kept pin that is not covered goes back to the chosen barangay, and the answers stay", saved().pinOk === true && saved().pinBy === "list" && saved().pinSaid === false && saved().lat !== 13.695 && q("[data-lr-area-barangay]").value === "Poblacion IV" && saved().lot.sqm === "350", JSON.stringify(saved()).slice(0, 200));
+    location.hash = "#/location-report?step=6"; await wait(200);
+    chk("the pay screen does not open before the customer has looked at that pin", text("[data-lr] h1") === "Pin the exact spot" && /step=4$/.test(location.hash), text("[data-lr] h1") + " " + location.hash);
+    await until(() => q("[data-lr-confirm]") && !q("[data-lr-confirm]").disabled); q("[data-lr-confirm]").click(); await until(() => /step=5/.test(location.hash));
+    location.hash = "#/location-report?step=6";
+    await until(() => q(".lr-chk-stop"));
+    chk("a business typed in before the lists stops the order before payment, with a way to fix it", /Choose the business from the list/.test(text(".lr-chk-stop")) && !!q('.lr-chk-stop a[href="#/location-report?step=3"]') && q("[data-lr-paybtn]").disabled === true && !q("[data-lr-noted]"), text("[data-lr-checks]") || location.hash + " " + text("[data-lr]"));
+    location.hash = "#/location-report?step=3"; await until(() => q("[data-lr-goal]"));
+    const best = q('[data-lr-goal] input[name="mode"][value="best"]'); best.checked = true; best.dispatchEvent(new Event("change", { bubbles: true }));
+    location.hash = "#/location-report?step=6"; await until(() => q("[data-lr-paybtn]") && !q("[data-lr-paybtn]").disabled);
+    chk("with the answers right, Pay works, with the price on it", /999/.test(text("[data-lr-paybtn]")) && !q("[data-lr-pay] [data-lr-retry]"), text("[data-lr-paybtn]"));
+    chk("every spot on the list gets the quick report first, about five minutes after paying", /about 5 minutes after you pay/.test(text(".lr-next")) && /Checked report/.test(text(".lr-next")), text(".lr-next"));
 
     /* ---- pay: price, contact, an order paid elsewhere ---- */
     const pay = () => q("[data-lr-pay]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));

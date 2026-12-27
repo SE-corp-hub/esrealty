@@ -169,12 +169,18 @@ How the quick report decides, so nobody has to guess:
   verdict reads "No business clearly stands out", and names the nearest to a gap. Where nothing
   qualifies at all (a city centre), the three businesses least above their usual number are shown.
 - Similar places are taken more than 5 km from the pin (`loc.py`), so they do not share its shops.
-  Where fewer than 25 such places exist, the pin's own surroundings are used, the record says
-  `same_area`, and the report makes no best-backed claim and lists nothing to avoid.
+  Where fewer than 25 such places exist nearby, and for a busy centre (500 places or more within 3 km, and twice
+  what places with as many people have), they come from the whole country instead (`tools/location/country.py`
+  and `data/location-snapshot/country.npz`; the record says `country`). A busy centre is held against centres
+  whose map is as full as its own, within one and a half times, because buyers from outside come to those too.
+  It takes 25 places in three towns or more. Where even that fails, the pin's own surroundings are used, the
+  record says `same_area`, and the report makes no best-backed claim and lists nothing to avoid.
 - A visitor area (40 or more places to stay, and either twice the usual number or three for every
-  thousand people within 10 km) and a busy centre (twice the shops of places with the same
-  number of people) are named in the notes, and confidence is low: buyers from outside are not in
-  the figures. There a crowded count does not sink the customer's idea; the call is to test it.
+  thousand people within 10 km) is named in the notes, and confidence is low: buyers from outside are not in
+  the figures. There a crowded count does not sink the customer's idea; the call is to test it. A busy centre
+  is treated the same way only where it could not be held against other centres. Where it could, the count
+  stands, and the report still says that buyers from outside are not in it. A loose match (people more than
+  twice as many or as few) taken from the whole country is never called sure.
 - The customer's own idea is called a good fit when 60% or more of similar places have more of it
   than this spot, not backed when under 30% do or the spot already has more than the usual range,
   and worth a small test in between. What the customer typed is sorted by `js/location_idea.js`,
@@ -236,10 +242,10 @@ and take their names and section headings from one file, `js/location_idea.js`:
 - **One main button, always in the same place.** Every step ends in a bar at the foot of the screen
   with Back, the main button and one line that says what is chosen so far. The bar lets go while the
   customer types, so it never covers a field or the keyboard.
-- **Every step shows the customer's own place.** Step 1 is the map itself, with the search on top of
-  it. Steps 2 to 6, the waiting page and the saved orders carry a still map with the pin. Once a size
-  is known the lot is drawn on it at its real size, as a square, and the page says the shape is a
-  guess. The people counts of step 5 stand on the map inside the 1 km circle.
+- **The customer sees their own place.** Step 4 is the map itself. The pay step, the waiting page, the saved
+  orders and, on a wide screen, the card beside the form carry a still map with the pin. Once the pin is
+  confirmed, the size step also draws the lot on such a map at its real size, as a square, and says the shape
+  is a guess. The people counts of step 5 stand on the map inside the 1 km circle.
 - **A question folds to its answer.** On the place step an answered question shows only the card that
   was tapped, with Change beside it, so the next question is always in view.
 - **Ask with pictures, keep the rest folded.** Lot sizes are cards with a comparison ("a basketball
@@ -258,7 +264,7 @@ and take their names and section headings from one file, `js/location_idea.js`:
 
 ### The still maps and the small pictures
 
-The still maps are the same OpenStreetMap tiles the step 1 map uses, a few for each picture, with the
+The still maps are the same OpenStreetMap tiles the map of step 4 uses, a few for each picture, with the
 credit beside them. They are drawn by `spotMap()` in `js/location_report.js`. With no signal the pin and the
 lot still show on a plain ground.
 
@@ -364,10 +370,23 @@ The sample report holds an example order (`about.sample_order`: 350 sqm, 12 m of
 lot picture shows there too. Tests: `tests/location_access.py` (made-up road maps, needs numpy, scipy and
 shapely), `tests/location_way_node.js`, `tests/location_land_node.js`.
 
-## The place first: whose it is, what is there, what must be built
+## The form first, then the pin
 
-The steps are **Spot, Place, Size, Goal, Area, Pay**. Right after the pin the customer answers three
-questions on cards, and each answer opens the next (`js/location_place.js`):
+**The owner's words** (2026-12-27): "Fill out form first then pin location. On the form will automatically move pin and
+small adjustments for customer to locate the location". (Until then the pin came first.)
+
+The steps are **Place, Size, Goal, Pin, Area, Pay**. Choosing the barangay on step 1 moves the pin there without the
+customer seeing a map. Step 4 opens the map with the pin already in that barangay and the lot drawn to scale around its
+tip, so the customer only moves the map a little, or uses their location or a map link. In the grey, "Put the pin back"
+returns it to the barangay. The area and the payment open only after "Yes, this is the spot" (`form.pinSaid`), and any
+later move of the pin, or another barangay, asks for that word again. A saved pin that is no longer covered goes back to
+the chosen barangay, and the other answers stay. The pin of a paid order is still changed on one page with the lists and the
+map (`?step=1&change=<order>`).
+
+### Whose it is, what is there, what must be built
+
+On step 1, once the barangay is chosen, the customer answers three questions on cards, and each answer opens the next
+(`js/location_place.js`):
 
 | Question | Answers | What it changes |
 |---|---|---|
@@ -408,8 +427,8 @@ businesses, and `tests/location_report_e2e.js` walks a lot, a unit and a house.
 are closed long time ago, how it will be updated, can get from establishments on other sources".
 
 **The check before payment** (`js/location_screen.js`). The pay step reads every answer once more and
-shows one card with three kinds of line. A *stop* turns Pay off until it is fixed: no pin, a pin in the
-water, no answer about the place, a size that cannot be read, an idea that is not a business. A *warning*
+shows one card with three kinds of line. A *stop* turns Pay off until it is fixed: no area, a pin in the
+grey, no answer about the place, a size that cannot be read, an idea that is not a business. A *warning*
 needs one tick, "I have read this": no road by the pin, a pin that is only the middle of a barangay, a
 thin map, a rent, price or road front that does not fit the size, an idea that does not fit the place or
 has no figures, a budget below the lowest published cost, the same report bought before. A new warning
@@ -512,10 +531,35 @@ it. Set the line again when a map release changes much. On such a spot:
 Google's shops are still never counted. A record made before this rule has no `places_1km` and reads as it did.
 
 **Files and upkeep.** The monthly job makes `data/location-snapshot/shops/` (the shops of Batangas, in
-144 small files by place) and `cover.png` with `cover.json` (how full the map is anywhere in the country, one dot
-for about 1 km) with the free numbers. Outside Batangas step 5 has no list, and the shops can be corrected on
-the order page. Tests: `location_screen_node`, `location_shops_node`, `quick_report_node`,
-`report_order_node`, `test_report_orders.sql` and the browser test.
+144 small files by place) with the free numbers, and the two files of the next section. Outside Batangas step 5 has
+no list, and the shops can be corrected on the order page. Tests: `location_screen_node`, `location_shops_node`,
+`quick_report_node`, `report_order_node`, `test_report_orders.sql` and the browser test.
+
+### Only areas where the report is sure
+
+**The owner's words** (2026-12-27): "Make the fill out form drop down and select only areas are sure." The form used
+to take a pin anywhere, and at 41 of 71 test pins it let people pay for a report that then said shops were missing.
+
+"Sure" is the report's own word: the automatic report would say "We are fairly sure" (confidence `medium`) at that spot.
+`tools/location/sure.py` puts the same rules to every dot of about 280 m where people live, with a margin of 6% on
+every limit, and writes `data/location-snapshot/sure.json`: the barangays where half the people or more live at sure
+dots, with those dots. The list of December 2026 has 4,083 barangays in 279 towns and cities of 66 provinces, about one
+in five people of the country. What keeps the rest off is nearly always the map: under 175 places within 1 km.
+
+- The form (`js/location_sure.js`) offers province, city or town, and barangay from that list. The map shows the rest
+  in grey; a pin, a link or "use my location" outside it is refused with the reason, and the pin stays where it was.
+  The business is a list too, of the kinds the report has figures for.
+- A barangay's pin starts on dry land, near the middle of its people. A pin moved onto a river or a pond inside a
+  listed dot is not stopped by the form; the automatic report then makes nothing and a person looks at the order.
+- The function asks the same file before it takes an order (`coveredPlace` in `handler.ts`), so an old page or a
+  hand-made request cannot buy a report elsewhere. It keeps the file for an hour. When the file cannot be read the
+  order goes on: the form has checked it already.
+- **Change a rule of confidence in `quick_report.js` or `loc.py`, and change it in `sure.py` too**, then run it again
+  (about two and a half minutes): `python tools/location/sure.py data/location-snapshot/sure.json`. It writes
+  `country.npz` beside it: every dot with 120 places or more within 1 km and a sample of the quieter ones, with the
+  shops of each kind around them. The monthly job makes both.
+
+Tests: `location_sure_node`, `location_country.py`, `quick_report_node`, `report_order_node` and the two browser tests.
 
 ### Names under the wrong business, and the Claude check
 
@@ -554,13 +598,14 @@ To turn it on: make a key at the Claude Console (platform.claude.com, paid apart
 monthly spending limit there, and save the key as the **GitHub** secret `ANTHROPIC_API_KEY` (repository Settings >
 Secrets and variables > Actions). Never put it in the repository or in chat. To turn it off, remove the secret.
 
-What it costs is an estimate until the first real run: a question for Bauan (258 names) is about 6,000 tokens. With
-the answer that is likely ten to twenty US cents a report on `claude-opus-5-6` ($4 and $20 per million tokens in December 2026).
-The log line "Claude check" gives the real tokens. This model keeps what it is sent for 30 days, which is
-one more reason that nothing about the customer goes along.
+Tried with a real key on 2026-12-27, on four towns, twice each: 1.6 to 7.4 US cents a report on `claude-opus-5-6`
+($4 and $20 per million tokens in December 2026) and 4 to 14 seconds, the dearest one Bauan with 258 names. Both runs
+marked the same lines but one, and 14 of the 15 names found to be wrong by hand beforehand were caught. That is a
+small trial and nobody checked it on the ground, so watch the first reports. The log line "Claude check" gives the
+tokens of each. This model keeps what it is sent for 30 days, which is one more reason that nothing about the customer
+goes along.
 
-Not tested with a real key: the tests use answers written by hand, and the official SDK was tried against a stand-in
-server on the same machine. Watch the first reports. Tests: `location_rightkind.py`, `location_claude_check_node`.
+Tests: `location_rightkind.py`, `location_claude_check_node`.
 
 ## Pictures, demand, traffic and money
 

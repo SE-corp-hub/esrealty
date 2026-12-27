@@ -87,14 +87,17 @@ function fakeDb() {
 }
 
 /* ---- A pretend PayMongo, Resend and Semaphore ---- */
+/* The areas a report can be ordered for: a wide block around Bauan in Durungao, and one spot of Lipa. */
+const AREAS = { v: 1, lat0: 4, lon0: 116, step: 0.0025, towns: [["Batangas", "Bauan", [["Durungao", 13.826, 121.003, Array.from({ length: 200 }, (_, i) => [3850 + i, 1900, 250]).flat()]]], ["Batangas", "Lipa City", [["Sico", 13.94125, 121.23125, [3976, 2160, 40]]]]] };
 function fakeNet() {
   const calls = [];
   // `asked`: what PayMongo answers when the server asks about a checkout ("down" when it cannot be reached).
-  const net = { calls, failCheckout: false, methodsRefused: false, asked: { reference: "", payments: [] }, refuseRefund: "", noNotices: false };
+  const net = { calls, areas: AREAS, failCheckout: false, methodsRefused: false, asked: { reference: "", payments: [] }, refuseRefund: "", noNotices: false };
   net.fetch = async (url, init) => {
     const body = init && init.body ? JSON.parse(init.body) : null;
     calls.push({ url: String(url), method: (init && init.method) || "GET", body, auth: init && init.headers && init.headers.Authorization });
     const reply = (status, obj) => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json" } });
+    if (url === "https://site.test/data/location-snapshot/sure.json") { calls.pop(); return net.areas ? reply(200, net.areas) : reply(503, {}); }
     if (/checkout_sessions\/[^/]+\/expire$/.test(url)) return reply(200, { data: { id: "cs_x" } });
     if (/checkout_sessions\/[^/]+$/.test(url)) return net.asked === "down" ? reply(500, {}) : reply(200, { data: { id: "cs_asked", type: "checkout_session", attributes: { reference_number: net.asked.reference, payments: net.asked.payments } } });
     if (/refunds$/.test(url) && net.refuseRefund) return reply(400, { errors: [{ code: net.refuseRefund }] });
@@ -168,6 +171,15 @@ function goodReport(orderNo) {
     return { db, net, call, on };
   }
 
+  /* The list of areas comes from the site. It may not answer */
+  {
+    const down = setup(); down.on(); down.net.areas = null;
+    const there = await down.call("POST", "/orders", { ...GOOD_ORDER, lat: 16.41, lon: 120.59 });
+    c("when the list cannot be read, the page's own check has to do and the order goes on", there.status === 201 && down.db.tables.report_orders[0].place.town === "Bauan", JSON.stringify(there));
+    down.net.areas = AREAS;
+    c("and it is read again for the next order", (await down.call("POST", "/orders", { ...GOOD_ORDER, lat: 16.41, lon: 120.59 }, { ip: "9" })).status === 400);
+  }
+
   /* 0. The browser key of the live Google list goes to a customer with a report, and to nobody else */
   {
     const KEY = "AIza" + "k".repeat(35), warned = [], realWarn = console.warn;
@@ -237,7 +249,10 @@ function goodReport(orderNo) {
     c("answers changed before paying replace the old ones on the same order", failed.status >= 500 && later.status === 201 && retried.length === 1 && retried[0].lat === 13.9 && retried[0].goal.ideas[0] === "Bakery", failed.status + " " + JSON.stringify(later));
     c("the notes the customer read are kept with the order, by their short names", (db.tables.report_events.find((e) => e.kind === "created" && e.order_id === retried[0].id) || { detail: {} }).detail.noted.join() === "pin,map");
     c("a landline, which cannot receive the link, is refused with an example", (await call("POST", "/orders", { ...GOOD_ORDER, contact: { phone: "043 723 1234" } }, { ip: "82" })).body.error.indexOf("0917 123 4567") !== -1);
-    c("a pin the page found to be in the water is refused", (await call("POST", "/orders", { ...GOOD_ORDER, place: { water: true } }, { ip: "82" })).status === 400);
+    const orders = db.tables.report_orders.length, far = await call("POST", "/orders", { ...GOOD_ORDER, lat: 16.41, lon: 120.59 }, { ip: "82" });
+    c("a pin where we are not sure is refused, and nothing is saved", far.status === 400 && /do not cover this spot/.test(far.body.error) && db.tables.report_orders.length === orders, JSON.stringify(far));
+    const own = await call("POST", "/orders", { ...GOOD_ORDER, lat: 13.9412, lon: 121.4312, place: { barangay: "Makati", town: "Ayala", province: "X", label: "Y" }, contact: { email: "b@x.ph" } }, { ip: "82" }), bought = db.tables.report_orders.find((o) => o.order_no === own.body.order_no);
+    c("the place of an order is named by the list, not by what was sent", own.status === 201 && JSON.stringify(bought.place) === JSON.stringify({ barangay: "Sico", town: "Lipa City", province: "Batangas" }), JSON.stringify(bought && bought.place));
 
     /* 3. The private link */
     r = await call("GET", "/orders/" + no);

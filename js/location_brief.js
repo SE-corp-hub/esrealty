@@ -242,7 +242,7 @@
     return rows;
   }
   function others(r, i) {
-    var town = ((r && r.place) || {}).town || "the town";
+    var town = String(((r && r.place) || {}).town || "the town").replace(/ \(.*$/, ""); // "Manila (Sampaloc)"
     return [
       { name: "Power cuts", ask: "Ask the neighbours how often the power goes out.", why: "Firms name electricity as their biggest problem more than anything else (18.1%)." },
       { name: "Water and internet", ask: "Open a tap and test your phone signal at the lot.", why: "No open map shows either." },

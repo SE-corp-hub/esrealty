@@ -219,6 +219,24 @@ export function cleanPlace(raw: unknown) { return cleanMap(raw, PLACE_KEYS, 120)
 export function cleanLot(raw: unknown) { return cleanMap(raw, LOT_KEYS, 200); }
 export function cleanFacts(raw: unknown) { return cleanMap(raw, FACT_KEYS, 600); }
 
+/* The areas a customer can choose (data/location-snapshot/sure.json, made by tools/location/sure.py): the place a pin
+ * stands in, by PSA's names, or null where we are not sure enough to sell a report. js/location_sure.js does the same on
+ * the page and explains the file; tests/location_sure_node.js compares the two. */
+export const NOT_COVERED = "We do not cover this spot yet. Choose another area";
+export function sureAt(areas: any, lat: number, lon: number, chosen?: any): { barangay: string; town: string; province: string } | null {
+  const row = Math.floor((lat - areas.lat0) / areas.step + 1e-9), col = Math.floor((lon - areas.lon0) / areas.step + 1e-9);
+  let hit: any = null, mine: any = null;
+  for (const [province, town, all] of areas.towns) for (const [barangay, , , runs] of all) {
+    const own = !!chosen && chosen.barangay === barangay && chosen.town === town && chosen.province === province;
+    for (let i = 0; i < runs.length; i += 3) {
+      const first = runs[i + 1], end = first + runs[i + 2];
+      if (!hit && runs[i] === row && col >= first && col < end) hit = { barangay, town, province };
+      if (own && Math.abs(runs[i] - row) <= 1 && col >= first - 1 && col <= end) mine = { barangay, town, province };
+    }
+  }
+  return hit && (mine || hit);
+}
+
 /* What somebody says about the shops near the pin, as js/location_shops.js writes it: open or closed for a shop
  * of the map (known by the first eight characters of its id), or the name of one the map misses. */
 export const SHOPS_MOST = 40;
@@ -257,7 +275,7 @@ export const ABROAD = "Add your email too. We cannot send a text to a number out
 
 export function validateOrder(body: Record<string, unknown>): { ok: true; order: Record<string, any> } | { ok: false; error: string } {
   const lat = Number(body.lat), lon = Number(body.lon);
-  if (!inPhilippines(lat, lon) || ((body.place || {}) as any).water === true) return { ok: false, error: "The pin must be on land in the Philippines" };
+  if (!inPhilippines(lat, lon)) return { ok: false, error: "The pin must be on land in the Philippines" };
   const goalRaw = (body.goal && typeof body.goal === "object" ? body.goal : {}) as Record<string, unknown>;
   const mode = goalRaw.mode === "idea" ? "idea" : "best";
   const ideas = (Array.isArray(goalRaw.ideas) ? goalRaw.ideas : []).map((x) => str(x, 80)).filter(Boolean).slice(0, 2);

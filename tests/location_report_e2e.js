@@ -1,8 +1,8 @@
 "use strict";
 /* The paid Location Business Report in a browser, start to finish, with the report-order function
    and the map search stubbed so it runs offline:
-   the menu link while the page is on, the six onboarding screens (the pin and its road, the place, the size,
-   the question, the free numbers with the shops nearby, the check and the payment), the order sent to the
+   the menu link while the page is on, the six onboarding screens (the area and the place, the size, the question, the
+   pin and its road, the free numbers with the shops nearby, the check and the payment), the order sent to the
    function, the status page, the shops corrected after paying, the report page, the PDF and the spreadsheet, the rating, the Filipino pages,
    and the back-office Report orders tab (queue, check, publish, settings).
    Desktop and phone widths in CI. */
@@ -33,11 +33,17 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
       report: status === "ready" ? report : null, report_version: status === "ready" ? 1 : 0, current_price_centavos: 99900,
       quick: status === "paid" && quickState === "quick" ? quickRep : null, quick_coming: status === "paid" && quickState === "coming", quick_again: again, quick_at: quickAt, shops: told, google_key: status === "ready" ? "not-a-key" : null });
     const adminOrder = () => Object.assign(publicOrder(), { id: ID, quick_report: quickRep, quick_at: "2026-12-26T05:03:00.000Z", contact_name: "Ana Reyes", contact_email: "ana@example.com", contact_phone: "", broker_followup: false, pin_changes: 0, report: null });
+    // The areas that can be chosen. The real list changes with every monthly map, so the test brings its own.
+    const block = (row, rows, col, n) => [].concat(...Array.from({ length: rows }, (x, i) => [row + i, col, n]));
+    const AREAS = { v: 1, release: "2026-12-16.0", made: "2026-12-27", borders: "test", lat0: 4, lon0: 116, step: 0.0025, towns: [
+      ["Batangas", "Bauan", [["Poblacion IV", 13.7925, 121.0085, block(3914, 6, 2001, 6)], ["San Teodoro", 13.826, 121.003, block(3927, 8, 1997, 9)]]],
+      ["Batangas", "Lipa City", [["Sico", 13.94, 121.16, block(3975, 2, 2063, 2)]]],
+      ["Laguna", "Bi\u00f1an City", [["Canlalay", 14.33, 121.08, block(4131, 2, 2031, 2)], ["Poblacion", 14.34, 121.085, block(4135, 2, 2033, 2)]]]] };
     window.fetch = function (url, init) {
       const u = new URL(String(url), location.href), p = u.pathname, method = (init && init.method) || "GET";
       const reply = (code, body) => Promise.resolve(new Response(JSON.stringify(body), { status: code, headers: { "Content-Type": "application/json" } }));
       const body = () => { try { return JSON.parse(init.body); } catch (e) { return {}; } };
-      if (/nominatim/.test(u.hostname)) return reply(200, /reverse/.test(p) ? { address: { village: "San Teodoro", town: "Bauan", state: "Batangas" } } : [/market/i.test(u.search) ? { lat: "13.7925", lon: "121.0085", display_name: "Bauan Public Market, Bauan, Batangas" } : { lat: "13.826", lon: "121.003", display_name: "San Teodoro, Bauan, Batangas" }]);
+      if (/location-snapshot\/sure\.json$/.test(p)) return reply(200, AREAS);
       if (!/\/report-order\//.test(p)) return realFetch.apply(window, arguments);
       const path = p.replace(/^.*\/report-order/, "");
       sent.push({ method, path, body: init && init.body ? body() : null, headers: (init && init.headers) || {} });
@@ -63,37 +69,39 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     chk("with the page on, the link sits in the desktop and the phone Services menu", qa("[data-sf-lr-link]").length === 2 && qa("[data-sf-lr-link]").every(a => a.getAttribute("href") === "#/location-report"), qa("[data-sf-lr-link]").length);
     chk("the nine service rows are still nine", qa(".sf-drop")[0].querySelectorAll(".sf-drop-panel a:not(.sf-drop-all):not([data-sf-lr-link])").length === 9);
 
-    /* ---- step 1: find the lot ---- */
+    /* ---- step 1: the area, then whose place it is, what is there, what must be built ---- */
+    // An area kept on this phone that has left the list since: it is asked again (the next checks find empty lists).
+    localStorage.setItem("esrealty_lr_form_v1", JSON.stringify({ lat: 13.5, lon: 121.5, place: { barangay: "Gone", town: "Bauan", province: "Batangas" }, pinOk: true, pinBy: "map", pinSaid: true, mode: "best", ideas: ["", ""], lot: {}, contact: {}, key: "key-old" }));
     location.hash = "#/location-report";
     await until(() => q("[data-lr] h1"));
-    chk("step 1 opens with one h1 and its own page title", text("[data-lr] h1") === "Find the lot" && qa("main h1").length === 1 && /Location report/.test(document.title), text("[data-lr] h1") + " | " + document.title);
-    chk("the button is off until a spot is chosen", q("[data-lr-confirm]").disabled === true);
-    // Not a name on the barangay list, so the place search answers whether or not the list has loaded.
-    q("#lr-q").value = "Old chapel, San Teodoro, Bauan";
-    q("[data-lr-search]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-    await until(() => q("[data-lr-confirm]") && !q("[data-lr-confirm]").disabled);
-    chk("a search puts the pin on the place and names it", /Bauan/.test(text("[data-lr-place]")) && !q("[data-lr-confirm]").disabled, text("[data-lr-place]"));
-    const btn = q("[data-lr-confirm]").getBoundingClientRect();
-    chk("the main button is at least 44 px tall", btn.height >= 44, btn.height);
-    // This spot has no road on the map: the page says so before anything is paid, and offers to move the pin.
-    await until(() => q("[data-lr-way] .lr-waybad"));
-    chk("a pin with no road near it is told so at once, with the distance and a way on", /No road is near this pin\. The nearest is about 3\d0 m away/.test(text("[data-lr-way]")) && /keep the pin/.test(text("[data-lr-way]")) && !q("[data-lr-confirm]").disabled && q("[data-lr-toroad]").getBoundingClientRect().height >= 44, text("[data-lr-way]"));
-    q("[data-lr-toroad]").click();
-    await until(() => q(".lr-dock .lr-wayok"));
-    chk("one tap moves the pin beside the road", /A road is near the pin/.test(text(".lr-dock")) && !q("[data-lr-toroad]"), text(".lr-dock"));
-    q("#lr-q").value = "Bauan market";
-    q("[data-lr-search]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-    await until(() => Math.abs((JSON.parse(localStorage.getItem("esrealty_lr_form_v1") || "{}").lat || 0) - 13.7925) < 0.002 && q(".lr-dock .lr-wayok"));
-    q("[data-lr-confirm]").click();
-
-    /* ---- step 2: whose place it is, what is there, what must be built ---- */
-    await until(() => q("[data-lr-your]"));
+    chk("step 1 opens with one h1 and its own page title", text("[data-lr] h1") === "Tell us about the place" && qa("main h1").length === 1 && /Location report/.test(document.title), text("[data-lr] h1") + " | " + document.title);
+    const kept = () => JSON.parse(localStorage.getItem("esrealty_lr_form_v1") || "{}"), sel = key => q("[data-lr-area-" + key + "]"), names = key => qa("[data-lr-area-" + key + "] option").slice(1).map(o => o.value).join();
+    const choose = (el, v) => { el.value = v; el.dispatchEvent(new Event("change", { bubbles: true })); };
     const ask = n => q('[data-lr-ask="' + n + '"]'), shown = el => !!el && el.getClientRects().length > 0;
     const pick = (form, name, value) => { const el = qa("[data-lr-" + form + '] input[name="' + name + '"]').filter(n => n.value === value)[0]; el.checked = true; el.dispatchEvent(new Event("change", { bubbles: true })); };
-    chk("right after the pin the form asks about the place, on a six-part step bar", /step=2/.test(location.hash) && /Tell us about the place/.test(text("[data-lr] h1")) && qa(".lr-steps li").length === 6 && /Place/.test(text(".lr-steps li.now")), text("[data-lr] h1"));
+    const go = form => q("[data-lr-" + form + "]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await until(() => sel("province") && !sel("province").disabled);
+    chk("the form comes first, on a six-part step bar, and the pin has its own step after it", qa(".lr-steps li").map(n => n.textContent.trim()).join() === "Place,Size,Goal,Pin,Area,Pay" && /Place/.test(text(".lr-steps li.now")) && !q("#lr-map") && !q("[data-lr-locate]"), text(".lr-steps"));
+    chk("the area is three lists, and only the first can be used", names("province") === "Batangas,Laguna" && sel("town").disabled && sel("barangay").disabled && qa(".lr-area select").every(n => n.getBoundingClientRect().height >= 44), names("province"));
+    chk("there is nothing to type, and the next question waits for the barangay", !qa("[data-lr-your] input:not([type=radio])").some(n => n.checkVisibility()) && !shown(ask("tenure")) && !shown(ask("use_now")) && /Choose the province first/.test(text("[data-lr-sum]")), text("[data-lr-sum]"));
+    go("your"); await wait(80);
+    chk("an empty list is pointed out beside it, and the keyboard goes there", /Choose the province first/.test(text('[data-lr-err="place"]')) && document.activeElement === sel("province"), text('[data-lr-err="place"]'));
+    choose(sel("province"), "Batangas"); const towns = names("town");
+    choose(sel("town"), "Bauan"); const villages = names("barangay");
+    chk("each list holds only what the answer before it leaves", towns === "Bauan,Lipa City" && villages === "Poblacion IV,San Teodoro" && !shown(ask("tenure")) && /Now choose the barangay/.test(text("[data-lr-sum]")) && text('[data-lr-err="place"]') === "", towns + " / " + villages);
+    choose(sel("town"), "Lipa City");
+    chk("a town with one covered barangay answers itself", sel("barangay").value === "Sico" && kept().place.barangay === "Sico" && shown(ask("tenure")), sel("barangay").value);
+    choose(sel("province"), "Laguna");
+    chk("another province starts the town and the barangay again", names("town") === "Bi\u00f1an City" && names("barangay") === "Canlalay,Poblacion" && sel("barangay").value === "" && kept().lat === null && !shown(ask("tenure")), sel("town").value + " / " + sel("barangay").value);
+    choose(sel("province"), "Batangas"); choose(sel("town"), "Bauan"); choose(sel("barangay"), "San Teodoro");
+    const first = kept();
+    chk("the barangay moves the pin there by itself, and the next question opens", first.lat !== null && first.pinOk === true && first.pinBy === "list" && first.pinSaid === false && shown(ask("tenure")) && !shown(ask("use_now")), JSON.stringify([first.lat, first.pinBy]));
     chk("only the first question shows: is it yours?", qa('[name="tenure"]').length === 5 && !shown(ask("use_now")) && !shown(ask("work")) && !shown(q('[data-lr-more="rent"]')) && !shown(q('[data-lr-more="buy"]')));
+    if (innerWidth >= 1000) chk("on a wide screen the card beside the form shows the area at once", /San Teodoro, Bauan, Batangas/.test(text("[data-lr-side]")) && !!q("[data-lr-side] .lr-spotmap"), text("[data-lr-side]"));
+    location.hash = "#/location-report?step=4"; await wait(200);
+    chk("the pin step does not open before the form is filled", text("[data-lr] h1") === "Tell us about the place" && /step=1$/.test(location.hash), text("[data-lr] h1") + " " + location.hash);
     q("[data-lr-your]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); await wait(100);
-    chk("an open question is pointed out beside it", text('[data-lr-err="tenure"]').length > 10 && /step=2/.test(location.hash), text('[data-lr-err="tenure"]'));
+    chk("an open question is pointed out beside it", text('[data-lr-err="tenure"]').length > 10 && /step=1$/.test(location.hash), text('[data-lr-err="tenure"]'));
     pick("your", "tenure", "One I plan to buy"); const buying = shown(q('[data-lr-more="buy"]')) && !shown(q('[data-lr-more="rent"]'));
     pick("your", "tenure", "One I plan to rent");
     chk("a place to buy asks the price, a place to rent asks the rent and the lease", buying && shown(q('[data-lr-more="rent"]')) && !shown(q('[data-lr-more="buy"]')) && text('[data-lr-err="tenure"]') === "");
@@ -111,13 +119,13 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     pick("your", "tenure", "One I plan to rent"); chk("a new answer folds it again", cards("tenure") === 1);
     say("rent", "15000"); say("lease", "3");
     chk("the three answers are read back beside the button", /I plan to rent it\. Empty land\. Build new/.test(text("[data-lr-sum]")), text("[data-lr-sum]"));
-    location.hash = "#/location-report?step=4"; await until(() => q("[data-lr-lot]"));
+    location.hash = "#/location-report?step=3"; await until(() => q("[data-lr-lot]"));
     chk("a later step cannot be opened before the size is known", /How big is the land/.test(text("[data-lr] h1")));
-    location.hash = "#/location-report?step=2"; await until(() => q("[data-lr-your]"));
-    chk("the answers are still there when the customer comes back", q('[name="work"]:checked').value === "Build new" && q('[name="rent"]').value === "15000" && shown(ask("work")));
-    q("[data-lr-your]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    location.hash = "#/location-report?step=1"; await until(() => q("[data-lr-your]"));
+    chk("the answers are still there when the customer comes back", q('[name="work"]:checked').value === "Build new" && q('[name="rent"]').value === "15000" && shown(ask("work")) && sel("barangay").value === "San Teodoro");
+    go("your");
 
-    /* ---- step 3: the size of the land ---- */
+    /* ---- step 2: the size of the land ---- */
     await until(() => q("[data-lr-lot]"));
     const lotNames = ["area", "sqm", "frontage", "road", "floor", "position", "ground", "utilities", "land_class", "beside"];
     chk("then the size of the land, the first question of its step", /How big is the land/.test(text("[data-lr] h1")) && q("[data-lr-lot] input").name === "area" && qa('[data-lr-lot] [name="area"]').length === 9, text("[data-lr] h1"));
@@ -128,20 +136,20 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     q('[data-lr-lot] [name="sqm"]').focus(); await wait(120);
     chk("while a box is being typed in, the bar does not cover it", !phone || !typing || getComputedStyle(q(".lr-dock")).position === "static", getComputedStyle(q(".lr-dock")).position);
     q('[data-lr-lot] [name="sqm"]').blur();
-    chk("the steps behind can be tapped to go back, the ones ahead cannot", qa(".lr-steps li.done a").length === 2 && q(".lr-steps a").getAttribute("href") === "#/location-report?step=1" && q(".lr-steps a").getBoundingClientRect().height >= 43.5 && !!q('.lr-dock .lr-back[href="#/location-report?step=2"]'));
+    chk("the steps behind can be tapped to go back, the ones ahead cannot", qa(".lr-steps li.done a").length === 1 && q(".lr-steps a").getAttribute("href") === "#/location-report?step=1" && q(".lr-steps a").getBoundingClientRect().height >= 43.5 && !!q('.lr-dock .lr-back[href="#/location-report?step=1"]'));
     chk("each size is beside something to picture it by", qa(".lr-cards label").length === 9 && qa(".lr-cards small").every(n => n.textContent.length > 4));
-    chk("the lot screen asks for the whole lot, and nothing that was answered before it", /step=3/.test(location.hash) && lotNames.every(n => !!q('[data-lr-lot] [name="' + n + '"]')) && !q('[data-lr-lot] [name="tenure"], [data-lr-lot] [name="use_now"], [data-lr-lot] [name="level"]'), lotNames.filter(n => !q('[data-lr-lot] [name="' + n + '"]')).join(","));
+    chk("the lot screen asks for the whole lot, and nothing that was answered before it", /step=2/.test(location.hash) && lotNames.every(n => !!q('[data-lr-lot] [name="' + n + '"]')) && !q('[data-lr-lot] [name="tenure"], [data-lr-lot] [name="use_now"], [data-lr-lot] [name="level"]'), lotNames.filter(n => !q('[data-lr-lot] [name="' + n + '"]')).join(","));
     q("[data-lr-lot]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await wait(150);
-    chk("the lot size and the road are needed, with a message beside each", /the size/i.test(text('[data-lr-err="area"]')) && /road/i.test(text('[data-lr-err="road"]')) && /step=3/.test(location.hash), text('[data-lr-err="area"]'));
+    chk("the lot size and the road are needed, with a message beside each", /the size/i.test(text('[data-lr-err="area"]')) && /road/i.test(text('[data-lr-err="road"]')) && /step=2/.test(location.hash), text('[data-lr-err="area"]'));
     const size = (n, v) => { const el = q('[data-lr-lot] [name="' + n + '"]'); el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); };
     const fitNow = () => Number((/(\d+) of \d+/.exec(text("[data-lr-size]")) || [])[1]);
     size("sqm", "malaki"); q("[data-lr-lot]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); await wait(150);
-    chk("a size that cannot be read is asked for again", text('[data-lr-err="sqm"]').length > 10 && /step=3/.test(location.hash), text('[data-lr-err="sqm"]'));
+    chk("a size that cannot be read is asked for again", text('[data-lr-err="sqm"]').length > 10 && /step=2/.test(location.hash), text('[data-lr-err="sqm"]'));
     size("sqm", "6"); const few = fitNow(); size("sqm", "2 ha"); const many = fitNow(), wide = q('[data-lr-lot] [name="area"]:checked').value;
     chk("the count of businesses that fit follows the size as it is typed, and the size to tap follows too", few > 0 && many > few && wide === "1 to 5 hectares" && /2 hectares/.test(text("[data-lr-size]")), few + " then " + many + ", " + wide);
-    size("sqm", "350"); const lotBox = n => Number(q("[data-lr-size] .lr-lotbox").getAttribute(n));
-    chk("the lot is drawn on the map at its real size, and the page says the shape is a guess", !!q("[data-lr-size] .lr-spotmap image") && lotBox("width") === lotBox("height") && lotBox("width") > 20 && lotBox("width") < 210 && /350 sqm at your pin, drawn to scale\. The shape is a guess/.test(text("[data-lr-size]")) && /OpenStreetMap/.test(text("[data-lr-size]")), lotBox("width"));
+    size("sqm", "350");
+    chk("the size is drawn beside something everyone knows; the lot has no spot on the map yet", !!q("[data-lr-size] .lr-size-pic") && !q("[data-lr-size] .lr-spotmap") && /350 sqm/.test(text("[data-lr-size]")), text("[data-lr-size]"));
     const tap = qa('[data-lr-lot] input[name="area"]')[0]; tap.checked = true; tap.dispatchEvent(new Event("change", { bubbles: true }));
     chk("tapping another size clears the old typed one", q('[data-lr-lot] [name="sqm"]').value === "" && fitNow() < many);
     size("sqm", "350"); size("frontage", "12");
@@ -152,9 +160,9 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     if (innerWidth >= 1000) chk("on a wide screen a card beside the form shows the report so far", getComputedStyle(q("[data-lr-side]")).display !== "none" && /350 sqm/.test(text("[data-lr-side]")) && /I plan to rent it/.test(text("[data-lr-side]")) && /Bauan/.test(text("[data-lr-side]")), text("[data-lr-side]"));
     q("[data-lr-lot]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
 
-    /* ---- step 4: the question, and the business when the customer has one in mind ---- */
+    /* ---- step 3: the question, and the business when the customer has one in mind ---- */
     await until(() => q("[data-lr-goal]"));
-    chk("the question comes fourth, with the lot and the count of what fits it at the top", /step=4/.test(location.hash) && qa(".lr-steps li").length === 6 && /Goal/.test(text(".lr-steps li.now")) && /350 sqm/.test(text(".lr-fits")) && /\d+ of \d+ kinds of business fit it/.test(text(".lr-fits")), text(".lr-fits"));
+    chk("the question comes third, with the lot and the count of what fits it at the top", /step=3/.test(location.hash) && qa(".lr-steps li").length === 6 && /Goal/.test(text(".lr-steps li.now")) && /350 sqm/.test(text(".lr-fits")) && /\d+ of \d+ kinds of business fit it/.test(text(".lr-fits")), text(".lr-fits"));
     chk("the ideas to tap are only the ones that fit the lot", qa("[data-lr-pick]").length >= 6 && !qa("[data-lr-pick]").some(b => /Gas station|Farm that takes visitors/.test(b.textContent)), qa("[data-lr-pick]").map(b => b.textContent).join());
     chk("the business questions stay hidden until an idea is asked for", q("[data-lr-ideas]").hidden === true && getComputedStyle(q("[data-lr-ideas]")).display === "none");
     const idea = q('[data-lr-goal] input[name="mode"][value="idea"]');
@@ -162,30 +170,63 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     chk("choosing the idea question shows them", q("[data-lr-ideas]").hidden === false && !!q('[data-lr-ideas] [name="about"]') && qa('[data-lr-ideas] [name="experience"]').length === 2);
     q("[data-lr-goal]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await wait(150);
-    chk("an empty idea is refused with a message beside the field", /idea/i.test(text("[data-lr-idea-err]")) && /step=4/.test(location.hash), text("[data-lr-idea-err]"));
-    // What was typed is sorted at once: a business is named back, anything else is stopped before payment.
-    const type = (name, v) => { const el = q('[data-lr-goal] [name="' + name + '"]'); el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); };
-    await until(() => window.ESREALTY_LR_IDEA);
-    type("idea1", "piggery");
-    chk("an answer that is not a business is told so under the field, with a way on", /Farming/.test(text('[data-lr-say="idea1"]')) && !!q('[data-lr-say="idea1"] [data-lr-best]') && q('[data-lr-say="idea1"] [data-lr-best]').getBoundingClientRect().height >= 44, text('[data-lr-say="idea1"]'));
-    q("[data-lr-goal]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-    await wait(150);
-    chk("and it does not go on to payment", /step=4/.test(location.hash) && q('[data-lr-goal] [name="idea1"]').getAttribute("aria-invalid") === "true");
-    type("idea1", "gas station");
-    chk("an idea that needs more land than the lot has is told so before paying, with a way on", /needs at least 1,000 sqm, more than your lot has/.test(text('[data-lr-say="idea1"]')) && !!q('[data-lr-say="idea1"] [data-lr-best]'), text('[data-lr-say="idea1"]'));
-    type("idea1", "sell the lot");
-    chk("selling the lot points to the Value Guide", /price question/.test(text('[data-lr-say="idea1"]')) && !!q('[data-lr-say="idea1"] a[href^="#/property-value"]'));
-    type("idea1", "junk shop");
-    chk("a business with no figures is accepted, and the customer is told a person will check it", /no figures/.test(text('[data-lr-say="idea1"]')) && !q('[data-lr-say="idea1"] [data-lr-best]'));
-    type("idea1", "panaderya and kapihan");
-    chk("two ideas typed in one box are both named", /two ideas/.test(text('[data-lr-say="idea1"]')) && /bakery/.test(text('[data-lr-say="idea1"]')) && /coffee shop/.test(text('[data-lr-say="idea1"]')), text('[data-lr-say="idea1"]'));
-    type("idea1", "");
+    chk("no business chosen is pointed out beside the list", text("[data-lr-idea-err]").length > 5 && /step=3/.test(location.hash), text("[data-lr-idea-err]"));
+    // The business is a list too: what fits the lot can be chosen, the rest is shown and cannot.
+    await until(() => window.ESREALTY_LR_IDEA && q('[name="idea1"] option:nth-child(2), [name="idea1"] optgroup'));
+    const biz = (name, v) => { const el = q('[data-lr-goal] [name="' + name + '"]'); el.value = v; el.dispatchEvent(new Event("change", { bubbles: true })); };
+    const opts = () => qa('[data-lr-goal] [name="idea1"] option'), off = () => opts().filter(o => o.disabled).map(o => o.textContent).join();
+    chk("the business is chosen from a list, and nothing is typed", q('[data-lr-goal] [name="idea1"]').tagName === "SELECT" && q('[data-lr-goal] [name="idea2"]').tagName === "SELECT" && opts().length > 30, opts().length);
+    chk("a business that needs more land than the lot has is listed but cannot be chosen", /Gas station/.test(off()) && !/Bakery|Water refilling/.test(off()) && qa('[name="idea1"] optgroup').map(g => g.label).join() === "Fits your place,Does not fit your place", off());
     qa("[data-lr-pick]").filter(b => /Water refilling/.test(b.textContent))[0].click();
-    chk("a tap on a common idea says what will be checked", /We will check this as: a water refilling station/.test(text('[data-lr-say="idea1"]')), text('[data-lr-say="idea1"]'));
-    chk("a tap on a common idea fills the box", q('[data-lr-goal] [name="idea1"]').value === "Water refilling station" && text("[data-lr-idea-err]") === "", q('[data-lr-goal] [name="idea1"]').value);
+    chk("a tap on a common idea chooses it in the list", q('[data-lr-goal] [name="idea1"]').value === "Water refilling station" && text("[data-lr-idea-err]") === "", q('[data-lr-goal] [name="idea1"]').value);
+    biz("idea1", "Bakery"); biz("idea1", "Water refilling station");
     q('[data-lr-goal] [name="about"]').value = "Purified water with delivery";
     q('[data-lr-goal] input[name="budget"]').checked = true;
     q("[data-lr-goal]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+
+    /* ---- step 4: the pin, which the form has already moved ---- */
+    await until(() => q("[data-lr-confirm]") && !q("[data-lr-confirm]").disabled);
+    chk("after the form comes the pin, already in the chosen barangay, and the page asks for a small move", /step=4/.test(location.hash) && text("[data-lr] h1") === "Pin the exact spot" && /Pin/.test(text(".lr-steps li.now")) && /San Teodoro, Bauan, Batangas/.test(text("[data-lr-place]")) && /We put the pin in the middle of San Teodoro\. Move the map a little/.test(text("[data-lr-hint]")) && kept().lat === first.lat && kept().lon === first.lon, text("[data-lr-place]") + " | " + text("[data-lr-hint]"));
+    location.hash = "#/location-report?step=5"; await wait(200);
+    chk("the area does not open before the customer says the pin is right", text("[data-lr] h1") === "Pin the exact spot" && /step=4$/.test(location.hash), text("[data-lr] h1") + " " + location.hash);
+    await until(() => q("[data-lr-confirm]") && !q("[data-lr-confirm]").disabled);
+    const btn = q("[data-lr-confirm]").getBoundingClientRect();
+    chk("the main button is at least 44 px tall", btn.height >= 44, btn.height);
+    // This spot has no road on the map: the page says so before anything is paid, and offers to move the pin.
+    await until(() => q("[data-lr-way] .lr-waybad"));
+    chk("a pin with no road near it is told so at once, with the distance and a way on", /No road is near this pin\. The nearest is about 3\d0 m away/.test(text("[data-lr-way]")) && /keep the pin/.test(text("[data-lr-way]")) && !q("[data-lr-confirm]").disabled && q("[data-lr-toroad]").getBoundingClientRect().height >= 44, text("[data-lr-way]"));
+    q("[data-lr-toroad]").click();
+    await until(() => q(".lr-dock .lr-wayok"));
+    chk("one tap moves the pin beside the road", /A road is near the pin/.test(text(".lr-dock")) && !q("[data-lr-toroad]"), text(".lr-dock"));
+    // A map link is taken only inside the areas.
+    q(".lr-maplink").open = true;
+    const link = v => { q('[data-lr-search] [name="q"]').value = v; q("[data-lr-search]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); };
+    const stood = kept().lat;
+    link("https://www.google.com/maps/@13.9211,121.1624,17z"); await wait(80);
+    chk("a link to a spot that is not covered is refused, and the pin stays", /do not cover that spot yet/.test(text("[data-lr-search-status]")) && kept().lat === stood && !q("[data-lr-confirm]").disabled, text("[data-lr-search-status]"));
+    link("Bauan market"); await wait(80);
+    chk("words are not a link, and the page says what to copy", /No spot can be read/.test(text("[data-lr-search-status]")), text("[data-lr-search-status]"));
+    link("https://www.google.com/maps/place/x/@13.7926,121.0085,17z/data=!3d13.7925!4d121.0085");
+    await until(() => Math.abs((kept().lat || 0) - 13.7925) < 1e-6 && q(".lr-dock .lr-wayok"));
+    chk("a link inside the areas moves the pin there, and the place follows", /Poblacion IV, Bauan/.test(text("[data-lr-place]")) && kept().place.barangay === "Poblacion IV" && text("[data-lr-search-status]") === "" && text("[data-lr-hint]") === "", text("[data-lr-place]"));
+    // The customer moves the map a little. It can also be moved into the grey: the page says so and waits.
+    const mapReady = await until(() => q("#lr-map.leaflet-container"), 6000);
+    if (mapReady) {
+      mapReady.focus(); const press = key => mapReady.dispatchEvent(new KeyboardEvent("keydown", { key, code: key, keyCode: { ArrowDown: 40, ArrowUp: 38 }[key], bubbles: true }));
+      press("ArrowUp"); await until(() => kept().pinBy === "map");
+      chk("a small move of the map moves the pin, and the place stays", kept().pinBy === "map" && kept().lat > 13.7925 && kept().lat < 13.796 && kept().place.barangay === "Poblacion IV" && text("[data-lr-hint]") === "", kept().lat);
+      for (let i = 0; i < 40 && !q("[data-lr-confirm]").disabled; i++) { press("ArrowDown"); await wait(330); }
+      chk("the map moved to a spot that is not covered: the page says so and does not go on", q("[data-lr-confirm]").disabled === true && /do not cover this spot yet/.test(text("[data-lr-place]")) && kept().pinOk === false, text("[data-lr-place]"));
+      location.hash = "#/location-report?step=5"; await wait(200);
+      chk("and no later step opens from there, and the address says so", text("[data-lr] h1") === "Pin the exact spot" && /step=4$/.test(location.hash), text("[data-lr] h1") + " " + location.hash);
+      await until(() => q("[data-lr-pinhome]")); const back = q("[data-lr-pinhome]"); back.click(); await until(() => q(".lr-dock .lr-wayok") && !q("[data-lr-confirm]").disabled);
+      chk("one tap puts the pin back in the barangay", kept().pinOk === true && Math.abs(kept().lat - 13.7925) < 1e-6 && kept().pinBy === "list" && /middle of Poblacion IV/.test(text("[data-lr-hint]")), text("[data-lr-place]"));
+      // The tip of the drawn pin, the lot around it and the spot that is kept are one and the same.
+      const mapNow = await until(() => q("#lr-map.leaflet-container .lr-lotarea") && q("#lr-map")), mid = mapNow.getBoundingClientRect(), tip = q(".lr-pin").getBoundingClientRect(), lot = q(".lr-lotarea").getBoundingClientRect();
+      chk("the tip of the pin stands on the spot, with the lot drawn around it to scale", Math.abs(tip.bottom - (mid.top + mid.height / 2)) < 2.5 && Math.abs(tip.left + tip.width / 2 - (mid.left + mid.width / 2)) < 1.5 && Math.abs(lot.top + lot.height / 2 - (mid.top + mid.height / 2)) < 2 && Math.abs(lot.width - lot.height) < 2 && lot.width > 14 && lot.width < 24 && /Size of your lot/.test(text(".lr-legend-lot")), [tip.bottom - mid.top - mid.height / 2, lot.width, lot.height].join());
+    } else chk("the map opened", false);
+    q("[data-lr-confirm]").click();
+    chk("the customer's word that the pin is right is kept", kept().pinSaid === true);
 
     /* ---- step 5: the free numbers, then the price ---- */
     await until(() => /area around/.test(text("[data-lr] h1")) && q(".lr-rings"));
@@ -197,6 +238,10 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     const get = await until(() => q('a[href="#/location-report?step=6"]'));
     chk("the price is on the button before payment is asked for", !!get && /₱999/.test(get.textContent), get && get.textContent);
     chk("the free numbers were counted once", sent.filter(s => s.path === "/hit").length === 1);
+    location.hash = "#/location-report?step=2"; await until(() => q("[data-lr-lot]"));
+    size("sqm", "350"); const lotBox = n => Number(q("[data-lr-size] .lr-lotbox").getAttribute(n));
+    chk("once the pin is set, the lot is drawn on the map at its real size, and the page says the shape is a guess", !!q("[data-lr-size] .lr-spotmap image") && lotBox("width") === lotBox("height") && lotBox("width") > 20 && lotBox("width") < 210 && /350 sqm at your pin, drawn to scale\. The shape is a guess/.test(text("[data-lr-size]")) && /OpenStreetMap/.test(text("[data-lr-size]")), lotBox("width"));
+    location.hash = "#/location-report?step=5"; await until(() => /area around/.test(text("[data-lr] h1")) && q(".lr-rings"));
     chk("the rings stand on the map of the place, with its credit", qa(".lr-rings .lr-ring-map image").length >= 4 && /OpenStreetMap/.test(text(".lr-hero")));
     const looks = await Promise.all(qa(".lr-peek i").map(n => realFetch(/url\("?([^")]+)/.exec(getComputedStyle(n).backgroundImage)[1]).then(r => r.ok && /webp/.test(r.headers.get("content-type") || "") || r.ok)));
     chk("a look inside: four pictures of the sample report, and they open it", looks.length === 4 && looks.every(Boolean) && q(".lr-peek").getAttribute("href") === "#/report/sample", looks.join());
@@ -222,20 +267,12 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     q('[data-lr-addshop] [name="shopname"]').value = "Aling Rosa Water"; q('[data-lr-addshop] [name="shopkind"]').value = "water refilling";
     q("[data-lr-addshop]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); await until(() => q("[data-lr-drop]"));
 
-    /* ---- the check before payment ---- */
-    // A business typed over, then the browser's Forward button: the pay screen reads the answers again.
-    location.hash = "#/location-report?step=4"; await until(() => q("[data-lr-goal]"));
-    const leave = () => q('[data-lr-goal] [name="idea1"]').dispatchEvent(new Event("change", { bubbles: true }));
-    type("idea1", "piggery"); leave();
-    location.hash = "#/location-report?step=6"; await until(() => q("[data-lr-checks] li"));
-    chk("an answer we cannot test stops the order before payment, with a way to fix it", /Fix this first/.test(text("[data-lr-checks] h2")) && /piggery.*is not a business we can test/.test(text(".lr-chk-stop")) && !!q('.lr-chk-stop a[href="#/location-report?step=4"]') && q("[data-lr-paybtn]").disabled === true && !q("[data-lr-noted]"), text("[data-lr-checks]"));
-    location.hash = "#/location-report?step=4"; await until(() => q("[data-lr-goal]"));
-    type("idea1", "Water refilling station"); leave();
+    /* ---- the check before payment (an old answer that is not on the lists: location_report_bad_days_e2e) ---- */
     location.hash = "#/location-report?step=6";
 
     /* ---- step 6: review and pay ---- */
     await until(() => q("[data-lr-pay]") && !q(".lr-chk-stop"));
-    chk("what may weaken the report is said before payment, with one box to tick; the rest is folded", /Read this before you pay/.test(text("[data-lr-checks] h2")) && qa(".lr-chk-warn").length >= 1 && qa("[data-lr-noted]").length === 1 && q("[data-lr-noted]").checked === false && q(".lr-chkok").open === false && /^\d+ answers are fine$/.test(text(".lr-chkok summary")) && q("[data-lr-paybtn]").disabled === false, text("[data-lr-checks]"));
+    chk("what may weaken the report is said before payment, with one box to tick; the rest is folded", /middle of/.test(text(".lr-chk-warn")) && /Read this before you pay/.test(text("[data-lr-checks] h2")) && qa(".lr-chk-warn").length >= 1 && qa("[data-lr-noted]").length === 1 && q("[data-lr-noted]").checked === false && q(".lr-chkok").open === false && /^\d+ answers are fine$/.test(text(".lr-chkok summary")) && q("[data-lr-paybtn]").disabled === false, text("[data-lr-checks]"));
     chk("the order summary shows the price, the spot and the question", /₱999/.test(text(".lr-order")) && /Bauan/.test(text(".lr-order")) && /Water refilling station/.test(text(".lr-order")) && /350 sqm/.test(text(".lr-order")), text(".lr-order"));
     chk("the pay screen says a quick report comes first and the checked one is final", /Quick report/.test(text(".lr-next")) && /about 5 minutes after you pay/.test(text(".lr-next")) && /Checked report/.test(text(".lr-next")) && /it may change the answer/.test(text(".lr-promises")), text(".lr-next"));
     chk("the refund rule and the limits line are shown before paying", /Full refund/.test(text(".lr-promises")) && /not an appraisal, a feasibility study or legal advice/.test(text("[data-lr-pay]")));
@@ -295,6 +332,15 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     await until(() => text(".lr-report h1") === quickRep.verdict.sentence, 16000);
     chk("what was sent stays marked, and Send waits for a new answer", !!q('[data-lr-shopform] [data-lr-tell="closed"][aria-pressed="true"]') && !q("[data-lr-shopform] [data-lr-drop]") && q("[data-lr-sendshops]").disabled === true);
     chk("the new count replaces the old one by itself", text(".lr-report h1") === quickRep.verdict.sentence && !/We are counting again/.test(text(".lr-quick")), text(".lr-report h1"));
+
+    /* ---- the pin of a paid order can be changed once: the lists and the map on one page ---- */
+    const mine = kept(); location.hash = "#/location-report?step=1&change=" + NO;
+    await until(() => text("[data-lr] h1") === "Change the pin" && q("#lr-map.leaflet-container"));
+    chk("changing the pin of a paid order starts from its pin, and the same spot is not a change", sel("barangay").value === "Poblacion IV" && q("[data-lr-confirm]").disabled === true, sel("barangay").value);
+    choose(sel("barangay"), "San Teodoro"); await until(() => !q("[data-lr-confirm]").disabled); q("[data-lr-confirm]").click();
+    await until(() => q(".lr-report h1"));
+    const moved = sent.filter(s => /\/facts$/.test(s.path) && s.body.pin)[0];
+    chk("the new pin goes to the order, the order page comes back, and the next order's answers are untouched", !!moved && moved.body.pin.place.barangay === "San Teodoro" && moved.headers["x-report-code"] === CODE && text(".lr-report h1") === quickRep.verdict.sentence && JSON.stringify(kept()) === JSON.stringify(mine), location.hash.slice(0, 24));
 
     /* ---- the report ---- */
     status = "ready";
@@ -436,29 +482,29 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     chk("the sample carries the same part", /empty land you own/.test(text("#lr-s-yours h2")) && qa(".lr-ways li.on").length === 1, text("#lr-s-yours h2"));
 
     /* ---- the other kinds of place: a unit, then a house ---- */
-    const go = async (now, work) => { location.hash = "#/location-report?step=2"; await until(() => q("[data-lr-your]")); pick("your", "tenure", "Rented"); pick("your", "use_now", now); pick("your", "work", work); q("[data-lr-your]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); await until(() => q("[data-lr-lot]")); };
-    location.hash = "#/location-report?step=1"; await until(() => q("[data-lr-search]"));
-    q("#lr-q").value = "Bauan market"; q("[data-lr-search]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-    await until(() => q("[data-lr-confirm]") && !q("[data-lr-confirm]").disabled); q("[data-lr-confirm]").click(); await until(() => q("[data-lr-your]"));
+    const kind = async (now, work) => { location.hash = "#/location-report?step=1"; await until(() => q("[data-lr-your]")); pick("your", "tenure", "Rented"); pick("your", "use_now", now); pick("your", "work", work); go("your"); await until(() => q("[data-lr-lot]")); };
+    location.hash = "#/location-report?step=1"; await until(() => sel("province") && !sel("province").disabled);
+    chk("a new order starts with no area chosen", ["province", "town", "barangay"].every(k => sel(k).value === "") && !shown(ask("tenure")), sel("town").value);
+    choose(sel("province"), "Batangas"); choose(sel("town"), "Bauan"); choose(sel("barangay"), "Poblacion IV");
     chk("a new order starts with no answers of the last one", !q('[data-lr-your] input:checked') && !shown(ask("use_now")));
-    await go("Space inside a building", "Use it as it is");
+    await kind("Space inside a building", "Use it as it is");
     chk("a unit is asked its floor space and which floor, and nothing about land", /How big is the unit/.test(text("[data-lr] h1")) && !!q('[name="floor_area"]') && qa('[name="level"]').length === 4 && !q('[name="area"], [name="sqm"], [name="ground"], [name="land_class"], [name="position"]'));
     size("floor", "6 x 4 m");
     chk("a floor typed as width by length picks its size, and the count is of the space", q('[name="floor_area"]:checked').value === "15 to 30 sqm" && /24 sqm/.test(text("[data-lr-size]")), text("[data-lr-size]"));
     pick("lot", "road", "Main road"); q("[data-lr-lot]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); await until(() => q("[data-lr-goal]"));
     chk("the ideas to tap leave out what needs open ground", /Your space:\s*24 sqm/.test(text(".lr-fits")) && !qa("[data-lr-pick]").some(b => /Car wash/.test(b.textContent)), text(".lr-fits") + " / " + qa("[data-lr-pick]").map(b => b.textContent).join());
-    const mode2 = q('[data-lr-goal] input[name="mode"][value="idea"]'); mode2.checked = true; mode2.dispatchEvent(new Event("change", { bubbles: true })); type("idea1", "car wash");
-    chk("and a car wash typed in is told why it cannot go there", /needs open ground, and yours is a space inside a building/.test(text('[data-lr-say="idea1"]')), text('[data-lr-say="idea1"]'));
-    type("idea1", "water refilling station");
-    await go("House", "Renovate it");
+    const mode2 = q('[data-lr-goal] input[name="mode"][value="idea"]'); mode2.checked = true; mode2.dispatchEvent(new Event("change", { bubbles: true }));
+    chk("and a car wash is on the list as one that does not fit a unit", /Car wash/.test(off()), off());
+    biz("idea1", "Water refilling station");
+    await kind("House", "Renovate it");
     chk("a house is asked the space inside first, with the lot around it folded away", /space inside/.test(text("[data-lr] h1")) && q("[data-lr-lot] input").name === "floor_area" && !!q('.lr-group [name="area"]') && !q('[name="level"]'));
     chk("the unit's own answers are gone", !/level/.test(Object.keys(JSON.parse(localStorage.getItem("esrealty_lr_form_v1")).lot).join()) && /Rented/.test(JSON.parse(localStorage.getItem("esrealty_lr_form_v1")).lot.tenure));
 
-    location.hash = "#/location-report?step=1"; await until(() => text("[data-lr] h1") === "Find the lot");
+    location.hash = "#/location-report?step=1"; await until(() => text("[data-lr] h1") === "Tell us about the place");
     q("[data-sf-lang]").click();
-    await until(() => text("[data-lr] h1") !== "Find the lot");
-    chk("the pages switch to Filipino", /lote/i.test(text("[data-lr] h1")), text("[data-lr] h1"));
-    q("[data-sf-lang]").click(); await until(() => text("[data-lr] h1") === "Find the lot");
+    await until(() => text("[data-lr] h1") !== "Tell us about the place");
+    chk("the pages switch to Filipino", text("[data-lr] h1") === "Ikuwento ang puwesto" && /Probinsiya/.test(text(".lr-area")), text("[data-lr] h1"));
+    q("[data-sf-lang]").click(); await until(() => text("[data-lr] h1") === "Tell us about the place");
 
     /* ---- with the page off, a visitor cannot order ---- */
     enabled = false;

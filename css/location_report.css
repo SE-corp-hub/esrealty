@@ -112,46 +112,43 @@
 .lr-fields-2 { grid-template-columns: 1fr 1fr; }
 .lr-fields-2 > label { grid-row: span 4; grid-template-rows: subgrid; row-gap: .35rem; }
 .lr-fields-2 > label > input { align-self: end; }
-.lr-field, .lr-nomap label { display: grid; gap: .35rem; font-weight: 600; }
+.lr-field { display: grid; gap: .35rem; font-weight: 600; }
 .lr input:not([type=radio]):not([type=checkbox]), .lr select, .lr textarea { font: inherit; font-size: 1rem; font-weight: 400; min-height: 48px; padding: .6rem .75rem; border: 1px solid #A39A92; border-radius: var(--sf-r-sm); background: var(--sf-paper); color: var(--sf-ink); width: 100%; box-sizing: border-box; }
 .lr textarea { min-height: 4.5rem; resize: vertical; }
 .lr-field small { font-weight: 400; color: var(--sf-ink-mute); font-size: .9375rem; }
 .lr-field .lr-err { font-weight: 600; font-size: 1rem; }
 .lr-field .lr-err:empty { display: none; }
-/* What the report will do with a typed idea: said under the field while the customer types. */
-.lr-say { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: flex-start; margin: -6px 0 16px; padding: 12px 14px; border-radius: var(--sf-radius, 10px); background: var(--sf-paper-sunk); color: var(--sf-ink-soft); font-size: 1rem; line-height: 1.45; }
-.lr-say:empty { display: none; }
-.lr-say > svg { flex: 0 0 auto; width: 20px; height: 20px; margin-top: 2px; }
-.lr-say > span:first-of-type { flex: 1 1 200px; }
-.lr-say-business { color: var(--sf-ink); background: none; padding: 0 2px; }
-.lr-say-business > svg { color: var(--sf-accent-hover); }
-.lr-say-other { background: var(--sf-accent-soft); color: var(--sf-ink); }
-.lr-say-other > svg { color: var(--sf-accent-hover); }
-.lr-say-acts { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; }
-.lr [aria-invalid="true"] { border-color: var(--sf-err); }
 .lr-check { display: flex; gap: .7rem; align-items: flex-start; margin: 1rem 0 .6rem; line-height: 1.45; min-height: 44px; }
 .lr .lr-check a { display: inline; min-height: 0; }
 .lr-check input { width: 22px; height: 22px; margin: .15rem 0 0; flex: none; accent-color: var(--sf-accent); }
 
-/* Step 1 */
-/* The search stands on the map, so the map can be the screen. */
-.lr-search { position: absolute; left: .75rem; right: .75rem; top: .75rem; z-index: 600; max-width: 34rem; }
-.lr .lr-search-row { display: flex; align-items: center; gap: .25rem; padding: .3rem .3rem .3rem .9rem; border-radius: var(--sf-r); background: var(--sf-paper); box-shadow: 0 1px 2px rgba(20, 17, 15, .12), 0 8px 24px rgba(20, 17, 15, .16); }
-.lr-search-row:focus-within { outline: 3px solid var(--sf-accent); outline-offset: 2px; }
-.lr-search-row .lr-ico { color: var(--sf-accent-hover); }
-.lr .lr-search-row input:not([type=radio]):not([type=checkbox]) { flex: 1; min-width: 0; min-height: 44px; border: 0; outline: none; background: none; padding: .5rem; text-overflow: ellipsis; }
-.lr .lr-search-row .lr-btn { min-height: 44px; width: auto; padding: .5rem 1rem; }
-.lr .lr-search .lr-status:not(:empty) { margin: .5rem 0 0; padding: .6rem .9rem; border-radius: var(--sf-r); background: var(--sf-paper); box-shadow: 0 8px 24px rgba(20, 17, 15, .16); }
-.lr .lr-search .lr-status:empty { display: none; }
+/* The three lists of areas (step 1), then the map with the pin (step 4) */
+.lr-area { display: grid; gap: .75rem; margin: 1rem 0 0; }
+.lr .lr-area select { min-width: 0; width: 100%; text-overflow: ellipsis; }
+.lr .lr-area select:disabled { background: var(--sf-paper-sunk); color: var(--sf-ink-mute); opacity: 1; }
+@media (min-width: 720px) { .lr-area { grid-template-columns: 1fr 1fr 1fr; } }
+.lr-area-or { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: 1.5rem; margin: .5rem 0 0; }
+.lr-area-or .lr-link { display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; }
+.lr-area-or .lr-ico { width: 1.15rem; height: 1.15rem; }
+.lr .lr-area-or details { border: 0; padding: 0; }
+.lr .lr-area-or details[open] { flex: 1 1 100%; }
+.lr .lr-area-or summary { justify-content: flex-start; gap: .6rem; }
+.lr-maplink form { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+.lr-maplink form .lr-field { flex: 1 1 16rem; }
+.lr .lr-step [data-lr-search-status]:empty { display: none; }
+.lr-maphint { position: absolute; left: .75rem; right: .75rem; top: .75rem; z-index: 600; max-width: 34rem; pointer-events: none; }
+.lr-legends { display: flex; flex-wrap: wrap; column-gap: 1.25rem; }
+.lr .lr-legend { display: flex; align-items: center; gap: .5rem; margin: 0 0 .5rem; color: var(--sf-ink-mute); font-size: .9375rem; }
+.lr-legend i { flex: none; width: 1.1rem; height: 1.1rem; border-radius: 4px; background: rgba(68, 60, 54, .42); }
+.lr-legend-lot i { box-sizing: border-box; border: 2px solid var(--sf-ink); border-radius: 0; background: rgba(180, 82, 31, .3); }
 .lr-map-wrap { position: relative; isolation: isolate; z-index: 0; margin: 1rem calc(-1 * var(--sf-gutter)) .75rem; }
 @media (min-width: 720px) { .lr-map-wrap { margin-inline: 0; border-radius: var(--sf-r-lg); overflow: hidden; } }
-.lr-map { height: clamp(19rem, calc(100svh - 25rem), 36rem); background: var(--sf-paper-sunk); z-index: 0; }
-@media (min-width: 1000px) { .lr-map { height: clamp(18rem, calc(100svh - 28.5rem), 40rem); } }
+.lr-map { height: clamp(19rem, calc(100svh - 27.5rem), 36rem); background: var(--sf-paper-sunk); z-index: 0; }
+@media (min-width: 1000px) { .lr-map { height: clamp(18rem, calc(100svh - 30rem), 40rem); } }
 .lr .lr-map .leaflet-control-attribution a { min-height: 0 !important; display: inline; }
 .lr-pin { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -100%); pointer-events: none; z-index: 500; filter: drop-shadow(0 3px 4px rgba(20, 17, 15, .35)); }
+.lr-pin svg { display: block; } /* the tip of the pin is the spot itself */
 .lr-pin-up { transform: translate(-50%, -100%) translateY(-10px); }
-.lr .lr-locate { display: inline-flex; align-items: center; gap: .45rem; position: absolute; right: .75rem; bottom: 1.75rem; z-index: 500; min-height: 44px; padding: .5rem .9rem; border-radius: 999px; border: 1px solid var(--sf-line); background: var(--sf-paper); font: inherit; font-weight: 700; font-size: .9375rem; color: var(--sf-ink); box-shadow: var(--sf-shadow); cursor: pointer; }
-.lr-locate .lr-ico { width: 1.15rem; height: 1.15rem; color: var(--sf-accent-hover); }
 .lr details { border-top: 1px solid var(--sf-line); padding: .25rem 0; }
 .lr summary { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-weight: 700; cursor: pointer; list-style: none; }
 .lr summary::-webkit-details-marker { display: none; }
@@ -181,7 +178,6 @@
 .lr .lr-tile h3 { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0 0 .35rem; }
 .lr-tile .lr-pair { margin-top: .65rem; }
 .lr-tile-wide { grid-column: 1 / -1; }
-.lr-strength-w { background: var(--sf-accent-soft); border-color: var(--sf-accent-line); }
 .lr-tile.lr-pre { opacity: 0; transform: translateY(12px); }
 @media (min-width: 640px) { .lr-tiles-3 { grid-template-columns: repeat(3, 1fr); } }
 .lr-tiles-3 > :nth-child(3):last-child { grid-column: 1 / -1; }
@@ -284,7 +280,6 @@
 .lr .lr-group > summary small { display: block; margin-top: .1rem; font-weight: 400; line-height: 1.35; color: var(--sf-ink-mute); }
 .lr .lr-group[open] { padding-bottom: 1.5rem; }
 .lr-group > .lr-chips:first-of-type { margin-top: .4rem; }
-.lr-ideas .lr-say { margin: .6rem 0 0; }
 .lr-ideas + .lr-sec { margin-top: 0; }
 .lr-ideas .lr-group > .lr-field { margin-top: 1.25rem; }
 
@@ -1037,10 +1032,8 @@
 .lr-floor-no { color: var(--sf-ink-mute); }
 
 /* The shops nearby: what the customer knows about them, before and after paying. */
-.lr .lr-pinhint { display: flex; gap: .6rem; align-items: flex-start; margin: .5rem 0 0; padding: .6rem .9rem; border-radius: var(--sf-r); background: var(--sf-accent-soft); box-shadow: 0 8px 24px rgba(20, 17, 15, .16); font-size: .9375rem; line-height: 1.4; }
+.lr .lr-pinhint { display: flex; gap: .6rem; align-items: flex-start; margin: 0; padding: .6rem .9rem; border-radius: var(--sf-r); background: var(--sf-accent-soft); box-shadow: 0 8px 24px rgba(20, 17, 15, .16); font-size: .9375rem; line-height: 1.4; }
 .lr-pinhint .lr-ico { flex: none; color: var(--sf-accent-hover); }
-/* On a short screen the hint would stand on the pin; the line above the map says the same. */
-@media (max-height: 700px) { .lr .lr-pinhint { display: none; } }
 .lr-shops { margin: 1.5rem 0; }
 .lr .lr-shopfold .lr-addshop { border: 0; }
 .lr-shoplist { list-style: none; margin: .25rem 0 0; padding: 0; border-top: 1px solid var(--sf-line); }
@@ -1092,7 +1085,6 @@
 .lr a.lr-osm.lr-osm { display: inline-block; min-height: 0 !important; min-width: 0; line-height: 1.4; padding: 0; font-size: .75rem; font-weight: 400; color: var(--sf-ink-soft); text-decoration: none; }
 .lr .lr-spotmap a.lr-osm.lr-osm { position: absolute; right: 0; bottom: 0; padding: .1rem .4rem; background: rgba(255, 255, 255, .82); }
 .lr .lr-hero a.lr-osm.lr-osm { display: block; }
-@media (min-width: 1000px) { .lr-onphone { display: none; } }
 .lr-side > .lr-spotmap { margin: -1.25rem -1.25rem 1rem; border-radius: var(--sf-r-lg) var(--sf-r-lg) 0 0; }
 
 /* An answered question shows its answer only. The radio buttons stay in the page for the form. */
@@ -1116,5 +1108,3 @@
 .lr .lr-peeklink { margin: .25rem 0 1.25rem; font-weight: 700; }
 .lr .lr-peeklink small { display: block; font-weight: 400; color: var(--sf-ink-mute); font-size: .9375rem !important; }
 @media (min-width: 720px) { .lr .lr-peek { margin-inline: 0; padding-inline: 0; overflow: visible; } }
-.lr-pinstep > .lr-nomap { margin-top: 1rem; }
-@media (max-width: 999px) { .lr-pinstep > .lr-nomap { padding-bottom: 1rem; } }
