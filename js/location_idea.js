@@ -129,7 +129,8 @@
     var out = { biz: "Businesses checked at this spot", people: "People and spending nearby", place: "The land around the spot", next: "What to do next" };
     if (top) {
       var here = Number(top.here) || 0, usual = Number(top.usual) || 0, name = title(top.name), bare = nounOf(top.name).replace(/^an? /, "") || name;
-      out.biz = here === 0 && usual > 0 ? "No " + bare + " within " + reach(top.radius_km)
+      out.biz = here === 0 && top.unsure ? "Our map misses shops here"
+        : here === 0 && usual > 0 ? "No " + bare + " within " + reach(top.radius_km)
         : here < usual ? name + ": fewer here than usual"
         : "No business has a clear gap here";
     }
@@ -146,10 +147,10 @@
     else if (ground) out.place = "The spot is on " + ground;
     return out;
   }
-  /* How a business stands against the usual number: the same four words on the page and in the PDF. */
+  /* How a business stands against the usual number: the same words on the page and in the PDF. */
   function gap(b) {
     var here = Number(b.here) || 0, usual = Number(b.usual) || 0;
-    return here === 0 ? "None nearby" : here < usual ? "Fewer than usual" : here > Math.max(usual, Number(b.usual_high) || 0) ? "More than usual" : "About usual";
+    return here === 0 && b.unsure ? "None on our map" : here === 0 ? "None nearby" : here < usual ? "Fewer than usual" : here > Math.max(usual, Number(b.usual_high) || 0) ? "More than usual" : "About usual";
   }
 
   return { classify: classify, SAY: SAY, NOTE: NOTE, NOUN: NOUN, title: title, group: group, heads: heads, gap: gap };

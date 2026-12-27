@@ -512,6 +512,7 @@
 .lr-cmp tbody th { padding-left: .5rem; }
 .lr-cmp-name { display: flex; gap: .55rem; align-items: flex-start; min-width: 0; overflow-wrap: anywhere; }
 .lr-cmp td { white-space: nowrap; font-weight: 600; }
+.lr-cmp td small { display: block; color: var(--sf-muted); font-size: var(--sf-micro); font-weight: 400; }
 .lr-cmp-rank { flex: none; width: 1.5rem; height: 1.5rem; border-radius: 50%; display: grid; place-items: center; font-size: .8125rem; font-weight: 800; background: var(--sf-paper-sunk); color: var(--sf-ink); }
 .lr-cmp-top th, .lr-cmp-top td { background: var(--sf-accent-soft); }
 .lr-cmp-top .lr-cmp-rank { background: var(--sf-accent); color: #fff; }

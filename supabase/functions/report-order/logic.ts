@@ -474,6 +474,7 @@ export function validateReport(report: unknown, orderNo: string): Problem[] {
     if (Array.isArray(x.rivals) && x.rivals.some((r: any) => isObj(r) && r.at != null && !SPOT.test(String(r.at)))) bad(w + ".rivals", "A rival's place must be written as 120,-45");
     // Shops left out as closed, added by name, or confirmed open, and how many of the rest may have closed.
     for (const k of ["gone", "extra"]) if (x[k] != null && !(Array.isArray(x[k]) && x[k].length <= 12 && x[k].every((r: any) => isObj(r) && isText(r.name, 80) && (r.by === "you" || r.by === "us")))) bad(w + "." + k, "Needs up to 12 names, each with who said it");
+    if (x.unsure != null && (x.unsure !== true || x.here > 0)) bad(w + ".unsure", "Only where none is on the map");
     for (const k of ["on_map", "sure", "may_close"]) if (x[k] != null && !(Number.isInteger(x[k]) && x[k] >= 0)) bad(w + "." + k, "Needs a count");
     if (x.on_map != null && isNum(x.here) && x.here > x.on_map + ((x.extra || []) as unknown[]).length) bad(w + ".here", "Is more than the map and the added shops together");
     if (x.start != null) {
@@ -487,6 +488,7 @@ export function validateReport(report: unknown, orderNo: string): Problem[] {
   searchProblems(report.search, bad);
   accessProblems(report.access, bad);
   if (report.neighbours != null && (!isObj(report.neighbours) || !["here", "usual_low", "usual_high"].every((k) => isNum(report.neighbours[k])))) bad("neighbours", "Needs the shops here and the usual range");
+  if (report.coverage != null && (!isObj(report.coverage) || !isNum(report.coverage.places_1km) || report.coverage.places_1km < 0)) bad("coverage", "Needs the number of places on the map within 1 km");
   driverProblems(report.drivers, bad);
   economyProblems(report.economy, bad);
   if (report.what_if != null) {

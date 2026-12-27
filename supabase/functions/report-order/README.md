@@ -486,10 +486,30 @@ To turn it on (the owner does this, it needs a payment card):
 
 To turn it off, remove the secret.
 
-Tested against a stand-in, and Google's real code was loaded in the frame on 2026-12-27 with a key it refuses.
-**Not yet seen: a real list with a real key**, so how full it is in small towns and in what order the shops come is
-not known. Google also asks a site that uses it to name Google Maps in its terms and privacy notice; the notice
+Seen on the live site with the real key on 2026-12-27 (Bauan, San Nicolas, Lipa): it works, shows eight shops at
+most, was full or nearly so for everyday shops, and says so in words when there is none. Google also asks a site that uses it to name Google Maps in its terms and privacy notice; the notice
 does, and the lawyer should read that line. Tests: `location_google_node`, `report_order_node`, the browser test.
+
+### Small towns: "none on our map" is not a gap
+
+Asked for by the owner on 2026-12-27, after the live list showed laundries and bakeries in San Nicolas (Batangas)
+where our map has none. Similar places are as badly mapped, so comparing with them does not show it.
+
+The line was set on the 33 town centres of Batangas that have a square in the free numbers. Every one of them surely
+has a pharmacy, a bakery, a hardware store, a grocery, an eatery, a salon, a water station, a repair shop, a pawnshop
+or lender and a laundry. The December 2026 map lacked 74 of those 330 shops: 71 in the 17 centres where it holds under
+175 places of any kind within 1 km, and 3 in the 16 centres above that. So the calculator counts those places
+(`coverage.places_1km`), and under 175 the map is called thin (`js/location_shops.js`, `ENOUGH` and `thin`). That is
+half of the town centres and where about 8 in 10 people of Batangas live, so most reports outside the bigger towns say
+it. Set the line again when a map release changes much. On such a spot:
+
+- a business with none on the map is marked `unsure`. Its gap counts for half at most, and for less the emptier the
+  map is, so it falls behind the businesses the map does show, and it is never the "best-backed" one or a clear yes to an idea;
+- the first page says "Our map misses shops here", the label is "None on our map" instead of "None nearby" with a
+  tick, the confidence is low, and the reader is sent to Google Maps. The live list sits under the competitor map;
+- a shop that the customer or the office adds or marks closed takes the mark away.
+
+Google's shops are still never counted. A record made before this rule has no `places_1km` and reads as it did.
 
 **Files and upkeep.** The monthly job makes `data/location-snapshot/shops/` (the shops of Batangas, in
 144 small files by place) and `cover.png` with `cover.json` (how full the map is anywhere in the country, one dot
