@@ -36,9 +36,21 @@
     return { text: late ? "Late by " + words : words + " left", late: late };
   }
 
-  /* Paid work first (the one due soonest on top), then unpaid, then finished, newest first. */
+  /* What the customer waits for, besides the report. Staff clear it with "Mark as answered", or by doing it. */
+  var ASKS = { refund: "Wants the money back", wrong: "Says something is wrong", question: "Asked a question", shops: "Marked shops" };
+  function waitsFor(order) { return ((order && order.asks) || []).map(function (a) { return ASKS[a] || a; }); }
+  /* A paid order whose quick report should have come by now. The program that makes it may be off. */
+  function quickMissing(order, nowMs) {
+    return !!order && order.status === "paid" && !!order.paid_at && !order.quick_at && !order.quick_note && nowMs - new Date(order.paid_at).getTime() > 30 * 60000;
+  }
+  /* A refund PayMongo could not finish must be sent again: the customer still waits for the money. */
+  function refundFailed(order) { return !!order && order.status === "refunded" && order.refund_state === "failed"; }
+  var REFUND = { sent: "sent, waiting for the bank", claim: "the customer still has to choose where the money goes (within 3 days)", done: "arrived", failed: "did not arrive, send it again" };
+
+  /* Paid work first (the one due soonest on top), with finished orders whose customer waits for something,
+     then unpaid, then finished, newest first. */
   function sortQueue(orders) {
-    var rank = function (o) { return o.status === "paid" || o.status === "preparing" ? 0 : o.status === "awaiting_payment" ? 1 : 2; };
+    var rank = function (o) { return o.status === "paid" || o.status === "preparing" ? 0 : refundFailed(o) || (o.asks || []).length ? 1 : o.status === "awaiting_payment" ? 2 : 3; };
     return orders.slice().sort(function (a, b) {
       var d = rank(a) - rank(b);
       if (d) return d;
@@ -52,6 +64,9 @@
     (rows || []).forEach(function (r) { out[r.step] = (out[r.step] || 0) + (Number(r.n) || 0); });
     return out;
   }
+
+  /* A city that stands as its own province ("Cebu City, Cebu City") is named once. */
+  function placeName(p) { return [p.barangay, p.town, p.province].filter(function (x, i, all) { return x && all.indexOf(x) === i; }).join(", "); }
 
   /* What the report maker needs, and nothing that identifies the customer. */
   function makerFile(o, checks) {
@@ -101,11 +116,11 @@
     return { problems: problems, value: { enabled: get("enabled") === true, quick: get("quick") !== false, priceCentavos: price, dailyCap: cap, cutoffHour: cutoff, sellerName: String(get("sellerName") || "").trim().slice(0, 160), sellerAddress: String(get("sellerAddress") || "").trim().slice(0, 240), sellerTin: String(get("sellerTin") || "").trim().slice(0, 40) } };
   }
 
-  var pure = { STATUS: STATUS, timeLeft: timeLeft, sortQueue: sortQueue, funnelTotals: funnelTotals, makerFile: makerFile, fromQuick: fromQuick, shopsToCheck: shopsToCheck, settingsFromForm: settingsFromForm, peso: peso };
+  var pure = { STATUS: STATUS, timeLeft: timeLeft, sortQueue: sortQueue, funnelTotals: funnelTotals, waitsFor: waitsFor, quickMissing: quickMissing, refundFailed: refundFailed, makerFile: makerFile, fromQuick: fromQuick, shopsToCheck: shopsToCheck, settingsFromForm: settingsFromForm, peso: peso };
   if (!win) return pure;
 
   /* ---------------- browser part ---------------- */
-  var el = null, opts = {}, list = null, listError = "", one = null, openId = "", busy = false, checked = null, draft = "", lastLoad = 0;
+  var el = null, opts = {}, list = null, listError = "", one = null, openId = "", busy = false, checked = null, draft = "", lastLoad = 0, byHand = "", refundWhy = "";
 
   function api() { return String(win.ESREALTY_API_BASE || "").replace(/\/listing-api\/api$/, "/report-order"); }
   function token() {
@@ -121,7 +136,7 @@
       return fetch(api() + path, { method: method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
     }).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (data) {
-        if (!res.ok) { var e = new Error(data.error || (res.status === 404 ? "The report-order function is not deployed yet." : "The request failed (" + res.status + ").")); e.problems = data.problems; e.status = res.status; throw e; }
+        if (!res.ok) { var e = new Error(data.error || (res.status === 404 ? "The report-order function is not deployed yet." : "The request failed (" + res.status + ").")); e.problems = data.problems; e.byHand = data.by_hand === true; e.status = res.status; throw e; }
         return data;
       });
     });
@@ -134,12 +149,13 @@
     return call("GET", "/admin/orders").then(function (d) { list = d; }, function (e) { listError = e.message; }).then(draw);
   }
   function loadOne(id) {
-    openId = id; one = null; checked = null; draft = ""; draw();
+    openId = id; one = null; checked = null; draft = ""; byHand = ""; refundWhy = ""; draw();
     return call("GET", "/admin/orders/" + id).then(function (d) { if (openId === id) one = d; }, function (e) { toast(e.message, "err"); openId = ""; }).then(draw);
   }
 
   function ready(flag, yes, no) { return '<span class="badge ' + (flag ? "green" : "gold") + '">' + esc(flag ? yes : no) + '</span>'; }
   function stat(label, value) { return '<div class="ls-stat"><div class="ls-stat-v">' + esc(value) + '</div><div class="ls-stat-l dim">' + esc(label) + '</div></div>'; }
+  function askBadges(o) { return waitsFor(o).concat(refundFailed(o) ? ["Refund did not arrive"] : []).map(function (w) { return ' <span class="badge red">' + esc(w) + '</span>'; }).join(""); }
   function badge(o) {
     var t = timeLeft(o, Date.now()), tone = o.status === "ready" ? "green" : o.status === "refunded" || o.status === "expired" || t.late ? "red" : "gold";
     return '<span class="badge ' + tone + '">' + esc(STATUS[o.status] || o.status) + '</span>';
@@ -148,7 +164,7 @@
     var g = o.goal || {};
     return g.mode === "idea" ? "Idea: " + (g.ideas || []).filter(Boolean).join(", ") + (g.about ? ". Sells: " + g.about : "") + (g.experience ? ". Ran one before: " + g.experience : "") : "Best business for the spot";
   }
-  function placeText(o) { var p = o.place || {}; return [p.barangay, p.town, p.province].filter(Boolean).join(", ") || p.label || (Number(o.lat).toFixed(4) + ", " + Number(o.lon).toFixed(4)); }
+  function placeText(o) { var p = o.place || {}; return placeName(p) || p.label || (Number(o.lat).toFixed(4) + ", " + Number(o.lon).toFixed(4)); }
 
   function settingsCard(s) {
     if (!opts.superAdmin) return '<p class="dim tiny">The switch, price and seller details are set by the Super Admin.</p>';
@@ -172,14 +188,14 @@
       '<span class="badge ' + (s.enabled ? "green" : "gold") + '">' + (s.enabled ? "Open to the public" : "Switched off") + '</span></div>' +
       '<p class="mt-16" style="display:flex;flex-wrap:wrap;gap:8px">' + ready(list.payments_ready, "PayMongo key set", "No PayMongo key") + ready(list.webhook_ready, "Webhook secret set", "No webhook secret") + ready(list.email_ready, "Email notices on", "No email service") + ready(list.sms_ready, "SMS notices on", "No SMS service") + '</p>' +
       (!list.email_ready && !list.sms_ready ? '<p class="dim tiny mt-8">With no email or SMS service the customer still sees the link on screen after paying. Use \u201cGet the customer\u2019s link\u201d on an order to send it by hand.</p>' : "") + '</div>';
-    html += '<div class="ls-stat-row mb-24">' + stat("Due now", due.length) + FUNNEL.map(function (f) { return stat(f[1] + ", 30 days", totals[f[0]] || 0); }).join("") + '</div>';
+    html += '<div class="ls-stat-row mb-24">' + stat("Due now", due.length) + stat("Customer waits for an answer", orders.filter(function (o) { return (o.asks || []).length || refundFailed(o); }).length) + FUNNEL.map(function (f) { return stat(f[1] + ", 30 days", totals[f[0]] || 0); }).join("") + '</div>';
     html += '<div class="card card-pad mb-24"><h3>Queue</h3>';
     if (!orders.length) html += '<p class="dim mt-8">No orders yet. When the page is off you can place a test order yourself: open the public site while signed in and go to #/location-report.</p>';
     else {
       html += '<div class="table-wrap mt-8"><table class="data"><tr><th>Order</th><th>Status</th><th>Due</th><th>Place</th><th>Question</th><th>Paid</th><th></th></tr>';
       orders.forEach(function (o) {
         var t = timeLeft(o, Date.now());
-        html += '<tr><td><b>' + esc(o.order_no) + '</b></td><td>' + badge(o) + '</td><td>' + (t.text ? '<span' + (t.late ? ' style="color:var(--red);font-weight:700"' : "") + '>' + esc(t.text) + '</span><br><span class="dim tiny">' + esc(manila(o.ready_by)) + '</span>' : esc(o.delivered_at ? "Sent " + manila(o.delivered_at) : "")) + '</td><td>' + esc(placeText(o)) + '</td><td>' + esc(question(o)) + '</td><td>' + esc(o.paid_at ? manila(o.paid_at) : "") + '</td><td><button type="button" class="btn btn-sm" data-ro-open="' + esc(o.id) + '">Open</button></td></tr>';
+        html += '<tr><td><b>' + esc(o.order_no) + '</b></td><td>' + badge(o) + askBadges(o) + (quickMissing(o, Date.now()) ? '<br><span class="dim tiny">No quick report yet</span>' : "") + '</td><td>' + (t.text ? '<span' + (t.late ? ' style="color:var(--red);font-weight:700"' : "") + '>' + esc(t.text) + '</span><br><span class="dim tiny">' + esc(manila(o.ready_by)) + '</span>' : esc(o.delivered_at ? "Sent " + manila(o.delivered_at) : "")) + '</td><td>' + esc(placeText(o)) + '</td><td>' + esc(question(o)) + '</td><td>' + esc(o.paid_at ? manila(o.paid_at) : "") + '</td><td><button type="button" class="btn btn-sm" data-ro-open="' + esc(o.id) + '">Open</button></td></tr>';
       });
       html += '</table></div>';
     }
@@ -194,6 +210,8 @@
     var pairs = function (obj) { return Object.keys(obj || {}).filter(function (k) { return obj[k] !== "" && obj[k] != null; }).map(function (k) { return esc(k) + ": " + esc(Array.isArray(obj[k]) ? obj[k].join(", ") : obj[k]); }).join("<br>"); };
     var html = '<button type="button" class="btn btn-ghost btn-sm mb-16" data-ro-back>Back to the queue</button>' +
       '<div class="card card-pad mb-24"><div class="row spread"><h3>' + esc(o.order_no) + '</h3>' + badge(o) + '</div>' +
+      ((o.asks || []).length ? '<div class="mt-8" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">' + askBadges(o) + '<button type="button" class="btn btn-sm" data-ro-answered>Mark as answered</button></div>' : "") +
+      (quickMissing(o, Date.now()) ? '<p class="mt-8">No quick report after half an hour. Look at the run called \u201cLocation report - quick report\u201d on GitHub, or prepare this one by hand.</p>' : "") +
       (t.text ? '<p class="mt-8"' + (t.late ? ' style="color:var(--red);font-weight:700"' : "") + '>' + esc(t.text) + ', due ' + esc(manila(o.ready_by)) + '</p>' : "") +
       '<div class="table-wrap mt-16"><table class="data">' +
       kv("Spot", esc(placeText(o)) + ' <a href="https://www.google.com/maps?q=' + encodeURIComponent(o.lat + "," + o.lon) + '" target="_blank" rel="noopener">Open in Google Maps</a>') +
@@ -204,7 +222,7 @@
       kv("Paid", o.paid_at ? esc(peso(o.price_centavos) + " on " + manila(o.paid_at) + (o.payment_method ? " by " + o.payment_method : "")) : "") +
       kv("Quick report", o.quick_at ? esc("Shown to the customer since " + manila(o.quick_at) + ", marked as not yet checked") : o.quick_note ? esc("Not made: " + o.quick_note + ". Prepare this one by hand.") : "") +
       kv("Delivered", o.delivered_at ? esc(manila(o.delivered_at) + ", version " + o.report_version + (o.first_opened_at ? ", opened " + manila(o.first_opened_at) : ", not opened yet")) : "") +
-      kv("Rating", o.rating ? esc(o.rating + " of 5") : "") + kv("Refund", o.refunded_at ? esc(manila(o.refunded_at) + ": " + (o.refund_reason || "")) : "") + '</table></div>' +
+      kv("Rating", o.rating ? esc(o.rating + " of 5") : "") + kv("Refund", o.refunded_at ? esc(manila(o.refunded_at) + ": " + (o.refund_reason || "") + (REFUND[o.refund_state] ? ". The money: " + REFUND[o.refund_state] : "")) + (o.refund_state === "claim" && o.refund_link ? '<br><a href="' + esc(o.refund_link) + '" target="_blank" rel="noopener">The customer\u2019s refund link</a>, if you need to send it by hand' : "") : "") + '</table></div>' +
       '<div class="mt-16" style="display:flex;flex-wrap:wrap;gap:8px">' +
       (o.status === "paid" ? '<button type="button" class="btn btn-primary btn-sm" data-ro-start>Start work on it</button>' : "") +
       (canReport ? '<button type="button" class="btn btn-sm" data-ro-maker>Download the file for the report maker</button>' : "") +
@@ -225,7 +243,9 @@
     }
     html += '<div class="card card-pad mb-24"><h3>Invoice and refund</h3><div class="grid grid-2 mt-8">' +
       '<div class="field"><label for="ro-invoice">Invoice or receipt number</label><input class="input" id="ro-invoice" maxlength="60" value="' + esc(o.invoice_no || "") + '"><button type="button" class="btn btn-sm mt-8" data-ro-invoice>Save the number</button></div>' +
-      (canReport && o.status !== "refunded" ? '<div class="field"><label for="ro-refund">Reason for a full refund of ' + esc(peso(o.price_centavos)) + '</label><input class="input" id="ro-refund" maxlength="400" placeholder="for example: data too thin for this spot"><label class="row mt-8" style="gap:8px;align-items:center"><input type="checkbox" id="ro-refund-sure"> <span>Yes, send the money back now. This cannot be undone.</span></label><button type="button" class="btn btn-sm mt-8" data-ro-refund>Refund the customer</button></div>' : "") +
+      (canReport || refundFailed(o) ? '<div class="field"><label for="ro-refund">' + (refundFailed(o) ? "Send the refund again: reason" : "Reason for a full refund of " + esc(peso(o.price_centavos))) + '</label><input class="input" id="ro-refund" maxlength="400" value="' + esc(refundWhy) + '" placeholder="for example: data too thin for this spot">' +
+        '<label class="row mt-8" style="gap:8px;align-items:center;min-height:44px"><input type="checkbox" id="ro-refund-sure"> <span>Yes, send the money back now. This cannot be undone.</span></label><button type="button" class="btn btn-sm mt-8" data-ro-refund>Refund the customer</button>' +
+        (byHand ? '<div class="mt-16" role="alert"><p><b>' + esc(byHand) + '</b></p><p class="dim mt-8">You can also send the money back yourself, in the PayMongo dashboard or by bank transfer, and only record it here. The customer is told that the money was sent.</p><button type="button" class="btn btn-sm mt-8" data-ro-byhand>I sent it back by hand</button></div>' : "") + '</div>' : "") +
       '</div></div>';
     html += '<div class="card card-pad"><h3>What happened</h3>' + ((one.events || []).length ? '<div class="table-wrap mt-8"><table class="data">' + one.events.map(function (e) { return '<tr><td class="dim">' + esc(manila(e.created_at)) + '</td><td>' + esc(String(e.kind).replace(/_/g, " ")) + '</td><td class="dim tiny">' + esc(e.detail && Object.keys(e.detail).length ? JSON.stringify(e.detail).slice(0, 200) : "") + '</td></tr>'; }).join("") + '</table></div>' : '<p class="dim mt-8">Nothing yet.</p>') + '</div>';
     return html;
@@ -233,7 +253,7 @@
   /* Call, look at the page or go there, then mark what you found. Saving counts this order's quick report again,
      and every later order nearby starts from it for 180 days. */
   function shopsHtml(o) {
-    var rows = shopsToCheck(o, one.checks), p = o.place || {}, area = [p.barangay, p.town, p.province].filter(Boolean).join(", ");
+    var rows = shopsToCheck(o, one.checks), p = o.place || {}, area = placeName(p);
     if (!rows.length) return "";
     var link = function (x) { var q = encodeURIComponent([x.name, area].filter(Boolean).join(", ")); return '<a href="https://www.google.com/maps/search/?api=1&query=' + q + '" target="_blank" rel="noopener">Google Maps</a>, <a href="https://www.facebook.com/search/pages/?q=' + encodeURIComponent([x.name, p.town].filter(Boolean).join(" ")) + '" target="_blank" rel="noopener">Facebook</a>'; };
     var pick = function (x) { return '<select class="input" data-ro-shop="' + esc(x.id) + '" aria-label="' + esc(x.name) + '" style="min-height:44px">' + [["", "Not checked"], ["open", "Open"], ["closed", "Closed"]].map(function (s) { return '<option value="' + s[0] + '"' + (x.state === s[0] ? " selected" : "") + '>' + s[1] + '</option>'; }).join("") + '</select>'; };
@@ -264,6 +284,7 @@
     busy = true;
     call("POST", "/admin/orders/" + openId + path, body).then(done, function (e) {
       if (e.problems) { checked = { ok: false, problems: e.problems }; draw(); }
+      if (e.byHand) { byHand = e.message; draw(); }
       toast(e.message, "err");
     }).then(function () { busy = false; });
   }
@@ -290,7 +311,7 @@
       sb.from("site_settings").upsert({ key: "locationReport", value: s.value, is_public: true }, { onConflict: "key" }).then(function (r) {
         t.disabled = false;
         if (r.error) { out.textContent = "Not saved: " + r.error.message; return; }
-        toast(s.value.enabled ? "Saved. The page is open to the public." : "Saved. The page is switched off.", "ok");
+        toast(s.value.enabled ? "Saved. The page is open to the public." + (list && !list.email_ready && !list.sms_ready ? " There is no email or text service yet, so you must send every customer their link by hand." : "") : "Saved. The page is switched off.", "ok");
         list = null; draw(); loadList();
       });
     }
@@ -317,18 +338,24 @@
       var out2 = el.querySelector("[data-ro-preview-out]");
       // The same shared files the public page loads, so the preview shows the maps and the calculator too.
       var load = win.ESREALTY_UTIL.loadScriptOnce, skip = function () {};
-      load("js/location_way.js?v=1", "ESREALTY_LR_WAY").then(function () { return load("js/location_place.js?v=1", "ESREALTY_LR_PLACE"); }).then(function () { return load("js/location_land.js?v=2", "ESREALTY_LR_LAND"); }).then(function () { return Promise.all([load("js/location_idea.js?v=3", "ESREALTY_LR_IDEA").catch(skip), load("js/location_money.js?v=3", "ESREALTY_LR_MONEY"), load("js/location_demand.js?v=2", "ESREALTY_LR_DEMAND"), load("js/location_shops.js?v=1", "ESREALTY_LR_SHOPS")]); }).then(function () { return Promise.all([load("js/location_plan.js?v=1", "ESREALTY_LR_PLAN"), load("js/location_screen.js?v=1", "ESREALTY_LR_SCREEN")]); }).then(function () { return load("js/location_brief.js?v=5", "ESREALTY_LR_BRIEF"); }).then(function () { return load("js/location_scene.js?v=7", "ESREALTY_LR_SCENE"); }).catch(skip).then(function () { return load("js/location_report.js?v=12", "ESREALTY_LOCATION_REPORT"); }).then(function (LR) {
+      load("js/location_way.js?v=1", "ESREALTY_LR_WAY").then(function () { return load("js/location_place.js?v=1", "ESREALTY_LR_PLACE"); }).then(function () { return load("js/location_land.js?v=2", "ESREALTY_LR_LAND"); }).then(function () { return Promise.all([load("js/location_idea.js?v=3", "ESREALTY_LR_IDEA").catch(skip), load("js/location_money.js?v=3", "ESREALTY_LR_MONEY"), load("js/location_demand.js?v=2", "ESREALTY_LR_DEMAND"), load("js/location_shops.js?v=1", "ESREALTY_LR_SHOPS")]); }).then(function () { return Promise.all([load("js/location_plan.js?v=1", "ESREALTY_LR_PLAN"), load("js/location_screen.js?v=1", "ESREALTY_LR_SCREEN")]); }).then(function () { return load("js/location_brief.js?v=5", "ESREALTY_LR_BRIEF"); }).then(function () { return load("js/location_scene.js?v=7", "ESREALTY_LR_SCENE"); }).catch(skip).then(function () { return load("js/location_report.js?v=13", "ESREALTY_LOCATION_REPORT"); }).then(function (LR) {
         LR = LR || win.ESREALTY_LOCATION_REPORT;
         if (out2 && LR && LR.preview) out2.innerHTML = '<div class="sf-site mt-16" style="border:1px solid var(--border);border-radius:12px;min-height:0">' + LR.preview(rep) + '</div>';
       });
     }
     else if (has("data-ro-publish")) { var rp = parsed(); if (rp) act("/publish", { report: rp }, function (d) { toast("Published, version " + d.version + (d.notified && (d.notified.email || d.notified.sms) ? ". The customer was told." : ". No notice went out, so send the link by hand."), "ok"); loadOne(openId); }); }
     else if (has("data-ro-invoice")) act("/invoice", { invoice_no: el.querySelector("#ro-invoice").value }, function () { toast("Invoice number saved.", "ok"); });
-    else if (has("data-ro-refund")) {
-      var reason = el.querySelector("#ro-refund").value.trim();
+    else if (has("data-ro-answered")) act("/answered", {}, function () { toast("Marked as answered.", "ok"); loadOne(openId); });
+    else if (has("data-ro-refund") || has("data-ro-byhand")) {
+      var hand = has("data-ro-byhand"), reason = el.querySelector("#ro-refund").value.trim();
       if (reason.length < 3) { toast("Give the reason for the refund.", "err"); return; }
       if (!el.querySelector("#ro-refund-sure").checked) { toast("Tick the box to confirm the refund.", "err"); return; }
-      act("/refund", { reason: reason }, function () { toast("Refunded. The customer was told if a notice service is set up.", "ok"); loadOne(openId); });
+      refundWhy = reason;
+      act("/refund", { reason: reason, by_hand: hand }, function (d) {
+        var told = d.notified && (d.notified.email || d.notified.sms);
+        toast(d.repeated ? "This order was already refunded." : (d.claim ? "Refund made. The customer must open a link and choose where the money goes, within 3 days." : hand ? "Recorded as refunded." : "Refunded.") + (told ? " The customer was told." : " No notice went out, so tell the customer yourself" + (d.claim ? " and send the refund link." : ".")), "ok");
+        loadOne(openId);
+      });
     }
   }
   function onChange(ev) {

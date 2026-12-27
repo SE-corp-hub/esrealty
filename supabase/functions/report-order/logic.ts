@@ -12,7 +12,9 @@ export const STATUSES = ["awaiting_payment", "paid", "preparing", "ready", "refu
 export type Problem = { where: string; problem: string };
 
 export function str(v: unknown, max: number): string {
-  return String(v ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim().slice(0, max);
+  // The cut may fall inside an emoji. Half of one is not valid text, and the database refuses the whole order for it.
+  return String(v ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim().slice(0, max)
+    .replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "");
 }
 
 export function looksLikePhone(text: string): boolean {
@@ -26,6 +28,21 @@ export function looksLikeMobile(text: string): boolean {
   const t = text.trim(), d = t.replace(/\D/g, "");
   if (/^(\d)\1+$/.test(d)) return false;
   return /^(63|0)?9\d{9}$/.test(d) || (t[0] === "+" && d.slice(0, 2) !== "63" && d.length >= 8 && d.length <= 15);
+}
+
+// The number as it is kept: 09171234567 for a Philippine mobile however it was typed, so the same person is found
+// again; +971501234567 for one abroad.
+export function cleanMobile(text: string): string {
+  const d = text.replace(/\D/g, "");
+  return isPhMobile(text) ? "0" + d.slice(-10) : d ? "+" + d : "";
+}
+// The text service reaches Philippine mobile numbers only.
+export function isPhMobile(text: string): boolean { return /^(63|0)?9\d{9}$/.test(text.replace(/\D/g, "")); }
+
+// "an***@gmail.com", "0917 *** 4567": enough to see a slip, too little to be of use to somebody else.
+export function maskContact(email?: string | null, phone?: string | null): string {
+  const e = String(email || ""), at = e.indexOf("@"), d = String(phone || "").replace(/\D/g, "");
+  return [at > 0 ? e.slice(0, Math.min(2, at)) + "***" + e.slice(at) : "", d.length >= 7 ? (String(phone)[0] === "+" ? "+" : "") + d.slice(0, 4) + " *** " + d.slice(-4) : ""].filter(Boolean).join(", ");
 }
 
 export function looksLikeEmail(text: string): boolean {
@@ -99,11 +116,13 @@ export function parseSignatureHeader(header: string): { t: string; te: string; l
   return out;
 }
 
-export async function verifyPaymongoSignature(header: string, rawBody: string, secret: string, nowSec: number, toleranceSec = 300): Promise<{ ok: boolean; reason: string; live: boolean }> {
+export async function verifyPaymongoSignature(header: string, rawBody: string, secret: string, nowSec: number, oldestSec = 7 * 86400): Promise<{ ok: boolean; reason: string; live: boolean }> {
   if (!secret) return { ok: false, reason: "no webhook secret is set", live: false };
   const sig = parseSignatureHeader(header);
   if (!/^\d{9,11}$/.test(sig.t)) return { ok: false, reason: "no time in the signature", live: false };
-  if (Math.abs(nowSec - Number(sig.t)) > toleranceSec) return { ok: false, reason: "the message is too old", live: false };
+  // PayMongo sends a message that failed again, up to twelve times and more and more slowly. Refusing an old one would
+  // lose a payment made while this server was down. A copied message changes nothing: each payment counts once.
+  if (Number(sig.t) - nowSec > 300 || nowSec - Number(sig.t) > oldestSec) return { ok: false, reason: "the message is too old", live: false };
   const expected = hex(await hmac(secret, sig.t + "." + rawBody));
   if (sig.li && sameText(expected, sig.li.toLowerCase())) return { ok: true, reason: "", live: true };
   if (sig.te && sameText(expected, sig.te.toLowerCase())) return { ok: true, reason: "", live: false };
@@ -111,24 +130,50 @@ export async function verifyPaymongoSignature(header: string, rawBody: string, s
 }
 
 // What a "checkout_session.payment.paid" message says, whichever way PayMongo nests it.
-export function readPaidEvent(body: any): { type: string; sessionId: string; reference: string; paymentId: string; amount: number; method: string; live: boolean } | null {
+export function readPaidEvent(body: any): (SessionPay & { type: string; live: boolean }) | null {
   const event = body && body.data && body.data.attributes && body.data.attributes.type ? body.data : body;
   const attrs = event && event.attributes;
   if (!attrs || typeof attrs.type !== "string") return null;
-  const session = attrs.data || {};
-  const sa = session.attributes || {};
+  return { type: attrs.type, ...readSession(attrs.data), live: attrs.livemode === true };
+}
+
+// The payment on a checkout session, the same way for a message and for PayMongo's answer to a question. `paid` is
+// true only when PayMongo itself says so.
+export type SessionPay = { sessionId: string; reference: string; paymentId: string; amount: number; method: string; paid: boolean };
+export function readSession(session: any): SessionPay {
+  const sa = (session && session.attributes) || {};
   const payments = Array.isArray(sa.payments) ? sa.payments : [];
-  const paid = payments.find((p: any) => p && p.attributes && p.attributes.status === "paid") || payments[0] || {};
+  const done = payments.find((p: any) => p && p.attributes && p.attributes.status === "paid");
+  const paid = done || payments[0] || {};
   const pa = paid.attributes || {};
   return {
-    type: attrs.type,
-    sessionId: str(session.id, 120),
+    sessionId: str(session && session.id, 120),
     reference: str(sa.reference_number, 40),
     paymentId: str(paid.id, 120),
     amount: Number(pa.amount) || 0,
     method: str((pa.source && pa.source.type) || sa.payment_method_used || "", 40),
-    live: attrs.livemode === true,
+    paid: !!done,
   };
+}
+
+// "payment.refund.updated": the refund's own number and how it ended.
+export function readRefundEvent(body: any): { refundId: string; paymentId: string; status: string } | null {
+  const event = body && body.data && body.data.attributes && body.data.attributes.type ? body.data : body;
+  const attrs = event && event.attributes;
+  if (!attrs || attrs.type !== "payment.refund.updated") return null;
+  const r = attrs.data || {}, ra = r.attributes || {};
+  return { refundId: str(r.id, 120), paymentId: str(ra.payment_id, 120), status: str(ra.status, 20) };
+}
+
+// PayMongo's refusal of a refund in plain words. Its list of codes: docs.paymongo.com, "Refund errors" (read 2026-12-27).
+export function refundRefusal(status: number, text: string): string {
+  const has = (re: RegExp) => re.test(text);
+  if (has(/available_balance_insufficient|insufficient/i)) return "There is not enough money in the PayMongo balance for this refund. Add funds or wait for the next payments, then try again.";
+  if (has(/allowed_date_exceeded/i)) return "PayMongo no longer refunds this payment: it is too old. Send the money back yourself, then record it here.";
+  if (has(/resource_(processing|pending)_state/i)) return "PayMongo is already sending this refund. Look in the PayMongo dashboard before trying again.";
+  if (has(/parameter_invalid|refund_not_allowed|payment_not_refundable|payment_method_not_allowed/i)) return "PayMongo cannot refund this way of paying. Send the money back yourself, then record it here.";
+  if (has(/resource_disputed_state/i)) return "The customer disputed this payment with the bank, so PayMongo holds it. Answer the dispute in the PayMongo dashboard.";
+  return "PayMongo did not accept the refund (" + status + "). Refund it in the PayMongo dashboard, then record it here.";
 }
 
 // ---- Delivery time -----------------------------------------------------------------------------
@@ -207,6 +252,9 @@ export function cleanSnapshot(raw: unknown): Record<string, number | string> | n
   return Object.keys(out).length ? out : null;
 }
 
+// Texts reach Philippine numbers only, so a customer abroad needs an email for the link.
+export const ABROAD = "Add your email too. We cannot send a text to a number outside the Philippines";
+
 export function validateOrder(body: Record<string, unknown>): { ok: true; order: Record<string, any> } | { ok: false; error: string } {
   const lat = Number(body.lat), lon = Number(body.lon);
   if (!inPhilippines(lat, lon) || ((body.place || {}) as any).water === true) return { ok: false, error: "The pin must be on land in the Philippines" };
@@ -221,6 +269,7 @@ export function validateOrder(body: Record<string, unknown>): { ok: true; order:
   if (email && !looksLikeEmail(email)) return { ok: false, error: "The email address looks wrong" };
   if (phone && !looksLikeMobile(phone)) return { ok: false, error: "The mobile number looks wrong. Write it like 0917 123 4567" };
   if (!email && !phone) return { ok: false, error: "Give an email or a mobile number so we can send the report link" };
+  if (!email && !isPhMobile(phone)) return { ok: false, error: ABROAD };
   if (body.consent !== true) return { ok: false, error: "Please agree to the privacy notice to continue" };
   const agentSlug = str(body.agent_slug, 70).toLowerCase();
   return {
@@ -236,7 +285,7 @@ export function validateOrder(body: Record<string, unknown>): { ok: true; order:
       shops: cleanShops(body.shops),
       contact_name: str(contact.name, 160) || null,
       contact_email: email || null,
-      contact_phone: phone || null,
+      contact_phone: cleanMobile(phone) || null,
       broker_followup: body.broker_followup === true,
       listing_id: str(body.listing_id, 120) || null,
       agent_slug: /^[a-z0-9]+(-[a-z0-9]+)*$/.test(agentSlug) ? agentSlug : null,
@@ -249,6 +298,12 @@ export function validateOrder(body: Record<string, unknown>): { ok: true; order:
  * order's history, so a later question about a thin map or a missing road can be answered. */
 export function cleanNoted(raw: unknown): string[] {
   return (Array.isArray(raw) ? raw : []).map((x) => String(x)).filter((x) => /^[a-z0-9]{2,8}$/.test(x)).slice(0, 14);
+}
+
+/* A report made for another spot, for example started before the customer moved the pin. */
+export function wrongSpot(report: any, order: { lat: number; lon: number }): Problem[] {
+  const p = (report && report.place) || {}, m = Math.hypot((Number(p.lat) - Number(order.lat)) * 111000, (Number(p.lon) - Number(order.lon)) * 108000);
+  return m <= 150 ? [] : [{ where: "place", problem: "The report is for another spot" + (isFinite(m) ? ", " + (m < 1000 ? Math.round(m) + " m" : Math.round(m / 100) / 10 + " km") + " from the pin of this order" : "") + ". The order's pin is " + order.lat + ", " + order.lon }];
 }
 
 /* The same person paying twice for the same spot and question, for example from two open tabs. The caller asks
@@ -553,7 +608,7 @@ export function numberGuard(report: any, extraAllowed: number[] = []): Problem[]
 
 // ---- Notices -----------------------------------------------------------------------------------
 
-export function noticeText(kind: "paid" | "ready" | "refunded" | "link", lang: string, v: { orderNo: string; link: string; readyBy?: string; quick?: boolean }): { subject: string; text: string; sms: string } {
+export function noticeText(kind: "paid" | "ready" | "refunded" | "link", lang: string, v: { orderNo: string; link: string; readyBy?: string; quick?: boolean; claim?: string }): { subject: string; text: string; sms: string } {
   const fil = lang === "fil";
   // With the quick report on, the page behind the link shows a first, unchecked report within minutes.
   const due = (v.quick ? (fil ? " Lalabas sa link ang mabilis na report sa loob ng ilang minuto." : " A quick report appears at the link within a few minutes.") : "")
@@ -567,6 +622,12 @@ export function noticeText(kind: "paid" | "ready" | "refunded" | "link", lang: s
     return fil
       ? { subject: "Handa na ang report mo: " + v.orderNo, text: "Handa na ang Location Business Report " + v.orderNo + ". Basahin at i-download ang PDF dito:\n" + v.link + "\n\nSEA ESTATES", sms: "SEA ESTATES: Handa na ang report " + v.orderNo + ". Basahin: " + v.link }
       : { subject: "Your report is ready: " + v.orderNo, text: "Location Business Report " + v.orderNo + " is ready. Read it and download the PDF here:\n" + v.link + "\n\nSEA ESTATES", sms: "SEA ESTATES: Report " + v.orderNo + " is ready. Read it: " + v.link };
+  }
+  // A refund to QR Ph waits until the customer says where the money goes, for three days.
+  if (kind === "refunded" && v.claim) {
+    return fil
+      ? { subject: "Kunin ang refund mo: " + v.orderNo, text: "Ibinabalik namin ang buong bayad para sa order " + v.orderNo + ". Buksan ang link sa loob ng 3 araw at piliin ang bangko o e-wallet na tatanggap ng pera:\n" + v.claim + "\n\nSEA ESTATES", sms: "SEA ESTATES: Refund ng order " + v.orderNo + ". Piliin sa loob ng 3 araw kung saan ipapadala: " + v.claim }
+      : { subject: "Collect your refund: " + v.orderNo, text: "We are returning the full payment for order " + v.orderNo + ". Open this link within 3 days and choose the bank or e-wallet that receives the money:\n" + v.claim + "\n\nSEA ESTATES", sms: "SEA ESTATES: Refund for order " + v.orderNo + ". Choose where it goes within 3 days: " + v.claim };
   }
   if (kind === "refunded") {
     return fil

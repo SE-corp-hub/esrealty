@@ -169,7 +169,12 @@ function quick(d, order, today) {
   if (size && size.sqm >= 1000 && !noRoad && !place.inside) notes.push("Small shops use only the front of a lot this big. The report also shows what the rest has room for.");
 
   const far = (b) => WAY.reach(b.radius_km);
-  const peopleLine = (b) => (b.people_typical && b.people_here != null ? "About " + nf(b.people_here) + " people live within " + far(b) + ". " + (b.likely != null ? "The country has about one " + bare(b.name) + " for every " + nf(b.people_typical) + " people." : "One of this kind usually has about " + nf(b.people_typical) + " around it.") : "");
+  // The two people figures are rounded here, so they join the list of figures a sentence may use.
+  const peopleLine = (b) => {
+    if (!b.people_typical || b.people_here == null) return "";
+    r.numbers.push(b.people_here, b.people_typical);
+    return "About " + nf(b.people_here) + " people live within " + far(b) + ". " + (b.likely != null ? "The country has about one " + bare(b.name) + " for every " + nf(b.people_typical) + " people." : "One of this kind usually has about " + nf(b.people_typical) + " around it.");
+  };
   const likely = (b) => (b.likely >= 1 ? " Maps miss most of them: about " + nf(b.likely) + (b.likely === 1 ? " is" : " are") + " likely within " + far(b) + ", so count on foot." : "");
   const gapLine = (b) => SHOPS.shows(b, far(b)) + (b.likely != null ? "." + likely(b) : quiet && b.usual < 0.5 ? ", and similar places rarely have one." : more(b) < 10 ? ", and few similar places have more." : ", and about " + inTen(more(b)) + " in 10 similar places have more.") + (peopleLine(b) ? " " + peopleLine(b) : "");
   r.businesses = ranked.map((b) => entry(b, gapLine(b) + (KIND_NOTE[b.kind] ? " " + KIND_NOTE[b.kind] : "")));

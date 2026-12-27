@@ -20,16 +20,18 @@ Public. A customer call for one order sends the private code in the header `x-re
 | Call | What it does |
 | --- | --- |
 | `GET /config` | Whether orders are open, the price, the next ready-by time, the seller details |
-| `POST /orders` | Saves the order and opens a PayMongo checkout. Header `Idempotency-Key`; 5 an hour per visitor. Signed-in staff may order while the page is off |
+| `POST /orders` | Saves the order and opens a PayMongo checkout. Header `Idempotency-Key`; 20 an hour per internet address (many phones share one). `price_seen` is the price on the button: when it is no longer the price, nothing is charged and the page shows the new one. Signed-in staff may order while the page is off |
 | `GET /orders/<no>` | Status, the quick report while the order waits, and the checked report once it is published |
+| `POST /orders/<no>/contact` | Puts a wrong email or number right, and sends the link there |
+| `POST /orders/<no>/refund` | Asks for the promised refund. Only when the report is late; staff send the money |
 | `POST /orders/<no>/facts` | Extra answers, and one pin change, before work starts |
 | `POST /orders/<no>/shops` | Shops near the pin that have closed, are open, or are missing. The quick report is counted again |
 | `POST /orders/<no>/pay` | A new checkout for an unpaid or expired order |
 | `POST /orders/<no>/rating`, `/wrong`, `/question`, `/broker` | After delivery: rating, wrong detail, one follow-up question, a broker call (one CRM lead) |
-| `POST /resend` | Sends the private link again if the order number and contact match. Always the same answer |
+| `POST /resend` | Sends the private link again to a contact that has a paid order; the order number is optional. Always the same answer |
 | `POST /study-quote` | Reviewed Land Use Study quote request, saved as a CRM lead |
 | `POST /hit` | Counts one view of the free numbers, once per visitor per day |
-| `POST /webhook/paymongo` | Marks the order paid. The signature is checked; a repeated event changes nothing |
+| `POST /webhook/paymongo` | Marks the order paid, and records how a refund ended. The signature is checked; a repeated event changes nothing |
 
 Staff (approved Super Admin or Broker, `Authorization: Bearer <token>`):
 
@@ -41,7 +43,8 @@ Staff (approved Super Admin or Broker, `Authorization: Bearer <token>`):
 | `POST /admin/orders/<id>/shops` | What the office found out about the shops nearby. Kept for later orders |
 | `POST /admin/orders/<id>/check` | Checks a report and lists what to fix. Saves nothing |
 | `POST /admin/orders/<id>/publish` | Checks again, saves the report, tells the customer. A second publish is a correction |
-| `POST /admin/orders/<id>/refund` | Full refund through PayMongo, with a reason |
+| `POST /admin/orders/<id>/refund` | Full refund through PayMongo, with a reason. `by_hand: true` only records money that staff sent back themselves |
+| `POST /admin/orders/<id>/answered` | Clears what the customer waited for (a question, a wrong detail, closed shops) |
 | `POST /admin/orders/<id>/invoice` | Records the invoice or receipt number |
 | `POST /admin/orders/<id>/link` | The customer's private link, to send by hand |
 
@@ -63,7 +66,7 @@ Function secrets (Supabase > Edge Functions > Secrets):
 | `SEMAPHORE_API_KEY`, `SEMAPHORE_SENDER` | optional | SMS notices |
 | `PAYMONGO_METHODS` | optional | Default `qrph,gcash,paymaya,card` |
 | `GITHUB_DISPATCH_TOKEN` | optional | Starts the quick report job the moment a payment arrives. A fine-grained GitHub token for this repository with Actions set to read and write. Without it the job's own five-minute schedule picks the order up |
-| `PAYMONGO_CHECKOUT_URL`, `PAYMONGO_REFUND_URL` | optional | Only if PayMongo moves its addresses |
+| `PAYMONGO_CHECKOUT_URL`, `PAYMONGO_REFUND_URL`, `PAYMONGO_QRPH_REFUND_URL` | optional | Only if PayMongo moves its addresses |
 
 With no email or SMS key the customer still sees the link on screen after paying, and staff can
 fetch it with "Get the customer's link".
@@ -75,7 +78,9 @@ Written from PayMongo's public guide on 2026-12-26 and tested against a stand-in
 - the checkout address (`/v2/checkout_sessions` is tried first, then `/v1/`),
 - that `amount` is in centavos (99900 for P999),
 - the payment method names,
-- the exact shape of the `checkout_session.payment.paid` event.
+- the exact shape of the `checkout_session.payment.paid` and `payment.refund.updated` events,
+- PayMongo's answer when the function asks about a checkout (`GET /checkout_sessions/<id>`),
+- a refund to QR Ph: its own address, and the link the customer must open (`transfer_link`).
 
 Confirm each with one test order before live keys go in. The function logs PayMongo's status and
 the first part of its answer when a checkout is refused.
@@ -88,14 +93,46 @@ the first part of its answer when a checkout is refused.
 4. Deploy: Actions > Deploy edge functions, with `report-order listing-api location-report`
    (the last two carry the new privacy notice date).
 5. In PayMongo, add a webhook to `https://<project>.supabase.co/functions/v1/report-order/webhook/paymongo`
-   for `checkout_session.payment.paid`, and save its secret as `PAYMONGO_WEBHOOK_SECRET`.
+   for `checkout_session.payment.paid` and `payment.refund.updated`, and save its secret as `PAYMONGO_WEBHOOK_SECRET`.
 6. Signed in as Super Admin, open the public site at `#/location-report` and place a test order.
    Pay with a PayMongo test method, load a report in Report orders, publish, open the link, download the PDF.
+   Then refund it, once for GCash and once for QR Ph, and see the refund arrive on the order.
 7. Optional, for speed: add `GITHUB_DISPATCH_TOKEN` so a payment starts the quick report job at
    once. Check one test order gets its quick report within a few minutes of the test payment.
 8. After the lawyer's go-ahead: swap in the live keys, fill in the seller details, turn the switch on.
 
+The privacy notice promises that contact details and the customer's own words go after 24 months, and
+unpaid orders after 7 days. That clean-up deletes only when the repository variable `RETENTION_CLEANUP`
+is `on` (`.github/workflows/retention.yml`), so set it before opening the page.
+
 To take it back: turn the switch off. Orders already paid can still be finished or refunded.
+
+## When something goes wrong
+
+What the customer and the staff see on a bad day. Each line has a test in `tests/report_order_node.js`,
+`tests/db/test_report_orders.sql`, `tests/paid_location_report_node.js` or `tests/location_report_bad_days_e2e.js`.
+
+- **PayMongo's message is late or lost.** The function asks PayMongo itself when the customer opens the
+  order, presses Pay again, or staff open the queue. The page says "Checking your payment" for up to 90
+  seconds after the customer comes back, and "Nothing was charged" only when PayMongo said so. When PayMongo
+  cannot be asked, no second payment page opens. A message that is retried for up to a week still counts.
+- **The customer comes back without paying.** The answers stay on the phone until the order is paid; "Change
+  my answers" changes the same order. After an hour the order opens again at today's price.
+- **Paid twice, or paid for an order that is gone.** Staff get a bell note with the payment to refund.
+- **No signal.** The page says so, keeps the answers, and tries again by itself. It never says that orders
+  are closed when it only cannot reach the server.
+- **Storage is blocked** (some in-app browsers). `index.html` gives the site a storage that lasts until the
+  page closes, so nothing stops working; the private link then has to be copied.
+- **Little is mapped at the spot.** The pay step says that a person prepares the report and does not promise
+  the quick one. In Batangas the free numbers know this before payment; elsewhere the page says "if enough is
+  mapped here".
+- **The report is late.** The page says sorry and offers the promised refund. The request stands first in the queue.
+- **No email or SMS service.** The page does not promise a message, and staff are asked to send links by hand.
+- **A refund PayMongo refuses.** Staff read the reason in plain words and can record money they sent back by hand.
+- **A refund to QR Ph.** PayMongo gives a link; the customer opens it within 3 days and chooses where the money
+  goes. It is on the order page and in the email and text. If nobody opens it, staff are told and can send it again.
+- **The pin is moved after paying.** The first quick report was about another spot, so it goes away and is made again.
+- **The quick report job stops half way twice.** The order goes to a person, and the Super Admins get a bell note.
 
 ## The quick report
 

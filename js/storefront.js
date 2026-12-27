@@ -45,7 +45,7 @@
     if (LR || lrLoading) return;
     lrLoading = true;
     // The shared files first: the report page reads them while it draws. The page still opens without them.
-    var load = window.ESREALTY_UTIL.loadScriptOnce, page = function () { return load("js/location_report.js?v=12", "ESREALTY_LOCATION_REPORT"); };
+    var load = window.ESREALTY_UTIL.loadScriptOnce, page = function () { return load("js/location_report.js?v=13", "ESREALTY_LOCATION_REPORT"); };
     var scene = function () { return load("js/location_scene.js?v=7", "ESREALTY_LR_SCENE"); }, skip = function () {};
     var brief = function () { return load("js/location_brief.js?v=5", "ESREALTY_LR_BRIEF"); };
     load("js/location_way.js?v=1", "ESREALTY_LR_WAY").then(function () { return load("js/location_place.js?v=1", "ESREALTY_LR_PLACE"); }).then(function () { return load("js/location_land.js?v=2", "ESREALTY_LR_LAND"); }).then(function () { return Promise.all([load("js/location_idea.js?v=3", "ESREALTY_LR_IDEA").catch(skip), load("js/location_money.js?v=3", "ESREALTY_LR_MONEY"), load("js/location_demand.js?v=2", "ESREALTY_LR_DEMAND"), load("js/location_shops.js?v=1", "ESREALTY_LR_SHOPS")]); }).then(function () { return Promise.all([load("js/location_plan.js?v=1", "ESREALTY_LR_PLAN"), load("js/location_screen.js?v=1", "ESREALTY_LR_SCREEN")]); }).then(brief).then(scene).catch(skip).then(page, page).then(function (mod) {
@@ -79,7 +79,7 @@
       if (paid == null && back == null) return;
       var ok = /^LR-[A-Z0-9]{8}\.[A-Za-z0-9_-]{20,80}$/;
       var key = paid != null ? paid : back;
-      history.replaceState(null, "", location.pathname + (ok.test(key) ? "#/report/" + key : "#/location-report"));
+      history.replaceState(null, "", location.pathname + (ok.test(key) ? "#/report/" + key + (paid != null ? "?from=pay" : "") : "#/location-report"));
     } catch (e) { /* an old browser keeps the plain address */ }
   })();
   var siteContact = { eyebrow: "PROPERTY GUIDANCE", title: "What are you planning next?", description: "Tell us whether you are buying, selling, renting, or reviewing a property. Share the location and your questions so we can help with the next step.", phone: "0905 307 9119", email: "seaestate@gmail.com", address: "", hours: "", contactLoaded: false };

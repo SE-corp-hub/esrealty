@@ -149,6 +149,18 @@ insert into results select 'a second count that fails keeps the report the custo
   and exists (select 1 from public.notifications where title = 'Count the shops by hand: LR-TEST0001'), '';
 insert into ag select 5, public.report_quick_again('0a000000-0000-0000-0000-000000000001');
 insert into results select 'one order is counted again three times at most', (select not ok from ag where n = 5), '';
+-- A pin that was moved: the first report was about another spot, so it goes away, even after three recounts.
+insert into ag select 6, public.report_quick_again('0a000000-0000-0000-0000-000000000001', true);
+insert into results select 'a moved pin takes the old spot''s report away and is always counted again',
+  (select ok from ag where n = 6) and (select quick_report is null and quick_at is null and quick_again and quick_asked_at is not null from public.report_orders where order_no = 'LR-TEST0001'), '';
+update public.report_orders set quick_tries = 2, quick_claimed_at = now() - interval '11 minutes' where order_no = 'LR-TEST0001';
+create temp table cut as select public.report_quick_waiting() as n;
+insert into results select 'a job cut off half way twice: the order goes to a person, and the Super Admin hears',
+  (select quick_note = 'The automatic job was cut off twice' and not quick_again from public.report_orders where order_no = 'LR-TEST0001')
+  and exists (select 1 from public.notifications where title = 'No quick report: LR-TEST0001'), '';
+insert into results select 'only known kinds of requests and refund states can be stored',
+  pg_temp.outcome($q$update public.report_orders set asks = '{hello}' where order_no = 'LR-TEST0001'$q$) like 'error:%'
+  and pg_temp.outcome($q$update public.report_orders set refund_state = 'maybe' where order_no = 'LR-TEST0001'$q$) like 'error:%', '';
 insert into results select 'a shop''s check needs a real id, a place in the country and an answer',
   pg_temp.outcome($q$insert into public.report_shop_checks (id, name, lat, lon, state) values ('nope', 'x', 13.8, 121, 'open')$q$) like 'error:%'
   and pg_temp.outcome($q$insert into public.report_shop_checks (id, name, lat, lon, state) values ('1de5a409', 'x', 35, 139, 'open')$q$) like 'error:%'
@@ -156,9 +168,10 @@ insert into results select 'a shop''s check needs a real id, a place in the coun
 select pg_temp.as_user('11111111-1111-1111-1111-111111111111'); set local role authenticated;
 insert into x select pg_temp.outcome($q$select count(*) from public.report_shop_checks$q$);
 insert into x select pg_temp.outcome($q$select public.report_quick_again('0a000000-0000-0000-0000-000000000001')$q$);
+insert into x select pg_temp.outcome($q$select public.report_quick_again('0a000000-0000-0000-0000-000000000001', true)$q$);
 insert into x select pg_temp.outcome($q$select public.report_shops_near(13.8, 121)$q$);
 reset role; select pg_temp.as_service();
-insert into results select 'a signed-in user can neither read the checks nor ask for a count', (select count(*) = 3 and bool_and(v = 'refused') from x), (select string_agg(v, ',') from x);
+insert into results select 'a signed-in user can neither read the checks nor ask for a count', (select count(*) = 4 and bool_and(v = 'refused') from x), (select string_agg(v, ',') from x);
 delete from x;
 delete from public.report_orders where order_no = 'LR-TEST0005';
 update public.report_orders set status = 'paid' where order_no = 'LR-TEST0001';
@@ -168,6 +181,9 @@ insert into public.report_orders (order_no, link_hash, price_centavos, lat, lon,
 values ('LR-TESTOLD1', repeat('d', 64), 99900, 13.8, 121.0, now(), 'x', now() - interval '8 days');
 insert into public.report_orders (order_no, link_hash, price_centavos, lat, lon, consent_at, notice_version, created_at, status, contact_email, contact_phone, report)
 values ('LR-TESTOLD2', repeat('e', 64), 99900, 13.8, 121.0, now(), 'x', now() - interval '25 months', 'ready', 'old@x.ph', '0917 000 1111', '{"verdict":"kept"}');
+update public.report_orders set facts = '{"other":"Call Ana at 0917 000 1111"}', question = 'I am Ana' where order_no = 'LR-TESTOLD2';
+insert into public.report_events (order_id, kind, detail) select id, 'question', '{"text":"I am Ana, 0917 000 1111"}' from public.report_orders where order_no = 'LR-TESTOLD2';
+insert into public.report_events (order_id, kind, detail) select id, 'question', '{"text":"Is there parking?"}' from public.report_orders where order_no = 'LR-TEST0001';
 insert into results select 'a clean-up dry run counts and removes nothing',
   (select bool_and(not deleted) from public.retention_sweep(true))
   and exists (select 1 from public.report_orders where order_no = 'LR-TESTOLD1'), '';
@@ -175,6 +191,10 @@ select count(*) from public.retention_sweep(false);
 insert into results select 'clean-up removes an unpaid order after 7 days', not exists (select 1 from public.report_orders where order_no = 'LR-TESTOLD1'), '';
 insert into results select 'clean-up clears contact details after 24 months and keeps the report',
   (select contact_email is null and contact_phone is null and report->>'verdict' = 'kept' from public.report_orders where order_no = 'LR-TESTOLD2'), '';
+insert into results select 'the customer''s own words go too: extra answers, question and history',
+  (select question is null and facts = '{}' from public.report_orders where order_no = 'LR-TESTOLD2')
+  and not exists (select 1 from public.report_events where detail::text like '%0917 000 1111%')
+  and exists (select 1 from public.report_events where detail->>'text' = 'Is there parking?'), '';
 insert into results select 'a recent paid order keeps its contact details',
   (select contact_email = 'ana@x.ph' from public.report_orders where order_no = 'LR-TEST0001'), '';
 

@@ -59,6 +59,8 @@
 .lr-cta { margin-top: 1.5rem; }
 .lr-cta + p { margin-top: 1.25rem; }
 .lr-cta .lr-btn-primary { width: 100%; }
+.lr-cta > .lr-btn-primary + .lr-btn { margin-top: .75rem; }
+@media (min-width: 640px) { .lr-cta > .lr-btn-primary + .lr-btn { margin: 0 0 0 .75rem; } }
 @media (min-width: 640px) { .lr-cta .lr-btn-primary { width: auto; min-width: 16rem; } }
 /* The bar at the end of each step: one line of what counts, the way back and the main button. On a
    phone it stays in thumb reach, and lets go while a text box is in use. */
@@ -928,3 +930,9 @@
 .lr-chkok > summary > span { flex: 1; }
 .lr-checks .lr-check { margin: .5rem 0 .25rem; padding-top: .75rem; border-top: 1px solid var(--sf-accent-line); font-weight: 600; }
 .lr-err .lr-btn { margin: .4rem .4rem 0 0; }
+
+/* A late report, and the customer's own contact under the link of the order. */
+.lr-late { display: grid; gap: .75rem; justify-items: start; border-left-color: var(--sf-accent); margin-bottom: 1rem; }
+.lr-late p { margin: 0; }
+.lr-reach { margin-top: .75rem; }
+.lr-reach form { margin-top: .75rem; }

@@ -39,6 +39,11 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == 
   c("a delivered or unpaid order has no clock", RO.timeLeft({ status: "ready", ready_by: "2026-12-26T05:30:00Z" }, now).text === "" && RO.timeLeft({ status: "awaiting_payment" }, now).text === "");
   const q = RO.sortQueue([{ order_no: "A", status: "ready", created_at: "2026-12-26" }, { order_no: "B", status: "paid", ready_by: "2026-12-26T10:00:00Z" }, { order_no: "C", status: "preparing", ready_by: "2026-12-26T04:00:00Z" }, { order_no: "D", status: "awaiting_payment", created_at: "2026-12-26" }]).map((o) => o.order_no).join("");
   c("the queue puts paid work first, the one due soonest on top", q === "CBDA", q);
+  const asksQ = RO.sortQueue([{ order_no: "A", status: "ready", created_at: "2026-12-26" }, { order_no: "B", status: "paid", ready_by: "2026-12-26T10:00:00Z" }, { order_no: "D", status: "awaiting_payment", created_at: "2026-12-26" }, { order_no: "E", status: "ready", asks: ["question"], created_at: "2026-12-01" }, { order_no: "F", status: "refunded", refund_state: "failed", asks: [], created_at: "2026-12-02" }]).map((o) => o.order_no).join("");
+  c("a customer who waits for an answer, or for a refund that failed, comes right after the paid work", asksQ === "BFEDA", asksQ);
+  c("the queue says in words what a customer waits for", RO.waitsFor({ asks: ["refund", "question"] }).join() === "Wants the money back,Asked a question" && RO.waitsFor({}).length === 0);
+  const paidAt = (min) => ({ status: "paid", paid_at: new Date(now - min * 60000).toISOString() });
+  c("a quick report that has not come after half an hour is pointed out, once there should be one", RO.quickMissing(paidAt(31), now) && !RO.quickMissing(paidAt(29), now) && !RO.quickMissing({ ...paidAt(60), quick_note: "too thin" }, now) && !RO.quickMissing({ ...paidAt(60), quick_at: "2026-12-26T05:00:00Z" }, now));
   c("the 30-day counts add up by step", JSON.stringify(RO.funnelTotals([{ step: "paid", n: 2 }, { step: "paid", n: 1 }, { step: "snapshot", n: 9 }])) === '{"paid":3,"snapshot":9}');
   const mf = JSON.stringify(RO.makerFile({ order_no: "LR-ABCDEFGH", lat: 13.8, lon: 121, place: { town: "Bauan" }, goal: { mode: "best" }, contact_name: "Ana Reyes", contact_email: "ana@x.ph", contact_phone: "09171234567", question: "private", ready_by: "2026-12-26T10:00:00Z" }));
   c("the report maker's file holds the pin and the steps, and no contact details", /13\.8/.test(mf) && /draft_report\.js data\.json LR-ABCDEFGH/.test(mf) && !/Ana|ana@x\.ph|0917|private/.test(mf), mf);
@@ -69,6 +74,16 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == 
   c("the privacy notice covers paid reports, PayMongo and the data collector", /<h2>Paid location reports<\/h2>/.test(sf) && /PayMongo on its own page/.test(sf) && /only the search area and business words/.test(sf) && /Unpaid orders are deleted after 7 days/.test(sf));
   c("the page's notice version is the function's", new RegExp('NOTICE_VERSION = "' + g.PRIVACY_NOTICE_VERSION + '"').test(page));
 
+  // A browser that refuses storage: the site used to stop at an empty page.
+  const guard = (L("index.html").match(/<script>(\["localStorage", "sessionStorage"\]\.forEach\([\s\S]*?)<\/script>/) || [])[1] || "";
+  const boxes = { working: {}, refused: {} }, vm = require("vm");
+  Object.defineProperty(boxes.refused, "localStorage", { configurable: true, get() { throw new Error("blocked"); } });
+  boxes.working.localStorage = boxes.working.sessionStorage = { getItem: () => "kept by the browser" };
+  Object.values(boxes).forEach((w) => vm.runInNewContext(guard, { window: w, Object, String }));
+  const mem = boxes.refused.localStorage; mem.setItem("a", 1);
+  c("a browser that refuses storage gets one that lasts until the page closes; the others keep their own", mem.getItem("a") === "1" && mem.length === 1 && mem.key(0) === "a" && mem.getItem("toString") === null && (mem.removeItem("a"), mem.getItem("a") === null) && boxes.refused.sessionStorage.getItem("a") === null && boxes.working.localStorage.getItem("a") === "kept by the browser");
+  c("and it is in place before any other script of the site", guard.length > 100 && L("index.html").indexOf(guard) < L("index.html").indexOf("<script src="));
+
   // Every sentence the pages show has a Filipino version.
   const filBlock = page.slice(page.indexOf("var FIL = {"), page.indexOf("\n  };", page.indexOf("var FIL = {")));
   const keys = new Set([...filBlock.matchAll(/^\s*"((?:[^"\\]|\\.)+)":/gm)].map((m) => JSON.parse('"' + m[1] + '"')));
@@ -77,6 +92,11 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == 
   for (const m of body.matchAll(/\b[ET]\(([^;]*?)(?:, \{|\)\s*[+;,)])/g)) for (const s of m[1].matchAll(/"([A-Z](?:[^"\\]|\\.){4,})"/g)) used.add(JSON.parse('"' + s[1] + '"'));
   const missing = [...used].filter((k) => !keys.has(k));
   c("every page sentence has a Filipino version", keys.size >= 140 && used.size >= 100 && missing.length === 0, missing.join(" | "));
+  const hand = L("supabase/functions/report-order/handler.ts"), rules = L("supabase/functions/report-order/logic.ts"), forCustomer = hand.slice(hand.indexOf("async function createOrder("), hand.indexOf("async function webhook("));
+  const answers = [...forCustomer.matchAll(/error: "([^"]+)"[^\n]*?\}, (\d+)\)/g)].filter((m) => m[2] !== "500" && !["Not found", "Unknown step"].includes(m[1])).map((m) => m[1])
+    .concat([...rules.slice(rules.indexOf("export const ABROAD")).matchAll(/(?:ok: false, error: |ABROAD = )"([^"]+)"/g)].map((m) => m[1]));
+  const english = answers.filter((x) => !keys.has(x));
+  c("the order server's answers to a customer have a Filipino version too", answers.length >= 30 && english.length === 0, answers.length + ": " + english.join(" | "));
   c("the report itself stays in English, and the page says so in Filipino", keys.has("The report itself is in English.") && /lang\(\) === "fil" \? ' ' \+ E\("The report itself is in English\."\)/.test(page));
 
   c("design: site tokens only, no new colours beyond white and the water on the maps", /--lr-water: #D3E5EC/.test(css) && (css.match(/#[0-9a-fA-F]{3,8}\b/g) || []).every((h) => /^#(fff|A39A92|D3E5EC)$/i.test(h)), [...new Set(css.match(/#[0-9a-fA-F]{3,8}\b/g) || [])].join(" "));
@@ -114,6 +134,7 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == 
   c("the monthly job renews the shops and the picture of the map with the free numbers", /tools\/location\/cover\.py data\/location-snapshot\/cover\.png/.test(L(".github/workflows/location-snapshot.yml")) && /shops\(A, /.test(L("tools/location/snapshot.py")));
   c("only a Super Admin is shown the switch", /if \(!opts\.superAdmin\) return/.test(L("js/report_orders.js")) && /superAdmin: roleIs\("super-admin"\)/.test(app));
   c("the switch cannot be turned on without the PayMongo key and webhook secret", /s\.value\.enabled && !\(list && list\.payments_ready && list\.webhook_ready\)/.test(L("js/report_orders.js")));
+  c("the browser test of the bad days runs on desktop and phone in CI", /-Test location_report_bad_days_e2e \|\|/.test(L(".github/workflows/tests.yml")) && /-Test location_report_bad_days_e2e -Mobile/.test(L(".github/workflows/tests.yml")));
   c("the browser test runs on desktop and phone in CI", /tests\/run_all\.ps1 -Test location_report_e2e \|\|/.test(L(".github/workflows/tests.yml")) && /-Test location_report_e2e -Mobile/.test(L(".github/workflows/tests.yml")));
   c("the cache version was bumped for this release", /const VERSION = "esrealty-pages-v([89]\d|\d{3,})";/.test(L("sw.js")));
   c("the function has its README with the release order", /## Release order/.test(L("supabase/functions/report-order/README.md")) && /Not confirmed without a PayMongo key/.test(L("supabase/functions/report-order/README.md")));

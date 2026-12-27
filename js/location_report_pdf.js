@@ -76,7 +76,7 @@
           var nice = function (n) { return I ? I.title(n) : tidy(n); }, groupName = function (g) { return I ? I.group(g) : tidy(g); };
           var Hd = I ? I.heads(r) : { biz: "Businesses checked at this spot", people: "People and spending nearby", place: "The land around the spot", next: "What to do next" };
           var S = window.ESREALTY_LR_SCENE || null, SH = window.ESREALTY_LR_SHOPS || null, C = window.ESREALTY_LR_MONEY || null, Y = window.ESREALTY_LR_WAY || null, reach = function (km) { return Y ? Y.reach(km) : km + " km"; }, maps = S && S.mapsOf(r), no = a.order_no || "sample", lot = (order || {}).lot || {}, my = S ? S.mine(no) : {};
-          var where = clean([p.barangay, p.town, p.province].filter(Boolean).join(", "));
+          var where = clean([p.barangay, p.town, p.province].filter(function (x, i, all) { return x && all.indexOf(x) === i; }).join(", "));
           var page, y;
           var qr = qrcode(0, "M"); qr.addData(String(link)); qr.make();
           var footText = "Report " + clean(a.order_no) + "  |  " + (a.quick ? "quick version, not yet checked by a person" : "version " + clean(a.version || 1)) + "  |  made " + clean(a.made_on) + "  |  map release " + clean(a.map_release);
@@ -816,7 +816,7 @@
     return U.loadScriptOnce("js/xlsx_lite.js", "ESREALTY_XLSX").then(function (X) {
       var r = report, v = r.verdict || {}, a = r.about || {}, p = r.place || {}, loc = r.location || {}, ch = r.checks || {}, people = r.people || {};
       var sheets = [
-        { name: "Summary", headers: ["Item", "Value"], rows: [["Report", a.order_no], ["Version", a.quick ? "Quick version, not yet checked by a person" : a.version || 1], ["Made", a.made_on], ["Map release", a.map_release], ["Place", [p.barangay, p.town, p.province].filter(Boolean).join(", ")], ["Latitude", p.lat], ["Longitude", p.lon], ["Verdict", v.sentence], ["Score", v.score], ["Confidence", v.confidence], ["Why", v.confidence_why]]
+        { name: "Summary", headers: ["Item", "Value"], rows: [["Report", a.order_no], ["Version", a.quick ? "Quick version, not yet checked by a person" : a.version || 1], ["Made", a.made_on], ["Map release", a.map_release], ["Place", [p.barangay, p.town, p.province].filter(function (x, i, all) { return x && all.indexOf(x) === i; }).join(", ")], ["Latitude", p.lat], ["Longitude", p.lon], ["Verdict", v.sentence], ["Score", v.score], ["Confidence", v.confidence], ["Why", v.confidence_why]]
             .concat((v.reasons || []).map(function (x, i) { return ["Reason " + (i + 1), x.text]; })).concat((v.score_parts || []).map(function (s) { return ["Score: " + s.name, s.points + " of " + s.max]; }))
             .concat((v.ideas || []).map(function (d) { return ["Idea: " + d.name, d.call + ". " + d.why]; })) },
         { name: "Businesses", headers: ["Rank", "Business", "Kind", "Radius km", "On the map", "Usual", "Usual low", "Usual high", "Spending in reach a month", "Share needed low %", "Share needed high %", "Searches a month", "People within the radius", "People usually around one", "Note"],

@@ -1,8 +1,8 @@
 import {
-  cleanFacts, cleanNoted, cleanPlace, cleanShops, contactMatches, DEFAULT_PRICE_CENTAVOS, inPhilippines, isLinkCode, isOrderNo, linkCode,
-  looksLikeEmail, looksLikePhone, manilaLabel, mergeShops, noticeText, numberGuard, ORDER_EXPIRES_MS, orderNoFrom,
-  PRIVACY_NOTICE_VERSION, PRODUCT, readPaidEvent, readySlot, sameOrder, sameText, sha256Hex, SHOPS_MOST, str, validateOrder,
-  validateReport, verifyPaymongoSignature,
+  cleanFacts, cleanMobile, cleanNoted, cleanPlace, cleanShops, contactMatches, DEFAULT_PRICE_CENTAVOS, inPhilippines, isLinkCode, isOrderNo, isPhMobile, linkCode,
+  looksLikeEmail, looksLikePhone, manilaLabel, maskContact, mergeShops, noticeText, numberGuard, ORDER_EXPIRES_MS, orderNoFrom,
+  PRIVACY_NOTICE_VERSION, PRODUCT, readPaidEvent, readRefundEvent, readSession, readySlot, refundRefusal, sameOrder, sameText, sha256Hex, SHOPS_MOST, str, validateOrder,
+  validateReport, verifyPaymongoSignature, wrongSpot, type SessionPay,
 } from "./logic.ts";
 
 // Paid Location Business Report: orders, PayMongo checkout, the private report link and the
@@ -14,7 +14,8 @@ import {
 //
 // Rules that must not be weakened:
 //  - The price comes from the server's settings. The browser never sends an amount.
-//  - An order turns to "paid" only from PayMongo's signed webhook message.
+//  - An order turns to "paid" only on PayMongo's own word: its signed webhook message, or its answer when this
+//    server asks about the checkout with the secret key. Never because a browser came back from the payment page.
 //  - A customer call needs the order number and the private link code (header x-report-code).
 //  - Staff calls check the sign-in and the role here (the gateway does not: verify_jwt = false).
 
@@ -26,6 +27,7 @@ let PAYMONGO_SECRET_KEY = "";
 let PAYMONGO_WEBHOOK_SECRET = "";
 let PAYMONGO_CHECKOUT_URLS: string[] = [];
 let PAYMONGO_REFUND_URL = "";
+let PAYMONGO_QRPH_REFUND_URL = "";
 let PAYMONGO_METHODS: string[] = [];
 let RESEND_API_KEY = "";
 let MAIL_FROM = "";
@@ -44,6 +46,8 @@ function configure(deps: Deps) {
   // PayMongo's quick start (read 2026-12-26) creates sessions on /v2; older accounts use /v1.
   PAYMONGO_CHECKOUT_URLS = list(env("PAYMONGO_CHECKOUT_URL") ?? "https://api.paymongo.com/v2/checkout_sessions,https://api.paymongo.com/v1/checkout_sessions");
   PAYMONGO_REFUND_URL = env("PAYMONGO_REFUND_URL") ?? "https://api.paymongo.com/v1/refunds";
+  // A payment by QR Ph has its own refund address and gives a link the customer must open (docs.paymongo.com, "QRPH Refunds", read 2026-12-27).
+  PAYMONGO_QRPH_REFUND_URL = env("PAYMONGO_QRPH_REFUND_URL") ?? "https://refunds-api.paymongo.com/v1/refunds";
   PAYMONGO_METHODS = list(env("PAYMONGO_METHODS") ?? "qrph,gcash,paymaya,card");
   RESEND_API_KEY = env("RESEND_API_KEY") ?? "";
   MAIL_FROM = env("MAIL_FROM") ?? "SEA ESTATES <onboarding@resend.dev>";
@@ -107,9 +111,9 @@ function makeCtx(req: Request): Ctx {
   return { admin, pepper, ip };
 }
 
-async function allow(ctx: Ctx, bucket: string, perWindow: number, windowSeconds = 3600): Promise<boolean> {
+async function allow(ctx: Ctx, bucket: string, perWindow: number, windowSeconds = 3600, who = ctx.ip): Promise<boolean> {
   const { data, error } = await ctx.admin.rpc("consume_listing_inquiry_rate_limit", {
-    p_request_key_hash: await sha256Hex(ctx.pepper + ":report-order:" + bucket + ":" + ctx.ip),
+    p_request_key_hash: await sha256Hex(ctx.pepper + ":report-order:" + bucket + ":" + who),
     p_limit: perWindow,
     p_window_seconds: windowSeconds,
   });
@@ -181,33 +185,26 @@ async function tellStaff(ctx: Ctx, title: string, body: string) {
 
 function reportUrl(orderNo: string, code: string) { return SITE_URL + "/#/report/" + orderNo + "." + code; }
 
+// What this server can send by itself. A text reaches Philippine mobile numbers only.
+function canSend() { return { email: !!RESEND_API_KEY, sms: !!SEMAPHORE_API_KEY }; }
+// PayMongo waits ten seconds for an answer to its message, so nothing here may take longer than a few.
+const QUICKLY = () => AbortSignal.timeout(4000);
+
 // Email and SMS are best-effort: the link always shows on the customer's screen as well.
 async function notify(order: any, kind: "paid" | "ready" | "refunded" | "link", code: string, quick = false): Promise<{ email: boolean; sms: boolean }> {
-  const msg = noticeText(kind, order.lang, { orderNo: order.order_no, link: reportUrl(order.order_no, code), readyBy: order.ready_by && kind === "paid" ? manilaLabel(Date.parse(order.ready_by)) : undefined, quick });
-  const sent = { email: false, sms: false };
-  if (RESEND_API_KEY && order.contact_email) {
+  const msg = noticeText(kind, order.lang, { orderNo: order.order_no, link: reportUrl(order.order_no, code), readyBy: order.ready_by && kind === "paid" ? manilaLabel(Date.parse(order.ready_by)) : undefined, quick, claim: order.refund_state === "claim" ? order.refund_link : undefined });
+  const post = async (what: string, url: string, headers: Record<string, string>, body: unknown) => {
     try {
-      const r = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: { Authorization: "Bearer " + RESEND_API_KEY, "Content-Type": "application/json" },
-        body: JSON.stringify({ from: MAIL_FROM, to: [order.contact_email], subject: msg.subject, text: msg.text }),
-      });
-      sent.email = r.ok;
-      if (!r.ok) console.error("report-order email", r.status);
-    } catch (e) { console.error("report-order email", e instanceof Error ? e.message : e); }
-  }
-  if (SEMAPHORE_API_KEY && order.contact_phone) {
-    try {
-      const r = await fetch("https://api.semaphore.co/api/v4/messages", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ apikey: SEMAPHORE_API_KEY, number: order.contact_phone.replace(/[^\d+]/g, ""), message: msg.sms.slice(0, 300), sendername: SEMAPHORE_SENDER }),
-      });
-      sent.sms = r.ok;
-      if (!r.ok) console.error("report-order sms", r.status);
-    } catch (e) { console.error("report-order sms", e instanceof Error ? e.message : e); }
-  }
-  return sent;
+      const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body), signal: QUICKLY() });
+      if (!r.ok) console.error("report-order " + what, r.status);
+      return r.ok;
+    } catch (e) { console.error("report-order " + what, e instanceof Error ? e.message : e); return false; }
+  };
+  const [email, sms] = await Promise.all([
+    RESEND_API_KEY && order.contact_email ? post("email", "https://api.resend.com/emails", { Authorization: "Bearer " + RESEND_API_KEY }, { from: MAIL_FROM, to: [order.contact_email], subject: msg.subject, text: msg.text }) : false,
+    SEMAPHORE_API_KEY && order.contact_phone && isPhMobile(order.contact_phone) ? post("sms", "https://api.semaphore.co/api/v4/messages", {}, { apikey: SEMAPHORE_API_KEY, number: cleanMobile(order.contact_phone), message: msg.sms, sendername: SEMAPHORE_SENDER }) : false,
+  ]);
+  return { email, sms };
 }
 
 // Starts the quick report job now (.github/workflows/location-quick-report.yml). Best-effort:
@@ -218,7 +215,7 @@ async function startQuickJob(): Promise<boolean> {
     const r = await fetch("https://api.github.com/repos/" + QUICK_JOB_REPO + "/actions/workflows/location-quick-report.yml/dispatches", {
       method: "POST",
       headers: { Authorization: "Bearer " + GITHUB_DISPATCH_TOKEN, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "report-order", "Content-Type": "application/json" },
-      body: JSON.stringify({ ref: "main" }),
+      body: JSON.stringify({ ref: "main" }), signal: QUICKLY(),
     });
     if (!r.ok) console.error("report-order quick job", r.status);
     return r.ok;
@@ -269,13 +266,37 @@ async function expireCheckout(sessionId: string) {
   if (!PAYMONGO_SECRET_KEY || !sessionId) return;
   for (const url of PAYMONGO_CHECKOUT_URLS) {
     try {
-      const r = await fetch(url + "/" + encodeURIComponent(sessionId) + "/expire", { method: "POST", headers: { Authorization: paymongoAuth(), Accept: "application/json" } });
+      const r = await fetch(url + "/" + encodeURIComponent(sessionId) + "/expire", { method: "POST", headers: { Authorization: paymongoAuth(), Accept: "application/json" }, signal: QUICKLY() });
       if (r.status !== 404) return;
     } catch (_e) { return; }
   }
 }
 
-const PUBLIC_COLUMNS = "id, order_no, link_hash, status, product, price_centavos, lat, lon, place, goal, lot, facts, shops, lang, ready_by, paid_at, created_at, checkout_at, paymongo_session_id, report, report_version, quick_report, quick_at, quick_note, quick_again, delivered_at, first_opened_at, rating, pin_changes, question, refunded_at, contact_email, contact_phone, contact_name";
+// Asks PayMongo about a checkout: its payment, "gone" when it knows no such checkout, or null when it did not answer. Its message can be late or lost,
+// and nobody may be told "nothing was charged", or be charged again, on our own guess.
+async function askPaymongo(sessionId: string): Promise<SessionPay | "gone" | null> {
+  if (!PAYMONGO_SECRET_KEY || !sessionId) return null;
+  for (const url of PAYMONGO_CHECKOUT_URLS) {
+    try {
+      const r = await fetch(url + "/" + encodeURIComponent(sessionId), { headers: { Authorization: paymongoAuth(), Accept: "application/json" }, signal: QUICKLY() });
+      if (r.status === 404) continue;
+      const body: any = r.ok ? await r.json() : null;
+      return body && body.data ? readSession(body.data) : null;
+    } catch (e) { console.error("report-order ask", e instanceof Error ? e.message : e); return null; }
+  }
+  return "gone";
+}
+// Takes the payment when PayMongo says the order's checkout was paid. True: it is paid now. False: PayMongo says it
+// is not. "gone" and null as above.
+async function paidAlready(ctx: Ctx, o: any): Promise<boolean | "gone" | null> {
+  const p = await askPaymongo(o.paymongo_session_id);
+  if (!p || p === "gone") return p;
+  if (!p.paid || p.reference !== o.order_no || !p.paymentId) return false;
+  const done = await takePayment(ctx, o, p, false);
+  return done.taken;
+}
+
+const PUBLIC_COLUMNS = "id, order_no, link_hash, status, product, price_centavos, lat, lon, place, goal, lot, facts, shops, lang, ready_by, paid_at, created_at, checkout_at, paymongo_session_id, report, report_version, quick_report, quick_at, quick_note, quick_again, quick_asked_at, delivered_at, first_opened_at, rating, pin_changes, question, asks, refunded_at, refund_state, refund_link, contact_email, contact_phone, contact_name";
 
 // Finds the order for a customer call. The same answer for "no such order" and "wrong code".
 async function customerOrder(ctx: Ctx, req: Request, orderNo: string): Promise<any> {
@@ -285,6 +306,15 @@ async function customerOrder(ctx: Ctx, req: Request, orderNo: string): Promise<a
   if (error) throw new HttpError(500, "Could not read the order");
   if (!data || !sameText(await sha256Hex(code), data.link_hash)) throw new HttpError(404, "Order not found");
   data._code = code;
+  // PayMongo's message may be on its way or lost, so an unpaid order is asked about before anything is said of it.
+  if (data.status === "awaiting_payment" || data.status === "expired") {
+    const paid = await paidAlready(ctx, data);
+    data._asked = paid;
+    if (paid === true) {
+      const { data: now } = await ctx.admin.from("report_orders").select(PUBLIC_COLUMNS).eq("id", data.id).maybeSingle();
+      if (now) { now._code = code; return now; }
+    }
+  }
   // An unpaid order lapses an hour after its checkout was opened. A late payment still reopens it.
   if (data.status === "awaiting_payment" && Date.now() - Date.parse(data.checkout_at || data.created_at) > ORDER_EXPIRES_MS) {
     const { data: moved } = await ctx.admin.from("report_orders").update({ status: "expired" }).eq("id", data.id).eq("status", "awaiting_payment").select("id");
@@ -297,7 +327,9 @@ async function customerOrder(ctx: Ctx, req: Request, orderNo: string): Promise<a
 const QUICK_WAIT_MS = 20 * 60 * 1000;
 
 function publicView(o: any, s: { priceCentavos: number; quick: boolean }) {
-  const waiting = o.status === "paid" || o.status === "preparing";
+  const waiting = o.status === "paid" || o.status === "preparing", asks: string[] = o.asks || [];
+  // The job was asked at the payment, and again after a change.
+  const asked = Math.max(Date.parse(o.paid_at || "") || 0, Date.parse(o.quick_asked_at || "") || 0), soon = asked > 0 && Date.now() - asked < QUICK_WAIT_MS;
   return {
     order_no: o.order_no, status: o.status, product: o.product, price_centavos: o.price_centavos,
     lat: o.lat, lon: o.lon, place: o.place, goal: o.goal, lot: o.lot, facts: o.facts, shops: o.shops || [], lang: o.lang,
@@ -309,11 +341,19 @@ function publicView(o: any, s: { priceCentavos: number; quick: boolean }) {
     report_version: o.status === "ready" ? o.report_version : 0,
     // The quick report shows only until the checked one is published.
     quick: waiting && o.quick_report ? o.quick_report : null,
-    quick_coming: waiting && !o.quick_report && !o.quick_note && s.quick && !!o.paid_at && Date.now() - Date.parse(o.paid_at) < QUICK_WAIT_MS,
+    quick_coming: waiting && !o.quick_report && !o.quick_note && s.quick && soon,
     // The shops were corrected, so the quick report is being counted again. The old one stays until then.
-    quick_again: waiting && !!o.quick_report && o.quick_again === true,
+    quick_again: waiting && !!o.quick_report && o.quick_again === true && soon,
     quick_at: waiting && o.quick_report ? o.quick_at : null,
     delivered_at: o.delivered_at,
+    // Whether PayMongo answered about an unpaid order. Without its answer the page does not say "nothing was charged".
+    pay_asked: o._asked === false,
+    // Past the promised time: the full refund promised on the pay page can be asked for here.
+    late: waiting && !!o.ready_by && Date.parse(o.ready_by) < Date.now(),
+    refund_asked: asks.includes("refund"),
+    refund_state: o.status === "refunded" ? o.refund_state || "sent" : null,
+    refund_link: o.status === "refunded" && o.refund_state === "claim" ? o.refund_link : null,
+    sent_to: maskContact(o.contact_email, o.contact_phone),
     current_price_centavos: s.priceCentavos,
   };
 }
@@ -374,6 +414,7 @@ async function getConfig(ctx: Ctx) {
     notice_version: PRIVACY_NOTICE_VERSION,
     methods: PAYMONGO_METHODS,
     quick: s.quick,
+    sends: canSend(),
   });
 }
 
@@ -384,31 +425,37 @@ async function createOrder(ctx: Ctx, req: Request) {
   if (!s.enabled && !(await staff(ctx, req))) return json({ error: "Location reports are not open for orders yet" }, 403);
   const v = validateOrder(body);
   if (!v.ok) return json({ error: v.error }, 400);
-  if (!(await allow(ctx, "order", 5))) return json({ error: "Too many orders from this connection. Please try again in an hour" }, 429);
+  // Twenty, not five: a mobile network puts many customers behind one address.
+  if (!(await allow(ctx, "order", 20))) return json({ error: "Too many orders from this connection. Please try again in an hour" }, 429);
   const due = await promise(ctx, s, Date.now());
   if (due === null) return json({ error: "Orders are paused for now. Please try again tomorrow" }, 503);
   if (!PAYMONGO_SECRET_KEY) return json({ error: "Online payment is not set up yet" }, 503);
+  // The page may have been open since before the price changed. Nobody pays a price they did not see.
+  const seen = Number(body.price_seen);
+  if (body.price_seen != null && seen !== s.priceCentavos) return json({ error: "The price has changed. Look at the new price, then press Pay again", price_centavos: s.priceCentavos }, 409);
 
   const key = str(req.headers.get("idempotency-key") || "", 200) || null;
   let order: any = null;
   if (key) {
     const { data } = await ctx.admin.from("report_orders").select("*").eq("idempotency_key", key).maybeSingle();
     if (data) order = data;
-    // The payment page did not open the first time and the customer changed an answer before trying again.
-    if (order && order.status === "awaiting_payment") {
-      const { data: fresh, error } = await ctx.admin.from("report_orders").update({ ...v.order }).eq("id", order.id).eq("status", "awaiting_payment").select("*").maybeSingle();
-      if (error) { console.error("report-order retry", error.message); throw new HttpError(500, "Could not save the order. Please try again"); }
-      if (fresh) order = fresh;
+    // The payment page did not open the first time, or the customer came back from it and changed an answer. The
+    // order stays one order: it takes the new answers and today's price, and its old payment page is closed.
+    if (order && (order.status === "awaiting_payment" || order.status === "expired")) {
+      if ((await paidAlready(ctx, order)) === true) order.status = "paid";
+      else {
+        await expireCheckout(order.paymongo_session_id);
+        const { data: fresh, error } = await ctx.admin.from("report_orders").update({ ...v.order, status: "awaiting_payment", price_centavos: s.priceCentavos }).eq("id", order.id).in("status", ["awaiting_payment", "expired"]).select("*").maybeSingle();
+        if (error) { console.error("report-order retry", error.message); throw new HttpError(500, "Could not save the order. Please try again"); }
+        if (fresh) order = fresh;
+      }
     }
+    // The key belongs to an order that is paid, and this is another question or another spot: the page takes a new key.
+    if (order && order.status !== "awaiting_payment" && !sameOrder(order, v.order)) return json({ error: "Please press Pay again", used: true }, 409);
   }
   // The same customer, spot and question, already paid: asked once, so nobody pays twice by accident.
   if (!order && body.again !== true) {
-    const since = new Date(Date.now() - 30 * 86400000).toISOString(), box = 0.001;
-    const { data: near } = await ctx.admin.from("report_orders").select("lat, lon, goal, contact_email, contact_phone").in("status", ["paid", "preparing", "ready"])
-      .gte("created_at", since).gte("lat", v.order.lat - box).lte("lat", v.order.lat + box).gte("lon", v.order.lon - box).lte("lon", v.order.lon + box).limit(50);
-    if ((near || []).some((o: any) => sameOrder(o, v.order) && [v.order.contact_email, v.order.contact_phone].some((c) => c && contactMatches(o, c)))) {
-      return json({ error: "You already paid for this report. Your link was sent when you paid", twice: true }, 409);
-    }
+    if (await paidTwin(ctx, v.order)) return json({ error: "You already paid for this report. Your link was sent when you paid", twice: true }, 409);
   }
   if (!order) {
     const now = new Date().toISOString();
@@ -431,8 +478,8 @@ async function createOrder(ctx: Ctx, req: Request) {
     await event(ctx, order.id, "created", { lang: order.lang, mode: order.goal && order.goal.mode, noted: cleanNoted(body.noted) });
     await count(ctx, "order_started");
   }
-  if (order.status !== "awaiting_payment") return json({ ok: true, order_no: order.order_no, status: order.status, duplicated: true });
   const code = await linkCode(ctx.pepper, order.id, order.order_no);
+  if (order.status !== "awaiting_payment") return json({ ok: true, order_no: order.order_no, code, status: order.status, duplicated: true });
   const checkout = await createCheckout(order, code);
   await ctx.admin.from("report_orders").update({ paymongo_session_id: checkout.id, checkout_at: new Date().toISOString() }).eq("id", order.id);
   return json({ ok: true, order_no: order.order_no, code, checkout_url: checkout.url, ready_by: new Date(due).toISOString(), price_centavos: order.price_centavos }, 201);
@@ -440,7 +487,9 @@ async function createOrder(ctx: Ctx, req: Request) {
 
 async function payAgain(ctx: Ctx, req: Request, orderNo: string) {
   const o = await customerOrder(ctx, req, orderNo);
-  if (o.status !== "awaiting_payment" && o.status !== "expired") return json({ error: "This order is already paid" }, 409);
+  if (o.status !== "awaiting_payment" && o.status !== "expired") return json({ error: "This order is already paid", paid: true }, 409);
+  // PayMongo could not be asked. Opening a second payment page now could charge the customer twice.
+  if (o._asked === null && o.paymongo_session_id) return json({ error: "PayMongo does not answer right now. Please try again in a minute" }, 503);
   if (!(await allow(ctx, "pay", 10))) return json({ error: "Too many tries. Please try again in an hour" }, 429);
   const checkout = await createCheckout(o, o._code);
   await ctx.admin.from("report_orders").update({ status: "awaiting_payment", paymongo_session_id: checkout.id, checkout_at: new Date().toISOString() }).eq("id", o.id).in("status", ["awaiting_payment", "expired"]);
@@ -477,7 +526,7 @@ async function saveFacts(ctx: Ctx, req: Request, orderNo: string) {
   if (error) throw new HttpError(500, "Could not save. Please try again");
   await event(ctx, o.id, patch.pin_changes ? "pin_changed" : "facts_added");
   // The quick report was counted for the old pin.
-  return json({ ok: true, again: patch.pin_changes ? await countAgain(ctx, o) : false });
+  return json({ ok: true, again: patch.pin_changes ? await countAgain(ctx, o, true) : false });
 }
 
 // What the customer knows about the shops nearby, sent from the order page: some have closed, one is missing.
@@ -493,15 +542,48 @@ async function saveShops(ctx: Ctx, req: Request, orderNo: string) {
   const n = (state: string) => said.filter((x) => x.state === state).length;
   await event(ctx, o.id, "shops_told", { closed: n("closed"), open: n("open"), missing: n("new") });
   const again = o.quick_report || !o.quick_note ? await countAgain(ctx, o) : false;
+  if (o.status === "ready") await asked(ctx, o, "shops");
   if (o.status === "ready") await tellStaff(ctx, "Shops corrected: " + o.order_no, "The customer says " + n("closed") + " closed, " + n("open") + " open and " + n("new") + " missing. Check them, then publish a corrected report.");
   return json({ ok: true, shops, again });
 }
-async function countAgain(ctx: Ctx, o: any): Promise<boolean> {
+async function countAgain(ctx: Ctx, o: any, moved = false): Promise<boolean> {
   if (!["paid", "preparing"].includes(o.status)) return false;
-  const { data, error } = await ctx.admin.rpc("report_quick_again", { p_id: o.id });
+  const { data, error } = await ctx.admin.rpc("report_quick_again", { p_id: o.id, p_moved: moved });
   if (error) { console.error("report-order count again", error.message); return false; }
   if (data === true) await startQuickJob();
   return data === true;
+}
+
+// Something the customer waits an answer for. It stays on the order until staff answer it, so it is not lost
+// when the note in the bell has been read.
+async function asked(ctx: Ctx, o: any, what: string) {
+  const { error } = await ctx.admin.from("report_orders").update({ asks: [...new Set([...(o.asks || []), what])] }).eq("id", o.id);
+  if (error) console.error("report-order asks", error.message);
+}
+
+// "Full refund if the report is late", as the pay page promises. A person of the office sends the money back.
+async function askRefund(ctx: Ctx, req: Request, orderNo: string) {
+  const o = await customerOrder(ctx, req, orderNo);
+  if (!["paid", "preparing"].includes(o.status) || !o.ready_by || Date.parse(o.ready_by) > Date.now()) return json({ error: "A refund can be asked for here when the report is late" }, 409);
+  if ((o.asks || []).includes("refund")) return json({ ok: true, repeated: true });
+  await asked(ctx, o, "refund");
+  await event(ctx, o.id, "refund_asked");
+  await tellStaff(ctx, "Refund asked: " + o.order_no, "The report is late and the customer asks for the money back. Open Report orders and refund it.");
+  return json({ ok: true });
+}
+
+// A slip in the email or number: the customer still has the page, but would never hear that the report is ready.
+async function saveContact(ctx: Ctx, req: Request, orderNo: string) {
+  const o = await customerOrder(ctx, req, orderNo), body = await readJson(req);
+  if (o.status === "refunded") return json({ error: "This order can no longer be changed" }, 409);
+  const v = validateOrder({ lat: o.lat, lon: o.lon, contact: { email: body.email, phone: body.phone }, consent: true });
+  if (!v.ok) return json({ error: v.error }, 400);
+  if (!(await allow(ctx, "contact", 5))) return json({ error: "Too many tries. Please try again in an hour" }, 429);
+  const { data, error } = await ctx.admin.from("report_orders").update({ contact_email: v.order.contact_email, contact_phone: v.order.contact_phone }).eq("id", o.id).select("*").maybeSingle();
+  if (error || !data) throw new HttpError(500, "Could not save. Please try again");
+  await event(ctx, o.id, "contact_changed");
+  const sent = await notify(data, "link", o._code);
+  return json({ ok: true, sent_to: maskContact(data.contact_email, data.contact_phone), sent: sent.email || sent.sms });
 }
 
 async function afterDelivery(ctx: Ctx, req: Request, orderNo: string, action: string) {
@@ -519,7 +601,7 @@ async function afterDelivery(ctx: Ctx, req: Request, orderNo: string, action: st
     const text = str(body.text, 600);
     if (text.length < 5) return json({ error: "Tell us which detail is wrong" }, 400);
     if (!(await allow(ctx, "wrong", 5))) return json({ error: "Too many messages. Please try again in an hour" }, 429);
-    await event(ctx, o.id, "wrong_detail", { text });
+    await event(ctx, o.id, "wrong_detail", { text }); await asked(ctx, o, "wrong");
     await tellStaff(ctx, "Wrong detail reported: " + o.order_no, text.slice(0, 300));
     return json({ ok: true });
   }
@@ -528,7 +610,7 @@ async function afterDelivery(ctx: Ctx, req: Request, orderNo: string, action: st
     if (text.length < 5) return json({ error: "Type your question" }, 400);
     if (o.question) return json({ error: "One follow-up question is included, and it was already asked" }, 409);
     await ctx.admin.from("report_orders").update({ question: text }).eq("id", o.id).is("question", null);
-    await event(ctx, o.id, "question", { text });
+    await event(ctx, o.id, "question", { text }); await asked(ctx, o, "question");
     await tellStaff(ctx, "Follow-up question: " + o.order_no, text.slice(0, 300));
     return json({ ok: true });
   }
@@ -549,17 +631,29 @@ async function afterDelivery(ctx: Ctx, req: Request, orderNo: string, action: st
 
 async function resend(ctx: Ctx, req: Request) {
   const body = await readJson(req);
-  const same = json({ ok: true, message: "If the order number and contact match, the link was sent again." });
+  // The same answer whether an order was found or not, so nobody can test whose orders are here.
+  const same = json({ ok: true, message: "If we find an order for this contact, the link is on its way." });
   if (!(await allow(ctx, "resend", 3))) return json({ error: "Too many tries. Please try again in an hour" }, 429);
-  const orderNo = str(body.order_no, 20).toUpperCase();
-  if (!isOrderNo(orderNo)) return same;
-  const { data: o } = await ctx.admin.from("report_orders").select("id, order_no, link_hash, lang, contact_email, contact_phone, ready_by").eq("order_no", orderNo).maybeSingle();
-  if (!o || !contactMatches(o, str(body.contact, 254))) return same;
-  const code = await linkCode(ctx.pepper, o.id, o.order_no);
-  // The server secret changed since the order was made: the old link stops and this one takes over.
-  if (!sameText(await sha256Hex(code), o.link_hash)) await ctx.admin.from("report_orders").update({ link_hash: await sha256Hex(code) }).eq("id", o.id);
-  await notify(o, "link", code);
-  await event(ctx, o.id, "link_resent");
+  const orderNo = str(body.order_no, 20).toUpperCase(), typed = str(body.contact, 254).toLowerCase(), mobile = cleanMobile(typed);
+  const pick = () => ctx.admin.from("report_orders").select("id, order_no, link_hash, lang, contact_email, contact_phone, ready_by, status");
+  let found: any[] = [];
+  if (isOrderNo(orderNo)) {
+    const { data: o } = await pick().eq("order_no", orderNo).maybeSingle();
+    if (o && contactMatches(o, typed)) found = [o];
+  } else if (!orderNo && (looksLikeEmail(typed) || mobile.length >= 9)) {
+    // No order number: the links of the last paid orders go to the contact itself, five times a day at most.
+    if (!(await allow(ctx, "resend-to", 5, 86400, typed))) return same;
+    const { data } = await pick().in("status", ["paid", "preparing", "ready"]).eq(looksLikeEmail(typed) ? "contact_email" : "contact_phone", looksLikeEmail(typed) ? typed : mobile).order("created_at", { ascending: false }).limit(3);
+    found = data || [];
+  }
+  for (const o of found) {
+    const code = await linkCode(ctx.pepper, o.id, o.order_no);
+    // The server secret changed since the order was made: the old link stops and this one takes over.
+    if (!sameText(await sha256Hex(code), o.link_hash)) await ctx.admin.from("report_orders").update({ link_hash: await sha256Hex(code) }).eq("id", o.id);
+    const sent = await notify(o, "link", code);
+    await event(ctx, o.id, "link_resent", { email: sent.email, sms: sent.sms });
+    if (!sent.email && !sent.sms) await tellStaff(ctx, "Send a link by hand: " + o.order_no, "The customer lost the link and it could not be sent by itself. Open the order, press Get the customer's link and send it to the contact on the order.");
+  }
   return same;
 }
 
@@ -599,23 +693,38 @@ async function webhook(ctx: Ctx, req: Request) {
   if (!check.ok) { console.error("report-order webhook refused:", check.reason); return json({ error: "Signature check failed" }, 401); }
   let body: any;
   try { body = JSON.parse(raw); } catch { return json({ error: "Invalid JSON body" }, 400); }
+  const back = readRefundEvent(body);
+  if (back) return await refundEnded(ctx, back);
   const ev = readPaidEvent(body);
   if (!ev || ev.type !== "checkout_session.payment.paid") return json({ ok: true, ignored: true });
   if (!isOrderNo(ev.reference) || !ev.paymentId) return json({ ok: true, ignored: true });
-  const { data: o } = await ctx.admin.from("report_orders").select("*").eq("order_no", ev.reference).maybeSingle();
-  if (!o) return json({ ok: true, ignored: true });
-  if (o.paymongo_payment_id === ev.paymentId) return json({ ok: true, repeated: true });
-  if (ev.amount < o.price_centavos) {
-    await event(ctx, o.id, "payment_short", { paid: ev.amount, price: o.price_centavos, payment: ev.paymentId }, "short:" + ev.paymentId);
-    await tellStaff(ctx, "Payment below the price: " + o.order_no, "PayMongo reported a payment smaller than the order's price. The order was not marked paid.");
+  const { data: o, error } = await ctx.admin.from("report_orders").select("*").eq("order_no", ev.reference).maybeSingle();
+  // PayMongo sends the message again when this call fails, so a database that is down loses nothing.
+  if (error) { console.error("report-order webhook read", error.message); return json({ error: "Could not read the order" }, 500); }
+  if (!o) {
+    // An unpaid order is cleared away after seven days, and a payment page can be paid after that.
+    await tellStaff(ctx, "Money without an order: " + ev.reference, "PayMongo took payment " + ev.paymentId + " for an order that is no longer here. Refund it in the PayMongo dashboard.");
     return json({ ok: true, ignored: true });
+  }
+  const done = await takePayment(ctx, o, ev, check.live);
+  return done.failed ? json({ error: "Could not record the payment" }, 500) : json({ ok: true, ...(done.repeated ? { repeated: true } : {}), ...(done.short ? { ignored: true } : {}) });
+}
+
+// Marks an order paid, once, however many times and by whichever way the news of the payment comes.
+async function takePayment(ctx: Ctx, o: any, ev: SessionPay, live: boolean): Promise<{ taken: boolean; repeated?: boolean; short?: boolean; failed?: boolean }> {
+  if (o.paymongo_payment_id === ev.paymentId) return { taken: true, repeated: true };
+  if (ev.amount < o.price_centavos) {
+    if (await event(ctx, o.id, "payment_short", { paid: ev.amount, price: o.price_centavos, payment: ev.paymentId }, "short:" + ev.paymentId)) {
+      await tellStaff(ctx, "Payment below the price: " + o.order_no, "PayMongo reported a payment smaller than the order's price. The order was not marked paid.");
+    }
+    return { taken: false, short: true };
   }
   if (o.status !== "awaiting_payment" && o.status !== "expired") {
     // A second payment for an order that is already paid: keep the record and let staff refund it.
     if (await event(ctx, o.id, "extra_payment", { payment: ev.paymentId, amount: ev.amount }, "extra:" + ev.paymentId)) {
       await tellStaff(ctx, "Second payment on " + o.order_no, "This order was paid twice. Refund payment " + ev.paymentId + " in PayMongo.");
     }
-    return json({ ok: true, repeated: true });
+    return { taken: true, repeated: true };
   }
   const s = await settings(ctx);
   const due = (await promise(ctx, { dailyCap: Math.max(1, s.dailyCap), cutoffHour: s.cutoffHour }, Date.now())) ?? readySlot(Date.now(), s.cutoffHour, 1).dueMs;
@@ -623,30 +732,57 @@ async function webhook(ctx: Ctx, req: Request) {
   const { data: moved, error } = await ctx.admin.from("report_orders")
     .update({ status: "paid", paymongo_payment_id: ev.paymentId, paymongo_session_id: ev.sessionId || o.paymongo_session_id, payment_method: ev.method || null, paid_at: now, ready_by: new Date(due).toISOString() })
     .eq("id", o.id).in("status", ["awaiting_payment", "expired"]).select("*");
-  if (error) { console.error("report-order mark paid", error.message); return json({ error: "Could not record the payment" }, 500); }
-  if (!moved || !moved.length) return json({ ok: true, repeated: true });
-  await event(ctx, o.id, "paid", { method: ev.method, live: check.live, amount: ev.amount }, "paid:" + ev.paymentId);
+  if (error) { console.error("report-order mark paid", error.message); return { taken: false, failed: true }; }
+  if (!moved || !moved.length) return { taken: true, repeated: true };
+  await event(ctx, o.id, "paid", { method: ev.method, live, amount: ev.amount }, "paid:" + ev.paymentId);
   await count(ctx, "paid");
   await tellStaff(ctx, "New paid location report: " + o.order_no, "Ready by " + manilaLabel(due) + ". Open Report orders to prepare it.");
-  await notify(moved[0], "paid", await linkCode(ctx.pepper, o.id, o.order_no), s.quick);
-  if (s.quick) await startQuickJob();
+  // The question before payment stops a second order only when the first was paid by then. Two open tabs get past it.
+  const twin = await paidTwin(ctx, moved[0]);
+  if (twin) await tellStaff(ctx, "Maybe paid twice: " + o.order_no, "The same customer also paid " + twin + " for the same spot and question. Ask them, then refund one.");
+  await Promise.all([notify(moved[0], "paid", await linkCode(ctx.pepper, o.id, o.order_no), s.quick), s.quick ? startQuickJob() : false]);
+  return { taken: true };
+}
+
+// Another paid order of the last 30 days for the same person, spot and question.
+async function paidTwin(ctx: Ctx, o: any): Promise<string> {
+  const since = new Date(Date.now() - 30 * 86400000).toISOString(), box = 0.001;
+  const { data: near } = await ctx.admin.from("report_orders").select("order_no, lat, lon, goal, contact_email, contact_phone").in("status", ["paid", "preparing", "ready"])
+    .gte("created_at", since).gte("lat", o.lat - box).lte("lat", o.lat + box).gte("lon", o.lon - box).lte("lon", o.lon + box).limit(50);
+  const hit = (near || []).find((x: any) => x.order_no !== o.order_no && sameOrder(x, o) && [o.contact_email, o.contact_phone].some((c) => c && contactMatches(x, c)));
+  return hit ? hit.order_no : "";
+}
+
+// PayMongo says how a refund ended. One to QR Ph fails when the customer did not open the link in three days.
+async function refundEnded(ctx: Ctx, r: { refundId: string; paymentId: string; status: string }) {
+  if (!r.refundId || (r.status !== "succeeded" && r.status !== "failed")) return json({ ok: true, ignored: true });
+  const state = r.status === "succeeded" ? "done" : "failed";
+  const { data: moved, error } = await ctx.admin.from("report_orders").update({ refund_state: state }).eq("refund_id", r.refundId).eq("status", "refunded").in("refund_state", ["sent", "claim"]).select("id, order_no");
+  if (error) { console.error("report-order refund message", error.message); return json({ error: "Could not record the refund" }, 500); }
+  if (!moved || !moved.length) return json({ ok: true, ignored: true });
+  await event(ctx, moved[0].id, state === "done" ? "refund_done" : "refund_failed", { refund: r.refundId }, "refund-end:" + r.refundId);
+  if (state === "failed") await tellStaff(ctx, "Refund did not arrive: " + moved[0].order_no, "The customer did not collect it in time, or the bank refused it. Open the order and refund it again.");
   return json({ ok: true });
 }
 
 // ---- Staff calls -------------------------------------------------------------------------------
 
-const ADMIN_LIST = "id, order_no, status, product, price_centavos, lat, lon, place, goal, lang, contact_name, contact_email, contact_phone, broker_followup, listing_id, payment_method, paid_at, ready_by, delivered_at, first_opened_at, refunded_at, refund_reason, rating, invoice_no, report_version, question, created_at";
+const ADMIN_LIST = "id, order_no, status, product, price_centavos, lat, lon, place, goal, lang, contact_name, contact_email, contact_phone, broker_followup, listing_id, payment_method, paid_at, ready_by, delivered_at, first_opened_at, refunded_at, refund_reason, refund_state, rating, invoice_no, report_version, question, asks, quick_at, quick_note, created_at";
 
 async function adminCall(ctx: Ctx, req: Request, parts: string[]) {
   const who = await staff(ctx, req);
   if (!who) return json({ error: "Staff sign-in required" }, 401);
   if (req.method === "GET" && parts[1] === "orders" && !parts[2]) {
-    const { data, error } = await ctx.admin.from("report_orders").select(ADMIN_LIST).order("created_at", { ascending: false }).limit(300);
+    const read = () => ctx.admin.from("report_orders").select(ADMIN_LIST + ", paymongo_session_id, checkout_at").order("created_at", { ascending: false }).limit(300);
+    let { data, error } = await read();
     if (error) throw new HttpError(500, "Could not read the orders");
+    // Somebody may have paid and closed the page while PayMongo's message was lost. Nobody else would ever ask.
+    const open = (data || []).filter((o: any) => (o.status === "awaiting_payment" || o.status === "expired") && o.paymongo_session_id && Date.now() - Date.parse(o.checkout_at || o.created_at) < 3 * 86400000).slice(0, 10);
+    if ((await Promise.all(open.map((o: any) => paidAlready(ctx, o)))).includes(true)) ({ data, error } = await read());
     const since = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
     const { data: funnel } = await ctx.admin.from("report_funnel_daily").select("day, step, n").gte("day", since);
     const s = await settings(ctx);
-    return json({ orders: data || [], funnel: funnel || [], settings: s, payments_ready: !!PAYMONGO_SECRET_KEY, webhook_ready: !!PAYMONGO_WEBHOOK_SECRET, email_ready: !!RESEND_API_KEY, sms_ready: !!SEMAPHORE_API_KEY });
+    return json({ orders: (data || []).map(({ paymongo_session_id: _s, checkout_at: _c, ...o }: any) => o), funnel: funnel || [], settings: s, payments_ready: !!PAYMONGO_SECRET_KEY, webhook_ready: !!PAYMONGO_WEBHOOK_SECRET, email_ready: !!RESEND_API_KEY, sms_ready: !!SEMAPHORE_API_KEY });
   }
   const id = str(parts[2], 40);
   if (parts[1] !== "orders" || !/^[0-9a-f-]{36}$/.test(id)) return json({ error: "Not found" }, 404);
@@ -685,7 +821,7 @@ async function adminCall(ctx: Ctx, req: Request, parts: string[]) {
   }
   if (action === "check" || action === "publish") {
     const body = await readJson(req, 700_000);
-    const problems = [...validateReport(body.report, o.order_no), ...(body.report && typeof body.report === "object" ? numberGuard(body.report, [o.price_centavos / 100]) : [])];
+    const problems = [...validateReport(body.report, o.order_no), ...wrongSpot(body.report, o), ...(body.report && typeof body.report === "object" ? numberGuard(body.report, [o.price_centavos / 100]) : [])];
     if (action === "check") return json({ ok: problems.length === 0, problems });
     if (problems.length) return json({ error: "The report was not published", problems }, 422);
     if (!["paid", "preparing", "ready"].includes(o.status)) return json({ error: "Only a paid order can receive a report" }, 409);
@@ -693,8 +829,10 @@ async function adminCall(ctx: Ctx, req: Request, parts: string[]) {
     const now = new Date().toISOString();
     // A report started from the quick one loses its "not yet checked" mark here: a person is publishing it.
     const report = { ...(body.report as Record<string, unknown>), about: { ...((body.report as any).about || {}), version: o.report_version + 1, quick: undefined, quick_notes: undefined } };
+    // Publishing a corrected report answers what the customer said was wrong. A question still needs its own answer.
+    const asks = (o.asks || []).filter((x: string) => x !== "wrong" && x !== "shops" && x !== "refund");
     const { data: moved, error: upErr } = await ctx.admin.from("report_orders")
-      .update({ report, report_version: o.report_version + 1, status: "ready", checked_by: who.id, delivered_at: o.delivered_at || now })
+      .update({ asks, report, report_version: o.report_version + 1, status: "ready", checked_by: who.id, delivered_at: o.delivered_at || now })
       .eq("id", id).in("status", ["paid", "preparing", "ready"]).select("*");
     if (upErr || !moved || !moved.length) { console.error("report-order publish", upErr && upErr.message); return json({ error: "Could not save the report" }, 500); }
     await event(ctx, id, first ? "published" : "corrected", { version: o.report_version + 1 }, null, who.id);
@@ -702,27 +840,53 @@ async function adminCall(ctx: Ctx, req: Request, parts: string[]) {
     const sent = await notify(moved[0], "ready", await linkCode(ctx.pepper, o.id, o.order_no));
     return json({ ok: true, version: o.report_version + 1, notified: sent });
   }
+  if (action === "answered") {
+    if (!(o.asks || []).length) return json({ ok: true });
+    const { error: ansErr } = await ctx.admin.from("report_orders").update({ asks: [] }).eq("id", id);
+    if (ansErr) throw new HttpError(500, "Could not save");
+    await event(ctx, id, "answered", { asks: o.asks }, null, who.id);
+    return json({ ok: true });
+  }
   if (action === "refund") {
     const body = await readJson(req);
-    const reason = str(body.reason, 400);
+    const reason = str(body.reason, 400), byHand = body.by_hand === true;
     if (reason.length < 3) return json({ error: "Give the reason for the refund" }, 400);
-    if (!["paid", "preparing", "ready"].includes(o.status) || !o.paymongo_payment_id) return json({ error: "Only a paid order can be refunded" }, 409);
-    if (!PAYMONGO_SECRET_KEY) return json({ error: "Online payment is not set up" }, 503);
-    const r = await fetch(PAYMONGO_REFUND_URL, {
-      method: "POST",
-      headers: { Authorization: paymongoAuth(), "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ data: { attributes: { amount: o.price_centavos, payment_id: o.paymongo_payment_id, reason: "others", notes: reason.slice(0, 250) } } }),
-    });
-    const text = await r.text();
-    let refundId = "";
-    try { refundId = String(JSON.parse(text).data.id || ""); } catch (_e) { /* not JSON */ }
-    if (!r.ok || !refundId) { console.error("report-order refund", r.status, text.slice(0, 300)); return json({ error: "PayMongo did not accept the refund (" + r.status + "). Refund it in the PayMongo dashboard, then try again" }, 502); }
+    // A refund that did not arrive can be sent again.
+    const again = o.status === "refunded" && o.refund_state === "failed";
+    if ((!["paid", "preparing", "ready"].includes(o.status) && !again) || !o.paymongo_payment_id) return json({ error: "Only a paid order can be refunded" }, 409);
+    let refundId = "", claim = "";
+    // `by_hand`: the money went back in the PayMongo dashboard or by a bank transfer, so only the record is made.
+    if (!byHand) {
+      if (!PAYMONGO_SECRET_KEY) return json({ error: "Online payment is not set up" }, 503);
+      const qr = /qr/i.test(o.payment_method || "");
+      let r: Response | null = null, text = "";
+      for (const url of qr ? [PAYMONGO_QRPH_REFUND_URL, PAYMONGO_REFUND_URL] : [PAYMONGO_REFUND_URL]) {
+        r = await fetch(url, {
+          method: "POST",
+          headers: { Authorization: paymongoAuth(), "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ data: { attributes: { amount: o.price_centavos, payment_id: o.paymongo_payment_id, reason: "others", notes: reason.slice(0, 250) } } }),
+        });
+        text = await r.text();
+        if (r.status !== 404 || /resource_not_found|payment_not_found/.test(text)) break;
+      }
+      let link = "";
+      try { const d = JSON.parse(text).data; refundId = String(d.id || ""); link = String((d.attributes || {}).transfer_link || ""); } catch (_e) { /* not JSON */ }
+      if (!r || !r.ok || !refundId) {
+        // Two people pressed at the same moment: the other one's refund stands.
+        const { data: now } = await ctx.admin.from("report_orders").select("status, refund_state").eq("id", id).maybeSingle();
+        if (now && now.status === "refunded" && now.refund_state !== "failed") return json({ ok: true, repeated: true });
+        console.error("report-order refund", r && r.status, text.slice(0, 300));
+        return json({ error: refundRefusal(r ? r.status : 0, text), by_hand: true }, 502);
+      }
+      if (/^https:\/\/[a-z0-9.-]*paymongo[a-z0-9.-]*\.com\//i.test(link)) claim = link.slice(0, 500);
+    }
     const now = new Date().toISOString();
-    const { data: moved } = await ctx.admin.from("report_orders").update({ status: "refunded", refund_id: refundId, refund_reason: reason, refunded_at: now }).eq("id", id).select("*");
-    await event(ctx, id, "refunded", { reason, refund: refundId }, "refund:" + refundId, who.id);
-    await count(ctx, "refunded");
-    const sent = moved && moved.length ? await notify(moved[0], "refunded", await linkCode(ctx.pepper, o.id, o.order_no)) : { email: false, sms: false };
-    return json({ ok: true, notified: sent });
+    const { data: moved, error: refErr } = await ctx.admin.from("report_orders").update({ status: "refunded", refund_id: refundId || null, refund_reason: reason, refunded_at: now, refund_state: claim ? "claim" : "sent", refund_link: claim || null, asks: [] }).eq("id", id).select("*");
+    if (refErr || !moved || !moved.length) { console.error("report-order refund record", refErr && refErr.message); return json({ error: "The money was sent back, but the order could not be marked. Record it here again as sent back by hand", by_hand: true }, 500); }
+    await event(ctx, id, "refunded", { reason, refund: refundId || "by hand" }, refundId ? "refund:" + refundId : null, who.id);
+    if (!again) await count(ctx, "refunded");
+    const sent = await notify(moved[0], "refunded", await linkCode(ctx.pepper, o.id, o.order_no));
+    return json({ ok: true, refund_id: refundId, claim, notified: sent });
   }
   if (action === "invoice") {
     const body = await readJson(req);
@@ -762,6 +926,8 @@ export function makeHandler(deps: Deps) {
       if (c === "facts") return await saveFacts(ctx, req, b);
       if (c === "shops") return await saveShops(ctx, req, b);
       if (c === "pay") return await payAgain(ctx, req, b);
+      if (c === "refund") return await askRefund(ctx, req, b);
+      if (c === "contact") return await saveContact(ctx, req, b);
       if (c === "rating" || c === "wrong" || c === "question" || c === "broker") return await afterDelivery(ctx, req, b, c);
     }
     if (a === "resend" && req.method === "POST") return await resend(ctx, req);

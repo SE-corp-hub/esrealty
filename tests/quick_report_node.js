@@ -59,6 +59,13 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == 
   c("the road the customer names moves the easy-to-reach part", acc("Main road") >= 20 && acc("No road yet") <= 5 && acc("Barangay road") >= 14 && acc("Main road") > acc("Narrow street or alley"));
   c("a main road the map does not show is pointed out", main.location.notes.some((s) => /check that the pin sits on the lot/.test(s)));
 
+  const every = at("farm").businesses.map((x) => x.name), unbacked = [];
+  for (const d of ["farm", "noroad", "bauan"]) for (const name of every) {
+    const x = quick(at(d), { order_no: NO, goal: { mode: "idea", ideas: ["sari-sari store", name] }, lot: small, place: {} }, "2026-12-26");
+    if (x.report && problems(x.report).length) unbacked.push(d + " " + name + " " + JSON.stringify(problems(x.report)[0]));
+  }
+  c("whatever is asked as the second idea, every figure in its sentence is backed, in a town, on a farm and with no road", every.length >= 40 && unbacked.length === 0, unbacked.slice(0, 3).join(" | "));
+
   /* 3. When no quick report is made */
   const thin = data(); thin.refund = ["Map coverage is under half of what similar places show"];
   c("thin data is left to a person, with the reason", /too thin/.test(quick(thin, best, "2026-12-26").skip || "") && /under half/.test(quick(thin, best, "2026-12-26").skip));

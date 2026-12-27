@@ -48,6 +48,10 @@ create table if not exists public.report_orders (
   refund_id text check (refund_id is null or length(refund_id) <= 120),
   refund_reason text check (refund_reason is null or length(refund_reason) <= 400),
   refunded_at timestamptz,
+  -- A refund to QR Ph waits until the customer opens this link and says where the money goes (three days).
+  refund_link text check (refund_link is null or length(refund_link) <= 500),
+  -- sent: PayMongo took it, or it was sent back by hand. claim: waiting for the customer. done, failed: how it ended.
+  refund_state text check (refund_state is null or refund_state in ('sent', 'claim', 'done', 'failed')),
   ready_by timestamptz,
   report jsonb check (report is null or (jsonb_typeof(report) = 'object' and octet_length(report::text) <= 600000)),
   report_version integer not null default 0 check (report_version >= 0),
@@ -61,7 +65,9 @@ create table if not exists public.report_orders (
   -- Set when somebody corrected the shops: the job counts again and replaces the quick report. The old one stays
   -- on the page until then. Three times at most for one order.
   quick_again boolean not null default false,
-  quick_agains smallint not null default 0 check (quick_agains between 0 and 3),
+  quick_agains smallint not null default 0 check (quick_agains between 0 and 4),
+  -- When the job was last asked to count again. The page promises a new count for twenty minutes, not for ever.
+  quick_asked_at timestamptz,
   checked_by uuid references auth.users (id) on delete set null,
   delivered_at timestamptz,
   first_opened_at timestamptz,
@@ -69,6 +75,8 @@ create table if not exists public.report_orders (
   invoice_no text check (invoice_no is null or length(invoice_no) <= 60),
   pin_changes smallint not null default 0 check (pin_changes between 0 and 1),
   question text check (question is null or length(question) <= 600),
+  -- What the customer asked and nobody answered yet: question, wrong, shops, refund. The queue shows these first.
+  asks text[] not null default '{}' check (asks <@ array['question', 'wrong', 'shops', 'refund']),
   overdue_alerted_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -204,30 +212,60 @@ $function$;
 revoke all on function public.report_shops_near(double precision, double precision) from public, anon, authenticated;
 grant execute on function public.report_shops_near(double precision, double precision) to service_role;
 
--- Asks the job to count an order again after its shops were corrected or its pin was moved. True when it will.
-create or replace function public.report_quick_again(p_id uuid)
+-- Asks the job to count an order again after its shops were corrected (three times at most) or its pin was moved
+-- (once, always). True when it will. After a move the first report is taken away: it was about another spot.
+create or replace function public.report_quick_again(p_id uuid, p_moved boolean default false)
 returns boolean language plpgsql security definer set search_path to 'public' as $function$
 declare n integer;
 begin
+  if p_moved then update public.report_orders set quick_report = null, quick_at = null, quick_again = false, quick_claimed_at = null where id = p_id and status in ('paid', 'preparing'); end if;
   if exists (select 1 from public.site_settings s where s.key = 'locationReport' and s.value ->> 'quick' = 'false') then return false; end if;
   -- Already in line and not picked up yet: the next run reads the newest answers anyway.
   if exists (select 1 from public.report_orders where id = p_id and status in ('paid', 'preparing') and quick_again and quick_claimed_at is null) then return true; end if;
   -- Without a claim a run that is still counting the old answers can no longer save them (report_quick_save).
-  update public.report_orders set quick_again = quick_report is not null, quick_note = null, quick_tries = 0, quick_claimed_at = null, quick_agains = quick_agains + 1
-  where id = p_id and status in ('paid', 'preparing') and quick_agains < 3 and paid_at > now() - interval '7 days';
+  update public.report_orders set quick_again = p_moved or quick_report is not null, quick_note = null, quick_tries = 0, quick_claimed_at = null, quick_agains = quick_agains + 1, quick_asked_at = now()
+  where id = p_id and status in ('paid', 'preparing') and quick_agains < (case when p_moved then 4 else 3 end) and paid_at > now() - interval '7 days';
   get diagnostics n = row_count;
   if n > 0 then insert into public.report_events (order_id, kind) values (p_id, 'quick_again'); end if;
   return n > 0;
 end;
 $function$;
-revoke all on function public.report_quick_again(uuid) from public, anon, authenticated;
-grant execute on function public.report_quick_again(uuid) to service_role;
+revoke all on function public.report_quick_again(uuid, boolean) from public, anon, authenticated;
+grant execute on function public.report_quick_again(uuid, boolean) to service_role;
 
 -- 5b. The quick report job (tools/location/quick_job.js, every five minutes) ---------------------
+-- No quick report for this order (thin data, or the job failed twice): the reason is kept and the
+-- Super Admins hear once, so a person prepares it by hand.
+create or replace function public.report_quick_skip(p_id uuid, p_note text)
+returns boolean language plpgsql security definer set search_path to 'public' as $function$
+declare no text;
+begin
+  -- A second count that fails leaves the first report where it is; the person who checks it hears.
+  update public.report_orders set quick_again = false where id = p_id and quick_again and quick_report is not null returning order_no into no;
+  if no is not null then
+    insert into public.report_events (order_id, kind, detail) values (p_id, 'quick_again_failed', jsonb_build_object('why', left(coalesce(p_note, ''), 400)));
+    perform public.report_notify_staff('Count the shops by hand: ' || no, 'The customer or the office corrected the shops, but the automatic report could not be made again (' || left(coalesce(p_note, ''), 300) || ').');
+    return true;
+  end if;
+  update public.report_orders set quick_note = left(coalesce(nullif(p_note, ''), 'No reason given'), 400), quick_again = false
+  where id = p_id and quick_report is null and quick_note is null
+  returning order_no into no;
+  if no is null then return false; end if;
+  insert into public.report_events (order_id, kind, detail) values (p_id, 'quick_skipped', jsonb_build_object('why', left(coalesce(p_note, ''), 400)));
+  perform public.report_notify_staff('No quick report: ' || no, 'The automatic report was not made (' || left(coalesce(p_note, ''), 300) || '). Prepare this one by hand.');
+  return true;
+end;
+$function$;
+revoke all on function public.report_quick_skip(uuid, text) from public, anon, authenticated;
+grant execute on function public.report_quick_skip(uuid, text) to service_role;
+
 -- How many paid orders still wait for their quick report. Zero when the owner switched it off
--- (settings row with quick = false).
+-- (settings row with quick = false). First, an order whose second and last try was cut off half way
+-- goes to a person: nobody else would hear of it.
 create or replace function public.report_quick_waiting()
 returns integer language sql security definer set search_path to 'public' as $function$
+  select public.report_quick_skip(d.id, 'The automatic job was cut off twice') from public.report_orders d
+    where d.status in ('paid', 'preparing') and (d.quick_again or (d.quick_report is null and d.quick_note is null)) and d.quick_tries >= 2 and d.quick_claimed_at < now() - interval '10 minutes';
   select case when exists (select 1 from public.site_settings s where s.key = 'locationReport' and s.value ->> 'quick' = 'false') then 0
     else (select count(*)::integer from public.report_orders w
       where w.status in ('paid', 'preparing') and (w.quick_again or (w.quick_report is null and w.quick_note is null)) and w.quick_tries < 2
@@ -278,31 +316,6 @@ $function$;
 revoke all on function public.report_quick_save(uuid, jsonb) from public, anon, authenticated;
 grant execute on function public.report_quick_save(uuid, jsonb) to service_role;
 
--- No quick report for this order (thin data, or the job failed twice): the reason is kept and the
--- Super Admins hear once, so a person prepares it by hand.
-create or replace function public.report_quick_skip(p_id uuid, p_note text)
-returns boolean language plpgsql security definer set search_path to 'public' as $function$
-declare no text;
-begin
-  -- A second count that fails leaves the first report where it is; the person who checks it hears.
-  update public.report_orders set quick_again = false where id = p_id and quick_again and quick_report is not null returning order_no into no;
-  if no is not null then
-    insert into public.report_events (order_id, kind, detail) values (p_id, 'quick_again_failed', jsonb_build_object('why', left(coalesce(p_note, ''), 400)));
-    perform public.report_notify_staff('Count the shops by hand: ' || no, 'The customer or the office corrected the shops, but the automatic report could not be made again (' || left(coalesce(p_note, ''), 300) || ').');
-    return true;
-  end if;
-  update public.report_orders set quick_note = left(coalesce(nullif(p_note, ''), 'No reason given'), 400)
-  where id = p_id and quick_report is null and quick_note is null
-  returning order_no into no;
-  if no is null then return false; end if;
-  insert into public.report_events (order_id, kind, detail) values (p_id, 'quick_skipped', jsonb_build_object('why', left(coalesce(p_note, ''), 400)));
-  perform public.report_notify_staff('No quick report: ' || no, 'The automatic report was not made (' || left(coalesce(p_note, ''), 300) || '). Prepare this one by hand.');
-  return true;
-end;
-$function$;
-revoke all on function public.report_quick_skip(uuid, text) from public, anon, authenticated;
-grant execute on function public.report_quick_skip(uuid, text) to service_role;
-
 -- 6. Clean-up of old personal data (extends migration 0010; off until RETENTION_CLEANUP = on) ----
 create or replace function public.retention_sweep(p_dry_run boolean default true)
 returns table(what text, rows_found bigint, deleted boolean)
@@ -337,12 +350,15 @@ begin
   return next;
   -- Paid orders keep the report; the person's details go after 24 months.
   select count(*) into n from public.report_orders
-    where status in ('ready', 'refunded') and created_at < now() - interval '24 months'
+    where status in ('paid', 'preparing', 'ready', 'refunded') and created_at < now() - interval '24 months'
       and (contact_name is not null or contact_email is not null or contact_phone is not null);
   what := 'contact details on location report orders older than 24 months'; rows_found := n; deleted := false;
   if not p_dry_run and n > 0 then
-    update public.report_orders set contact_name = null, contact_email = null, contact_phone = null, question = null
-      where status in ('ready', 'refunded') and created_at < now() - interval '24 months'
+    -- The history keeps what happened and when, not the customer's own words, which may hold a name or a number.
+    update public.report_events e set detail = '{}'::jsonb from public.report_orders o
+      where e.order_id = o.id and e.detail ? 'text' and o.created_at < now() - interval '24 months';
+    update public.report_orders set contact_name = null, contact_email = null, contact_phone = null, question = null, facts = '{}'::jsonb
+      where status in ('paid', 'preparing', 'ready', 'refunded') and created_at < now() - interval '24 months'
         and (contact_name is not null or contact_email is not null or contact_phone is not null);
     deleted := true;
   end if;

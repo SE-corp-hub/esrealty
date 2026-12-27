@@ -265,6 +265,10 @@
     "Rivals by name and distance": "Mga kakumpitensya, may pangalan at layo",
     "See a sample report": "Tingnan ang sample na report",
     "Get the report, {price}": "Kunin ang report, {price}",
+    "We cannot reach the order desk. Check your signal.": "Hindi maabot ang order desk. Tingnan ang signal mo.",
+    "Try again": "Subukan muli",
+    "The area numbers did not load. Check your signal.": "Hindi nag-load ang mga numero ng lugar. Tingnan ang signal mo.",
+    "Something went wrong. Please try again": "May nangyaring mali. Subukan muli.",
     "Orders are paused today. Please come back tomorrow.": "Naka-pause ang mga order ngayon. Bumalik bukas.",
     "Orders open soon. You can still talk to a broker about this lot.": "Malapit nang magbukas ang mga order. Maaari ka pa ring makipag-usap sa broker tungkol sa loteng ito.",
     "Talk to a broker": "Makipag-usap sa broker",
@@ -307,6 +311,15 @@
     "Where do we send the link?": "Saan namin ipapadala ang link?",
     "Email": "Email", "Mobile number": "Numero ng mobile", "Your name (optional)": "Pangalan mo (opsyonal)",
     "Give an email or a mobile number. One is enough.": "Magbigay ng email o numero ng mobile. Sapat na ang isa.",
+    "How do we reach you?": "Paano ka namin maaabot?",
+    "After you pay, your link shows on the screen. Keep it.": "Pagkabayad mo, lalabas ang link mo sa screen. Itabi ito.",
+    "We send it by email.": "Ipapadala namin sa email.",
+    "We send it by text.": "Ipapadala namin sa text.",
+    "Mobile number (optional)": "Numero ng mobile (opsyonal)",
+    "Give your email, so we can send the link.": "Ibigay ang email mo para maipadala namin ang link.",
+    "Give your mobile number, so we can send the link.": "Ibigay ang numero ng mobile mo para maipadala namin ang link.",
+    "Add your email too. We cannot send a text to a number outside the Philippines.": "Ilagay din ang email mo. Hindi kami makapag-text sa numerong nasa labas ng Pilipinas.",
+    "The price is now {price}. Press Pay to go on.": "Ang presyo ngayon ay {price}. Pindutin ang Magbayad para magpatuloy.",
     "I agree that SEA ESTATES uses these details to prepare and send my report, as the privacy notice says.": "Pumapayag akong gamitin ng SEA ESTATES ang mga detalyeng ito para ihanda at ipadala ang report ko, ayon sa privacy notice.",
     "Privacy notice": "Privacy notice",
     "A SEA ESTATES broker may contact me about this lot.": "Maaari akong tawagan ng broker ng SEA ESTATES tungkol sa loteng ito.",
@@ -325,6 +338,25 @@
     "Waiting for your payment": "Hinihintay ang bayad mo",
     "Your order is saved for one hour. Pay now to start the report.": "Naka-save ang order mo nang isang oras. Magbayad na para masimulan ang report.",
     "Pay now": "Magbayad na",
+    "Change my answers": "Palitan ang mga sagot ko",
+    "Checking your payment": "Tinitingnan ang bayad mo",
+    "This takes a few seconds. The page goes on by itself.": "Ilang segundo lang ito. Kusang tutuloy ang pahina.",
+    "Your payment did not reach us": "Hindi dumating sa amin ang bayad mo",
+    "If your money was taken, do not pay again. This page checks every minute.": "Kung nabawas na ang pera mo, huwag nang magbayad ulit. Tinitingnan ito ng pahina bawat minuto.",
+    "We reach you at {contact}. Wrong?": "Maaabot ka namin sa {contact}. Mali ba?",
+    "Use this instead": "Ito ang gamitin",
+    "Saved. We sent your link there.": "Na-save. Ipinadala namin doon ang link mo.",
+    "Your report is late. We are sorry.": "Huli na ang report mo. Paumanhin.",
+    "You can wait for it, or get all your money back.": "Maaari kang maghintay, o kunin ang buong bayad mo.",
+    "Ask for my money back": "Ibalik ang bayad ko",
+    "We got your request. The office sends your money back.": "Natanggap namin ang hiling mo. Ibabalik ng opisina ang bayad mo.",
+    "Collect your refund": "Kunin ang refund mo",
+    "Choose the bank or e-wallet that gets your money. The link works for 3 days.": "Piliin ang bangko o e-wallet na tatanggap ng pera mo. Gumagana ang link nang 3 araw.",
+    "Choose where it goes": "Piliin kung saan ipapadala",
+    "The money did not arrive. The office sends it again.": "Hindi dumating ang pera. Ipapadala itong muli ng opisina.",
+    "The money was sent to you.": "Naipadala na sa iyo ang pera.",
+    "No signal. Your order is safe. This page tries again by itself.": "Walang signal. Ligtas ang order mo. Kusang susubok muli ang pahinang ito.",
+    "Inside Facebook or Messenger a file may not save. Open this page in Chrome or Safari.": "Sa loob ng Facebook o Messenger, maaaring hindi ma-save ang file. Buksan ang pahinang ito sa Chrome o Safari.",
     "If you already paid, this page updates by itself within a minute.": "Kung nakabayad ka na, kusang mag-a-update ang pahinang ito sa loob ng isang minuto.",
     "This order was not paid in time": "Hindi nabayaran sa oras ang order na ito",
     "Nothing was charged. You can still pay now and we start the report.": "Walang siningil. Maaari ka pa ring magbayad ngayon at sisimulan namin ang report.",
@@ -334,6 +366,8 @@
     "Quick report": "Mabilis na report",
     "Final report": "Huling report",
     "Checked report": "Sinuring report",
+    "about 5 minutes after you pay, if enough is mapped here": "mga 5 minuto pagkabayad mo, kung sapat ang nasa mapa rito",
+    "A person prepares it": "Tao ang gagawa nito",
     "about 5 minutes after you pay": "mga 5 minuto matapos kang magbayad",
     "The quick report is automatic. The report checked by a person is the final one, and it may change the answer.": "Awtomatiko ang mabilis na report. Ang report na sinuri ng tao ang huling report, at maaari nitong baguhin ang sagot.",
     "Your quick report is being made.": "Ginagawa na ang mabilis mong report.",
@@ -355,9 +389,9 @@
     "The payment goes back the way you paid. It can take a few days to arrive.": "Babalik ang bayad sa paraang ginamit mo. Maaaring abutin ng ilang araw.",
     "We could not find this order. Check the link, or ask for it again below.": "Hindi namin makita ang order na ito. Tingnan ang link, o hingin itong muli sa ibaba.",
     "Lost your link?": "Nawala ang link mo?",
-    "Order number": "Numero ng order", "The email or mobile number you used": "Ang email o numero ng mobile na ginamit mo",
+    "Order number, if you have it": "Numero ng order, kung mayroon ka", "The email or mobile number you used": "Ang email o numero ng mobile na ginamit mo",
     "Send my link again": "Ipadala muli ang link ko",
-    "If the order number and contact match, the link was sent again.": "Kung tugma ang numero ng order at contact, naipadala muli ang link.",
+    "If we find an order for this contact, the link is on its way.": "Kung may makita kaming order para sa contact na ito, papunta na ang link.",
     "Orders on this phone": "Mga order sa phone na ito",
     "Spreadsheet": "Spreadsheet",
     "Real map, made-up lot": "Totoong mapa, gawa-gawang lote",
@@ -492,7 +526,42 @@
     "What your place has room for": "Ano ang kasya sa puwesto mo",
     "Cost to build, renovate or rent": "Gastos sa pagtayo, pag-ayos o upa",
     "Part of this page did not load": "May bahagi ng page na hindi nag-load",
-    "Check your connection, then open the page again. Your answers are kept.": "Tingnan ang koneksyon, saka buksan ulit ang page. Naka-save ang mga sagot mo."
+    "Check your connection, then open the page again. Your answers are kept.": "Tingnan ang koneksyon, saka buksan ulit ang page. Naka-save ang mga sagot mo.",
+    // What the order server answers when something is not right (handler.ts and logic.ts of report-order).
+    "Location reports are not open for orders yet": "Hindi pa bukas ang order ng location report",
+    "Too many orders from this connection. Please try again in an hour": "Sobrang daming order mula sa koneksyong ito. Subukan muli pagkalipas ng isang oras",
+    "Orders are paused for now. Please try again tomorrow": "Pansamantalang nakahinto ang mga order. Subukan muli bukas",
+    "Online payment is not set up yet": "Hindi pa handa ang online na bayad",
+    "The price has changed. Look at the new price, then press Pay again": "Nagbago ang presyo. Tingnan ang bagong presyo, saka pindutin muli ang Magbayad",
+    "Please press Pay again": "Pindutin muli ang Magbayad",
+    "You already paid for this report. Your link was sent when you paid": "Bayad mo na ang report na ito. Ipinadala ang link mo noong nagbayad ka",
+    "This order is already paid": "Bayad na ang order na ito",
+    "PayMongo does not answer right now. Please try again in a minute": "Hindi sumasagot ang PayMongo ngayon. Subukan muli pagkalipas ng isang minuto",
+    "The payment page could not be opened. Please try again in a minute": "Hindi mabuksan ang pahina ng bayad. Subukan muli pagkalipas ng isang minuto",
+    "Too many tries. Please try again in an hour": "Sobrang daming subok. Subukan muli pagkalipas ng isang oras",
+    "Work on this report has started, so it can no longer be changed here": "Sinimulan na ang report na ito, kaya hindi na ito mababago rito",
+    "The pin must be on land in the Philippines": "Dapat nasa lupa sa Pilipinas ang pin",
+    "The pin was already changed once": "Nabago na ang pin nang isang beses",
+    "Nothing to save": "Walang ise-save",
+    "This order can no longer be changed": "Hindi na mababago ang order na ito",
+    "Tap a shop or add one first": "Pumili o magdagdag muna ng tindahan",
+    "Too many messages. Please try again in an hour": "Sobrang daming mensahe. Subukan muli pagkalipas ng isang oras",
+    "A refund can be asked for here when the report is late": "Maaaring humingi ng refund dito kapag huli na ang report",
+    "The report is not ready yet": "Hindi pa handa ang report",
+    "Rating must be 1 to 5": "Dapat 1 hanggang 5 ang marka",
+    "Tell us which detail is wrong": "Sabihin kung aling detalye ang mali",
+    "Type your question": "I-type ang tanong mo",
+    "One follow-up question is included, and it was already asked": "Isang tanong lang ang kasama, at naitanong na ito",
+    "No contact details are saved on this order": "Walang naka-save na contact sa order na ito",
+    "Your name is required": "Kailangan ang pangalan mo",
+    "The email address looks wrong": "Mukhang mali ang email",
+    "A mobile number is required so the office can call you": "Kailangan ang numero ng mobile para matawagan ka ng opisina",
+    "Please agree to the privacy notice to continue": "Sumang-ayon sa privacy notice para magpatuloy",
+    "Too many requests. Please try again later": "Sobrang daming hiling. Subukan muli mamaya",
+    "Tell us the business idea to check": "Sabihin ang ideya ng negosyo na titingnan",
+    "The mobile number looks wrong. Write it like 0917 123 4567": "Mukhang mali ang numero ng mobile. Isulat nang ganito: 0917 123 4567",
+    "Give an email or a mobile number so we can send the report link": "Magbigay ng email o numero ng mobile para maipadala namin ang link ng report",
+    "Add your email too. We cannot send a text to a number outside the Philippines": "Ilagay din ang email mo. Hindi kami makapag-text sa numerong nasa labas ng Pilipinas"
   };
   function lang() { return X && X.lang() === "fil" ? "fil" : "en"; }
   function T(text, vars) {
@@ -519,7 +588,8 @@
     var isTomorrow = t.getUTCMonth() === tomorrow.getUTCMonth() && t.getUTCDate() === tomorrow.getUTCDate();
     var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     var fil = lang() === "fil";
-    return hour + (sameDay ? (fil ? " ngayong araw" : " today") : isTomorrow ? (fil ? " bukas" : " tomorrow") : ", " + months[t.getUTCMonth()] + " " + t.getUTCDate());
+    return hour + (sameDay ? (fil ? " ngayong araw" : " today") : isTomorrow ? (fil ? " bukas" : " tomorrow") : ", " + months[t.getUTCMonth()] + " " + t.getUTCDate()) +
+      (new Date(ms).getTimezoneOffset() === -480 ? "" : fil ? " (oras sa Pilipinas)" : " (Philippine time)");
   }
   function store(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage is optional */ } }
   function read(key, fallback) { try { var v = JSON.parse(localStorage.getItem(key) || "null"); return v == null ? fallback : v; } catch (e) { return fallback; } }
@@ -530,7 +600,7 @@
     if (body !== undefined) h["Content-Type"] = "application/json";
     return fetch(API + path, { method: method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) }).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (payload) {
-        if (!res.ok) { var err = new Error(payload.error || "Request failed"); err.status = res.status; err.payload = payload; throw err; }
+        if (!res.ok) { var err = new Error(T(payload.error || "Something went wrong. Please try again")); err.status = res.status; err.payload = payload; throw err; }
         return payload;
       });
     }, function () { var err = new Error(T("No signal. Your answers are saved on this phone. Try again when you are back online.")); err.offline = true; throw err; });
@@ -551,24 +621,44 @@
   var root = null, routeNow = null, map = null, pollTimer = null, reverseTimer = null, reverseSeq = 0;
   var order = null, orderState = "idle", orderKey = "", sample = null;
   var flash = {};
-  function saveForm() { store(FORM_KEY, form); }
+  // While the pin of a paid order is being moved, the answers of the next order wait here untouched.
+  var swap = null;
+  function saveForm() { if (!swap) store(FORM_KEY, form); }
 
-  function loadConfig() {
-    if (configState !== "idle") return;
-    configState = "loading";
-    call("GET", "/config").then(function (c) { config = c; configState = "ready"; return c.enabled ? "" : staffToken(); })
-      .then(function (token) { preview = !!token; }, function () { configState = "error"; })
-      .then(redraw);
+  /* The order desk and the area numbers. Without a signal the page says so and asks again by itself: a customer
+   * must not be left with a grey button, or be told that orders are closed when they are not. */
+  var configAt = 0, snapAt = 0, retryTimer = null;
+  function loadConfig(now) {
+    if (configState === "loading" || configState === "ready" || (configState === "error" && !now && Date.now() - configAt < 9000)) return;
+    var was = configState; configAt = Date.now(); configState = "loading";
+    call("GET", "/config").then(function (c) { config = c; return c.enabled ? "" : staffToken(); })
+      .then(function (token) { preview = !!token; configState = "ready"; }, function () { configState = "error"; retryLater(); })
+      .then(function () { if (configState !== was) redraw(); });
   }
-  function loadSnapshot() {
-    if (snapState !== "idle") return;
-    snapState = "loading";
+  function loadSnapshot(now) {
+    if (snapState === "loading" || snapState === "ready" || (snapState === "error" && !now && Date.now() - snapAt < 9000)) return;
+    var was = snapState; snapAt = Date.now(); snapState = "loading";
     fetch(SNAPSHOT_URL).then(function (r) { if (!r.ok) throw new Error(); return r.json(); }).then(function (d) {
       snap = d; snapIndex = {};
       d.cells.forEach(function (c) { snapIndex[c[0] + "," + c[1]] = c; });
       snapState = "ready";
-    }, function () { snapState = "error"; }).then(redraw);
+    }, function () { snapState = "error"; retryLater(); }).then(function () { if (snapState !== was) redraw(); });
   }
+  function retryLater() { clearTimeout(retryTimer); retryTimer = setTimeout(retryNow, 10000); }
+  function retryNow() {
+    clearTimeout(retryTimer);
+    if (!root || !root.isConnected || !routeNow) return;
+    if (routeNow.path === "location-report") { if (configState === "error") loadConfig(true); if (snapState === "error") loadSnapshot(true); }
+    else if (orderState === "error" && /^report\//.test(routeNow.path)) { var k = parseKey(routeNow.path); if (k) loadOrder(k, true); }
+  }
+  if (window.addEventListener) {
+    window.addEventListener("online", retryNow);
+    // Back from the payment page the browser may show this page as it was left, with a grey button that says "Opening".
+    window.addEventListener("pageshow", function (ev) { if (ev.persisted) redraw(); });
+  }
+  function retryButton() { return '<button type="button" class="lr-btn lr-btn-primary" data-lr-retry>' + E("Try again") + '</button>'; }
+  /* Why nothing can be ordered right now, in one line. */
+  function deskSays() { return configState === "error" ? "We cannot reach the order desk. Check your signal." : config && config.paused ? "Orders are paused today. Please come back tomorrow." : "Orders open soon. You can still talk to a broker about this lot."; }
   function cellAt(lat, lon) {
     if (!snap || lat == null) return null;
     var c = snapIndex[Math.round((lat - snap.lat0) / snap.step) + "," + Math.round((lon - snap.lon0) / snap.step)];
@@ -582,7 +672,8 @@
     snap.barangays.forEach(function (b) { var d = Math.hypot((b[2] - lat) * 111, (b[3] - lon) * 111 * k); if (d < bd) { bd = d; best = b; } });
     return best && bd <= 3 ? { barangay: best[0], town: best[1], province: snap.province, km: bd } : null;
   }
-  function placeLabel(p) { return [p.barangay, p.town, p.province].filter(Boolean).join(", "); }
+  // "Cebu City" and "Makati" stand as their own province on the map: named once.
+  function placeLabel(p) { return [p.barangay, p.town, p.province].filter(function (x, i, all) { return x && all.indexOf(x) === i; }).join(", "); }
 
   /* ---------------- shared pieces ---------------- */
   /* Small line icons, drawn here so nothing extra is fetched. */
@@ -849,8 +940,9 @@
     window.ESREALTY_LEAFLET.ensure().then(function () {
       if (!window.L || !el.isConnected || el._lr) return;
       el._lr = true;
-      var start = form.lat != null ? [form.lat, form.lon] : [13.9411, 121.1631];
-      map = window.L.map(el, { zoomControl: true, attributionControl: true }).setView(start, form.lat != null ? 16 : 11);
+      // Changing the pin of an order starts from where it is now.
+      var had = form.lat != null ? form : swap && order && order.order_no === routeNow.params.get("change") ? order : null, start = had ? [had.lat, had.lon] : [13.9411, 121.1631];
+      map = window.L.map(el, { zoomControl: true, attributionControl: true }).setView(start, had ? 16 : 11);
       window.L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap" }).addTo(map);
       // The ring shows what "within 1 km" means on the ground; the pin lifts while the map moves.
       var reach = window.L.circle(start, { radius: 1000, color: "#B4521F", weight: 2, opacity: 0.7, dashArray: "6 6", fillColor: "#B4521F", fillOpacity: 0.05, interactive: false }).addTo(map);
@@ -867,6 +959,7 @@
   function snapshotBody() {
     if (snapState !== "ready" && snapState !== "error") return '<p class="lr-wait">' + E("Loading…") + '</p>';
     var c = cellAt(form.lat, form.lon);
+    if (snapState === "error") return '<p class="lr-note">' + E("The area numbers did not load. Check your signal.") + '</p>';
     if (!c) return '<p class="lr-note">' + E("There is no free snapshot for this spot yet. Snapshots cover Batangas for now. The paid report works anywhere in the Philippines.") + '</p>';
     var covers = [["Trees", c.trees], ["Crops", c.crops], ["Buildings", c.built], ["Grass", c.grass]].sort(function (a, b) { return b[1] - a[1]; });
     var busy = c.u1 >= 5 || c.b1 >= 5 ? c.b1 / Math.max(1, c.u1) : 1, busyText = busy < 0.8 ? "Fewer than usual for this many people." : busy > 1.2 ? "More than usual for this many people." : "About usual for this many people.";
@@ -885,8 +978,9 @@
     var cta = "", say = "";
     if (configState === "idle" || configState === "loading") say = '<p class="lr-wait">' + E("Loading\u2026") + '</p>';
     else if (canOrder()) { cta = '<a class="lr-btn lr-btn-primary" href="#/location-report?step=6">' + E("Get the report, {price}", { price: priceText() }) + '</a>'; say = config.ready_by ? ico("clock") + '<p class="lr-ready">' + E("Ready by {time}", { time: manilaTime(config.ready_by) }) + '</p>' : ""; }
-    else if (config && config.paused) say = '<p>' + E("Orders are paused today. Please come back tomorrow.") + '</p>';
-    else { say = '<p>' + E("Orders open soon. You can still talk to a broker about this lot.") + '</p>'; cta = '<a class="lr-btn lr-btn-primary" href="#/property-value?service=broker">' + E("Talk to a broker") + '</a>'; }
+    else if (configState === "error") { say = '<p>' + E(deskSays()) + '</p>'; cta = retryButton(); }
+    else if (config && config.paused) say = '<p>' + E(deskSays()) + '</p>';
+    else { say = '<p>' + E(deskSays()) + '</p>'; cta = '<a class="lr-btn lr-btn-primary" href="#/property-value?service=broker">' + E("Talk to a broker") + '</a>'; }
     return stepPage(5, "lr-snapshot", '<h1>' + E("The area around this spot") + '</h1>' +
       '<p class="lr-where">' + ico("pin") + '<span>' + esc(placeLabel(form.place) || form.place.label || "") + '</span> <a href="#/location-report?step=1">' + E("Change the pin") + '</a></p>' +
       '<div data-lr-waynote>' + wayNote() + '</div>' + snapshotBody() + '<div data-lr-shopbox>' + shopsAsk() + '</div>' + previewNote() +
@@ -1278,31 +1372,42 @@
   }
   /* ---------------- step 5: review and pay ---------------- */
   function stepPay() {
-    var c = form.contact || {};
+    var c = form.contact || {}, send = sends();
     var q = form.mode === "idea" ? T("Is my business idea good here?") + " " + form.ideas.filter(Boolean).join(", ") : T("What business fits here?");
     var seller = config && config.seller && config.seller.name ? '<p class="lr-fine">' + E("Sold by") + ' ' + esc(config.seller.name) + (config.seller.address ? ", " + esc(config.seller.address) : "") + (config.seller.tin ? ". TIN " + esc(config.seller.tin) : "") + '</p>' : "";
-    var next = [["wallet", E("You pay"), "QR Ph, GCash, Maya, " + E("Card")]].concat(config && config.quick ? [["clock", E("Quick report"), E("about 5 minutes after you pay")]] : [])
-      .concat(config && config.ready_by ? [["check", E(config.quick ? "Checked report" : "Ready"), E("by {time}", { time: manilaTime(config.ready_by) })]] : []);
+    var fast = config && config.quick ? quickHere() : "";
+    var next = [["wallet", E("You pay"), "QR Ph, GCash, Maya, " + E("Card")]].concat(fast === "yes" || fast === "maybe" ? [["clock", E("Quick report"), E(fast === "yes" ? "about 5 minutes after you pay" : "about 5 minutes after you pay, if enough is mapped here")]] : [])
+      .concat(config && config.ready_by ? [["check", E(fast === "no" ? "A person prepares it" : fast ? "Checked report" : "Ready"), E("by {time}", { time: manilaTime(config.ready_by) })]] : []);
     return '<div class="lr-cols lr-cols-pay"><section class="lr-step lr-paystep">' + progress(6) + '<h1>' + E("Review and pay") + '</h1>' + previewNote() + '<section class="lr-checks" data-lr-checks></section>' +
       '<div class="lr-order"><div class="lr-order-top">' + ico("doc") + '<div><b>' + E("Location Business Report") + '</b><span>' + esc(placeLabel(form.place) || form.place.label || "") + '</span></div><strong>' + esc(priceText()) + '</strong></div>' +
       '<dl><dt>' + E("Question") + '</dt><dd>' + esc(q) + ' <a href="#/location-report?step=4">' + E("Edit") + '</a></dd>' +
       '<dt>' + E("Place") + '</dt><dd>' + esc(PLACE.labels(form.lot).map(function (x) { return T(x); }).join(". ")) + ' <a href="#/location-report?step=2">' + E("Edit") + '</a></dd>' +
       '<dt>' + E("Size") + '</dt><dd>' + esc([T((LAND && LAND.roomText(form.lot)) || ""), T(form.lot.road || "")].filter(Boolean).join(", ")) + ' <a href="#/location-report?step=3">' + E("Edit") + '</a></dd></dl>' +
       '<h2>' + E("What happens next") + '</h2><ol class="lr-next">' + next.map(function (x) { return '<li>' + ico(x[0]) + '<span><b>' + x[1] + '</b><small>' + x[2] + '</small></span></li>'; }).join("") + '</ol>' +
-      '<ul class="lr-promises">' + (config && config.quick ? '<li>' + ico("check") + '<span>' + E("The quick report is automatic. The report checked by a person is the final one, and it may change the answer.") + '</span></li>' : "") + '<li>' + ico("check") + '<span>' + E("Full refund if the data is too thin or the report is late.") + '</span></li>' +
+      '<ul class="lr-promises">' + (fast === "yes" || fast === "maybe" ? '<li>' + ico("check") + '<span>' + E("The quick report is automatic. The report checked by a person is the final one, and it may change the answer.") + '</span></li>' : "") + '<li>' + ico("check") + '<span>' + E("Full refund if the data is too thin or the report is late.") + '</span></li>' +
       '<li>' + ico("check") + '<span>' + E("A wrong detail is corrected free.") + '</span></li></ul>' +
       '<p class="lr-fine">' + E("No refund once a good report is delivered.") + (lang() === "fil" ? ' ' + E("The report itself is in English.") : "") + '</p></div>' +
-      '<form data-lr-pay novalidate><h2>' + E("Where do we send the link?") + '</h2><p class="lr-fine">' + E("Give an email or a mobile number. One is enough.") + '</p><div class="lr-fields">' +
-      '<label class="lr-field">' + E("Email") + '<input name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" value="' + esc(c.email || "") + '"><span class="lr-err" data-lr-err="email" role="alert"></span></label>' +
-      '<label class="lr-field">' + E("Mobile number") + '<input name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" value="' + esc(c.phone || "") + '"><small>0917 123 4567</small><span class="lr-err" data-lr-err="phone" role="alert"></span></label>' +
+      '<form data-lr-pay novalidate><h2>' + E(send.none ? "How do we reach you?" : "Where do we send the link?") + '</h2><p class="lr-fine">' + E(send.none ? "After you pay, your link shows on the screen. Keep it." : send.email && !send.sms ? "We send it by email." : send.sms && !send.email ? "We send it by text." : "Give an email or a mobile number. One is enough.") + '</p><div class="lr-fields">' +
+      '<label class="lr-field">' + E(send.sms && !send.email ? "Email (optional)" : "Email") + '<input name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" value="' + esc(c.email || "") + '"><span class="lr-err" data-lr-err="email" role="alert"></span></label>' +
+      '<label class="lr-field">' + E(send.email && !send.sms ? "Mobile number (optional)" : "Mobile number") + '<input name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" value="' + esc(c.phone || "") + '"><small>0917 123 4567</small><span class="lr-err" data-lr-err="phone" role="alert"></span></label>' +
       '<label class="lr-field">' + E("Your name (optional)") + '<input name="name" autocomplete="name" maxlength="160" value="' + esc(c.name || "") + '"></label></div>' +
       '<label class="lr-check"><input type="checkbox" name="consent"' + (form.consent ? " checked" : "") + '><span>' + E("I agree that SEA ESTATES uses these details to prepare and send my report, as the privacy notice says.") + ' <a href="#/privacy" target="_blank" rel="noopener">' + E("Privacy notice") + '</a></span></label>' +
       '<span class="lr-err" data-lr-err="consent" role="alert"></span>' +
       '<label class="lr-check"><input type="checkbox" name="broker"' + (form.broker ? " checked" : "") + '><span>' + E("A SEA ESTATES broker may contact me about this lot.") + '</span></label>' +
       '<p class="lr-fine">' + E("This is a data report. It is not an appraisal, a feasibility study or legal advice, and it does not promise income.") + '</p>' + seller +
       dock(5, '<button type="submit" class="lr-btn lr-btn-primary" data-lr-paybtn' + (canOrder() ? "" : " disabled") + '>' + E("Pay {price}", { price: priceText() }) + '</button><p class="lr-status" data-lr-pay-status role="alert"></p>',
-        ico("lock") + '<p>' + E("Secure payment on PayMongo") + '</p>') + '</form></section></div>';
+        canOrder() || configState === "idle" || configState === "loading" ? ico("lock") + '<p>' + E("Secure payment on PayMongo") + '</p>' : '<p>' + E(deskSays()) + (configState === "error" ? ' <button type="button" class="lr-link" data-lr-retry>' + E("Try again") + '</button>' : "") + '</p>') + '</form></section></div>';
   }
+  /* Will the quick report come here? Not where little is mapped: the program leaves those to a person, so nobody is
+   * promised five minutes. Outside the free numbers nobody knows before the order is counted. */
+  function quickHere() {
+    var c = snapState === "ready" ? cellAt(form.lat, form.lon) : null;
+    return !c ? "maybe" : c.s === "w" ? "no" : "yes";
+  }
+  /* What the office can send by itself. An older server does not say, and then both are taken to work. */
+  function sends() { var w = (config && config.sends) || { email: true, sms: true }; return { email: !!w.email, sms: !!w.sms, none: !w.email && !w.sms }; }
+  /* Texts reach Philippine numbers only. */
+  function abroad(phone) { return !/^(63|0)?9\d{9}$/.test(phone.replace(/\D/g, "")); }
   function submitOrder(f) {
     var d = new FormData(f), status = f.querySelector("[data-lr-pay-status]"), btn = f.querySelector("[data-lr-paybtn]");
     var email = String(d.get("email") || "").trim(), phone = String(d.get("phone") || "").trim();
@@ -1311,7 +1416,11 @@
     var errs = {};
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) errs.email = T("The email address looks wrong.");
     if (phone && !(SCREEN ? SCREEN.phoneOk(phone) : phone.replace(/\D/g, "").length >= 7)) errs.phone = T("The mobile number looks wrong. Write it like 0917 123 4567.");
-    if (!email && !phone) errs.email = T("Give an email or a mobile number. One is enough.");
+    var send = sends();
+    if (!email && !phone) errs[send.sms && !send.email ? "phone" : "email"] = T(send.email && !send.sms ? "Give your email, so we can send the link." : send.sms && !send.email ? "Give your mobile number, so we can send the link." : "Give an email or a mobile number. One is enough.");
+    else if (!email && !errs.phone && send.email && !send.sms) errs.email = T("Give your email, so we can send the link.");
+    else if (!phone && !errs.email && send.sms && !send.email) errs.phone = T("Give your mobile number, so we can send the link.");
+    else if (!email && !errs.phone && abroad(phone)) errs.email = T("Add your email too. We cannot send a text to a number outside the Philippines.");
     if (!form.consent) errs.consent = T("Please agree to the privacy notice to continue.");
     // A likely slip in the address stops the order once: the link to the report goes there.
     var meant = SCREEN && !errs.email ? SCREEN.mailMeant(email) : "";
@@ -1328,21 +1437,29 @@
       lat: form.lat, lon: form.lon, place: form.place, snapshot: c ? { p05: c.p05, p1: c.p1, b1: c.b1, u1: c.u1, roofs: c.roofs, trees: c.trees, crops: c.crops, built: c.built, strength: { s: "strong", f: "fair", w: "weak" }[c.s], release: snap.release } : null,
       goal: { mode: form.mode, ideas: form.ideas.filter(Boolean), about: form.about || "", experience: form.experience || "" }, lot: PLACE ? PLACE.clean(form.lot) : form.lot, contact: form.contact, consent: true, broker_followup: form.broker,
       listing_id: form.listing_id || "", agent_slug: form.agent_slug || "", lang: lang(),
-      shops: SHOPS ? SHOPS.clean(form.shops) : [], noted: s ? s.warn.map(function (x) { return x.k; }) : [], again: form.again === true
+      shops: SHOPS ? SHOPS.clean(form.shops) : [], noted: s ? s.warn.map(function (x) { return x.k; }) : [], again: form.again === true, price_seen: config ? config.price_centavos : null
     };
     (preview ? staffToken() : Promise.resolve("")).then(function (token) {
       var h = { "Idempotency-Key": form.key }; if (token) h.Authorization = "Bearer " + token;
       return call("POST", "/orders", body, h);
     }).then(function (res) {
       if (res.code) rememberOrder(res.order_no, res.code, { lat: form.lat, lon: form.lon, idea: form.mode === "idea" ? String(form.ideas.filter(Boolean)[0] || "").toLowerCase() : "" });
-      if (res.checkout_url) { form = Object.assign(blank(), { key: uid() }); saveForm(); location.href = res.checkout_url; }
-      else location.hash = "#/report/" + res.order_no + "." + (res.code || orderCode(res.order_no));
+      // The answers stay until the order is paid (loadOrder), so a customer who comes back can still change one.
+      if (res.checkout_url) { form.sent = res.order_no; saveForm(); location.href = res.checkout_url; }
+      else { startOver(); location.hash = "#/report/" + res.order_no + "." + (res.code || orderCode(res.order_no)); }
     }, function (err) {
+      // This order was paid in another browser, for example the one the GCash app opens. What is asked now is a new one.
+      if (err.payload && err.payload.used && !f._lrUsed) { f._lrUsed = true; form.key = uid(); form.sent = ""; saveForm(); btn.disabled = false; submitOrder(f); return; }
+      if (err.payload && err.payload.price_centavos && config) {
+        config.price_centavos = err.payload.price_centavos; redraw();
+        say(root.querySelector("[data-lr-pay-status]"), T("The price is now {price}. Press Pay to go on.", { price: priceText() }), true); return;
+      }
       btn.disabled = false; status.className = "lr-status lr-err"; status.textContent = err.payload && err.payload.twice ? T("You already paid for this report. Your link was sent when you paid.") : err.message;
       // The same person, spot and question: never charged twice by accident, but it stays their choice.
       if (err.payload && err.payload.twice) status.innerHTML = esc(status.textContent) + ' <a href="#/report">' + E("Find my report") + '</a> <button type="button" class="lr-link" data-lr-again>' + E("Buy it again") + '</button>';
     });
   }
+  function startOver() { form = Object.assign(blank(), { key: uid() }); saveForm(); }
   function sayMail(f, meant) {
     var el = f.querySelector('[data-lr-err="email"]'); if (!el) return;
     el.innerHTML = E("Did you mean {email}?", { email: meant }) + ' <button type="button" class="lr-btn lr-btn-quiet" data-lr-mail="' + esc(meant) + '">' + E("Yes, use it") + '</button> <button type="button" class="lr-btn lr-btn-quiet" data-lr-mailok>' + E("No, mine is right") + '</button>';
@@ -1374,32 +1491,43 @@
     var m = /^report\/(LR-[A-Z0-9]{8})\.([A-Za-z0-9_-]{40,64})$/.exec(path);
     return m ? { no: m[1], code: m[2] } : null;
   }
+  /* What makes the page worth drawing again when an answer comes. The reports themselves are known by their number and time. */
+  function lookOf(o) { return [o.status, o.report_version, !!o.quick, o.quick_coming, o.quick_again, o.quick_at, o.can_change_pin, o.lat, o.lon, o.ready_by, o.late, o.refund_asked, o.refund_state, o.pay_asked, o.sent_to].join("|"); }
+  var orderAt = 0;
   function loadOrder(k, quiet) {
     if (!quiet) { orderState = "loading"; order = null; }
-    orderKey = k.no + "." + k.code;
+    orderKey = k.no + "." + k.code; orderAt = Date.now();
     call("GET", "/orders/" + k.no, undefined, { "x-report-code": k.code }).then(function (o) {
       if (orderKey !== k.no + "." + k.code) return;
-      var changed = !order || order.status !== o.status || order.report_version !== o.report_version || !order.quick !== !o.quick || !order.quick_coming !== !o.quick_coming || !order.quick_again !== !o.quick_again || order.quick_at !== o.quick_at;
+      var changed = !order || orderState !== "ready" || lookOf(order) !== lookOf(o), paid = ["paid", "preparing", "ready"].indexOf(o.status) !== -1;
       if (order && order.quick_again && !o.quick_again) flash.shops = "";
-      order = o; orderState = "ready"; rememberOrder(k.no, k.code, ["paid", "preparing", "ready"].indexOf(o.status) !== -1 ? { paid: true, lat: o.lat, lon: o.lon, idea: (o.goal || {}).mode === "idea" ? String(((o.goal || {}).ideas || [])[0] || "").toLowerCase() : "" } : null);
+      order = o; orderState = "ready"; rememberOrder(k.no, k.code, paid ? { paid: true, lat: o.lat, lon: o.lon, idea: (o.goal || {}).mode === "idea" ? String(((o.goal || {}).ideas || [])[0] || "").toLowerCase() : "" } : null);
+      if (paid && form.sent === o.order_no) startOver();
       if (changed || !quiet) redraw();
       schedulePoll(k);
     }, function (err) {
       if (orderKey !== k.no + "." + k.code) return;
       if (quiet && order) { schedulePoll(k); return; }
-      orderState = err.status === 404 ? "missing" : "error"; flash.orderError = err.message; redraw();
+      orderState = err.status === 404 ? "missing" : "error"; flash.orderError = err.offline ? T("No signal. Your order is safe. This page tries again by itself.") : err.message;
+      if (orderState === "error") retryLater();
+      redraw();
     });
   }
+  /* Back from PayMongo: its word on the payment can take some seconds. Until then nobody is asked to pay again. */
+  var PAY_WAIT = 90000;
+  function justPaid() { return !!routeNow && routeNow.params.get("from") === "pay" && Date.now() - pollStart < PAY_WAIT; }
   var pollStart = 0;
   function schedulePoll(k) {
     clearTimeout(pollTimer);
     if (!order || ["ready", "refunded"].indexOf(order.status) !== -1) return;
     if (!pollStart) pollStart = Date.now();
     // While the quick report is being made the page looks every ten seconds, so it appears by itself.
-    var wait = order.quick_coming || order.quick_again || Date.now() - pollStart < 120000 ? 10000 : 60000;
+    var unpaid = order.status === "awaiting_payment" || order.status === "expired", waiting = unpaid && justPaid();
+    var wait = waiting ? 4000 : order.quick_coming || order.quick_again || Date.now() - pollStart < 120000 ? 10000 : 60000;
     pollTimer = setTimeout(function () {
       if (!root || !root.isConnected || !routeNow || routeNow.path !== "report/" + k.no + "." + k.code) return;
       if (document.hidden) { schedulePoll(k); return; }
+      if (waiting && !justPaid()) redraw();
       loadOrder(k, true);
     }, wait);
   }
@@ -1409,8 +1537,21 @@
     var steps = withQuick ? ["Paid", "Quick report", "Checked by a person", "Final report"] : ["Paid", "Data gathered", "Checked by a person", "Ready "];
     return '<ol class="lr-stages">' + steps.map(function (s, i) { return '<li class="' + (i < stage ? "done" : i === stage ? "now" : "") + '"' + (i === stage ? ' aria-current="step"' : "") + '><i>' + (i < stage ? ico("check") : "") + '</i><span>' + E(s) + '</span></li>'; }).join("") + '</ol>';
   }
-  function linkBox() {
-    return '<div class="lr-linkbox"><p>' + E("Keep this page's link. It is the only key to your report.") + '</p><button type="button" class="lr-btn lr-btn-quiet" data-lr-copy>' + E("Copy the link") + '</button></div>';
+  /* The address of this order, without the mark that says the customer came from the payment page. */
+  function pageLink() { return location.href.replace(/\?from=pay$/, ""); }
+  /* Browsers inside other apps often drop a file made on the page, without a word. */
+  function inApp() { return /FBAN|FBAV|FB_IAB|Instagram|Messenger|TikTok|musical_ly|BytedanceWebview|Line\//i.test(navigator.userAgent || ""); }
+  function linkBox(o) {
+    return '<div class="lr-linkbox"><p>' + E("Keep this page's link. It is the only key to your report.") + '</p><button type="button" class="lr-btn lr-btn-quiet" data-lr-copy>' + E("Copy the link") + '</button></div>' +
+      (o && o.sent_to ? '<details class="lr-why lr-reach"><summary>' + E("We reach you at {contact}. Wrong?", { contact: o.sent_to }) + '</summary><form data-lr-contact novalidate><div class="lr-fields">' +
+        '<label class="lr-field">' + E("Email") + '<input name="email" type="email" autocomplete="email" inputmode="email" maxlength="254"></label><label class="lr-field">' + E("Mobile number") + '<input name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20"></label></div>' +
+        '<div class="lr-cta"><button type="submit" class="lr-btn lr-btn-quiet">' + E("Use this instead") + '</button><p class="lr-status" role="status"></p></div></form></details>' : "");
+  }
+  /* The pay page promises the money back when the report is late. This is where the customer asks for it. */
+  function lateBox(o) {
+    if (!o.late) return "";
+    return '<div class="lr-note lr-late" role="status"><p><b>' + E("Your report is late. We are sorry.") + '</b> ' + (o.refund_asked ? E("We got your request. The office sends your money back.") : E("You can wait for it, or get all your money back.")) + '</p>' +
+      (o.refund_asked ? "" : '<button type="button" class="lr-btn lr-btn-quiet" data-lr-refund>' + E("Ask for my money back") + '</button><p class="lr-status" data-lr-refund-status role="alert"></p>') + '</div>';
   }
   function waitForm(o) {
     var f = o.facts || {};
@@ -1422,7 +1563,7 @@
   }
   function resendForm() {
     return '<form class="lr-resend" data-lr-resend novalidate><h2>' + E("Lost your link?") + '</h2><div class="lr-fields">' +
-      '<label class="lr-field">' + E("Order number") + '<input name="order_no" maxlength="11" placeholder="LR-XXXXXXXX" autocapitalize="characters"></label>' +
+      '<label class="lr-field">' + E("Order number, if you have it") + '<input name="order_no" maxlength="11" placeholder="LR-XXXXXXXX" autocapitalize="characters"></label>' +
       '<label class="lr-field">' + E("The email or mobile number you used") + '<input name="contact" maxlength="254"></label></div>' +
       '<div class="lr-cta"><button type="submit" class="lr-btn lr-btn-quiet">' + E("Send my link again") + '</button><p class="lr-status" data-lr-resend-status role="status"></p></div></form>';
   }
@@ -1434,34 +1575,39 @@
   }
   function statusPage(k) {
     if (orderState === "loading" || orderState === "idle") return '<section class="lr-step"><p class="lr-wait">' + E("Loading…") + '</p></section>';
-    if (orderState === "missing" || orderState === "error") return '<section class="lr-step"><h1>' + E("Your order {no}", { no: k.no }) + '</h1><p class="lr-note lr-err">' + esc(orderState === "missing" ? T("We could not find this order. Check the link, or ask for it again below.") : flash.orderError || "") + '</p>' + resendForm() + '</section>';
+    if (orderState === "error") return '<section class="lr-step"><h1>' + E("Your order {no}", { no: k.no }) + '</h1><p class="lr-note">' + esc(flash.orderError || "") + '</p><div class="lr-cta">' + retryButton() + '</div></section>';
+    if (orderState === "missing") return '<section class="lr-step"><h1>' + E("Your order {no}", { no: k.no }) + '</h1><p class="lr-note lr-err">' + E("We could not find this order. Check the link, or ask for it again below.") + '</p>' + resendForm() + '</section>';
     var o = order, head = '<h1>' + E("Your order {no}", { no: o.order_no }) + '</h1>';
     if (o.status === "ready" && o.report) return reportPage(o.report, o) + shopForm(o, o.report);
     if ((o.status === "paid" || o.status === "preparing") && o.quick) return quickPage(o);
     if (o.status === "awaiting_payment" || o.status === "expired") {
-      var expired = o.status === "expired";
-      return '<section class="lr-step">' + head + '<h2>' + E(expired ? "This order was not paid in time" : "Waiting for your payment") + '</h2>' +
-        '<p>' + E(expired ? "Nothing was charged. You can still pay now and we start the report." : "Your order is saved for one hour. Pay now to start the report.") + '</p>' +
-        '<div class="lr-cta"><button type="button" class="lr-btn lr-btn-primary" data-lr-payagain>' + E("Pay now") + '</button><p class="lr-status" data-lr-payagain-status role="alert"></p></div>' +
-        '<p class="lr-fine">' + E("If you already paid, this page updates by itself within a minute.") + '</p>' + linkBox() + '</section>';
+      if (justPaid()) return '<section class="lr-step">' + head + '<h2>' + E("Checking your payment") + '</h2><div class="lr-quickwait" role="status"><span class="lr-pulse" aria-hidden="true"></span><p>' + E("This takes a few seconds. The page goes on by itself.") + '</p></div></section>';
+      // "Nothing was charged" is said only when PayMongo itself answered so.
+      var expired = o.status === "expired", back = routeNow.params.get("from") === "pay";
+      return '<section class="lr-step">' + head + '<h2>' + E(back ? "Your payment did not reach us" : expired ? "This order was not paid in time" : "Waiting for your payment") + '</h2>' +
+        '<p>' + E(!o.pay_asked && (back || expired) ? "If your money was taken, do not pay again. This page checks every minute." : back || expired ? "Nothing was charged. You can still pay now and we start the report." : "Your order is saved for one hour. Pay now to start the report.") + '</p>' +
+        '<div class="lr-cta"><button type="button" class="lr-btn lr-btn-primary" data-lr-payagain>' + E("Pay now") + '</button>' + (form.sent === o.order_no && form.pinOk ? '<a class="lr-btn lr-btn-quiet" href="#/location-report?step=6">' + E("Change my answers") + '</a>' : "") + '<p class="lr-status" data-lr-payagain-status role="alert"></p></div>' +
+        (!o.pay_asked && (back || expired) ? "" : '<p class="lr-fine">' + E("If you already paid, this page updates by itself within a minute.") + '</p>') + linkBox() + '</section>';
     }
-    if (o.status === "refunded") return '<section class="lr-step">' + head + '<h2>' + E("This order was refunded") + '</h2><p>' + E("The payment goes back the way you paid. It can take a few days to arrive.") + '</p></section>';
-    return '<section class="lr-step">' + head + '<h2>' + E("We are preparing your report") + '</h2>' + statusLine(o) +
+    if (o.status === "refunded") return '<section class="lr-step">' + head + (o.refund_state === "claim" && o.refund_link ?
+      '<h2>' + E("Collect your refund") + '</h2><p>' + E("Choose the bank or e-wallet that gets your money. The link works for 3 days.") + '</p><div class="lr-cta"><a class="lr-btn lr-btn-primary" href="' + esc(o.refund_link) + '" target="_blank" rel="noopener">' + E("Choose where it goes") + '</a></div>' :
+      '<h2>' + E("This order was refunded") + '</h2><p>' + E(o.refund_state === "failed" ? "The money did not arrive. The office sends it again." : o.refund_state === "done" ? "The money was sent to you." : "The payment goes back the way you paid. It can take a few days to arrive.") + '</p>') + '</section>';
+    return '<section class="lr-step">' + head + '<h2>' + E("We are preparing your report") + '</h2>' + lateBox(o) + statusLine(o) +
       (o.quick_coming ? '<div class="lr-quickwait" role="status"><span class="lr-pulse" aria-hidden="true"></span><p><b>' + E("Your quick report is being made.") + '</b> ' + E("It usually takes about 5 minutes. This page shows it by itself.") + '</p></div>' : "") +
-      (o.ready_by ? '<p class="lr-eta">' + ico("clock") + '<span>' + E(o.quick_coming ? "The report checked by a person will be ready by {time}." : "Your report will be ready by {time}.", { time: manilaTime(o.ready_by) }) + '</span></p>' : "") +
-      linkBox() + (o.can_add_facts ? waitForm(o) : "") + '</section>';
+      (o.ready_by && !o.late ? '<p class="lr-eta">' + ico("clock") + '<span>' + E(o.quick_coming ? "The report checked by a person will be ready by {time}." : "Your report will be ready by {time}.", { time: manilaTime(o.ready_by) }) + '</span></p>' : "") +
+      linkBox(o) + (o.can_add_facts ? waitForm(o) : "") + '</section>';
   }
 
   /* The quick report: the same page as the checked one, under a notice that says what it is. */
   function quickPage(o) {
     var notes = ((o.quick.about || {}).quick_notes || []).slice(0, 5);
     return '<section class="lr-quick" aria-label="' + E("Quick report") + '"><div class="lr-quick-top">' + ico("clock") + '<div><h2>' + E("Quick report") + '</h2>' +
-      '<p>' + E("Made automatically from the map a few minutes after you paid. A person has not checked it yet.") + '</p></div></div>' + statusLine(o) +
+      '<p>' + E("Made automatically from the map a few minutes after you paid. A person has not checked it yet.") + '</p></div></div>' + lateBox(o) + statusLine(o) +
       (o.quick_again ? '<div class="lr-quickwait" role="status"><span class="lr-pulse" aria-hidden="true"></span><p><b>' + E("We are counting again.") + '</b> ' + E("It usually takes about 5 minutes. This page shows it by itself.") + '</p></div>' : "") +
-      '<p class="lr-quick-due"><b>' + (o.ready_by ? E("The report checked by a person replaces this by {time}.", { time: manilaTime(o.ready_by) }) : E("The report checked by a person replaces this.")) + '</b> ' + E("It is the final one, and it may change the answer.") + '</p>' +
+      '<p class="lr-quick-due"><b>' + (o.ready_by && !o.late ? E("The report checked by a person replaces this by {time}.", { time: manilaTime(o.ready_by) }) : E("The report checked by a person replaces this.")) + '</b> ' + E("It is the final one, and it may change the answer.") + '</p>' +
       (notes.length ? '<details class="lr-why"><summary>' + E("What the quick report left out") + '</summary>' + list(notes) + '</details>' : "") + '</section>' +
       reportPage(o.quick, o, false, true) + shopForm(o, o.quick) +
-      '<section class="lr-step lr-quick-after">' + linkBox() + (o.can_add_facts ? waitForm(o) : "") + '</section>';
+      '<section class="lr-step lr-quick-after">' + linkBox(o) + (o.can_add_facts ? waitForm(o) : "") + '</section>';
   }
 
   /* Which shops were left out or added, and how many of the rest may have closed. */
@@ -1531,7 +1677,7 @@
     var parts = S ? { see: S.see(r, no, own), way: S.way(r, no, lot), yours: S.yours(r, no, lot), land: S.land(r, no, lot), map: S.map(r, no), demand: S.demand(r, no, lot), traffic: S.traffic(r, no, own), money: S.money(r, no, lot), change: S.whatIf(r), brief: S.brief(r, no, lot, (o || example(r) || {}).goal || {}), drivers: S.drivers(r, no), economy: S.economy(r), papers: S.papers(r, no, lot) } : { see: "", way: "", yours: "", land: "", map: "", demand: "", traffic: "", money: "", change: "", brief: "", drivers: "", economy: "", papers: "" };
     var jump = [["see", "Location", parts.see], ["way", "Getting there", parts.way], ["yours", "Your plan", parts.yours], ["land", PLACE && PLACE.of(lot).inside ? "Your space" : "Your lot", parts.land], ["biz", "Businesses", 1], ["map", "Competitors", parts.map], ["people", "People", 1], ["demand", "Demand", parts.demand], ["drivers", "Big places", parts.drivers], ["traffic", "Traffic", parts.traffic], ["place", "The ground", 1], ["money", "Money and risk", parts.money], ["economy", "Economy", parts.economy], ["papers", "Papers", parts.papers], ["next", "Next steps", 1]].filter(function (j) { return j[2]; });
     // The files, or the way to order one like it, stay in reach at the bottom of the screen.
-    var actions = plain ? "" : o ? dock(0, '<button type="button" class="lr-btn lr-btn-primary" data-lr-pdf>' + ico("download") + E("Download PDF") + '</button><button type="button" class="lr-btn lr-btn-quiet" data-lr-xlsx aria-label="' + E("Download spreadsheet") + '">' + E("Spreadsheet") + '</button><p class="lr-status" data-lr-dl-status role="status"></p>')
+    var actions = plain ? "" : o ? dock(0, '<button type="button" class="lr-btn lr-btn-primary" data-lr-pdf>' + ico("download") + E("Download PDF") + '</button><button type="button" class="lr-btn lr-btn-quiet" data-lr-xlsx aria-label="' + E("Download spreadsheet") + '">' + E("Spreadsheet") + '</button><p class="lr-status" data-lr-dl-status role="status">' + (inApp() ? E("Inside Facebook or Messenger a file may not save. Open this page in Chrome or Safari.") : "") + '</p>')
       : dock(0, '<a class="lr-btn lr-btn-primary" href="#/location-report">' + E("Order a report") + '</a>', '<p>' + E("Get one for your lot.") + '</p>');
     var after = o && !quick ? '<section class="lr-after"><h2>' + E("Talk to a SEA ESTATES broker") + '</h2><p>' + E("A broker can walk the lot with you and check the papers.") + '</p><div class="lr-cta"><button type="button" class="lr-btn lr-btn-primary" data-lr-broker>' + E("Talk to a SEA ESTATES broker") + '</button><p class="lr-status" data-lr-broker-status role="status"></p></div>' +
       '<div class="lr-rate" data-lr-rate><p>' + E("Was this report useful?") + '</p><div role="group" aria-label="' + E("Was this report useful?") + '">' + [1, 2, 3, 4, 5].map(function (n) { return '<button type="button" data-lr-star="' + n + '" aria-label="' + n + ' of 5" aria-pressed="' + (o.rating === n ? "true" : "false") + '"' + (o.rating >= n ? ' class="on"' : "") + '>' + ico("star") + '</button>'; }).join("") + '</div><p class="lr-status" data-lr-rate-status role="status">' + (o.rating ? E("Thank you.") : "") + '</p></div>' +
@@ -1544,7 +1690,7 @@
       '<div class="lr-score" data-lr-in><ul>' + (v.score_parts || []).map(function (s) { return '<li aria-label="' + esc(PART[s.name] || s.name) + ': ' + esc(s.points) + ' of ' + esc(s.max) + '"><span>' + esc(PART[s.name] || s.name) + '</span>' + bar(pct(s.points, s.max || 1)) + '<span><b>' + esc(s.points) + '</b> of ' + esc(s.max) + '</span></li>'; }).join("") + '</ul></div>' +
       (v.confidence_why ? '<p class="lr-fine">' + esc(conf[0]) + '. ' + esc(v.confidence_why) + '</p>' : "") + '</details>';
     return '<article class="lr-report' + (plain ? " lr-report-plain" : "") + '">' + (o || plain ? "" : '<details class="lr-note lr-note-sample"><summary><span><b>' + E("Sample report") + '</b> ' + E("Real map, made-up lot") + '</span></summary><p>' + esc(a.sample_note || "") + '</p></details>') +
-      '<div class="lr-head"><header class="lr-verdict" id="lr-s-verdict"><p class="lr-where">' + ico("pin") + '<span>Your location report for ' + esc([p.barangay, p.town, p.province].filter(Boolean).join(", ")) + '</span></p>' +
+      '<div class="lr-head"><header class="lr-verdict" id="lr-s-verdict"><p class="lr-where">' + ico("pin") + '<span>Your location report for ' + esc(placeLabel(p)) + '</span></p>' +
       '<div class="lr-top"><div class="lr-score-total" data-lr-in role="img" aria-label="Score ' + esc(score) + ' out of 100">' +
       '<svg class="lr-dial" viewBox="0 0 120 120" aria-hidden="true"><path class="lr-dial-track" pathLength="100" d="M26.1 93.9A48 48 0 1 1 93.9 93.9"/><path class="lr-dial-fill" pathLength="100" d="M26.1 93.9A48 48 0 1 1 93.9 93.9" style="stroke-dashoffset:' + (100 - score) + '"/></svg>' +
       '<b data-lr-count="' + esc(score) + '">' + esc(v.score) + '</b><span>out of 100</span></div>' +
@@ -1752,7 +1898,14 @@
       ev.preventDefault();
       var rd = new FormData(f), rs = f.querySelector("[data-lr-resend-status]");
       call("POST", "/resend", { order_no: String(rd.get("order_no") || "").trim().toUpperCase(), contact: String(rd.get("contact") || "").trim() })
-        .then(function () { say(rs, T("If the order number and contact match, the link was sent again.")); }, function (err) { say(rs, err.message, true); });
+        .then(function () { say(rs, T("If we find an order for this contact, the link is on its way.")); }, function (err) { say(rs, err.message, true); });
+    }
+    else if (f.matches("[data-lr-contact]")) {
+      ev.preventDefault();
+      var cd = new FormData(f), cst = f.querySelector(".lr-status"), to = { email: String(cd.get("email") || "").trim(), phone: String(cd.get("phone") || "").trim() };
+      if (!to.email && !to.phone) { say(cst, T("Give an email or a mobile number. One is enough."), true); return; }
+      call("POST", "/orders/" + order.order_no + "/contact", to, { "x-report-code": orderKey.split(".")[1] })
+        .then(function (res) { order.sent_to = res.sent_to; redraw(); say(root.querySelector("[data-lr-contact] .lr-status"), T(res.sent ? "Saved. We sent your link there." : "Saved")); }, function (err) { say(cst, err.message, true); });
     }
     else if (f.matches("[data-lr-say]")) {
       ev.preventDefault();
@@ -1764,11 +1917,15 @@
   function onClick(ev) {
     var sc = scenes(), open = sc && openReport();
     if (open && root.contains(ev.target) && sc.click(ev.target, open)) return;
-    var t = ev.target.closest("[data-lr-locate],[data-lr-toroad],[data-lr-confirm],[data-lr-copy],[data-lr-payagain],[data-lr-pdf],[data-lr-xlsx],[data-lr-broker],[data-lr-star],[data-lr-jump],[data-lr-openall],[data-lr-pick],[data-lr-best],[data-lr-tell],[data-lr-drop],[data-lr-moreshops],[data-lr-sendshops],[data-lr-mail],[data-lr-mailok],[data-lr-again]");
+    var t = ev.target.closest("[data-lr-locate],[data-lr-toroad],[data-lr-confirm],[data-lr-copy],[data-lr-payagain],[data-lr-pdf],[data-lr-xlsx],[data-lr-broker],[data-lr-star],[data-lr-jump],[data-lr-openall],[data-lr-pick],[data-lr-best],[data-lr-tell],[data-lr-drop],[data-lr-moreshops],[data-lr-sendshops],[data-lr-mail],[data-lr-mailok],[data-lr-again],[data-lr-retry],[data-lr-refund]");
     if (!t || !root.contains(t)) return;
     var code = orderKey.split(".")[1];
     var inOrder = !!t.closest("[data-lr-shopform]");
-    if (t.hasAttribute("data-lr-tell")) {
+    if (t.hasAttribute("data-lr-retry")) { t.disabled = true; retryNow(); }
+    else if (t.hasAttribute("data-lr-refund")) {
+      t.disabled = true;
+      call("POST", "/orders/" + order.order_no + "/refund", {}, { "x-report-code": code }).then(function () { order.refund_asked = true; redraw(); }, function (err) { t.disabled = false; say(root.querySelector("[data-lr-refund-status]"), err.message, true); });
+    } else if (t.hasAttribute("data-lr-tell")) {
       var shop = { id: t.getAttribute("data-id"), name: t.getAttribute("data-name") }, word = t.getAttribute("data-lr-tell");
       if (inOrder) { said = SHOPS.tell(said, shop, word); flash.shops = ""; paintShopForm(); } else { form.shops = SHOPS.tell(form.shops, shop, word); saveForm(); paintShops(); }
       var same = root.querySelector('[data-lr-tell="' + word + '"][data-id="' + shop.id + '"]'); if (same) same.focus({ preventScroll: true });
@@ -1820,17 +1977,17 @@
       var cs = root.querySelector("[data-lr-change-status]"), c = orderCode(changing);
       t.disabled = true;
       call("POST", "/orders/" + changing + "/facts", { pin: { lat: form.lat, lon: form.lon, place: form.place } }, { "x-report-code": c })
-        .then(function () { location.hash = "#/report/" + changing + "." + c; }, function (err) { t.disabled = false; say(cs, err.message, true); });
+        .then(function () { order = null; orderKey = ""; location.hash = "#/report/" + changing + "." + c; }, function (err) { t.disabled = false; say(cs, err.message, true); });
     } else if (t.hasAttribute("data-lr-copy")) {
       var done = function () { t.textContent = T("Copied"); };
-      try { navigator.clipboard.writeText(location.href).then(done, done); } catch (e) { done(); }
+      try { navigator.clipboard.writeText(pageLink()).then(done, done); } catch (e) { done(); }
     } else if (t.hasAttribute("data-lr-payagain")) {
       var ps = root.querySelector("[data-lr-payagain-status]"); t.disabled = true;
-      call("POST", "/orders/" + order.order_no + "/pay", {}, { "x-report-code": code }).then(function (res) { location.href = res.checkout_url; }, function (err) { t.disabled = false; say(ps, err.message, true); });
+      call("POST", "/orders/" + order.order_no + "/pay", {}, { "x-report-code": code }).then(function (res) { location.href = res.checkout_url; }, function (err) { t.disabled = false; say(ps, err.message, true); if (err.payload && err.payload.paid) loadOrder({ no: order.order_no, code: code }, true); });
     } else if (t.hasAttribute("data-lr-pdf") || t.hasAttribute("data-lr-xlsx")) {
       var ds = root.querySelector("[data-lr-dl-status]"), pdf = t.hasAttribute("data-lr-pdf");
       say(ds, pdf ? T("Making the PDF…") : ""); t.disabled = true;
-      U.loadScriptOnce("js/location_report_pdf.js?v=13", "ESREALTY_LR_PDF").then(function (m) { return pdf ? m.pdf(order.report || order.quick, location.href, order) : m.xlsx(order.report || order.quick, order); })
+      U.loadScriptOnce("js/location_report_pdf.js?v=14", "ESREALTY_LR_PDF").then(function (m) { return pdf ? m.pdf(order.report || order.quick, pageLink(), order) : m.xlsx(order.report || order.quick, order); })
         .then(function (file) { say(ds, ""); download(file.bytes, file.name, file.type); }, function (err) { say(ds, (err && err.message) || "Could not make the file. Please try again.", true); })
         .then(function () { t.disabled = false; });
     } else if (t.hasAttribute("data-lr-broker")) {
@@ -1879,7 +2036,7 @@
   var cssAdded = false;
   function ensureCss() {
     if (cssAdded) return; cssAdded = true;
-    var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/location_report.css?v=12"; document.head.appendChild(l);
+    var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/location_report.css?v=13"; document.head.appendChild(l);
   }
 
   window.ESREALTY_LOCATION_REPORT = {
@@ -1895,6 +2052,8 @@
       // The site redraws the page when its own data arrives. If that lands on the screen already
       // showing, keep what the customer has typed.
       kept = root && root.isConnected && at(route) === at(routeNow) ? capture() : null;
+      var moving = route.path === "location-report" && route.params.get("change");
+      if (moving && !swap) { swap = form; form = blank(); } else if (!moving && swap) { form = swap; swap = null; }
       ensureCss(); routeNow = route; return '<div class="lr" data-lr>' + inner() + '</div>';
     },
     bind: function (el, route) {
@@ -1912,8 +2071,9 @@
       }
       if (route.path === "report/sample" && !sample) fetch(SAMPLE_URL).then(function (r) { return r.json(); }).then(function (d) { sample = d; redraw(); }, function () {});
       var k = route.path.indexOf("report/") === 0 ? parseKey(route.path) : null;
-      if (k && orderKey !== k.no + "." + k.code) { pollStart = 0; loadOrder(k); }
-      else if (k && order && ["ready", "refunded"].indexOf(order.status) === -1) loadOrder(k, true); // coming back to the page asks again at once
+      if (k && orderKey !== k.no + "." + k.code) { pollStart = Date.now(); loadOrder(k); }
+      // Coming back to the page asks again at once. A finished report is asked about now and then: it may have been corrected.
+      else if (k && order && (["ready", "refunded"].indexOf(order.status) === -1 || Date.now() - orderAt > 120000)) loadOrder(k, true);
       wire();
       if (kept) { restore(kept); kept = null; }
     }

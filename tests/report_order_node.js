@@ -46,7 +46,7 @@ function fakeDb() {
         const row = Object.assign({}, s.payload);
         for (const u of UNIQUE[table] || []) if (row[u] != null && rows.some((r) => r[u] === row[u])) return { data: null, error: { code: "23505", message: "duplicate key " + u } };
         if (table === "report_orders") {
-          for (const k of ["status", "pin_changes", "report_version", "facts"]) if (row[k] === undefined) row[k] = { status: "awaiting_payment", pin_changes: 0, report_version: 0, facts: {} }[k];
+          for (const k of ["status", "pin_changes", "report_version", "facts", "asks"]) if (row[k] === undefined) row[k] = { status: "awaiting_payment", pin_changes: 0, report_version: 0, facts: {}, asks: [] }[k];
           row.created_at = row.created_at || new Date().toISOString();
         }
         if (table === "report_events") row.created_at = new Date().toISOString();
@@ -89,12 +89,16 @@ function fakeDb() {
 /* ---- A pretend PayMongo, Resend and Semaphore ---- */
 function fakeNet() {
   const calls = [];
-  const net = { calls, failCheckout: false, methodsRefused: false };
+  // `asked`: what PayMongo answers when the server asks about a checkout ("down" when it cannot be reached).
+  const net = { calls, failCheckout: false, methodsRefused: false, asked: { reference: "", payments: [] }, refuseRefund: "", noNotices: false };
   net.fetch = async (url, init) => {
     const body = init && init.body ? JSON.parse(init.body) : null;
     calls.push({ url: String(url), method: (init && init.method) || "GET", body, auth: init && init.headers && init.headers.Authorization });
     const reply = (status, obj) => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json" } });
     if (/checkout_sessions\/[^/]+\/expire$/.test(url)) return reply(200, { data: { id: "cs_x" } });
+    if (/checkout_sessions\/[^/]+$/.test(url)) return net.asked === "down" ? reply(500, {}) : reply(200, { data: { id: "cs_asked", type: "checkout_session", attributes: { reference_number: net.asked.reference, payments: net.asked.payments } } });
+    if (/refunds$/.test(url) && net.refuseRefund) return reply(400, { errors: [{ code: net.refuseRefund }] });
+    if (/refunds-api\.paymongo\.com/.test(url)) return reply(200, { data: { id: "ref_qr", attributes: { status: "pending", transfer_link: "https://transfer.paymongo.com/abc" } } });
     if (/\/v2\/checkout_sessions$/.test(url)) {
       if (net.failCheckout) return reply(500, { errors: [{ detail: "down" }] });
       if (net.methodsRefused && body.data.attributes.payment_method_types.length > 1) return reply(400, { errors: [{ detail: "payment_method_types is not allowed" }] });
@@ -230,8 +234,8 @@ function goodReport(orderNo) {
     c("webhook: an unsigned message is refused", r.status === 401 && order.status === "awaiting_payment");
     r = await call("POST", "/webhook/paymongo", ev, { "paymongo-signature": signed(ev, { secret: "other" }) });
     c("webhook: a wrong signature is refused", r.status === 401 && order.status === "awaiting_payment");
-    r = await call("POST", "/webhook/paymongo", ev, { "paymongo-signature": signed(ev, { t: Math.floor(Date.now() / 1000) - 3600 }) });
-    c("webhook: an old message is refused", r.status === 401 && order.status === "awaiting_payment");
+    r = await call("POST", "/webhook/paymongo", ev, { "paymongo-signature": signed(ev, { t: Math.floor(Date.now() / 1000) - 8 * 86400 }) });
+    c("webhook: a message older than a week is refused", r.status === 401 && order.status === "awaiting_payment");
     const short = paidEvent(no, "pay_short", 100);
     r = await call("POST", "/webhook/paymongo", short, { "paymongo-signature": signed(short) });
     c("webhook: a payment below the price does not mark the order paid", r.status === 200 && order.status === "awaiting_payment" && db.tables.notifications.some((n) => /below the price/.test(n.title)));
@@ -417,6 +421,110 @@ function goodReport(orderNo) {
     db.tables.site_settings[0].value.dailyCap = 0;
     r = await call("GET", "/config");
     c("a daily cap of 0 pauses new orders", r.body.enabled === false && r.body.paused === true);
+  }
+
+  /* 9b. Bad days: a lost message, a price change, a wrong contact, a late report, a refund that fails */
+  {
+    const { call, on, db, net } = setup({ RESEND_API_KEY: "re_x", SEMAPHORE_API_KEY: "sem_x" });
+    on({ dailyCap: 100 });
+    let n = 100, r;
+    const place = async (patch, key) => { n++; r = await call("POST", "/orders", { ...GOOD_ORDER, contact: { email: "c" + n + "@x.ph" }, ...patch }, { ip: String(n), ...(key ? { "idempotency-key": key } : {}) }); return { res: r, o: db.tables.report_orders.find((x) => x.order_no === r.body.order_no), h: { "x-report-code": r.body.code } }; };
+    const paidAt = (o, id, type) => ({ reference: o.order_no, payments: [{ id, type: "payment", attributes: { amount: o.price_centavos, status: "paid", source: { type: type || "gcash" } } }] });
+    const pay = async (x, id, type) => { const ev = JSON.stringify({ data: { id: "evt_" + id, type: "event", attributes: { type: "checkout_session.payment.paid", livemode: false, data: { id: "cs_paid", type: "checkout_session", attributes: paidAsk(x.o, id, type) } } } }); return call("POST", "/webhook/paymongo", ev, { "paymongo-signature": signed(ev) }); };
+    const paidAsk = (o, id, type) => { const a = paidAt(o, id, type); return { reference_number: a.reference, payments: a.payments }; };
+    const staffH = { Authorization: "Bearer aaa.staff.zzz" }, see = async (x) => (await call("GET", "/orders/" + x.o.order_no, null, x.h)).body;
+
+    let a = await place();
+    net.asked = paidAt(a.o, "pay_lost");
+    let v = await see(a);
+    c("lost message: the server asks PayMongo itself, and the order is paid", v.status === "paid" && a.o.paymongo_payment_id === "pay_lost", v.status);
+    a = await place(); net.asked = "down"; a.o.checkout_at = new Date(Date.now() - 2 * 3600e3).toISOString();
+    v = await see(a);
+    c("lost message: when PayMongo cannot be asked, the page is not told that nothing was charged", v.status !== "paid" && v.pay_asked === false, JSON.stringify([v.status, v.pay_asked]));
+    r = await call("POST", "/orders/" + a.o.order_no + "/pay", {}, a.h);
+    c("lost message: and no second payment page is opened", r.status === 503 && !r.body.checkout_url, JSON.stringify(r));
+    net.asked = { reference: a.o.order_no, payments: [] };
+    v = await see(a);
+    c("not paid: said only on PayMongo's word", v.pay_asked === true && v.status !== "paid");
+    net.asked = paidAt({ ...a.o, order_no: "LR-ANOTHER2" }, "pay_other");
+    v = await see(a);
+    c("an answer about another order never marks this one paid", v.status !== "paid" && !a.o.paymongo_payment_id);
+    net.asked = paidAt(a.o, "pay_queue"); a.o.created_at = new Date().toISOString();
+    r = await call("GET", "/admin/orders", null, staffH);
+    c("staff open the queue: a payment nobody heard of is found", a.o.status === "paid", a.o.status);
+    net.asked = { reference: "", payments: [] };
+
+    r = await call("POST", "/orders", { ...GOOD_ORDER, contact: { email: "price@x.ph" }, price_seen: 49900 }, { ip: "60" });
+    c("price: a customer who still sees the old price is told before paying", r.status === 409 && r.body.price_centavos === 99900 && !db.tables.report_orders.some((o) => o.contact_email === "price@x.ph"), JSON.stringify(r));
+    a = await place({}, "k-old"); a.o.status = "expired"; db.tables.site_settings[0].value.priceCentavos = 129900;
+    r = await call("POST", "/orders", { ...GOOD_ORDER, contact: { email: "c" + n + "@x.ph" }, price_seen: 129900 }, { "idempotency-key": "k-old", ip: "61" });
+    c("price: an order that ran out opens again at today's price", r.status === 201 && !!r.body.checkout_url && a.o.price_centavos === 129900 && r.body.order_no === a.o.order_no, JSON.stringify(r)); db.tables.site_settings[0].value.priceCentavos = 99900;
+    a = await place({}, "k-used"); await pay(a, "pay_used");
+    r = await call("POST", "/orders", { ...GOOD_ORDER, lat: 13.95, contact: { email: "c" + n + "@x.ph" } }, { "idempotency-key": "k-used", ip: "62" });
+    c("used: a second question after paying in another browser asks for a new key, and changes nothing", r.status === 409 && r.body.used === true && a.o.lat === GOOD_ORDER.lat, JSON.stringify(r));
+    r = await call("POST", "/orders", { ...GOOD_ORDER, contact: { email: "c" + n + "@x.ph" } }, { "idempotency-key": "k-used", ip: "62" });
+    c("used: the same question opens the paid order, with its link", r.body.order_no === a.o.order_no && r.body.code === a.h["x-report-code"], JSON.stringify(r));
+
+    v = await see(a);
+    c("contact: the page shows where the link went, half hidden", /^c1\*+@x\.ph$|\*\*\*@x\.ph$/.test(v.sent_to) && v.sent_to !== a.o.contact_email, v.sent_to);
+    net.calls.length = 0;
+    r = await call("POST", "/orders/" + a.o.order_no + "/contact", { email: "right@x.ph" }, a.h);
+    const put = net.calls.find((x) => /resend/.test(x.url));
+    c("contact: a wrong one is put right, and the link goes to the new one", r.status === 200 && a.o.contact_email === "right@x.ph" && put && put.body.to[0] === "right@x.ph", JSON.stringify(r));
+    r = await call("POST", "/orders/" + a.o.order_no + "/contact", { email: "bad@x.ph" }, { "x-report-code": "A".repeat(43) });
+    c("contact: only with the private link", r.status === 404 && a.o.contact_email === "right@x.ph");
+    r = await call("POST", "/orders", { ...GOOD_ORDER, contact: { phone: "+971 50 123 4567" } }, { ip: "63" });
+    c("contact: a number abroad alone cannot get the link, so an email is asked", r.status === 400 && /email/.test(r.body.error), JSON.stringify(r));
+
+    r = await call("POST", "/orders/" + a.o.order_no + "/refund", {}, a.h);
+    c("late: the money cannot be asked back while the report is on time", r.status === 409 && !a.o.asks.includes("refund"), JSON.stringify(r));
+    a.o.ready_by = new Date(Date.now() - 3600e3).toISOString();
+    v = await see(a);
+    r = await call("POST", "/orders/" + a.o.order_no + "/refund", {}, a.h);
+    c("late: the page knows, the customer asks for the promised refund, and staff are told", v.late === true && r.status === 200 && a.o.asks.includes("refund") && db.tables.notifications.some((x) => /Refund asked/.test(x.title)) && (await see(a)).refund_asked === true, JSON.stringify(r));
+
+    net.refuseRefund = "available_balance_insufficient";
+    r = await call("POST", "/admin/orders/" + a.o.id + "/refund", { reason: "late report" }, staffH);
+    c("refund: PayMongo's refusal is said in plain words, and the order stays as it was", r.status === 502 && /not enough money/.test(r.body.error) && r.body.by_hand === true && a.o.status === "paid", JSON.stringify(r));
+    r = await call("POST", "/admin/orders/" + a.o.id + "/refund", { reason: "late report", by_hand: true }, staffH);
+    c("refund: money sent back by hand is recorded, and the request is cleared", r.status === 200 && a.o.status === "refunded" && !a.o.asks.length && !a.o.refund_id, JSON.stringify(r)); net.refuseRefund = "";
+    a = await place({ contact: { email: "qr@x.ph", phone: "0917 123 4567" } }); await pay(a, "pay_qr", "qrph"); net.calls.length = 0;
+    r = await call("POST", "/admin/orders/" + a.o.id + "/refund", { reason: "too thin" }, staffH);
+    v = await see(a);
+    const text = net.calls.find((x) => /semaphore/.test(x.url));
+    c("refund: QR Ph money needs the customer's bank: the link is on the page and in the text", r.status === 200 && v.refund_state === "claim" && v.refund_link === "https://transfer.paymongo.com/abc" && /transfer\.paymongo\.com\/abc/.test(text.body.message), JSON.stringify([r, v.refund_state]));
+    const ended = JSON.stringify({ data: { id: "evt_r", attributes: { type: "payment.refund.updated", livemode: false, data: { id: "ref_qr", attributes: { status: "failed", payment_id: "pay_qr" } } } } });
+    r = await call("POST", "/webhook/paymongo", ended, { "paymongo-signature": "t=1,te=bad,li=" });
+    c("refund: an unsigned message about a refund is refused", r.status === 401 && a.o.refund_state === "claim");
+    r = await call("POST", "/webhook/paymongo", ended, { "paymongo-signature": signed(ended) });
+    c("refund: not collected in three days: marked, and staff are told", a.o.refund_state === "failed" && db.tables.notifications.some((x) => /did not arrive/i.test(x.title)), JSON.stringify(r));
+    r = await call("POST", "/admin/orders/" + a.o.id + "/refund", { reason: "again" }, staffH);
+    c("refund: and it can be sent again", r.status === 200 && a.o.refund_state === "claim", JSON.stringify(r));
+
+    a = await place({ contact: { email: "asks@x.ph" } }); await pay(a, "pay_asks"); a.o.status = "ready"; a.o.report = goodReport(a.o.order_no); a.o.report_version = 1;
+    await call("POST", "/orders/" + a.o.order_no + "/question", { text: "Is there parking?" }, a.h);
+    const waits = a.o.asks.slice(); r = await call("POST", "/admin/orders/" + a.o.id + "/answered", {}, staffH);
+    c("asks: a question stays in the queue until staff mark it answered", waits.includes("question") && r.status === 200 && a.o.asks.length === 0, JSON.stringify(waits));
+    net.calls.length = 0;
+    r = await call("POST", "/resend", { order_no: "", contact: "asks@x.ph" }, { ip: "64" });
+    c("resend: works without the order number", r.status === 200 && net.calls.some((x) => /resend/.test(x.url) && x.body.to[0] === "asks@x.ph"));
+    const ghost = paidEvent("LR-GHQSTGHQ", "pay_ghost", 99900);
+    r = await call("POST", "/webhook/paymongo", ghost, { "paymongo-signature": signed(ghost) });
+    c("money for an order that is not there: staff are told", db.tables.notifications.some((x) => /LR-GHQSTGHQ/.test(x.title + x.body)), JSON.stringify([r, db.tables.notifications.slice(-1)]));
+    const day = signed(ghost, { t: Math.floor(Date.now() / 1000) - 86400 }), kept = await logic.verifyPaymongoSignature(day, ghost, WEBHOOK_SECRET);
+    c("webhook: PayMongo's own retries, up to a week later, still count", kept.ok === true);
+  }
+  {
+    const { call, on, db } = setup(); on();
+    let r = await call("GET", "/config");
+    c("no email or SMS service: the page is told, so it does not promise a message", r.body.sends.email === false && r.body.sends.sms === false);
+    r = await call("POST", "/orders", GOOD_ORDER); db.tables.report_orders[0].status = "paid"; db.tables.report_orders[0].paid_at = new Date().toISOString();
+    await call("POST", "/resend", { contact: "ana@x.ph" }, { ip: "65" });
+    c("no email or SMS service: staff are asked to send the link by hand", db.tables.notifications.some((x) => /by hand|link/i.test(x.title + x.body)), JSON.stringify(db.tables.notifications));
+    const long = logic.noticeText("ready", "fil", { orderNo: "LR-ABCDEFGH", link: "https://esrealty.extraricestore.workers.dev/#/report/LR-ABCDEFGH." + "x".repeat(43) });
+    c("the text message carries the whole link", long.sms.indexOf("x".repeat(43)) !== -1);
+    const emo = logic.validateOrder({ ...GOOD_ORDER, contact: { email: "a@x.ph", name: "\u{1F354}".repeat(200) } });
+    c("a name cut in the middle of an emoji can still be stored", emo.ok && Buffer.from(emo.order.contact_name || "", "utf8").toString("utf8") === emo.order.contact_name);
   }
 
   /* 10. Without keys */
