@@ -503,7 +503,7 @@
     if (!wayPics[name]) wayPics[name] = new Promise(function (ok, no) {
       var im = new Image();
       im.onload = function () { try { var cv = document.createElement("canvas"); cv.width = im.naturalWidth; cv.height = im.naturalHeight; var x = cv.getContext("2d", { willReadFrequently: true }); x.imageSmoothingEnabled = false; x.drawImage(im, 0, 0); var d = x.getImageData(0, 0, cv.width, cv.height).data, w = cv.width; ok(function (i, j) { return window.ESREALTY_LR_WAY.shade(d[4 * (j * w + i)]); }); } catch (e) { no(e); } };
-      im.onerror = no; im.src = WAYS_URL + name + ".png";
+      im.onerror = function () { delete wayPics[name]; no(); }; im.src = WAYS_URL + name + ".png";
     });
     return wayPics[name];
   }
@@ -511,6 +511,8 @@
     var W = window.ESREALTY_LR_WAY, lat = form.lat, lon = form.lon, seq = ++waySeq;
     clearTimeout(wayTimer); form.way = null;
     if (!W || lat == null || !inPH(lat, lon)) { paintWay(); return; }
+    // The answer for the last pin goes at once when this one needs a picture that is still to come.
+    if (!wayPics[W.tile(lat, lon).name]) paintWay();
     wayTimer = setTimeout(function () {
       wayPic(W.tile(lat, lon).name).then(function (at) { return W.check(at, lat, lon); }, function () { return null; }).then(function (k) { if (seq !== waySeq) return; form.way = k; saveForm(); paintWay(); });
     }, 250);
@@ -521,7 +523,14 @@
     return '<div class="lr-waybad">' + ico("road") + '<div><p><b>' + (k.level === "path" ? E("Only a path or a dirt track is near this pin. Cars cannot reach it.") : k.level === "far" ? E("No road is near this pin. The nearest is about {m} m away.", { m: num(Math.round(k.road.m / 10) * 10) }) : E("No road is within 1 km of this pin. Check that it sits on your lot.")) + '</b></p>' +
       '<p>' + E("If the lot really has no road, keep the pin. The report will show how to get a way in.") + '</p>' + (k.road ? '<button type="button" class="lr-btn lr-btn-quiet" data-lr-toroad>' + E("Move the pin to the road") + '</button>' : "") + '</div></div>';
   }
-  function paintWay() { var el = root && root.querySelector("[data-lr-way]"); if (el) el.innerHTML = wayLine(); }
+  function paintWay() {
+    var el = root && root.querySelector("[data-lr-way]"), note = root && root.querySelector("[data-lr-waynote]");
+    if (el) el.innerHTML = wayLine();
+    if (note) note.innerHTML = wayNote();
+  }
+  function wayNote() {
+    return form.way && form.way.level !== "ok" ? '<p class="lr-note lr-note-way">' + ico("road") + '<span>' + E("No road reaches this pin, so customers cannot get there yet. The report will say so and show how to get a way in.") + '</span></p>' : "";
+  }
   function step1(params) {
     var changing = params.get("change") || "";
     var towns = snap ? snap.towns.map(function (t) { return '<option value="' + esc(t[0]) + '"' + (form.place.town === t[0] ? " selected" : "") + '>' + esc(t[0]) + '</option>'; }).join("") : "";
@@ -658,7 +667,7 @@
     else cta = '<p class="lr-note">' + E("Orders open soon. You can still talk to a broker about this lot.") + '</p><a class="lr-btn lr-btn-quiet" href="#/property-value?service=broker">' + E("Talk to a broker") + '</a>';
     return '<section class="lr-step lr-snapshot">' + backLink(3) + progress(4) + '<h1>' + E("The area around this spot") + '</h1>' +
       '<p class="lr-where">' + ico("pin") + '<span>' + esc(placeLabel(form.place) || form.place.label || "") + '</span> <a href="#/location-report?step=1">' + E("Change the pin") + '</a></p>' +
-      (form.way && form.way.level !== "ok" ? '<p class="lr-note lr-note-way">' + ico("road") + '<span>' + E("No road reaches this pin, so customers cannot get there yet. The report will say so and show how to get a way in.") + '</span></p>' : "") + snapshotBody() + previewNote() +
+      '<div data-lr-waynote>' + wayNote() + '</div>' + snapshotBody() + previewNote() +
       '<div class="lr-adds"><h2>' + E("In the full report") + '</h2><ul>' + adds.map(function (a) { return '<li>' + ico(a[0]) + '<span>' + E(a[1]) + '</span></li>'; }).join("") + '</ul>' +
       '<p><a href="#/report/sample">' + E("See a sample report") + '</a></p></div>' +
       '<div class="lr-cta">' + cta + '</div>' +
@@ -1197,6 +1206,8 @@
       loadConfig(); loadSnapshot();
       if (step === "3" || step === "5") { loadIdea(); sayIdeas(); }
       if (root.querySelector("#lr-map")) { map = null; mountMap(); }
+      // A slow connection may not have answered by now, so the road is looked up again before the customer pays.
+      if (root.querySelector("[data-lr-waynote]") && !form.way) checkWay();
       if (step === "4" && !flash.hit && cellAt(form.lat, form.lon)) { flash.hit = true; call("POST", "/hit", { step: "snapshot" }).catch(function () {}); }
     }
     animate();

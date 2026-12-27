@@ -63,7 +63,8 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     await until(() => q("[data-lr] h1"));
     chk("step 1 opens with one h1 and its own page title", text("[data-lr] h1") === "Find the lot" && qa("main h1").length === 1 && /Location report/.test(document.title), text("[data-lr] h1") + " | " + document.title);
     chk("the button is off until a spot is chosen", q("[data-lr-confirm]").disabled === true);
-    q("#lr-q").value = "San Teodoro Bauan";
+    // Not a name on the barangay list, so the place search answers whether or not the list has loaded.
+    q("#lr-q").value = "Old chapel, San Teodoro, Bauan";
     q("[data-lr-search]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await until(() => q("[data-lr-confirm]") && !q("[data-lr-confirm]").disabled);
     chk("a search puts the pin on the place and names it", /Bauan/.test(text("[data-lr-place]")) && !q("[data-lr-confirm]").disabled, text("[data-lr-place]"));
