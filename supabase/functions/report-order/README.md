@@ -190,6 +190,23 @@ and take their names and section headings from one file, `js/location_idea.js`:
 - The quick report leaves the slope out, and says so, when a built-up centre (60% or more built-up)
   reads 12% or steeper: there the height map reads tall buildings as slope.
 
+### How the steps and the page are laid out on a screen
+
+- **One main button, always in the same place.** Every step ends in a bar at the foot of the screen
+  with Back, the main button and one line that says what is chosen so far. The bar lets go while the
+  customer types, so it never covers a field or the keyboard.
+- **Ask with pictures, keep the rest folded.** Lot sizes are cards with a comparison ("a basketball
+  court"), business ideas are cards with a small drawing. Questions that only sharpen the result
+  sit in named groups that show what is already filled in. No question was taken out.
+- **The report opens with the verdict, then what to watch first.** The eleven answers are counted in
+  one strip; problems and cautions are listed before the good ones, which fold.
+- **A row of sections follows the reader** and marks the one being read. On a wide screen it becomes a
+  list at the side. Long lists show the four nearest places and a button for the rest.
+- **The PDF and spreadsheet buttons stay in reach** at the foot of the customer's own report.
+- The back office preview uses the same page in one column, with no bar and no side list.
+- Sticky parts leave room for the keyboard focus (`scroll-margin`), and motion runs once and only when
+  the visitor's device allows it.
+
 ## Eleven questions first, proof below
 
 The report opens with the score and **eleven plain questions**, each with one mark (Good, Careful,

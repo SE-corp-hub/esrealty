@@ -151,12 +151,15 @@
     return out;
   }
   function count(list) { var c = { good: 0, careful: 0, problem: 0, check: 0 }; list.forEach(function (x) { c[x.level]++; }); return c; }
-  function tally(list) {
-    var c = count(list), one = function (v, t) { return v ? v + " " + t : ""; };
-    return [one(c.good, "good"), one(c.careful, "to be careful with"), one(c.problem, c.problem === 1 ? "problem" : "problems"), one(c.check, "for you to check")].filter(Boolean).join(", ");
+  /* The count of each answer in words, those that are there: [["good", "6 good"], ...]. */
+  function tallies(c) {
+    return [["good", "good"], ["careful", "to be careful with"], ["problem", c.problem === 1 ? "problem" : "problems"], ["check", "for you to check"]].filter(function (x) { return c[x[0]]; }).map(function (x) { return [x[0], c[x[0]] + " " + x[1]]; });
   }
+  function tally(list) { return tallies(count(list)).map(function (x) { return x[1]; }).join(", "); }
   var STRONG = { access: "customers can get there", want: "people want it", people: "enough people live close by", room: "there is room for one more", crowd: "people already pass or come here", start: "it fits your budget", bills: "slow months still pay the bills", land: "the land suits it", economy: "the area is growing", ready: "you know the work" };
   var WEAK = { access: "how customers get there", want: "weak signs that people want one more", people: "few people live close by", room: "there are already many", crowd: "few people pass the spot", start: "it costs more than your budget", bills: "slow months do not pay the bills", land: "flood, slope or volcano", allowed: "what may be built on this land", economy: "prices are rising fast", ready: "it is your first one" };
+  /* A good answer in a few words. */
+  function strong(x) { var t = STRONG[x.id] || x.q; return t.charAt(0).toUpperCase() + t.slice(1); }
   /* One line: the best point and the first thing to watch. */
   function short(list) {
     var good = list.filter(function (x) { return x.level === "good" && STRONG[x.id]; })[0], bad = list.filter(function (x) { return x.level === "problem"; })[0] || list.filter(function (x) { return x.level === "careful" && x.id !== "economy"; })[0] || list.filter(function (x) { return x.level === "careful"; })[0];
@@ -236,5 +239,5 @@
       { name: "Typhoons and quiet months", ask: "Ask which months are slow, and plan cash for them.", why: "The peak is July to October. School breaks empty a street too." },
     ];
   }
-  return { MARK: MARK, a: a, WHY: WHY, DRIVER: DRIVER, WALK: WALK, questions: questions, count: count, tally: tally, short: short, lead: lead, drivers: drivers, layout: layout, RINGS: RINGS, driverHead: driverHead, driverNote: driverNote, effect: effect, economy: economy, economyHead: economyHead, papers: papers, others: others };
+  return { MARK: MARK, a: a, WHY: WHY, DRIVER: DRIVER, WALK: WALK, questions: questions, count: count, tallies: tallies, strong: strong, tally: tally, short: short, lead: lead, drivers: drivers, layout: layout, RINGS: RINGS, driverHead: driverHead, driverNote: driverNote, effect: effect, economy: economy, economyHead: economyHead, papers: papers, others: others };
 });

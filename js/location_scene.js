@@ -215,9 +215,14 @@
       return mapBox({ half: w.half, map: whole ? { water: m.water, stream: m.stream, small: m.small, mid: m.mid, main: m.main, way: m.way } : m, cls: "lr-mapbox-way", pins: w.pins, gap: w.gap ? { x: w.gap.x, y: w.gap.y, say: "No road, " + dist(w.gap.m) } : null, labels: w.roads.concat(w.town ? [w.town] : []), say: say }) +
         '<ul class="lr-key">' + (m.way ? '<li><i class="lr-key-way"></i>Way in from the main road</li>' : "") + (w.gap ? '<li><i class="lr-key-gap"></i>No road here</li>' : "") + (!whole && m.walk ? '<li><i class="lr-key-walk"></i>Within a 10-minute walk</li>' : "") + (w.pins.length ? '<li><i class="lr-key-pin"></i>Brings people</li>' : "") + (w.pins.some(function (p) { return p.same; }) ? '<li><i class="lr-key-pin lr-key-same"></i>Sells the same</li>' : "") + '</ul>';
     }
+    /* The four nearest say most of it; the rest wait behind one tap. The numbers are those on the map. */
+    function nearest(rows, cls) {
+      var ol = function (list, start) { return '<ol class="lr-draws' + cls + '"' + (start ? ' start="' + start + '"' : "") + '>' + list.join("") + '</ol>'; }, cut = rows.length > 5 ? 4 : rows.length;
+      return ol(rows.slice(0, cut)) + (rows.length > cut ? '<details class="lr-more"><summary>Show ' + (rows.length - cut) + ' more places</summary>' + ol(rows.slice(cut), cut + 1) + '</details>' : "");
+    }
     function wayPlaces(r, no) {
       var b = bizOf(r, no), list = WAY.places(r, b);
-      return list.length ? '<ol class="lr-draws lr-walks">' + list.map(function (x) { return '<li' + (x.same ? ' class="lr-walk-same"' : "") + '><i>' + x.n + '</i><div><b>' + esc(x.name) + '</b><small>' + esc(x.label) + '</small><span>' + esc(x.brings) + '.</span></div><p><strong>' + esc(x.min) + ' min</strong>' + (x.same ? '<em class="lr-draw-rival">' + esc(x.says) + '</em>' : '<small>' + esc(dist(x.m)) + '</small>') + '</p></li>'; }).join("") + '</ol>' : '<p class="lr-note">No school, market, church or shop is on the map within a 10-minute walk.</p>';
+      return list.length ? nearest(list.map(function (x) { return '<li' + (x.same ? ' class="lr-walk-same"' : "") + '><i>' + x.n + '</i><div><b>' + esc(x.name) + '</b><small>' + esc(x.label) + '</small><span>' + esc(x.brings) + '.</span></div><p><strong>' + esc(x.min) + ' min</strong>' + (x.same ? '<em class="lr-draw-rival">' + esc(x.says) + '</em>' : '<small>' + esc(dist(x.m)) + '</small>') + '</p></li>'; }), " lr-walks") : '<p class="lr-note">No school, market, church or shop is on the map within a 10-minute walk.</p>';
     }
     function way(r, no, lot) {
       var a = WAY.of(r); if (!a) return "";
@@ -401,10 +406,15 @@
 
     function brief(r, no, lot, goal) {
       var q = questions(r, no, lotNow(no, lot), goal), b = bizOf(r, no); if (!q.length) return "";
-      return '<section class="lr-brief" id="lr-s-brief"><h2>' + esc(BRIEF.lead(q)) + '</h2><p class="lr-brief-for">For ' + esc(BRIEF.a(b)) + ': <b>' + esc(BRIEF.tally(q)) + '</b>. ' + esc(BRIEF.short(q)) + '</p>' +
-        '<ol class="lr-qs">' + q.map(function (x) {
-          return '<li><button type="button" class="lr-q lr-q-' + x.level + '" data-lr-jump="lr-s-' + x.to + '">' + ico(MARKS[x.level]) + '<span><b>' + esc(x.q) + '</b><span><em>' + esc(x.mark) + '.</em> ' + esc(x.a) + '</span></span></button></li>';
-        }).join("") + '</ol><p class="lr-src">Tap a question to see its proof.</p></section>';
+      var c = BRIEF.count(q), of = function (l) { return q.filter(function (x) { return x.level === l; }); }, TONE = { good: "lr-good", careful: "lr-careful", problem: "lr-problem", check: "lr-check-you" }, order = ["good", "careful", "problem", "check"];
+      var row = function (x) { return '<li><button type="button" class="lr-q lr-q-' + x.level + '" data-lr-jump="lr-s-' + x.to + '">' + ico(MARKS[x.level]) + '<span><b>' + esc(x.q) + '</b><span><em>' + esc(x.mark) + '.</em> ' + esc(x.a) + '</span></span></button></li>'; };
+      var rows = function (list) { return '<ol class="lr-qs">' + list.map(row).join("") + '</ol>'; }, watch = of("problem").concat(of("careful")), good = of("good"), you = of("check");
+      return '<section class="lr-brief" id="lr-s-brief"><h2>' + esc(BRIEF.lead(q)) + '</h2><p class="lr-brief-for">' + q.length + ' questions, answered for ' + esc(BRIEF.a(b)) + '.</p>' +
+        '<div class="lr-tally" data-lr-in aria-hidden="true">' + order.map(function (l) { return of(l).map(function () { return '<i class="' + TONE[l] + '"></i>'; }).join(""); }).join("") + '</div>' +
+        '<ul class="lr-tally-key">' + BRIEF.tallies(c).map(function (t) { return '<li class="' + TONE[t[0]] + '">' + ico(MARKS[t[0]]) + esc(t[1]) + '</li>'; }).join("") + '</ul>' +
+        (watch.length ? '<h3>Watch these first</h3>' + rows(watch) : "") +
+        (good.length ? '<h3>What is good here</h3><ul class="lr-ticks">' + good.map(function (x) { return '<li>' + ico("check") + '<span>' + esc(BRIEF.strong(x)) + '</span></li>'; }).join("") + '</ul><details class="lr-goods"><summary>Read the ' + (good.length === 1 ? "answer" : good.length + " answers") + '</summary>' + rows(good) + '</details>' : "") +
+        (you.length ? '<h3>Only you can check ' + (you.length === 1 ? "this" : "these") + '</h3>' + rows(you) : "") + '</section>';
     }
 
     /* 7. What drives the market: malls, factories, ports and the rest, on a round map */
@@ -414,7 +424,7 @@
       return '<section class="lr-proof" id="lr-s-drivers"><h2>' + esc(BRIEF.driverHead(r)) + '</h2>' + (list.length ? '<div class="lr-radar" role="img" aria-label="' + esc(list.map(function (x) { return x.name + ", " + x.km + " km"; }).join("; ")) + '">' +
         BRIEF.RINGS.map(function (k) { return '<i class="lr-radar-ring" style="inset:' + (50 - 46 * k.r).toFixed(1) + '%"></i><span style="top:' + (50 - 46 * k.r).toFixed(1) + '%">' + k.km + ' km</span>'; }).join("") +
         P.map(function (p, i) { return '<b class="lr-radar-pin lr-radar-' + (list[i].effect === "rival" ? "rival" : "draw") + '" style="' + at(p) + '">' + p.n + '</b>'; }).join("") + '<span class="lr-radar-you">' + ico("pin") + '</span></div>' +
-        '<ol class="lr-draws">' + list.map(function (x) { return '<li><i>' + x.n + '</i><div><b>' + esc(x.name) + '</b><small>' + esc(x.label) + (x.ha >= 1 ? ", " + nf(x.ha) + " hectares" : "") + '</small><span>' + esc(x.brings) + '.</span></div><p><strong>' + esc(x.km) + ' km</strong>' + (x.says ? '<em class="lr-draw-' + x.effect + '">' + esc(x.says) + '</em>' : "") + '</p></li>'; }).join("") + '</ol>' : '<p class="lr-note">The map shows no mall, factory, market or terminal within 5 km.</p>') +
+        nearest(list.map(function (x) { return '<li><i>' + x.n + '</i><div><b>' + esc(x.name) + '</b><small>' + esc(x.label) + (x.ha >= 1 ? ", " + nf(x.ha) + " hectares" : "") + '</small><span>' + esc(x.brings) + '.</span></div><p><strong>' + esc(x.km) + ' km</strong>' + (x.says ? '<em class="lr-draw-' + x.effect + '">' + esc(x.says) + '</em>' : "") + '</p></li>'; }), "") : '<p class="lr-note">The map shows no mall, factory, market or terminal within 5 km.</p>') +
         (note ? '<p>' + esc(note) + '</p>' : "") + '<p class="lr-src">The marks are for ' + esc(BRIEF.a(b)) + '. From the open map; a few places may have moved or closed, so check them on your visit.</p></section>';
     }
 

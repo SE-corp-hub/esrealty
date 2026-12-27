@@ -74,17 +74,26 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     await until(() => q("[data-lr-way] .lr-waybad"));
     chk("a pin with no road near it is told so at once, with the distance and a way on", /No road is near this pin\. The nearest is about 3\d0 m away/.test(text("[data-lr-way]")) && /keep the pin/.test(text("[data-lr-way]")) && !q("[data-lr-confirm]").disabled && q("[data-lr-toroad]").getBoundingClientRect().height >= 44, text("[data-lr-way]"));
     q("[data-lr-toroad]").click();
-    await until(() => q("[data-lr-way] .lr-wayok"));
-    chk("one tap moves the pin beside the road", /A road is near the pin/.test(text("[data-lr-way]")) && !q("[data-lr-toroad]"), text("[data-lr-way]"));
+    await until(() => q(".lr-dock .lr-wayok"));
+    chk("one tap moves the pin beside the road", /A road is near the pin/.test(text(".lr-dock")) && !q("[data-lr-toroad]"), text(".lr-dock"));
     q("#lr-q").value = "Bauan market";
     q("[data-lr-search]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-    await until(() => Math.abs((JSON.parse(localStorage.getItem("esrealty_lr_form_v1") || "{}").lat || 0) - 13.7925) < 0.002 && q("[data-lr-way] .lr-wayok"));
+    await until(() => Math.abs((JSON.parse(localStorage.getItem("esrealty_lr_form_v1") || "{}").lat || 0) - 13.7925) < 0.002 && q(".lr-dock .lr-wayok"));
     q("[data-lr-confirm]").click();
 
     /* ---- step 2: the land, its size first ---- */
     await until(() => q("[data-lr-lot]"));
     const lotNames = ["area", "sqm", "frontage", "road", "position", "use_now", "ground", "utilities", "tenure", "land_class", "beside"];
     chk("the land comes right after the pin, on a five-part step bar, and its first question is the size", /How big is the land/.test(text("[data-lr] h1")) && qa(".lr-steps li").length === 5 && q("[data-lr-lot] input").name === "area" && qa('[data-lr-lot] [name="area"]').length === 9, text("[data-lr] h1"));
+    // The bar with the main button: in thumb reach on a phone, and out of the way of the box being typed in.
+    const phone = innerWidth < 640, bar = () => q(".lr-dock").getBoundingClientRect(), typing = document.hasFocus();
+    window.scrollTo(0, 0); await wait(120);
+    chk("on a phone the main button stays at the bottom of the screen, across its whole width", !phone || (Math.abs(bar().bottom - innerHeight) < 2 && bar().left <= 0.5 && bar().right >= document.documentElement.clientWidth - 0.5), [bar().bottom, innerHeight, bar().left, bar().right].join());
+    q('[data-lr-lot] [name="sqm"]').focus(); await wait(120);
+    chk("while a box is being typed in, the bar does not cover it", !phone || !typing || getComputedStyle(q(".lr-dock")).position === "static", getComputedStyle(q(".lr-dock")).position);
+    q('[data-lr-lot] [name="sqm"]').blur();
+    chk("the steps behind can be tapped to go back, the ones ahead cannot", qa(".lr-steps li.done a").length === 1 && q(".lr-steps a").getAttribute("href") === "#/location-report?step=1" && q(".lr-steps a").getBoundingClientRect().height >= 43.5 && !!q('.lr-dock .lr-back[href="#/location-report?step=1"]'));
+    chk("each size is beside something to picture it by", qa(".lr-cards label").length === 9 && qa(".lr-cards small").every(n => n.textContent.length > 4));
     chk("the lot screen asks for the whole lot", /step=2/.test(location.hash) && lotNames.every(n => !!q('[data-lr-lot] [name="' + n + '"]')), lotNames.filter(n => !q('[data-lr-lot] [name="' + n + '"]')).join(","));
     q("[data-lr-lot]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await wait(150);
@@ -103,6 +112,8 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     const rentBox = q("[data-lr-rent]"), rented = qa('[data-lr-lot] input[name="tenure"]')[1];
     const hiddenFirst = rentBox.hidden; rented.checked = true; rented.dispatchEvent(new Event("change", { bubbles: true }));
     chk("the rent is asked only for a rented lot", hiddenFirst === true && rentBox.hidden === false);
+    chk("a folded group says what was answered, and the count and the bar follow", /Rented/.test(text('[data-lr-got="tenure land_class"]')) && /Electricity, Water line/.test(text('[data-lr-got="utilities"]')) && /3 of 8 added/.test(text("[data-lr-filled]")) && /350 sqm/.test(text("[data-lr-sum]")), [text('[data-lr-got="tenure land_class"]'), text("[data-lr-filled]"), text("[data-lr-sum]")].join(" / "));
+    if (innerWidth >= 1000) chk("on a wide screen a card beside the form shows the report so far", getComputedStyle(q("[data-lr-side]")).display !== "none" && /350 sqm/.test(text("[data-lr-side]")) && /Bauan/.test(text("[data-lr-side]")), text("[data-lr-side]"));
     q("[data-lr-lot]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
 
     /* ---- step 3: the question, and the business when the customer has one in mind ---- */
@@ -197,15 +208,23 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     await until(() => q(".lr-report h1"));
     chk("the report opens on the verdict sentence", text(".lr-report h1") === report.verdict.sentence, text(".lr-report h1"));
     // The score counts up to its value when motion is allowed, so wait for it to settle.
-    await until(() => text(".lr-score-total b") === String(report.verdict.score));
+    await until(() => !q(".lr-score-total.lr-pre") && text(".lr-score-total b") === String(report.verdict.score));
     chk("the score is drawn as a dial, and the page offers a jump to each section", !!q(".lr-score-total .lr-dial-fill") && qa(".lr-jump [data-lr-jump]").length === 14 && qa("[data-lr-jump]").every(b => !!q("#" + b.getAttribute("data-lr-jump"))));
-    chk("the report in one minute: eleven questions, each with its mark and a short answer", qa(".lr-q").length === 11 && qa(".lr-q").every(b => /^(Good|Careful|Problem|You check)\.$/.test(b.querySelector("em").textContent) && b.querySelector("span > span").textContent.length > 12 && b.getBoundingClientRect().height >= 43.5) && /\d+ (good|to be careful with)/.test(text(".lr-brief-for")), text(".lr-brief-for"));
+    const tones = l => qa(".lr-q-" + l).length;
+    chk("the answers are counted in words and in a strip of eleven, what to watch comes before what is good, and the good ones are in one line each", qa(".lr-tally i").length === 11 && text(".lr-tally-key").indexOf(tones("good") + " good") === 0 && qa(".lr-ticks li").length === tones("good") && (!q(".lr-q-careful, .lr-q-problem") || !!(q(".lr-q-careful, .lr-q-problem").compareDocumentPosition(q(".lr-ticks")) & 4)), text(".lr-tally-key"));
+    q(".lr-goods").open = true;
+    chk("the report in one minute: eleven questions, each with its mark and a short answer", qa(".lr-q").length === 11 && qa(".lr-q").every(b => /^(Good|Careful|Problem|You check)\.$/.test(b.querySelector("em").textContent) && b.querySelector("span > span").textContent.length > 12 && b.getBoundingClientRect().height >= 43.5) && /^11 questions, answered for a/.test(text(".lr-brief-for")), text(".lr-brief-for"));
     chk("the proof is folded under its finding until it is asked for", qa(".lr-fold").length === 9 && qa(".lr-fold").every(d => !d.open) && qa(".lr-fold > summary > h2").every(h => h.textContent.trim().length > 8));
     const asks = qa(".lr-q").filter(b => b.getAttribute("data-lr-jump") === "lr-s-map")[0]; asks.click();
     chk("tapping a question opens its proof and no other", q("#lr-s-biz").open && qa(".lr-fold").filter(d => d.open).length === 1);
+    q("#lr-s-money").scrollIntoView({ block: "start", behavior: "instant" });
+    await until(() => /Money and risk/.test(text(".lr-jump [aria-current]")) && q(".lr-jump [aria-current]").getBoundingClientRect().right <= innerWidth + 1);
+    chk("the row of sections stays on the screen and marks the one being read", qa(".lr-jump [aria-current]").length === 1 && /Money and risk/.test(text(".lr-jump [aria-current]")) && q(".lr-jump").getBoundingClientRect().top >= q(".sf-header").getBoundingClientRect().bottom - 1 && q(".lr-jump").getBoundingClientRect().top < 140 && q(".lr-jump [aria-current]").getBoundingClientRect().right <= innerWidth + 1, text(".lr-jump [aria-current]") + " " + q(".lr-jump").getBoundingClientRect().top);
+    chk("the PDF button stays in reach while the report is read", q("[data-lr-pdf]").getBoundingClientRect().bottom <= innerHeight + 1 && q("[data-lr-pdf]").getBoundingClientRect().top > innerHeight / 2, q("[data-lr-pdf]").getBoundingClientRect().bottom + " of " + innerHeight);
     q("[data-lr-openall]").click(); chk("one button opens every section", qa(".lr-fold").every(d => d.open) && q("[data-lr-openall]").getAttribute("aria-expanded") === "true");
     q(".lr-verdict .lr-why").open = true;
-    chk("market drivers: numbered on the round map and in the list, nearest first, each with who it brings", qa(".lr-radar-pin").length === qa("#lr-s-drivers .lr-draws li").length && qa("#lr-s-drivers .lr-draws li").length >= 5 && qa("#lr-s-drivers .lr-draws strong").map(n => parseFloat(n.textContent)).every((v, i, a) => !i || a[i - 1] <= v) && /Shipyard/.test(text("#lr-s-drivers .lr-draws")));
+    chk("market drivers: numbered on the round map and in the list, nearest first, each with who it brings", qa(".lr-radar-pin").length === qa("#lr-s-drivers .lr-draws li").length && qa("#lr-s-drivers .lr-draws li").length >= 5 && qa("#lr-s-drivers .lr-draws strong").map(n => parseFloat(n.textContent)).every((v, i, a) => !i || a[i - 1] <= v) && /Shipyard/.test(text("#lr-s-drivers")));
+    chk("a long list of places shows the four nearest, and the rest after one tap", qa("#lr-s-way .lr-more, #lr-s-drivers .lr-more").length === 2 && qa("#lr-s-drivers .lr-draws")[0].children.length === 4 && qa("#lr-s-drivers .lr-draws")[1].start === 5 && /^Show \d+ more places$/.test(text("#lr-s-drivers .lr-more summary")), text("#lr-s-drivers .lr-more summary"));
     chk("the economy, the papers and what no map can tell are there", qa(".lr-eco li").length >= 5 && qa("#lr-s-papers .lr-papers:not(.lr-asks) li").length >= 7 && qa("#lr-s-papers .lr-asks li").length >= 8 && /Zoning certificate/.test(text("#lr-s-papers")));
     chk("three reasons, the score and its four parts", qa(".lr-reasons li").length === 3 && text(".lr-score-total b") === String(report.verdict.score) && qa(".lr-score li").length === 4);
     chk("the businesses are a ranked list", qa(".lr-biz").length === report.businesses.length && text(".lr-biz .lr-rank") === "1");
@@ -214,7 +233,9 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     chk("each score part shows its number, and a reason that is a plain fact has no tick", qa(".lr-score li").every(li => /\d+ of \d+/.test(li.textContent)) && qa(".lr-reasons li.lr-reason-fact").length === report.verdict.reasons.filter(x => x.topic).length);
     chk("people, location, checklist and limits are all there", qa(".lr-table").length >= 2 && qa(".lr-checklist input").length === report.checks.visit_checklist.length && /not an appraisal/.test(text(".lr-do")));
     chk("no sideways scroll on the report", document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1, document.documentElement.scrollWidth + " vs " + document.documentElement.clientWidth);
-    chk("nothing in the report is cut off at the side", qa(".lr-report > *").every(e => e.getBoundingClientRect().right <= innerWidth + 1), qa(".lr-report > *").filter(e => e.getBoundingClientRect().right > innerWidth + 1).map(e => e.id || e.className).join());
+    const cut = qa(".lr-report table, .lr-report h2, .lr-report h3, .lr-report .lr-mapbox, .lr-report .lr-biz-head > *, .lr-report .lr-btn, .lr-report input").filter(e => e.getClientRects().length && (e.getBoundingClientRect().right > document.documentElement.clientWidth + 1 || (/^(TABLE|H2|H3)$/.test(e.tagName) && e.scrollWidth > e.clientWidth + 2)));
+    chk("with every section open, no table, heading, map or button is wider than the screen", cut.length === 0, cut.slice(0, 5).map(e => e.tagName + "." + e.className + " " + e.textContent.slice(0, 30)).join(" | "));
+    chk("nothing in the report is cut off at the side", qa(".lr-report > *, .lr-main > *").every(e => e.getBoundingClientRect().right <= innerWidth + 1), qa(".lr-report > *, .lr-main > *").filter(e => e.getBoundingClientRect().right > innerWidth + 1).map(e => e.id || e.className).join());
 
     /* ---- the way in, and what the lot has room for ---- */
     chk("the access map: the way in, the streets within a walk and the places nearby, numbered as in the list", !!q("#lr-s-way .lr-m-way") && !!q("#lr-s-way .lr-m-walk") && qa("#lr-s-way .lr-m-pin").length >= 5 && qa("#lr-s-way .lr-draws li").length === report.access.near.length && /Christian School of Bauan/.test(text("#lr-s-way")), qa("#lr-s-way .lr-m-pin").length + " pins, " + qa("#lr-s-way .lr-draws li").length + " in the list");
