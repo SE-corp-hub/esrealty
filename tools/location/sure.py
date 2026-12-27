@@ -13,7 +13,8 @@
 # the answer of the real report at all 72 test places. When a rule changes in quick_report.js or loc.py, change it here.
 #
 # A barangay is on the list when at least half of its people live at sure spots. Its name and borders are PSA's
-# (PSGC), from github.com/faeldon/philippines-json-maps (MIT). About three minutes; run it with each release of the map.
+# (PSGC), from github.com/faeldon/philippines-json-maps (MIT). Its pin starts on dry land: the report makes nothing for a
+# pin in a river. About three minutes; run it with each release of the map.
 import sys,os,re,io,csv,json,math,time,zipfile,hashlib,urllib.request,collections,numpy as np
 ARGS=sys.argv[1:]; sys.argv=sys.argv[:1]
 import loc,rasterio,shapely,pyarrow.dataset as ds,concurrent.futures as cf
@@ -22,6 +23,7 @@ from rasterio.features import rasterize
 from rasterio.transform import from_origin
 from rasterio.windows import from_bounds
 from scipy.signal import fftconvolve
+from access import NOT_WATER
 from country import Country,TOLS
 from listed import listed
 from rightkind import misplaced,right
@@ -133,6 +135,27 @@ def sure(near,land,here,n1,p1,stay,margin=MARGIN):
         if 15*min(1,lo/usual if usual else .5)+{1.25:10,1.5:8,2:5,3:2}[tol]-5<11.5: out.append("data")
     return out
 
+# ---- the pin a barangay starts with ----
+def water():
+    # Rivers, ponds and the sea as areas: the report makes nothing for a pin that stands in one (access.standing).
+    b=lambda k:ds.field("bbox",k); loc.table("theme=base/type=water",["id"],13.8,121,.0001)
+    T=loc.SETS["theme=base/type=water"].to_table(columns=["class","geometry"],filter=(b("xmin")>LON0)&(b("xmax")<LON0+NX*D)&(b("ymin")>LAT0)&(b("ymax")<LAT0+NY*D))
+    g=shapely.from_wkb(T.column("geometry").to_numpy(zero_copy_only=False)); kind=np.array([c or "" for c in T.column("class").to_pylist()])
+    return shapely.STRtree(g[(shapely.get_dimensions(g)==2)&~np.isin(kind,NOT_WATER)])
+FIVE=np.array([((a+.5)/5,(b+.5)/5) for a in range(5) for b in range(5)])
+shown=lambda x:(round(x.y,5),round(x.x,5))
+def start_at(cells,people,g,wet):
+    """The dry point nearest to the middle of a barangay's people at its sure dots, 25 tries to a dot and inside the
+    barangay where that can be; None when all of it is water."""
+    c=np.array(cells,float); w=np.asarray(people,float)+1e-6; m=((c+.5)*w[:,None]).sum(0)/w.sum()
+    q=(c[:,None]+FIVE).reshape(-1,2); q=q[np.argsort(((q-m)**2).sum(1),kind="stable")]; pt=shapely.points(LON0+q[:,1]*D,LAT0+q[:,0]*D)
+    shapely.prepare(g); outside=None
+    for k in range(0,len(pt),50):  # nearly always one of the nearest
+        near=pt[k:k+50]; dry=np.ones(len(near),bool); dry[wet.query(near,predicate="dwithin",distance=.0002)[0]]=False; good=dry&shapely.contains(g,near)
+        if good.any(): return shown(near[np.argmax(good)])
+        if outside is None and dry.any(): outside=near[np.argmax(dry)]
+    return outside and shown(outside)
+
 # ---- names as people say them ----
 def tidy(prov,town):
     prov=re.sub(r"\s*\(Not a Province\)","",prov); prov="Metro Manila" if prov.startswith("NCR") else re.sub(r"^City of (.+)$",r"\1 City",prov)
@@ -161,25 +184,21 @@ def main(out):
     # The barangays. One smaller than a dot (a city block in Manila) is judged by the dot its middle stands in.
     n=len(B)+1; all_=np.bincount(A.ravel(),P.ravel(),n); ok=np.bincount(A.ravel(),(P*G).ravel(),n); of=collections.defaultdict(list)
     for i,j in np.argwhere(G): of[A[i,j]].append((int(i),int(j)))
-    T=collections.defaultdict(list); used=set()
+    T=collections.defaultdict(list); used=set(); wet=water()
     for k,(p2,p3,p4,name,g) in enumerate(B,1):
         mid=g.representative_point(); at=(int((mid.y-LAT0)/D),int((mid.x-LON0)/D))
         if all_[k]>0: cells=of[k] if ok[k]>=SHARE*all_[k] else []
         else: cells=[at] if G[at] else []
         if not cells: continue
-        if all_[k]>0:
-            w=np.array([P[c] for c in cells])+1e-6; c=np.array(cells); m=(c*w[:,None]).sum(0)/w.sum(); y,x=cells[int(np.argmin(((c-m)**2).sum(1)))]; la,lo=LAT0+(y+.5)*D,LON0+(x+.5)*D
-            if not g.contains(shapely.Point(lo,la)): la,lo=mid.y,mid.x
-        else: (y,x),la,lo=at,mid.y,mid.x
-        la,lo=round(la,5),round(lo,5)
-        if not G[int((la-LAT0)/D+1e-9),int((lo-LON0)/D+1e-9)]: la,lo=round(LAT0+(y+.5)*D,5),round(LON0+(x+.5)*D,5)
+        pin=start_at(cells,[P[c] for c in cells],g,wet)
+        if not pin: continue
         # Manila's barangays only have numbers, so its districts stand in for the town.
         part=town.get(p4//1000*1000) if p4//1000*1000!=p3 else None; pn,tn=tidy(prov.get(p2,""),town[p3])
         runs=[]
         for i,j in sorted(cells):
             if runs and runs[-3]==i and runs[-2]+runs[-1]==j: runs[-1]+=1
             else: runs+=[i,j,1]
-        T[pn,f"{tn} ({part.split(' I/')[0]})" if part else tn].append([re.sub(r"\s*\((Pob\.?|Poblacion)\)"," (Poblacion)",name),la,lo,runs]); used|=set(cells)
+        T[pn,f"{tn} ({part.split(' I/')[0]})" if part else tn].append([re.sub(r"\s*\((Pob\.?|Poblacion)\)"," (Poblacion)",name),*pin,runs]); used|=set(cells)
     order=lambda s:[int(x) if x.isdigit() else x.lower() for x in re.split(r"(\d+)",s)]
     towns=[[p,tn,sorted(T[p,tn],key=lambda b:order(b[0]))] for p,tn in sorted(T)]
     with open(out,"w",encoding="utf-8") as f: json.dump({"v":1,"release":loc.rel.split("/")[-1],"made":time.strftime("%Y-%m-%d"),"borders":BORDERS[2],"lat0":LAT0,"lon0":LON0,"step":D,"towns":towns},f,ensure_ascii=False,separators=(",",":"))

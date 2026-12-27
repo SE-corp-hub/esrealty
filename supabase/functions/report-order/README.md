@@ -536,6 +536,8 @@ in five people of the country. What keeps the rest off is nearly always the map:
 - The form (`js/location_sure.js`) offers province, city or town, and barangay from that list. The map shows the rest
   in grey; a pin, a link or "use my location" outside it is refused with the reason, and the pin stays where it was.
   The business is a list too, of the kinds the report has figures for.
+- A barangay's pin starts on dry land, near the middle of its people. A pin moved onto a river or a pond inside a
+  listed dot is not stopped by the form; the automatic report then makes nothing and a person looks at the order.
 - The function asks the same file before it takes an order (`coveredPlace` in `handler.ts`), so an old page or a
   hand-made request cannot buy a report elsewhere. It keeps the file for an hour. When the file cannot be read the
   order goes on: the form has checked it already.
