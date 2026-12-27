@@ -29,6 +29,59 @@
    * still the homepage's call to action. The shophouse and Project B.T pages are
    * parked and must not leak their copy into the live site. */
   var AGENT_DIR = window.SEA_AGENT_DIRECTORY; // js/agent_directory.js, loaded before this file
+
+  /* The paid Location Business Report (js/location_report.js). The page code is fetched only when
+   * one of its routes is opened. The menu link, the listing button and the line under the Value
+   * Guide show only while the office has the page switched on (Report orders, in the back office). */
+  var LR = null, lrLoading = false, lrOn = false, lrAsked = false;
+  var LR_LINK = { href: "#/location-report", label: "Location report", note: "See what business the area around a lot backs." };
+  function isReportRoute(path) { return path === "location-report" || path === "report" || path.indexOf("report/") === 0; }
+  function reportLink(cls) {
+    if (!lrOn) return "";
+    return '<a class="' + cls + '" data-sf-lr-link href="' + esc(LR_LINK.href) + '"><span>' + esc(T(LR_LINK.label)) +
+      (cls === "sf-drop-cta" ? '<small>' + esc(T(LR_LINK.note)) + '</small>' : '') + '</span></a>';
+  }
+  function ensureReportModule() {
+    if (LR || lrLoading) return;
+    lrLoading = true;
+    // The shared files first: the report page reads them while it draws. The page still opens without them.
+    var load = window.ESREALTY_UTIL.loadScriptOnce, page = function () { return load("js/location_report.js?v=15", "ESREALTY_LOCATION_REPORT"); };
+    var scene = function () { return load("js/location_scene.js?v=8", "ESREALTY_LR_SCENE"); }, skip = function () {};
+    var brief = function () { return Promise.all([load("js/location_brief.js?v=6", "ESREALTY_LR_BRIEF"), load("js/location_info.js?v=1", "ESREALTY_LR_INFO"), load("js/location_google.js?v=1", "ESREALTY_LR_GOOGLE").catch(skip)]); };
+    load("js/location_way.js?v=1", "ESREALTY_LR_WAY").then(function () { return load("js/location_place.js?v=1", "ESREALTY_LR_PLACE"); }).then(function () { return load("js/location_land.js?v=2", "ESREALTY_LR_LAND"); }).then(function () { return Promise.all([load("js/location_idea.js?v=3", "ESREALTY_LR_IDEA").catch(skip), load("js/location_money.js?v=3", "ESREALTY_LR_MONEY"), load("js/location_demand.js?v=2", "ESREALTY_LR_DEMAND"), load("js/location_shops.js?v=1", "ESREALTY_LR_SHOPS")]); }).then(function () { return Promise.all([load("js/location_plan.js?v=1", "ESREALTY_LR_PLAN"), load("js/location_screen.js?v=1", "ESREALTY_LR_SCREEN")]); }).then(brief).then(scene).catch(skip).then(page, page).then(function (mod) {
+      LR = mod || window.ESREALTY_LOCATION_REPORT || null; lrLoading = false;
+      if (LR && active && isReportRoute(route().path)) renderCurrent();
+    }, function () { lrLoading = false; });
+  }
+  function loadReportSwitch() {
+    var base = String(window.ESREALTY_API_BASE || "");
+    if (!/\/listing-api\/api$/.test(base) || lrAsked) return;
+    lrAsked = true;
+    fetch(base.replace(/\/listing-api\/api$/, "/report-order/config"), { headers: { Accept: "application/json" } })
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (c) {
+        if (!c || !c.enabled || lrOn) return;
+        lrOn = true;
+        if (!active || !host || host.querySelector("[data-sf-lr-link]")) return;
+        // Add the link where it belongs without redrawing a page someone may be typing in.
+        var drop = host.querySelector(".sf-drop-panel .sf-drop-all"), acc = host.querySelector(".sf-menu-acc-body .sf-drop-all");
+        if (drop) drop.insertAdjacentHTML("afterend", reportLink("sf-drop-cta"));
+        if (acc) acc.insertAdjacentHTML("afterend", reportLink("sf-nav-cta"));
+      }).catch(function () { /* the link simply stays hidden */ });
+  }
+  /* PayMongo returns the customer to /?lr=<order>.<code> (paid) or /?lr_back=<order>.<code> (went
+   * back without paying). Both open the order's own page, which shows the report's progress or a
+   * Pay now button. The code is moved behind the # before anything else reads the address, so it
+   * never stays in the part of the address that is sent to servers and kept in logs. */
+  (function () {
+    try {
+      var q = new URLSearchParams(location.search), paid = q.get("lr"), back = q.get("lr_back");
+      if (paid == null && back == null) return;
+      var ok = /^LR-[A-Z0-9]{8}\.[A-Za-z0-9_-]{20,80}$/;
+      var key = paid != null ? paid : back;
+      history.replaceState(null, "", location.pathname + (ok.test(key) ? "#/report/" + key + (paid != null ? "?from=pay" : "") : "#/location-report"));
+    } catch (e) { /* an old browser keeps the plain address */ }
+  })();
   var siteContact = { eyebrow: "PROPERTY GUIDANCE", title: "What are you planning next?", description: "Tell us whether you are buying, selling, renting, or reviewing a property. Share the location and your questions so we can help with the next step.", phone: "0905 307 9119", email: "seaestate@gmail.com", address: "", hours: "", contactLoaded: false };
 
   /* Shared implementation from js/util.js, with a byte-identical local
@@ -80,6 +133,7 @@
   var lastPageKey = "";
   function pageKey(r) {
     if (r.path === "property-value") return r.path + "?" + (r.params.get("service") || "");
+    if (r.path === "location-report") return r.path + "?" + (r.params.get("step") || "1"); // each step opens at its top
     return r.path;
   }
   function scrollTopOnNewPage() {
@@ -228,13 +282,13 @@
     return '<header class="sf-header"><a class="sf-brand" href="#/home" aria-label="SEA ESTATES home">' +
       '<span class="sf-brand-mark">S.E</span><span><b>SEA ESTATES</b><small>Property &amp; local guidance.</small></span></a>' +
       '<nav class="sf-nav" aria-label="Primary">' + navItems().map(navLink).join("") +
-      dropDown("Services", SERVICES, "", tourLink("sf-drop-cta")) + dropDown("Project B.T", PROJECT_BT) + '</nav>' +
+      dropDown("Services", SERVICES, "", tourLink("sf-drop-cta") + reportLink("sf-drop-cta")) + dropDown("Project B.T", PROJECT_BT) + '</nav>' +
       /* No public Sign in / Create account: visitors need no account. Agents sign
          in from the footer. */
       '<div class="sf-header-actions">' + langToggle() +
       '<button class="sf-menu-btn" data-sf-menu aria-label="Open menu" aria-expanded="false"><span></span><span></span><span></span></button></div>' +
       '<div class="sf-menu" data-sf-menu-panel>' + navItems().map(navLink).join("") +
-      menuGroup("Services", SERVICES, tourLink("sf-nav-cta")) + menuGroup("Project B.T", PROJECT_BT) + '</div></header>';
+      menuGroup("Services", SERVICES, tourLink("sf-nav-cta") + reportLink("sf-nav-cta")) + menuGroup("Project B.T", PROJECT_BT) + '</div></header>';
   }
 
   /* English / Filipino for the public pages (the back office has its own switch in Settings). */
@@ -263,11 +317,12 @@
       '<p><b>Who is responsible?</b> SEA ESTATES operates this website and handles the inquiries submitted through it. For a privacy-related request, <a href="#/property-value?go=form">contact our team</a> and write “Privacy request” in your message.</p>' +
       '<h2>Information used by the property guide</h2><p>The guide uses property details you enter, such as municipality, barangay, street, BIR classification, lot area, property type, and optional house, ownership, and selling details. The estimate is calculated in your browser. To look for available listing context, the selected municipality and property type may be queried through the Vercel-hosted market-search service; your name and contact details are not needed for that search.</p>' +
       '<h2>When you send an inquiry or request a report</h2><p>We receive the contact details and message you submit, together with the property details and estimate snapshot needed to respond. Requests are recorded in SEA ESTATES CRM and inquiry records hosted by Supabase. Where report delivery is configured, your report and email address are sent through Resend so the report can be delivered.</p>' +
-      '<h2>How we use and share information</h2><p>We use submitted information to respond to your request, prepare or deliver a requested report, coordinate a property inquiry with the relevant broker or agent, maintain service records, and protect the service from abuse. Technical request information may also be processed to prevent abuse. We do not sell personal information; Supabase, Vercel, Resend, and any relevant listing agent may process information only to provide the requested service.</p>' +
+      '<h2>How we use and share information</h2><p>We use submitted information to respond to your request, prepare or deliver a requested report, coordinate a property inquiry with the relevant broker or agent, maintain service records, and protect the service from abuse. Technical request information may also be processed to prevent abuse. We do not sell personal information; Supabase, Vercel, Resend, PayMongo, and any relevant listing agent may process information only to provide the requested service.</p>' +
       '<h2>Agent pages, the agent directory and reviews</h2><p>Each SEA ESTATES broker or salesperson page shows the details that agent chose to publish and the licence details our office checked. A message sent from an agent\u2019s page, or a Value Guide request started there, goes to that agent and to SEA ESTATES. When you check an agent, the number you type is compared with licence numbers and published contact numbers only, and is used only for that check. If you write a review from a link our office sent you, it is shown with your first name, the first letter of your last name, the town and the month of your deal, only if you agree and after our office checks it.</p>' +
+      '<h2>Paid location reports</h2><p>When you order a Location Business Report we keep the map pin, your answers about the lot, your name and the email or mobile number you give, so we can prepare the report and send you its link. Payment is handled by PayMongo on its own page; we receive the result and a payment reference, never your card, bank or e-wallet details. To count nearby businesses we send only the search area and business words to a map data collector, never your name or contact details. A paid report may show a live list of shops from Google Maps. When it does, Google receives the map spot, the kind of business and your internet address, under <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google\u2019s Privacy Policy</a> and the <a href="https://maps.google.com/help/terms_maps/" target="_blank" rel="noopener">Google Maps terms</a>. We never send it your name or contact details. The report opens only with its private link, so share that link with care. If you ask for a broker to call you, your order and contact details go to SEA ESTATES CRM for that call. Unpaid orders are deleted after 7 days, and contact details on finished orders are removed after 24 months.</p>' +
       '<h2>Retention and your choices</h2><p>We keep inquiry and report records for as long as needed to respond, maintain business records, and meet applicable legal obligations. Under the Data Privacy Act, you may exercise applicable rights such as access, correction, objection, or deletion by contacting us through the form above. You may also raise a concern with the National Privacy Commission. Some records may need to be retained where the law requires it.</p>' +
       '<h2>Security and updates</h2><p>We use access controls and reasonable safeguards for the systems that receive inquiry information. This notice may be updated as the website or its service providers change; the date below identifies the latest revision.</p>' +
-      '<p class="sf-privacy-updated">Last updated: 23 October 2026</p></div></section>');
+      '<p class="sf-privacy-updated">Last updated: 26 December 2026</p></div></section>');
   }
 
   /* ------------------------------------------------------------------
@@ -1794,7 +1849,7 @@
       trustBadges(listing) + mediaSection(listing) + paymentBox(listing) + priceHistory(listing) +
       (listing.details && listing.details.license_to_sell ? '<section class="sf-dhsud"><span class="sf-badge">' + esc(listing.details.license_to_sell) + '</span> DHSUD License to Sell number for this property' +
         (/^\d{4}-\d{2}-\d{2}$/.test(listing.details.license_to_sell_until || "") ? ', valid until ' + esc(listing.details.license_to_sell_until) : '') + '.</section>' : '') +
-      '<section><h2>' + esc(T("Location")) + '</h2><div class="sf-detail-map" id="sf-detail-map"><span>' + esc(locationText(listing)) + '</span></div></section>' + travelSection(listing) + '</article>' +
+      '<section><h2>' + esc(T("Location")) + '</h2><div class="sf-detail-map" id="sf-detail-map"><span>' + esc(locationText(listing)) + '</span></div>' + reportWayIn(listing) + '</section>' + travelSection(listing) + '</article>' +
       '<aside class="sf-contact-card"><p>' + esc(T("Listed at")) + '</p><h2>' + esc(money(listing.display_price, listing.offer_type === "rent" ? "/mo" : "")) + '</h2>' +
       (isReduced(listing) ? '<p class="sf-reduced-note"><span class="sf-tag-reduced">' + esc(T("Reduced")) + '</span> <s>' + esc(money(listing.previous_price, listing.offer_type === "rent" ? "/mo" : "")) + '</s></p>' : '') +
       chatButtons() +
@@ -1885,6 +1940,15 @@
       '. Our office prepares the report. <a href="#/agents/' + esc(slug) + '">Back to ' + (name ? esc(name.split(/\s+/)[0]) + '’s' : 'their') + ' page</a></p></div>');
   }
 
+  /* On a listing with a pin: a quiet link to the paid report for that exact spot. */
+  function reportWayIn(listing) {
+    var la = Number(listing.latitude), ln = Number(listing.longitude);
+    if (!lrOn || listing.latitude == null || listing.longitude == null || !isFinite(la) || !isFinite(ln) || (!la && !ln)) return "";
+    var agent = listing.details && /^[a-z0-9-]{1,70}$/.test(listing.details.agent_slug || "") ? "&agent=" + listing.details.agent_slug : "";
+    return '<p class="sf-lr-way"><a href="#/location-report?lat=' + la.toFixed(6) + '&lon=' + ln.toFixed(6) + '&listing=' + encodeURIComponent(String(listing.id || "")) + agent + '">' +
+      esc(T("Location report for this lot")) + '</a> <small>' + esc(T("People nearby, rivals and the businesses the area backs.")) + '</small></p>';
+  }
+
   function setTitle(path, params) {
     try {
       var key = path.indexOf("listing/") === 0 ? "listing" : path.indexOf("review/") === 0 ? "review" : path;
@@ -1898,6 +1962,7 @@
         var kind = params.get("offer_type") === "rent" ? "for rent" : "for sale";
         next = "Property " + kind + " in " + String(params.get("city")).slice(0, 60) + " | SEA ESTATES";
       }
+      if (isReportRoute(path)) next = LR ? LR.title({ path: path, params: params }) : "Location report | SEA ESTATES";
       if (document.title !== next) document.title = next;
     } catch (e) { /* noop */ }
   }
@@ -1938,8 +2003,10 @@
     else if (current.path === "search") host.innerHTML = searchPage(current.params);
     else if (current.path === "compare") host.innerHTML = comparisonPage();
     else if (current.path === "prices") host.innerHTML = pricesPage();
+    else if (isReportRoute(current.path)) host.innerHTML = shell(LR ? LR.html(current) : '<div class="sf-section" role="status"><p>' + esc(T("Loading…")) + '</p></div>');
     else host.innerHTML = home();
     setTitle(current.path, current.params);
+    if (isReportRoute(current.path)) { if (LR) LR.bind(host.querySelector("[data-lr]"), current); else ensureReportModule(); }
     if (current.path.indexOf("agents/") === 0) bindAgentPage();
     if (current.path === "agents") loadAgentFont();
     if (AGENT_DIR && (current.path === "agents" || current.path.indexOf("review/") === 0)) AGENT_DIR.bind(host.querySelector(".agd, .sf-review"));
@@ -1947,6 +2014,10 @@
       setTimeout(function () { var box = document.getElementById("agd-check"); if (box) { box.scrollIntoView({ block: "start" }); var q = box.querySelector("input"); if (q) q.focus({ preventScroll: true }); } }, 60);
     }
     if (current.path === "home" || current.path === "") showValueGuideAgent(current.params);
+    if (lrOn && (current.path === "home" || current.path === "")) {
+      var vg = host.querySelector("#sf-estimator");
+      if (vg && !host.querySelector(".sf-lr-way")) vg.insertAdjacentHTML("afterend", '<p class="sf-lr-way sf-lr-way-home">' + esc(T("Planning a business on a lot?")) + ' <a href="#/location-report">' + esc(T("See what the area backs")) + '</a></p>');
+    }
     syncSearchFilters();
     if (current.path === "search") {
       compareReturn = location.hash;
@@ -2022,7 +2093,7 @@
     }
     /* Static marketing routes. They must not issue a listings request, or the
      * loading skeleton would flash on a page that has nothing to load. */
-    if (current.path === "project-bt" || current.path === "property-value" || current.path === "privacy") {
+    if (current.path === "project-bt" || current.path === "property-value" || current.path === "privacy" || isReportRoute(current.path)) {
       viewState.loading = false; viewState.error = ""; viewState.result = null; renderCurrent(); return;
     }
     if (current.path === "prices") {
@@ -2466,12 +2537,12 @@
       host = options.host; openAuth = options.openAuth || openAuth; active = true;
       document.body.classList.remove("sf-has-sticky");
       document.body.classList.add("storefront-active");
-      bind(); loadSiteContact(); loadAgentCount(); loadCurrent();
+      bind(); loadSiteContact(); loadAgentCount(); loadReportSwitch(); loadCurrent();
     },
     unmount: function () {
       active = false; destroyDetailMap(); cacheKey = "";
       document.body.classList.remove("storefront-active", "sf-has-sticky");
     },
-    refresh: function () { cacheKey = ""; loadAgentCount(); loadCurrent(true); }
+    refresh: function () { cacheKey = ""; lrAsked = false; loadAgentCount(); loadReportSwitch(); loadCurrent(true); }
   };
 })();

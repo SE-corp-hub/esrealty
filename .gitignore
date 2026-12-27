@@ -49,3 +49,6 @@ docs/**/*.log
 **/.impeccable/live/*.png
 # impeccable-ignore-end
 logs/ 
+
+# Python leaves these behind when the location tools run
+__pycache__/

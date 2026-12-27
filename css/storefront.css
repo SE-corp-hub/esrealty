@@ -3775,3 +3775,9 @@ textarea.ag-input { min-height: 96px; resize: vertical; }
   .sf-prices-table { font-size: 14px; }
   .sf-prices-table th, .sf-prices-table td { padding: 10px; }
 }
+
+/* Ways in to the paid Location Business Report (shown only while the office has it switched on). */
+.sf-lr-way { margin: 14px 0 0; font-size: 1rem; line-height: 1.5; }
+.sf-lr-way a { color: var(--sf-accent-hover); font-weight: 700; text-underline-offset: 3px; display: inline-block; padding: 10px 0; }
+.sf-lr-way small { display: block; color: var(--sf-ink-mute); font-size: .9375rem; }
+.sf-site .sf-lr-way-home { max-width: 1200px; margin: 8px auto 0; padding: 0 24px; }

@@ -1,0 +1,15 @@
+{
+ "_": "The economy facts of the location report. Update every quarter: the report leaves them out after good_until. Every figure names its source and date.",
+ "as_of": "2026-12-27",
+ "good_until": "2027-06-30",
+ "regions": {
+  "year": 2025, "philippines": 4.4, "source": "PSA regional accounts, 2025, constant 2018 prices", "url": "https://psa.gov.ph/system/files/pad/3_2025%20GRDP%20Publication-signed.pdf",
+  "growth": { "NCR": 4.4, "CAR": 4.4, "Ilocos": 4.5, "Cagayan Valley": 3.9, "Central Luzon": 4.5, "Calabarzon": 5.1, "Mimaropa": 4.2, "Bicol": 0.5, "Western Visayas": 6.4, "Negros Island": 5.7, "Central Visayas": 3.7, "Eastern Visayas": 1.0, "Zamboanga Peninsula": 2.6, "Northern Mindanao": 4.9, "Davao": 5.1, "Soccsksargen": 4.8, "Caraga": 5.7, "BARMM": 5.0 }
+ },
+ "prices": { "pct": 7.4, "month": "2026-11", "target": "2% to 4%", "source": "PSA consumer price index, November 2026", "url": "https://psa.gov.ph/price-indices/cpi-ir",
+  "regions": { "NCR": 5.5, "Calabarzon": 7.7, "Central Visayas": 8.5, "Mimaropa": 6.5, "BARMM": 9.8, "Western Visayas": 9.4 } },
+ "loans": { "pct": 5.75, "was": 4.25, "since": "2026-12-17", "source": "Bangko Sentral ng Pilipinas policy rate, 17 December 2026", "url": "https://www.ebc.com/forex/philippines-interest-rate-hike-december-2026/" },
+ "country": { "pct": 2.5, "span": "January to September 2026", "spending": 2.4, "source": "PSA national accounts, third quarter 2026" },
+ "jobs": { "pct": 5.7, "month": "2026-10", "before": 5.0, "source": "PSA Labor Force Survey, October 2026" },
+ "homes": { "pct": 6.9, "quarter": "third quarter of 2026", "source": "Bangko Sentral ng Pilipinas residential property price index" }
+}

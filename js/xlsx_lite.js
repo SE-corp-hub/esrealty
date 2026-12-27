@@ -3,8 +3,10 @@
  * HTML page renamed .xls, which Excel opens with a warning and LibreOffice or Google Sheets often
  * mangle. UMD: browser window.ESREALTY_XLSX, Node module.exports (the test unzips the result).
  *
- * build(sheets) -> Uint8Array.  sheets: [{ name, headers: [..], rows: [[..], ..] }]
- * Numbers stay numbers; everything else is text (never a formula). */
+ * build(sheets) -> Uint8Array.  sheets: [{ name, headers: [..], rows: [[..], ..], widths: [..] }]
+ * (widths, in characters, are optional).
+ * Numbers stay numbers; everything else is text, never a formula. Only code can make a formula, with
+ * formula("B2*2", 24): the sum and the value it has now. Text that looks like one stays text. */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
   else root.ESREALTY_XLSX = factory();
@@ -52,8 +54,14 @@
       .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
   function col(i) { var s = ""; i++; while (i > 0) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+  function Formula(sum, now) { this.sum = String(sum); this.now = now; }
+  function formula(sum, now) { return new Formula(sum, now); }
   function cell(v, ref, bold) {
     var style = bold ? ' s="1"' : "";
+    if (v instanceof Formula) {
+      var word = typeof v.now === "string";
+      return '<c r="' + ref + '"' + (word ? ' t="str"' : "") + style + "><f>" + xml(v.sum) + "</f>" + (word || isFinite(v.now) ? "<v>" + xml(v.now) + "</v>" : "") + "</c>";
+    }
     if (typeof v === "number" && isFinite(v)) return '<c r="' + ref + '"' + style + "><v>" + v + "</v></c>";
     if (typeof v === "boolean") return '<c r="' + ref + '" t="b"' + style + "><v>" + (v ? 1 : 0) + "</v></c>";
     var text = String(v == null ? "" : v);
@@ -65,7 +73,8 @@
     var body = rows.map(function (r, i) {
       return '<row r="' + (i + 1) + '">' + (r || []).map(function (v, j) { return cell(v, col(j) + (i + 1), i === 0); }).join("") + "</row>";
     }).join("");
-    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' + body + "</sheetData></worksheet>";
+    var cols = (sh.widths || []).length ? "<cols>" + sh.widths.map(function (w, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + (Number(w) || 10) + '" customWidth="1"/>'; }).join("") + "</cols>" : "";
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' + cols + '<sheetData>' + body + "</sheetData></worksheet>";
   }
   // Sheet names: at most 31 characters, none of : \ / ? * [ ], unique.
   function sheetNames(sheets) {
@@ -96,5 +105,5 @@
     return zip(files.map(function (f) { return { name: f.name, data: utf8(f.text) }; }));
   }
 
-  return { build: build, crc32: crc32, col: col, sheetNames: sheetNames, MIME: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
+  return { build: build, formula: formula, crc32: crc32, col: col, sheetNames: sheetNames, MIME: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
 });

@@ -7,7 +7,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
 
 // The privacy notice the visitor agreed to (js/storefront.js, "Last updated"). Stored with each
 // consent so it is known later which wording a person accepted (B1). Change both together.
-const PRIVACY_NOTICE_VERSION = "2026-10-23";
+const PRIVACY_NOTICE_VERSION = "2026-12-26";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "content-type, authorization, apikey, idempotency-key",

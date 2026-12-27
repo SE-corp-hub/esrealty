@@ -1,0 +1,1643 @@
+code,town,province,region,people_2020,people_2024,income_class
+0102801000,Adams,Ilocos Norte,Ilocos,2189,2279,4th
+0102802000,Bacarra,Ilocos Norte,Ilocos,33496,32734,2nd
+0102803000,Badoc,Ilocos Norte,Ilocos,32530,32832,1st
+0102804000,Bangui,Ilocos Norte,Ilocos,15019,15227,2nd
+0102805000,City of Batac,Ilocos Norte,Ilocos,55484,56781,3rd
+0102806000,Burgos,Ilocos Norte,Ilocos,10759,10962,3rd
+0102807000,Carasi,Ilocos Norte,Ilocos,1607,1775,5th
+0102808000,Currimao,Ilocos Norte,Ilocos,12215,12256,3rd
+0102809000,Dingras,Ilocos Norte,Ilocos,40127,40176,1st
+0102810000,Dumalneg,Ilocos Norte,Ilocos,3087,3452,4th
+0102811000,Banna,Ilocos Norte,Ilocos,19297,19363,1st
+0102812000,City of Laoag,Ilocos Norte,Ilocos,111651,112117,3rd
+0102813000,Marcos,Ilocos Norte,Ilocos,18010,18105,2nd
+0102814000,Nueva Era,Ilocos Norte,Ilocos,11968,13305,1st
+0102815000,Pagudpud,Ilocos Norte,Ilocos,25098,25565,1st
+0102816000,Paoay,Ilocos Norte,Ilocos,25001,24204,2nd
+0102817000,Pasuquin,Ilocos Norte,Ilocos,29678,30521,1st
+0102818000,Piddig,Ilocos Norte,Ilocos,22475,22781,1st
+0102819000,Pinili,Ilocos Norte,Ilocos,17626,17705,1st
+0102820000,San Nicolas,Ilocos Norte,Ilocos,38895,39116,1st
+0102821000,Sarrat,Ilocos Norte,Ilocos,25186,26294,2nd
+0102822000,Solsona,Ilocos Norte,Ilocos,24851,26249,2nd
+0102823000,Vintar,Ilocos Norte,Ilocos,33339,35051,1st
+0102901000,Alilem,Ilocos Sur,Ilocos,7361,7736,1st
+0102902000,Banayoyo,Ilocos Sur,Ilocos,7931,7953,1st
+0102903000,Bantay,Ilocos Sur,Ilocos,37118,37088,1st
+0102904000,Burgos,Ilocos Sur,Ilocos,12793,13026,1st
+0102905000,Cabugao,Ilocos Sur,Ilocos,38884,38981,1st
+0102906000,City of Candon,Ilocos Sur,Ilocos,61432,61315,1st
+0102907000,Caoayan,Ilocos Sur,Ilocos,19574,19715,2nd
+0102908000,Cervantes,Ilocos Sur,Ilocos,19449,20065,1st
+0102909000,Galimuyod,Ilocos Sur,Ilocos,10244,10263,1st
+0102910000,Gregorio del Pilar,Ilocos Sur,Ilocos,4472,4385,1st
+0102911000,Lidlidda,Ilocos Sur,Ilocos,4705,4846,1st
+0102912000,Magsingal,Ilocos Sur,Ilocos,31308,31970,1st
+0102913000,Nagbukel,Ilocos Sur,Ilocos,5465,5370,1st
+0102914000,Narvacan,Ilocos Sur,Ilocos,46234,46265,1st
+0102915000,Quirino,Ilocos Sur,Ilocos,9306,9460,1st
+0102916000,Salcedo,Ilocos Sur,Ilocos,11110,11196,1st
+0102917000,San Emilio,Ilocos Sur,Ilocos,7206,7513,1st
+0102918000,San Esteban,Ilocos Sur,Ilocos,8381,8621,1st
+0102919000,San Ildefonso,Ilocos Sur,Ilocos,8190,8213,2nd
+0102920000,San Juan,Ilocos Sur,Ilocos,26674,26709,1st
+0102921000,San Vicente,Ilocos Sur,Ilocos,13118,13074,3rd
+0102922000,Santa,Ilocos Sur,Ilocos,14992,15164,2nd
+0102923000,Santa Catalina,Ilocos Sur,Ilocos,14493,14319,2nd
+0102924000,Santa Cruz,Ilocos Sur,Ilocos,41366,41296,1st
+0102925000,Santa Lucia,Ilocos Sur,Ilocos,25966,26200,1st
+0102926000,Santa Maria,Ilocos Sur,Ilocos,30006,30076,1st
+0102927000,Santiago,Ilocos Sur,Ilocos,19471,19771,1st
+0102928000,Santo Domingo,Ilocos Sur,Ilocos,29041,29372,1st
+0102929000,Sigay,Ilocos Sur,Ilocos,2552,2577,1st
+0102930000,Sinait,Ilocos Sur,Ilocos,25998,26059,1st
+0102931000,Sugpon,Ilocos Sur,Ilocos,4930,4238,3rd
+0102932000,Suyo,Ilocos Sur,Ilocos,10766,11051,1st
+0102933000,Tagudin,Ilocos Sur,Ilocos,41538,41606,1st
+0102934000,City of Vigan,Ilocos Sur,Ilocos,53935,54498,4th
+0103301000,Agoo,La Union,Ilocos,66028,65256,1st
+0103302000,Aringay,La Union,Ilocos,50380,50786,1st
+0103303000,Bacnotan,La Union,Ilocos,44388,45203,1st
+0103304000,Bagulin,La Union,Ilocos,14428,14434,4th
+0103305000,Balaoan,La Union,Ilocos,40339,40440,1st
+0103306000,Bangar,La Union,Ilocos,38041,38190,1st
+0103307000,Bauang,La Union,Ilocos,78449,77670,1st
+0103308000,Burgos,La Union,Ilocos,9006,9121,4th
+0103309000,Caba,La Union,Ilocos,23119,23432,1st
+0103310000,Luna,La Union,Ilocos,37318,38076,2nd
+0103311000,Naguilian,La Union,Ilocos,52189,53443,1st
+0103312000,Pugo,La Union,Ilocos,19337,19107,3rd
+0103313000,Rosario,La Union,Ilocos,60278,58797,1st
+0103314000,City of San Fernando,La Union,Ilocos,125640,124809,2nd
+0103315000,San Gabriel,La Union,Ilocos,18943,18579,3rd
+0103316000,San Juan,La Union,Ilocos,40507,41319,1st
+0103317000,Santo Tomas,La Union,Ilocos,40846,42777,1st
+0103318000,Santol,La Union,Ilocos,14166,14877,1st
+0103319000,Sudipen,La Union,Ilocos,17187,16888,1st
+0103320000,Tubao,La Union,Ilocos,31763,31868,2nd
+0105501000,Agno,Pangasinan,Ilocos,29947,29270,2nd
+0105502000,Aguilar,Pangasinan,Ilocos,45100,45363,1st
+0105503000,City of Alaminos,Pangasinan,Ilocos,99397,100430,3rd
+0105504000,Alcala,Pangasinan,Ilocos,48908,49479,1st
+0105505000,Anda,Pangasinan,Ilocos,41548,42688,2nd
+0105506000,Asingan,Pangasinan,Ilocos,57811,58349,1st
+0105507000,Balungao,Pangasinan,Ilocos,30004,30678,1st
+0105508000,Bani,Pangasinan,Ilocos,52603,52715,1st
+0105509000,Basista,Pangasinan,Ilocos,37679,37840,3rd
+0105510000,Bautista,Pangasinan,Ilocos,35398,35728,3rd
+0105511000,Bayambang,Pangasinan,Ilocos,129011,129506,1st
+0105512000,Binalonan,Pangasinan,Ilocos,56382,56560,1st
+0105513000,Binmaley,Pangasinan,Ilocos,86881,88006,1st
+0105514000,Bolinao,Pangasinan,Ilocos,83979,84658,1st
+0105515000,Bugallon,Pangasinan,Ilocos,74962,76027,1st
+0105516000,Burgos,Pangasinan,Ilocos,23749,23240,3rd
+0105517000,Calasiao,Pangasinan,Ilocos,100471,100686,1st
+0105518000,City of Dagupan,Pangasinan,Ilocos,174302,174777,2nd
+0105519000,Dasol,Pangasinan,Ilocos,31355,31842,2nd
+0105520000,Infanta,Pangasinan,Ilocos,26242,26837,2nd
+0105521000,Labrador,Pangasinan,Ilocos,26811,26995,3rd
+0105522000,Lingayen,Pangasinan,Ilocos,107728,108510,1st
+0105523000,Mabini,Pangasinan,Ilocos,26454,26589,2nd
+0105524000,Malasiqui,Pangasinan,Ilocos,143094,144344,1st
+0105525000,Manaoag,Pangasinan,Ilocos,76045,76606,1st
+0105526000,Mangaldan,Pangasinan,Ilocos,113185,113302,1st
+0105527000,Mangatarem,Pangasinan,Ilocos,79323,79648,1st
+0105528000,Mapandan,Pangasinan,Ilocos,38058,38228,3rd
+0105529000,Natividad,Pangasinan,Ilocos,25771,26721,3rd
+0105530000,Pozorrubio,Pangasinan,Ilocos,74729,75143,1st
+0105531000,Rosales,Pangasinan,Ilocos,66711,67510,1st
+0105532000,City of San Carlos,Pangasinan,Ilocos,205424,208330,2nd
+0105533000,San Fabian,Pangasinan,Ilocos,87428,87714,1st
+0105534000,San Jacinto,Pangasinan,Ilocos,44351,44713,1st
+0105535000,San Manuel,Pangasinan,Ilocos,54271,56876,1st
+0105536000,San Nicolas,Pangasinan,Ilocos,39778,40144,1st
+0105537000,San Quintin,Pangasinan,Ilocos,33980,34322,2nd
+0105538000,Santa Barbara,Pangasinan,Ilocos,92187,92420,1st
+0105539000,Santa Maria,Pangasinan,Ilocos,34220,34452,2nd
+0105540000,Santo Tomas,Pangasinan,Ilocos,14878,14894,4th
+0105541000,Sison,Pangasinan,Ilocos,52320,51439,1st
+0105542000,Sual,Pangasinan,Ilocos,39091,38625,1st
+0105543000,Tayug,Pangasinan,Ilocos,45241,45476,1st
+0105544000,Umingan,Pangasinan,Ilocos,77074,78940,1st
+0105545000,Urbiztondo,Pangasinan,Ilocos,55557,56349,1st
+0105546000,City of Urdaneta,Pangasinan,Ilocos,144577,145935,1st
+0105547000,Villasis,Pangasinan,Ilocos,65047,65086,1st
+0105548000,Laoac,Pangasinan,Ilocos,34128,34550,2nd
+0200901000,Basco,Batanes,Cagayan Valley,9517,9647,4th
+0200902000,Itbayat,Batanes,Cagayan Valley,3128,2937,5th
+0200903000,Ivana,Batanes,Cagayan Valley,1407,1368,5th
+0200904000,Mahatao,Batanes,Cagayan Valley,1703,1745,5th
+0200905000,Sabtang,Batanes,Cagayan Valley,1696,1774,5th
+0200906000,Uyugan,Batanes,Cagayan Valley,1380,1466,5th
+0201501000,Abulug,Cagayan,Cagayan Valley,34579,35347,2nd
+0201502000,Alcala,Cagayan,Cagayan Valley,41295,41468,1st
+0201503000,Allacapan,Cagayan,Cagayan Valley,35234,35946,1st
+0201504000,Amulung,Cagayan,Cagayan Valley,50336,50903,1st
+0201505000,Aparri,Cagayan,Cagayan Valley,68839,68368,1st
+0201506000,Baggao,Cagayan,Cagayan Valley,87753,90723,1st
+0201507000,Ballesteros,Cagayan,Cagayan Valley,34488,34562,2nd
+0201508000,Buguey,Cagayan,Cagayan Valley,32148,32351,2nd
+0201509000,Calayan,Cagayan,Cagayan Valley,17410,18008,1st
+0201510000,Camalaniugan,Cagayan,Cagayan Valley,25236,25629,3rd
+0201511000,Claveria,Cagayan,Cagayan Valley,31900,32997,2nd
+0201512000,Enrile,Cagayan,Cagayan Valley,36705,36481,1st
+0201513000,Gattaran,Cagayan,Cagayan Valley,58874,59704,1st
+0201514000,Gonzaga,Cagayan,Cagayan Valley,41680,41994,1st
+0201515000,Iguig,Cagayan,Cagayan Valley,30060,31342,2nd
+0201516000,Lal-Lo,Cagayan,Cagayan Valley,48733,48404,1st
+0201517000,Lasam,Cagayan,Cagayan Valley,41225,42042,1st
+0201518000,Pamplona,Cagayan,Cagayan Valley,24781,25182,3rd
+0201519000,Peñablanca,Cagayan,Cagayan Valley,50300,50856,1st
+0201520000,Piat,Cagayan,Cagayan Valley,24805,25436,3rd
+0201521000,Rizal,Cagayan,Cagayan Valley,19077,19577,4th
+0201522000,Sanchez Mira,Cagayan,Cagayan Valley,26164,26292,2nd
+0201523000,Santa Ana,Cagayan,Cagayan Valley,35688,34595,1st
+0201524000,Santa Praxedes,Cagayan,Cagayan Valley,4434,4643,5th
+0201525000,Santa Teresita,Cagayan,Cagayan Valley,19573,19476,3rd
+0201526000,Santo Niño,Cagayan,Cagayan Valley,28537,29066,1st
+0201527000,Solana,Cagayan,Cagayan Valley,88445,89840,1st
+0201528000,Tuao,Cagayan,Cagayan Valley,63970,66147,1st
+0201529000,Tuguegarao City,Cagayan,Cagayan Valley,166334,167297,2nd
+0203101000,Alicia,Isabela,Cagayan Valley,73874,74699,1st
+0203102000,Angadanan,Isabela,Cagayan Valley,44977,45970,1st
+0203103000,Aurora,Isabela,Cagayan Valley,36621,37191,1st
+0203104000,Benito Soliven,Isabela,Cagayan Valley,29752,30682,2nd
+0203105000,Burgos,Isabela,Cagayan Valley,26040,26729,3rd
+0203106000,Cabagan,Isabela,Cagayan Valley,53897,55445,1st
+0203107000,Cabatuan,Isabela,Cagayan Valley,39990,40223,1st
+0203108000,City of Cauayan,Isabela,Cagayan Valley,143403,143539,2nd
+0203109000,Cordon,Isabela,Cagayan Valley,46477,46688,1st
+0203110000,Dinapigue,Isabela,Cagayan Valley,5821,6116,1st
+0203111000,Divilacan,Isabela,Cagayan Valley,5827,5871,1st
+0203112000,Echague,Isabela,Cagayan Valley,88410,91320,1st
+0203113000,Gamu,Isabela,Cagayan Valley,30655,30850,2nd
+0203114000,City of Ilagan,Isabela,Cagayan Valley,158218,164020,1st
+0203115000,Jones,Isabela,Cagayan Valley,45628,46160,1st
+0203116000,Luna,Isabela,Cagayan Valley,20697,21015,1st
+0203117000,Maconacon,Isabela,Cagayan Valley,3977,4252,2nd
+0203118000,Delfin Albano,Isabela,Cagayan Valley,29928,30860,1st
+0203119000,Mallig,Isabela,Cagayan Valley,32208,32509,1st
+0203120000,Naguilian,Isabela,Cagayan Valley,33788,34520,1st
+0203121000,Palanan,Isabela,Cagayan Valley,17684,18091,1st
+0203122000,Quezon,Isabela,Cagayan Valley,27037,28376,1st
+0203123000,Quirino,Isabela,Cagayan Valley,25023,25205,1st
+0203124000,Ramon,Isabela,Cagayan Valley,56523,57412,1st
+0203125000,Reina Mercedes,Isabela,Cagayan Valley,27900,28222,1st
+0203126000,Roxas,Isabela,Cagayan Valley,65839,66593,1st
+0203127000,San Agustin,Isabela,Cagayan Valley,22096,22228,2nd
+0203128000,San Guillermo,Isabela,Cagayan Valley,20915,21043,2nd
+0203129000,San Isidro,Isabela,Cagayan Valley,27044,27326,3rd
+0203130000,San Manuel,Isabela,Cagayan Valley,34085,34740,2nd
+0203131000,San Mariano,Isabela,Cagayan Valley,60124,61876,1st
+0203132000,San Mateo,Isabela,Cagayan Valley,66663,67433,1st
+0203133000,San Pablo,Isabela,Cagayan Valley,26320,26462,1st
+0203134000,Santa Maria,Isabela,Cagayan Valley,25758,25919,3rd
+0203135000,City of Santiago,Isabela,Cagayan Valley,148580,150313,1st
+0203136000,Santo Tomas,Isabela,Cagayan Valley,24528,25997,3rd
+0203137000,Tumauini,Isabela,Cagayan Valley,70743,77153,1st
+0205001000,Ambaguio,Nueva Vizcaya,Cagayan Valley,15472,16401,4th
+0205002000,Aritao,Nueva Vizcaya,Cagayan Valley,42197,45000,1st
+0205003000,Bagabag,Nueva Vizcaya,Cagayan Valley,37985,39138,1st
+0205004000,Bambang,Nueva Vizcaya,Cagayan Valley,55789,60146,1st
+0205005000,Bayombong,Nueva Vizcaya,Cagayan Valley,67714,72890,1st
+0205006000,Diadi,Nueva Vizcaya,Cagayan Valley,19236,20438,3rd
+0205007000,Dupax del Norte,Nueva Vizcaya,Cagayan Valley,33295,35509,1st
+0205008000,Dupax del Sur,Nueva Vizcaya,Cagayan Valley,21224,22388,1st
+0205009000,Kasibu,Nueva Vizcaya,Cagayan Valley,41776,46845,1st
+0205010000,Kayapa,Nueva Vizcaya,Cagayan Valley,26469,27865,1st
+0205011000,Quezon,Nueva Vizcaya,Cagayan Valley,24055,25306,1st
+0205012000,Santa Fe,Nueva Vizcaya,Cagayan Valley,18276,18950,2nd
+0205013000,Solano,Nueva Vizcaya,Cagayan Valley,65287,69296,1st
+0205014000,Villaverde,Nueva Vizcaya,Cagayan Valley,20118,21001,4th
+0205015000,Alfonso Castaneda,Nueva Vizcaya,Cagayan Valley,8539,8933,2nd*
+0205701000,Aglipay,Quirino,Cagayan Valley,30714,31596,2nd
+0205702000,Cabarroguis,Quirino,Cagayan Valley,33533,34720,1st
+0205703000,Diffun,Quirino,Cagayan Valley,56102,58254,1st
+0205704000,Maddela,Quirino,Cagayan Valley,40943,41867,1st
+0205705000,Saguday,Quirino,Cagayan Valley,17137,17863,4th
+0205706000,Nagtipunan,Quirino,Cagayan Valley,25399,26541,1st
+0300801000,Abucay,Bataan,Central Luzon,42984,44846,2nd
+0300802000,Bagac,Bataan,Central Luzon,31365,32799,2nd
+0300803000,City of Balanga,Bataan,Central Luzon,104173,109931,2nd
+0300804000,Dinalupihan,Bataan,Central Luzon,118209,124188,1st
+0300805000,Hermosa,Bataan,Central Luzon,77443,80557,1st
+0300806000,Limay,Bataan,Central Luzon,78272,81960,1st
+0300807000,Mariveles,Bataan,Central Luzon,149879,156200,1st
+0300808000,Morong,Bataan,Central Luzon,35394,37024,1st
+0300809000,Orani,Bataan,Central Luzon,70342,72941,1st
+0300810000,Orion,Bataan,Central Luzon,60771,63044,1st
+0300811000,Pilar,Bataan,Central Luzon,46239,47107,2nd
+0300812000,Samal,Bataan,Central Luzon,38302,40843,2nd
+0301401000,Angat,Bulacan,Central Luzon,65617,67862,1st
+0301402000,Balagtas,Bulacan,Central Luzon,77018,80221,1st
+0301403000,City of Baliwag,Bulacan,Central Luzon,168470,174194,3rd
+0301404000,Bocaue,Bulacan,Central Luzon,141412,147755,1st
+0301405000,Bulacan,Bulacan,Central Luzon,81232,83101,1st
+0301406000,Bustos,Bulacan,Central Luzon,77199,80565,1st
+0301407000,Calumpit,Bulacan,Central Luzon,118471,122187,1st
+0301408000,Guiguinto,Bulacan,Central Luzon,113415,118173,1st
+0301409000,Hagonoy,Bulacan,Central Luzon,133448,136673,1st
+0301410000,City of Malolos,Bulacan,Central Luzon,261189,269809,1st
+0301411000,Marilao,Bulacan,Central Luzon,254453,263507,1st
+0301412000,City of Meycauayan,Bulacan,Central Luzon,225673,228023,1st
+0301413000,Norzagaray,Bulacan,Central Luzon,136064,140697,1st
+0301414000,Obando,Bulacan,Central Luzon,59978,61073,1st
+0301415000,Pandi,Bulacan,Central Luzon,155115,162725,1st
+0301416000,Paombong,Bulacan,Central Luzon,55696,58453,2nd
+0301417000,Plaridel,Bulacan,Central Luzon,114432,120939,1st
+0301418000,Pulilan,Bulacan,Central Luzon,108836,111384,1st
+0301419000,San Ildefonso,Bulacan,Central Luzon,115713,123140,1st
+0301420000,City of San Jose Del Monte,Bulacan,Central Luzon,651813,685688,1st
+0301421000,San Miguel,Bulacan,Central Luzon,172073,179792,1st
+0301422000,San Rafael,Bulacan,Central Luzon,103097,108256,1st
+0301423000,Santa Maria,Bulacan,Central Luzon,289820,322525,1st
+0301424000,Doña Remedios Trinidad,Bulacan,Central Luzon,28656,30064,1st
+0304901000,Aliaga,Nueva Ecija,Central Luzon,70363,72134,1st
+0304902000,Bongabon,Nueva Ecija,Central Luzon,66839,69376,1st
+0304903000,City of Cabanatuan,Nueva Ecija,Central Luzon,327325,343672,1st
+0304904000,Cabiao,Nueva Ecija,Central Luzon,85862,89497,1st
+0304905000,Carranglan,Nueva Ecija,Central Luzon,42420,43694,1st
+0304906000,Cuyapo,Nueva Ecija,Central Luzon,68066,70919,1st
+0304907000,Gabaldon,Nueva Ecija,Central Luzon,38958,40223,1st
+0304908000,City of Gapan,Nueva Ecija,Central Luzon,122968,129610,3rd
+0304909000,General Mamerto Natividad,Nueva Ecija,Central Luzon,44311,43779,2nd
+0304910000,General Tinio,Nueva Ecija,Central Luzon,55925,58093,1st
+0304911000,Guimba,Nueva Ecija,Central Luzon,127653,131468,1st
+0304912000,Jaen,Nueva Ecija,Central Luzon,79189,83895,1st
+0304913000,Laur,Nueva Ecija,Central Luzon,38263,40185,1st
+0304914000,Licab,Nueva Ecija,Central Luzon,29269,29590,3rd
+0304915000,Llanera,Nueva Ecija,Central Luzon,42281,44620,2nd
+0304916000,Lupao,Nueva Ecija,Central Luzon,45917,47175,2nd
+0304917000,Science City of Muñoz,Nueva Ecija,Central Luzon,84308,85061,4th
+0304918000,Nampicuan,Nueva Ecija,Central Luzon,14471,15297,4th
+0304919000,City of Palayan,Nueva Ecija,Central Luzon,45383,47883,4th
+0304920000,Pantabangan,Nueva Ecija,Central Luzon,31763,32694,1st
+0304921000,Peñaranda,Nueva Ecija,Central Luzon,32269,33043,2nd
+0304922000,Quezon,Nueva Ecija,Central Luzon,41845,42621,2nd
+0304923000,Rizal,Nueva Ecija,Central Luzon,70196,71749,1st
+0304924000,San Antonio,Nueva Ecija,Central Luzon,83060,84958,1st
+0304925000,San Isidro,Nueva Ecija,Central Luzon,54372,55108,1st
+0304926000,San Jose City,Nueva Ecija,Central Luzon,150917,156714,2nd
+0304927000,San Leonardo,Nueva Ecija,Central Luzon,68536,69180,1st
+0304928000,Santa Rosa,Nueva Ecija,Central Luzon,75649,80258,1st
+0304929000,Santo Domingo,Nueva Ecija,Central Luzon,61092,63750,1st
+0304930000,Talavera,Nueva Ecija,Central Luzon,132338,137444,1st
+0304931000,Talugtug,Nueva Ecija,Central Luzon,25236,26469,3rd
+0304932000,Zaragoza,Nueva Ecija,Central Luzon,53090,55657,1st
+0305402000,Apalit,Pampanga,Central Luzon,117160,121057,1st
+0305403000,Arayat,Pampanga,Central Luzon,144875,150949,1st
+0305404000,Bacolor,Pampanga,Central Luzon,48066,59361,1st
+0305405000,Candaba,Pampanga,Central Luzon,119497,124019,1st
+0305406000,Floridablanca,Pampanga,Central Luzon,135542,146095,1st
+0305407000,Guagua,Pampanga,Central Luzon,128893,137948,1st
+0305408000,Lubao,Pampanga,Central Luzon,173502,190355,1st
+0305409000,Mabalacat City,Pampanga,Central Luzon,293244,306594,1st
+0305410000,Macabebe,Pampanga,Central Luzon,78151,82933,1st
+0305411000,Magalang,Pampanga,Central Luzon,124188,133883,1st
+0305412000,Masantol,Pampanga,Central Luzon,57990,57207,1st
+0305413000,Mexico,Pampanga,Central Luzon,173403,187597,1st
+0305414000,Minalin,Pampanga,Central Luzon,48380,50126,2nd
+0305415000,Porac,Pampanga,Central Luzon,140751,147551,1st
+0305416000,City of San Fernando,Pampanga,Central Luzon,354666,377534,1st
+0305417000,San Luis,Pampanga,Central Luzon,58551,64674,2nd
+0305418000,San Simon,Pampanga,Central Luzon,59182,65760,1st
+0305419000,Santa Ana,Pampanga,Central Luzon,61537,63431,1st
+0305420000,Santa Rita,Pampanga,Central Luzon,48209,42915,2nd
+0305421000,Sto. Tomas,Pampanga,Central Luzon,42846,44376,2nd
+0305422000,Sasmuan,Pampanga,Central Luzon,29076,32081,3rd
+0306901000,Anao,Tarlac,Central Luzon,12208,12865,4th
+0306902000,Bamban,Tarlac,Central Luzon,78260,81012,1st
+0306903000,Camiling,Tarlac,Central Luzon,87319,91400,1st
+0306904000,Capas,Tarlac,Central Luzon,156056,162724,1st
+0306905000,Concepcion,Tarlac,Central Luzon,169953,178549,1st
+0306906000,Gerona,Tarlac,Central Luzon,94485,97937,1st
+0306907000,La Paz,Tarlac,Central Luzon,68952,71978,1st
+0306908000,Mayantoc,Tarlac,Central Luzon,32597,34091,1st
+0306909000,Moncada,Tarlac,Central Luzon,62819,66925,1st
+0306910000,Paniqui,Tarlac,Central Luzon,103003,106190,1st
+0306911000,Pura,Tarlac,Central Luzon,25781,27017,3rd
+0306912000,Ramos,Tarlac,Central Luzon,22879,23808,4th
+0306913000,San Clemente,Tarlac,Central Luzon,13181,13781,4th
+0306914000,San Manuel,Tarlac,Central Luzon,28387,29693,1st
+0306915000,Santa Ignacia,Tarlac,Central Luzon,51626,53620,1st
+0306916000,City of Tarlac,Tarlac,Central Luzon,385398,401892,1st
+0306917000,Victoria,Tarlac,Central Luzon,69370,71495,1st
+0306918000,San Jose,Tarlac,Central Luzon,41182,43185,1st
+0307101000,Botolan,Zambales,Central Luzon,66739,70340,1st
+0307102000,Cabangan,Zambales,Central Luzon,28118,29334,2nd
+0307103000,Candelaria,Zambales,Central Luzon,30263,32182,1st
+0307104000,Castillejos,Zambales,Central Luzon,67889,70105,1st
+0307105000,Iba,Zambales,Central Luzon,55581,59580,1st
+0307106000,Masinloc,Zambales,Central Luzon,54529,56579,1st
+0307108000,Palauig,Zambales,Central Luzon,39784,43250,1st
+0307109000,San Antonio,Zambales,Central Luzon,37450,38617,1st
+0307110000,San Felipe,Zambales,Central Luzon,25033,26081,3rd
+0307111000,San Marcelino,Zambales,Central Luzon,37719,39542,1st
+0307112000,San Narciso,Zambales,Central Luzon,30759,32180,3rd
+0307113000,Santa Cruz,Zambales,Central Luzon,63839,66647,1st
+0307114000,Subic,Zambales,Central Luzon,111912,116788,1st
+0307701000,Baler,Aurora,Central Luzon,43785,44684,1st
+0307702000,Casiguran,Aurora,Central Luzon,26564,26855,1st
+0307703000,Dilasag,Aurora,Central Luzon,17102,17536,2nd
+0307704000,Dinalungan,Aurora,Central Luzon,12508,12552,3rd
+0307705000,Dingalan,Aurora,Central Luzon,27878,29286,2nd
+0307706000,Dipaculao,Aurora,Central Luzon,33131,33597,1st
+0307707000,Maria Aurora,Aurora,Central Luzon,44958,45972,1st
+0307708000,San Luis,Aurora,Central Luzon,29824,30342,1st
+0330100000,City of Angeles,,Central Luzon,462928,483452,1st
+0331400000,City of Olongapo,,Central Luzon,260317,264903,1st
+0401001000,Agoncillo,Batangas,Calabarzon,39101,40662,2nd
+0401002000,Alitagtag,Batangas,Calabarzon,26819,28033,4th
+0401003000,Balayan,Batangas,Calabarzon,95913,96939,1st
+0401004000,Balete,Batangas,Calabarzon,24055,24202,4th
+0401005000,Batangas City,Batangas,Calabarzon,351437,358267,1st
+0401006000,Bauan,Batangas,Calabarzon,90819,94016,1st
+0401007000,City of Calaca,Batangas,Calabarzon,87361,92281,3rd
+0401008000,Calatagan,Batangas,Calabarzon,58719,60420,1st
+0401009000,Cuenca,Batangas,Calabarzon,36235,36453,2nd
+0401010000,Ibaan,Batangas,Calabarzon,58507,58673,1st
+0401011000,Laurel,Batangas,Calabarzon,43210,44791,2nd
+0401012000,Lemery,Batangas,Calabarzon,93186,94736,1st
+0401013000,Lian,Batangas,Calabarzon,56280,56788,1st
+0401014000,City of Lipa,Batangas,Calabarzon,372931,387392,1st
+0401015000,Lobo,Batangas,Calabarzon,40736,41251,1st
+0401016000,Mabini,Batangas,Calabarzon,50858,49876,1st
+0401017000,Malvar,Batangas,Calabarzon,64379,74565,1st
+0401018000,Mataasnakahoy,Batangas,Calabarzon,30621,31912,3rd
+0401019000,Nasugbu,Batangas,Calabarzon,136524,141063,1st
+0401020000,Padre Garcia,Batangas,Calabarzon,51853,53526,1st
+0401021000,Rosario,Batangas,Calabarzon,128352,131365,1st
+0401022000,San Jose,Batangas,Calabarzon,79868,81170,1st
+0401023000,San Juan,Batangas,Calabarzon,114068,115118,1st
+0401024000,San Luis,Batangas,Calabarzon,36172,36841,3rd
+0401025000,San Nicolas,Batangas,Calabarzon,23908,24392,4th
+0401026000,San Pascual,Batangas,Calabarzon,69009,69419,1st
+0401027000,Santa Teresita,Batangas,Calabarzon,21559,21742,4th
+0401028000,City of Sto. Tomas,Batangas,Calabarzon,218500,226772,1st
+0401029000,Taal,Batangas,Calabarzon,61460,61559,1st
+0401030000,Talisay,Batangas,Calabarzon,46238,46477,1st
+0401031000,City of Tanauan,Batangas,Calabarzon,193936,209697,1st
+0401032000,Taysan,Batangas,Calabarzon,40146,41332,1st
+0401033000,Tingloy,Batangas,Calabarzon,19215,15866,4th
+0401034000,Tuy,Batangas,Calabarzon,46519,47199,2nd
+0402101000,Alfonso,Cavite,Calabarzon,59306,60583,1st
+0402102000,Amadeo,Cavite,Calabarzon,41901,44190,2nd
+0402103000,City of Bacoor,Cavite,Calabarzon,664625,661381,1st
+0402104000,City of Carmona,Cavite,Calabarzon,106256,112140,2nd
+0402105000,City of Cavite,Cavite,Calabarzon,100674,98673,4th
+0402106000,City of Dasmariñas,Cavite,Calabarzon,703141,744511,1st
+0402107000,General Emilio Aguinaldo,Cavite,Calabarzon,23973,24264,4th
+0402108000,City of General Trias,Cavite,Calabarzon,450583,482453,1st
+0402109000,City of Imus,Cavite,Calabarzon,496794,481949,1st
+0402110000,Indang,Cavite,Calabarzon,68699,70092,1st
+0402111000,Kawit,Cavite,Calabarzon,107535,123631,1st
+0402112000,Magallanes,Cavite,Calabarzon,23851,25826,3rd
+0402113000,Maragondon,Cavite,Calabarzon,40687,41977,2nd
+0402114000,Mendez,Cavite,Calabarzon,34879,36518,2nd
+0402115000,Naic,Cavite,Calabarzon,160987,236978,1st
+0402116000,Noveleta,Cavite,Calabarzon,49452,46172,1st
+0402117000,Rosario,Cavite,Calabarzon,110807,112572,1st
+0402118000,Silang,Cavite,Calabarzon,295644,313145,1st
+0402119000,City of Tagaytay,Cavite,Calabarzon,85330,87811,1st
+0402120000,Tanza,Cavite,Calabarzon,312116,339308,1st
+0402121000,Ternate,Cavite,Calabarzon,24653,24891,3rd
+0402122000,City of Trece Martires,Cavite,Calabarzon,210503,227892,2nd
+0402123000,Gen. Mariano Alvarez,Cavite,Calabarzon,172433,176927,1st
+0403401000,Alaminos,Laguna,Calabarzon,51619,53589,1st
+0403402000,Bay,Laguna,Calabarzon,67182,69802,1st
+0403403000,City of Biñan,Laguna,Calabarzon,407437,584479,1st
+0403404000,City of Cabuyao,Laguna,Calabarzon,355330,365202,1st
+0403405000,City of Calamba,Laguna,Calabarzon,539671,575046,1st
+0403406000,Calauan,Laguna,Calabarzon,87693,89670,1st
+0403407000,Cavinti,Laguna,Calabarzon,23980,24740,2nd
+0403408000,Famy,Laguna,Calabarzon,16791,17668,4th
+0403409000,Kalayaan,Laguna,Calabarzon,24755,25243,3rd
+0403410000,Liliw,Laguna,Calabarzon,39491,39976,3rd
+0403411000,Los Baños,Laguna,Calabarzon,115353,117030,1st
+0403412000,Luisiana,Laguna,Calabarzon,20859,21824,4th
+0403413000,Lumban,Laguna,Calabarzon,32330,32793,3rd
+0403414000,Mabitac,Laguna,Calabarzon,21275,21748,4th
+0403415000,Magdalena,Laguna,Calabarzon,27816,28131,3rd
+0403416000,Majayjay,Laguna,Calabarzon,27893,28504,3rd
+0403417000,Nagcarlan,Laguna,Calabarzon,64866,66351,1st
+0403418000,Paete,Laguna,Calabarzon,24945,25254,4th
+0403419000,Pagsanjan,Laguna,Calabarzon,44327,45602,2nd
+0403420000,Pakil,Laguna,Calabarzon,23495,23972,3rd
+0403421000,Pangil,Laguna,Calabarzon,25026,25318,3rd
+0403422000,Pila,Laguna,Calabarzon,54613,57776,1st
+0403423000,Rizal,Laguna,Calabarzon,18332,18864,4th
+0403424000,City of San Pablo,Laguna,Calabarzon,285348,300166,1st
+0403425000,City of San Pedro,Laguna,Calabarzon,326001,348968,1st
+0403426000,Santa Cruz,Laguna,Calabarzon,123574,126844,1st
+0403427000,Santa Maria,Laguna,Calabarzon,34511,34102,2nd
+0403428000,City of Santa Rosa,Laguna,Calabarzon,414812,430920,1st
+0403429000,Siniloan,Laguna,Calabarzon,39460,42533,1st
+0403430000,Victoria,Laguna,Calabarzon,43408,45230,2nd
+0405601000,Agdangan,Quezon,Calabarzon,12764,13316,5th
+0405602000,Alabat,Quezon,Calabarzon,15936,15744,4th
+0405603000,Atimonan,Quezon,Calabarzon,64260,65552,1st
+0405605000,Buenavista,Quezon,Calabarzon,31160,31550,2nd
+0405606000,Burdeos,Quezon,Calabarzon,24644,22742,3rd
+0405607000,Calauag,Quezon,Calabarzon,71809,68999,1st
+0405608000,Candelaria,Quezon,Calabarzon,137881,137933,1st
+0405610000,Catanauan,Quezon,Calabarzon,72752,76250,1st
+0405615000,Dolores,Quezon,Calabarzon,32514,32645,3rd
+0405616000,General Luna,Quezon,Calabarzon,24804,25110,3rd
+0405617000,General Nakar,Quezon,Calabarzon,34225,34982,1st
+0405618000,Guinayangan,Quezon,Calabarzon,44045,45375,1st
+0405619000,Gumaca,Quezon,Calabarzon,71942,72454,1st
+0405620000,Infanta,Quezon,Calabarzon,76186,77676,1st
+0405621000,Jomalig,Quezon,Calabarzon,7667,7884,5th
+0405622000,Lopez,Quezon,Calabarzon,94657,96006,1st
+0405623000,Lucban,Quezon,Calabarzon,53091,54134,1st
+0405625000,Macalelon,Quezon,Calabarzon,27312,25266,3rd
+0405627000,Mauban,Quezon,Calabarzon,71081,70135,1st
+0405628000,Mulanay,Quezon,Calabarzon,55576,53976,1st
+0405629000,Padre Burgos,Quezon,Calabarzon,23488,23392,4th
+0405630000,Pagbilao,Quezon,Calabarzon,78700,82132,1st
+0405631000,Panukulan,Quezon,Calabarzon,16376,17118,3rd
+0405632000,Patnanungan,Quezon,Calabarzon,15052,15554,4th
+0405633000,Perez,Quezon,Calabarzon,12767,13052,4th
+0405634000,Pitogo,Quezon,Calabarzon,22798,22499,4th
+0405635000,Plaridel,Quezon,Calabarzon,10129,10866,5th
+0405636000,Polillo,Quezon,Calabarzon,31908,31737,1st
+0405637000,Quezon,Quezon,Calabarzon,15886,15869,4th
+0405638000,Real,Quezon,Calabarzon,38678,39969,1st
+0405639000,Sampaloc,Quezon,Calabarzon,13629,13331,4th
+0405640000,San Andres,Quezon,Calabarzon,37454,38407,2nd
+0405641000,San Antonio,Quezon,Calabarzon,35891,36451,3rd
+0405642000,San Francisco,Quezon,Calabarzon,62097,63789,1st
+0405644000,San Narciso,Quezon,Calabarzon,51058,53375,1st
+0405645000,Sariaya,Quezon,Calabarzon,161868,172018,1st
+0405646000,Tagkawayan,Quezon,Calabarzon,54003,54709,1st
+0405647000,City of Tayabas,Quezon,Calabarzon,112658,115318,3rd
+0405648000,Tiaong,Quezon,Calabarzon,106265,107666,1st
+0405649000,Unisan,Quezon,Calabarzon,25448,25357,3rd
+0405801000,Angono,Rizal,Calabarzon,130494,134975,1st
+0405802000,City of Antipolo,Rizal,Calabarzon,887399,913712,1st
+0405803000,Baras,Rizal,Calabarzon,87637,91099,1st
+0405804000,Binangonan,Rizal,Calabarzon,313631,321281,1st
+0405805000,Cainta,Rizal,Calabarzon,376933,386321,1st
+0405806000,Cardona,Rizal,Calabarzon,50143,51493,2nd
+0405807000,Jala-Jala,Rizal,Calabarzon,34017,34901,3rd
+0405808000,Rodriguez,Rizal,Calabarzon,443954,451383,1st
+0405809000,Morong,Rizal,Calabarzon,71151,72262,1st
+0405810000,Pililla,Rizal,Calabarzon,71535,72503,1st
+0405811000,San Mateo,Rizal,Calabarzon,273306,276449,1st
+0405812000,Tanay,Rizal,Calabarzon,139420,145597,1st
+0405813000,Taytay,Rizal,Calabarzon,386451,397111,1st
+0405814000,Teresa,Rizal,Calabarzon,64072,67454,1st
+0431200000,City of Lucena,,Calabarzon,278924,280331,1st
+0500501000,Bacacay,Albay,Bicol,72485,72298,1st
+0500502000,Camalig,Albay,Bicol,72042,73087,1st
+0500503000,Daraga,Albay,Bicol,133893,138000,1st
+0500504000,Guinobatan,Albay,Bicol,85786,84420,1st
+0500505000,Jovellar,Albay,Bicol,17795,17538,4th
+0500506000,City of Legazpi,Albay,Bicol,209533,210616,1st
+0500507000,Libon,Albay,Bicol,75073,72135,1st
+0500508000,City of Ligao,Albay,Bicol,118096,119779,3rd
+0500509000,Malilipot,Albay,Bicol,40857,41066,1st
+0500510000,Malinao,Albay,Bicol,47395,49570,2nd
+0500511000,Manito,Albay,Bicol,26162,26425,2nd
+0500512000,Oas,Albay,Bicol,66084,64890,1st
+0500513000,Pio Duran,Albay,Bicol,49070,48713,1st
+0500514000,Polangui,Albay,Bicol,89176,89344,1st
+0500515000,Rapu-Rapu,Albay,Bicol,36151,36281,2nd
+0500516000,Santo Domingo,Albay,Bicol,37765,37586,2nd
+0500517000,City of Tabaco,Albay,Bicol,140961,140779,3rd
+0500518000,Tiwi,Albay,Bicol,56444,56871,1st
+0501601000,Basud,Camarines Norte,Bicol,45133,43388,1st
+0501602000,Capalonga,Camarines Norte,Bicol,36223,32800,1st
+0501603000,Daet,Camarines Norte,Bicol,111700,106465,1st
+0501604000,San Lorenzo Ruiz,Camarines Norte,Bicol,15757,15072,5th
+0501605000,Jose Panganiban,Camarines Norte,Bicol,63662,60626,1st
+0501606000,Labo,Camarines Norte,Bicol,109245,108319,1st
+0501607000,Mercedes,Camarines Norte,Bicol,55334,53702,1st
+0501608000,Paracale,Camarines Norte,Bicol,60198,58391,1st
+0501609000,San Vicente,Camarines Norte,Bicol,12579,11774,4th
+0501610000,Santa Elena,Camarines Norte,Bicol,43582,42585,1st
+0501611000,Talisay,Camarines Norte,Bicol,27244,26371,4th
+0501612000,Vinzons,Camarines Norte,Bicol,49042,45173,2nd
+0501701000,Baao,Camarines Sur,Bicol,61493,61357,1st
+0501702000,Balatan,Camarines Sur,Bicol,30669,31069,3rd
+0501703000,Bato,Camarines Sur,Bicol,52155,52021,2nd
+0501704000,Bombon,Camarines Sur,Bicol,17995,17346,4th
+0501705000,Buhi,Camarines Sur,Bicol,81306,78104,1st
+0501706000,Bula,Camarines Sur,Bicol,73143,75943,1st
+0501707000,Cabusao,Camarines Sur,Bicol,19257,18882,4th
+0501708000,Calabanga,Camarines Sur,Bicol,88906,88918,1st
+0501709000,Camaligan,Camarines Sur,Bicol,25036,25218,4th
+0501710000,Canaman,Camarines Sur,Bicol,36205,35766,3rd
+0501711000,Caramoan,Camarines Sur,Bicol,51728,50433,1st
+0501712000,Del Gallego,Camarines Sur,Bicol,26403,26029,3rd
+0501713000,Gainza,Camarines Sur,Bicol,11584,11652,5th
+0501714000,Garchitorena,Camarines Sur,Bicol,29436,29408,2nd
+0501715000,Goa,Camarines Sur,Bicol,71368,71651,1st
+0501716000,City of Iriga,Camarines Sur,Bicol,114457,115306,3rd
+0501717000,Lagonoy,Camarines Sur,Bicol,56714,57044,1st
+0501718000,Libmanan,Camarines Sur,Bicol,112994,113254,1st
+0501719000,Lupi,Camarines Sur,Bicol,33897,33474,2nd
+0501720000,Magarao,Camarines Sur,Bicol,26742,28197,4th
+0501721000,Milaor,Camarines Sur,Bicol,33963,33680,3rd
+0501722000,Minalabac,Camarines Sur,Bicol,53981,51841,1st
+0501723000,Nabua,Camarines Sur,Bicol,86490,86458,1st
+0501724000,City of Naga,Camarines Sur,Bicol,209170,210545,1st
+0501725000,Ocampo,Camarines Sur,Bicol,51073,49535,2nd
+0501726000,Pamplona,Camarines Sur,Bicol,39333,38556,3rd
+0501727000,Pasacao,Camarines Sur,Bicol,53461,50708,1st
+0501728000,Pili,Camarines Sur,Bicol,99196,101668,1st
+0501729000,Presentacion,Camarines Sur,Bicol,22591,23323,3rd
+0501730000,Ragay,Camarines Sur,Bicol,59770,58843,1st
+0501731000,Sagñay,Camarines Sur,Bicol,36841,37087,2nd
+0501732000,San Fernando,Camarines Sur,Bicol,38626,39206,2nd
+0501733000,San Jose,Camarines Sur,Bicol,43973,44688,3rd
+0501734000,Sipocot,Camarines Sur,Bicol,68169,65286,1st
+0501735000,Siruma,Camarines Sur,Bicol,19419,19168,4th
+0501736000,Tigaon,Camarines Sur,Bicol,60524,61790,1st
+0501737000,Tinambac,Camarines Sur,Bicol,70176,69860,1st
+0502001000,Bagamanoc,Catanduanes,Bicol,11086,10403,4th
+0502002000,Baras,Catanduanes,Bicol,13484,12992,4th
+0502003000,Bato,Catanduanes,Bicol,21748,21325,4th
+0502004000,Caramoran,Catanduanes,Bicol,32114,30124,2nd
+0502005000,Gigmoto,Catanduanes,Bicol,8712,8348,4th
+0502006000,Pandan,Catanduanes,Bicol,21473,20796,4th
+0502007000,Panganiban,Catanduanes,Bicol,9713,8947,4th
+0502008000,San Andres,Catanduanes,Bicol,38480,37157,2nd
+0502009000,San Miguel,Catanduanes,Bicol,15680,14578,4th
+0502010000,Viga,Catanduanes,Bicol,22869,21364,3rd
+0502011000,Virac,Catanduanes,Bicol,76520,75135,1st
+0504101000,Aroroy,Masbate,Bicol,88351,89154,1st
+0504102000,Baleno,Masbate,Bicol,28855,28787,2nd
+0504103000,Balud,Masbate,Bicol,40155,40236,2nd
+0504104000,Batuan,Masbate,Bicol,14610,15614,4th
+0504105000,Cataingan,Masbate,Bicol,50623,51165,1st
+0504106000,Cawayan,Masbate,Bicol,69265,68510,1st
+0504107000,Claveria,Masbate,Bicol,42142,40733,1st
+0504108000,Dimasalang,Masbate,Bicol,24909,25054,3rd
+0504109000,Esperanza,Masbate,Bicol,17534,18021,4th
+0504110000,Mandaon,Masbate,Bicol,44122,44177,1st
+0504111000,City of Masbate,Masbate,Bicol,104522,104011,3rd
+0504112000,Milagros,Masbate,Bicol,57538,57362,1st
+0504113000,Mobo,Masbate,Bicol,40823,41199,2nd
+0504114000,Monreal,Masbate,Bicol,25164,25843,3rd
+0504115000,Palanas,Masbate,Bicol,27322,28133,3rd
+0504116000,Pio V. Corpus,Masbate,Bicol,23744,23641,4th
+0504117000,Placer,Masbate,Bicol,56340,56658,1st
+0504118000,San Fernando,Masbate,Bicol,21600,22006,4th
+0504119000,San Jacinto,Masbate,Bicol,29686,29458,3rd
+0504120000,San Pascual,Masbate,Bicol,44449,44641,1st
+0504121000,Uson,Masbate,Bicol,57166,56410,1st
+0506202000,Barcelona,Sorsogon,Bicol,20987,21911,4th
+0506203000,Bulan,Sorsogon,Bicol,105190,106919,1st
+0506204000,Bulusan,Sorsogon,Bicol,23932,24152,3rd
+0506205000,Casiguran,Sorsogon,Bicol,35602,36464,3rd
+0506206000,Castilla,Sorsogon,Bicol,60635,61308,1st
+0506207000,Donsol,Sorsogon,Bicol,50281,51781,1st
+0506208000,Gubat,Sorsogon,Bicol,60294,61095,1st
+0506209000,Irosin,Sorsogon,Bicol,59267,59540,1st
+0506210000,Juban,Sorsogon,Bicol,35297,35978,2nd
+0506211000,Magallanes,Sorsogon,Bicol,37411,38072,2nd
+0506212000,Matnog,Sorsogon,Bicol,41989,42444,1st
+0506213000,Pilar,Sorsogon,Bicol,75793,76908,1st
+0506214000,Prieto Diaz,Sorsogon,Bicol,22644,23424,4th
+0506215000,Santa Magdalena,Sorsogon,Bicol,17096,17400,4th
+0506216000,City of Sorsogon,Sorsogon,Bicol,182237,187670,2nd
+0600401000,Altavas,Aklan,Western Visayas,25639,26181,3rd
+0600402000,Balete,Aklan,Western Visayas,30090,30310,3rd
+0600403000,Banga,Aklan,Western Visayas,40318,41188,2nd
+0600404000,Batan,Aklan,Western Visayas,33484,33932,3rd
+0600405000,Buruanga,Aklan,Western Visayas,19357,19878,4th
+0600406000,Ibajay,Aklan,Western Visayas,52364,53399,1st
+0600407000,Kalibo,Aklan,Western Visayas,89127,93218,1st
+0600408000,Lezo,Aklan,Western Visayas,15639,16200,4th
+0600409000,Libacao,Aklan,Western Visayas,28272,28525,2nd
+0600410000,Madalag,Aklan,Western Visayas,18890,19043,3rd
+0600411000,Makato,Aklan,Western Visayas,29717,30650,3rd
+0600412000,Malay,Aklan,Western Visayas,60077,64723,1st
+0600413000,Malinao,Aklan,Western Visayas,24517,24971,3rd
+0600414000,Nabas,Aklan,Western Visayas,40632,41568,2nd
+0600415000,New Washington,Aklan,Western Visayas,47955,49204,2nd
+0600416000,Numancia,Aklan,Western Visayas,35693,37428,3rd
+0600417000,Tangalan,Aklan,Western Visayas,23704,24004,4th
+0600601000,Anini-Y,Antique,Western Visayas,22018,22713,4th
+0600602000,Barbaza,Antique,Western Visayas,23359,24925,3rd
+0600603000,Belison,Antique,Western Visayas,14129,14433,5th
+0600604000,Bugasong,Antique,Western Visayas,34676,36060,2nd
+0600605000,Caluya,Antique,Western Visayas,38908,42895,1st
+0600606000,Culasi,Antique,Western Visayas,44494,46442,1st
+0600607000,Tobias Fornier,Antique,Western Visayas,33816,34411,3rd
+0600608000,Hamtic,Antique,Western Visayas,52685,54455,2nd
+0600609000,Laua-An,Antique,Western Visayas,26580,28177,3rd
+0600610000,Libertad,Antique,Western Visayas,17507,18685,4th
+0600611000,Pandan,Antique,Western Visayas,35965,37325,2nd
+0600612000,Patnongon,Antique,Western Visayas,38329,40070,2nd
+0600613000,San Jose,Antique,Western Visayas,65140,69522,1st
+0600614000,San Remigio,Antique,Western Visayas,34045,36170,1st
+0600615000,Sebaste,Antique,Western Visayas,18816,19365,3rd
+0600616000,Sibalom,Antique,Western Visayas,63833,67155,1st
+0600617000,Tibiao,Antique,Western Visayas,28703,29608,2nd
+0600618000,Valderrama,Antique,Western Visayas,19971,20762,2nd
+0601901000,Cuartero,Capiz,Western Visayas,27993,28650,3rd
+0601902000,Dao,Capiz,Western Visayas,33842,34555,3rd
+0601903000,Dumalag,Capiz,Western Visayas,30098,30872,3rd
+0601904000,Dumarao,Capiz,Western Visayas,49506,51633,1st
+0601905000,Ivisan,Capiz,Western Visayas,31278,32853,3rd
+0601906000,Jamindan,Capiz,Western Visayas,38670,40472,1st
+0601907000,Ma-Ayon,Capiz,Western Visayas,41226,42997,2nd
+0601908000,Mambusao,Capiz,Western Visayas,40690,41768,2nd
+0601909000,Panay,Capiz,Western Visayas,48890,50946,2nd
+0601910000,Panitan,Capiz,Western Visayas,42565,44246,2nd
+0601911000,Pilar,Capiz,Western Visayas,47100,48789,2nd
+0601912000,Pontevedra,Capiz,Western Visayas,49725,51956,1st
+0601913000,President Roxas,Capiz,Western Visayas,31269,32436,3rd
+0601914000,City of Roxas,Capiz,Western Visayas,179292,185236,2nd
+0601915000,Sapi-An,Capiz,Western Visayas,26697,27377,3rd
+0601916000,Sigma,Capiz,Western Visayas,31688,32628,3rd
+0601917000,Tapaz,Capiz,Western Visayas,54423,57684,1st
+0603001000,Ajuy,Iloilo,Western Visayas,53462,54100,1st
+0603002000,Alimodian,Iloilo,Western Visayas,39722,39814,2nd
+0603003000,Anilao,Iloilo,Western Visayas,30520,30612,3rd
+0603004000,Badiangan,Iloilo,Western Visayas,27056,27088,4th
+0603005000,Balasan,Iloilo,Western Visayas,35064,35193,2nd
+0603006000,Banate,Iloilo,Western Visayas,33376,33790,2nd
+0603007000,Barotac Nuevo,Iloilo,Western Visayas,58176,59184,1st
+0603008000,Barotac Viejo,Iloilo,Western Visayas,48614,49736,1st
+0603009000,Batad,Iloilo,Western Visayas,22157,22174,4th
+0603010000,Bingawan,Iloilo,Western Visayas,16164,16247,4th
+0603012000,Cabatuan,Iloilo,Western Visayas,61110,62717,1st
+0603013000,Calinog,Iloilo,Western Visayas,62853,63896,1st
+0603014000,Carles,Iloilo,Western Visayas,72637,74177,1st
+0603015000,Concepcion,Iloilo,Western Visayas,44633,45737,1st
+0603016000,Dingle,Iloilo,Western Visayas,45965,46032,1st
+0603017000,Dueñas,Iloilo,Western Visayas,34597,34941,3rd
+0603018000,Dumangas,Iloilo,Western Visayas,73899,75239,1st
+0603019000,Estancia,Iloilo,Western Visayas,53200,54882,1st
+0603020000,Guimbal,Iloilo,Western Visayas,35022,35129,3rd
+0603021000,Igbaras,Iloilo,Western Visayas,32197,32442,2nd
+0603023000,Janiuay,Iloilo,Western Visayas,66786,67509,1st
+0603025000,Lambunao,Iloilo,Western Visayas,81236,80724,1st
+0603026000,Leganes,Iloilo,Western Visayas,34725,36542,2nd
+0603027000,Lemery,Iloilo,Western Visayas,31414,32836,3rd
+0603028000,Leon,Iloilo,Western Visayas,51990,52777,1st
+0603029000,Maasin,Iloilo,Western Visayas,38461,38761,2nd
+0603030000,Miagao,Iloilo,Western Visayas,68115,68163,1st
+0603031000,Mina,Iloilo,Western Visayas,24042,24145,4th
+0603032000,New Lucena,Iloilo,Western Visayas,24314,24785,4th
+0603034000,Oton,Iloilo,Western Visayas,98509,99920,1st
+0603035000,City of Passi,Iloilo,Western Visayas,88873,90313,3rd
+0603036000,Pavia,Iloilo,Western Visayas,70388,74594,1st
+0603037000,Pototan,Iloilo,Western Visayas,78298,78919,1st
+0603038000,San Dionisio,Iloilo,Western Visayas,39048,39423,2nd
+0603039000,San Enrique,Iloilo,Western Visayas,36911,37381,2nd
+0603040000,San Joaquin,Iloilo,Western Visayas,52617,52773,1st
+0603041000,San Miguel,Iloilo,Western Visayas,30115,31093,3rd
+0603042000,San Rafael,Iloilo,Western Visayas,17795,18293,4th
+0603043000,Santa Barbara,Iloilo,Western Visayas,67630,68467,1st
+0603044000,Sara,Iloilo,Western Visayas,54637,55476,1st
+0603045000,Tigbauan,Iloilo,Western Visayas,65245,65657,1st
+0603046000,Tubungan,Iloilo,Western Visayas,23021,23083,4th
+0603047000,Zarraga,Iloilo,Western Visayas,27305,27852,3rd
+0607901000,Buenavista,Guimaras,Western Visayas,52899,54352,1st
+0607902000,Jordan,Guimaras,Western Visayas,39566,40647,2nd
+0607903000,Nueva Valencia,Guimaras,Western Visayas,42771,43822,2nd
+0607904000,San Lorenzo,Guimaras,Western Visayas,29444,30266,3rd
+0607905000,Sibunag,Guimaras,Western Visayas,23162,23787,3rd
+0631000000,City of Iloilo,,Western Visayas,457626,473728,1st
+0701201000,Alburquerque,Bohol,Central Visayas,11246,11489,4th
+0701202000,Alicia,Bohol,Central Visayas,24374,24663,3rd
+0701203000,Anda,Bohol,Central Visayas,17778,17835,4th
+0701204000,Antequera,Bohol,Central Visayas,14990,14881,4th
+0701205000,Baclayon,Bohol,Central Visayas,22461,22754,4th
+0701206000,Balilihan,Bohol,Central Visayas,18694,19747,3rd
+0701207000,Batuan,Bohol,Central Visayas,13845,14423,4th
+0701208000,Bilar,Bohol,Central Visayas,18512,18877,4th
+0701209000,Buenavista,Bohol,Central Visayas,29711,31095,1st
+0701210000,Calape,Bohol,Central Visayas,33079,33022,2nd
+0701211000,Candijay,Bohol,Central Visayas,30119,30142,3rd
+0701212000,Carmen,Bohol,Central Visayas,49191,50249,1st
+0701213000,Catigbian,Bohol,Central Visayas,23805,23812,3rd
+0701214000,Clarin,Bohol,Central Visayas,21158,21318,4th
+0701215000,Corella,Bohol,Central Visayas,9479,9889,4th
+0701216000,Cortes,Bohol,Central Visayas,18344,18976,4th
+0701217000,Dagohoy,Bohol,Central Visayas,19874,20068,4th
+0701218000,Danao,Bohol,Central Visayas,20245,20299,3rd
+0701219000,Dauis,Bohol,Central Visayas,52492,53864,1st
+0701220000,Dimiao,Bohol,Central Visayas,14889,14894,4th
+0701221000,Duero,Bohol,Central Visayas,18861,19136,4th
+0701222000,Garcia Hernandez,Bohol,Central Visayas,24430,24450,3rd
+0701223000,Guindulman,Bohol,Central Visayas,34104,34660,2nd
+0701224000,Inabanga,Bohol,Central Visayas,48534,49133,1st
+0701225000,Jagna,Bohol,Central Visayas,35832,36674,2nd
+0701226000,Getafe,Bohol,Central Visayas,33422,33485,2nd
+0701227000,Lila,Bohol,Central Visayas,12240,11450,4th
+0701228000,Loay,Bohol,Central Visayas,17855,17957,4th
+0701229000,Loboc,Bohol,Central Visayas,17418,17338,3rd
+0701230000,Loon,Bohol,Central Visayas,44224,43857,1st
+0701231000,Mabini,Bohol,Central Visayas,28701,28224,3rd
+0701232000,Maribojoc,Bohol,Central Visayas,22178,22268,3rd
+0701233000,Panglao,Bohol,Central Visayas,39839,41760,1st
+0701234000,Pilar,Bohol,Central Visayas,28693,28860,3rd
+0701235000,President Carlos P. Garcia,Bohol,Central Visayas,23625,23858,3rd
+0701236000,Sagbayan,Bohol,Central Visayas,24335,25329,3rd
+0701237000,San Isidro,Bohol,Central Visayas,9909,10228,5th
+0701238000,San Miguel,Bohol,Central Visayas,25356,26124,2nd
+0701239000,Sevilla,Bohol,Central Visayas,11376,11425,4th
+0701240000,Sierra Bullones,Bohol,Central Visayas,26095,26154,2nd
+0701241000,Sikatuna,Bohol,Central Visayas,6906,7031,5th
+0701242000,City of Tagbilaran,Bohol,Central Visayas,104976,106120,2nd
+0701243000,Talibon,Bohol,Central Visayas,71272,71450,1st
+0701244000,Trinidad,Bohol,Central Visayas,35119,37191,1st
+0701245000,Tubigon,Bohol,Central Visayas,47886,49275,1st
+0701246000,Ubay,Bohol,Central Visayas,81799,82179,1st
+0701247000,Valencia,Bohol,Central Visayas,28392,28535,3rd
+0701248000,Bien Unido,Bohol,Central Visayas,26666,26278,4th
+0702201000,Alcantara,Cebu,Central Visayas,16910,17490,4th
+0702202000,Alcoy,Cebu,Central Visayas,19186,19207,4th
+0702203000,Alegria,Cebu,Central Visayas,25620,26520,3rd
+0702204000,Aloguinsan,Cebu,Central Visayas,34466,34990,3rd
+0702205000,Argao,Cebu,Central Visayas,78187,78111,1st
+0702206000,Asturias,Cebu,Central Visayas,55397,54777,1st
+0702207000,Badian,Cebu,Central Visayas,43735,44626,1st
+0702208000,Balamban,Cebu,Central Visayas,95136,98170,1st
+0702209000,Bantayan,Cebu,Central Visayas,86247,87394,1st
+0702210000,Barili,Cebu,Central Visayas,80715,82427,1st
+0702211000,City of Bogo,Cebu,Central Visayas,88867,90187,4th
+0702212000,Boljoon,Cebu,Central Visayas,17525,17153,4th
+0702213000,Borbon,Cebu,Central Visayas,38187,40097,2nd
+0702214000,City of Carcar,Cebu,Central Visayas,136453,140308,3rd
+0702215000,Carmen,Cebu,Central Visayas,57897,60230,1st
+0702216000,Catmon,Cebu,Central Visayas,33745,34608,2nd
+0702218000,Compostela,Cebu,Central Visayas,55874,58178,1st
+0702219000,Consolacion,Cebu,Central Visayas,148012,153931,1st
+0702220000,Cordova,Cebu,Central Visayas,70595,72915,1st
+0702221000,Daanbantayan,Cebu,Central Visayas,93502,95080,1st
+0702222000,Dalaguete,Cebu,Central Visayas,74596,75937,1st
+0702223000,Danao City,Cebu,Central Visayas,156321,161307,2nd
+0702224000,Dumanjug,Cebu,Central Visayas,57823,59954,1st
+0702225000,Ginatilan,Cebu,Central Visayas,16906,17184,4th
+0702227000,Liloan,Cebu,Central Visayas,153197,158387,1st
+0702228000,Madridejos,Cebu,Central Visayas,42039,42828,1st
+0702229000,Malabuyoc,Cebu,Central Visayas,19770,20378,4th
+0702231000,Medellin,Cebu,Central Visayas,59605,62163,1st
+0702232000,Minglanilla,Cebu,Central Visayas,151002,155934,1st
+0702233000,Moalboal,Cebu,Central Visayas,36930,37993,1st
+0702234000,City of Naga,Cebu,Central Visayas,133184,138727,3rd
+0702235000,Oslob,Cebu,Central Visayas,29264,29378,1st
+0702236000,Pilar,Cebu,Central Visayas,12506,12454,5th
+0702237000,Pinamungajan,Cebu,Central Visayas,75131,76568,1st
+0702238000,Poro,Cebu,Central Visayas,26232,26908,3rd
+0702239000,Ronda,Cebu,Central Visayas,21005,21179,4th
+0702240000,Samboan,Cebu,Central Visayas,20373,20736,4th
+0702241000,San Fernando,Cebu,Central Visayas,72224,76110,1st
+0702242000,San Francisco,Cebu,Central Visayas,59236,61092,1st
+0702243000,San Remigio,Cebu,Central Visayas,65744,67850,1st
+0702244000,Santa Fe,Cebu,Central Visayas,34471,34834,3rd
+0702245000,Santander,Cebu,Central Visayas,18527,18669,4th
+0702246000,Sibonga,Cebu,Central Visayas,53424,54610,1st
+0702247000,Sogod,Cebu,Central Visayas,39447,40746,2nd
+0702248000,Tabogon,Cebu,Central Visayas,41432,42066,2nd
+0702249000,Tabuelan,Cebu,Central Visayas,28907,29662,2nd
+0702250000,City of Talisay,Cebu,Central Visayas,263048,263832,1st
+0702251000,City of Toledo,Cebu,Central Visayas,207314,206692,1st
+0702252000,Tuburan,Cebu,Central Visayas,68167,68307,1st
+0702253000,Tudela,Cebu,Central Visayas,11304,11638,4th
+0730600000,City of Cebu,,Central Visayas,964169,965332,1st
+0731100000,City of Lapu-Lapu,,Central Visayas,497604,497813,1st
+0731300000,City of Mandaue,,Central Visayas,364116,364482,1st
+0802601000,Arteche,Eastern Samar,Eastern Visayas,16360,16648,4th*
+0802602000,Balangiga,Eastern Samar,Eastern Visayas,14341,14473,3rd
+0802603000,Balangkayan,Eastern Samar,Eastern Visayas,10185,10014,4th
+0802604000,City of Borongan,Eastern Samar,Eastern Visayas,71961,71431,2nd
+0802605000,Can-Avid,Eastern Samar,Eastern Visayas,21682,21942,2nd
+0802606000,Dolores,Eastern Samar,Eastern Visayas,44626,45314,1st
+0802607000,General Macarthur,Eastern Samar,Eastern Visayas,14411,14606,4th
+0802608000,Giporlos,Eastern Samar,Eastern Visayas,13117,12974,4th
+0802609000,Guiuan,Eastern Samar,Eastern Visayas,53361,52749,1st
+0802610000,Hernani,Eastern Samar,Eastern Visayas,8531,8296,5th
+0802611000,Jipapad,Eastern Samar,Eastern Visayas,8439,8726,4th
+0802612000,Lawaan,Eastern Samar,Eastern Visayas,13003,13063,4th
+0802613000,Llorente,Eastern Samar,Eastern Visayas,21459,18909,1st
+0802614000,Maslog,Eastern Samar,Eastern Visayas,5463,5438,4th
+0802615000,Maydolong,Eastern Samar,Eastern Visayas,15314,15456,2nd
+0802616000,Mercedes,Eastern Samar,Eastern Visayas,6112,6114,5th
+0802617000,Oras,Eastern Samar,Eastern Visayas,37451,35997,2nd
+0802618000,Quinapondan,Eastern Samar,Eastern Visayas,14507,14624,4th
+0802619000,Salcedo,Eastern Samar,Eastern Visayas,22136,21335,3rd
+0802620000,San Julian,Eastern Samar,Eastern Visayas,14800,14509,4th
+0802621000,San Policarpo,Eastern Samar,Eastern Visayas,15365,15597,4th
+0802622000,Sulat,Eastern Samar,Eastern Visayas,15758,15776,4th
+0802623000,Taft,Eastern Samar,Eastern Visayas,18786,18692,3rd
+0803701000,Abuyog,Leyte,Eastern Visayas,61216,61854,1st
+0803702000,Alangalang,Leyte,Eastern Visayas,57185,59063,1st
+0803703000,Albuera,Leyte,Eastern Visayas,47151,47333,1st
+0803705000,Babatngon,Leyte,Eastern Visayas,28823,29587,3rd
+0803706000,Barugo,Leyte,Eastern Visayas,34497,35402,3rd
+0803707000,Bato,Leyte,Eastern Visayas,38505,39275,2nd
+0803708000,City of Baybay,Leyte,Eastern Visayas,111848,114708,1st
+0803710000,Burauen,Leyte,Eastern Visayas,52511,54635,1st
+0803713000,Calubian,Leyte,Eastern Visayas,31646,31990,3rd
+0803714000,Capoocan,Leyte,Eastern Visayas,33721,34388,2nd
+0803715000,Carigara,Leyte,Eastern Visayas,54656,56060,1st
+0803717000,Dagami,Leyte,Eastern Visayas,36178,36700,2nd
+0803718000,Dulag,Leyte,Eastern Visayas,48992,50728,2nd
+0803719000,Hilongos,Leyte,Eastern Visayas,64514,66774,1st
+0803720000,Hindang,Leyte,Eastern Visayas,20849,21520,4th
+0803721000,Inopacan,Leyte,Eastern Visayas,21389,21629,4th
+0803722000,Isabel,Leyte,Eastern Visayas,46781,46858,1st
+0803723000,Jaro,Leyte,Eastern Visayas,43758,44643,1st
+0803724000,Javier,Leyte,Eastern Visayas,26658,27759,3rd
+0803725000,Julita,Leyte,Eastern Visayas,15598,16053,4th
+0803726000,Kananga,Leyte,Eastern Visayas,59696,60885,1st
+0803728000,La Paz,Leyte,Eastern Visayas,19174,19797,4th
+0803729000,Leyte,Leyte,Eastern Visayas,40397,40622,2nd
+0803730000,Macarthur,Leyte,Eastern Visayas,21578,22256,4th
+0803731000,Mahaplag,Leyte,Eastern Visayas,27865,28424,3rd
+0803733000,Matag-Ob,Leyte,Eastern Visayas,17522,18618,4th
+0803734000,Matalom,Leyte,Eastern Visayas,32586,32604,2nd
+0803735000,Mayorga,Leyte,Eastern Visayas,18071,18713,4th
+0803736000,Merida,Leyte,Eastern Visayas,31574,32373,3rd
+0803738000,Ormoc City,Leyte,Eastern Visayas,230998,238545,1st
+0803739000,Palo,Leyte,Eastern Visayas,76213,80291,1st
+0803740000,Palompon,Leyte,Eastern Visayas,58313,59486,1st
+0803741000,Pastrana,Leyte,Eastern Visayas,19359,20327,4th
+0803742000,San Isidro,Leyte,Eastern Visayas,30722,30792,3rd
+0803743000,San Miguel,Leyte,Eastern Visayas,19753,20322,3rd
+0803744000,Santa Fe,Leyte,Eastern Visayas,22102,22889,4th
+0803745000,Tabango,Leyte,Eastern Visayas,33868,33888,3rd
+0803746000,Tabontabon,Leyte,Eastern Visayas,11902,12157,5th
+0803748000,Tanauan,Leyte,Eastern Visayas,57455,60212,1st
+0803749000,Tolosa,Leyte,Eastern Visayas,20708,22016,4th
+0803750000,Tunga,Leyte,Eastern Visayas,7656,8301,5th
+0803751000,Villaba,Leyte,Eastern Visayas,42859,42981,2nd
+0804801000,Allen,Northern Samar,Eastern Visayas,25228,26527,4th
+0804802000,Biri,Northern Samar,Eastern Visayas,11274,11005,5th
+0804803000,Bobon,Northern Samar,Eastern Visayas,25964,27266,3rd
+0804804000,Capul,Northern Samar,Eastern Visayas,12323,12127,5th
+0804805000,Catarman,Northern Samar,Eastern Visayas,97879,97738,1st
+0804806000,Catubig,Northern Samar,Eastern Visayas,32174,32688,2nd
+0804807000,Gamay,Northern Samar,Eastern Visayas,23367,21546,3rd
+0804808000,Laoang,Northern Samar,Eastern Visayas,60607,60980,1st
+0804809000,Lapinig,Northern Samar,Eastern Visayas,11844,11908,5th
+0804810000,Las Navas,Northern Samar,Eastern Visayas,36621,37425,2nd
+0804811000,Lavezares,Northern Samar,Eastern Visayas,29390,29801,3rd
+0804812000,Mapanas,Northern Samar,Eastern Visayas,14234,14858,4th
+0804813000,Mondragon,Northern Samar,Eastern Visayas,41415,43116,1st
+0804814000,Palapag,Northern Samar,Eastern Visayas,34034,34954,2nd
+0804815000,Pambujan,Northern Samar,Eastern Visayas,35532,34174,2nd
+0804816000,Rosario,Northern Samar,Eastern Visayas,10949,11726,5th
+0804817000,San Antonio,Northern Samar,Eastern Visayas,8882,8904,5th
+0804818000,San Isidro,Northern Samar,Eastern Visayas,27867,26068,2nd
+0804819000,San Jose,Northern Samar,Eastern Visayas,17641,18301,4th
+0804820000,San Roque,Northern Samar,Eastern Visayas,29882,29993,3rd
+0804821000,San Vicente,Northern Samar,Eastern Visayas,6928,7308,5th
+0804822000,Silvino Lobos,Northern Samar,Eastern Visayas,15100,15512,3rd
+0804823000,Victoria,Northern Samar,Eastern Visayas,15361,16085,4th
+0804824000,Lope De Vega,Northern Samar,Eastern Visayas,14690,15779,3rd
+0806001000,Almagro,Samar,Eastern Visayas,9273,8571,5th
+0806002000,Basey,Samar,Eastern Visayas,56685,57645,1st
+0806003000,City of Calbayog,Samar,Eastern Visayas,186960,187848,1st
+0806004000,Calbiga,Samar,Eastern Visayas,23310,23309,2nd
+0806005000,City of Catbalogan,Samar,Eastern Visayas,106440,107896,3rd
+0806006000,Daram,Samar,Eastern Visayas,41608,41932,2nd
+0806007000,Gandara,Samar,Eastern Visayas,35242,36826,1st
+0806008000,Hinabangan,Samar,Eastern Visayas,13693,13791,2nd
+0806009000,Jiabong,Samar,Eastern Visayas,19205,19482,4th
+0806010000,Marabut,Samar,Eastern Visayas,17842,18168,4th
+0806011000,Matuguinao,Samar,Eastern Visayas,7364,7708,4th
+0806012000,Motiong,Samar,Eastern Visayas,15276,15887,4th
+0806013000,Pinabacdao,Samar,Eastern Visayas,18136,18639,3rd
+0806014000,San Jose De Buan,Samar,Eastern Visayas,7767,7939,3rd
+0806015000,San Sebastian,Samar,Eastern Visayas,8704,9110,5th
+0806016000,Santa Margarita,Samar,Eastern Visayas,26816,27012,3rd
+0806017000,Santa Rita,Samar,Eastern Visayas,42384,42397,1st
+0806018000,Santo Niño,Samar,Eastern Visayas,12519,13088,5th
+0806019000,Talalora,Samar,Eastern Visayas,7856,8530,5th
+0806020000,Tarangnan,Samar,Eastern Visayas,25713,26013,3rd
+0806021000,Villareal,Samar,Eastern Visayas,27394,27909,3rd
+0806022000,Paranas,Samar,Eastern Visayas,32374,35281,1st
+0806023000,Zumarraga,Samar,Eastern Visayas,16279,16051,4th
+0806024000,Tagapul-An,Samar,Eastern Visayas,8805,9139,5th
+0806025000,San Jorge,Samar,Eastern Visayas,17579,17863,3rd
+0806026000,Pagsanghan,Samar,Eastern Visayas,7959,8145,5th
+0806401000,Anahawan,Southern Leyte,Eastern Visayas,8429,8766,5th
+0806402000,Bontoc,Southern Leyte,Eastern Visayas,29799,32082,3rd
+0806403000,Hinunangan,Southern Leyte,Eastern Visayas,29149,30384,2nd
+0806404000,Hinundayan,Southern Leyte,Eastern Visayas,12398,13042,4th
+0806405000,Libagon,Southern Leyte,Eastern Visayas,15244,16146,4th
+0806406000,Liloan,Southern Leyte,Eastern Visayas,24800,23787,3rd
+0806407000,City of Maasin,Southern Leyte,Eastern Visayas,87446,85486,3rd
+0806408000,Macrohon,Southern Leyte,Eastern Visayas,26580,27276,3rd
+0806409000,Malitbog,Southern Leyte,Eastern Visayas,23256,21691,4th
+0806410000,Padre Burgos,Southern Leyte,Eastern Visayas,11159,11515,5th
+0806411000,Pintuyan,Southern Leyte,Eastern Visayas,10202,10930,5th
+0806412000,Saint Bernard,Southern Leyte,Eastern Visayas,28414,28131,3rd
+0806413000,San Francisco,Southern Leyte,Eastern Visayas,13436,12897,4th
+0806414000,San Juan,Southern Leyte,Eastern Visayas,14912,15036,4th
+0806415000,San Ricardo,Southern Leyte,Eastern Visayas,10500,10385,5th
+0806416000,Silago,Southern Leyte,Eastern Visayas,13116,14677,4th
+0806417000,Sogod,Southern Leyte,Eastern Visayas,47552,48815,1st
+0806418000,Tomas Oppus,Southern Leyte,Eastern Visayas,16990,16846,4th
+0806419000,Limasawa,Southern Leyte,Eastern Visayas,6191,6480,5th
+0807801000,Almeria,Biliran,Eastern Visayas,17954,18716,4th
+0807802000,Biliran,Biliran,Eastern Visayas,17662,18721,4th
+0807803000,Cabucgayan,Biliran,Eastern Visayas,21542,21923,4th
+0807804000,Caibiran,Biliran,Eastern Visayas,24167,24444,4th
+0807805000,Culaba,Biliran,Eastern Visayas,12972,13563,4th
+0807806000,Kawayan,Biliran,Eastern Visayas,20455,21422,4th
+0807807000,Maripipi,Biliran,Eastern Visayas,6373,6070,5th
+0807808000,Naval,Biliran,Eastern Visayas,58187,59236,1st
+0831600000,City of Tacloban,,Eastern Visayas,251881,259353,1st
+0906601000,Indanan,Sulu,Zamboanga Peninsula,93168,105384,1st
+0906602000,Jolo,Sulu,Zamboanga Peninsula,137266,152067,1st
+0906603000,Kalingalan Caluang,Sulu,Zamboanga Peninsula,39549,42845,3rd
+0906604000,Luuk,Sulu,Zamboanga Peninsula,37873,44741,3rd
+0906605000,Maimbung,Sulu,Zamboanga Peninsula,59597,85681,2nd
+0906606000,Hadji Panglima Tahil,Sulu,Zamboanga Peninsula,7906,8441,5th
+0906607000,Old Panamao,Sulu,Zamboanga Peninsula,49849,53903,2nd
+0906608000,Pangutaran,Sulu,Zamboanga Peninsula,36374,41575,2nd
+0906609000,Parang,Sulu,Zamboanga Peninsula,71495,83092,1st
+0906610000,Pata,Sulu,Zamboanga Peninsula,24736,27974,4th
+0906611000,Patikul,Sulu,Zamboanga Peninsula,79564,92600,1st
+0906612000,Siasi,Sulu,Zamboanga Peninsula,81689,100076,1st
+0906613000,Talipao,Sulu,Zamboanga Peninsula,100088,107901,1st
+0906614000,Tapul,Sulu,Zamboanga Peninsula,20799,21830,4th
+0906615000,Tongkil,Sulu,Zamboanga Peninsula,35616,39202,2nd
+0906616000,Panglima Estino,Sulu,Zamboanga Peninsula,34249,37157,3rd
+0906617000,Lugus,Sulu,Zamboanga Peninsula,29043,35412,4th
+0906618000,Pandami,Sulu,Zamboanga Peninsula,33177,35369,3rd
+0906619000,Omar,Sulu,Zamboanga Peninsula,28070,30847,4th
+0907201000,City of Dapitan,Zamboanga del Norte,Zamboanga Peninsula,85202,87699,2nd
+0907202000,City of Dipolog,Zamboanga del Norte,Zamboanga Peninsula,138141,136528,2nd
+0907203000,Katipunan,Zamboanga del Norte,Zamboanga Peninsula,44661,43427,1st
+0907204000,La Libertad,Zamboanga del Norte,Zamboanga Peninsula,8119,7874,5th
+0907205000,Labason,Zamboanga del Norte,Zamboanga Peninsula,43934,44615,2nd
+0907206000,Liloy,Zamboanga del Norte,Zamboanga Peninsula,42213,41881,2nd
+0907207000,Manukan,Zamboanga del Norte,Zamboanga Peninsula,36887,35669,1st
+0907208000,Mutia,Zamboanga del Norte,Zamboanga Peninsula,11726,12197,4th
+0907209000,Piñan,Zamboanga del Norte,Zamboanga Peninsula,20221,19184,3rd
+0907210000,Polanco,Zamboanga del Norte,Zamboanga Peninsula,42265,40485,1st
+0907211000,Pres. Manuel A. Roxas,Zamboanga del Norte,Zamboanga Peninsula,39198,38649,1st
+0907212000,Rizal,Zamboanga del Norte,Zamboanga Peninsula,15052,15347,4th
+0907213000,Salug,Zamboanga del Norte,Zamboanga Peninsula,32134,33060,2nd
+0907214000,Sergio Osmeña Sr.,Zamboanga del Norte,Zamboanga Peninsula,31942,31187,1st
+0907215000,Siayan,Zamboanga del Norte,Zamboanga Peninsula,36236,40937,1st
+0907216000,Sibuco,Zamboanga del Norte,Zamboanga Peninsula,36049,37883,1st
+0907217000,Sibutad,Zamboanga del Norte,Zamboanga Peninsula,17453,18199,4th
+0907218000,Sindangan,Zamboanga del Norte,Zamboanga Peninsula,103952,104514,1st
+0907219000,Siocon,Zamboanga del Norte,Zamboanga Peninsula,48524,51239,1st
+0907220000,Sirawai,Zamboanga del Norte,Zamboanga Peninsula,31163,39836,2nd
+0907221000,Tampilisan,Zamboanga del Norte,Zamboanga Peninsula,24680,24653,3rd
+0907222000,Jose Dalman,Zamboanga del Norte,Zamboanga Peninsula,28881,27951,3rd
+0907223000,Gutalac,Zamboanga del Norte,Zamboanga Peninsula,36090,37512,1st
+0907224000,Baliguian,Zamboanga del Norte,Zamboanga Peninsula,23771,25585,1st
+0907225000,Godod,Zamboanga del Norte,Zamboanga Peninsula,17510,18040,3rd
+0907226000,Leon T. Postigo,Zamboanga del Norte,Zamboanga Peninsula,27639,29535,2nd
+0907227000,Kalawit,Zamboanga del Norte,Zamboanga Peninsula,23812,23381,3rd
+0907302000,Aurora,Zamboanga del Sur,Zamboanga Peninsula,52995,52746,1st
+0907303000,Bayog,Zamboanga del Sur,Zamboanga Peninsula,34519,32687,1st
+0907305000,Dimataling,Zamboanga del Sur,Zamboanga Peninsula,31340,33156,3rd
+0907306000,Dinas,Zamboanga del Sur,Zamboanga Peninsula,36291,35409,2nd
+0907307000,Dumalinao,Zamboanga del Sur,Zamboanga Peninsula,32928,34188,2nd
+0907308000,Dumingag,Zamboanga del Sur,Zamboanga Peninsula,48881,48495,1st
+0907311000,Kumalarang,Zamboanga del Sur,Zamboanga Peninsula,29479,30815,2nd
+0907312000,Labangan,Zamboanga del Sur,Zamboanga Peninsula,44262,45343,2nd
+0907313000,Lapuyan,Zamboanga del Sur,Zamboanga Peninsula,27737,28686,2nd
+0907315000,Mahayag,Zamboanga del Sur,Zamboanga Peninsula,48258,48695,1st
+0907317000,Margosatubig,Zamboanga del Sur,Zamboanga Peninsula,38660,36025,2nd
+0907318000,Midsalip,Zamboanga del Sur,Zamboanga Peninsula,33711,35643,2nd
+0907319000,Molave,Zamboanga del Sur,Zamboanga Peninsula,53140,52540,1st
+0907322000,City of Pagadian,Zamboanga del Sur,Zamboanga Peninsula,210452,206483,1st
+0907323000,Ramon Magsaysay,Zamboanga del Sur,Zamboanga Peninsula,27280,28419,3rd
+0907324000,San Miguel,Zamboanga del Sur,Zamboanga Peninsula,19838,20037,3rd
+0907325000,San Pablo,Zamboanga del Sur,Zamboanga Peninsula,26648,26166,3rd
+0907327000,Tabina,Zamboanga del Sur,Zamboanga Peninsula,25734,24591,3rd
+0907328000,Tambulig,Zamboanga del Sur,Zamboanga Peninsula,37480,37400,2nd
+0907330000,Tukuran,Zamboanga del Sur,Zamboanga Peninsula,42429,42683,2nd
+0907333000,Lakewood,Zamboanga del Sur,Zamboanga Peninsula,21559,23599,3rd
+0907337000,Josefina,Zamboanga del Sur,Zamboanga Peninsula,12205,11190,4th
+0907338000,Pitogo,Zamboanga del Sur,Zamboanga Peninsula,27516,28375,3rd
+0907340000,Sominot,Zamboanga del Sur,Zamboanga Peninsula,19061,17247,4th
+0907341000,Vincenzo A. Sagun,Zamboanga del Sur,Zamboanga Peninsula,24852,22619,4th
+0907343000,Guipos,Zamboanga del Sur,Zamboanga Peninsula,21738,22173,4th
+0907344000,Tigbao,Zamboanga del Sur,Zamboanga Peninsula,21675,19716,4th
+0908301000,Alicia,Zamboanga Sibugay,Zamboanga Peninsula,39456,39484,2nd
+0908302000,Buug,Zamboanga Sibugay,Zamboanga Peninsula,38425,38730,2nd
+0908303000,Diplahan,Zamboanga Sibugay,Zamboanga Peninsula,32585,32423,1st
+0908304000,Imelda,Zamboanga Sibugay,Zamboanga Peninsula,26020,29652,3rd
+0908305000,Ipil,Zamboanga Sibugay,Zamboanga Peninsula,89401,96363,1st
+0908306000,Kabasalan,Zamboanga Sibugay,Zamboanga Peninsula,46884,48366,1st
+0908307000,Mabuhay,Zamboanga Sibugay,Zamboanga Peninsula,37390,24296,3rd
+0908308000,Malangas,Zamboanga Sibugay,Zamboanga Peninsula,32022,33194,1st
+0908309000,Naga,Zamboanga Sibugay,Zamboanga Peninsula,41743,42270,1st
+0908310000,Olutanga,Zamboanga Sibugay,Zamboanga Peninsula,38438,34124,2nd
+0908311000,Payao,Zamboanga Sibugay,Zamboanga Peninsula,34952,33156,2nd
+0908312000,Roseller Lim,Zamboanga Sibugay,Zamboanga Peninsula,43575,44735,1st
+0908313000,Siay,Zamboanga Sibugay,Zamboanga Peninsula,40585,43233,1st
+0908314000,Talusan,Zamboanga Sibugay,Zamboanga Peninsula,27873,17925,4th
+0908315000,Titay,Zamboanga Sibugay,Zamboanga Peninsula,53994,55534,1st
+0908316000,Tungawan,Zamboanga Sibugay,Zamboanga Peninsula,46497,48013,1st
+0931700000,City of Zamboanga,,Zamboanga Peninsula,977234,1018849,1st
+0990101000,City of Isabela,,Zamboanga Peninsula,130379,151297,3rd
+1001301000,Baungon,Bukidnon,Northern Mindanao,37111,39151,1st
+1001302000,Damulog,Bukidnon,Northern Mindanao,39322,38564,2nd
+1001303000,Dangcagan,Bukidnon,Northern Mindanao,26076,27128,1st
+1001304000,Don Carlos,Bukidnon,Northern Mindanao,69273,73592,1st
+1001305000,Impasug-ong,Bukidnon,Northern Mindanao,53863,55901,1st
+1001306000,Kadingilan,Bukidnon,Northern Mindanao,33735,35432,2nd
+1001307000,Kalilangan,Bukidnon,Northern Mindanao,43711,44108,1st
+1001308000,Kibawe,Bukidnon,Northern Mindanao,41897,43491,1st
+1001309000,Kitaotao,Bukidnon,Northern Mindanao,53796,57364,1st
+1001310000,Lantapan,Bukidnon,Northern Mindanao,65974,68777,1st
+1001311000,Libona,Bukidnon,Northern Mindanao,48965,51555,1st
+1001312000,City of Malaybalay,Bukidnon,Northern Mindanao,190712,195046,1st
+1001313000,Malitbog,Bukidnon,Northern Mindanao,26741,28666,1st
+1001314000,Manolo Fortich,Bukidnon,Northern Mindanao,113200,118075,1st
+1001315000,Maramag,Bukidnon,Northern Mindanao,108293,109864,1st
+1001316000,Pangantucan,Bukidnon,Northern Mindanao,56580,60162,1st
+1001317000,Quezon,Bukidnon,Northern Mindanao,109624,114521,1st
+1001318000,San Fernando,Bukidnon,Northern Mindanao,63045,65494,1st
+1001319000,Sumilao,Bukidnon,Northern Mindanao,29531,31094,2nd
+1001320000,Talakag,Bukidnon,Northern Mindanao,77027,81932,1st
+1001321000,City of Valencia,Bukidnon,Northern Mindanao,216546,223620,1st
+1001322000,Cabanglasan,Bukidnon,Northern Mindanao,36286,38365,2nd
+1001801000,Catarman,Camiguin,Northern Mindanao,17569,18186,4th
+1001802000,Guinsiliban,Camiguin,Northern Mindanao,6685,6827,5th
+1001803000,Mahinog,Camiguin,Northern Mindanao,14634,14905,4th
+1001804000,Mambajao,Camiguin,Northern Mindanao,41094,41782,2nd
+1001805000,Sagay,Camiguin,Northern Mindanao,12826,13192,5th
+1003501000,Bacolod,Lanao del Norte,Northern Mindanao,24367,24963,3rd
+1003502000,Baloi,Lanao del Norte,Northern Mindanao,68465,74003,1st
+1003503000,Baroy,Lanao del Norte,Northern Mindanao,24683,24763,4th
+1003505000,Kapatagan,Lanao del Norte,Northern Mindanao,62571,72762,1st
+1003506000,Sultan Naga Dimaporo,Lanao del Norte,Northern Mindanao,60904,65656,1st
+1003507000,Kauswagan,Lanao del Norte,Northern Mindanao,24193,25515,1st
+1003508000,Kolambugan,Lanao del Norte,Northern Mindanao,28265,28545,3rd
+1003509000,Lala,Lanao del Norte,Northern Mindanao,73425,75015,1st
+1003510000,Linamon,Lanao del Norte,Northern Mindanao,21269,21385,4th
+1003511000,Magsaysay,Lanao del Norte,Northern Mindanao,20463,20581,3rd
+1003512000,Maigo,Lanao del Norte,Northern Mindanao,23337,23400,3rd
+1003513000,Matungao,Lanao del Norte,Northern Mindanao,14756,16404,4th
+1003514000,Munai,Lanao del Norte,Northern Mindanao,35020,36449,2nd
+1003515000,Nunungan,Lanao del Norte,Northern Mindanao,18827,19036,1st
+1003516000,Pantao Ragat,Lanao del Norte,Northern Mindanao,30247,32557,3rd
+1003517000,Poona Piagapo,Lanao del Norte,Northern Mindanao,29183,30666,2nd
+1003518000,Salvador,Lanao del Norte,Northern Mindanao,32115,34053,3rd
+1003519000,Sapad,Lanao del Norte,Northern Mindanao,22974,24826,4th
+1003520000,Tagoloan,Lanao del Norte,Northern Mindanao,15091,16204,4th
+1003521000,Tangcal,Lanao del Norte,Northern Mindanao,16075,17247,4th
+1003522000,Tubod,Lanao del Norte,Northern Mindanao,50073,50395,1st
+1003523000,Pantar,Lanao del Norte,Northern Mindanao,26599,27300,4th
+1004201000,Aloran,Misamis Occidental,Northern Mindanao,27934,28095,3rd
+1004202000,Baliangao,Misamis Occidental,Northern Mindanao,18433,18500,4th
+1004203000,Bonifacio,Misamis Occidental,Northern Mindanao,34558,34942,2nd
+1004204000,Calamba,Misamis Occidental,Northern Mindanao,23227,23808,3rd
+1004205000,Clarin,Misamis Occidental,Northern Mindanao,39356,39867,2nd
+1004206000,Concepcion,Misamis Occidental,Northern Mindanao,9324,6608,5th
+1004207000,Jimenez,Misamis Occidental,Northern Mindanao,28909,29265,2nd
+1004208000,Lopez Jaena,Misamis Occidental,Northern Mindanao,25507,25806,3rd
+1004209000,City of Oroquieta,Misamis Occidental,Northern Mindanao,72301,71373,3rd
+1004210000,City of Ozamiz,Misamis Occidental,Northern Mindanao,140334,143620,2nd
+1004211000,Panaon,Misamis Occidental,Northern Mindanao,10797,10891,4th
+1004212000,Plaridel,Misamis Occidental,Northern Mindanao,39840,40321,1st
+1004213000,Sapang Dalaga,Misamis Occidental,Northern Mindanao,20490,21006,4th
+1004214000,Sinacaban,Misamis Occidental,Northern Mindanao,19671,20176,4th
+1004215000,City of Tangub,Misamis Occidental,Northern Mindanao,68389,68419,3rd
+1004216000,Tudela,Misamis Occidental,Northern Mindanao,28599,29082,3rd
+1004217000,Don Victoriano,Misamis Occidental,Northern Mindanao,9664,10214,3rd
+1004301000,Alubijid,Misamis Oriental,Northern Mindanao,32163,35411,1st
+1004302000,Balingasag,Misamis Oriental,Northern Mindanao,74385,76877,1st
+1004303000,Balingoan,Misamis Oriental,Northern Mindanao,11020,11896,4th
+1004304000,Binuangan,Misamis Oriental,Northern Mindanao,7441,8293,5th
+1004306000,Claveria,Misamis Oriental,Northern Mindanao,52478,52718,1st
+1004307000,City of El Salvador,Misamis Oriental,Northern Mindanao,58771,62126,4th
+1004308000,City of Gingoog,Misamis Oriental,Northern Mindanao,136698,138895,1st
+1004309000,Gitagum,Misamis Oriental,Northern Mindanao,17920,19269,2nd
+1004310000,Initao,Misamis Oriental,Northern Mindanao,33902,34445,1st
+1004311000,Jasaan,Misamis Oriental,Northern Mindanao,57055,58098,1st
+1004312000,Kinoguitan,Misamis Oriental,Northern Mindanao,14091,15763,4th
+1004313000,Lagonglong,Misamis Oriental,Northern Mindanao,24190,25072,4th
+1004314000,Laguindingan,Misamis Oriental,Northern Mindanao,26363,27688,2nd
+1004315000,Libertad,Misamis Oriental,Northern Mindanao,12948,13461,4th
+1004316000,Lugait,Misamis Oriental,Northern Mindanao,20559,20946,3rd*
+1004317000,Magsaysay,Misamis Oriental,Northern Mindanao,36803,37084,2nd
+1004318000,Manticao,Misamis Oriental,Northern Mindanao,29469,30968,2nd
+1004319000,Medina,Misamis Oriental,Northern Mindanao,35612,36692,2nd
+1004320000,Naawan,Misamis Oriental,Northern Mindanao,22444,23562,3rd
+1004321000,Opol,Misamis Oriental,Northern Mindanao,66327,66836,1st
+1004322000,Salay,Misamis Oriental,Northern Mindanao,29998,31128,2nd
+1004323000,Sugbongcogon,Misamis Oriental,Northern Mindanao,9764,11156,5th
+1004324000,Tagoloan,Misamis Oriental,Northern Mindanao,80319,80424,1st
+1004325000,Talisayan,Misamis Oriental,Northern Mindanao,25761,26801,3rd
+1004326000,Villanueva,Misamis Oriental,Northern Mindanao,40419,42456,1st
+1030500000,City of Cagayan De Oro,,Northern Mindanao,728402,741617,1st
+1030900000,City of Iligan,,Northern Mindanao,363115,368132,1st
+1102301000,Asuncion,Davao del Norte,Davao,61893,62929,1st
+1102303000,Carmen,Davao del Norte,Davao,82018,85423,1st
+1102305000,Kapalong,Davao del Norte,Davao,81068,80731,1st
+1102314000,New Corella,Davao del Norte,Davao,57913,60454,1st
+1102315000,City of Panabo,Davao del Norte,Davao,209230,211242,1st
+1102317000,Island Garden City of Samal,Davao del Norte,Davao,116771,119701,2nd
+1102318000,Santo Tomas,Davao del Norte,Davao,128667,131100,1st
+1102319000,City of Tagum,Davao del Norte,Davao,296202,300042,1st
+1102322000,Talaingod,Davao del Norte,Davao,28333,28665,1st
+1102323000,Braulio E. Dujali,Davao del Norte,Davao,35729,36092,3rd
+1102324000,Sawata,Davao del Norte,Davao,27233,27552,3rd
+1102401000,Bansalan,Davao del Sur,Davao,62737,64816,1st
+1102403000,City of Digos,Davao del Sur,Davao,188376,192063,1st
+1102404000,Hagonoy,Davao del Sur,Davao,56919,58689,1st
+1102406000,Kiblawan,Davao del Sur,Davao,49381,53757,1st
+1102407000,Magsaysay,Davao del Sur,Davao,56263,57936,1st
+1102408000,Malalag,Davao del Sur,Davao,40158,40280,1st
+1102410000,Matanao,Davao del Sur,Davao,60493,62773,1st
+1102411000,Padada,Davao del Sur,Davao,29878,29888,2nd
+1102412000,Santa Cruz,Davao del Sur,Davao,101125,104793,1st
+1102414000,Sulop,Davao del Sur,Davao,35151,40134,2nd
+1102501000,Baganga,Davao Oriental,Davao,58714,59796,1st
+1102502000,Banaybanay,Davao Oriental,Davao,44451,46231,1st
+1102503000,Boston,Davao Oriental,Davao,14618,15074,2nd
+1102504000,Caraga,Davao Oriental,Davao,39704,39630,1st
+1102505000,Cateel,Davao Oriental,Davao,44207,45623,1st
+1102506000,Governor Generoso,Davao Oriental,Davao,59891,63695,1st
+1102507000,Lupon,Davao Oriental,Davao,66979,68717,1st
+1102508000,Manay,Davao Oriental,Davao,39572,39271,1st
+1102509000,City of Mati,Davao Oriental,Davao,147547,148672,1st
+1102510000,San Isidro,Davao Oriental,Davao,33664,35984,2nd
+1102511000,Tarragona,Davao Oriental,Davao,26996,27349,2nd
+1108201000,Compostela,Davao de Oro,Davao,89884,89224,1st
+1108202000,Laak,Davao de Oro,Davao,79744,83632,1st
+1108203000,Mabini,Davao de Oro,Davao,43552,43971,1st
+1108204000,Maco,Davao de Oro,Davao,83237,87680,1st
+1108205000,Maragusan,Davao de Oro,Davao,64412,67759,1st
+1108206000,Mawab,Davao de Oro,Davao,39631,41050,1st
+1108207000,Monkayo,Davao de Oro,Davao,93937,96405,1st
+1108208000,Montevista,Davao de Oro,Davao,46558,46581,1st
+1108209000,Nabunturan,Davao de Oro,Davao,84340,85949,1st
+1108210000,New Bataan,Davao de Oro,Davao,51466,50212,1st
+1108211000,Pantukan,Davao de Oro,Davao,90786,91312,1st
+1108601000,Don Marcelino,Davao Occidental,Davao,45540,45681,1st
+1108602000,Jose Abad Santos,Davao Occidental,Davao,73381,72552,1st
+1108603000,Malita,Davao Occidental,Davao,118197,118438,1st
+1108604000,Santa Maria,Davao Occidental,Davao,57526,58886,1st
+1108605000,Sarangani,Davao Occidental,Davao,22515,22041,4th
+1130700000,City of Davao,,Davao,1776949,1848947,1st
+1204701000,Alamada,Cotabato,Soccsksargen,68659,71523,1st
+1204702000,Carmen,Cotabato,Soccsksargen,79140,79741,1st
+1204703000,Kabacan,Cotabato,Soccsksargen,77164,77945,1st
+1204704000,City of Kidapawan,Cotabato,Soccsksargen,160791,160864,1st
+1204705000,Libungan,Cotabato,Soccsksargen,56269,57776,1st
+1204706000,Magpet,Cotabato,Soccsksargen,53800,55255,1st
+1204707000,Makilala,Cotabato,Soccsksargen,87927,88522,1st
+1204708000,Matalam,Cotabato,Soccsksargen,81355,81610,1st
+1204709000,Midsayap,Cotabato,Soccsksargen,117365,115735,1st
+1204710000,M'Lang,Cotabato,Soccsksargen,98195,98646,1st
+1204711000,Pigkawayan,Cotabato,Soccsksargen,52744,53593,1st
+1204712000,Pikit,Cotabato,Soccsksargen,67024,67220,1st
+1204713000,President Roxas,Cotabato,Soccsksargen,52512,51245,1st
+1204714000,Tulunan,Cotabato,Soccsksargen,60978,61901,1st
+1204715000,Antipas,Cotabato,Soccsksargen,26817,26946,1st
+1204716000,Banisilan,Cotabato,Soccsksargen,46995,48013,1st
+1204717000,Aleosan,Cotabato,Soccsksargen,36892,38023,1st
+1204718000,Arakan,Cotabato,Soccsksargen,50558,51584,1st
+1206302000,Banga,South Cotabato,Soccsksargen,89164,91536,1st
+1206306000,City of Koronadal,South Cotabato,Soccsksargen,195398,201844,1st
+1206311000,Norala,South Cotabato,Soccsksargen,46682,48499,2nd
+1206312000,Polomolok,South Cotabato,Soccsksargen,172605,176671,1st
+1206313000,Surallah,South Cotabato,Soccsksargen,89340,91412,1st
+1206314000,Tampakan,South Cotabato,Soccsksargen,41018,42304,1st
+1206315000,Tantangan,South Cotabato,Soccsksargen,45744,48570,2nd
+1206316000,T'Boli,South Cotabato,Soccsksargen,101049,105296,1st
+1206317000,Tupi,South Cotabato,Soccsksargen,73459,78599,1st
+1206318000,Santo Niño,South Cotabato,Soccsksargen,39796,41026,2nd
+1206319000,Lake Sebu,South Cotabato,Soccsksargen,81221,84252,1st
+1206501000,Bagumbayan,Sultan Kudarat,Soccsksargen,68947,69830,1st
+1206502000,Columbio,Sultan Kudarat,Soccsksargen,33527,33337,1st
+1206503000,Esperanza,Sultan Kudarat,Soccsksargen,74696,73822,1st
+1206504000,Isulan,Sultan Kudarat,Soccsksargen,97490,101455,1st
+1206505000,Kalamansig,Sultan Kudarat,Soccsksargen,50900,52257,1st
+1206506000,Lebak,Sultan Kudarat,Soccsksargen,91344,93312,1st
+1206507000,Lutayan,Sultan Kudarat,Soccsksargen,65644,65425,1st
+1206508000,Lambayong,Sultan Kudarat,Soccsksargen,79739,81288,1st
+1206509000,Palimbang,Sultan Kudarat,Soccsksargen,92828,83633,1st
+1206510000,President Quirino,Sultan Kudarat,Soccsksargen,42244,44344,2nd
+1206511000,City of Tacurong,Sultan Kudarat,Soccsksargen,109319,116945,3rd
+1206512000,Sen. Ninoy Aquino,Sultan Kudarat,Soccsksargen,47374,48003,1st
+1208001000,Alabel,Sarangani,Soccsksargen,88294,90120,1st
+1208002000,Glan,Sarangani,Soccsksargen,109547,117017,1st
+1208003000,Kiamba,Sarangani,Soccsksargen,65774,68745,1st
+1208004000,Maasim,Sarangani,Soccsksargen,64940,67907,1st
+1208005000,Maitum,Sarangani,Soccsksargen,44185,46120,1st
+1208006000,Malapatan,Sarangani,Soccsksargen,80741,82577,1st
+1208007000,Malungon,Sarangani,Soccsksargen,105465,108429,1st
+1230800000,City of General Santos,,Soccsksargen,697315,722059,1st
+1380100000,City of Caloocan,,NCR,1661584,1712945,1st
+1380200000,City of Las Piñas,,NCR,606293,615549,1st
+1380300000,City of Makati,,NCR,629616,309770,1st
+1380400000,City of Malabon,,NCR,380522,389929,1st
+1380500000,City of Mandaluyong,,NCR,425758,465902,1st
+1380600000,City of Manila,,NCR,1846513,1902590,1st
+1380700000,City of Marikina,,NCR,456059,471323,1st
+1380800000,City of Muntinlupa,,NCR,543445,552225,1st
+1380900000,City of Navotas,,NCR,247543,252878,1st
+1381000000,City of Parañaque,,NCR,689992,703245,1st
+1381100000,Pasay City,,NCR,440656,453186,1st
+1381200000,City of Pasig,,NCR,803159,853050,1st
+1381300000,Quezon City,,NCR,2960048,3084270,1st
+1381400000,City of San Juan,,NCR,126347,134312,1st
+1381500000,City of Taguig,,NCR,886722,1308085,1st
+1381600000,City of Valenzuela,,NCR,714978,725173,1st
+1381701000,Pateros,,NCR,65227,67319,1st
+1400101000,Bangued,Abra,CAR,50382,48331,1st
+1400102000,Boliney,Abra,CAR,4551,3778,3rd
+1400103000,Bucay,Abra,CAR,17953,17775,3rd
+1400104000,Bucloc,Abra,CAR,2395,2264,4th
+1400105000,Daguioman,Abra,CAR,2019,1773,4th
+1400106000,Danglas,Abra,CAR,4074,4372,3rd
+1400107000,Dolores,Abra,CAR,11512,11967,3rd
+1400108000,La Paz,Abra,CAR,16493,16014,4th
+1400109000,Lacub,Abra,CAR,3612,3649,2nd
+1400110000,Lagangilang,Abra,CAR,14914,14577,3rd
+1400111000,Lagayan,Abra,CAR,4488,5154,4th
+1400112000,Langiden,Abra,CAR,3576,3457,4th
+1400113000,Licuan-Baay,Abra,CAR,4566,4301,3rd
+1400114000,Luba,Abra,CAR,6518,6402,1st
+1400115000,Malibcong,Abra,CAR,4027,4167,3rd
+1400116000,Manabo,Abra,CAR,11611,11087,3rd
+1400117000,Peñarrubia,Abra,CAR,6951,7003,4th
+1400118000,Pidigan,Abra,CAR,12475,12058,3rd
+1400119000,Pilar,Abra,CAR,10146,10498,1st
+1400120000,Sallapadan,Abra,CAR,6389,6328,4th
+1400121000,San Isidro,Abra,CAR,4745,4771,2nd
+1400122000,San Juan,Abra,CAR,10688,10777,4th
+1400123000,San Quintin,Abra,CAR,5705,5963,3rd
+1400124000,Tayum,Abra,CAR,14869,14808,1st
+1400125000,Tineg,Abra,CAR,4977,5059,1st
+1400126000,Tubo,Abra,CAR,5674,4941,2nd
+1400127000,Villaviciosa,Abra,CAR,5675,5674,1st
+1401101000,Atok,Benguet,CAR,19218,19346,3rd
+1401103000,Bakun,Benguet,CAR,14535,15399,3rd
+1401104000,Bokod,Benguet,CAR,14435,16071,2nd
+1401105000,Buguias,Benguet,CAR,44877,45703,1st
+1401106000,Itogon,Benguet,CAR,61498,59736,1st
+1401107000,Kabayan,Benguet,CAR,15806,15841,3rd
+1401108000,Kapangan,Benguet,CAR,19297,20048,3rd
+1401109000,Kibungan,Benguet,CAR,17051,16884,3rd
+1401110000,La Trinidad,Benguet,CAR,137404,142925,1st
+1401111000,Mankayan,Benguet,CAR,37233,38647,2nd*
+1401112000,Sablan,Benguet,CAR,11588,12436,4th
+1401113000,Tuba,Benguet,CAR,48312,49268,1st
+1401114000,Tublay,Benguet,CAR,19429,20886,4th
+1402701000,Banaue,Ifugao,CAR,20652,20143,3rd
+1402702000,Hungduan,Ifugao,CAR,8866,8970,3rd
+1402703000,Kiangan,Ifugao,CAR,17691,17849,3rd
+1402704000,Lagawe,Ifugao,CAR,18876,19124,3rd
+1402705000,Lamut,Ifugao,CAR,26235,26520,2nd
+1402706000,Mayoyao,Ifugao,CAR,15621,15525,3rd
+1402707000,Alfonso Lista,Ifugao,CAR,34061,34810,1st
+1402708000,Aguinaldo,Ifugao,CAR,21128,20924,1st
+1402709000,Hingyon,Ifugao,CAR,9930,9966,5th
+1402710000,Tinoc,Ifugao,CAR,18475,18749,3rd
+1402711000,Asipulo,Ifugao,CAR,15963,16088,4th
+1403201000,Balbalan,Kalinga,CAR,12914,13332,1st
+1403206000,Lubuagan,Kalinga,CAR,9323,8660,4th
+1403208000,Pasil,Kalinga,CAR,10577,10690,4th
+1403209000,Pinukpuk,Kalinga,CAR,34275,35033,1st
+1403211000,Rizal,Kalinga,CAR,19554,20491,3rd
+1403213000,City of Tabuk,Kalinga,CAR,121033,122771,1st
+1403214000,Tanudan,Kalinga,CAR,8746,11103,3rd
+1403215000,Tinglayan,Kalinga,CAR,13148,13311,3rd
+1404401000,Barlig,Mountain Province,CAR,4796,4363,4th
+1404402000,Bauko,Mountain Province,CAR,32021,31470,2nd
+1404403000,Besao,Mountain Province,CAR,6873,6315,4th
+1404404000,Bontoc,Mountain Province,CAR,24104,23466,1st
+1404405000,Natonin,Mountain Province,CAR,10339,8906,3rd
+1404406000,Paracelis,Mountain Province,CAR,31168,30143,1st
+1404407000,Sabangan,Mountain Province,CAR,9621,8556,4th
+1404408000,Sadanga,Mountain Province,CAR,8427,7781,5th
+1404409000,Sagada,Mountain Province,CAR,11510,10702,4th
+1404410000,Tadian,Mountain Province,CAR,19341,18073,3rd
+1408101000,Calanasan,Apayao,CAR,12550,12176,1st
+1408102000,Conner,Apayao,CAR,27552,28360,1st
+1408103000,Flora,Apayao,CAR,17944,18271,2nd
+1408104000,Kabugao,Apayao,CAR,16215,16425,1st
+1408105000,Luna,Apayao,CAR,21297,21630,1st
+1408106000,Pudtol,Apayao,CAR,15491,15676,2nd
+1408107000,Santa Marcela,Apayao,CAR,13317,14049,4th
+1430300000,City of Baguio,,CAR,366358,368426,1st
+1600201000,Buenavista,Agusan del Norte,Caraga,68892,70691,1st
+1600203000,City of Cabadbaran,Agusan del Norte,Caraga,80354,82343,3rd
+1600204000,Carmen,Agusan del Norte,Caraga,23172,23304,3rd
+1600205000,Jabonga,Agusan del Norte,Caraga,24855,25937,2nd
+1600206000,Kitcharao,Agusan del Norte,Caraga,21278,22671,3rd
+1600207000,Las Nieves,Agusan del Norte,Caraga,30240,32402,1st
+1600208000,Magallanes,Agusan del Norte,Caraga,22293,22780,4th
+1600209000,Nasipit,Agusan del Norte,Caraga,44822,46382,1st
+1600210000,Santiago,Agusan del Norte,Caraga,28657,33877,1st
+1600211000,Tubay,Agusan del Norte,Caraga,25785,26463,1st
+1600212000,Remedios T. Romualdez,Agusan del Norte,Caraga,17155,17250,4th
+1600301000,City of Bayugan,Agusan del Sur,Caraga,109499,110313,1st
+1600302000,Bunawan,Agusan del Sur,Caraga,47512,50999,1st
+1600303000,Esperanza,Agusan del Sur,Caraga,59353,59065,1st
+1600304000,La Paz,Agusan del Sur,Caraga,30969,29096,1st
+1600305000,Loreto,Agusan del Sur,Caraga,43880,43761,1st
+1600306000,Prosperidad,Agusan del Sur,Caraga,88321,90162,1st
+1600307000,Rosario,Agusan del Sur,Caraga,49610,51207,1st
+1600308000,San Francisco,Agusan del Sur,Caraga,80760,79718,1st
+1600309000,San Luis,Agusan del Sur,Caraga,35196,36264,1st
+1600310000,Santa Josefa,Agusan del Sur,Caraga,26432,24667,1st
+1600311000,Talacogon,Agusan del Sur,Caraga,39678,37744,1st
+1600312000,Trento,Agusan del Sur,Caraga,54492,51179,1st
+1600313000,Veruela,Agusan del Sur,Caraga,39708,43085,1st
+1600314000,Sibagat,Agusan del Sur,Caraga,33957,33271,1st
+1606701000,Alegria,Surigao del Norte,Caraga,16184,17846,4th
+1606702000,Bacuag,Surigao del Norte,Caraga,14881,17076,4th
+1606704000,Burgos,Surigao del Norte,Caraga,4185,4399,5th
+1606706000,Claver,Surigao del Norte,Caraga,36033,39882,1st
+1606707000,Dapa,Surigao del Norte,Caraga,29006,31392,2nd
+1606708000,Del Carmen,Surigao del Norte,Caraga,20127,20786,3rd
+1606710000,General Luna,Surigao del Norte,Caraga,22853,25208,3rd
+1606711000,Gigaquit,Surigao del Norte,Caraga,21849,22949,3rd
+1606714000,Mainit,Surigao del Norte,Caraga,28019,29205,3rd
+1606715000,Malimono,Surigao del Norte,Caraga,18852,19442,4th
+1606716000,Pilar,Surigao del Norte,Caraga,10374,11135,4th
+1606717000,Placer,Surigao del Norte,Caraga,29616,30442,3rd
+1606718000,San Benito,Surigao del Norte,Caraga,5663,5880,5th
+1606719000,San Francisco,Surigao del Norte,Caraga,15347,16004,4th
+1606720000,San Isidro,Surigao del Norte,Caraga,8519,8813,5th
+1606721000,Santa Monica,Surigao del Norte,Caraga,9423,9757,5th
+1606722000,Sison,Surigao del Norte,Caraga,14290,14826,4th
+1606723000,Socorro,Surigao del Norte,Caraga,25942,28436,3rd
+1606724000,City of Surigao,Surigao del Norte,Caraga,171107,177333,2nd
+1606725000,Tagana-An,Surigao del Norte,Caraga,17323,18158,3rd
+1606727000,Tubod,Surigao del Norte,Caraga,15043,16675,4th
+1606801000,Barobo,Surigao del Sur,Caraga,53146,53729,1st
+1606802000,Bayabas,Surigao del Sur,Caraga,8979,9016,4th
+1606803000,City of Bislig,Surigao del Sur,Caraga,99290,99872,2nd
+1606804000,Cagwait,Surigao del Sur,Caraga,21747,22305,2nd
+1606805000,Cantilan,Surigao del Sur,Caraga,34060,34233,1st
+1606806000,Carmen,Surigao del Sur,Caraga,11720,11859,4th
+1606807000,Carrascal,Surigao del Sur,Caraga,24586,25672,1st
+1606808000,Cortes,Surigao del Sur,Caraga,17924,18023,4th
+1606809000,Hinatuan,Surigao del Sur,Caraga,43841,44475,1st
+1606810000,Lanuza,Surigao del Sur,Caraga,13642,13750,3rd
+1606811000,Lianga,Surigao del Sur,Caraga,33869,34213,2nd
+1606812000,Lingig,Surigao del Sur,Caraga,35142,35203,1st
+1606813000,Madrid,Surigao del Sur,Caraga,16653,16872,3rd
+1606814000,Marihatag,Surigao del Sur,Caraga,19441,19730,2nd
+1606815000,San Agustin,Surigao del Sur,Caraga,22855,23612,2nd
+1606816000,San Miguel,Surigao del Sur,Caraga,41809,41942,1st
+1606817000,Tagbina,Surigao del Sur,Caraga,41051,41157,1st
+1606818000,Tago,Surigao del Sur,Caraga,39831,40097,1st
+1606819000,City of Tandag,Surigao del Sur,Caraga,62669,63098,3rd
+1608501000,Basilisa,Dinagat Islands,Caraga,36911,27238,3rd
+1608502000,Cagdianao,Dinagat Islands,Caraga,18350,18679,1st
+1608503000,Dinagat,Dinagat Islands,Caraga,10621,10820,4th
+1608504000,Libjo,Dinagat Islands,Caraga,18051,18157,3rd
+1608505000,Loreto,Dinagat Islands,Caraga,9690,9940,2nd
+1608506000,San Jose,Dinagat Islands,Caraga,26375,26735,4th
+1608507000,Tubajon,Dinagat Islands,Caraga,8119,8964,4th
+1630400000,City of Butuan,,Caraga,372910,385530,1st
+1704001000,Boac,Marinduque,Mimaropa,57283,54365,1st
+1704002000,Buenavista,Marinduque,Mimaropa,26043,24136,4th
+1704003000,Gasan,Marinduque,Mimaropa,36197,35315,2nd
+1704004000,Mogpog,Marinduque,Mimaropa,34516,32577,2nd
+1704005000,Santa Cruz,Marinduque,Mimaropa,54692,51594,1st
+1704006000,Torrijos,Marinduque,Mimaropa,30476,28535,2nd
+1705101000,Abra De Ilog,Occidental Mindoro,Mimaropa,35176,31910,1st
+1705102000,Calintaan,Occidental Mindoro,Mimaropa,30190,31088,1st
+1705103000,Looc,Occidental Mindoro,Mimaropa,7802,9426,4th
+1705104000,Lubang,Occidental Mindoro,Mimaropa,17437,18761,4th
+1705105000,Magsaysay,Occidental Mindoro,Mimaropa,39767,40987,1st
+1705106000,Mamburao,Occidental Mindoro,Mimaropa,47705,44554,1st
+1705107000,Paluan,Occidental Mindoro,Mimaropa,18566,19461,1st
+1705108000,Rizal,Occidental Mindoro,Mimaropa,40429,40319,2nd
+1705109000,Sablayan,Occidental Mindoro,Mimaropa,92598,91406,1st
+1705110000,San Jose,Occidental Mindoro,Mimaropa,153267,143495,1st
+1705111000,Santa Cruz,Occidental Mindoro,Mimaropa,42417,40010,1st
+1705201000,Baco,Oriental Mindoro,Mimaropa,39817,40159,1st
+1705202000,Bansud,Oriental Mindoro,Mimaropa,42671,44396,1st
+1705203000,Bongabong,Oriental Mindoro,Mimaropa,76973,77540,1st
+1705204000,Bulalacao,Oriental Mindoro,Mimaropa,44366,46439,1st
+1705205000,City of Calapan,Oriental Mindoro,Mimaropa,145786,148558,2nd
+1705206000,Gloria,Oriental Mindoro,Mimaropa,50496,52296,1st
+1705207000,Mansalay,Oriental Mindoro,Mimaropa,59114,60597,1st
+1705208000,Naujan,Oriental Mindoro,Mimaropa,109587,109122,1st
+1705209000,Pinamalayan,Oriental Mindoro,Mimaropa,90383,90420,1st
+1705210000,Pola,Oriental Mindoro,Mimaropa,35455,35771,2nd
+1705211000,Puerto Galera,Oriental Mindoro,Mimaropa,41961,42301,1st
+1705212000,Roxas,Oriental Mindoro,Mimaropa,58849,58428,1st
+1705213000,San Teodoro,Oriental Mindoro,Mimaropa,19121,19650,2nd
+1705214000,Socorro,Oriental Mindoro,Mimaropa,41585,41612,2nd
+1705215000,Victoria,Oriental Mindoro,Mimaropa,52175,52215,1st
+1705301000,Aborlan,Palawan,Mimaropa,38736,39972,1st
+1705302000,Agutaya,Palawan,Mimaropa,12867,13351,5th
+1705303000,Araceli,Palawan,Mimaropa,14434,14554,3rd
+1705304000,Balabac,Palawan,Mimaropa,42527,42662,1st
+1705305000,Bataraza,Palawan,Mimaropa,85439,87384,1st
+1705306000,Brooke's Point,Palawan,Mimaropa,73994,76715,1st
+1705307000,Busuanga,Palawan,Mimaropa,25617,26974,1st
+1705308000,Cagayancillo,Palawan,Mimaropa,6884,7164,5th
+1705309000,Coron,Palawan,Mimaropa,65855,69439,1st
+1705310000,Cuyo,Palawan,Mimaropa,23489,24702,3rd
+1705311000,Dumaran,Palawan,Mimaropa,23528,23795,1st
+1705312000,El Nido,Palawan,Mimaropa,50494,51367,1st
+1705313000,Linapacan,Palawan,Mimaropa,16424,16782,3rd
+1705314000,Magsaysay,Palawan,Mimaropa,12603,13273,4th
+1705315000,Narra,Palawan,Mimaropa,77948,80572,1st
+1705317000,Quezon,Palawan,Mimaropa,65283,68532,1st
+1705318000,Roxas,Palawan,Mimaropa,69624,69729,1st
+1705319000,San Vicente,Palawan,Mimaropa,33507,33768,1st
+1705320000,Taytay,Palawan,Mimaropa,83357,85258,1st
+1705321000,Kalayaan,Palawan,Mimaropa,193,406,4th
+1705322000,Culion,Palawan,Mimaropa,23213,23985,1st
+1705323000,Dr. Jose P. Rizal,Palawan,Mimaropa,56162,59040,1st
+1705324000,Sofronio Española,Palawan,Mimaropa,37416,39371,1st
+1705901000,Alcantara,Romblon,Mimaropa,17171,16417,4th
+1705902000,Banton,Romblon,Mimaropa,5737,5848,5th
+1705903000,Cajidiocan,Romblon,Mimaropa,23259,23488,3rd
+1705904000,Calatrava,Romblon,Mimaropa,11342,11254,4th
+1705905000,Concepcion,Romblon,Mimaropa,3561,3427,5th
+1705906000,Corcuera,Romblon,Mimaropa,10112,9021,5th
+1705907000,Looc,Romblon,Mimaropa,21799,21964,3rd
+1705908000,Magdiwang,Romblon,Mimaropa,15385,15170,4th
+1705909000,Odiongan,Romblon,Mimaropa,49284,48133,1st
+1705910000,Romblon,Romblon,Mimaropa,40554,39004,2nd
+1705911000,San Agustin,Romblon,Mimaropa,24115,23698,3rd
+1705912000,San Andres,Romblon,Mimaropa,15940,16350,4th
+1705913000,San Fernando,Romblon,Mimaropa,24171,23660,3rd
+1705914000,San Jose,Romblon,Mimaropa,11759,11626,5th
+1705915000,Santa Fe,Romblon,Mimaropa,17802,17578,4th
+1705916000,Ferrol,Romblon,Mimaropa,8005,7826,5th
+1705917000,Santa Maria,Romblon,Mimaropa,8989,8360,5th
+1731500000,City of Puerto Princesa,,Mimaropa,307079,316384,1st
+1804502000,City of Bago,Negros Occidental,Negros Island,191210,192993,1st
+1804503000,Binalbagan,Negros Occidental,Negros Island,71407,72594,1st
+1804504000,City of Cadiz,Negros Occidental,Negros Island,158544,161558,1st
+1804505000,Calatrava,Negros Occidental,Negros Island,82540,83813,1st
+1804506000,Candoni,Negros Occidental,Negros Island,23751,22083,3rd
+1804507000,Cauayan,Negros Occidental,Negros Island,108480,110899,1st
+1804508000,Enrique B. Magalona,Negros Occidental,Negros Island,64290,65730,1st
+1804509000,City of Escalante,Negros Occidental,Negros Island,96159,97050,3rd
+1804510000,City of Himamaylan,Negros Occidental,Negros Island,116240,117286,2nd
+1804511000,Hinigaran,Negros Occidental,Negros Island,88909,90403,1st
+1804512000,Hinoba-an,Negros Occidental,Negros Island,60865,64364,1st
+1804513000,Ilog,Negros Occidental,Negros Island,59855,63444,1st
+1804514000,Isabela,Negros Occidental,Negros Island,64516,65399,1st
+1804515000,City of Kabankalan,Negros Occidental,Negros Island,200198,210893,1st
+1804516000,City of La Carlota,Negros Occidental,Negros Island,66664,67740,4th
+1804517000,La Castellana,Negros Occidental,Negros Island,79492,82500,1st
+1804518000,Manapla,Negros Occidental,Negros Island,55083,55882,1st
+1804519000,Moises Padilla,Negros Occidental,Negros Island,43462,44864,2nd
+1804520000,Murcia,Negros Occidental,Negros Island,88868,90123,1st
+1804521000,Pontevedra,Negros Occidental,Negros Island,54502,54941,1st
+1804522000,Pulupandan,Negros Occidental,Negros Island,30117,31942,3rd
+1804523000,City of Sagay,Negros Occidental,Negros Island,148894,152543,2nd
+1804524000,City of San Carlos,Negros Occidental,Negros Island,132650,133175,1st
+1804525000,San Enrique,Negros Occidental,Negros Island,24177,24424,4th
+1804526000,City of Silay,Negros Occidental,Negros Island,130478,136802,3rd
+1804527000,City of Sipalay,Negros Occidental,Negros Island,72448,73847,3rd
+1804528000,City of Talisay,Negros Occidental,Negros Island,108909,109204,3rd
+1804529000,Toboso,Negros Occidental,Negros Island,43445,44973,2nd
+1804530000,Valladolid,Negros Occidental,Negros Island,39996,40487,2nd
+1804531000,City of Victorias,Negros Occidental,Negros Island,90101,90290,4th
+1804532000,Salvador Benedicto,Negros Occidental,Negros Island,26922,28231,3rd
+1804601000,Amlan,Negros Oriental,Negros Island,25513,26566,3rd
+1804602000,Ayungon,Negros Oriental,Negros Island,47102,50688,1st
+1804603000,Bacong,Negros Oriental,Negros Island,41207,43889,2nd
+1804604000,City of Bais,Negros Oriental,Negros Island,84317,88050,3rd
+1804605000,Basay,Negros Oriental,Negros Island,28531,30018,3rd
+1804606000,City of Bayawan,Negros Oriental,Negros Island,122747,126744,1st
+1804607000,Bindoy,Negros Oriental,Negros Island,40308,41543,2nd
+1804608000,City of Canlaon,Negros Oriental,Negros Island,58822,62785,4th
+1804609000,Dauin,Negros Oriental,Negros Island,30018,30921,2nd
+1804610000,City of Dumaguete,Negros Oriental,Negros Island,134103,142171,2nd
+1804611000,City of Guihulngan,Negros Oriental,Negros Island,102656,106576,2nd
+1804612000,Jimalalud,Negros Oriental,Negros Island,32256,32996,3rd
+1804613000,La Libertad,Negros Oriental,Negros Island,41089,42721,2nd
+1804614000,Mabinay,Negros Oriental,Negros Island,82953,85770,1st
+1804615000,Manjuyod,Negros Oriental,Negros Island,44799,46461,1st
+1804616000,Pamplona,Negros Oriental,Negros Island,39805,41209,2nd
+1804617000,San Jose,Negros Oriental,Negros Island,21956,22870,4th
+1804618000,Santa Catalina,Negros Oriental,Negros Island,77501,80382,1st
+1804619000,Siaton,Negros Oriental,Negros Island,83082,84169,1st
+1804620000,Sibulan,Negros Oriental,Negros Island,64343,69092,1st
+1804621000,City of Tanjay,Negros Oriental,Negros Island,82642,84593,3rd
+1804622000,Tayasan,Negros Oriental,Negros Island,38159,39005,2nd
+1804623000,Valencia,Negros Oriental,Negros Island,38733,39986,1st
+1804624000,Vallehermoso,Negros Oriental,Negros Island,40779,42421,2nd
+1804625000,Zamboanguita,Negros Oriental,Negros Island,29569,30412,3rd
+1806101000,Enrique Villanueva,Siquijor,Negros Island,6790,6965,5th
+1806102000,Larena,Siquijor,Negros Island,14454,14933,4th
+1806103000,Lazi,Siquijor,Negros Island,22488,23092,4th
+1806104000,Maria,Siquijor,Negros Island,14385,15146,4th
+1806105000,San Juan,Siquijor,Negros Island,16363,17291,4th
+1806106000,Siquijor,Siquijor,Negros Island,28915,30215,3rd
+1830200000,City of Bacolod,,Negros Island,600783,624787,1st
+1900702000,City of Lamitan,Basilan,BARMM,100150,116652,3rd
+1900703000,Lantawan,Basilan,BARMM,31040,48777,2nd
+1900704000,Maluso,Basilan,BARMM,45730,66817,2nd
+1900705000,Sumisip,Basilan,BARMM,47345,55778,1st
+1900706000,Tipo-Tipo,Basilan,BARMM,25531,32734,4th*
+1900707000,Tuburan,Basilan,BARMM,24742,30027,2nd
+1900708000,Akbar,Basilan,BARMM,23098,27911,4th
+1900709000,Al-Barka,Basilan,BARMM,23736,30318,4th
+1900710000,Hadji Mohammad Ajul,Basilan,BARMM,24625,32806,4th
+1900711000,Ungkaya Pukan,Basilan,BARMM,24016,31041,4th
+1900712000,Hadji Muhtamad,Basilan,BARMM,26867,30122,5th
+1900713000,Tabuan-Lasa,Basilan,BARMM,29327,38964,4th
+1903601000,Bacolod-Kalawi,Lanao del Sur,BARMM,23129,24381,1st
+1903602000,Balabagan,Lanao del Sur,BARMM,29863,31227,2nd
+1903603000,Balindong,Lanao del Sur,BARMM,32573,40047,2nd
+1903604000,Bayang,Lanao del Sur,BARMM,28023,30227,3rd
+1903605000,Binidayan,Lanao del Sur,BARMM,25965,27031,3rd
+1903606000,Bubong,Lanao del Sur,BARMM,26514,28733,1st
+1903607000,Butig,Lanao del Sur,BARMM,22768,25394,2nd
+1903609000,Ganassi,Lanao del Sur,BARMM,30802,33897,2nd
+1903610000,Kapai,Lanao del Sur,BARMM,20581,21630,2nd
+1903611000,Lumba-Bayabao,Lanao del Sur,BARMM,45909,50959,1st
+1903612000,Lumbatan,Lanao del Sur,BARMM,22780,24988,4th
+1903613000,Madalum,Lanao del Sur,BARMM,26478,30044,1st
+1903614000,Madamba,Lanao del Sur,BARMM,22050,24886,3rd
+1903615000,Malabang,Lanao del Sur,BARMM,49088,58377,1st
+1903616000,Marantao,Lanao del Sur,BARMM,37763,46233,1st
+1903617000,City of Marawi,Lanao del Sur,BARMM,207010,259993,3rd
+1903618000,Masiu,Lanao del Sur,BARMM,33580,36803,3rd
+1903619000,Mulondo,Lanao del Sur,BARMM,19932,23159,2nd
+1903620000,Pagayawan,Lanao del Sur,BARMM,15057,15659,3rd
+1903621000,Piagapo,Lanao del Sur,BARMM,30132,40558,2nd
+1903622000,Poona Bayabao,Lanao del Sur,BARMM,31141,33307,2nd
+1903623000,Pualas,Lanao del Sur,BARMM,14526,18020,3rd
+1903624000,Ditsaan-Ramain,Lanao del Sur,BARMM,24406,26918,2nd
+1903625000,Saguiaran,Lanao del Sur,BARMM,26712,28807,3rd
+1903626000,Tamparan,Lanao del Sur,BARMM,32074,37190,3rd
+1903627000,Taraka,Lanao del Sur,BARMM,27184,29558,2nd
+1903628000,Tubaran,Lanao del Sur,BARMM,16896,17567,2nd
+1903629000,Tugaya,Lanao del Sur,BARMM,24778,26283,3rd
+1903630000,Wao,Lanao del Sur,BARMM,50366,51081,1st
+1903631000,Marogong,Lanao del Sur,BARMM,30118,33595,2nd
+1903632000,Calanogas,Lanao del Sur,BARMM,14985,17585,4th
+1903633000,Buadiposo-Buntong,Lanao del Sur,BARMM,18046,23283,3rd
+1903634000,Maguing,Lanao del Sur,BARMM,30436,37292,1st
+1903635000,Picong,Lanao del Sur,BARMM,18907,19296,3rd
+1903636000,Lumbayanague,Lanao del Sur,BARMM,19091,21469,3rd
+1903637000,Amai Manabilang,Lanao del Sur,BARMM,12124,14837,1st
+1903638000,Tagoloan II,Lanao del Sur,BARMM,12602,12843,3rd
+1903639000,Kapatagan,Lanao del Sur,BARMM,20498,23228,2nd
+1903640000,Sultan Dumalondong,Lanao del Sur,BARMM,12500,12984,5th
+1903641000,Lumbaca-Unayan,Lanao del Sur,BARMM,8131,8768,5th
+1907001000,Panglima Sugala,Tawi-Tawi,BARMM,48055,52657,1st
+1907002000,Bongao,Tawi-Tawi,BARMM,116118,131887,1st
+1907003000,Mapun,Tawi-Tawi,BARMM,30038,29218,3rd
+1907004000,Simunul,Tawi-Tawi,BARMM,34245,35616,2nd
+1907005000,Sitangkai,Tawi-Tawi,BARMM,37319,42172,1st
+1907006000,South Ubian,Tawi-Tawi,BARMM,29583,31942,2nd
+1907007000,Tandubas,Tawi-Tawi,BARMM,34316,34702,1st
+1907008000,Turtle Islands,Tawi-Tawi,BARMM,5683,7665,5th
+1907009000,Languyan,Tawi-Tawi,BARMM,37096,41587,1st
+1907010000,Sapa-Sapa,Tawi-Tawi,BARMM,33580,37129,2nd
+1907011000,Sibutu,Tawi-Tawi,BARMM,34243,38070,3rd
+1908701000,Barira,Maguindanao del Norte,BARMM,36143,43301,2nd
+1908702000,Buldon,Maguindanao del Norte,BARMM,39684,45676,1st
+1908703000,City of Cotabato,Maguindanao del Norte,BARMM,325079,383383,1st
+1908704000,Datu Blah T. Sinsuat,Maguindanao del Norte,BARMM,28243,32088,3rd
+1908705000,Datu Odin Sinsuat,Maguindanao del Norte,BARMM,116768,152907,1st
+1908706000,Kabuntalan,Maguindanao del Norte,BARMM,25439,31863,4th
+1908707000,Matanog,Maguindanao del Norte,BARMM,36034,41146,3rd
+1908708000,Northern Kabuntalan,Maguindanao del Norte,BARMM,26277,30332,4th
+1908709000,Parang,Maguindanao del Norte,BARMM,102914,123209,1st
+1908710000,Sultan Kudarat,Maguindanao del Norte,BARMM,105121,124965,1st
+1908711000,Sultan Mastura,Maguindanao del Norte,BARMM,25331,30828,3rd
+1908712000,Talitay,Maguindanao del Norte,BARMM,17463,19750,4th
+1908713000,Upi,Maguindanao del Norte,BARMM,59004,65363,1st
+1908801000,Ampatuan,Maguindanao del Sur,BARMM,28941,31560,2nd
+1908802000,Buluan,Maguindanao del Sur,BARMM,57406,60931,1st
+1908803000,Datu Abdullah Sangki,Maguindanao del Sur,BARMM,30117,35274,2nd
+1908804000,Datu Anggal Midtimbang,Maguindanao del Sur,BARMM,28224,35243,4th
+1908805000,Datu Hoffer Ampatuan,Maguindanao del Sur,BARMM,26660,27678,4th
+1908806000,Datu Paglas,Maguindanao del Sur,BARMM,33682,38446,3rd
+1908807000,Datu Piang,Maguindanao del Sur,BARMM,28380,31063,2nd
+1908808000,Datu Salibo,Maguindanao del Sur,BARMM,18795,21295,4th
+1908809000,Datu Saudi Ampatuan,Maguindanao del Sur,BARMM,31060,33374,4th
+1908810000,Datu Unsay,Maguindanao del Sur,BARMM,12890,17186,4th
+1908811000,Gen. S.K. Pendatun,Maguindanao del Sur,BARMM,31263,33710,2nd
+1908812000,Guindulungan,Maguindanao del Sur,BARMM,24933,28471,4th
+1908813000,Mamasapano,Maguindanao del Sur,BARMM,27807,32831,4th
+1908814000,Mangudadatu,Maguindanao del Sur,BARMM,26203,28511,3rd
+1908815000,Pagagawan,Maguindanao del Sur,BARMM,37314,42181,2nd
+1908816000,Pagalungan,Maguindanao del Sur,BARMM,46277,49326,1st
+1908817000,Paglat,Maguindanao del Sur,BARMM,18727,21317,4th
+1908818000,Pandag,Maguindanao del Sur,BARMM,26356,29244,4th
+1908819000,Rajah Buayan,Maguindanao del Sur,BARMM,27832,31329,4th
+1908820000,Shariff Aguak,Maguindanao del Sur,BARMM,33982,37437,2nd
+1908821000,Shariff Saydona Mustapha,Maguindanao del Sur,BARMM,25080,29707,4th
+1908822000,South Upi,Maguindanao del Sur,BARMM,43197,50018,2nd
+1908823000,Sultan Sa Barongis,Maguindanao del Sur,BARMM,24476,27929,3rd*
+1908824000,Talayan,Maguindanao del Sur,BARMM,34156,39182,3rd
+1999901000,Kapalawan,,BARMM,28463,29191,-
+1999902000,Old Kaabakan,,BARMM,16658,16181,-
+1999903000,Kadayangan,,BARMM,25573,26099,-
+1999904000,Nabalawag,,BARMM,25723,25500,-
+1999905000,Pahamuddin,,BARMM,19627,19262,-
+1999906000,Malidegao,,BARMM,36438,36427,-
+1999907000,Ligawasan,,BARMM,29784,28322,-
+1999908000,Tugunan,,BARMM,33167,33721,-

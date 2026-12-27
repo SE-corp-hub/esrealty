@@ -42,6 +42,12 @@ jobs:
         run: |
           if [ "$SENDING" = "on" ]; then node tools/lead_response_alerts.js --send; else node tools/lead_response_alerts.js; fi
 
+      # Paid Location Business Report orders past their promised time: one note in the Super
+      # Admins' bell per order. Always on, because a customer has paid and is waiting. Needs
+      # migration 0024; before it is applied the step says so and stops without an alarm.
+      - name: Late report orders
+        run: node tools/report_orders_overdue.js --send
+
       # A failed scheduled run used to be seen only by whoever opened the Actions tab.
       # This opens one issue (found again by its title) so the failure reaches the owner.
       - name: Open an issue when this run fails
