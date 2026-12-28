@@ -43,6 +43,14 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == 
   /* 2. The customer's idea and lot */
   const calls = r.verdict.ideas || [];
   c("the customer's idea is checked against the same figures", calls.length === 1 && calls[0].name === "Water refilling station" && calls[0].call === "test" && /already shows 1 within 500 m/.test(calls[0].why));
+  /* A kind that maps miss (LPG) and one counted from a licence list (drugstores) */
+  const ask = (name, change) => { const d = data(); change(d.businesses); const q = quick(d, { order_no: NO, goal: { mode: "idea", ideas: [name] }, lot: small, place: { town: "Bauan" } }, "2026-12-28"); return { r: q.report, i: q.report.verdict.ideas[0], bad: problems(q.report) }; };
+  const gas = (here) => ask("LPG store", (all) => Object.assign(all.find((x) => x.name === "LPG"), { missed: true, here, rivals: [] }));
+  c("a kind that maps miss is never refused or backed on the map's count: it is a test, and the reader is told why", (() => { const none = gas(0), some = gas(3), plain = ask("LPG store", (all) => Object.assign(all.find((x) => x.name === "LPG"), { here: 3 }));
+    return none.i.call === "test" && /^None is on our map within .+, but maps miss most shops of this kind\. Check Google Maps first\./.test(none.i.why) && some.i.call === "test" && /^Our map shows 3 within .+, but maps miss most shops of this kind/.test(some.i.why) && !/Similar places usually/.test(some.i.why)
+      && plain.i.call === "not_backed" && !none.bad.length && !some.bad.length && some.r.businesses.find((x) => x.asked).missed === true && !some.r.checks.avoid.some((t) => /LPG/i.test(t)); })(), JSON.stringify([gas(0).i, gas(3).i, gas(3).bad]));
+  c("a count from a licence list says so, in the verdict and on the business", (() => { const q = ask("Pharmacy", (all) => Object.assign(all.find((x) => x.name === "pharmacy"), { official: "the FDA's list of licensed drugstores, December 2026" })), b = q.r.businesses.find((x) => x.asked);
+    return /^Licence records and the map already show 11 within/.test(q.i.why) && b.official === "the FDA's list of licensed drugstores, December 2026" && b.may_close == null && !q.bad.length && /licence records and the map show 11/.test(q.r.verdict.reasons[0].text); })());
   c("the verdict answers the customer's question", /^A water refilling station is worth a small test/.test(r.verdict.sentence) && /the map shows 1 within 500 m/.test(r.verdict.reasons[0].text) && /About 5,900 people live within 500 m/.test(r.verdict.reasons[1].text));
   c("an idea that is not a business is not tested, and the customer is told why", (r.about.quick_notes || []).some((s) => /piggery/.test(s) && /farming/.test(s) && /not tested/.test(s)));
   const junk = quick(data(), { ...idea, goal: { mode: "idea", ideas: ["junk shop"] } }, "2026-12-26").report;

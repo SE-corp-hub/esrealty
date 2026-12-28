@@ -34,6 +34,8 @@ function entry(b, note) {
   const rivals = (b.rivals || []).map((r) => { const o = { name: r.name, km: r.km }; for (const k of ["at", "id", "ok", "on"]) if (r[k]) o[k] = r[k]; return o; });
   // Shops left out as closed, added by name or confirmed open, and how many of the rest may have closed.
   for (const k of ["on_map", "gone", "extra", "sure", "may_close"]) if (b[k] != null) out[k] = b[k];
+  // Counted from a licence list as well, or a kind that maps miss (js/location_shops.js).
+  for (const k of ["official", "missed"]) if (b[k]) out[k] = b[k];
   if (!rivals.length && b.nearest) rivals.push(b.nearest_at ? { name: b.nearest, km: b.nearest_km, at: b.nearest_at } : { name: b.nearest, km: b.nearest_km });
   if (rivals.length) out.rivals = rivals;
   if (b.dots) out.dots = b.dots;
@@ -101,7 +103,7 @@ function draft(d, orderNo, today, order) {
     return { km, low: Math.round(mid * 0.85), mid, high };
   });
   // On a map that misses shops, none here counts only as far as the map is filled.
-  const gap = (b) => (b.usual > 0 ? (b.usual - b.here) / b.usual : b.here === 0 ? 0 : -1) * (SHOPS.unsure(b) ? SHOPS.filled(d) : 1);
+  const gap = (b) => (b.usual > 0 ? (b.usual - b.here) / b.usual : b.here === 0 ? 0 : -1) * SHOPS.countsFor(d, b);
   const businesses = (d.businesses || []).filter((b) => b.size !== "bigger" && b.usual >= 0.5 && b.here < b.usual).sort((a, b) => gap(b) - gap(a) || b.spending_month - a.spending_month).slice(0, 8)
     .map((b) => entry(b, "WRITE: one or two sentences on why this fits, using only figures from this record."));
   const thin = "Maps are slow to drop a closed shop. In a check of 31 cities abroad about 3 in 10 of the places on this map had closed, and nobody has published such a check for the Philippines.";

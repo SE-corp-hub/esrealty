@@ -11,6 +11,8 @@ c("the file is there, light enough for a phone, and says its map and its borders
 c("it holds a real part of the country: many barangays, towns and provinces", each.length > 800 && d.towns.length > 80 && a.provinces.length > 15, [each.length, d.towns.length, a.provinces.length].join());
 c("no town and no barangay is on a list twice", new Set(d.towns.map((t) => t[0] + "|" + t[1])).size === d.towns.length && new Set(each.map((x) => [x.province, x.town, x.barangay].join("|"))).size === each.length);
 c("names read as people say them", each.every((x) => ![x.province, x.town, x.barangay].some((n) => !n || /^City of|\(Pob\.?\)|\(Not a Province\)|NCR|\s{2}|[<>]/.test(n))), JSON.stringify(each.filter((x) => /^City of|\(Pob\.?\)|\(Not a Province\)|NCR/.test(x.province + "|" + x.town + "|" + x.barangay))[0]));
+const part = []; d.towns.forEach((t) => t[2].forEach((b) => { if (b.length > 4) part.push(b); }));
+c("a barangay that is sure only in part says so, and the others say nothing", d.towns.every((t) => t[2].every((b) => b.length === 4 || (b.length === 5 && b[4] === 1))) && part.length > 100 && part.length < each.length / 2, part.length);
 c("every barangay has spots, inside the country", each.every((x) => x.runs.length >= 3 && x.runs.length % 3 === 0 && x.lat > 4.2 && x.lat < 21.3 && x.lon > 116.5 && x.lon < 127.2));
 
 /* 2. Choosing from the lists */

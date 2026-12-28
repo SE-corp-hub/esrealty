@@ -50,6 +50,17 @@ c("every business of a real spot counts right for every number of closed shops",
 /* 3. The words */
 c("the sentence says how the count came about", S.shows(b0, "500 m", ".") === "The map shows 4 within 500 m." && S.shows(b1, "500 m", ".") === "We count 3 within 500 m, with closed ones left out." && S.shows(b4, "500 m") === "All 4 on the map within 500 m have closed" && S.shows(ba, "500 m") === "We count 5 within 500 m, with missing ones added");
 c("and none of it when the map has none", S.shows({ here: 0 }, "1 km", ".") === "None is on the map within 1 km.");
+
+/* Two kinds that are counted differently: from a licence list as well, or a kind that maps miss */
+const FDA = "the FDA's list of licensed drugstores, December 2026", full175 = { coverage: { places_1km: 400 } }, thin60 = { coverage: { places_1km: 60 } };
+const ph = () => ({ name: "pharmacy", radius_km: 1, here: 6, usual: 5, usual_low: 3, usual_high: 8, official: FDA, rivals: [1, 2, 3, 4, 5, 6].map((i) => ({ id: "f000000" + i, name: "Botika " + i, km: 0.1 * i })) });
+const lpg = (here) => ({ name: "LPG", radius_km: 1, here, usual: 0.2, usual_low: 0, usual_high: 1, missed: true, rivals: [] });
+c("a licence is a shop that is open: nothing is taken off for closed ones, and the usual number stays", (() => { const b = S.apply(ph(), []), m = S.apply(Object.assign(ph(), { official: undefined }), []); return b.may_close == null && m.may_close === 2 && S.apply(ph(), [{ id: "f0000001", name: "Botika 1", state: "open", by: "you" }]).usual === 5; })());
+c("a licensed shop the customer saw closed still leaves the count", (() => { const b = S.apply(ph(), [{ id: "f0000002", name: "Botika 2", state: "closed", by: "you" }]); return b.here === 5 && b.gone.length === 1; })());
+c("the words name the list", S.shows(ph(), "1 km", ".") === "Licence records and the map show 6 within 1 km." && S.lines(S.apply(ph(), [])).join(" ") === "Counted from " + FDA + ", and our map." && S.shows(Object.assign(ph(), { here: 0 }), "1 km", ".") === "None is licensed or on the map within 1 km.");
+c("on a thin map none licensed nearby is news, while a kind without a list stays unsure", (() => { const a = Object.assign(ph(), { here: 0, rivals: [] }), o = { name: "bakery", here: 0 }; S.mark(thin60, [a, o]); return !a.unsure && o.unsure === true && S.countsFor(thin60, a) === 1 && S.countsFor(thin60, o) < 0.2; })());
+c("a kind that maps miss is never a gap, in a city either", (() => { const a = lpg(0), o = { name: "bakery", here: 0 }; S.mark(full175, [a, o]); return a.unsure === true && !o.unsure && S.unsure(a) && S.countsFor(full175, a) === 0 && S.countsFor(full175, o) === 1 && S.shows(a, "1 km", ".") === "None is on our map within 1 km, but maps miss most shops of this kind."; })());
+c("and with one on the map the reader is still told to count on foot", (() => { const a = lpg(1); S.mark(full175, [a]); return !a.unsure && S.countsFor(full175, a) === 0 && S.lines(a).join(" ") === S.MISS && !S.lines({ name: "bakery", here: 1 }).length; })());
 c("the closed ones are named, with who said so", /because you said it has closed: Ka Idro's Bakery\./.test(S.lines(b1)[0]) && /About 1 of the other 3 may have closed too/.test(S.lines(b1).join(" ")) && /because our office said/.test(S.lines(S.apply(biz("bakery"), S.merge([], says(biz("bakery"), "closed", 1)))).join(" ")));
 c("in a list the advice stands once, and each business keeps its own number", S.lines(b1, true).length === S.lines(b1).length && S.lines(b1).join(" ").indexOf(S.SLOW) > 0 && S.lines(b1, true).join(" ").indexOf("slow") === -1 && /3 may have closed too\.$/.test(S.lines(b1, true).join(" ")));
 c("sari-sari stores keep their own estimate and get no closed line", S.lines({ here: 0, may_close: 3, likely: 20 }).length === 0);
@@ -65,7 +76,7 @@ c("every kind in the files is a business of the calculator", ix.kinds.every((k) 
 c("the report names the check of the map and its date", /31 cities/.test(S.SRC.name) && S.SRC.date === "2026-11" && S.GONE === 0.3);
 
 function done() {
-  const ok = checks.every((x) => x.ok) && checks.length >= 28;
+  const ok = checks.every((x) => x.ok) && checks.length >= 34;
   console.log("\n[location_shops_node] " + checks.length + " checks");
   checks.forEach((x) => console.log("  [" + (x.ok ? "PASS" : "FAIL") + "] " + x.name + (x.ok ? "" : "  " + x.detail)));
   console.log(ok ? "ALL PASS" : "FAILURES PRESENT");

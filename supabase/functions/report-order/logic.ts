@@ -497,6 +497,9 @@ export function validateReport(report: unknown, orderNo: string): Problem[] {
     // Shops left out as closed, added by name, or confirmed open, and how many of the rest may have closed.
     for (const k of ["gone", "extra"]) if (x[k] != null && !(Array.isArray(x[k]) && x[k].length <= 12 && x[k].every((r: any) => isObj(r) && isText(r.name, 80) && (r.by === "you" || r.by === "us")))) bad(w + "." + k, "Needs up to 12 names, each with who said it");
     if (x.unsure != null && (x.unsure !== true || x.here > 0)) bad(w + ".unsure", "Only where none is on the map");
+    // Counted from a government licence list as well; or a kind of shop that maps miss.
+    if (x.official != null && !isText(x.official, 120)) bad(w + ".official", "Needs the name of the list");
+    if (x.missed != null && x.missed !== true) bad(w + ".missed", "Is true or left out");
     for (const k of ["on_map", "sure", "may_close"]) if (x[k] != null && !(Number.isInteger(x[k]) && x[k] >= 0)) bad(w + "." + k, "Needs a count");
     if (x.on_map != null && isNum(x.here) && x.here > x.on_map + ((x.extra || []) as unknown[]).length) bad(w + ".here", "Is more than the map and the added shops together");
     if (x.start != null) {

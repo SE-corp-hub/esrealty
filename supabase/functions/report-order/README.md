@@ -561,6 +561,41 @@ in five people of the country. What keeps the rest off is nearly always the map:
 
 Tests: `location_sure_node`, `location_country.py`, `quick_report_node`, `report_order_node` and the two browser tests.
 
+### "Sure" was not true for every business: licence lists, kinds the map misses, barangays sure in part
+
+**The owner's words** (2026-12-28): "list all why are not confident on other areas, then find a solution on it", and on
+the plan that followed, "Yes, free fixes then the trial". Two checks against official counts showed that an area can be
+sure while one business in it is not: the energy department listed 198 licensed LPG retail outlets in 11 towns of
+Batangas where the map showed 4, and the FDA's licences showed that the map holds about 4 in 10 drugstores even where
+it is full (Bauan 10 of 29, Lipa 52 of 170).
+
+- **Drugstores are counted from the FDA's licence list as well** (`tools/location/official.py`, file
+  `data/location-snapshot/official.json`, 24,449 drugstores in December 2026 against 9,428 pharmacies on the map). The
+  list joins the count of pharmacies here, at similar places and in `country.npz`, and nothing else: how full the map
+  is (the 175 places) is still asked of the map alone. A pharmacy of the map that is a licensed one (60 m, or 200 m and
+  a name in common) leaves the count, one the list does not have stays. The business carries `official`, the name and
+  month of the list; the page and the PDF say "Licence records and the map show ..." and "Counted from ...". Nothing is
+  taken off for closed shops, since only valid licences are kept, and "none within 1 km" is news on a thin map too.
+  The customer can still mark one closed: the listed shops are in the shop files with an id.
+- **What the list cannot do.** The FDA's site answers a search by name and has no "all": the job asks 17 words that
+  drugstores are named with, and the last five added 666 of about 29,000, so a few are surely missed. About 1 in 8
+  shares its point with another licence (placed by street, not by door), 3,839 stood on a point that more than five
+  share and 269 had a point to the nearest kilometre: both groups are left out. Only the name, the point and a short id
+  are kept, never the owner or the address.
+- **LPG is marked `missed`** (`MISSED` in `loc.py`): none on the map is never a gap, in a city either, its part of the
+  score counts for nothing (`countsFor` in `js/location_shops.js`), it is never "go", and with some on the map the
+  reader is told "Maps miss most shops of this kind, so count on foot." The energy department's list (a PDF on
+  legacy.doe.gov.ph) could not be fetched by the job on 28 December 2026; when it can be read, LPG becomes a second
+  list in `official.py` and leaves `MISSED`. Other kinds the map surely misses (sari-sari has its own likely number)
+  are not measured yet.
+- **A barangay where fewer than half the people live at sure dots is listed when 500 people or more do** (`PART` in
+  `sure.py`): 765 more barangays, 4,848 in 319 towns of 70 provinces. Its entry in `sure.json` ends with a 1, only its
+  sure dots can be chosen, the rest is grey, and the pin step says "We cover only part of ...".
+- The monthly job fetches the list first. When the FDA's site does not answer, or returns under 85% of what the file
+  had, the file is kept as it was.
+
+Tests: `location_official.py`, `location_shops_node` (the two marks), `location_sure_node` (the mark of a part).
+
 ### Names under the wrong business, and the Claude check
 
 Asked for by the owner on 2026-12-27 ("can claude ... check the location first and improve the result"). Reading the

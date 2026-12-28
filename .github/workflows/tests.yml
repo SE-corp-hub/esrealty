@@ -101,6 +101,8 @@ jobs:
         run: python tests/location_rightkind.py
       - name: Run the test of the comparison with the whole country
         run: python tests/location_country.py
+      - name: Run the test of shops counted from a licence list
+        run: python tests/location_official.py
 
   database-tests:
     name: Database access rules (Postgres)

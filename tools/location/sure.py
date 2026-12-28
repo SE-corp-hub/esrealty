@@ -12,7 +12,9 @@
 # the customer's pin can be 200 m from the middle of the dot. On 27 December 2026 the same rule without the margin gave
 # the answer of the real report at all 72 test places. When a rule changes in quick_report.js or loc.py, change it here.
 #
-# A barangay is on the list when at least half of its people live at sure spots. Its name and borders are PSA's
+# A barangay is on the list when at least half of its people live at sure spots, or 500 of them (then only that part
+# can be chosen, and its entry ends with a 1). Pharmacies are counted with the FDA's licence list (official.py), which
+# does not add to how full the map is. Its name and borders are PSA's
 # (PSGC), from github.com/faeldon/philippines-json-maps (MIT). Its pin starts on dry land: the report makes nothing for a
 # pin in a river. About three minutes; run it with each release of the map.
 import sys,os,re,io,csv,json,math,time,zipfile,hashlib,urllib.request,collections,numpy as np
@@ -27,9 +29,11 @@ from access import NOT_WATER
 from country import Country,TOLS
 from listed import listed
 from rightkind import misplaced,right
+import official
 BORDERS=("https://github.com/faeldon/philippines-json-maps/releases/download/v1.1.1/geojson-hires.zip","d6aedda878af0884f112d992183639df61f5e74af380cf71a589055f9437a348","PSGC 2026-3q")
 LAT0,LON0,NY,NX,D=4.0,116.0,7000,4600,.0025
 MARGIN=1.06; SHARE=.5; ENOUGH=175  # ENOUGH: js/location_shops.js
+PART=500  # a barangay where fewer than half live at sure dots is still listed when this many people do: in part
 STAY=["hotel/inn","private pool/resort","vacation rental/campsite"]  # LODGING in quick_report.js
 def disc(km):
     m=int(km/111/D)+2; t=(np.arange((2*m+1)*5)-((2*m+1)*5-1)/2)/5*D*111; k=math.cos(math.radians(12.5))
@@ -60,11 +64,13 @@ def tile(q):
         key=(re.sub(r"\W","",n.lower())[:14],round(a/.003),round(o/.003))
         if p["confidence"]<.5 or "closed" in (p["operating_status"] or "") or key in seen: continue
         seen.add(key); P.append((a,o,n,p["basic_category"] or "",((p["addresses"] or [{}])[0] or {}).get("locality") or "",t.get("primary") or "","",p["confidence"],p["id"][:8]))  # the places of loc.Area
-    gone=misplaced(P,math.cos(math.radians(la+.5)),provinces); P=[p for p in P if p not in gone and la<=p[0]<la+1 and lo<=p[1]<lo+1]
     def kind(p,b):
         c,w=loc.B[b][:2]; c=c.split(); filed=p[3] in c or p[5] in c
         return (filed or re.search(w,p[2].lower())) and right(b,p[2],p[5] or p[3],not filed)
-    return [(p[0],p[1],[i for i,b in enumerate(loc.B) if kind(p,b)]) for p in P]
+    gone=misplaced(P,math.cos(math.radians(la+.5)),provinces); P=[p for p in P if p not in gone]; here=lambda p:la<=p[0]<la+1 and lo<=p[1]<lo+1
+    # Licensed shops join the count of their kind, and the map's own that are the same shop leave it (official.py).
+    O=official.merge(P,lambda b:[p for p in P if kind(p,b)],(la-.05,la+1.05,lo-.05,lo+1.05)); K=list(loc.B)
+    return [(p[0],p[1],[i for i,b in enumerate(K) if kind(p,b) and id(p) not in O.get(b,((),))[0]],True) for p in P if here(p)]+[(p[0],p[1],[K.index(b)],False) for b,(_,more) in O.items() for p in more if here(p)]
 def places():
     b=lambda k:ds.field("bbox",k); loc.table("theme=places/type=place",["id"],13.8,121,.0001); R=.05
     T=loc.SETS["theme=places/type=place"].to_table(columns=["id","names","basic_category","taxonomy","confidence","bbox","operating_status","addresses","sources"],filter=(b("xmin")>LON0)&(b("xmin")<LON0+NX*D)&(b("ymin")>LAT0)&(b("ymin")<LAT0+NY*D))
@@ -76,7 +82,8 @@ def places():
                 if m.any(): yield la,lo,T.filter(m),provinces
     with get_context("spawn").Pool(os.cpu_count()) as p: out=[r for part in p.imap(tile,work()) for r in part]
     # Where every place stands, and for each kind of business the places that are one.
-    return np.array([r[:2] for r in out],dtype="float64"),[np.array([i for i,r in enumerate(out) if k in r[2]],dtype="int64") for k in range(len(loc.B))]
+    # and which of them the map itself holds: only those say how full the map is.
+    return np.array([r[:2] for r in out],dtype="float64"),[np.array([i for i,r in enumerate(out) if k in r[2]],dtype="int64") for k in range(len(loc.B))],np.array([r[3] for r in out],dtype=bool)
 def people(q):
     la,lo=q
     for turn in range(4):
@@ -164,7 +171,7 @@ def tidy(prov,town):
 def main(out):
     t=time.time(); say=lambda *a:print(*a,round(time.time()-t),"s",flush=True)
     with cf.ThreadPoolExecutor(8) as ex:
-        first=ex.submit(borders); X,of_kind=places(); say(f"{len(X):,} places"); P=np.zeros((NY,NX),"float32"); S=grid(X[:,0],X[:,1])
+        first=ex.submit(borders); X,of_kind,mapped=places(); say(f"{mapped.sum():,} places on the map, {(~mapped).sum():,} from licence lists"); P=np.zeros((NY,NX),"float32"); S=grid(X[mapped,0],X[mapped,1])
         Q=[(la,lo) for la in range(4,22) for lo in range(116,128) if S[max(0,(la-4)*400-80):(la-3)*400+80,max(0,(lo-116)*400-80):(lo-115)*400+80].any()]
         for la,lo,a in ex.map(people,Q):
             i,j=(la-4)*400,(lo-116)*400; h,w=min(400,NY-i),min(400,NX-j)
@@ -187,7 +194,8 @@ def main(out):
     T=collections.defaultdict(list); used=set(); wet=water()
     for k,(p2,p3,p4,name,g) in enumerate(B,1):
         mid=g.representative_point(); at=(int((mid.y-LAT0)/D),int((mid.x-LON0)/D))
-        if all_[k]>0: cells=of[k] if ok[k]>=SHARE*all_[k] else []
+        whole=all_[k]<=0 or ok[k]>=SHARE*all_[k]
+        if all_[k]>0: cells=of[k] if whole or ok[k]>=PART else []
         else: cells=[at] if G[at] else []
         if not cells: continue
         pin=start_at(cells,[P[c] for c in cells],g,wet)
@@ -198,10 +206,10 @@ def main(out):
         for i,j in sorted(cells):
             if runs and runs[-3]==i and runs[-2]+runs[-1]==j: runs[-1]+=1
             else: runs+=[i,j,1]
-        T[pn,f"{tn} ({part.split(' I/')[0]})" if part else tn].append([re.sub(r"\s*\((Pob\.?|Poblacion)\)"," (Poblacion)",name),*pin,runs]); used|=set(cells)
+        T[pn,f"{tn} ({part.split(' I/')[0]})" if part else tn].append([re.sub(r"\s*\((Pob\.?|Poblacion)\)"," (Poblacion)",name),*pin,runs,*([] if whole else [1])]); used|=set(cells)
     order=lambda s:[int(x) if x.isdigit() else x.lower() for x in re.split(r"(\d+)",s)]
     towns=[[p,tn,sorted(T[p,tn],key=lambda b:order(b[0]))] for p,tn in sorted(T)]
     with open(out,"w",encoding="utf-8") as f: json.dump({"v":1,"release":loc.rel.split("/")[-1],"made":time.strftime("%Y-%m-%d"),"borders":BORDERS[2],"lat0":LAT0,"lon0":LON0,"step":D,"towns":towns},f,ensure_ascii=False,separators=(",",":"))
-    say(f"{sum(len(x[2]) for x in towns):,} barangays in {len(towns)} towns of {len({x[0] for x in towns})} provinces; people at sure spots {sum(P[c] for c in used)/P.sum():.1%}; {os.path.getsize(out)/1e3:.0f} KB;")
+    say(f"{sum(len(x[2]) for x in towns):,} barangays ({sum(len(b)>4 for x in towns for b in x[2]):,} of them in part) in {len(towns)} towns of {len({x[0] for x in towns})} provinces; people at sure spots {sum(P[c] for c in used)/P.sum():.1%}; {os.path.getsize(out)/1e3:.0f} KB;")
     print("people at dots with enough places:",{k:f"{v/P.sum():.1%}" for k,v in why.most_common()})
 if __name__=="__main__": main(ARGS[0])

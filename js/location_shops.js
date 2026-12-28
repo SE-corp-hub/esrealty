@@ -14,7 +14,13 @@
  *   a closed shop leaves the count, a missing one joins it;
  *   the usual number of similar places comes from the map too, closed shops included. When the shops here were
  *   checked and theirs were not, that number is lowered by the same share, or every spot whose shops were
- *   checked would look like a gap. */
+ *   checked would look like a gap.
+ *
+ * Two kinds of business are counted differently (tools/location/loc.py):
+ *   `official`  its shops come from a government licence list as well (drugstores: the FDA). A valid licence is
+ *               a shop that is open, so nothing is taken off for closed ones, and "none here" is news on any map;
+ *   `missed`    maps hold almost none of its shops (LPG: 4 of 198 licensed in 11 towns of Batangas), so the
+ *               map cannot say there is a gap, in a town or in a city. */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
   else root.ESREALTY_LR_SHOPS = factory();
@@ -84,7 +90,7 @@
     });
     var extra = told.filter(function (t) { return t.state === "new" && t.kind === b.name; }).map(function (t) { return { name: t.name, by: t.by || "you" }; });
     // The nearest one can stand outside the distance; it is on the list but not in the count.
-    var inside = function (x) { return n(x.km) <= n(b.radius_km) + 0.0001; }, out = gone.filter(inside).length, share = map.here > 0 ? Math.min(1, (out + sure) / map.here) : 0, f = 1 - GONE * share;
+    var inside = function (x) { return n(x.km) <= n(b.radius_km) + 0.0001; }, out = gone.filter(inside).length, share = map.here > 0 ? Math.min(1, (out + sure) / map.here) : 0, f = b.official ? 1 : 1 - GONE * share;
     b.here = Math.max(0, map.here - out) + extra.length;
     b.usual = one(map.usual * f); b.usual_low = Math.round(map.low * f); b.usual_high = Math.round(map.high * f);
     if (b.more_at && f < 1 || b.more_at && b.here !== map.here) {
@@ -99,7 +105,7 @@
     b.nearest = by[0]; b.nearest_km = by[1]; if (by[2]) b.nearest_at = by[2]; else delete b.nearest_at;
     ["on_map", "gone", "extra", "sure", "may_close"].forEach(function (k) { delete b[k]; });
     if (gone.length || extra.length || sure) { b.on_map = map.here; if (gone.length) b.gone = gone.slice(0, 12); if (extra.length) b.extra = extra.slice(0, 12); if (sure) b.sure = sure; }
-    var may = Math.round(GONE * Math.max(0, map.here - out - sure)); if (may) b.may_close = may;
+    var may = b.official ? 0 : Math.round(GONE * Math.max(0, map.here - out - sure)); if (may) b.may_close = may;
     return b;
   }
 
@@ -117,25 +123,29 @@
   /* None on a thin map, and nobody has looked: a shop that somebody added or marked closed is a look. Sari-sari
    * stores have their own likely number, and a kind that similar places rarely have is told as rare. */
   function unsure(b) { return !!(b && b.unsure) && !n(b.here) && !(b.gone || []).length && b.likely == null; }
-  function mark(r, list) { var is = thin(r); (list || []).forEach(function (b) { if (is && !n(b.here) && !(b.gone || []).length && b.likely == null) b.unsure = true; else delete b.unsure; }); return is; }
+  function mark(r, list) { var is = thin(r); (list || []).forEach(function (b) { if ((b.missed || is && !b.official) && !n(b.here) && !(b.gone || []).length && b.likely == null) b.unsure = true; else delete b.unsure; }); return is; }
+  /* How much "few on the map" counts for one business: nothing where maps miss the kind, less on a thin map when none is on it. */
+  function counts_for(r, b) { return b && b.missed ? 0 : unsure(b) ? filled(r) : 1; }
 
   /* ---------------- the words ---------------- */
   /* How the count of one business reads in a sentence: from the map as it is, or with the corrections in it. */
   function shows(b, far, tail) {
     var gone = (b.gone || []).length, extra = (b.extra || []).length, how = gone && extra ? "with closed ones left out and missing ones added" : gone ? "with closed ones left out" : extra ? "with missing ones added" : "";
-    if (unsure(b)) return "None is on our map within " + far + ", but it misses shops here" + (tail || "");
-    if (!n(b.here)) return (!gone ? "None is on the map within " + far : gone === 1 ? "The only one on the map within " + far + " has closed" : "All " + gone + " on the map within " + far + " have closed") + (tail || "");
-    return (how ? "We count " : "The map shows ") + nf(b.here) + " within " + far + (how ? ", " + how : "") + (tail || "");
+    if (unsure(b)) return "None is on our map within " + far + (b.missed ? ", but maps miss most shops of this kind" : ", but it misses shops here") + (tail || "");
+    if (!n(b.here)) return (!gone ? (b.official ? "None is licensed or on the map within " : "None is on the map within ") + far : gone === 1 ? "The only one on the map within " + far + " has closed" : "All " + gone + " on the map within " + far + " have closed") + (tail || "");
+    return (how ? "We count " : b.official ? "Licence records and the map show " : "The map shows ") + nf(b.here) + " within " + far + (how ? ", " + how : "") + (tail || "");
   }
   function names(list) { var t = list.map(function (x) { return x.name; }); return t.length < 2 ? t.join("") : t.slice(0, -1).join(", ") + " and " + t[t.length - 1]; }
   function whose(list) { var us = list.some(function (x) { return x.by === "us"; }), you = list.some(function (x) { return x.by !== "us"; }); return us && you ? "you or our office" : us ? "our office" : "you"; }
   /* What the reader should know about the shops of one business, a sentence each. In a list of businesses the
      advice (SLOW) stands once, above them or with the first, and the others are `short`. */
-  var SLOW = "Maps are slow to drop a closed shop, so count on foot.";
+  var SLOW = "Maps are slow to drop a closed shop, so count on foot.", MISS = "Maps miss most shops of this kind, so count on foot.";
   function lines(b, short) {
     var out = [], gone = b.gone || [], extra = b.extra || [], may = n(b.may_close), left = n(b.on_map != null ? b.on_map - gone.length : b.here) - n(b.sure);
     if (gone.length) out.push("Not counted, because " + whose(gone) + " said " + (gone.length === 1 ? "it has closed: " : "they have closed: ") + names(gone) + ".");
     if (extra.length) out.push("Counted, because " + whose(extra) + " added " + (extra.length === 1 ? "it: " : "them: ") + names(extra) + ".");
+    if (b.official && (n(b.here) || gone.length)) out.push("Counted from " + text(b.official, 120) + ", and our map.");
+    if (b.missed && n(b.here)) out.push(MISS);
     if (may && !b.likely) out.push("About " + may + " of " + (gone.length || n(b.sure) ? "the other " : "these ") + left + " may have closed" + (gone.length ? " too" : "") + "." + (short ? "" : " " + SLOW));
     return out;
   }
@@ -162,5 +172,5 @@
     }).filter(function (x) { return x.kind && (want.length || x.m <= 400); }).sort(function (a, b) { return a.m - b.m; });
   }
 
-  return { GONE: GONE, SRC: SRC, SLOW: SLOW, ENOUGH: ENOUGH, filled: filled, thin: thin, unsure: unsure, mark: mark, LISTED: LISTED, clean: clean, counts: counts, tell: tell, merge: merge, wordOn: wordOn, apply: apply, shows: shows, lines: lines, tag: tag, files: files, near: near, names: names };
+  return { GONE: GONE, SRC: SRC, SLOW: SLOW, MISS: MISS, ENOUGH: ENOUGH, filled: filled, thin: thin, unsure: unsure, mark: mark, countsFor: counts_for, LISTED: LISTED, clean: clean, counts: counts, tell: tell, merge: merge, wordOn: wordOn, apply: apply, shows: shows, lines: lines, tag: tag, files: files, near: near, names: names };
 });
