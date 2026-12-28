@@ -123,6 +123,8 @@ const checks = [], c = (name, ok, detail) => checks.push({ name, ok: !!ok, detai
 
   /* 7. Before paying: the check, and the words of the form */
   const formOk = { lat: 14.01, lon: 121.09, pinBy: "map", lot: { tenure: "Mine", use_now: "Empty", work: "Build new", area: "200 to 500 sqm", road: "Barangay road" }, mode: "best", ideas: [] };
+  // A sheet of 34 rows once left its heading alone on a page and went to the next one.
+  c("the count sheet in the PDF measures itself first, so its heading and rows share a page", /table\(cols, rows, opt, "height"\) \+ over/.test(L("js/location_report_pdf.js")) && /if \(fits\) need\(fits\)/.test(L("js/location_report_pdf.js")));
   const sum = (env) => SCREEN.sum(SCREEN.check(formOk, Object.assign({ past: [], now: 1 }, env)));
   c("outside the sure areas an order is stopped, unless the lighter report is sold there", sum({ sure: false }).stop.some((x) => x.k === "pin") && !sum({ sure: false, light: true }).stop.length);
   c("the customer ticks that they know it is the lighter report, and the order carries the tick", sum({ sure: false, light: true }).warn.some((x) => x.k === "light" && /lighter report/.test(x.say)) && !sum({ sure: true, light: false }).warn.some((x) => x.k === "light") && logic.cleanNoted(["light"]).join() === "light");

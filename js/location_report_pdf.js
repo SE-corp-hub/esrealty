@@ -127,7 +127,8 @@
             var o = opt || {}, size = o.size || 9.5, lh = size * 1.35, hs = 8.5, hl = hs * 1.3;
             var lines = function (c, col) { return c && typeof c === "object" && (c.bar != null || c.sig !== undefined) ? [""] : wrap(c && typeof c === "object" ? c.text : c, (col.bold || (c && c.bold)) ? B : F, size, col.w - 8); };
             var headH = Math.max.apply(null, cols.map(function (c) { return wrap(c.label, B, hs, c.w - 8).length; })) * hl + 8;
-            var rowH = function (row) { return Math.max.apply(null, row.map(function (c, i) { return lines(c, cols[i]).length; })) * lh + (tight || o.close ? 5 : 8); };
+            var pad = o.pad != null ? o.pad : tight || o.close ? 5 : 8;
+            var rowH = function (row) { return Math.max.apply(null, row.map(function (c, i) { return lines(c, cols[i]).length; })) * lh + pad; };
             var total = headH + rows.reduce(function (sum, row) { return sum + rowH(row); }, 0) + (o.caption ? heightOf(o.caption, 8.5, W - 2 * M) * 0.9 + 12 : 8);
             function head() {
               var x = M;
@@ -156,7 +157,7 @@
                 if (obj && c.bar != null) { if (c.bar) bar(x + 6, y - h / 2, col.w - 12, c.bar, c.color, c.from); }
                 else if (obj && c.sig !== undefined) signal(x + 4, y - h / 2 - 5, c.sig, size);
                 else {
-                  var font = (col.bold || (obj && c.bold)) ? B : F, yy = y - (tight || o.close ? 2.5 : 4) - size + 1;
+                  var font = (col.bold || (obj && c.bold)) ? B : F, yy = y - pad / 2 - size + 1;
                   lines(c, col).forEach(function (ln) { page.drawText(ln, { x: col.align === "r" ? x + col.w - 4 - font.widthOfTextAtSize(ln, size) : x + 4, y: yy, size: size, font: font, color: (obj && c.color) || ink }); yy -= lh; });
                 }
                 x += col.w;
@@ -530,9 +531,21 @@
             var all = r.count_sheet || []; if (!all.length) return;
             var cols = [{ label: "Business", w: 176, bold: true }, { label: "Walk", w: 48, align: "r" }, { label: "People here", w: 62, align: "r" }, { label: "Usual for one", w: 66, align: "r" }, { label: "Known", w: 78, align: "r" }, { label: "  Your count", w: 69.28 }];
             var rows = all.map(function (x) { return [nice(x.name) + (x.level === 1 ? " *" : ""), reach(x.radius_km), num(x.people_here), num(x.people_typical), x.from === "likely" ? "about " + num(x.likely) : num(x.here) + (x.from === "list" ? " (list)" : " on our map"), "  ________"]; });
-            need(Math.min(rows.length, 6) * 20.8 + 110); sub("Count sheet");
-            text("Walk the distance shown from the lot and count the shops of each kind that are open. Enough people and few shops is the sign to look for.", { size: 10, color: mute, after: 6 });
-            table(cols, rows, { top: 0, caption: "* The people within the walk are on the low side for this business. Known: shops on a government licence list, the likely number, or those our map holds. Our map misses shops here." });
+            var lead = "Walk the distance shown from the lot and count the shops of each kind that are open. Enough people and few shops is the sign to look for.";
+            var opt = { top: 0, caption: "* The people within the walk are on the low side for this business. Known: shops on a government licence list, the likely number, or those our map holds. Our map misses shops here." };
+            /* A sheet to print and carry: the heading and every row on one page. A long sheet gets closer
+             * rows before it is allowed to break. */
+            var over = 4 + 11 * 1.4 + 4 + heightOf(lead, 10, W - 2 * M) + 6, fits = 0;
+            [null, 5, 4, 3].some(function (p) {
+              if (p != null) opt.pad = p;
+              var h = table(cols, rows, opt, "height") + over;
+              if (h <= BODY) fits = h;
+              return fits;
+            });
+            if (fits) need(fits); else { delete opt.pad; need(Math.min(rows.length, 6) * 20.8 + 110); }
+            sub("Count sheet");
+            text(lead, { size: 10, color: mute, after: 6 });
+            table(cols, rows, opt);
           }
           function compare(only) {
             if (lighter) return comparePeople(only);
