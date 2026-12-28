@@ -28,6 +28,7 @@
   var FIL = {
     "Your report so far": "Ang report mo sa ngayon",
     "We put the pin in the middle of {place}. Move the map a little until it sits on the exact spot.": "Inilagay namin ang pin sa gitna ng {place}. Igalaw nang kaunti ang mapa hanggang nasa mismong puwesto ito.",
+    "We cover only part of {place}, and the pin starts there. Move the map a little until it sits on the exact spot. Grey is not covered yet.": "Bahagi lang ng {place} ang sakop namin, at doon nagsisimula ang pin. Igalaw nang kaunti ang mapa hanggang nasa mismong puwesto ito. Hindi pa sakop ang kulay-abo.",
     "Pin the exact spot": "I-pin ang puwesto",
     "Put the pin back": "Ibalik ang pin",
     "Size of your lot": "Laki ng lote mo",
@@ -950,7 +951,7 @@
     var box = root.querySelector("[data-lr-mapbox]"); if (box) box.hidden = true;
     form.lat = form.lon = null; form.pinOk = form.pinSaid = false; form.way = null; saveForm(); paintArea(); paintPlace(); paintWay();
   }
-  function pinHint() { return form.pinOk && form.pinBy === "list" ? '<p class="lr-pinhint">' + ico("target") + '<span>' + E("We put the pin in the middle of {place}. Move the map a little until it sits on the exact spot.", { place: form.place.barangay }) + '</span></p>' : ""; }
+  function pinHint() { return form.pinOk && form.pinBy === "list" ? '<p class="lr-pinhint">' + ico("target") + '<span>' + E((home() || [])[4] ? "We cover only part of {place}, and the pin starts there. Move the map a little until it sits on the exact spot. Grey is not covered yet." : "We put the pin in the middle of {place}. Move the map a little until it sits on the exact spot.", { place: form.place.barangay }) + '</span></p>' : ""; }
   /* The pin of a paid order can be changed once, so the same spot is not a change. */
   function sameSpot() { return !!swap && !!order && form.lat != null && Math.hypot(form.lat - order.lat, form.lon - order.lon) < 1e-5; }
   function pinReady() { return !!areas && form.pinOk && !sameSpot(); }

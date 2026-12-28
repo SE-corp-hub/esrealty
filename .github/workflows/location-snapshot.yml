@@ -4,7 +4,8 @@ name: Location snapshot
 # from the newest free map data, and commits it when it changed. The Location report page reads
 # this file, so a visitor sees real numbers for a pin at once. The same run writes the shops people can mark as
 # closed (data/location-snapshot/shops), the list of areas a customer can choose, for the whole country (sure.json),
-# and the places of the country a spot is compared with (country.npz). About five minutes of work.
+# the places of the country a spot is compared with (country.npz), and the FDA's licensed drugstores (official.json).
+# About ten minutes of work.
 #
 # Run it by hand after a new map release, or to add a province (see tools/location/snapshot.py).
 
@@ -24,7 +25,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -35,6 +36,11 @@ jobs:
           node-version: 24
       - name: Install the calculator's tools
         run: pip install --quiet -r tools/location/requirements.txt
+      # Drugstores are counted from the FDA's licence list as well. When its site does not answer, the file stays as it is.
+      - name: Fetch the licence list
+        run: python tools/location/official.py data/location-snapshot/official.json
+      - name: Check the licence list
+        run: python tests/location_official.py
       - name: Build the Batangas snapshot
         run: python tools/location/snapshot.py Batangas 13.94 121.16 data/location-snapshot/batangas.json
       - name: List the areas where the report is sure, for the whole country

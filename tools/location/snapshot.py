@@ -55,7 +55,7 @@ def shops(A, g, folder):
     for k, b in enumerate(kinds):
         for p in A.find(b): of[p[8]].append(k)
     box = shapely.prepared.prep(g.buffer(0.012)); files = collections.defaultdict(list)
-    for p in A.P:
+    for p in A.every():
         if p[8] in of and p[2] and box.contains(shapely.Point(p[1], p[0])):
             y, x = round(p[0], 5), round(p[1], 5)
             files[f"{math.floor(y / CUT + 1e-9) * CUT:.2f}_{math.floor(x / CUT + 1e-9) * CUT:.2f}"].append([p[8], p[2][:60], y, x, of[p[8]]])

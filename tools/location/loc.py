@@ -18,6 +18,7 @@ from scipy.signal import fftconvolve
 from listed import listed  # leaves out the shops Facebook has stopped listing: listed.py beside this file
 from country import Country,COUNTRY,TOLS  # the similar places of the whole country: country.py
 from rightkind import misplaced,right  # leaves out what the shop's own name says is another trade, another town or listed twice: rightkind.py
+import official  # drugstores come from the FDA's licence list as well: official.py
 os.environ.update(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR")
 POP="/vsicurl/https://dataforgood-fb-data.s3.amazonaws.com/hrsl-cogs/hrsl_general/hrsl_general-latest.vrt"
 # business: (map categories, words in the name, km its customers come from, spending group, kind)
@@ -92,6 +93,10 @@ SPEND={"groceries":.3534,"eating out":.0557,"housing+utilities":.2294,"transport
 # Maps miss nearly all sari-sari stores. The country has about 1.3 million of them (Packworks, 2025) for 112.7 million
 # people (census, 2024): one for about every 87 people.
 ONE_FOR=87
+# Maps miss nearly all LPG shops too. In 11 towns of Batangas the energy department listed 198 licensed retail outlets
+# (31 March 2025) where the open map of December 2026 showed 4. Until that list can be read whole, the report says of
+# these kinds that the map cannot count them, in every area.
+MISSED={"LPG"}
 S=0.00125; HALF=0.45  # a grid square is about 140 m: small enough to tell 300 m from 500 m
 GROW=float(next((x[5:] for x in sys.argv if x.startswith("grow=")),1)); CENSUS=float(next((x[7:] for x in sys.argv if x.startswith("census=")),0)); sys.argv=[x for x in sys.argv if not x.startswith(("grow=","census="))]
 AUTO=len(sys.argv)>1 and sys.argv[1]=="data"
@@ -163,6 +168,7 @@ class Area:
             if p["confidence"]<.5 or "closed" in (p["operating_status"] or "") or key in seen: continue
             seen.add(key); s.P.append((la,lo,n,p["basic_category"] or "",((p["addresses"] or [{}])[0] or {}).get("locality") or "",t.get("primary") or "",(t.get("hierarchy") or [""])[0],p["confidence"],p["id"][:8]))
         gone=misplaced(s.P,s.k,{r["province"] for r in census() if r["province"]}); s.P=[p for p in s.P if p not in gone]
+        s.O={}; s.O=official.merge(s.P,s.find,(s.y0,s.y0+s.n*S,s.x0,s.x0+s.n*S))  # licensed shops that join a count, and the map's own that leave it
     def to_census(s,a,t):
         # The population map is of about 2020 and is wrong by a different amount in each town. Every town
         # whose whole outline is in the window is scaled to its own 2024 census count. A town whose count is
@@ -193,11 +199,12 @@ class Area:
     def km(s,p): return math.hypot((p[0]-s.lat)*111,(p[1]-s.lon)*111*s.k)
     def at(s,p): return f"{round((p[1]-s.lon)*111320*s.k)},{round((s.lat-p[0])*110900)}"  # metres east and south of the pin
     def find(s,b):
-        c,w=B[b][:2]; c=set(c.split()); o=[]
+        c,w=B[b][:2]; c=set(c.split()); o=[]; gone,more=s.O.get(b,((),[]))
         for p in s.P:
             filed=p[3] in c or p[5] in c
-            if (filed or re.search(w,p[2].lower())) and right(b,p[2],p[5] or p[3],not filed): o.append(p)
-        return o
+            if id(p) not in gone and (filed or re.search(w,p[2].lower())) and right(b,p[2],p[5] or p[3],not filed): o.append(p)
+        return o+more
+    def every(s): return s.P+[p for _,more in s.O.values() for p in more]  # the map's places and the licensed shops
     def core(s):
         m=np.zeros((s.n,s.n),bool); e=int(.1/S); m[e:-e,e:-e]=True; return m
 def site(lat,lon):
@@ -456,6 +463,7 @@ def data(lat,lon):
             **({"more_at":" ".join(str(round(100*float((v>k).mean()))) for k in range(min(here,60)+6))} if v.size else {}),
             # Where the others stand, for the map of competitors: the 60 nearest, as text "x,y" in metres.
             **({"likely":rounded(hold[r]/ONE_FOR)} if b=="sari-sari store" else {}),
+            **({"official":official.says(b)} if official.says(b) else {}),**({"missed":True} if b in MISSED else {}),
             **({"dots":" ".join(A.at(p) for p in sorted(f,key=A.km)[:60] if A.km(p)<=r)} if FULL else {})})
     out["businesses"]=sorted(B_,key=lambda x:x["here"]/(x["usual"]+.5))
     bad=[]
