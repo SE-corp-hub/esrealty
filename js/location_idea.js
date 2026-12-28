@@ -127,7 +127,10 @@
     var biz = r.businesses || [], top = biz[0], rings = (r.people || {}).rings || [], loc = r.location || {};
     var r1 = rings.filter(function (x) { return x.km === 1; })[0], walk = ((r.access || {}).walkers || {}).min10, near = function (v) { v = Math.round(Number(v) || 0); var p = Math.pow(10, Math.max(0, String(v).length - 2)); return nf(Math.round(v / p) * p); };
     var out = { biz: "Businesses checked at this spot", people: "People and spending nearby", place: "The land around the spot", next: "What to do next" };
-    if (top) {
+    var groups = (r.about || {}).tier === "lighter" && (r.verdict || {}).groups;
+    // The lighter report sorts by the people who live within a walk, and compares no shops.
+    if (groups) out.biz = groups.enough.length > 1 ? "Enough people for " + groups.enough.length + " kinds of small business" : groups.enough.length ? "Enough people for one kind of small business" : groups.low.length ? "People on the low side for every small shop" : "Too few people for a small shop";
+    else if (top) {
       var here = Number(top.here) || 0, usual = Number(top.usual) || 0, name = title(top.name), bare = nounOf(top.name).replace(/^an? /, "") || name;
       out.biz = here === 0 && top.unsure ? "Our map misses shops here"
         : here === 0 && usual > 0 ? "No " + bare + " within " + reach(top.radius_km)

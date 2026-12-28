@@ -456,6 +456,7 @@
         var pct = function (v) { return Math.max(1.5, 100 * v / p.top).toFixed(1); }, wide = p.top > 5 ? 7 : 5;
         var here = p.bars ? '<span class="lr-rv-bar"><i style="width:' + pct(p.here) + '%"></i></span>' : p.here ? grid(p.glyph, p.here, wide, function () { return "on"; }, p.here + " here") : grid(p.glyph, 1, wide, function () { return "none"; }, "None on the map");
         var usual = p.bars ? '<span class="lr-rv-bar lr-rv-usual"><i style="margin-left:' + (100 * p.lo / p.top).toFixed(1) + '%;width:' + Math.max(1.5, 100 * (p.hi - p.lo) / p.top).toFixed(1) + '%"></i></span>' : p.hi ? grid(p.glyph, p.hi, wide, function (k) { return k < p.lo ? "off" : "line"; }, p.usual + " in similar places") : grid(p.glyph, 1, wide, function () { return "none"; }, "None in similar places");
+        if (p.loose) return '<dl class="lr-rv"><dt>' + esc(p.label || "On our map") + '<b>' + esc(nf(p.here)) + '</b></dt><dd>' + here + '</dd></dl>';
         return '<dl class="lr-rv"><dt>Here<b>' + esc(nf(p.here)) + '</b></dt><dd>' + here + '</dd><dt>Similar places<b>' + esc(p.usual) + '</b></dt><dd>' + usual + '</dd></dl>';
       },
       road: function (p) {
@@ -473,9 +474,10 @@
     };
     function rankPanel(r) {
       var top = INFO.ranking(r, 3); if (top.length < 2) return "";
-      return '<section class="lr-panel lr-panel-rank"><header><h3>' + (top[0].unsure ? "First in the ranking" : "Best backed at this spot") + '</h3></header><ol class="lr-podium">' + top.map(function (x) {
-        return '<li' + (x.n === 1 ? ' class="on"' : "") + '><i>' + x.n + '</i><div><p><b>' + esc(x.name) + '</b>' + (x.asked ? '<em>Your idea</em>' : "") + '</p><small>' + esc(x.says) + '</small><span class="lr-rv-bar lr-rv-full"><i style="width:' + (x.here ? Math.max(2, Math.min(100, 100 * x.here / x.top)) : 0).toFixed(1) + '%"></i></span></div></li>'; }).join("") +
-        '</ol><p class="lr-one">The bar shows how full the area is already.</p><button type="button" class="lr-see" data-lr-jump="lr-s-biz">Compare them all</button></section>';
+      var lighter = ((r || {}).about || {}).tier === "lighter";
+      return '<section class="lr-panel lr-panel-rank"><header><h3>' + (lighter ? "First by the people nearby" : top[0].unsure ? "First in the ranking" : "Best backed at this spot") + '</h3></header><ol class="lr-podium">' + top.map(function (x) {
+        return '<li' + (x.n === 1 ? ' class="on"' : "") + '><i>' + x.n + '</i><div><p><b>' + esc(x.name) + '</b>' + (x.asked ? '<em>Your idea</em>' : "") + '</p><small>' + esc(x.says) + '</small><span class="lr-rv-bar lr-rv-full"><i style="width:' + (x.fill != null ? Math.max(2, 100 * x.fill) : x.here ? Math.max(2, Math.min(100, 100 * x.here / x.top)) : 0).toFixed(1) + '%"></i></span></div></li>'; }).join("") +
+        '</ol><p class="lr-one">' + (lighter ? "The bar is full where as many people live within a walk as one shop of the kind usually has. The shops are not compared." : "The bar shows how full the area is already.") + '</p><button type="button" class="lr-see" data-lr-jump="lr-s-biz">Compare them all</button></section>';
     }
     function markOf(x) { return '<em class="lr-mark lr-mark-' + x.level + '">' + ico(MARKS[x.level]) + esc(x.mark) + '</em>'; }
     function panel(x) {

@@ -1,5 +1,5 @@
 import {
-  cleanFacts, cleanMobile, cleanNoted, cleanPlace, cleanShops, contactMatches, DEFAULT_PRICE_CENTAVOS, inPhilippines, isLinkCode, isOrderNo, isPhMobile, linkCode,
+  cleanFacts, cleanMobile, cleanNoted, cleanPlace, cleanShops, contactMatches, DEFAULT_LIGHT_PRICE_CENTAVOS, DEFAULT_PRICE_CENTAVOS, reportFor, inPhilippines, isLinkCode, isOrderNo, isPhMobile, linkCode,
   looksLikeEmail, looksLikePhone, manilaLabel, maskContact, mergeShops, noticeText, numberGuard, ORDER_EXPIRES_MS, orderNoFrom,
   NOT_COVERED, PRIVACY_NOTICE_VERSION, PRODUCT, readPaidEvent, readRefundEvent, readSession, readySlot, refundRefusal, sameOrder, sameText, sha256Hex, SHOPS_MOST, str, sureAt, validateOrder,
   validateReport, verifyPaymongoSignature, wrongSpot, type SessionPay,
@@ -134,12 +134,15 @@ async function settings(ctx: Ctx) {
     const { data } = await ctx.admin.from("site_settings").select("value").eq("key", "locationReport").maybeSingle();
     if (data && data.value && typeof data.value === "object") v = data.value;
   } catch (_e) { /* table not there yet: defaults, switched off */ }
-  const price = Number(v.priceCentavos);
+  const price = Number(v.priceCentavos), light = Number(v.lightPriceCentavos);
   const cap = Number(v.dailyCap);
   const cutoff = Number(v.cutoffHour);
   return {
     enabled: v.enabled === true,
     priceCentavos: Number.isInteger(price) && price >= 2000 && price <= 10_000_000 ? price : DEFAULT_PRICE_CENTAVOS,
+    // The lighter report for the areas outside the sure list, and its price. Off unless the owner switched it on.
+    lighter: v.lighter === true,
+    lightPriceCentavos: Number.isInteger(light) && light >= 2000 && light <= 10_000_000 ? light : DEFAULT_LIGHT_PRICE_CENTAVOS,
     dailyCap: Number.isInteger(cap) && cap >= 0 && cap <= 200 ? cap : 5,
     cutoffHour: Number.isInteger(cutoff) && cutoff >= 6 && cutoff <= 20 ? cutoff : 14,
     sellerName: str(v.sellerName, 160),
@@ -418,6 +421,8 @@ async function getConfig(ctx: Ctx) {
     enabled: s.enabled && !!PAYMONGO_SECRET_KEY && due !== null,
     paused: s.enabled && due === null,
     price_centavos: s.priceCentavos,
+    lighter: s.lighter,
+    light_price_centavos: s.lightPriceCentavos,
     ready_by: due ? new Date(due).toISOString() : null,
     seller: { name: s.sellerName, address: s.sellerAddress, tin: s.sellerTin },
     notice_version: PRIVACY_NOTICE_VERSION,
@@ -430,15 +435,19 @@ async function getConfig(ctx: Ctx) {
 // The areas a report can be ordered for. The file comes from the site itself and changes every month, so it is read
 // again after an hour. When the site does not answer, the page's own check has to do: a sale is not refused for that.
 let areas: any = null, areasAt = 0;
-async function coveredPlace(lat: number, lon: number, chosen: any) {
+async function coveredPlace(lat: number, lon: number, chosen: any, s: { lighter: boolean; priceCentavos: number; lightPriceCentavos: number }, seen?: number) {
   if (!areas || Date.now() - areasAt > 3600_000) {
     try {
       const r = await fetch(SITE_URL + "/data/location-snapshot/sure.json", { signal: QUICKLY() }), d = r.ok ? await r.json() : null;
       if (!d || !Array.isArray(d.towns) || !d.towns.length) throw new Error("status " + r.status);
       areas = d; areasAt = Date.now();
-    } catch (err) { console.error("report-order areas", (err as Error).message); if (!areas) return cleanPlace(chosen); }
+    } catch (err) {
+      console.error("report-order areas", (err as Error).message);
+      // Without the list, the price the customer saw says which report the page offered.
+      if (!areas) return s.lighter && seen === s.lightPriceCentavos && seen !== s.priceCentavos ? reportFor(null, chosen, s) : { place: cleanPlace(chosen), tier: "full" as const, price: s.priceCentavos };
+    }
   }
-  return sureAt(areas, lat, lon, chosen);
+  return reportFor(sureAt(areas, lat, lon, chosen), chosen, s);
 }
 
 async function createOrder(ctx: Ctx, req: Request) {
@@ -448,17 +457,18 @@ async function createOrder(ctx: Ctx, req: Request) {
   if (!s.enabled && !(await staff(ctx, req))) return json({ error: "Location reports are not open for orders yet" }, 403);
   const v = validateOrder(body);
   if (!v.ok) return json({ error: v.error }, 400);
-  const covered = await coveredPlace(v.order.lat, v.order.lon, v.order.place);
+  const seen = Number(body.price_seen);
+  const covered = await coveredPlace(v.order.lat, v.order.lon, v.order.place, s, seen);
   if (!covered) return json({ error: NOT_COVERED }, 400);
-  v.order.place = covered;
+  v.order.place = covered.place;
+  const price = covered.price;
   // Twenty, not five: a mobile network puts many customers behind one address.
   if (!(await allow(ctx, "order", 20))) return json({ error: "Too many orders from this connection. Please try again in an hour" }, 429);
   const due = await promise(ctx, s, Date.now());
   if (due === null) return json({ error: "Orders are paused for now. Please try again tomorrow" }, 503);
   if (!PAYMONGO_SECRET_KEY) return json({ error: "Online payment is not set up yet" }, 503);
   // The page may have been open since before the price changed. Nobody pays a price they did not see.
-  const seen = Number(body.price_seen);
-  if (body.price_seen != null && seen !== s.priceCentavos) return json({ error: "The price has changed. Look at the new price, then press Pay again", price_centavos: s.priceCentavos }, 409);
+  if (body.price_seen != null && seen !== price) return json({ error: "The price has changed. Look at the new price, then press Pay again", price_centavos: price, report: covered.tier }, 409);
 
   const key = str(req.headers.get("idempotency-key") || "", 200) || null;
   let order: any = null;
@@ -471,7 +481,7 @@ async function createOrder(ctx: Ctx, req: Request) {
       if ((await paidAlready(ctx, order)) === true) order.status = "paid";
       else {
         await expireCheckout(order.paymongo_session_id);
-        const { data: fresh, error } = await ctx.admin.from("report_orders").update({ ...v.order, status: "awaiting_payment", price_centavos: s.priceCentavos }).eq("id", order.id).in("status", ["awaiting_payment", "expired"]).select("*").maybeSingle();
+        const { data: fresh, error } = await ctx.admin.from("report_orders").update({ ...v.order, status: "awaiting_payment", price_centavos: price }).eq("id", order.id).in("status", ["awaiting_payment", "expired"]).select("*").maybeSingle();
         if (error) { console.error("report-order retry", error.message); throw new HttpError(500, "Could not save the order. Please try again"); }
         if (fresh) order = fresh;
       }
@@ -491,7 +501,7 @@ async function createOrder(ctx: Ctx, req: Request) {
       const code = await linkCode(ctx.pepper, id, orderNo);
       const { data, error } = await ctx.admin.from("report_orders").insert({
         id, order_no: orderNo, link_hash: await sha256Hex(code), status: "awaiting_payment", product: PRODUCT,
-        price_centavos: s.priceCentavos, ...v.order, consent_at: now, notice_version: PRIVACY_NOTICE_VERSION,
+        price_centavos: price, ...v.order, consent_at: now, notice_version: PRIVACY_NOTICE_VERSION,
         idempotency_key: key, checkout_at: now,
       }).select("*").maybeSingle();
       if (data) order = data;
@@ -542,10 +552,15 @@ async function saveFacts(ctx: Ctx, req: Request, orderNo: string) {
     const lat = Number(pin.lat), lon = Number(pin.lon);
     if (!inPhilippines(lat, lon)) return json({ error: "The pin must be on land in the Philippines" }, 400);
     if (o.pin_changes >= 1) return json({ error: "The pin was already changed once" }, 409);
-    const covered = await coveredPlace(lat, lon, pin.place);
+    const was = (o.place || {}).report === "lighter" ? "lighter" : "full";
+    // A paid lighter order keeps its one pin change when the lighter report has been switched off since.
+    const now = await settings(ctx), s = was === "lighter" ? { ...now, lighter: true } : now;
+    const covered = await coveredPlace(lat, lon, pin.place, s, was === "lighter" ? s.lightPriceCentavos : undefined);
     if (!covered) return json({ error: NOT_COVERED }, 400);
+    // The two reports have two prices, so a pin cannot move from the area of one into the area of the other.
+    if (covered.tier !== was) return json({ error: was === "lighter" ? "The new spot is in an area that gets the full report, at another price. Choose a spot nearer the first one, or ask us" : "The new spot is outside the area of the full report you paid for. Choose a spot nearer the first one, or ask us" }, 400);
     patch.lat = Math.round(lat * 1e6) / 1e6; patch.lon = Math.round(lon * 1e6) / 1e6;
-    patch.place = covered; patch.pin_changes = 1; patch.snapshot = null;
+    patch.place = covered.place; patch.pin_changes = 1; patch.snapshot = null;
     // What was said of the shops belongs to the old spot when the pin moved farther than a short walk.
     if (Math.hypot((lat - o.lat) * 111000, (lon - o.lon) * 108000) > 300) patch.shops = [];
   }

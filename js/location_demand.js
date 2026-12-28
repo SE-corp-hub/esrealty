@@ -49,6 +49,7 @@
       : { level: null, text: "No household spending figure fits this business." };
     var more = Math.round(usual) - here;
     out.room = b.likely != null ? { level: null, text: "Maps miss most of them. About " + nf(b.likely) + (b.likely === 1 ? " is" : " are") + " likely within " + WAY.reach(b.radius_km) + ", so count on foot." }
+      : b.loose ? { level: null, text: (here ? "Our map shows " + nf(here) : "Our map shows none") + " within " + WAY.reach(b.radius_km) + ". Shops are not compared in this lighter report, so count on foot." }
       : here === 0 && b.unsure ? { level: null, text: "Our map misses shops here, so it cannot say. Check Google Maps first." }
       : usual < 0.5 && here === 0 ? { level: null, text: "Similar places rarely have one, so the map cannot say." }
       : { level: here < lo || (more >= 1 && here < 0.6 * usual) ? 2 : here <= hi ? 1 : 0, more: Math.max(0, more),

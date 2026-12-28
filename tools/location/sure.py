@@ -17,6 +17,16 @@
 # does not add to how full the map is. Its name and borders are PSA's
 # (PSGC), from github.com/faeldon/philippines-json-maps (MIT). Its pin starts on dry land: the report makes nothing for a
 # pin in a river. About three minutes; run it with each release of the map.
+#
+# Two more files come out beside it, for the lighter report that every other lived-in barangay can order:
+#   need.json    for each kind of business, the people who live around its shops where the map is thin (under ENOUGH
+#                places within 1 km): the level three in four of them pass, and the middle one. loc.py reads it at a
+#                thinly mapped pin. There the mapped shops of the region stand in its few well-mapped centres, so their
+#                own figures set the bar far too high (a town centre of 4,700 people heard "too few people" for a bakery).
+#   areas/       every barangay where people live, a file for each province: its name, where its pin starts (the dry
+#                point nearest to its most lived-in dot), the people within 1 km of that, how many kinds of small
+#                business have enough people there and how many are on the low side, and which report it gets
+#                (2 full, 1 full in part of it, 0 lighter). The form's lists read them.
 import sys,os,re,io,csv,json,math,time,zipfile,hashlib,urllib.request,collections,numpy as np
 ARGS=sys.argv[1:]; sys.argv=sys.argv[:1]
 import loc,rasterio,shapely,pyarrow.dataset as ds,concurrent.futures as cf
@@ -35,6 +45,7 @@ LAT0,LON0,NY,NX,D=4.0,116.0,7000,4600,.0025
 MARGIN=1.06; SHARE=.5; ENOUGH=175  # ENOUGH: js/location_shops.js
 PART=500  # a barangay where fewer than half live at sure dots is still listed when this many people do: in part
 STAY=["hotel/inn","private pool/resort","vacation rental/campsite"]  # LODGING in quick_report.js
+NEED_FROM=100  # a kind gets a line in need.json when this many of its shops stand in thinly mapped places
 def disc(km):
     m=int(km/111/D)+2; t=(np.arange((2*m+1)*5)-((2*m+1)*5-1)/2)/5*D*111; k=math.cos(math.radians(12.5))
     return (np.hypot(t[:,None],t[None,:]*k)<=km).reshape(2*m+1,5,2*m+1,5).mean(axis=(1,3)).astype("float32")
@@ -107,6 +118,17 @@ def table(path,A,R,X,of_kind,towns):
     np.savez_compressed(path,release=loc.rel.split("/")[-1],lat0=LAT0,lon0=LON0,step=D,kinds=list(loc.B),row=i.astype("uint16"),col=j.astype("uint16"),w=w.astype("uint8"),town=towns[A[i,j]].astype("uint16"),
         p1=figures(R["p1"],lambda g:4000*np.log(g+1)),p5=figures(R["p5"],lambda g:4000*np.log(g+1)),n05=figures(R["n05"],lambda g:g),t3=figures(R["t3"],lambda g:g),n=n)
     return len(i)
+
+# ---- the people a shop of each kind has around it where the map is thin (need.json) ----
+def need(path,P,R,X,of_kind):
+    i,j=np.clip(((X-(LAT0,LON0))/D).astype(int),0,(NY-1,NX-1)).T; thin=R["n1"][i,j]<ENOUGH; rings={1:R["p1"]}; out={}
+    for k,(b,v) in enumerate(loc.B.items()):
+        if v[2] not in rings: rings[v[2]]=ring(P,v[2])
+        s=of_kind[k][thin[of_kind[k]]]; a=rings[v[2]][i[s],j[s]]
+        if len(a)>=NEED_FROM: out[b]=[len(a),*(loc.rounded(x) for x in np.quantile(a,[.25,.5]))]
+    out["sari-sari store"]=[0,loc.ONE_FOR,loc.ONE_FOR]  # as in loc.py: one for every 87 people
+    with open(path,"w",encoding="utf-8") as f: json.dump({"v":1,"release":loc.rel.split("/")[-1],"made":time.strftime("%Y-%m-%d"),"thin_under":ENOUGH,"kinds":out},f,separators=(",",":"))
+    return out,rings
 
 # ---- one dot ----
 def start(rings,land):
@@ -191,7 +213,7 @@ def main(out):
     # The barangays. One smaller than a dot (a city block in Manila) is judged by the dot its middle stands in.
     n=len(B)+1; all_=np.bincount(A.ravel(),P.ravel(),n); ok=np.bincount(A.ravel(),(P*G).ravel(),n); of=collections.defaultdict(list)
     for i,j in np.argwhere(G): of[A[i,j]].append((int(i),int(j)))
-    T=collections.defaultdict(list); used=set(); wet=water()
+    T=collections.defaultdict(list); used=set(); wet=water(); full={}
     for k,(p2,p3,p4,name,g) in enumerate(B,1):
         mid=g.representative_point(); at=(int((mid.y-LAT0)/D),int((mid.x-LON0)/D))
         whole=all_[k]<=0 or ok[k]>=SHARE*all_[k]
@@ -206,10 +228,32 @@ def main(out):
         for i,j in sorted(cells):
             if runs and runs[-3]==i and runs[-2]+runs[-1]==j: runs[-1]+=1
             else: runs+=[i,j,1]
-        T[pn,f"{tn} ({part.split(' I/')[0]})" if part else tn].append([re.sub(r"\s*\((Pob\.?|Poblacion)\)"," (Poblacion)",name),*pin,runs,*([] if whole else [1])]); used|=set(cells)
+        T[pn,f"{tn} ({part.split(' I/')[0]})" if part else tn].append([re.sub(r"\s*\((Pob\.?|Poblacion)\)"," (Poblacion)",name),*pin,runs,*([] if whole else [1])]); used|=set(cells); full[k]=(pin,2 if whole else 1)
     order=lambda s:[int(x) if x.isdigit() else x.lower() for x in re.split(r"(\d+)",s)]
     towns=[[p,tn,sorted(T[p,tn],key=lambda b:order(b[0]))] for p,tn in sorted(T)]
     with open(out,"w",encoding="utf-8") as f: json.dump({"v":1,"release":loc.rel.split("/")[-1],"made":time.strftime("%Y-%m-%d"),"borders":BORDERS[2],"lat0":LAT0,"lon0":LON0,"step":D,"towns":towns},f,ensure_ascii=False,separators=(",",":"))
     say(f"{sum(len(x[2]) for x in towns):,} barangays ({sum(len(b)>4 for x in towns for b in x[2]):,} of them in part) in {len(towns)} towns of {len({x[0] for x in towns})} provinces; people at sure spots {sum(P[c] for c in used)/P.sum():.1%}; {os.path.getsize(out)/1e3:.0f} KB;")
     print("people at dots with enough places:",{k:f"{v/P.sum():.1%}" for k,v in why.most_common()})
+    # ---- need.json and areas/: every barangay where people live ----
+    here=os.path.dirname(os.path.abspath(out)); line,rings=need(os.path.join(here,"need.json"),P,R,X,of_kind); say(f"need.json: {len(line)} kinds;")
+    micro=[(rings[v[2]],*line[b][1:]) for b,v in loc.B.items() if b not in loc.BIGGER and b in line]
+    # The most lived-in dot of each barangay: the one of its own dots with the most people within 500 m.
+    i,j=np.nonzero((A>0)&(P>0)); o=np.lexsort((-rings[.5][i,j],A[i,j])); i,j=i[o],j[o]; first=np.r_[True,A[i,j][1:]!=A[i,j][:-1]]; best={int(A[a,c]):(int(a),int(c)) for a,c in zip(i[first],j[first])}
+    S=collections.defaultdict(lambda:collections.defaultdict(list)); none=0
+    for k,(p2,p3,p4,name,g) in enumerate(B,1):
+        if k in full: pin,mark=full[k]; c=(int((pin[0]-LAT0)/D),int((pin[1]-LON0)/D))
+        else:
+            mid=g.representative_point(); c=best.get(k) or (int((mid.y-LAT0)/D),int((mid.x-LON0)/D)); mark=0
+            if not (0<=c[0]<NY and 0<=c[1]<NX) or R["p1"][c]<1: none+=1; continue  # nobody on the population map
+            pin=start_at([c],[1],g,wet)
+            if not pin: none+=1; continue
+        part=town.get(p4//1000*1000) if p4//1000*1000!=p3 else None; pn,tn=tidy(prov.get(p2,""),town[p3])
+        S[pn][f"{tn} ({part.split(' I/')[0]})" if part else tn].append([re.sub(r"\s*\((Pob\.?|Poblacion)\)"," (Poblacion)",name),*pin,loc.rounded(R["p1"][c]),sum(1 for g_,lo,mid in micro if g_[c]>=mid),sum(1 for g_,lo,mid in micro if lo<=g_[c]<mid),mark])
+    folder=os.path.join(here,"areas"); os.makedirs(folder,exist_ok=True); slug=lambda p:re.sub(r"[^a-z0-9]+","-",p.lower()).strip("-"); index=[]
+    for f in os.listdir(folder): os.remove(os.path.join(folder,f))
+    for pn in sorted(S):
+        rows=[[tn,sorted(S[pn][tn],key=lambda b:order(b[0]))] for tn in sorted(S[pn])]; index.append([pn,slug(pn),sum(len(r[1]) for r in rows),sum(b[6]>0 for r in rows for b in r[1])])
+        with open(os.path.join(folder,slug(pn)+".json"),"w",encoding="utf-8") as f: json.dump({"v":1,"province":pn,"towns":rows},f,ensure_ascii=False,separators=(",",":"))
+    with open(os.path.join(folder,"index.json"),"w",encoding="utf-8") as f: json.dump({"v":1,"release":loc.rel.split("/")[-1],"made":time.strftime("%Y-%m-%d"),"kinds":len(micro),"provinces":index},f,ensure_ascii=False,separators=(",",":"))
+    say(f"areas/: {sum(x[2] for x in index):,} barangays in {len(index)} provinces, {sum(x[3] for x in index):,} of them with the full report; {none:,} with nobody on the population map or no dry point;")
 if __name__=="__main__": main(ARGS[0])

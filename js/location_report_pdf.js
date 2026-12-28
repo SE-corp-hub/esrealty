@@ -309,6 +309,8 @@
            * question. A report without the questions (no business was ranked) opens with the dial and the verdict. ---- */
           var BR = S && C && bizAll.length ? window.ESREALTY_LR_BRIEF || null : null, bb = BR && S.bizOf(r, no), bi = BR && S.inputsOf(r, no, lot, bb), ten = BR ? BR.questions(r, bb, bi, lot, (order || {}).goal || {}) : [], TONE = { good: ok, careful: accent, problem: bad, check: mute };
           var IN = BR && window.ESREALTY_LR_INFO || null, score = Math.max(0, Math.min(100, Number(v.score) || 0));
+          // The lighter report, for a spot outside the sure areas: no score, the people within 1 km in its place.
+          var lighter = a.tier === "lighter", ring1 = ((people.rings || []).filter(function (x) { return x.km === 1; })[0] || {}).mid || 0, near1km = num(Y && Y.within(r, 1) != null ? Y.two(Y.within(r, 1)) : ring1);
           // The drawings of the panels, each inside the room it is given.
           var PICS = {
             count: function (q, x, yy, w, h, st) {
@@ -320,7 +322,7 @@
               var says = wrap(q.says, B, 7.5, w).length * 10.2; yy -= crowdOf(q.glyph, 100, 25, x, yy, w, h - says - 3, 9, function (i) { return { color: i < q.on ? st.on : st.off, opacity: i < q.on && q.under ? 0.5 : 1 }; }) + 3; textAt(q.says, x, yy, w, { size: 7.5, bold: true, color: st.text });
             },
             rivals: function (q, x, yy, w, h, st) {
-              [["Here", num(q.here), 0, q.here], ["Similar", q.usual, q.lo, q.hi]].forEach(function (t, i) {
+              (q.loose ? [[q.label || "On our map", num(q.here), 0, q.here]] : [["Here", num(q.here), 0, q.here], ["Similar", q.usual, q.lo, q.hi]]).forEach(function (t, i) {
                 page.drawText(t[0], { x: x, y: yy - 7, size: 7.5, font: F, color: st.say }); page.drawText(clean(t[1]), { x: x, y: yy - 17, size: 9.5, font: B, color: st.text });
                 if (q.bars) strip2(x + 52, yy - 13, w - 52, t[2] / q.top, t[3] / q.top, st, i ? grey : st.on);
                 else crowdOf(q.glyph, Math.max(1, t[3]), q.top > 7 ? 14 : 7, x + 52, yy, w - 52, 19, 13, function (j) { return !t[3] ? { borderColor: grey, borderWidth: 1.4, borderDashArray: [3, 2.5] } : i ? (j < t[2] ? { color: grey } : { borderColor: st.on, borderWidth: 1.4 }) : { color: st.on }; });
@@ -362,10 +364,11 @@
             y -= 26;
             text(where + "   (" + Number(p.lat).toFixed(5) + ", " + Number(p.lon).toFixed(5) + ")", { size: 10, color: mute, after: 14 });
             var score = Math.max(0, Math.min(100, Number(v.score) || 0)), dial = 118, top0 = y, tx = M + dial + 22;
-            arc(M, y, 50, 1, line, 9); arc(M, y, 50, score / 100, accent, 9);
-            var sc = clean(v.score);
-            page.drawText(sc, { x: M + dial / 2 - B.widthOfTextAtSize(sc, 34) / 2, y: y - dial / 2 - 8, size: 34, font: B, color: ink });
-            page.drawText("out of 100", { x: M + dial / 2 - F.widthOfTextAtSize("out of 100", 9) / 2, y: y - dial / 2 - 22, size: 9, font: F, color: mute });
+            // A lighter report has no score: the people within 1 km stand where the dial would be.
+            arc(M, y, 50, 1, line, 9); if (!lighter) arc(M, y, 50, score / 100, accent, 9);
+            var sc = lighter ? near1km : clean(v.score), under = lighter ? "people within 1 km" : "out of 100", sz = lighter ? 24 : 34;
+            page.drawText(sc, { x: M + dial / 2 - B.widthOfTextAtSize(sc, sz) / 2, y: y - dial / 2 - 8, size: sz, font: B, color: ink });
+            page.drawText(under, { x: M + dial / 2 - F.widthOfTextAtSize(under, lighter ? 7.5 : 9) / 2, y: y - dial / 2 - 22, size: lighter ? 7.5 : 9, font: F, color: mute });
             var sentence = wrap(v.sentence, B, 17, W - M - tx), sy = y - Math.max(0, (dial - 20 - sentence.length * 22 - 22) / 2);
             sentence.forEach(function (ln) { page.drawText(ln, { x: tx, y: sy - 17, size: 17, font: B, color: ink }); sy -= 22; });
             var conf = { high: ["We are very sure (high confidence)", 3], medium: ["We are fairly sure (medium confidence)", 2], low: ["We are less sure (low confidence)", 1] }[v.confidence] || ["", 0];
@@ -381,7 +384,7 @@
           if (BR) {
             table([{ label: "Question", w: 160, bold: true }, { label: "Mark", w: 62 }, { label: "Answer", w: full - 222 }], ten.map(function (x) { return [x.q, { text: x.mark, bold: true, color: TONE[x.level] }, x.a]; }),
               { size: 10, title: BR.lead(ten) + ": " + BR.tally(ten), caption: "For " + BR.a(bb) + ". " + BR.short(ten) + " Good: the figures back it. Careful: they are mixed. You check: no map can answer it. The proof of each answer is on the pages that follow." });
-            section("Why this score", IN ? 190 : 300);
+            section(lighter ? "Why this answer" : "Why this score", IN ? 190 : 300);
           }
           /* The first page as a poster. The panels stand three in a row, as on a wide screen; the last takes what is left. */
           function poster() {
@@ -397,13 +400,15 @@
             // The dial stands on the edge of the photo.
             var cx = M + 50, cy = top - strip - (strip ? 6 : 64), sc = clean(v.score), tx = cx + 74, ty = top - strip - 12;
             page.drawCircle({ x: cx, y: cy, size: 59, color: white });
-            arc(cx - 52, cy + 52, 44, 1, line, 8); arc(cx - 52, cy + 52, 44, score / 100, TONE[G.level], 8);
-            page.drawText(sc, { x: cx - B.widthOfTextAtSize(sc, 32) / 2, y: cy - 8, size: 32, font: B, color: ink });
-            page.drawText("out of 100", { x: cx - F.widthOfTextAtSize("out of 100", 8.5) / 2, y: cy - 20, size: 8.5, font: F, color: mute });
+            arc(cx - 52, cy + 52, 44, 1, line, 8); if (!lighter) arc(cx - 52, cy + 52, 44, score / 100, TONE[G.level], 8);
+            if (lighter) { sc = near1km; G = { level: "light", says: "Lighter report" }; }
+            var under = lighter ? "people within 1 km" : "out of 100", sz = lighter ? 22 : 32;
+            page.drawText(sc, { x: cx - B.widthOfTextAtSize(sc, sz) / 2, y: cy - 8, size: sz, font: B, color: ink });
+            page.drawText(under, { x: cx - F.widthOfTextAtSize(under, lighter ? 7 : 8.5) / 2, y: cy - 20, size: lighter ? 7 : 8.5, font: F, color: mute });
             ty -= textAt(where + "   (" + Number(p.lat).toFixed(5) + ", " + Number(p.lon).toFixed(5) + ")", tx, ty, W - M - tx, { size: 9, color: mute }) + 3;
             var fs = 16; while (fs > 11 && wrap(v.sentence, B, fs, W - M - tx).length > 3) fs--;
             wrap(v.sentence, B, fs, W - M - tx).forEach(function (ln) { page.drawText(ln, { x: tx, y: ty - fs, size: fs, font: B, color: ink }); ty -= fs * 1.25; });
-            ty -= 6; page.drawText(G.says, { x: tx, y: ty - 9, size: 9.5, font: B, color: TONE[G.level] });
+            ty -= 6; page.drawText(G.says, { x: tx, y: ty - 9, size: 9.5, font: B, color: TONE[G.level] || ink });
             var sure = { high: ["We are very sure", 3], medium: ["We are fairly sure", 2], low: ["We are less sure", 1] }[v.confidence], sx = tx + B.widthOfTextAtSize(G.says, 9.5) + 16;
             if (sure) { [0, 1, 2].forEach(function (i) { page.drawCircle({ x: sx + i * 8, y: ty - 5.8, size: 2.7, color: i < sure[1] ? accent : undefined, borderColor: i < sure[1] ? accent : grey, borderWidth: 0.8 }); }); page.drawText(sure[0], { x: sx + 24, y: ty - 9, size: 9.5, font: B, color: ink }); }
             ty = Math.min(ty - 24, cy - 66);
@@ -414,7 +419,7 @@
             order4.forEach(function (lv) { ten.filter(function (q) { return q.level === lv; }).forEach(function () { page.drawRectangle(Object.assign({ x: M + k * (seg + 3), y: ty - 6, width: seg, height: 6 }, lv === "check" ? { color: white, borderColor: mute, borderWidth: 0.8 } : { color: TONE[lv] })); k++; }); });
             ty -= 14; ty -= textAt(forWhom + ". Page 2 has the answers in words, and the proof is on the pages after it.", M, ty, full, { size: 8.5, color: mute }) + 7;
             var I2 = IN.panels(ten, r, bb, bi), rank = IN.ranking(r, 3), todo = IN.todo(r), cells = [];
-            if (rank.length > 1) cells.push({ q: rank[0].unsure ? "First in the ranking" : "Best backed at this spot", dark: true, draw: drawRank });
+            if (rank.length > 1) cells.push({ q: lighter ? "First by the people nearby" : rank[0].unsure ? "First in the ranking" : "Best backed at this spot", dark: true, draw: drawRank });
             I2.panels.forEach(function (x) { cells.push(x); });
             if (todo.length) cells.push({ q: "Do this next", dark: true, draw: drawNext });
             var rows = Math.ceil(cells.length / 3), cw = full / 3, alone = rows > 1 && cells.length % 3 === 1 && cells[cells.length - 1].dark, ch2 = Math.min(215, (ty - FOOT - 8 - (alone ? 66 : 0)) / (alone ? rows - 1 : rows)), BG = { want: soft, bills: soft, crowd: sand, people: accent };
@@ -449,8 +454,8 @@
               page.drawText(String(q.n), { x: x + 7 - B.widthOfTextAtSize(String(q.n), 8) / 2, y: yy - 10.8, size: 8, font: B, color: st.text });
               var nm = clean(q.name), ns = 9.5; while (ns > 7 && B.widthOfTextAtSize(nm, ns) > w - 21) ns -= 0.5;
               page.drawText(nm, { x: x + 20, y: yy - 8, size: ns, font: B, color: st.text });
-              page.drawText(clean((q.asked ? "Your idea. " : "") + q.says), { x: x + 20, y: yy - 17.5, size: 7.5, font: F, color: st.say });
-              if (step > 27) strip2(x + 20, yy - 26, w - 20, 0, q.here ? Math.max(0.02, Math.min(1, q.here / q.top)) : 0, st); yy -= step;
+              page.drawText(clean((q.asked ? "Your idea. " : "") + (q.short || q.says)), { x: x + 20, y: yy - 17.5, size: 7.5, font: F, color: st.say });
+              if (step > 27) strip2(x + 20, yy - 26, w - 20, 0, q.fill != null ? Math.max(0.02, q.fill) : q.here ? Math.max(0.02, Math.min(1, q.here / q.top)) : 0, st); yy -= step;
             });
           }
           function drawNext(x, yy, w, h, st) {
@@ -509,7 +514,28 @@
           var unsure = function (b) { return !!b.unsure && !(Number(b.here) || 0); };
           var gapOf = function (b) { var here = Number(b.here) || 0, usual = Number(b.usual) || 0; return unsure(b) ? "None on our map" : here === 0 ? "None nearby" : here < usual ? "Fewer than usual" : here > Math.max(usual, Number(b.usual_high) || 0) ? "More than usual" : "About usual"; };
           var hasShare = bizAll.some(function (b) { return b.share_needed_low != null; });
+          var levelOf = function (b) { var e = Y && Y.enough(r, b); return e ? e.level : null; };
+          /* The lighter report compares people, not shops: those within the walk against what one shop of the kind usually has. */
+          function comparePeople(only) {
+            var cols = [{ label: "", w: 22 }, { label: "Business", w: 166, bold: true }, { label: "Within", w: 44, align: "r" }, { label: "People here", w: 62, align: "r" }, { label: "Usual for one", w: 66, align: "r" }, { label: "  People", w: 84 }, { label: "On our map", w: 55.28, align: "r" }];
+            var rows = bizAll.slice(0, only || bizAll.length).map(function (b, i) {
+              var n = levelOf(b);
+              return [String(i + 1), nice(b.name), reach(b.radius_km), { text: b.people_here == null ? "-" : num(b.people_here), bold: true }, b.people_typical == null ? "-" : num(b.people_typical), { text: "  " + (n == null ? "-" : ["Too few", "Low side", "Enough"][n]), color: n === 2 ? ok : mute, bold: n === 2 }, b.likely != null ? "about " + num(b.likely) : num(b.here) + (b.official ? " (list)" : "")];
+            });
+            if (only) { table(cols, rows, { top: 0, title: "The first " + (only === 3 ? "three" : only) + " businesses by people", caption: "All " + bizAll.length + " are on the next page, with the count sheet." }); return; }
+            table(cols, rows, { top: 0, title: "The businesses by the people within a walk", caption: "People here: those living within the distance shown. Usual for one: the people a shop of this kind usually has around it in places like this. On our map: the shops our map holds (list: a government licence list as well; about: the likely number). Our map misses shops here, so nothing is compared. Map release " + clean(a.map_release) + "." });
+          }
+          /* The count sheet: what to count on foot, with a box for each number. */
+          function countSheet() {
+            var all = r.count_sheet || []; if (!all.length) return;
+            var cols = [{ label: "Business", w: 176, bold: true }, { label: "Walk", w: 48, align: "r" }, { label: "People here", w: 62, align: "r" }, { label: "Usual for one", w: 66, align: "r" }, { label: "Known", w: 78, align: "r" }, { label: "  Your count", w: 69.28 }];
+            var rows = all.map(function (x) { return [nice(x.name) + (x.level === 1 ? " *" : ""), reach(x.radius_km), num(x.people_here), num(x.people_typical), x.from === "likely" ? "about " + num(x.likely) : num(x.here) + (x.from === "list" ? " (list)" : " on our map"), "  ________"]; });
+            need(Math.min(rows.length, 6) * 20.8 + 110); sub("Count sheet");
+            text("Walk the distance shown from the lot and count the shops of each kind that are open. Enough people and few shops is the sign to look for.", { size: 10, color: mute, after: 6 });
+            table(cols, rows, { top: 0, caption: "* The people within the walk are on the low side for this business. Known: shops on a government licence list, the likely number, or those our map holds. Our map misses shops here." });
+          }
           function compare(only) {
+            if (lighter) return comparePeople(only);
             var cols = [{ label: "", w: 22 }, { label: "Business", w: hasShare ? 134 : 166, bold: true }, { label: "Within", w: 44, align: "r" }, { label: "Here", w: 38, align: "r" }, { label: "Usual", w: 54, align: "r" }, { label: "  Against usual", w: hasShare ? 92 : 100 }, { label: "Spent a month, P million", w: hasShare ? 60 : 75.28, align: "r" }];
             if (hasShare) cols.push({ label: "Share needed", w: 55.28, align: "r" });
             var rows = bizAll.slice(0, only || bizAll.length).map(function (b, i) {
@@ -647,14 +673,17 @@
           /* ---- The proof: one finding per section ---- */
           if (y - FOOT < 400) newPage(); // the part before can leave most of a page free
           section(Hd.biz, 200);
-          text("A business ranks high when few like it are nearby and families nearby spend enough on it." + (SH && bizAll.some(function (b) { return b.may_close; }) ? " " + SH.SLOW : ""), { size: 10, color: mute, after: 8 });
+          text((lighter ? "This lighter report sorts businesses by the people who live within a walk. It does not compare the shops nearby: count them on foot with the count sheet that follows." : "A business ranks high when few like it are nearby and families nearby spend enough on it.") + (SH && bizAll.some(function (b) { return b.may_close; }) ? " " + SH.SLOW : ""), { size: 10, color: mute, after: 8 });
           if (bizAll.length && !cmpDone) compare();
+          if (lighter) countSheet();
           bizAll.forEach(function (b, i) {
             var rivals = (b.rivals || []).slice(0, 8).map(function (x, k) { return (S && S.spot(x.at) ? (k + 1) + ". " : "") + (clean(x.name).trim() || "(name not in Latin letters)") + " " + x.km + " km" + (x.rating ? " (rated " + x.rating + ")" : "") + (SH && SH.tag(x) ? " (" + SH.tag(x) + ")" : ""); }).join("; ");
             var known = SH ? clean(SH.lines(b, true).join(" ")).trim() : "";
             var costs = (b.cost_notes || []).map(function (x) { return x.label + ": " + x.value + (x.source ? " [" + x.source + "]" : ""); }).join("; ");
             var here = Number(b.here) || 0, usual = Number(b.usual) || 0, most = Math.max(here, usual, 1);
-            var gap = gapOf(b);
+            var gap = gapOf(b), lv = lighter ? levelOf(b) : null;
+            // The lighter report shows the people within the walk against what one shop of this kind usually has.
+            if (lv != null) gap = ["Too few people", "People on the low side", "Enough people"][lv];
             var place = b.kind ? "Best place for it: " + b.kind + "." + (b.searches_month != null ? " Online searches a month: " + num(b.searches_month) + (b.search_area ? " (" + b.search_area + ")" : "") + "." : "") : "";
             var h = 50 + (b.note ? heightOf(b.note, 10, full - 24) + 1 : 0) + (rivals ? heightOf("Nearest rivals: " + rivals, 9.5, full - 24) + 1 : 0) + (known ? heightOf(known, 9.5, full - 24) + 1 : 0) + (place ? heightOf(place, 9.5, full - 24) + 1 : 0) + (costs ? heightOf("Costs we assumed: " + costs, 9.5, full - 24) + 1 : 0) + 14;
             need(Math.min(h, BODY));
@@ -663,17 +692,18 @@
             var nm = clean(nice(b.name));
             page.drawText(nm, { x: M + 24, y: y - 12, size: 12, font: B, color: ink });
             var side = (b.spending_month ? pesos(b.spending_month) + " a month in reach" : "") + (b.share_needed_low != null ? "   " + b.share_needed_low + "% to " + b.share_needed_high + "% needed" : "");
-            var good = here <= usual && !unsure(b);
+            var good = lv != null ? lv === 2 : here <= usual && !unsure(b);
             if (good) tick(M + 24 + B.widthOfTextAtSize(nm, 12) + 10, y - 3);
             page.drawText(gap, { x: M + 24 + B.widthOfTextAtSize(nm, 12) + (good ? 24 : 10), y: y - 11.5, size: 9, font: B, color: good ? ok : mute });
             if (side) page.drawText(side, { x: W - M - F.widthOfTextAtSize(side, 9.5), y: y - 11.5, size: 9.5, font: F, color: ink });
             y -= 24;
-            var half = (full - 24) / 2 - 8, lab1 = "Here, " + b.radius_km + " km", v1 = num(here), v2 = clean(b.usual) + (b.usual_low != null ? " (" + b.usual_low + " to " + b.usual_high + ")" : "");
+            var half = (full - 24) / 2 - 8, lab1 = "Here, " + b.radius_km + " km", v1 = num(here), v2 = clean(b.usual) + (b.usual_low != null ? " (" + b.usual_low + " to " + b.usual_high + ")" : ""), lab2 = "Usual";
+            if (lv != null && b.people_typical) { lab1 = "People"; lab2 = "Usual"; here = Number(b.people_here) || 0; usual = Number(b.people_typical) || 0; most = Math.max(here, usual, 1); v1 = num(here); v2 = num(usual); }
             page.drawText(lab1, { x: M + 24, y: y - 9, size: 9, font: F, color: mute });
             bar(M + 24 + 58, y - 5.5, half - 58 - 22, here / most);
             page.drawText(v1, { x: M + 24 + half - 16, y: y - 9, size: 9.5, font: B, color: ink });
             var x2 = M + 24 + half + 16;
-            page.drawText("Usual", { x: x2, y: y - 9, size: 9, font: F, color: mute });
+            page.drawText(lab2, { x: x2, y: y - 9, size: 9, font: F, color: mute });
             var vw = B.widthOfTextAtSize(v2, 9.5); // the figure ends at the margin; the bar takes what is left
             bar(x2 + 34, y - 5.5, half - 34 - Math.max(58, vw + 10), usual / most, grey);
             page.drawText(v2, { x: W - M - vw, y: y - 9, size: 9.5, font: B, color: ink });
@@ -706,7 +736,7 @@
             if (on1.others.length) textAt("Small dots are " + on1.others.length + " more of the same kind.", lx, ly - 3, lw, { size: 9, color: mute });
             // The figures of the same business, at the foot of the column beside the map.
             // Heading and table stay on one page, so the heading is told how tall the table is.
-            var facts = [[num(lead.b.here), "here now. Similar places usually have " + usualOf(lead.b)], lead.b.spending_month ? [pesos(lead.b.spending_month), "spent on this each month by families in reach"] : null].filter(Boolean), fy = y - big + facts.length * 46;
+            var facts = [lead.b.loose ? [num(lead.b.here), "on our map. Not compared in this lighter report, so count on foot"] : [num(lead.b.here), "here now. Similar places usually have " + usualOf(lead.b)], lead.b.spending_month ? [pesos(lead.b.spending_month), "spent on this each month by families in reach"] : null].filter(Boolean), fy = y - big + facts.length * 46;
             if (fy < ly - 10) facts.forEach(function (q) { page.drawText(clean(q[0]), { x: lx, y: fy - 16, size: 18, font: B, color: ink }); textAt(q[1], lx, fy - 20, lw, { size: 9.5, color: mute }); fy -= 46; });
             y -= big + 14;
             rest.forEach(function (q, i) {
@@ -888,12 +918,12 @@
           }
           need(60 + (v.score_parts || []).length * 22);
           sub("How to read this report");
-          text("The score is out of 100. It adds four parts of 25 points each.", { after: 4 });
+          text(lighter ? "This is the lighter report, for a spot where the shops on our map cannot carry a comparison. It sorts businesses by the people who live within a walk: enough, on the low side, or too few. It names no gap and gives no score." : "The score is out of 100. It adds four parts of 25 points each.", { after: 4 });
           (v.score_parts || []).forEach(function (sp) { var m = PART[sp.name] || [sp.name, ""]; kv(m[0] + ": " + sp.points + " of " + sp.max, m[1] || "-"); });
           y -= 4;
           bullets([
             "The report is for micro businesses, up to nine workers. Their customers walk, so people, spending and competitors are counted within 1 km or less.",
-            "Competitors are businesses of the same kind on the map inside the distance shown. \"Usual\" is how many of them similar places show for this many people.",
+            lighter ? "Shops are shown as our map holds them, and drugstores from the government's licence list as well. They are compared with nothing here. Count them on foot with the count sheet." : "Competitors are businesses of the same kind on the map inside the distance shown. \"Usual\" is how many of them similar places show for this many people.",
             "Spending is what the families inside that distance spend on that kind of goods in a month, from the national family spending survey.",
             "People figures come from a population map and from a count of house-size roofs. Where the two differ, the report says which one to trust.",
             "How sure we are tells you how complete the map is here. A person checks the report against Google Maps before it is sent."
@@ -945,11 +975,14 @@
     return U.loadScriptOnce("js/xlsx_lite.js", "ESREALTY_XLSX").then(function (X) {
       var r = report, v = r.verdict || {}, a = r.about || {}, p = r.place || {}, loc = r.location || {}, ch = r.checks || {}, people = r.people || {};
       var sheets = [
-        { name: "Summary", headers: ["Item", "Value"], rows: [["Report", a.order_no], ["Version", a.quick ? "Quick version, not yet checked by a person" : a.version || 1], ["Made", a.made_on], ["Map release", a.map_release], ["Place", [p.barangay, p.town, p.province].filter(function (x, i, all) { return x && all.indexOf(x) === i; }).join(", ")], ["Latitude", p.lat], ["Longitude", p.lon], ["Verdict", v.sentence], ["Score", v.score], ["Confidence", v.confidence], ["Why", v.confidence_why]]
+        { name: "Summary", headers: ["Item", "Value"], rows: [["Report", a.order_no], ["Version", a.quick ? "Quick version, not yet checked by a person" : a.version || 1], ["Made", a.made_on], ["Map release", a.map_release], ["Place", [p.barangay, p.town, p.province].filter(function (x, i, all) { return x && all.indexOf(x) === i; }).join(", ")], ["Latitude", p.lat], ["Longitude", p.lon], ["Verdict", v.sentence], a.tier === "lighter" ? ["Report", "Lighter report: sorted by the people within a walk, shops not compared, no score"] : ["Score", v.score], ["Confidence", v.confidence], ["Why", v.confidence_why]]
             .concat((v.reasons || []).map(function (x, i) { return ["Reason " + (i + 1), x.text]; })).concat((v.score_parts || []).map(function (s) { return ["Score: " + s.name, s.points + " of " + s.max]; }))
             .concat((v.ideas || []).map(function (d) { return ["Idea: " + d.name, d.call + ". " + d.why]; })) },
         { name: "Businesses", headers: ["Rank", "Business", "Kind", "Radius km", "On the map", "Usual", "Usual low", "Usual high", "Spending in reach a month", "Share needed low %", "Share needed high %", "Searches a month", "People within the radius", "People usually around one", "Note"],
           rows: (r.businesses || []).map(function (b, i) { return [i + 1, b.name, b.kind || "", b.radius_km, b.here, b.usual, b.usual_low == null ? "" : b.usual_low, b.usual_high == null ? "" : b.usual_high, b.spending_month || "", b.share_needed_low == null ? "" : b.share_needed_low, b.share_needed_high == null ? "" : b.share_needed_high, b.searches_month == null ? "" : b.searches_month, b.people_here == null ? "" : b.people_here, b.people_typical == null ? "" : b.people_typical, b.note || ""]; }) },
+        a.tier === "lighter" ? { name: "Count sheet", headers: ["Business", "Group by people", "Walk km", "People within the walk", "People usually around one", "Known shops", "Known from", "Your count"],
+          rows: (r.count_sheet || []).map(function (x) { return [x.name, x.level === 2 ? "Enough people" : "People on the low side", x.radius_km, x.people_here, x.people_typical, x.from === "likely" ? x.likely : x.here, { list: "Government licence list and our map", likely: "Likely number: maps miss most of them", map: "Our map, which misses shops here", none: "Our map, which misses shops here" }[x.from], ""]; })
+            .concat((((v.groups || {}).few) || []).map(function (name) { return [name, "Too few people", "", "", "", "", "", ""]; })) } : null,
         { name: "Rivals", headers: ["Business", "Rival", "Km", "Status", "Rating", "Reviews"], rows: [].concat.apply([], (r.businesses || []).map(function (b) {
           var SH = window.ESREALTY_LR_SHOPS, who = function (x) { return x.by === "us" ? "our office checked" + (x.on ? " " + x.on : "") : "you said"; }, tag = function (x) { return SH && SH.tag(x) ? SH.tag(x).charAt(0).toUpperCase() + SH.tag(x).slice(1) : "On the map, not checked"; };
           return (b.rivals || []).map(function (x) { return [b.name, x.name, x.km, tag(x), x.rating == null ? "" : x.rating, x.reviews == null ? "" : x.reviews]; })
@@ -960,6 +993,7 @@
         { name: "Location", headers: ["Item", "Value"], rows: (loc.land_cover || []).map(function (x) { return ["Ground within 1 km: " + x.name, x.pct_1km + "%"]; }).concat([["Average slope %", loc.slope_pct == null ? "" : loc.slope_pct], ["Height m", loc.height_m == null ? "" : loc.height_m], ["Buildings within 1 km", loc.buildings_1km == null ? "" : loc.buildings_1km]]).concat((loc.roads || []).map(function (x) { return ["Road: " + x.name, x.m + " m"]; })).concat((loc.neighbours || []).map(function (x) { return ["Beside: " + x.name, x.m + " m " + (x.side || "")]; })) },
         { name: "Checks", headers: ["Kind", "Line"], rows: (ch.avoid || []).map(function (s) { return ["Avoid", s]; }).concat((ch.land_facts || []).map(function (s) { return ["Land fact", s]; })).concat((ch.visit_checklist || []).map(function (s) { return ["Site visit", s]; })).concat((ch.limits || []).map(function (s) { return ["Limit", s]; })).concat([["Next step", ch.next_step || ""]]) }
       ];
+      sheets = sheets.filter(Boolean);
       var S = window.ESREALTY_LR_SCENE, C = window.ESREALTY_LR_MONEY, I = window.ESREALTY_LR_IDEA, all = r.businesses || [], tr = r.traffic || {};
       if (S && C && all.length) {
         var no = a.order_no || "sample", lot = (order || {}).lot || {}, my = S.mine(no), b = S.bizOf(r, no), i = S.inputsOf(r, no, lot, b), side = S.sideBySide(r, no, lot), more = [];

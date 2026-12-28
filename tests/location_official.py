@@ -35,6 +35,7 @@ checks = [
     ("the file of the report holds the country's drugstores, each with a point, a name and an id, and nothing more", real["v"] == 1 and len(real["made"]) == 10 and set(real["kinds"]) == set(official.LISTS) and 15000 < len(drug) < 60000
         and all(len(r) == 4 and 4.2 < r[0] < 21.3 and 116.5 < r[1] < 127.2 and 0 < len(r[2]) <= 60 and len(r[3]) == 8 for r in drug) and len({r[3] for r in drug}) == len(drug)),
     ("and it is light enough to sit in the repository", os.path.getsize(official.FILE) < 3e6),
+    ("a name as the FDA's site sends it, with a backslash before an apostrophe, is kept without the backslash", official.name("WELLNESS\\'S PHARMACY") == "Wellness's Pharmacy" and not any("\\" in r[2] for r in drug)),
     ("only drugstores with a valid licence and a point in the country are kept", sorted(names) in (["Almar Drugstore", "D.i.a's Drug House", "Mercury Drug - Bauan"], ["Almar Drugstore", "D.i.a.'s Drughouse", "Mercury Drug - Bauan"])),
     ("and each row says why another was left", why["not a drugstore"] == 1 and why["not active"] == 1 and why["licence ended"] == 1 and why["no point in the country"] == 2 and why["a point to the nearest kilometre"] == 1 and why["a point many share"] == 7 and why["licensed twice"] == 1),
     ("the owner and the address are not kept, only where it is, its name and a short id", all(len(r) == 4 and isinstance(r[2], str) and "PERSON" not in json.dumps(r).upper() and "STREET" not in json.dumps(r).upper() for r in rows)),

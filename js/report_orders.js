@@ -109,11 +109,14 @@
 
   function settingsFromForm(get) {
     var price = Math.round(Number(get("price")) * 100), cap = Math.round(Number(get("cap"))), cutoff = Math.round(Number(get("cutoff")));
+    // The lighter report for the areas outside the sure list: its own switch and its own price (499 when left empty).
+    var light = get("lightPrice") == null || get("lightPrice") === "" ? 49900 : Math.round(Number(get("lightPrice")) * 100);
     var problems = [];
     if (!(price >= 2000 && price <= 10000000)) problems.push("The price must be between \u20b120 and \u20b1100,000.");
+    if (!(light >= 2000 && light <= 10000000)) problems.push("The price of the lighter report must be between \u20b120 and \u20b1100,000.");
     if (!(cap >= 0 && cap <= 200)) problems.push("The daily cap must be between 0 and 200. Use 0 to pause orders.");
     if (!(cutoff >= 6 && cutoff <= 20)) problems.push("The cut-off hour must be between 6 and 20.");
-    return { problems: problems, value: { enabled: get("enabled") === true, quick: get("quick") !== false, priceCentavos: price, dailyCap: cap, cutoffHour: cutoff, sellerName: String(get("sellerName") || "").trim().slice(0, 160), sellerAddress: String(get("sellerAddress") || "").trim().slice(0, 240), sellerTin: String(get("sellerTin") || "").trim().slice(0, 40) } };
+    return { problems: problems, value: { enabled: get("enabled") === true, quick: get("quick") !== false, priceCentavos: price, lighter: get("lighter") === true, lightPriceCentavos: light, dailyCap: cap, cutoffHour: cutoff, sellerName: String(get("sellerName") || "").trim().slice(0, 160), sellerAddress: String(get("sellerAddress") || "").trim().slice(0, 240), sellerTin: String(get("sellerTin") || "").trim().slice(0, 40) } };
   }
 
   var pure = { STATUS: STATUS, timeLeft: timeLeft, sortQueue: sortQueue, funnelTotals: funnelTotals, waitsFor: waitsFor, quickMissing: quickMissing, refundFailed: refundFailed, makerFile: makerFile, fromQuick: fromQuick, shopsToCheck: shopsToCheck, settingsFromForm: settingsFromForm, peso: peso };
@@ -172,7 +175,9 @@
     return '<div class="card card-pad mb-24"><h3>Page settings</h3>' +
       '<label class="row mt-8" style="gap:10px;align-items:center;min-height:44px"><input type="checkbox" id="ro-enabled"' + (s.enabled ? " checked" : "") + ' style="width:20px;height:20px"><span><b>The page is open to the public</b><br><span class="dim tiny">Off: only signed-in staff can place a test order. Turn it on only after the lawyer\u2019s go-ahead, with live PayMongo keys and a working notice channel.</span></span></label>' +
       '<label class="row mt-8" style="gap:10px;align-items:center;min-height:44px"><input type="checkbox" id="ro-quick"' + (s.quick !== false ? " checked" : "") + ' style="width:20px;height:20px"><span><b>Quick report a few minutes after payment</b><br><span class="dim tiny">Written automatically from the map figures and shown to the customer as not yet checked, until you publish the checked report. Off: the customer waits for the checked report only.</span></span></label>' +
-      '<div class="grid grid-3 mt-16">' + f("price", "Price in pesos", (s.priceCentavos / 100), 'type="number" min="20" max="100000" step="1" inputmode="numeric"') +
+      '<label class="row mt-8" style="gap:10px;align-items:center;min-height:44px"><input type="checkbox" id="ro-lighter"' + (s.lighter ? " checked" : "") + ' style="width:20px;height:20px"><span><b>Sell the lighter report outside the sure areas</b><br><span class="dim tiny">On: every barangay where people live can order. A spot outside the sure areas gets the lighter report at its own price: people, spending, way in and ground as usual, shops not compared, no score. Off: only the sure areas can order.</span></span></label>' +
+      '<div class="grid grid-3 mt-16">' + f("price", "Price in pesos, full report", (s.priceCentavos / 100), 'type="number" min="20" max="100000" step="1" inputmode="numeric"') +
+      f("lightPrice", "Price in pesos, lighter report", ((s.lightPriceCentavos || 49900) / 100), 'type="number" min="20" max="100000" step="1" inputmode="numeric"', "Used only while the lighter report is on.") + '</div><div class="grid grid-3 mt-8">' +
       f("cap", "Orders a day", s.dailyCap, 'type="number" min="0" max="200" step="1" inputmode="numeric"', "0 pauses new orders.") +
       f("cutoff", "Same-day cut-off hour", s.cutoffHour, 'type="number" min="6" max="20" step="1" inputmode="numeric"', "Paid before this hour: ready by 6 PM. Later: 12 noon next day.") + '</div>' +
       '<div class="grid grid-3 mt-8">' + f("sellerName", "Seller name on the pay page", s.sellerName, 'maxlength="160"') + f("sellerAddress", "Seller address", s.sellerAddress, 'maxlength="240"') + f("sellerTin", "TIN", s.sellerTin, 'maxlength="40"') + '</div>' +
@@ -220,6 +225,7 @@
       kv("Question", esc(question(o))) + kv("About the lot", pairs(o.lot)) + kv("Extra answers", pairs(o.facts)) + kv("Shops, the customer says", (o.shops || []).map(function (x) { return esc(x.name) + ": " + (x.state === "new" ? "missing from the map" + (x.kind ? " (" + esc(x.kind) + ")" : "") : esc(x.state)); }).join("<br>")) + kv("Follow-up question", esc(o.question || "")) +
       kv("Customer", esc([o.contact_name, o.contact_email, o.contact_phone].filter(Boolean).join(", ")) + (o.lang === "fil" ? " (reads the pages in Filipino)" : "")) +
       kv("Broker follow-up", o.broker_followup ? "Asked for a broker to call" : "") + kv("From listing", esc(o.listing_id || "")) +
+      kv("Report", (o.place || {}).report === "lighter" ? "Lighter report (outside the sure areas): no score, shops not compared" : "") +
       kv("Paid", o.paid_at ? esc(peso(o.price_centavos) + " on " + manila(o.paid_at) + (o.payment_method ? " by " + o.payment_method : "")) : "") +
       kv("Quick report", o.quick_at ? esc("Shown to the customer since " + manila(o.quick_at) + ", marked as not yet checked") : o.quick_note ? esc("Not made: " + o.quick_note + ". Prepare this one by hand.") : "") +
       kv("Delivered", o.delivered_at ? esc(manila(o.delivered_at) + ", version " + o.report_version + (o.first_opened_at ? ", opened " + manila(o.first_opened_at) : ", not opened yet")) : "") +
@@ -312,8 +318,8 @@
   var TRY = [["Bauan town", 13.7925, 121.0085], ["San Nicolas town", 13.9284, 120.951], ["Lipa City", 13.9411, 121.1631], ["Batangas City", 13.7565, 121.0583]];
   function tryGoogle() {
     var util = win.ESREALTY_UTIL, key = list && list.google_key; if (!key) return;
-    util.loadScriptOnce("js/location_google.js?v=2", "ESREALTY_LR_GOOGLE").then(function () {
-      if (!document.querySelector('link[href^="css/location_report.css"]')) { var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/location_report.css?v=18"; document.head.appendChild(l); }
+    util.loadScriptOnce("js/location_google.js?v=3", "ESREALTY_LR_GOOGLE").then(function () {
+      if (!document.querySelector('link[href^="css/location_report.css"]')) { var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/location_report.css?v=19"; document.head.appendChild(l); }
       var say = function (text, v) { return text.replace(/\{(\w+)\}/g, function (_m, k) { return v && v[k]; }); };
       var page = win.ESREALTY_LR_GOOGLE.page({ E: function (x, v) { return esc(say(x, v)); }, T: say, nice: function (n) { return n; }, lang: function () { return "en"; }, reach: function (km) { return km + " km"; } });
       var box = document.createElement("dialog");
@@ -381,7 +387,7 @@
       var out2 = el.querySelector("[data-ro-preview-out]");
       // The same shared files the public page loads, so the preview shows the maps and the calculator too.
       var load = win.ESREALTY_UTIL.loadScriptOnce, skip = function () {};
-      load("js/location_way.js?v=1", "ESREALTY_LR_WAY").then(function () { return load("js/location_place.js?v=1", "ESREALTY_LR_PLACE"); }).then(function () { return load("js/location_land.js?v=2", "ESREALTY_LR_LAND"); }).then(function () { return Promise.all([load("js/location_idea.js?v=4", "ESREALTY_LR_IDEA").catch(skip), load("js/location_money.js?v=4", "ESREALTY_LR_MONEY"), load("js/location_demand.js?v=3", "ESREALTY_LR_DEMAND"), load("js/location_shops.js?v=2", "ESREALTY_LR_SHOPS")]); }).then(function () { return Promise.all([load("js/location_plan.js?v=1", "ESREALTY_LR_PLAN"), load("js/location_screen.js?v=1", "ESREALTY_LR_SCREEN")]); }).then(function () { return Promise.all([load("js/location_brief.js?v=8", "ESREALTY_LR_BRIEF"), load("js/location_info.js?v=2", "ESREALTY_LR_INFO")]); }).then(function () { return load("js/location_scene.js?v=9", "ESREALTY_LR_SCENE"); }).catch(skip).then(function () { return load("js/location_report.js?v=16", "ESREALTY_LOCATION_REPORT"); }).then(function (LR) {
+      load("js/location_way.js?v=1", "ESREALTY_LR_WAY").then(function () { return load("js/location_place.js?v=1", "ESREALTY_LR_PLACE"); }).then(function () { return load("js/location_land.js?v=2", "ESREALTY_LR_LAND"); }).then(function () { return Promise.all([load("js/location_idea.js?v=5", "ESREALTY_LR_IDEA").catch(skip), load("js/location_money.js?v=5", "ESREALTY_LR_MONEY"), load("js/location_demand.js?v=4", "ESREALTY_LR_DEMAND"), load("js/location_shops.js?v=3", "ESREALTY_LR_SHOPS")]); }).then(function () { return Promise.all([load("js/location_plan.js?v=1", "ESREALTY_LR_PLAN"), load("js/location_screen.js?v=4", "ESREALTY_LR_SCREEN")]); }).then(function () { return Promise.all([load("js/location_brief.js?v=9", "ESREALTY_LR_BRIEF"), load("js/location_info.js?v=3", "ESREALTY_LR_INFO")]); }).then(function () { return load("js/location_scene.js?v=10", "ESREALTY_LR_SCENE"); }).catch(skip).then(function () { return load("js/location_report.js?v=20", "ESREALTY_LOCATION_REPORT"); }).then(function (LR) {
         LR = LR || win.ESREALTY_LOCATION_REPORT;
         if (out2 && LR && LR.preview) out2.innerHTML = '<div class="sf-site mt-16" style="border:1px solid var(--border);border-radius:12px;min-height:0">' + LR.preview(rep) + '</div>';
       });

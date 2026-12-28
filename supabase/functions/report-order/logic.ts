@@ -5,6 +5,8 @@
 export const PRIVACY_NOTICE_VERSION = "2026-12-27";
 export const PRODUCT = "location-business-report";
 export const DEFAULT_PRICE_CENTAVOS = 99900;
+// The lighter report, for a spot outside the sure areas (tools/location/quick_report.js). Off until the owner turns it on.
+export const DEFAULT_LIGHT_PRICE_CENTAVOS = 49900;
 export const ORDER_EXPIRES_MS = 60 * 60 * 1000;
 export const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000;
 export const STATUSES = ["awaiting_payment", "paid", "preparing", "ready", "refunded", "expired"];
@@ -223,6 +225,15 @@ export function cleanFacts(raw: unknown) { return cleanMap(raw, FACT_KEYS, 600);
  * stands in, by PSA's names, or null where we are not sure enough to sell a report. js/location_sure.js does the same on
  * the page and explains the file; tests/location_sure_node.js compares the two. */
 export const NOT_COVERED = "We do not cover this spot yet. Choose another area";
+/* Which report a pin gets and what it costs. Inside the sure areas: the full report. Anywhere else, when the lighter
+ * report is switched on and the customer chose the town and barangay from the lists: the lighter one, marked on the
+ * order's place as `report: "lighter"` (the quick report job reads it there). Null: no report is sold for this pin. */
+export function reportFor(sure: { barangay: string; town: string; province: string } | null, chosen: unknown, s: { lighter: boolean; priceCentavos: number; lightPriceCentavos: number }): { place: Record<string, string>; tier: "full" | "lighter"; price: number } | null {
+  if (sure) return { place: sure, tier: "full", price: s.priceCentavos };
+  const place = cleanPlace(chosen);
+  if (!s.lighter || !place.town || !place.barangay || !place.province) return null;
+  return { place: { ...place, report: "lighter" }, tier: "lighter", price: s.lightPriceCentavos };
+}
 export function sureAt(areas: any, lat: number, lon: number, chosen?: any): { barangay: string; town: string; province: string } | null {
   const row = Math.floor((lat - areas.lat0) / areas.step + 1e-9), col = Math.floor((lon - areas.lon0) / areas.step + 1e-9);
   let hit: any = null, mine: any = null;
@@ -447,6 +458,8 @@ export function validateReport(report: unknown, orderNo: string): Problem[] {
     if (!isText(about.map_release, 40)) bad("about.map_release", "Needs the map release date");
     if (!Array.isArray(about.sources) || !about.sources.length || about.sources.length > 20) bad("about.sources", "Needs 1 to 20 sources");
     else about.sources.forEach((s: any, i: number) => { if (!isObj(s) || !isText(s.name, 160)) bad("about.sources[" + i + "]", "Needs a name"); });
+    // The lighter report (tools/location/quick_report.js): for a spot outside the sure areas. It carries no score.
+    if (about.tier != null && about.tier !== "lighter") bad("about.tier", "Is lighter or left out");
     // What the AI check read, left out and doubted (tools/location/claude_check.js): names from the map and fixed words only.
     const ai = about.ai, marks = (x: any, most: number, words: string[]) => Array.isArray(x) && x.length <= most && x.every((r: any) => isObj(r) && isText(r.name, 80) && words.includes(r.why));
     if (ai != null && !(isObj(ai) && ai.by === "claude" && Number.isInteger(ai.read) && ai.read >= 0 && marks(ai.left_out, 200, AI_WHY) && marks(ai.doubts, 6, AI_DOUBT))) bad("about.ai", "Needs what was read, left out and doubted");
@@ -456,7 +469,7 @@ export function validateReport(report: unknown, orderNo: string): Problem[] {
   if (!isObj(place) || !isNum(place.lat) || !isNum(place.lon)) bad("place", "Needs the pin");
   else if (!isText(place.town, 120)) bad("place.town", "Needs the town");
 
-  const v = report.verdict;
+  const v = report.verdict, lighter = isObj(about) && about.tier === "lighter";
   if (!isObj(v)) bad("verdict", "Missing");
   else {
     if (!isText(v.sentence, 400)) bad("verdict.sentence", "Needs one sentence (400 characters at most)");
@@ -464,8 +477,16 @@ export function validateReport(report: unknown, orderNo: string): Problem[] {
     else v.reasons.forEach((r: any, i: number) => { if (!isObj(r) || !isText(r.text, 300)) bad("verdict.reasons[" + i + "]", "Needs text"); });
     if (!CONFIDENCE.includes(v.confidence)) bad("verdict.confidence", "Must be high, medium or low");
     if (!isText(v.confidence_why, 400)) bad("verdict.confidence_why", "Say why");
-    if (!isNum(v.score) || v.score < 0 || v.score > 100) bad("verdict.score", "Must be 0 to 100");
-    if (!Array.isArray(v.score_parts) || v.score_parts.length !== 4) bad("verdict.score_parts", "Needs four parts");
+    const names = (x: any) => Array.isArray(x) && x.length <= 60 && x.every((t: any) => isText(t, 80));
+    if (lighter) {
+      // Three of the four parts of a score rest on the shop map, which is too thin here: the groups stand in its place.
+      if (v.score != null || v.score_parts != null) bad("verdict.score", "A lighter report carries no score");
+      if (v.confidence !== "low") bad("verdict.confidence", "A lighter report is low");
+      if (!isObj(v.groups) || !["enough", "low", "few"].every((k) => names(v.groups[k]))) bad("verdict.groups", "Needs the businesses with enough people, on the low side and with too few");
+    } else if (v.groups != null) bad("verdict.groups", "Only a lighter report sorts by people alone");
+    else if (!isNum(v.score) || v.score < 0 || v.score > 100) bad("verdict.score", "Must be 0 to 100");
+    if (lighter) { /* no score to check */ }
+    else if (!Array.isArray(v.score_parts) || v.score_parts.length !== 4) bad("verdict.score_parts", "Needs four parts");
     else {
       let sum = 0;
       v.score_parts.forEach((s: any, i: number) => {
@@ -500,6 +521,8 @@ export function validateReport(report: unknown, orderNo: string): Problem[] {
     // Counted from a government licence list as well; or a kind of shop that maps miss.
     if (x.official != null && !isText(x.official, 120)) bad(w + ".official", "Needs the name of the list");
     if (x.missed != null && x.missed !== true) bad(w + ".missed", "Is true or left out");
+    // In a lighter report: its shops are shown as the map has them and compared with nothing.
+    if (x.loose != null && (x.loose !== true || !lighter)) bad(w + ".loose", "Only in a lighter report, and true");
     for (const k of ["on_map", "sure", "may_close"]) if (x[k] != null && !(Number.isInteger(x[k]) && x[k] >= 0)) bad(w + "." + k, "Needs a count");
     if (x.on_map != null && isNum(x.here) && x.here > x.on_map + ((x.extra || []) as unknown[]).length) bad(w + ".here", "Is more than the map and the added shops together");
     if (x.start != null) {
@@ -507,6 +530,9 @@ export function validateReport(report: unknown, orderNo: string): Problem[] {
       else x.start.forEach((o: any, j: number) => { if (!isObj(o) || !isText(o.label, 80) || !isNum(o.low) || o.low <= 0 || (o.high != null && (!isNum(o.high) || o.high < o.low)) || !isText(o.source, 120)) bad(w + ".start[" + j + "]", "Needs what it buys, the lowest and highest cost, and the source"); });
     }
   });
+  // The count sheet of a lighter report: each business with enough people or nearly, and what is known of its shops.
+  const sheet = report.count_sheet;
+  if (sheet != null && (!lighter || !Array.isArray(sheet) || sheet.length > 60 || !sheet.every((x: any) => isObj(x) && isText(x.name, 80) && isNum(x.radius_km) && x.radius_km > 0 && x.radius_km <= 1 && (x.level === 1 || x.level === 2) && isNum(x.people_here) && x.people_here >= 0 && isNum(x.people_typical) && x.people_typical > 0 && isNum(x.here) && x.here >= 0 && ["list", "likely", "map", "none"].includes(x.from)))) bad("count_sheet", "Only in a lighter report: up to 60 businesses, each with its distance, people and shops");
   if (report.bigger != null && (!Array.isArray(report.bigger) || report.bigger.length > 20 || !report.bigger.every((x: any) => isObj(x) && isText(x.name, 80) && ["here", "usual_low", "usual_high"].every((k) => isNum(x[k]) && x[k] >= 0)))) bad("bigger", "Needs up to 20 bigger businesses, each with the number here and the usual range");
   sceneProblems(report.scene, bad);
   trafficProblems(report.traffic, bad);

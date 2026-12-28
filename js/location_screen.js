@@ -48,7 +48,8 @@
   }
 
   /* ---------------- the checks ---------------- */
-  /* `env`: sure (is the pin in an area we cover: js/location_sure.js; null when not known), shops
+  /* `env`: sure (is the pin in an area we cover: js/location_sure.js; null when not known), light (the pin is outside
+   * them and gets the lighter report, which is on sale), shops
    * (how many the form listed), past (earlier orders of this phone: paid, lat, lon, idea, at), now (milliseconds). */
   function check(form, env) {
     form = form || {}; env = env || {};
@@ -56,7 +57,7 @@
     var idea = form.mode === "idea", list = idea && IDEA ? (form.ideas || []).filter(Boolean).map(function (t) { return { text: t, k: IDEA.classify(t) }; }) : [];
 
     if (form.lat == null || form.lon == null) add("pin", "stop", 1, "Choose the area first.");
-    else if (env.sure === false) add("pin", "stop", 4, "We do not cover this spot yet. Choose another area.");
+    else if (env.sure === false && !env.light) add("pin", "stop", 4, "We do not cover this spot yet. Choose another area.");
     else if (form.pinBy === "list") add("pin", "warn", 4, "The pin is only in the middle of the barangay. Move it to your exact lot.");
     else add("pin", "ok", 4, "The pin is on the spot you chose.");
 
@@ -64,6 +65,8 @@
     else if (form.way) add("road", "ok", 4, "A road is near the pin.");
 
     if (env.sure) add("map", "ok", 1, "Our map knows this area well enough.");
+    // Outside the sure areas, where the lighter report is sold: the customer says they know which one they buy.
+    else if (env.light) add("light", "warn", 4, "This spot gets the lighter report. It sorts businesses by the people nearby and does not compare the shops.");
 
     if (!p.told) add("place", "stop", 1, "Tell us about the place first."); else add("place", "ok", 1, "We know what kind of place it is.");
     var room = LAND.roomOf(lot), typed = p.inside ? lot.floor : lot.sqm, exact = room && room.exact;

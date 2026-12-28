@@ -225,6 +225,7 @@
     var way = (r && r.access) || (lot && lot.road === "No road yet") ? WAY.answer(r, lot) : null;
     if (way) add("Getting there", { good: "low", careful: "medium", check: "medium", problem: "high" }[way.level], way.text);
     if (b.likely != null) add("Competitors", "medium", "Maps miss most of them. About " + b.likely + (b.likely === 1 ? " is" : " are") + " likely within " + WAY.reach(b.radius_km) + ".");
+    else if (b.loose) add("Competitors", "medium", (here ? "Our map shows " + here : "Our map shows none") + " within " + WAY.reach(b.radius_km) + ". Shops are not compared in this lighter report, so count on foot.");
     else if (b.unsure && !here) add("Competitors", "medium", "None on our map within " + WAY.reach(b.radius_km) + ", but it misses shops here. Check Google Maps first.");
     else add("Competitors", here > high ? "high" : here >= usual && here > 0 ? "medium" : "low", here + " within " + WAY.reach(b.radius_km) + ". Similar places usually have " + (b.usual_low != null && b.usual_low !== b.usual_high ? b.usual_low + " to " + b.usual_high : b.usual_high != null ? b.usual_high : usual) + ".");
     if (c.share != null) add("Buyers you need", c.share < 5 ? "low" : c.share <= 15 ? "medium" : "high", "Your plan needs " + pct(c.share) + " of what families nearby spend on this group of goods.");

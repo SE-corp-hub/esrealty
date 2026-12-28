@@ -74,6 +74,10 @@
   }
   function room(r, b) {
     var x = rivalsOf(b), big = x.here ? nf(x.here) : "None";
+    // In a lighter report the shops are shown as the map has them and compared with nothing (`loose`).
+    // A sari-sari store there: the likely number by the people, since maps miss most of them.
+    if ((((r || {}).about) || {}).tier === "lighter" && b.likely != null) return { big: "About " + nf(b.likely), head: "likely within " + WAY.reach(b.radius_km) + ", going by the people who live there", pic: { type: "rivals", glyph: "shop", loose: true, label: "Likely", bars: n(b.likely) > 14, here: n(b.likely), lo: 0, hi: 0, usual: "", top: Math.max(n(b.likely), 1) } };
+    if (b.loose) return { big: big, head: "like it on our map within " + WAY.reach(b.radius_km), pic: { type: "rivals", glyph: "shop", loose: true, bars: x.here > 14, here: x.here, lo: 0, hi: 0, usual: "", top: Math.max(x.here, 1) } };
     return { big: big, head: (x.here ? "like it" : b.unsure ? "like it on our map" : "like it on the map") + " within " + WAY.reach(b.radius_km), pic: { type: "rivals", glyph: "shop", bars: x.top > 14, here: x.here, lo: x.lo, hi: x.hi, usual: x.usual, top: x.top } };
   }
   /* Who else brings people, nearest first, one of each kind, on the minutes they are away. */
@@ -112,7 +116,11 @@
   }
   /* The best backed businesses, and the customer's own idea when it is not among them. */
   function ranking(r, most) {
-    var all = ((r && r.businesses) || []).map(function (b, k) { var x = rivalsOf(b); return { n: k + 1, name: title(b), key: b.name, asked: !!b.asked, here: x.here, usual: x.usual, top: x.top, hi: x.hi, lo: x.lo, reach: WAY.reach(b.radius_km), unsure: !!b.unsure && !x.here, says: b.unsure && !x.here ? "None on our map" : (x.here ? nf(x.here) + " here" : "None here") + ", usually " + x.usual }; });
+    // A lighter report ranks by the people within a walk, so its rows say those and not the shops.
+    var lighter = (((r || {}).about) || {}).tier === "lighter";
+    var all = ((r && r.businesses) || []).map(function (b, k) { var x = rivalsOf(b), e = lighter ? WAY.enough(r, b) : null; return { n: k + 1, name: title(b), key: b.name, asked: !!b.asked, here: x.here, usual: x.usual, top: x.top, hi: x.hi, lo: x.lo, reach: WAY.reach(b.radius_km), unsure: !!b.unsure && !x.here,
+      fill: e ? Math.min(1, e.people / e.typical) : null, short: e ? nf(WAY.two(e.people)) + " people, usual " + nf(e.typical) : "",
+      says: e ? nf(WAY.two(e.people)) + " people within " + WAY.reach(b.radius_km) + (b.likely != null ? ", one store for every " + nf(e.typical) : ", one usually has " + nf(e.typical)) : b.loose ? (x.here ? nf(x.here) + " on our map" : "None on our map") : b.unsure && !x.here ? "None on our map" : (x.here ? nf(x.here) + " here" : "None here") + ", usually " + x.usual }; });
     var top = all.slice(0, most || 3); return top.concat(all.slice(top.length).filter(function (x) { return x.asked; }).slice(0, 1));
   }
   /* What to watch, worst first, in the words of the questions. */

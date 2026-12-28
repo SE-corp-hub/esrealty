@@ -4,8 +4,9 @@ name: Location snapshot
 # from the newest free map data, and commits it when it changed. The Location report page reads
 # this file, so a visitor sees real numbers for a pin at once. The same run writes the shops people can mark as
 # closed (data/location-snapshot/shops), the list of areas a customer can choose, for the whole country (sure.json),
-# the places of the country a spot is compared with (country.npz), and the FDA's licensed drugstores (official.json).
-# About ten minutes of work.
+# the places of the country a spot is compared with (country.npz), the FDA's licensed drugstores (official.json), and
+# for the lighter report the people a shop of each kind has around it (need.json) and every barangay where people live
+# (areas/, one file a province). About twelve minutes of work.
 #
 # Run it by hand after a new map release, or to add a province (see tools/location/snapshot.py).
 
@@ -46,7 +47,7 @@ jobs:
       - name: List the areas where the report is sure, for the whole country
         run: python tools/location/sure.py data/location-snapshot/sure.json
       - name: Check the files before they are committed
-        run: node tests/location_snapshot_node.js && node tests/location_sure_node.js
+        run: node tests/location_snapshot_node.js && node tests/location_sure_node.js && node tests/location_lighter_node.js
       - name: Commit when it changed
         run: |
           if git diff --quiet -- data/location-snapshot; then echo "No change."; exit 0; fi

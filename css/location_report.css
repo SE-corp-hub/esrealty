@@ -404,6 +404,20 @@
   .lr-report:not(.lr-report-plain) > .lr-verdict:not(.lr-nocover) .lr-score-total { width: 11rem; height: 11rem; margin: 0 0 0 -5.5rem; }
   .lr-report:not(.lr-report-plain) > .lr-verdict .lr-top-text { margin-top: 0; }
 }
+/* The lighter report: no dial. The people within 1 km stand in its place, in ink, and the label is plain. */
+.lr-is-light { --tone: var(--sf-ink-soft); }
+.lr-people-total { border: 2px solid var(--sf-line); }
+.lr-people-total b { font-size: 2.25rem; }
+.lr-people-total span { max-width: 6.5rem; margin: .2rem auto 0; line-height: 1.2; }
+.lr .lr-is-light .lr-grade { background: var(--sf-ink); color: #fff; }
+.lr-groups { display: grid; gap: 1rem; margin: 1rem 0 1.5rem; }
+.lr .lr-group-row h3 { display: flex; align-items: center; gap: .5rem; margin: 0 0 .5rem; font-size: 1.0625rem; }
+.lr-group-row h3 span { min-width: 1.6rem; padding: .05rem .45rem; border-radius: 999px; background: var(--sf-paper-sunk); font-size: .9375rem; text-align: center; }
+.lr-group-ok h3 span { background: color-mix(in srgb, var(--sf-ok) 16%, #fff); color: var(--sf-ok); }
+.lr-chips { list-style: none; display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; padding: 0; }
+.lr-chips li { padding: .3rem .7rem; border: 1px solid var(--sf-line); border-radius: 999px; background: var(--sf-paper); font-size: 1rem; line-height: 1.3; }
+.lr-group-no .lr-chips li { color: var(--sf-ink-mute); background: var(--sf-paper-sunk); }
+.lr-sheet input { width: 4rem; min-height: 44px; padding: .25rem .4rem; border: 1px solid var(--sf-line-strong, var(--sf-line)); border-radius: var(--sf-r-sm); font: inherit; text-align: right; background: #fff; }
 .lr-verdict h1 { font-size: clamp(1.35rem, 1.1rem + 1.3vw, 1.9rem); line-height: 1.2; margin: 0; }
 .lr .lr-pills { display: flex; flex-wrap: wrap; gap: .4rem; justify-content: inherit; margin: .8rem 0 0; }
 .lr-top .lr-pills { justify-content: center; }
@@ -1108,3 +1122,7 @@
 .lr .lr-peeklink { margin: .25rem 0 1.25rem; font-weight: 700; }
 .lr .lr-peeklink small { display: block; font-weight: 400; color: var(--sf-ink-mute); font-size: .9375rem !important; }
 @media (min-width: 720px) { .lr .lr-peek { margin-inline: 0; padding-inline: 0; overflow: visible; } }
+/* Which report the pin gets, while both are on sale. */
+.lr .lr-tier { display: inline-block; margin-left: .35rem; padding: .1rem .55rem; border-radius: 999px; background: var(--sf-accent-soft); color: var(--sf-accent-hover); font-size: .9375rem; font-weight: 700; white-space: nowrap; }
+.lr .lr-tier-light { background: var(--sf-paper-sunk); color: var(--sf-ink-soft); }
+.lr-legend-light i { background: rgba(68, 60, 54, .2); }

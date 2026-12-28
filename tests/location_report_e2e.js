@@ -21,6 +21,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     const CODE = "Ab3_".repeat(10) + "xyz", NO = "LR-TEST0001", ID = "11111111-2222-3333-4444-555555555555";
     const sample = await (await realFetch("data/location-snapshot/sample-report.json")).json();
     const report = JSON.parse(JSON.stringify(sample)); report.about.order_no = NO; delete report.about.sample_note;
+    let wideAsked = 0; // requests for the lists of the lighter report, which is not on sale here
     let status = "paid", enabled = true, checkOk = false, quickState = "coming", again = false, quickAt = "2026-12-26T05:03:00.000Z", paidBefore = true, told = [];
     // The quick report: the same shape, marked as not yet checked.
     const quickRep = JSON.parse(JSON.stringify(report)); quickRep.about.quick = true; quickRep.about.quick_notes = ["Your idea \u201cpiggery\u201d needs a person to check it. It will be in the checked report."];
@@ -44,6 +45,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
       const reply = (code, body) => Promise.resolve(new Response(JSON.stringify(body), { status: code, headers: { "Content-Type": "application/json" } }));
       const body = () => { try { return JSON.parse(init.body); } catch (e) { return {}; } };
       if (/location-snapshot\/sure\.json$/.test(p)) return reply(200, AREAS);
+      if (/location-snapshot\/areas\//.test(p)) wideAsked++;
       if (!/\/report-order\//.test(p)) return realFetch.apply(window, arguments);
       const path = p.replace(/^.*\/report-order/, "");
       sent.push({ method, path, body: init && init.body ? body() : null, headers: (init && init.headers) || {} });
@@ -94,6 +96,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     choose(sel("province"), "Laguna");
     chk("another province starts the town and the barangay again", names("town") === "Bi\u00f1an City" && names("barangay") === "Canlalay,Poblacion" && sel("barangay").value === "" && kept().lat === null && !shown(ask("tenure")), sel("town").value + " / " + sel("barangay").value);
     choose(sel("province"), "Batangas"); choose(sel("town"), "Bauan"); choose(sel("barangay"), "San Teodoro");
+    chk("with the lighter report switched off, its lists are never read, and the barangays are not put under two reports", wideAsked === 0 && !q("[data-lr-area-barangay] optgroup") && !/lighter/i.test(text("[data-lr]")), wideAsked);
     const first = kept();
     chk("the barangay moves the pin there by itself, and the next question opens", first.lat !== null && first.pinOk === true && first.pinBy === "list" && first.pinSaid === false && shown(ask("tenure")) && !shown(ask("use_now")), JSON.stringify([first.lat, first.pinBy]));
     chk("only the first question shows: is it yours?", qa('[name="tenure"]').length === 5 && !shown(ask("use_now")) && !shown(ask("work")) && !shown(q('[data-lr-more="rent"]')) && !shown(q('[data-lr-more="buy"]')));
@@ -237,6 +240,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     chk("the rings carry a text label for screen readers", /people within 1 km/.test(q(".lr-rings").getAttribute("aria-label") || ""));
     const get = await until(() => q('a[href="#/location-report?step=6"]'));
     chk("the price is on the button before payment is asked for", !!get && /₱999/.test(get.textContent), get && get.textContent);
+    chk("and the pin step and this one speak of one report only", wideAsked === 0 && /^In the full report/.test(text(".lr-adds")) && !q(".lr-tier"), text(".lr-adds").slice(0, 60));
     chk("the free numbers were counted once", sent.filter(s => s.path === "/hit").length === 1);
     location.hash = "#/location-report?step=2"; await until(() => q("[data-lr-lot]"));
     size("sqm", "350"); const lotBox = n => Number(q("[data-lr-size] .lr-lotbox").getAttribute(n));

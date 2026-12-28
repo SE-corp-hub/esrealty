@@ -564,6 +564,55 @@ function goodReport(orderNo) {
     c("a name cut in the middle of an emoji can still be stored", emo.ok && Buffer.from(emo.order.contact_name || "", "utf8").toString("utf8") === emo.order.contact_name);
   }
 
+  /* 9c. The lighter report: outside the sure areas, at its own price, behind its own switch */
+  {
+    const { call, on, db, net } = setup();
+    on({ dailyCap: 100, lighter: true, lightPriceCentavos: 49900 });
+    let n = 300, r;
+    const AURORA = { lat: 16.27725, lon: 122.12375, place: { barangay: "Barangay 4", town: "Casiguran", province: "Aurora" } }; // far from the test's sure block
+    const place = async (patch) => { n++; r = await call("POST", "/orders", { ...GOOD_ORDER, contact: { email: "l" + n + "@x.ph" }, ...patch }, { ip: String(n) }); return { res: r, o: db.tables.report_orders.find((x) => x.order_no === r.body.order_no), h: { "x-report-code": r.body.code } }; };
+    const pay = async (x) => { const ev = paidEvent(x.o.order_no, "pay_" + x.o.order_no, x.o.price_centavos); return call("POST", "/webhook/paymongo", ev, { "paymongo-signature": signed(ev) }); };
+    r = await call("GET", "/config");
+    c("lighter: the page is told that it is on sale, and its price", r.body.lighter === true && r.body.light_price_centavos === 49900 && r.body.price_centavos === 99900, JSON.stringify(r.body));
+    const lite = await place({ ...AURORA, price_seen: 49900 }), asked = net.calls.filter((x) => /\/v2\/checkout_sessions$/.test(x.url)).pop();
+    c("lighter: a spot outside the sure areas is sold the lighter report at its own price", lite.res.status === 201 && lite.o.price_centavos === 49900 && lite.res.body.price_centavos === 49900 && JSON.stringify(lite.o.place) === JSON.stringify({ ...AURORA.place, report: "lighter" }), JSON.stringify([lite.res, lite.o && lite.o.place]));
+    c("lighter: PayMongo is asked for that price, and the line names the lighter report", !!asked && JSON.stringify(asked.body).indexOf('"amount":49900') !== -1 && JSON.stringify(asked.body).indexOf('"amount":99900') === -1, asked && JSON.stringify(asked.body).slice(0, 400));
+    r = await call("POST", "/orders", { ...GOOD_ORDER, ...AURORA, contact: { email: "seen@x.ph" }, price_seen: 99900 }, { ip: "390" });
+    c("lighter: a customer who saw the full price there is shown the lighter one before paying", r.status === 409 && r.body.price_centavos === 49900 && r.body.report === "lighter" && !db.tables.report_orders.some((o) => o.contact_email === "seen@x.ph"), JSON.stringify(r));
+    r = await call("POST", "/orders", { ...GOOD_ORDER, contact: { email: "seen2@x.ph" }, price_seen: 49900 }, { ip: "391" });
+    c("lighter: and one who saw the lighter price at a sure spot is shown the full one", r.status === 409 && r.body.price_centavos === 99900 && r.body.report === "full", JSON.stringify(r));
+    r = await call("POST", "/orders", { ...GOOD_ORDER, lat: AURORA.lat, lon: AURORA.lon, place: { town: "Casiguran", province: "Aurora" }, contact: { email: "nob@x.ph" } }, { ip: "392" });
+    c("lighter: without a barangay from the list no report is sold there", r.status === 400 && /do not cover this spot/.test(r.body.error), JSON.stringify(r));
+    const full = await place({ place: { ...GOOD_ORDER.place, report: "lighter" }, price_seen: 99900 });
+    c("lighter: a sure spot gets the full report at the full price, whatever the browser says of it", full.res.status === 201 && full.o.price_centavos === 99900 && full.o.place.report === undefined && full.o.place.barangay === "Durungao", JSON.stringify([full.res, full.o && full.o.place]));
+    await pay(lite); await pay(full);
+    c("lighter: each is paid at its own price", lite.o.status === "paid" && full.o.status === "paid", lite.o.status + " " + full.o.status);
+    r = await call("POST", "/orders/" + lite.o.order_no + "/facts", { pin: { lat: GOOD_ORDER.lat, lon: GOOD_ORDER.lon, place: GOOD_ORDER.place } }, lite.h);
+    c("lighter: its pin cannot move into a sure area, which is the full report", r.status === 400 && /full report, at another price/.test(r.body.error) && lite.o.lat === AURORA.lat && lite.o.pin_changes === 0, JSON.stringify(r));
+    r = await call("POST", "/orders/" + full.o.order_no + "/facts", { pin: AURORA }, full.h);
+    c("lighter: and the pin of a full report cannot move out of the sure areas", r.status === 400 && /outside the area of the full report you paid for/.test(r.body.error) && full.o.lat === GOOD_ORDER.lat && full.o.pin_changes === 0, JSON.stringify(r));
+    // The owner switches the lighter report off again.
+    db.tables.site_settings[0].value.lighter = false;
+    r = await call("GET", "/config");
+    const closed = await call("POST", "/orders", { ...GOOD_ORDER, ...AURORA, contact: { email: "late@x.ph" }, price_seen: 49900 }, { ip: "393" });
+    c("lighter: switched off, the page is told so and the spot is not sold", r.body.lighter === false && closed.status === 400 && /do not cover this spot/.test(closed.body.error), JSON.stringify([r.body.lighter, closed]));
+    r = await call("POST", "/orders/" + lite.o.order_no + "/facts", { pin: { lat: 16.29, lon: 122.13, place: { barangay: "Barangay 5", town: "Casiguran", province: "Aurora", report: "full" } } }, lite.h);
+    c("lighter: an order paid before keeps its one pin change, and stays a lighter report", r.status === 200 && lite.o.lat === 16.29 && lite.o.pin_changes === 1 && JSON.stringify(lite.o.place) === JSON.stringify({ barangay: "Barangay 5", town: "Casiguran", province: "Aurora", report: "lighter" }) && lite.o.price_centavos === 49900, JSON.stringify([r, lite.o.place]));
+    // The list of sure areas cannot be read: the price the customer saw says which report the page offered.
+    const down = setup(); down.on({ lighter: true, lightPriceCentavos: 49900 }); down.net.areas = null;
+    r = await down.call("POST", "/orders", { ...GOOD_ORDER, ...AURORA, price_seen: 49900 });
+    const a = down.db.tables.report_orders[0];
+    r = await down.call("POST", "/orders", { ...GOOD_ORDER, ...AURORA, contact: { email: "b@x.ph" }, price_seen: 99900 }, { ip: "7" });
+    const b = down.db.tables.report_orders[1];
+    c("lighter: when the list of sure areas cannot be read, the price the customer saw decides", !!a && a.price_centavos === 49900 && a.place.report === "lighter" && !!b && b.price_centavos === 99900 && b.place.report === undefined, JSON.stringify([a && a.place, b && b.place]));
+    const same = setup(); same.on({ lighter: true, lightPriceCentavos: 99900 }); same.net.areas = null;
+    await same.call("POST", "/orders", { ...GOOD_ORDER, ...AURORA, price_seen: 99900 });
+    c("lighter: with one price for both, an unreadable list sells the full report as before", same.db.tables.report_orders[0].place.report === undefined && same.db.tables.report_orders[0].price_centavos === 99900);
+    const offS = setup(); offS.on();
+    r = await offS.call("GET", "/config");
+    c("lighter: it is off until the owner turns it on", r.body.lighter === false && r.body.light_price_centavos === 49900 && (await offS.call("POST", "/orders", { ...GOOD_ORDER, ...AURORA, price_seen: 49900 })).status === 400, JSON.stringify(r.body));
+  }
+
   /* 10. Without keys */
   {
     const { call, on } = setup({ PAYMONGO_SECRET_KEY: "", PAYMONGO_WEBHOOK_SECRET: "" });

@@ -52,7 +52,9 @@ Staff (approved Super Admin or Broker, `Authorization: Bearer <token>`):
 
 The switch, price, daily cap, cut-off hour, seller details and the quick report switch are one row
 of `site_settings` (key `locationReport`), edited in Brokerage > Report orders. No row means the
-page is off. The quick report is on unless the row says `quick: false`.
+page is off. The quick report is on unless the row says `quick: false`. The lighter report for spots outside
+the sure areas has its own switch and price in the same row (`lighter`, `lightPriceCentavos`), off unless the row
+says `lighter: true` (see "The lighter report").
 
 Function secrets (Supabase > Edge Functions > Secrets):
 
@@ -595,6 +597,81 @@ it is full (Bauan 10 of 29, Lipa 52 of 170).
   had, the file is kept as it was.
 
 Tests: `location_official.py`, `location_shops_node` (the two marks), `location_sure_node` (the mark of a part).
+
+### The lighter report: every barangay where people live
+
+**The owner's words** (2026-12-28): "The goal is entire country can access buy this service." On a card the same day
+they chose "Build it, lighter at P499". Only 4,848 barangays are on the sure list, about one in four people. Everywhere
+else the free map holds too few shops to compare them, but the people, the spending, the way in, the ground, the costs
+and the plan are measured as well as anywhere.
+
+**Two reports, two prices, one switch.** The pin decides. On a sure dot it is the full report at `priceCentavos`.
+Anywhere else, while `lighter` is on in `site_settings.locationReport` and the customer chose a barangay from the
+lists, it is the lighter report at `lightPriceCentavos` (default 49900). The switch is off until the owner turns it on
+in Brokerage > Report orders, and with it off nothing below is read and the form is as it was.
+
+- `reportFor` in `logic.ts` gives the report and the price of a pin. The function marks the order's `place` with
+  `report: "lighter"`; a customer cannot send that mark. There is no new column and no migration.
+- `/config` tells the page `lighter` and `light_price_centavos`. An order carries `price_seen`; when it is not the
+  price of the report that pin gets, the answer is 409 with `price_centavos` and `report`, and the page shows the new
+  price before anything is charged.
+- The one pin change of a paid order cannot cross from one report into the other, since the prices differ. A lighter
+  order paid before the switch was turned off keeps its pin change.
+- Outside the sure dots the function trusts the barangay the page sends: it does not hold the lists, so it does not
+  measure how far the pin stands from that barangay. The page allows 5 km (`REACH` in `js/location_report.js`). The
+  name only labels the report; every figure is counted from the pin.
+- When `sure.json` cannot be read, the price the customer saw says which report the page offered.
+
+**What is in it.** The quick report (`tools/location/quick_report.js`, `lighter`) keeps everything that does not rest
+on the shop map, and changes the answer:
+
+- No score, no best business, no gap. `verdict.groups` sorts the micro businesses into `enough`, `low` and `few` by
+  the people who live within the walk of each kind. `about.tier` is `"lighter"` and `verdict.confidence` is always
+  `"low"`. `validateReport` refuses a lighter report with a score and a full report with groups.
+- `count_sheet`: one row for every kind with enough people or nearly: the walk, the people there, what one shop
+  usually has, and what is known of the shops (`from`: `list` for a licence list, `likely` for sari-sari stores,
+  `map` or `none` for our map). The page has a box for the customer's own count, and the PDF prints the sheet.
+- Shops are shown as our map has them and compared with nothing (`loose: true` on the business). Drugstores still come
+  from the FDA's licence list and are compared as in the full report.
+- A customer's own idea is held against the people only: enough people is "worth a test, count the shops on foot",
+  too few is "not backed".
+
+**The bar for "enough people".** A region's own figures come from mapped shops, and where the map is thin those stand
+in the few busy centres: Balete town (4,700 people within 1 km, five licensed drugstores) was told "too few people" for
+36 of 37 kinds. So `sure.py` writes `data/location-snapshot/need.json`: for each kind with 100 shops or more in thinly
+mapped places of the whole country (under 175 places within 1 km), the quarter and the middle of the people around
+them (bakery 1,100 and 2,200 within 500 m). `loc.py` writes both figures into every business as `country_low` and
+`country_typical`, and every lighter report uses them in place of the region's. A sari-sari store keeps one for every
+87 people. Visitors are not counted, and a visitor town's report says so.
+
+**The calculator.** The two refund rules that only speak of the shop map ("Fewer than 25 similar places to compare
+with", "Map coverage is under half of what similar places show") no longer end the run before the way in, the ground
+and the photo are measured: `loc.py` writes them to `light`, not to `refund`. A full order on such a record is still
+handed to a person; a lighter order gets its report. The other refund rules (no road within 1.5 km, a pin in water,
+nobody on the population map) stop both.
+
+**The lists.** `sure.py` also writes `data/location-snapshot/areas/`: `index.json` (every province with its file) and
+one file a province, each barangay with the spot where most of its people live, the people within 1 km, the kinds
+with enough people and on the low side, and its report (2 full, 1 full in part, 0 lighter). December 2026: 41,776
+barangays in 85 provinces, 4,848 of them with the full report; 230 are left out because nobody is on the population
+map there or no dry point was found. The form reads the index when the switch is on and one province file when the
+province is chosen. The barangays of a town stand under "Full report" and "Lighter report".
+
+**Before paying** the pin step names the report and its price as the pin moves, the area step shows the people and the
+kinds from the list with what the lighter report leaves out, and the check before payment has one line to tick
+(`light` in `js/location_screen.js`), which travels with the order in `noted`.
+
+**Upkeep.** The monthly job makes `need.json` and `areas/` with `sure.json` (about four and a half minutes in all) and
+commits the folder. `THIN` in `loc.py`, `ENOUGH` in `sure.py` and the 175 of `js/location_shops.js` are one number.
+Change the three groups in `quick_report.js` and in `need()` of `sure.py` together, since the lists show the same
+count before paying.
+
+**Not checked on the ground.** At 14 places where the full report is not sold, 13 got a lighter report and one was
+refused (no road near). That shows the program holds together, not that a shop there would do well. The 5 km reach and
+the wording of the three groups are Claude's choices.
+
+Tests: `location_lighter_node`, `report_order_node` (9c), `location_report_lighter_e2e` (desktop and phone), and
+`location_report_e2e` for the switch off.
 
 ### Names under the wrong business, and the Claude check
 
