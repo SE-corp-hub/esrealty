@@ -92,7 +92,7 @@ jobs:
           cache: pip
           cache-dependency-path: tools/location/requirements.txt
       - name: Install what the road network needs
-        run: pip install --quiet numpy scipy "shapely>=2"
+        run: pip install --quiet numpy scipy "shapely>=2" pyarrow
       - name: Run the road tests on small made-up maps
         run: python tests/location_access.py
       - name: Run the test of which shops are left out
@@ -103,6 +103,10 @@ jobs:
         run: python tests/location_country.py
       - name: Run the test of shops counted from a licence list
         run: python tests/location_official.py
+      - name: Run the test of the exams from public lists
+        run: python tests/location_exams.py
+      - name: Run the test of the monthly copy of the map's places
+        run: python tests/location_keep.py
 
   database-tests:
     name: Database access rules (Postgres)

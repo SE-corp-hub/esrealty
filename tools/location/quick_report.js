@@ -62,6 +62,8 @@ const DOUBT = {
   market: "A market or a big store nearby may sell this already. Look inside before you plan it.",
   space: "This place may be too small or too hard to reach for it. Measure before you plan it.",
   buyers: "The people it needs may not be the ones who live here. Ask a few of them first.",
+  // From the exams (tools/location/exams): new shops open beside their own kind, so none here is not yet a gap.
+  alone: "No shop of this kind is near, and that is not yet a gap. New shops mostly open beside their own kind. Count the people passing before you plan it.",
 };
 const nf = (n) => Math.round(n).toLocaleString("en-US");
 const money = (v) => (v >= 1e9 ? "\u20b1" + (v / 1e9).toFixed(1) + " billion" : v >= 1e6 ? "\u20b1" + (v / 1e6).toFixed(1) + " million" : "\u20b1" + nf(v));

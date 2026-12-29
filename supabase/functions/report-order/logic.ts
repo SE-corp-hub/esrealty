@@ -431,7 +431,7 @@ function economyProblems(e: unknown, bad: Say): void {
   for (const k of ["loans", "country", "jobs"]) if (e[k] != null && (!isObj(e[k]) || !isNum(e[k].pct))) bad("economy." + k, "Needs its figure");
 }
 
-const AI_WHY = ["wrong_kind", "other_town", "listed_twice", "not_a_shop"], AI_DOUBT = ["rules", "market", "space", "buyers"];
+const AI_WHY = ["wrong_kind", "other_town", "listed_twice", "not_a_shop"], AI_DOUBT = ["rules", "market", "space", "buyers", "alone"];
 export function validateReport(report: unknown, orderNo: string): Problem[] {
   const p: Problem[] = [];
   const bad = (where: string, problem: string) => { if (p.length < 60) p.push({ where, problem }); };

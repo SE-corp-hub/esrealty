@@ -5,7 +5,8 @@ name: Location snapshot
 # this file, so a visitor sees real numbers for a pin at once. The same run writes the shops people can mark as
 # closed (data/location-snapshot/shops), the list of areas a customer can choose, for the whole country (sure.json),
 # the places of the country a spot is compared with (country.npz), and the FDA's licensed drugstores (official.json).
-# About ten minutes of work.
+# About ten minutes of work. Last, it keeps a copy of the month's places of the whole country in the release
+# "map-history" (tools/location/keep.py), so that later we can see which shops stayed and which went.
 #
 # Run it by hand after a new map release, or to add a province (see tools/location/snapshot.py).
 
@@ -55,6 +56,18 @@ jobs:
           git add data/location-snapshot
           git commit -m "Location snapshot $(date -u +%F)"
           git push
+
+      # Kept outside the repository's files: about 55 MB a month. The release is public, like the map it comes from.
+      - name: Keep this month's copy of the map's places
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          python tools/location/keep.py "$RUNNER_TEMP/keep"
+          gh release view map-history >/dev/null 2>&1 || gh release create map-history --latest=false \
+            --title "Monthly copies of the map's places" \
+            --notes "One file a month: the places of the Philippines on the open map (Overture Maps, overturemaps.org), kept to see later which shops stayed and which went. Made by the Location snapshot job with tools/location/keep.py. Not part of the website."
+          gh release upload map-history "$RUNNER_TEMP"/keep/*.parquet --clobber
 
       - name: Open an issue when this run fails
         if: failure()

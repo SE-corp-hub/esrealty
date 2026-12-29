@@ -617,12 +617,12 @@ not belong.
 job sends the numbered shop names with their kinds and distances, the town and barangay, the size and road of the
 lot, what is beside it and the first six businesses. It never sends the customer's name, contact, own words, order
 number or pin. Claude can answer only with line numbers, four reasons (wrong kind, other town, listed twice, not a
-shop) and one of four doubts about a business (local rules, a market nearby, space, buyers). Then the program counts and ranks again by
+shop) and one of five doubts about a business (local rules, a market nearby, space, buyers, none of its kind near). Then the program counts and ranks again by
 its own rules:
 
 - a marked entry leaves the count; the usual number stays as it is;
 - a doubt only moves a business down. It is never "best-backed" or a clear yes to an idea, and the reader gets one
-  of our own four sentences. No word Claude writes reaches a customer;
+  of our own five sentences. No word Claude writes reaches a customer;
 - the report says that an AI read the names, how many it left out, and that it can be wrong. Report orders lists
   the entries and the doubts under "What the AI check marked", so the person who checks the report can disagree;
 - Claude is told never to judge whether a shop has closed;
@@ -641,6 +641,48 @@ tokens of each. This model keeps what it is sent for 30 days, which is one more 
 goes along.
 
 Tests: `location_rightkind.py`, `location_claude_check_node`.
+
+### Exams from public lists, and what the Claude check learned from them
+
+Asked for by the owner on 2026-12-29 ("train my ai and skill to spot the best business", then "all online no interaction
+with other? like online business public list"). Until then nobody had held the report's ranking against what really
+happened. `tools/location/exams` does, with an open list of 838,000 Philippine places (Foursquare OS Places, November
+2024, Apache 2.0) that says when the list first saw a place and whether it was marked closed. `places.py` fetches the
+rows of the Philippines (a few seconds, no sign-in, the file is not kept in the repository), `exam.py` runs three exams
+in about a minute and writes `scorecard.json`.
+
+| Exam | The report's rule ("fewer than usual means room") | The best rule found | Pass mark |
+|---|---|---|---|
+| 1. Which kind opened: the kind of 21,444 new places among a rule's first three, each kind counted equally | 12% (always naming the commonest kinds: 19%) | 32%, "its own kind already next door" | above 32% |
+| 2. Which chain branches closed: 22,116 branches of 25 chains, marked closed in the riskiest third against the safest, in equally busy places | 4.0% against 3.4%, 1.2 times | 6.0% against 2.9%, 2.1 times, "closed shops nearby" | 2 times |
+| 3. Which shops closed later: 214,598 shops open at the end of 2022, marked closed in 2023 and 2024 | 0.33% against 0.49%, the wrong way round | 0.54% against 0.33%, 1.7 times, "closed shops nearby" | 2 times |
+
+What that says, and what it does not:
+
+- The rule the ranking rests on shows no skill on any of the three. Of the new places, 92% opened where their own kind
+  already stood within 1 km and 73% within 200 m. Few of a kind is a question, and none at all is not yet a gap.
+- "Marked closed" is what users of an app noted. Most closings are missed (2 to 4 in 100 shops are marked, while studies
+  find about half of small firms gone in six years) and busy places are watched more: a formula that knows only how busy
+  a place is already puts 1.0% in its safest fifth and 8.0% in its riskiest. So closings are compared inside equally busy
+  places only, and **the scorecard holds no odds. Never quote one from it to a customer.**
+- "Closed shops nearby" can also mean that people there note more closings. It has not been held against any official
+  record.
+- The pass marks are Claude's suggestions, the owner has not set them. The score of the report was **not** changed
+  here: change it only when the change does better on these exams, and say so with the numbers.
+
+What changed for a customer's report: the Claude check now knows these findings, and has a fifth doubt, `alone`: none
+of its kind is counted here and nothing given shows that its buyers pass. Like every doubt it only moves a business
+down, in our own sentence. `logic.ts` accepts the new word, so **deploy `report-order` before a job that can send it
+runs**: an older function would refuse a report that carries it. The changed wording was tested with pretend answers
+only. It has not been tried with a real key, so run the four towns again (see above) before it is relied on.
+
+A copy of each month's places is kept from now on (`tools/location/keep.py`, last step of the Location snapshot job,
+release `map-history`, about 55 MB a month, public like the map it comes from), because no public list of the
+Philippines records closings well. The map gives many places a new id each month (87,000 ids gone and 154,000 new
+between November and December 2026), so compare by name and spot over several months, never by id. The FDA's licence
+list needs no copy of its own: the same job commits `official.json` every month.
+
+Tests: `location_exams.py`, `location_keep.py`, `location_claude_check_node`.
 
 ## Pictures, demand, traffic and money
 

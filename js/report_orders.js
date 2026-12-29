@@ -253,7 +253,7 @@
   }
   /* What the AI check left out of the counts and what it doubts (tools/location/claude_check.js), for a person to check. */
   var AI_WHY = { wrong_kind: "Another kind of business", other_town: "Branch of another town", listed_twice: "Listed twice", not_a_shop: "Not a shop" };
-  var AI_DOUBT = { rules: "Local rules may limit it here", market: "A market or big store nearby may sell it", space: "The place may be too small or hard to reach", buyers: "Its buyers may not live here" };
+  var AI_DOUBT = { rules: "Local rules may limit it here", market: "A market or big store nearby may sell it", space: "The place may be too small or hard to reach", buyers: "Its buyers may not live here", alone: "None of its kind is near, and nothing shows its buyers pass" };
   function aiHtml(o) {
     var ai = ((o.quick_report || {}).about || {}).ai; if (!ai) return "";
     var out = ai.left_out || [], doubts = ai.doubts || [];
