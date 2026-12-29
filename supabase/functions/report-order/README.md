@@ -667,8 +667,37 @@ What that says, and what it does not:
   places only, and **the scorecard holds no odds. Never quote one from it to a customer.**
 - "Closed shops nearby" can also mean that people there note more closings. It has not been held against any official
   record.
-- The pass marks are Claude's suggestions, the owner has not set them. The score of the report was **not** changed
-  here: change it only when the change does better on these exams, and say so with the numbers.
+- The pass marks are Claude's suggestions, the owner has not set them. Change the score only when a change does
+  better on these exams, and say so with the numbers.
+
+**None nearby is a question (the owner's choice on a card, 2026-12-29: "Yes, try it on the side branch").** Thirteen
+versions of the rule were scored first, with peers matched on people within 1 km and 5 km as the report does. None that
+keeps the idea of a gap did better on any exam. The only one that lifted exam 1 dropped the gap and followed where a
+kind already stands (14% to 26%, still under the pass mark), and it turned exam 2 the wrong way. So the ranking was not
+turned around, and nothing was re-weighted. What `quick_report.js` does now:
+
+- A business with none of its kind counted within reach is never a clear gap, so never "best-backed", and an idea of
+  that kind is a test, never a good fit. Its line and the idea's answer say why, in the sentence of the doubt `alone`
+  ("None nearby is not yet a gap. New shops mostly open where their own kind already trades. ...").
+- The list holds the same eight businesses, but those with none counted here come after the ones whose kind already
+  trades here with fewer shops than usual. Where every listed kind has none nearby, the verdict says so and names no
+  best-backed business.
+- Thin maps, kinds that maps miss, and kinds with a licence count keep their own rules.
+
+| Exam | Rule before | Rule now |
+|---|---|---|
+| 1. Which kind opened (pass above 32%) | 12.3% | 13.5% |
+| 2. Chain branches closed, safest against riskiest third (pass 2 times) | 3.43% against 4.03%, 1.17 times | 3.39% against 4.05%, 1.19 times |
+| 3. Shops closed later (pass 2 times) | 0.49% against 0.33%, 0.67 times | 0.50% against 0.33%, 0.67 times |
+
+So the change makes the report say less than it cannot show. **It does not make the ranking pass an exam**, and the
+scorecard keeps both rows (`report`, `report_now`) so the next change is held against the same numbers. The reason for
+the wording is in the list itself: of similar places with enough people, 40% have the kind within reach, while 89% of
+new shops opened where their kind already stood. Whether a shop that opens alone closes more often could not be read
+(11 closings among 7,799 such shops). On 29 saved records of real places that give a report, the verdict changed at 5:
+three lost "best-backed" for a kind with none nearby (Bangued, a spot by the Star Tollway, Nasugbu), one now names a
+kind that trades there (Dumaguete), and one thin-map town now leads with the only kind its map shows (Casiguran). The
+order of the list changed at 7, and seven ideas went from good fit to test.
 
 What changed for a customer's report: the Claude check now knows these findings, and has a fifth doubt, `alone`: none
 of its kind is counted here and nothing given shows that its buyers pass. Like every doubt it only moves a business
@@ -682,7 +711,7 @@ Philippines records closings well. The map gives many places a new id each month
 between November and December 2026), so compare by name and spot over several months, never by id. The FDA's licence
 list needs no copy of its own: the same job commits `official.json` every month.
 
-Tests: `location_exams.py`, `location_keep.py`, `location_claude_check_node`.
+Tests: `location_exams.py`, `location_keep.py`, `location_claude_check_node`, `quick_report_node` (part 7).
 
 ## Pictures, demand, traffic and money
 

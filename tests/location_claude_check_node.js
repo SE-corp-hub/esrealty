@@ -53,7 +53,7 @@ const checks = [], c = (name, ok, detail) => checks.push({ name, ok: !!ok, detai
     const rep = quick((await K.check(ai(says({ leave_out: [], picks: [{ business: top, doubt: why }] })), data(), best, first())).d, best, "2026-12-27").report, row = rep.businesses.find((b) => b.name === top);
     c("a doubt (" + why + ") moves the first one down or takes its praise away, in our own words", (rep.businesses[0].name !== top || !/best-backed/.test(rep.verdict.sentence)) && (!row || /town hall|market|too small|may not be the ones|not yet a gap/.test(row.note)) && problems(rep).length === 0, rep.verdict.sentence);
   }
-  const go = data(); for (const b of go.businesses) if (b.name === "bakery") { b.here = 0; b.rivals = []; b.peers_with_more_pct = 90; b.usual = 3; b.usual_low = 2; b.usual_high = 5; }
+  const go = data(); for (const b of go.businesses) if (b.name === "bakery") { b.here = 1; b.rivals = b.rivals.slice(0, 1); b.peers_with_more_pct = 90; b.usual = 3; b.usual_low = 2; b.usual_high = 5; }
   const goOrder = { ...order, goal: { mode: "idea", ideas: ["bakery"] } }, goRep = () => quick(JSON.parse(JSON.stringify(go)), goOrder, "2026-12-27").report;
   const held = quick((await K.check(ai(says({ leave_out: [], picks: [{ business: "bakery", doubt: "market" }] })), go, goOrder, goRep())).d, goOrder, "2026-12-27").report;
   c("a doubted idea is never called a good fit", goRep().verdict.ideas[0].call === "go" && held.verdict.ideas[0].call === "test", goRep().verdict.ideas[0].call + " " + held.verdict.ideas[0].call);

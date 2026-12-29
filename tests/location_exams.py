@@ -35,7 +35,7 @@ c("the pass marks are the ones the owner was told", exam.PASS_TOP3 == 32.0 and e
 # The scorecard as the exams wrote it.
 with open(os.path.join(os.path.dirname(os.path.abspath(exam.__file__)), "scorecard.json")) as f: card = json.load(f)
 c("the scorecard holds the three exams", all(k in card for k in ("opened", "chains", "later")) and card["places"] > 500000)
-c("every exam scores the report's own rule and the lessons", all({"report", "lessons", "learned"} <= set(card[k]["rules"]) for k in ("opened", "chains", "later")))
+c("every exam scores the report's rule before and after the change, and the lessons", all({"report", "report_now", "lessons", "learned"} <= set(card[k]["rules"]) for k in ("opened", "chains", "later")))
 c("a pass on the card is what the numbers say", all(card[k]["passed"][r] == exam.passed(v, "top3" if k == "opened" else "times") for k in ("opened", "chains", "later") for r, v in card[k]["rules"].items()))
 c("the card warns that these are not odds", "never odds" in card["note"])
 c("the place list itself is not in the repository", not os.path.exists(os.path.join(os.path.dirname(os.path.abspath(exam.__file__)), "places-ph.parquet")) or "places-ph.parquet" in open(os.path.join(os.path.dirname(os.path.abspath(exam.__file__)), ".gitignore")).read())

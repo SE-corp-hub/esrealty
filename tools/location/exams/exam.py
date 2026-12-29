@@ -13,7 +13,8 @@
 #   3. Which shops closed later. Shops open at the end of 2022, sorted by what a rule knew then. Same question for
 #      the closings of 2023 and 2024.
 #
-# Every exam scores the same rules: the report's rule as it stands ("fewer of this kind than usual means room"), the
+# Every exam scores the same rules: the report's rule as it was ("fewer of this kind than usual means room") and as it
+# is now (the same, but a kind with none within 1 km comes last: none nearby is a question, not a gap), the
 # lessons from the trials (its own kind and fitting neighbours nearby; closed shops and a crowded field as warnings),
 # and a formula learned from the list and tested on areas it never saw, which shows how much the list can teach. That
 # formula knows only the place: how busy it is, the people, closed shops and its own kind nearby, a mall beside it.
@@ -198,6 +199,7 @@ def exam_opened(L, rng):
     freq = np.bincount(L.kind[before & (L.kind >= 0)], minlength=nk) / (before & (L.kind >= 0)).sum()
     usual = np.c_[[usual_by_people(L.people[ref], r1[:, k])(L.people[new]) for k in range(nk)]].T
     room = (usual - c1) / (usual + 1)                      # the report's rule: fewer than usual means room
+    proof = np.where(c1 > 0, room, room.min() - 1)         # the report's rule now: a kind with none within 1 km comes last
     next_door = np.log1p(c2) - np.log1p(r2.mean(0))        # more of its own kind next door than at an average shop
 
     # The lessons as one rule: what stands within 200 m of the older shops of each kind (its own kind, the other kinds,
@@ -221,6 +223,7 @@ def exam_opened(L, rng):
     rules = {
         "blind": top3(np.tile(freq, (len(new), 1)), truth),
         "report": top3(room, truth),
+        "report_now": top3(proof, truth),
         "next_door": top3(next_door, truth),
         "lessons": top3(fits, truth),
         "learned": top3(chance / freq[None, :], truth),
@@ -259,6 +262,7 @@ def exam_chains(L, rng):
         usual[m] = usual_by_people(L.people[ref], within(pts, L.xy[ref], 1.0) - (L.kind[ref] == k))(L.people[rows][m])
     has_kind = L.kind[rows] >= 0
     room = np.where(has_kind, (usual - n1) / (usual + 1), np.nan)
+    proof = np.where(n1 > 0, room, np.nanmin(room) - 1)    # the report's rule now: none of its kind within 1 km is no room
     group = ch * 10 + bands(busy, ch, 5)                   # equally busy branches of one chain
     lessons = (rank01(closed_near) + rank01(same_chain) + rank01(same_kind)) / 3
     base = np.array([shut[ch == c].mean() for c in ch]); people = np.log1p(L.people[rows]); mall = within(L.xy[L.around["Mall"]], at, .15) > 0
@@ -266,6 +270,7 @@ def exam_chains(L, rng):
     busy_only = learned(np.c_[base, busy, people], shut, area(at))
     rules = {
         "report": thirds(-room[has_kind], shut[has_kind], group[has_kind]),
+        "report_now": thirds(-proof[has_kind], shut[has_kind], group[has_kind]),
         "closed_nearby": thirds(closed_near, shut, group),
         "crowded": thirds(same_kind[has_kind], shut[has_kind], group[has_kind]),
         "lessons": thirds(lessons, shut, group),
@@ -298,6 +303,7 @@ def exam_later(L, rng):
         same_kind[m] = within(pts, at[m], .3) - 1; n1[m] = within(pts, at[m], 1.0) - 1
         usual[m] = usual_by_people(L.people[ref], within(pts, L.xy[ref], 1.0) - (L.kind[ref] == k))(L.people[rows][m])
     room = (usual - n1) / (usual + 1)
+    proof = np.where(n1 > 0, room, room.min() - 1)         # the report's rule now: none of its kind within 1 km is no room
     # Convenience stores are left out of the sum: most of their closings are one chain leaving the country.
     names = list(KINDS); fair = kind != names.index("Convenience store")
     group = kind * 100 + bands(busy, kind, 10)
@@ -309,6 +315,7 @@ def exam_later(L, rng):
     busy_only = learned(np.c_[base, busy, people][pick], shut[pick], area(at[pick]))
     rules = {
         "report": thirds(-room[fair], shut[fair], group[fair]),
+        "report_now": thirds(-proof[fair], shut[fair], group[fair]),
         "closed_nearby": thirds(closed_near[fair], shut[fair], group[fair]),
         "crowded": thirds(same_kind[fair], shut[fair], group[fair]),
         "lessons": thirds(lessons[fair], shut[fair], group[fair]),
@@ -321,7 +328,7 @@ def exam_later(L, rng):
             "not_held_equal": {"busy_places_alone": fifths(busy_only, shut[pick]), "all_signs": fifths(all_signs, shut[pick])}}
 
 
-RULES = {"blind": "Always the commonest kinds", "report": "The report's rule: fewer than usual means room", "next_door": "Its own kind already next door",
+RULES = {"blind": "Always the commonest kinds", "report": "The report's rule before the change", "report_now": "The report's rule now: none nearby comes last", "next_door": "Its own kind already next door",
          "closed_nearby": "Closed shops nearby", "crowded": "Many of its own kind within 300 m", "lessons": "The lessons together", "learned": "A formula learned from the list"}
 
 def show(card):
