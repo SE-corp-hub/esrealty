@@ -1,6 +1,6 @@
 /* Lead follow-up dates and honest assistant wording (backend roadmap A3, A11).
  *  - "Next follow-up" in the lead form is a date picker, not free text.
- *  - A lead whose follow-up is today shows "Due today"; clearing the date clears it.
+ *  - A lead whose follow-up is today shows "Follow up today"; clearing the date clears it.
  *  - The assistant answers at once and says it is not a live AI model.
  * The inquiry list ("In Leads" for web inquiries) needs cloud data, so it is not covered here. */
 (async function () {
@@ -31,11 +31,11 @@
     add("it shows the lead's saved date", fu && /^\d{4}-\d{2}-\d{2}$/.test(fu.value), fu ? fu.value : "");
     add("no old-note hint on a dated lead", !/Earlier note/.test(document.querySelector("#ld-modal").innerHTML), "");
 
-    // Today -> "Due today".
+    // Today -> "Follow up today".
     setDate(fu, localIso(0));
     add("saved", await saveModal(), "");
     var html = document.querySelector("#content").innerHTML;
-    add("a follow-up for today shows Due today", /Due today/.test(html), (html.match(/Due today/) || ["none"])[0]);
+    add("a follow-up for today says so", /Follow up today/.test(html), (html.match(/Follow up today/) || ["none"])[0]);
 
     // Yesterday -> overdue.
     document.querySelector("[data-lead-edit]").click(); await wait(400);
@@ -44,7 +44,7 @@
     setDate(reopened, localIso(-3));
     await saveModal();
     html = document.querySelector("#content").innerHTML;
-    add("a follow-up three days ago shows Overdue 3d", /Overdue 3d/.test(html), (html.match(/Overdue \d+d/) || ["none"])[0]);
+    add("a follow-up three days ago shows 3 days late", /Follow-up 3 days late/.test(html), (html.match(/Follow-up \d+ days? late/) || ["none"])[0]);
 
     // Cleared -> no longer due.
     document.querySelector("[data-lead-edit]").click(); await wait(400);
@@ -52,7 +52,7 @@
     setDate(again, "");
     await saveModal();
     html = document.querySelector("#content").innerHTML;
-    add("clearing the date removes the reminder", !/Overdue 3d/.test(html), (html.match(/Overdue \d+d/) || ["none"])[0]);
+    add("clearing the date removes the reminder", !/Follow-up 3 days late/.test(html), (html.match(/Follow-up \d+ days? late/) || ["none"])[0]);
 
     // Assistant: honest wording, instant answer.
     document.querySelector('[data-view="assistant"]').click(); await wait(500);

@@ -16,8 +16,8 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     const card = lead && q('[data-lead-open="' + lead.id + '"]');
     chk("a demo lead with an email exists", !!card, lead && lead.id);
     card.click(); await wait(700);
-    const g = qa("a[data-gmail]").find(a => /Email via Gmail/.test(a.textContent));
-    chk("lead details offer Email via Gmail", !!g, "");
+    const g = qa("a[data-gmail]").find(a => /Email/.test(a.textContent));
+    chk("lead details offer an email through Gmail", !!g, "");
     const u = new URL(g.href);
     chk("it opens Gmail's new message", u.origin === "https://mail.google.com" && u.searchParams.get("view") === "cm", g.href.slice(0, 80));
     chk("addressed to the lead", u.searchParams.get("to") === lead.email, u.searchParams.get("to"));

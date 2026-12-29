@@ -21,7 +21,7 @@
  * Deploy note: bump VERSION when you ship. The activate handler deletes every
  * cache not named here, so a bump evicts the previous generation.
  */
-const VERSION = "esrealty-pages-v98";
+const VERSION = "esrealty-pages-v99";
 const SHELL_CACHE = VERSION + "-shell";
 const ASSET_CACHE = VERSION + "-asset";
 const VENDOR_CACHE = VERSION + "-vendor";
@@ -73,6 +73,7 @@ const SHELL = [
   "./js/xlsx_lite.js",
   "./js/agent_next.js",
   "./js/office_shell.js",
+  "./js/office_clients.js",
   "./js/app.min.js",
   "./404.html",
   "./manifest.webmanifest"

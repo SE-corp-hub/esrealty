@@ -142,7 +142,7 @@ const INDUSTRIAL = { purpose: "Selling", type: "vacant_lot", municipality: "BATA
 
   /* ---- the back office prints them, and keeps the sales ledger ---- */
   ok("the back-office result shows the check, the review date and a low-evidence banner", /data-vg-evidence="' \+ esc\(r\.evidence\.level\)/.test(APPSRC) && /data-vg-valid/.test(APPSRC) && /data-vg-low-evidence/.test(APPSRC) && /data-vg-hazard/.test(APPSRC) && /data-vg-trend/.test(APPSRC));
-  ok("a closed Value Guide lead offers a final sale price to record", /function leadFinalPriceCard/.test(APPSRC) && /html \+= leadFinalPriceCard\(l, can\);/.test(APPSRC) && /data-lead-final-price-input/.test(APPSRC) && /l\.status !== "closed" && !l\.finalSalePrice\)\) return ""/.test(APPSRC));
+  ok("a closed Value Guide lead offers a final sale price to record", /function leadFinalPriceCard/.test(APPSRC) && /final = leadFinalPriceCard\(l, can\)/.test(APPSRC) && /request \+ final;/.test(APPSRC) && /data-lead-final-price-input/.test(APPSRC) && /l\.status !== "closed" && !l\.finalSalePrice\)\) return ""/.test(APPSRC));
   ok("saving it is logged on the lead and synced", /function leadRecordFinalPrice/.test(APPSRC) && /Final sale price recorded: /.test(APPSRC) && /l\.finalSaleOn = new Date\(\)\.toISOString\(\);\n\s+l\.updatedAt = l\.finalSaleOn;[\s\S]{0,600}syncLead\(l\);/.test(APPSRC) && /closest\("\[data-lead-final-price\]"\)/.test(APPSRC));
   ok("the Value Guide view ends with the guide-vs-sale ledger", /\+ vgAccuracyLedgerHtml\(\);\n  \}/.test(APPSRC) && /data-vg-ledger/.test(APPSRC));
   const acc = ATTR.guideAccuracy([

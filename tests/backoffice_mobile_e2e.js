@@ -81,7 +81,7 @@ async function go(view) {
 
     /* 3) CRM layout */
     await go("leads");
-    await until(() => q(".lead-card"));
+    await until(() => q(".office-row"));
     const moreBtn = q("#content .actions-more-btn");
     check("CRM keeps Add Lead as the main button", shown(q("[data-lead-new]")));
     if (phone) {
@@ -96,27 +96,30 @@ async function go(view) {
       q('[data-filters-toggle="lf"]').click(); await wait(150);
       check("Filters button folds them again", !shown(q("#lf-type")));
       window.scrollTo(0, 0); await wait(100);
-      const firstY = Math.round(rect(q(".lead-card")).top + window.scrollY);
+      const firstY = Math.round(rect(q(".office-row")).top + window.scrollY);
       check("first lead is on the first screen", firstY < window.innerHeight, firstY + "px of " + window.innerHeight);
     } else {
-      check("desktop shows CRM actions inline", !shown(moreBtn) && shown(q("[data-lead-csv]")));
-      check("desktop shows every filter", shown(q("#lf-type")) && !shown(q('[data-filters-toggle="lf"]')));
+      check("the rarely used actions are folded under More", shown(moreBtn) && !shown(q("[data-lead-csv]")));
+      check("the list and one lead stand side by side", shown(q(".office-list")) && shown(q(".office-item")) && rect(q(".office-item")).left > rect(q(".office-list")).left + 200);
     }
 
     /* 4) contact buttons */
-    const card = Array.prototype.find.call(document.querySelectorAll(".lead-card"), c => c.querySelector("[data-lead-contact]"));
-    check("lead cards carry contact buttons", !!card);
+    const card = Array.prototype.find.call(document.querySelectorAll(".office-row"), c => c.querySelector("[data-lead-contact]"));
+    check("rows of the list carry a call button", !!card);
     if (card) {
       const links = card.querySelectorAll("[data-lead-contact]");
       const call = card.querySelector('[data-lead-contact="call"]');
-      check("Call, WhatsApp and Viber on the card", links.length === 3, links.length);
       check("Call dials an international number", /^tel:\+\d{10,15}$/.test(call.getAttribute("href")), call.getAttribute("href"));
-      if (phone) check("contact buttons are 44 px tall", Array.prototype.every.call(links, a => rect(a).height >= 44), Array.prototype.map.call(links, a => Math.round(rect(a).height)).join(","));
+      if (phone) check("the call button is 44 px tall", Array.prototype.every.call(links, a => rect(a).height >= 44), Array.prototype.map.call(links, a => Math.round(rect(a).height)).join(","));
       const stop = e => e.preventDefault();
       document.addEventListener("click", stop, true);
       call.click(); await wait(300);
       document.removeEventListener("click", stop, true);
-      check("tapping Call does not open the lead", !q("[data-lead-back]") && !!q(".lead-card"));
+      check("tapping Call does not open the lead", !shown(q("[data-lead-back]")) && shown(q(".office-row")));
+      card.querySelector("[data-lead-open]").click(); await wait(400);
+      const more = Array.prototype.filter.call(document.querySelectorAll(".office-item .office-contact [data-lead-contact]"), shown);
+      check("Call, WhatsApp and Viber are on the lead, 44 px tall", more.length === 3 && more.every(a => rect(a).height >= 44), more.map(a => Math.round(rect(a).height)).join(","));
+      if (phone) { check("on a phone the open lead has the screen to itself", shown(q("[data-lead-back]")) && !shown(q(".office-list"))); q("[data-lead-back]").click(); await wait(400); }
     }
 
     /* 5) Add Lead pop-up */
@@ -192,17 +195,17 @@ async function go(view) {
     check("agent home starts with today's work", /Today/.test((q("#content h1") || {}).textContent || "") && /Follow-ups due/.test(q("#content").textContent) && /New leads/.test(q("#content").textContent));
     if (phone) {
       q('#tabbar [data-tab-view="leads"]').click();
-      await until(() => q(".lead-card"));
+      await until(() => q(".office-row"));
       history.back();
       await until(() => q(".today-hero"), 40);
       check("Back returns to the previous screen", !!q(".today-hero") && /Dashboard/.test(q("#topbar-title").textContent), q("#topbar-title").textContent);
       history.forward();
-      await until(() => q(".lead-card"), 40);
+      await until(() => q(".office-row"), 40);
       const typeSel = q("#lf-type");
       typeSel.value = typeSel.options[1].value; typeSel.dispatchEvent(new Event("change", { bubbles: true }));
       await until(() => q(".filter-chip"));
       const chip = q(".filter-chip");
-      check("an active filter shows as a chip while filters are folded", shown(chip) && /Lead type/.test(chip.textContent), chip ? chip.textContent : "none");
+      check("an active filter shows as a chip while filters are folded", shown(chip) && /Kind of lead/.test(chip.textContent), chip ? chip.textContent : "none");
       if (chip) chip.click();
       await until(() => !q(".filter-chip"));
       check("the chip removes its filter", !q(".filter-chip") && q("#lf-type").value === "");

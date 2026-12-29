@@ -38,7 +38,7 @@
         approve.click(); await wait(800);
         var afterApprove = document.querySelector("#content").textContent;
         log.push("afterApprove has Approved=" + /Approved/.test(afterApprove) + " evidenceObserved=" + /Evidence Ledger[\s\S]{0,600}Observed/.test(afterApprove));
-        checks.push({ name: "approve settles suggestion + writes observed evidence", ok: /Approved/.test(afterApprove) && /Evidence Ledger/.test(afterApprove) && /Observed/.test(afterApprove), detail: "approved + ledger observed" });
+        checks.push({ name: "approve settles suggestion + writes observed evidence", ok: /Approved/.test(afterApprove) && /Where each fact came from/.test(afterApprove) && /Observed/.test(afterApprove), detail: "approved + ledger observed" });
         document.querySelector("[data-agent-run]").click(); await wait(900);
         var reject = document.querySelector("[data-agent-reject]");
         checks.push({ name: "second run appends fresh step to reject", ok: !!reject, detail: reject ? "reject btn present" : "missing" });
@@ -54,7 +54,7 @@
           var ledTxt = document.querySelector("#content").textContent;
           var claimedBefore = (ledTxt.match(/Claimed/g) || []).length;
           log.push("claimedBefore=" + claimedBefore + " budgetRow=" + /incomeBand/i.test(ledTxt));
-          checks.push({ name: "typed facts recorded as claimed evidence", ok: /Evidence Ledger/.test(ledTxt) && /Claimed/.test(ledTxt) && /budget/i.test(ledTxt) && /incomeBand/i.test(ledTxt), detail: "claimed rows for budget+income" });
+          checks.push({ name: "typed facts recorded as claimed evidence", ok: /Where each fact came from/.test(ledTxt) && /Claimed/.test(ledTxt) && /budget/i.test(ledTxt) && /incomeBand/i.test(ledTxt), detail: "claimed rows for budget+income" });
           checks.push({ name: "confidence meter rendered", ok: /confidence/.test(document.querySelector("#content").innerHTML), detail: "meter title on ledger cells" });
           var edit2 = document.querySelector("[data-lead-edit]");
           if (edit2) { edit2.click(); await wait(500); document.querySelector("[data-lead-save]").click(); await wait(800); }
@@ -64,8 +64,8 @@
         document.querySelector("[data-lead-back]").click(); await wait(900);
         var cards2 = Array.prototype.slice.call(document.querySelectorAll("[data-lead-open]"));
         var nina2 = cards2.find(c => c.textContent.indexOf("Nina Reyes") >= 0);
-        log.push("card agent chip=" + (nina2 ? /agent \d/.test(nina2.textContent) : "no-card"));
-        checks.push({ name: "card shows agent recheck chip", ok: !!nina2 && nina2.textContent.indexOf("agent") >= 0, detail: nina2 ? nina2.textContent.match(/agent[^L]{0,14}/) && "chip" : "missing" });
+        if (nina2) nina2.click(); await wait(500);
+        checks.push({ name: "the lead shows when the assistant looks again", ok: /recheck \d/.test((document.querySelector('.office-item [data-fold="assistant"]') || {}).textContent || ""), detail: nina2 ? "" : "no row" });
       }
     }
     ok = checks.every(c => c.ok) && checks.length > 8;

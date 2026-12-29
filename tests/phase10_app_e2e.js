@@ -28,7 +28,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     S.leads.push(twin);
     q('#nav [data-view="leads"]').click(); await wait(700);
     chk("the CRM finds the pair", H.leadDuplicateGroups().some(g => g.some(x => x.id === twin.id) && g.some(x => x.id === base.id)), JSON.stringify(H.leadDuplicateGroups().map(g => g.map(x => x.id))));
-    chk("the leads page says so", !!q("[data-lead-dup-summary]") && /share a phone number or email/.test(q("[data-lead-dup-summary]").textContent));
+    chk("the leads page says so", !!q("[data-lead-dup-summary]") && /in the list more than once/.test(q("[data-lead-dup-summary]").textContent));
     q('[data-lead-open="' + twin.id + '"]').click(); await wait(700);
     const ban = q("[data-lead-dup-banner]");
     chk("the lead shows who it may be the same as", !!ban && ban.textContent.indexOf(base.name) !== -1, ban ? ban.textContent.slice(0, 120) : "none");

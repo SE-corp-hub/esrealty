@@ -67,8 +67,9 @@
         }
       }
     }
-    // Lead cards: the snooze / edit buttons and contact buttons stay inside the card
+    // Leads as a board: the snooze / edit buttons and contact buttons stay inside the card
     await tap('#office-nav [data-office-go="leads"]'); await wait(400);
+    document.querySelector('[data-lead-view="board"]').click(); await wait(400);
     var bad = Array.prototype.filter.call(document.querySelectorAll(".lead-card"), function (card) {
       var c = card.getBoundingClientRect();
       return Array.prototype.some.call(card.querySelectorAll("button, a"), b => { var r = b.getBoundingClientRect(); return r.width && (r.right > c.right + 1 || b.scrollWidth > b.clientWidth + 2); });

@@ -3309,6 +3309,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       state.leadDetail = st.leadDetail || null;
       state.listingDetail = st.listingDetail || null;
       state.txDetail = st.txDetail || null;
+      state.scriptPick = st.scriptPick || null;
       if (Array.isArray(st.tab) && /^(leadMode|lsTab|adminTab|usersTab)$/.test(st.tab[0])) state[st.tab[0]] = st.tab[1];
       $("#sidebar").classList.remove("open");
       screenRestoring = true;
@@ -3470,14 +3471,14 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
    * previous screen instead of leaving the back office. */
   let screenRestoring = false, lastScreenKey = "";
   function screenKey() {
-    return [state.view, state.view === "leads" ? state.leadDetail || "" : "", state.view === "listings" ? state.listingDetail || "" : "", state.view === "transactions" ? state.txDetail || "" : ""].concat(officeHere ? [officeHere.page.id, officeHere.index] : []).join("|");
+    return [state.view, state.view === "leads" ? state.leadDetail || "" : "", state.view === "listings" ? state.listingDetail || "" : "", state.view === "transactions" ? state.txDetail || "" : "", state.view === "playbook" ? state.scriptPick || "" : ""].concat(officeHere ? [officeHere.page.id, officeHere.index] : []).join("|");
   }
   function trackScreen() {
     if (!currentUser || typeof history === "undefined" || !history.pushState) return;
     const key = screenKey();
     if (screenRestoring) { screenRestoring = false; lastScreenKey = key; return; }
     if (key === lastScreenKey) return;
-    const entry = { esScreen: key, view: state.view, leadDetail: state.leadDetail || null, listingDetail: state.listingDetail || null, txDetail: state.txDetail || null };
+    const entry = { esScreen: key, view: state.view, leadDetail: state.leadDetail || null, listingDetail: state.listingDetail || null, txDetail: state.txDetail || null, scriptPick: state.scriptPick || null };
     if (officeHere && officeHere.part.key) entry.tab = [officeHere.part.key, state[officeHere.part.key] || officeHere.part.tabs[0]];
     try {
       if (!lastScreenKey) history.replaceState(Object.assign({}, history.state || {}, entry), "");
@@ -3627,7 +3628,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     if (canManageUsers()) jobs.push(loadCloudProfiles());
     if (SB && currentUser && currentUser.id && !currentUser.demo) {
       if (listingCanManage()) jobs.push(loadListingInquiries());
-      if (adminTabAllowed("report-orders")) jobs.push(window.ESREALTY_UTIL.loadScriptOnce("js/report_orders.js?v=5", "ESREALTY_REPORT_ORDERS")
+      if (adminTabAllowed("report-orders")) jobs.push(window.ESREALTY_UTIL.loadScriptOnce("js/report_orders.js?v=6", "ESREALTY_REPORT_ORDERS")
         .then(() => window.ESREALTY_REPORT_ORDERS.peek())
         .then(d => { if (officeLoadedFor === who) { officeOrders = (d && d.orders) || []; officeOrdersNote = ""; } },
           () => { if (officeLoadedFor === who) officeOrdersNote = "Report orders could not be checked just now. Open Clients, then Report orders, to see them."; }));
@@ -3663,7 +3664,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
   /* The old screens name themselves after the old menu. Give the heading the page's own name. */
   const OFFICE_OLD_TITLES = ["Brokerage", "CRM / Leads", "Users & Access", "Transactions", "Property Management", "Portfolio", "Listings", "Sales Playbook", "Settings", "Financing", "Market Scan", "Pre-Selling Projects", "AI Assistant", "Report Generator", "Appraisal Module", "My website", "Aking website", "My Buyer Portal"];
   function officeHeading() {
-    const h1 = officeHere && $("#content .hero h1, #content .pb-hero h1");
+    const h1 = officeHere && $("#content .hero h1");
     if (!h1 || OFFICE_OLD_TITLES.indexOf(h1.textContent.trim()) < 0) return;
     h1.textContent = officePaint().name(officeHere.page);
     const p = h1.parentElement.querySelector("p");
@@ -3678,7 +3679,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     if (part.key) state[part.key] = part.tabs[0];
     if (page.id === "people" && remoteProfilesLoaded && !remoteProfiles.some(p => p.registration_status === "pending")) state.usersTab = "approved";
     if (part.view === "wizard" && !state.current) state.current = freshDeal();
-    state.leadDetail = null; state.listingDetail = null; state.txDetail = null;
+    state.leadDetail = null; state.listingDetail = null; state.txDetail = null; state.scriptPick = null;
     if (then) then();
     $("#sidebar").classList.remove("open");
     navigate(part.view);
@@ -3816,7 +3817,19 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
    * site's contact details (a card on the old Dashboard). */
   function renderInquiriesPage() {
     if (!listingCanManage()) return "";
-    return '<div class="hero"><div><h1>Inquiries</h1><p>Questions people sent from a listing. Make each one a lead so nobody is forgotten.</p></div></div><div class="card card-pad"><div class="table-wrap">' + listingInquiriesTable() + "</div></div>";
+    const rows = (state.portalInquiries || []).slice().sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || ""))).map(x => {
+      const meta = inquiryMeta(x.id), listing = (state.listings || []).find(y => y.id === x.listingId);
+      const lead = (state.leads || []).find(y => y.id === x.crmLeadId || (meta.leadRef && y.ref === meta.leadRef));
+      const done = (meta.status || x.status) === "converted" || meta.leadRef || x.crmLeadId;
+      return { id: x.id, name: x.full_name || "No name left", when: officeWhen(x.created_at), about: "About " + (x.title || (listing && listing.title) || "a listing"), message: x.message || "", phone: phNormalizeMobile(x.phone), tel: leadTel(x), email: x.email || "", done: done ? "In Leads" + (lead && lead.ref ? ", " + lead.ref : "") : "", leadId: lead && leadScope().indexOf(lead) >= 0 ? lead.id : "" };
+    });
+    return '<div class="hero"><div><h1>Inquiries</h1><p>Questions people sent from a listing. Make each one a lead so nobody is forgotten.</p></div></div><div class="office-clients office-narrow">' + clientsPaint().inquiries(rows) + "</div>";
+  }
+  function officeWhen(iso) {
+    const d = new Date(iso || 0), day = calendarDateKey(d), now = new Date();
+    if (!iso || isNaN(d)) return "";
+    if (day === calendarDateKey(now)) return "Today, " + d.toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" });
+    return d.toLocaleDateString("en-PH", Object.assign({ month: "short", day: "numeric" }, d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }));
   }
   function renderSiteContactPage() {
     return '<div class="hero"><div><h1>Website</h1><p>The phone, email and address visitors see in Contact Us.</p></div></div>' + renderSiteContactAdmin();
@@ -15145,7 +15158,6 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
   }
   function leadTypeLabel(v) { const f = LEAD_TYPES.find(x => x[0] === v); return f ? f[1] : (v || "—"); }
   function leadSourceLabel(v) { const f = LEAD_SOURCES.find(x => x[0] === v); return f ? f[1] : (v || "—"); }
-  function leadStatusBadge(v) { const c = leadStatusCfg(v) || ["", v, "blue"]; return '<span class="badge ' + c[2] + '">' + esc(c[1]) + "</span>"; }
   function leadCanManage() { return can("leads.manage"); }
   function leadCanEdit(l) {
     if (!leadCanManage()) return false;
@@ -15856,34 +15868,33 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     });
     return out.filter(ev => /^\d{4}-\d{2}-\d{2}$/.test(ev.date || "")).sort((a, b) => (a.date + " " + (a.time || "")).localeCompare(b.date + " " + (b.time || "")));
   }
+  let calPicked = "";
   function leadCalendarHTML() {
-    const month = calendarMonthDate();
-    const monthKey = calendarDateKey(month).slice(0, 7);
+    const month = calendarMonthDate(), monthKey = calendarDateKey(month).slice(0, 7), today = calendarDateKey(new Date());
     state.leadCalendarMonth = monthKey;
-    const today = calendarDateKey(new Date());
-    const events = leadCalendarEvents();
-    const first = new Date(month.getFullYear(), month.getMonth(), 1);
-    const start = new Date(month.getFullYear(), month.getMonth(), 1 - first.getDay());
-    const days = [];
-    for (let i = 0; i < 42; i++) {
-      const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
-      const key = calendarDateKey(date);
-      const dayEvents = events.filter(ev => ev.date === key);
-      const chips = dayEvents.slice(0, 3).map(ev => {
-        const cfg = calendarType(ev.type);
-        return '<button class="cal-event cal-' + cfg[2] + (ev.status && ev.status !== "scheduled" ? " is-" + esc(ev.status) : "") + '" data-cal-event="' + esc(ev.id) + '" data-cal-lead="' + esc(ev.leadId) + '" title="' + esc((ev.title || cfg[1]) + " — " + ev.leadName) + '"><span>' + esc(ev.time || "All day") + '</span> ' + esc(ev.title || cfg[1]) + '</button>';
-      }).join("");
-      days.push('<div class="cal-day' + (key.slice(0, 7) !== monthKey ? " outside" : "") + (key === today ? " today" : "") + '" data-cal-day="' + key + '"><div class="cal-day-num">' + date.getDate() + '</div><div class="cal-events">' + chips + (dayEvents.length > 3 ? '<div class="cal-more">+' + (dayEvents.length - 3) + ' more</div>' : "") + '</div></div>');
+    if (!calPicked && monthKey === today.slice(0, 7)) calPicked = today;
+    const events = leadCalendarEvents(), can = leadCanManage(), long = key => new Date(key + "T00:00:00").toLocaleDateString("en-PH", { weekday: "long", month: "long", day: "numeric" });
+    const start = new Date(month.getFullYear(), month.getMonth(), 1 - month.getDay()), days = [];
+    const weeks = Math.ceil((month.getDay() + new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()) / 7);
+    for (let i = 0; i < weeks * 7; i++) {
+      const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i), key = calendarDateKey(date);
+      const mine = events.filter(ev => ev.date === key);
+      days.push('<div class="cal-day' + (key.slice(0, 7) !== monthKey ? " outside" : "") + (key === today ? " today" : "") + (key === calPicked ? " picked" : "") + '" data-cal-day="' + key + '"><button type="button" class="cal-day-num" aria-pressed="' + (key === calPicked) + '" aria-label="' + esc(long(key) + (mine.length ? ", " + mine.length + (mine.length === 1 ? " event" : " events") : "")) + '">' + date.getDate() + "</button>" +
+        (mine.length ? '<div class="cal-dots" aria-hidden="true">' + mine.slice(0, 3).map(ev => '<i class="cal-dot cal-' + calendarType(ev.type)[2] + '"></i>').join("") + '</div><div class="cal-events" aria-hidden="true">' + mine.slice(0, 3).map(ev => '<span class="cal-event cal-' + calendarType(ev.type)[2] + (ev.status && ev.status !== "scheduled" ? " is-" + esc(ev.status) : "") + '"><span>' + esc((ev.time ? ev.time + " " : "") + (ev.title || calendarType(ev.type)[1])) + "</span></span>").join("") + (mine.length > 3 ? '<span class="cal-more">' + (mine.length - 3) + " more</span>" : "") + "</div>" : "") + "</div>");
     }
-    const upcoming = events.filter(ev => ev.date >= today && ev.status !== "cancelled").slice(0, 7);
-    const upcomingRows = upcoming.map(ev => {
-      const cfg = calendarType(ev.type);
-      return '<button class="cal-upcoming" data-cal-event="' + esc(ev.id) + '" data-cal-lead="' + esc(ev.leadId) + '"><span class="cal-upcoming-date"><b>' + esc(new Date(ev.date + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })) + '</b><small>' + esc(ev.time || "All day") + '</small></span><span class="cal-dot cal-' + cfg[2] + '"></span><span class="grow"><b>' + esc(ev.title || cfg[1]) + '</b><small>' + esc(ev.leadName + (ev.location ? " · " + ev.location : "")) + '</small></span></button>';
-    }).join("");
-    const legend = CAL_EVENT_TYPES.map(t => '<span><i class="cal-dot cal-' + t[2] + '"></i>' + esc(t[1]) + '</span>').join("");
-    return '<div class="crm-calendar-layout"><div class="card crm-calendar"><div class="cal-head"><div><div class="eyebrow">Real estate calendar</div><h2>' + esc(month.toLocaleDateString(undefined, { month: "long", year: "numeric" })) + '</h2></div><div class="cal-nav"><button class="btn btn-ghost btn-sm" data-cal-nav="-1" title="Previous month">&lsaquo;</button><button class="btn btn-ghost btn-sm" data-cal-nav="0">Today</button><button class="btn btn-ghost btn-sm" data-cal-nav="1" title="Next month">&rsaquo;</button></div></div>' +
-      '<div class="cal-week"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div><div class="cal-grid">' + days.join("") + '</div><div class="cal-legend">' + legend + '</div></div>' +
-      '<aside class="card card-pad cal-agenda"><div class="row spread"><div><div class="eyebrow">Next up</div><h3>Upcoming</h3></div><button class="icon-btn" data-cal-new title="Add event">' + icon("plus", 15) + '</button></div><div class="cal-upcoming-list">' + (upcomingRows || '<div class="empty"><div class="dim tiny">No upcoming events.</div></div>') + '</div></aside></div>';
+    const row = (ev, dated) => {
+      const type = calendarType(ev.type)[1], done = { completed: "Done", done: "Done", cancelled: "Cancelled" }[ev.status] || "";
+      const text = '<span class="office-row-top"><b>' + esc(ev.title || type) + "</b><span>" + esc((dated ? new Date(ev.date + "T00:00:00").toLocaleDateString("en-PH", { month: "short", day: "numeric" }) + (ev.time ? ", " : "") : "") + (ev.time || (dated ? "" : "All day"))) + '</span></span><span class="office-row-sub">' + esc([ev.title ? type : "", ev.leadName, ev.location].filter(Boolean).join(", ")) + "</span>" + (done ? '<span class="office-row-flag">' + done + "</span>" : "");
+      return '<li class="office-row"><button type="button" class="office-row-open" ' + (ev.legacy ? 'data-office-open="lead|' + esc(ev.leadId) + '"' : 'data-cal-event="' + esc(ev.id) + '" data-cal-lead="' + esc(ev.leadId) + '"') + ">" + text + "</button>" +
+        '<button type="button" class="office-chip" data-office-open="lead|' + esc(ev.leadId) + '" aria-label="' + esc("Open the lead " + ev.leadName) + '">Lead</button></li>';
+    };
+    const mine = events.filter(ev => ev.date === calPicked), next = events.filter(ev => ev.date > (calPicked && calPicked >= today ? calPicked : today) && !/^(cancelled|completed|done)$/.test(ev.status || "")).slice(0, 7);
+    const list = rows => '<ul>' + rows + "</ul>";
+    return '<div class="office-clients office-cal"><section class="office-month"><div class="cal-head"><h2>' + esc(month.toLocaleDateString("en-PH", { month: "long", year: "numeric" })) + '</h2><div class="cal-nav"><button type="button" class="btn btn-ghost" data-cal-nav="-1" aria-label="Previous month">&lsaquo;</button><button type="button" class="btn btn-ghost" data-cal-nav="0">Today</button><button type="button" class="btn btn-ghost" data-cal-nav="1" aria-label="Next month">&rsaquo;</button></div></div>' +
+      '<div class="cal-week" aria-hidden="true">' + ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(d => "<span>" + d + "</span>").join("") + '</div><div class="cal-grid">' + days.join("") + "</div></section>" +
+      '<aside class="office-agenda">' + (calPicked ? '<section class="office-rows" data-cal-panel><h2>' + esc((calPicked === today ? "Today, " : "") + long(calPicked)) + "</h2>" + (mine.length ? list(mine.map(ev => row(ev)).join("")) : '<p class="dim">Nothing on this day.</p>') +
+        (can ? '<button type="button" class="btn btn-ghost" data-cal-add="' + calPicked + '">' + icon("plus", 15) + " Add on this day</button>" : "") + "</section>" : "") +
+      '<section class="office-rows"><h2>Coming up</h2>' + (next.length ? list(next.map(ev => row(ev, true)).join("")) : '<p class="dim">Nothing is planned.</p>') + "</section></aside></div>";
   }
   function openCalendarEventEditor(date, leadId, eventId) {
     if (!leadCanManage()) { toast("You don't have permission to manage calendar events", "err"); return; }
@@ -15977,6 +15988,7 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     const d = delta === 0 ? new Date() : calendarMonthDate();
     if (delta) d.setMonth(d.getMonth() + delta);
     state.leadCalendarMonth = calendarDateKey(d).slice(0, 7);
+    calPicked = delta === 0 ? calendarDateKey(d) : "";
     save(); render();
   }
   function leadTeamPanel() {
@@ -16017,74 +16029,107 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     return '<div class="card card-pad mb-24" id="broker-panel"><h3 class="mb-16">' + icon("shield", 15) + ' Linked broker</h3>' +
       '<p class="dim tiny mb-16">Your supervising licensed broker for CRM leads and transactions.</p>' + body + '</div>';
   }
+  /* ---- Leads: a list on the left, the picked lead on the right (js/office_clients.js draws it) ---- */
+  const CLIENTS = window.ESREALTY_CLIENTS;
+  const leadFolds = {};
+  let leadListTop = 0;
+  function clientsPaint() { return CLIENTS.painter({ esc, icon }); }
+  function leadTel(l) { const t = phNormalizeMobile(l && l.phone).replace(/[^\d+]/g, ""); return t.replace(/\D/g, "").length >= 7 ? t : ""; }
+  function leadMoney(l) {
+    const v = l.type === "seller" ? l.askingPrice : l.type === "renter" ? l.rentBudget : l.budget;
+    return C.num(v, 0) > 0 ? C.money(v) + (l.type === "renter" ? " a month" : "") : "";
+  }
+  function leadWant(l) { return [leadTypeLabel(l.type), l.listingTitle || l.propertyInterest || l.serviceRequested || ""].filter(Boolean).join(", "); }
+  function leadRowOf(l) {
+    const rest = l.snoozedUntil ? new Date(l.snoozedUntil).getTime() : 0, vg = isVgRequest(l) ? vgRequestStatus(l) : "sent";
+    return { id: l.id, name: l.name || "No name yet", want: leadWant(l), money: leadMoney(l), status: l.status, due: followUpDays(l.nextFollowUp), resting: rest > Date.now(), updated: l.updatedAt || l.createdAt || "", who: l.assignedTo || "", tel: leadTel(l), request: vg === "sent" || !vg ? "" : vg === "verified" ? "report" : "call" };
+  }
+  function leadsAsBoard() { return state.leadView === "board"; }
+  function leadsHTML() {
+    if (leadsAsBoard()) return leadBoardHTML();
+    const f = state.leadFilters || {}, P = clientsPaint(), scope = leadScope(), found = leadFiltered().map(leadRowOf);
+    const show = CLIENTS.SHOWS.some(x => x[0] === state.leadShow) ? state.leadShow : "open", searching = !!(String(f.q || "").trim() || f.status);
+    const groups = CLIENTS.groups(found, show, searching);
+    const picked = scope.find(l => l.id === state.leadDetail) || null;
+    const lead = picked || (groups[0] && scope.find(l => l.id === groups[0].rows[0].id)) || null;
+    const none = !scope.length ? P.empty("No leads yet", "Add the first person who asked about a property.", leadCanManage() ? '<button type="button" class="btn btn-primary" data-lead-new>' + icon("plus", 15) + " Add a lead</button>" : "")
+      : searching || filtersActiveCount(f) ? P.empty("Nobody matches", "Try a shorter word, or clear the filters.", '<button type="button" class="btn btn-ghost" data-lead-clear>Clear the search and filters</button>')
+        : show === "todo" ? P.empty("Nothing to do now", "Every lead has been called, and no follow-up is due.") : P.empty("No leads here", "Choose another group above.");
+    return (searching || !scope.length ? "" : P.shows(show, CLIENTS.counts(found))) + (groups.length || picked ? P.split(P.leadList(groups, lead ? lead.id : "", leadColExpanded) || none, lead ? leadItemHTML(lead) : "", !!picked, lead ? lead.name || "Lead" : "Lead") : none);
+  }
+  /* Beside the list only the two columns change, so the list stays where it was scrolled. */
+  function leadPick(id) {
+    state.leadDetail = id;
+    const split = $("#lead-results .office-split");
+    if (state.view !== "leads" || !split || !window.matchMedia("(min-width: 1100px)").matches) { save(); render(); return; }
+    save();
+    scopedRender("#lead-results", leadsHTML());
+    leadsAfterDraw();
+    trackScreen();
+  }
+  function leadsAfterDraw() {
+    const list = $("#lead-results .office-list");
+    if (list) { list.scrollTop = leadListTop; list.addEventListener("scroll", () => { leadListTop = list.scrollTop; }, { passive: true }); }
+    linkFieldLabels($("#lead-results"));
+    if (state.leadDetail) agentFetchCloudSteps(state.leadDetail);
+  }
+  function leadsRedraw() {
+    const typed = $("#lead-new-act"), on = typed && typed.value && $("#lead-results [data-lead-act]").getAttribute("data-lead-act");
+    scopedRender("#lead-results", leadsHTML());
+    if (on && $('#lead-results [data-lead-act="' + CSS.escape(on) + '"]')) $("#lead-new-act").value = typed.value;
+    leadsAfterDraw();
+  }
+
   function renderLeads() {
-    if (state.leadDetail) {
-      const l = (state.leads || []).find(x => x.id === state.leadDetail);
-      if (l && leadScope().indexOf(l) >= 0) return renderLeadDetail(l);
-      state.leadDetail = null;
-    }
+    if (state.leadDetail && !leadScope().some(x => x.id === state.leadDetail)) state.leadDetail = null;
     const f = state.leadFilters = state.leadFilters || {};
     const can = leadCanManage();
+    const calendar = state.leadMode === "calendar", board = leadsAsBoard();
+    if (!calendar && board && state.leadDetail) return '<div class="office-clients office-alone"><section class="office-item">' + leadItemHTML(leadScope().find(x => x.id === state.leadDetail)) + "</section></div>";
+    const head = '<div class="hero"><div><h1>CRM / Leads</h1><p>' + (calendar ? "Viewings, follow-ups and deadlines of your leads." : "People who asked about a property, and what to do next for each one.") + '</p></div><div class="actions">' +
+      '<div class="crm-switch"><button data-lead-mode="pipeline" class="' + (calendar ? "" : "on") + '">' + icon("layers", 14) + ' Pipeline</button><button data-lead-mode="calendar" class="' + (calendar ? "on" : "") + '">' + icon("calendar", 14) + ' Calendar</button></div>';
+    if (calendar) return head + (can ? '<button class="btn btn-primary" data-cal-new>' + icon("plus", 15) + " Add an event</button>" : "") + '</div></div><div id="lead-results">' + leadCalendarHTML() + "</div>";
     const opt = (opts, val, allLabel) => '<option value="">' + esc(allLabel || "All") + "</option>" + opts.map(o => '<option value="' + o[0] + '"' + (val === o[0] ? " selected" : "") + ">" + esc(o[1]) + "</option>").join("");
     const leads = leadScope();
     const brokerAssignments = roleIs("broker") ? [((currentUser && currentUser.name) || "").trim()].concat(brokerTeamNames() || []) : [];
     const agents = roleIs("agent") ? [] : Array.from(new Set((roleIs("broker") ? brokerAssignments : leads.map(l => l.assignedTo)).filter(Boolean))).sort();
-    const agentOpts = roleIs("agent") ? "" : '<option value="">All agents</option>' + agents.map(a => '<option value="' + esc(a) + '"' + (f.agent === a ? " selected" : "") + ">" + esc(a) + "</option>").join("");
-    const newCount = leads.filter(l => l.status === "new").length;
-    const activeCount = leads.filter(l => ["contacted", "site-visit", "offer", "negotiation"].indexOf(l.status) >= 0).length;
-    const wonCount = leads.filter(l => l.status === "closed").length;
-    const lostCount = leads.filter(l => l.status === "lost").length;
-    const followupDue = leads.filter(l => { const s = leadFollowupState(l); return s && s.due; }).length;
-    const conv = (wonCount + lostCount) > 0 ? Math.round(wonCount / (wonCount + lostCount) * 100) + "%" : "—";
-    const mode = state.leadMode === "calendar" ? "calendar" : "pipeline";
-    let html = '<div class="hero"><div><h1>CRM / Leads</h1><p>Track buyer and seller inquiries from first contact to closed deal.</p></div><div class="actions">' +
-      '<div class="crm-switch"><button data-lead-mode="pipeline" class="' + (mode === "pipeline" ? "on" : "") + '">' + icon("layers", 14) + ' Pipeline</button><button data-lead-mode="calendar" class="' + (mode === "calendar" ? "on" : "") + '">' + icon("calendar", 14) + ' Calendar</button></div>' +
-      (can && mode === "calendar" ? '<button class="btn btn-primary" data-cal-new>' + icon("plus", 15) + " Add Event</button>" : "") +
-      (can ? '<button class="btn btn-primary" data-lead-new>' + icon("plus", 15) + " Add Lead</button>" : "") +
+    const agentOpts = '<option value="">Everyone</option>' + agents.map(a => '<option value="' + esc(a) + '"' + (f.agent === a ? " selected" : "") + ">" + esc(a) + "</option>").join("");
+    let html = '<div class="office-clients">' + head +
+      (can && leads.length ? '<button class="btn btn-ghost" data-lead-new>' + icon("plus", 15) + " Add a lead</button>" : "") +
       moreActions(
-        (can ? '<button class="btn btn-ghost" data-lead-agent-all title="Run the CRM Autopilot on every lead in scope">' + icon("play", 15) + " Run Agent</button>" : "") +
-        '<button class="btn btn-ghost" data-lead-sheet>' + icon("doc", 15) + " Call Sheet</button>" +
-        '<button class="btn btn-ghost" data-lead-digest>' + icon("trending", 15) + " Weekly Digest</button>" +
-        '<button class="btn btn-ghost" data-lead-csv>' + icon("download", 15) + " Export CSV</button>" +
-        (can ? '<button class="btn btn-ghost" data-lead-bulk>' + icon("layers", 15) + " Bulk update</button>" : "") +
-        (can ? '<button class="btn btn-ghost" data-lead-import>' + icon("upload", 15) + " Import CSV</button>" : "")) + "</div></div>";
+        '<button class="btn btn-ghost" data-lead-view="' + (board ? "list" : "board") + '">' + icon("layers", 15) + (board ? " Show as a list" : " Show as a board") + "</button>" +
+        '<button class="btn btn-ghost" data-lead-sheet>' + icon("doc", 15) + " Print a call sheet</button>" +
+        '<button class="btn btn-ghost" data-lead-digest>' + icon("trending", 15) + " Weekly summary</button>" +
+        (can ? '<button class="btn btn-ghost" data-lead-bulk>' + icon("layers", 15) + " Change many at once</button>" : "") +
+        (can ? '<button class="btn btn-ghost" data-lead-agent-all>' + icon("play", 15) + " Run the assistant on all</button>" : "") +
+        '<button class="btn btn-ghost" data-lead-csv>' + icon("download", 15) + " Download as a spreadsheet</button>" +
+        (can ? '<button class="btn btn-ghost" data-lead-import>' + icon("upload", 15) + " Bring in a spreadsheet</button>" : "")) + "</div></div>";
     const dupGroups = can ? leadDuplicateGroups() : [];
-    if (dupGroups.length) html += '<div class="notice-banner warn mb-16" data-lead-dup-summary>' + icon("users", 14) + " <span>" + dupGroups.length + " group" + (dupGroups.length === 1 ? "" : "s") + " of leads share a phone number or email. " +
+    if (dupGroups.length) html += '<div class="notice-banner warn mb-16" data-lead-dup-summary>' + icon("users", 14) + " <span>" + dupGroups.length + (dupGroups.length === 1 ? " person is" : " people are") + " in the list more than once. " +
       '<button type="button" class="btn btn-ghost btn-sm" data-lead-dups="">Review duplicates</button></span></div>';
-    html += '<div class="lead-stats">' +
-      '<div class="ls-stat"><div class="ls-stat-v">' + leads.length + '</div><div class="ls-stat-l dim">Total leads</div></div>' +
-      '<div class="ls-stat"><div class="ls-stat-v">' + newCount + '</div><div class="ls-stat-l dim">New</div></div>' +
-      '<div class="ls-stat"><div class="ls-stat-v">' + activeCount + '</div><div class="ls-stat-l dim">In pipeline</div></div>' +
-      '<div class="ls-stat"><div class="ls-stat-v">' + wonCount + '</div><div class="ls-stat-l dim">Closed / won</div></div>' +
-      '<div class="ls-stat"><div class="ls-stat-v">' + lostCount + '</div><div class="ls-stat-l dim">Lost</div></div>' +
-      '<div class="ls-stat"><div class="ls-stat-v"' + (followupDue > 0 ? ' style="color:var(--red,#e05252)"' : "") + '>' + followupDue + '</div><div class="ls-stat-l dim">Follow-ups due</div></div>' +
-      '<div class="ls-stat"><div class="ls-stat-v">' + conv + '</div><div class="ls-stat-l dim">Conversion</div></div>' +
-      "</div>";
-    if (mode === "pipeline") html += teamTargetsCard();
-    if (lostCount) {
-      const why = {};
-      leads.filter(l => l.status === "lost").forEach(l => { const k = leadLostLabel(l.lostReason) || "No reason given"; why[k] = (why[k] || 0) + 1; });
-      html += '<p class="dim tiny mt-8 lead-lost-why">Why leads were lost: ' + Object.keys(why).sort((a, b) => why[b] - why[a]).map(k => esc(k) + " " + why[k]).join(", ") + "</p>";
-    }
-    html += leadBrokerPanel();
-    html += leadTeamPanel();
-    if (mode === "calendar") html += '<div id="lead-results">' + leadCalendarHTML() + "</div>";
-    else {
-      html += '<div class="card card-pad mb-24 ' + filtersCardClass("lf") + '" id="lf-filters"><div class="grid grid-4">' +
-        '<div class="field filter-keep"><label>Search</label><input class="input" id="lf-q" type="text" enterkeyhint="search" value="' + esc(f.q || "") + '" placeholder="Name, email, phone, ref…"></div>' +
-        filtersToggle("lf", f) +
-        '<div class="field"><label>Lead type</label><select class="input" id="lf-type">' + opt(LEAD_TYPES, f.type) + "</select></div>" +
-        '<div class="field"><label>Status</label><select class="input" id="lf-status">' + opt(LEAD_STATUSES, f.status) + "</select></div>" +
-        '<div class="field"><label>Source</label><select class="input" id="lf-source">' + opt(LEAD_SOURCES, f.source) + "</select></div>" +
-        '<div class="field"><label>Assigned agent</label><select class="input" id="lf-agent">' + agentOpts + "</select></div>" +
-        '<div class="field"><label>Min budget (₱)</label><input class="input input-num" id="lf-minb" type="text" inputmode="decimal" value="' + (C.num(f.minBudget, 0) > 0 ? C.fmtNum(f.minBudget) : "") + '" placeholder="0"></div>' +
-        "</div></div>";
-      html += '<div id="lead-results">' + leadBoardHTML() + "</div>";
-    }
-    return html;
+    if (leads.length) html += '<div class="office-filters ' + filtersCardClass("lf") + '" id="lf-filters"><div class="grid grid-4">' +
+      '<div class="field filter-keep"><label>Search</label><input class="input" id="lf-q" type="text" enterkeyhint="search" value="' + esc(f.q || "") + '" placeholder="Name, email, phone, ref\u2026"></div>' +
+      filtersToggle("lf", f) +
+      '<div class="field"><label>Kind of lead</label><select class="input" id="lf-type">' + opt(LEAD_TYPES, f.type) + "</select></div>" +
+      '<div class="field"><label>Stage</label><select class="input" id="lf-status">' + opt(LEAD_STATUSES, f.status) + "</select></div>" +
+      '<div class="field"><label>Came from</label><select class="input" id="lf-source">' + opt(LEAD_SOURCES, f.source) + "</select></div>" +
+      (roleIs("agent") ? "" : '<div class="field"><label>Handled by</label><select class="input" id="lf-agent">' + agentOpts + "</select></div>") +
+      '<div class="field"><label>At least (\u20b1)</label><input class="input input-num" id="lf-minb" type="text" inputmode="decimal" value="' + (C.num(f.minBudget, 0) > 0 ? C.fmtNum(f.minBudget) : "") + '" placeholder="0"></div>' +
+      "</div></div>";
+    return html + '<div id="lead-results">' + leadsHTML() + "</div>" + leadsFigures(leads) + "</div>";
+  }
+  /* The counts and team cards that used to sit above the list. */
+  function leadsFigures(leads) {
+    const of = s => leads.filter(l => l.status === s).length, won = of("closed"), lost = of("lost"), n = leads.map(leadRowOf);
+    if (!leads.length) return leadBrokerPanel() + leadTeamPanel();
+    const why = {};
+    leads.filter(l => l.status === "lost").forEach(l => { const k = leadLostLabel(l.lostReason) || "No reason given"; why[k] = (why[k] || 0) + 1; });
+    const stat = (v, l) => '<div class="ls-stat"><div class="ls-stat-v">' + v + '</div><div class="ls-stat-l dim">' + l + "</div></div>";
+    return '<div class="office-below">' + clientsPaint().fold("How your leads are doing", '<div class="lead-stats">' + stat(leads.length, "All leads") + stat(CLIENTS.counts(n).open, "Open") + stat(CLIENTS.counts(n).todo, "To do now") + stat(won, "Won") + stat(lost, "Lost") + stat(won + lost ? Math.round(won / (won + lost) * 100) + "%" : "\u2014", "Won, of those finished") + "</div>" +
+      (lost ? '<p class="dim mt-8 lead-lost-why">Why leads were lost: ' + Object.keys(why).sort((a, b) => why[b] - why[a]).map(k => esc(k) + " " + why[k]).join(", ") + "</p>" : "") +
+      teamTargetsCard() + leadBrokerPanel() + leadTeamPanel(), !!leadFolds.figures, 'data-fold="figures"') + "</div>";
   }
   function leadDetailRow(k, v) { return "<tr><td>" + esc(k) + "</td><td>" + (v ? esc(String(v)) : "—") + "</td></tr>"; }
-  function leadDetailRowRaw(k, vHtml) { return "<tr><td>" + esc(k) + "</td><td>" + (vHtml || "—") + "</td></tr>"; }
   function phNormalizeMobile(v) {
     const d = String(v || "").replace(/[^\d+]/g, "");
     if (/^09\d{9}$/.test(d)) return "+63" + d.slice(1);
@@ -16242,7 +16287,7 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     let n = 0, steps = 0;
     for (const l of targets) { if (!leadCanEdit(l)) continue; steps += await agentRunLeadNow(l.id, true); n++; }
     toastHtml("Autopilot ticked <b>" + n + "</b> leads in scope (" + steps + " steps)");
-    if (state.view === "leads" && !state.leadDetail) scopedRender("#lead-results", leadBoardHTML());
+    if (state.view === "leads" && !state.leadDetail) leadsRedraw();
   }
   function agentStepAt(_tmp) {
     for (const l of (state.leads || [])) {
@@ -16678,86 +16723,70 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     if (leadDuplicateGroups().length) openDuplicatesModal();
   }
 
-  function renderLeadDetail(l) {
-    const can = leadCanEdit(l);
+  function leadItemHTML(l) {
+    const can = leadCanEdit(l), P = clientsPaint(), id = esc(l.id), row = leadRowOf(l);
     const acts = (l.activity || []).slice().reverse();
     const listing = (state.listings || []).find(x => x.id === l.listingId);
     const visits = visitsFor(l.id);
-    let html = '<div class="hero"><div><button class="btn btn-ghost btn-sm" data-lead-back>' + icon("back", 13) + " Back to leads</button>" +
-      '<div class="row mt-8" style="gap:12px"><span class="lead-avatar lead-avatar-lg">' + esc(leadInitials(l.name)) + "</span>" +
-      '<div><h1 class="mt-0" style="margin:0">' + esc(l.name || "Lead") + "</h1>" +
-      '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px">' + leadStatusBadge(l.status) + '<span class="badge blue">' + esc(leadTypeLabel(l.type)) + "</span></div></div></div></div>" +
-       '<div class="actions">' +
-       (can ? '<button class="btn btn-ghost btn-sm" data-lead-edit="' + esc(l.id) + '">' + icon("edit", 14) + " Edit</button>" : "") +
-       (can ? '<button class="btn btn-ghost btn-sm" data-lead-visit="' + esc(l.id) + '">' + icon("calendar", 14) + " Schedule Viewing</button>" : "") +
-      (can && l.status !== "closed" && l.status !== "lost" ? '<button class="btn btn-ghost btn-sm" data-lead-advance="' + esc(l.id) + '">' + icon("arrow", 14) + " Advance</button>" : "") +
-      (can && l.status !== "closed" && l.status !== "lost" ? '<button class="btn btn-ghost btn-sm" data-lead-transact="' + esc(l.id) + '">' + icon("check", 14) + " Mark Service Transacted</button>" : "") +
-      (can && l.status !== "closed" && l.status !== "lost" ? '<button class="btn btn-ghost btn-sm" data-lead-lost="' + esc(l.id) + '">' + icon("trash", 14) + " Mark Lost</button>" : "") +
-      (can && l.status === "closed" && !l.convertedTxId ? '<button class="btn btn-primary btn-sm" data-tx-convert="' + esc(l.id) + '">' + icon("plus", 14) + " Convert to Transaction</button>" : "") +
-      (l.convertedTxId ? '<span class="badge green">Converted → ' + esc(l.convertedTxId) + "</span>" : "") +
-      (can ? '<button class="btn btn-ghost btn-sm" data-lead-del="' + esc(l.id) + '">' + icon("trash", 14) + " Delete</button>" : "") +
-      "</div></div>";
-    html += leadDuplicateBanner(l, can);
+    const booked = leadCalendarEvents().filter(ev => ev.leadId === l.id && ev.type === "showing" && ev.status !== "cancelled");
+    const today = calendarDateKey(new Date()), next = booked.find(ev => ev.date >= today && ev.status !== "completed" && ev.status !== "done");
+    const isDate = /^\d{4}-\d{2}-\d{2}/.test(String(l.nextFollowUp || ""));
+    const open = CLIENTS.isOpen(l), fold = (key, title, html, on) => P.fold(title, html, key in leadFolds ? leadFolds[key] : !!on, 'data-fold="' + key + '"');
+    const mail = l.email ? leadReplyEmail(l) : null, tel = leadTel(l);
+    const final = leadFinalPriceCard(l, can), request = vgRequestCard(l, can);
+    let html = '<button type="button" class="btn btn-ghost office-back" data-lead-back>' + icon("back", 16) + " Back to leads</button>" +
+      '<div class="office-item-head"><div><h2>' + esc(l.name || "No name yet") + "</h2><p>" + esc([row.want, row.money].filter(Boolean).join(", ")) + "</p></div>" +
+      P.stagePick(l, can) + "</div>" +
+      '<div class="office-tags">' + leadScoreChip(l) + "<span>" + (l.assignedTo ? "With " + esc(l.assignedTo) : "Nobody has this lead yet") + "</span>" + (l.ref ? "<span>" + esc(l.ref) + "</span>" : "") + "</div>";
+    html += leadDuplicateBanner(l, can).replace("btn btn-primary", "btn btn-ghost") + request + final;
+    html += P.nextBox({ id: l.id, status: l.status, phone: tel, tel: tel, email: l.email, mailUrl: mail ? gmailUrl(l.email, mail.subject, mail.body) : "", service: l.serviceTransacted ? "" : l.serviceRequested, convertedTo: l.convertedTxId, canSell: txCanManage(), lostWhy: leadLostLabel(l.lostReason),
+      viewing: next ? new Date(next.date + "T00:00:00").toLocaleDateString("en-PH", { weekday: "short", month: "short", day: "numeric" }) + (next.time ? ", " + next.time : "") : "", viewingPast: booked.length > 0 && !next,
+      followDate: isDate ? String(l.nextFollowUp).slice(0, 10) : "", followNote: isDate ? "" : l.nextFollowUp || "", row: row }, can, /btn-primary/.test(request + final));
+    html += '<div class="office-contact">' + leadContactButtons(l).replace("btn btn-primary", "btn btn-ghost") + (mail ? gmailLink(l.email, mail.subject, mail.body, "Email", "btn btn-ghost lead-contact-btn") : "") + "</div>";
+    if (l.notes) html += '<div class="office-said"><b>Notes</b><p>' + esc(l.notes).replace(/\n/g, "<br>") + "</p></div>";
     if (l.application && typeof l.application === "object") {
       const a = l.application, pets = { cat: "Cat", dog: "Dog", other: "Other pet" };
       const rows = [["Move-in date", a.move_in], ["People", a.occupants], ["Work or business", a.employment], ["Monthly income", a.income], ["Lease wanted", a.lease_months ? a.lease_months + " months" : ""], ["Pets", a.pets ? pets[a.pets] || a.pets : ""]].filter(r => r[1]);
-      html += '<div class="card card-pad mb-24" data-lead-application><h3>Rental application</h3><p class="dim tiny mt-8">Sent with the inquiry from the website. Ask for an ID and proof of income at the viewing.</p>' +
-        '<div class="table-wrap mt-8"><table class="data"><tbody>' + rows.map(r => leadDetailRow(r[0], String(r[1]))).join("") + "</tbody></table></div></div>";
+      html += '<div class="office-said" data-lead-application><b>Rental application</b><p>Sent from the website. Ask for an ID and proof of income at the viewing.</p>' + P.facts(rows.map(r => [r[0], esc(String(r[1]))])) + "</div>";
     }
-    html += vgRequestCard(l, can);
-    html += leadFinalPriceCard(l, can);
-    const scd = leadScoreOf(l), scb = LEAD_SCORE_BADGE[scd.band];
-    if (scb) html += '<div class="card card-pad mb-24 lead-score-card" data-lead-score-card><div class="row spread" style="flex-wrap:wrap;gap:8px"><h3 style="margin:0">Lead score</h3><span class="badge ' + scb[0] + '">' + scb[1] + " " + scd.score + " / 100</span></div>" +
-      '<p class="dim tiny mt-8">From what this record shows. It goes up with contact details, a budget, a strong source, progress and a booked viewing, and down when the lead goes quiet.</p>' +
-      '<ul class="lead-score-why mt-8">' + scd.reasons.map(r => "<li>" + esc(r) + "</li>").join("") + "</ul></div>";
-    html += '<div class="grid grid-3 mb-24">';
-    html += '<div style="grid-column:span 2" class="card card-pad">' +
-      '<h3>Lead Information</h3><div class="table-wrap mt-8"><table class="data"><tbody>' +
-      leadDetailRow("Reference", l.ref) +
-      leadDetailRow("Lead Type", leadTypeLabel(l.type)) +
-      /* The requested service is labeled on the lead so routing does not
-         depend on reading the message. Fallbacks keep older leads readable. */
-      leadDetailRow("Requested Service", l.serviceRequested || (l.channel === "professional-appraisal-request" ? "Appraisal consultation" : l.channel === "broker-consultation" ? "Broker consultation" : l.channel === "location-analysis" ? "Location analysis report" : "—")) +
-      (l.serviceTransacted ? leadDetailRow("Service Transacted", "Yes — " + esc(l.serviceTransacted.service) + " by " + esc(l.serviceTransacted.by) + " (" + esc(l.serviceTransacted.byRole) + ")") : "") +
-      leadDetailRow("Status", leadStatusCfg(l.status) ? leadStatusCfg(l.status)[1] : "—") +
-      (l.email ? leadDetailRowRaw("Email", esc(l.email) + ' <span style="display:inline-flex;gap:6px;margin-left:6px;vertical-align:middle">' + gmailLink(l.email, leadReplyEmail(l).subject, leadReplyEmail(l).body, "Email via Gmail", "badge blue") + "</span>") : leadDetailRow("Email", l.email)) +
-      leadDetailRowRaw("Phone", phoneChatLinks(l.phone)) +
-      leadDetailRow("Source", leadSourceLabel(l.source)) +
-      leadDetailRow("Assigned Agent", l.assignedTo) +
-      (l.type === "seller" ? leadDetailRow("Asking Price", l.askingPrice ? C.money(l.askingPrice) : "—") : (l.type === "renter" ? leadDetailRow("Rent Budget", l.rentBudget ? C.money(l.rentBudget) + "/mo" : "—") : leadDetailRow("Budget", l.budget ? C.money(l.budget) : "—"))) +
-      leadDetailRow("Interested In", l.propertyInterest) +
-      leadDetailRow("Financing Mode", l.finMode ? ({ pagibig: "Pag-IBIG", bank: "Bank Loan", inhouse: "In-house", cash: "Cash" })[l.finMode] || l.finMode : "—") +
-      leadDetailRow("Income Band", l.incomeBand ? l.incomeBand.replace("<", "Below ").replace(">=", "₱").replace("-", "–") : "—") +
-      leadDetailRow("Civil Status", l.civilStatus ? l.civilStatus.charAt(0).toUpperCase() + l.civilStatus.slice(1) : "—") +
-      leadDetailRow("SPA Ready", l.spaReady ? (l.spaReady.charAt(0).toUpperCase() + l.spaReady.slice(1)) : "—") +
-      leadDetailRow("Reservation Fee", l.resFeeWilling ? (l.resFeeWilling === "maybe" ? "Maybe" : l.resFeeWilling.charAt(0).toUpperCase() + l.resFeeWilling.slice(1)) : "—") +
-      leadDetailRow("Next Follow-up", l.nextFollowUp) +
-      leadDetailRow("Created", new Date(l.createdAt).toLocaleDateString()) +
-      "</tbody></table></div>" +
-      (l.notes ? "<h3 class='mt-16'>Notes</h3><p class='dim mt-8'>" + esc(l.notes) + "</p>" : "") +
-      "</div>";
-    html += '<div class="card card-pad"><h3>Activity</h3>' +
-      (can ? '<div class="row mt-8" style="gap:8px"><input class="input grow" id="lead-new-act" type="text" placeholder="Add a note / call log…"><button class="btn btn-ghost btn-sm" data-lead-act="' + esc(l.id) + '">' + icon("plus", 13) + " Add</button></div>" : "") +
-      '<div class="lead-acts mt-16">' + (acts.length ? acts.map(leadActLine).join("") : '<div class="dim tiny">No activity yet.</div>') + "</div></div>";
-    html += "</div>";
-    if (listing) {
-      html += '<div class="card card-pad mb-24"><div class="row spread"><div><h3>Interested Listing</h3><div class="dim mt-8">' + esc(listing.title) + "</div></div>" +
-        '<button class="btn btn-ghost btn-sm" data-lead-goto-listing="' + esc(listing.id) + '">' + icon("home", 14) + " View listing</button></div></div>";
-    }
-    html += '<div class="card card-pad mb-24"><div class="row spread"><div><h3>Site Viewings</h3><div class="dim mt-8">Calendar entries and SMS / Viber reminder prompts for this lead.</div></div>' +
-      (can ? '<button class="btn btn-ghost btn-sm" data-lead-visit="' + esc(l.id) + '">' + icon("calendar", 14) + " Schedule</button>" : "") +
-      "</div>" + (visits.length ? '<div class="table-wrap mt-8"><table class="data"><thead><tr><th>Date / Time</th><th>Location</th><th>Reminder</th><th>Status</th><th></th></tr></thead><tbody>' +
-      visits.map(v => "<tr><td>" + esc(v.date) + " " + esc(v.time) + "</td><td>" + esc(v.location || "—") + "</td><td>" + (v.remind === "0" ? "None" : esc(v.remind || "3") + " hr before") + "</td><td>" + visitBadge(v.status) + "</td><td>" + (can && v.status === "scheduled" ? '<button class="btn btn-ghost btn-sm" data-visit-status="done" data-visit-id="' + esc(v.id) + '">Complete</button> <button class="btn btn-ghost btn-sm" data-visit-status="cancelled" data-visit-id="' + esc(v.id) + '">Cancel</button>' : "") + "</td></tr>").join("") +
-      "</tbody></table></div>" : '<div class="dim mt-8">No site viewings scheduled.</div>') + "</div>";
-    html += '<div class="card card-pad mb-24"><div class="row spread mb-16" style="flex-wrap:wrap;gap:10px;align-items:flex-start"><div><h3>' + icon("spark", 15) + ' CRM Autopilot</h3><div class="dim tiny mt-8">The agent books its own follow-ups and never guesses — <b>observations</b> are what it saw, <b>suggestions</b> are for you to settle.</div></div>' +
-      (can ? '<button class="btn btn-primary btn-sm" data-agent-run="' + esc(l.id) + '">' + icon("play", 13) + ' Run now</button>' : "") + "</div>" +
-      '<div class="row" style="gap:10px;flex-wrap:wrap">' + agentMetaChips(l) + "</div>" +
-      '<div class="lead-acts mt-16" id="agent-steps">' + ((l.agentSteps || []).length ? l.agentSteps.slice().reverse().map(agentStepHtml).join("") : '<div class="dim tiny">No steps yet — run the agent on this lead to see its reasoning.</div>') + "</div>" +
-      agentWhatNextBox(l) +
-      "</div>";
-    html += '<div class="card card-pad mb-24"><div class="row spread"><div><h3>' + icon("shield", 15) + ' Evidence Ledger</h3><div class="dim tiny mt-8">Every fact tagged with its source — <b>observed</b> by the system or <b>claimed</b> by a human. Approving a suggestion writes it here as observed.</div></div></div>' +
-      ((l.evidence || []).length ? '<div class="table-wrap mt-8"><table class="data"><thead><tr><th>Field</th><th>Value</th><th>Source</th><th class="num">Confidence</th><th>By</th></tr></thead><tbody>' + agentEvidenceRows(l) + "</tbody></table></div>" : '<p class="dim tiny mt-8">No evidence yet. Approve a suggestion to record it.</p>') + "</div>";
+    html += '<section class="office-history"><h3>History</h3>' +
+      (can ? '<div class="office-note-row"><input class="input grow" id="lead-new-act" type="text" aria-label="Add a note" placeholder="Add a note, or what they said on the phone"><button type="button" class="btn btn-ghost" data-lead-act="' + id + '">Add</button></div>' : "") +
+      '<div class="lead-acts">' + (acts.length ? acts.slice(0, 4).map(leadActLine).join("") : '<div class="dim">Nothing yet.</div>') + "</div>" + (acts.length > 4 ? fold("history", "Older (" + (acts.length - 4) + ")", '<div class="lead-acts">' + acts.slice(4).map(leadActLine).join("") + "</div>") : "") + "</section>";
+    html += fold("viewings", "Viewings" + (visits.length ? " (" + visits.length + ")" : ""), (visits.length ? '<ul class="office-visits">' + visits.map(v => "<li><div><b>" + esc(v.date) + " " + esc(v.time) + "</b> " + visitBadge(v.status) + "<br>" + esc(v.location || "No place written") + '. <span class="dim">' + (v.remind === "0" ? "No reminder" : "Reminder " + esc(v.remind || "3") + " hours before") + "</span></div>" +
+      (can && v.status === "scheduled" ? '<div class="office-buttons"><button class="btn btn-ghost" data-visit-status="done" data-visit-id="' + esc(v.id) + '">It is done</button><button class="btn btn-ghost" data-visit-status="cancelled" data-visit-id="' + esc(v.id) + '">Cancel it</button></div>' : "") + "</li>").join("") + "</ul>" : '<p class="dim">No viewing is booked.</p>') +
+      (can ? '<button type="button" class="btn btn-ghost" data-lead-visit="' + id + '">' + icon("calendar", 15) + " Book a viewing</button>" : ""), visits.some(v => v.status === "scheduled"));
+    const yes = v => v ? esc(String(v).charAt(0).toUpperCase() + String(v).slice(1)) : "";
+    html += fold("details", "All details", P.facts([
+      ["Phone", l.phone ? esc(l.phone) : ""], ["Email", esc(l.email || "")],
+      ["Service asked for", esc(l.serviceRequested || (l.channel === "professional-appraisal-request" ? "Appraisal consultation" : l.channel === "broker-consultation" ? "Broker consultation" : l.channel === "location-analysis" ? "Location analysis report" : ""))],
+      ["Service done", l.serviceTransacted ? esc(l.serviceTransacted.service) + " by " + esc(l.serviceTransacted.by) + " (" + esc(l.serviceTransacted.byRole) + ")" : ""],
+      [l.type === "seller" ? "Asking price" : l.type === "renter" ? "Rent budget" : "Budget", esc(row.money)], ["Interested in", esc(l.propertyInterest || "")],
+      ["Listing", listing ? esc(listing.title) + '<br><button type="button" class="office-chip" data-lead-goto-listing="' + esc(listing.id) + '">Open the listing</button>' : ""],
+      ["Came from", l.source ? esc(leadSourceLabel(l.source)) : ""],
+      ["Will pay by", l.finMode ? esc(({ pagibig: "Pag-IBIG", bank: "Bank loan", inhouse: "In-house", cash: "Cash" })[l.finMode] || l.finMode) : ""],
+      ["Income", l.incomeBand ? esc(l.incomeBand.replace("<", "Below ").replace(">=", "\u20b1").replace("-", "\u2013")) : ""], ["Civil status", yes(l.civilStatus)], ["SPA ready", yes(l.spaReady)], ["Will pay a reservation fee", yes(l.resFeeWilling)],
+      ["Added", l.createdAt ? esc(new Date(l.createdAt).toLocaleDateString()) : ""]]) + (can ? '<button type="button" class="btn btn-ghost" data-lead-edit="' + id + '">' + icon("edit", 15) + " Edit the details</button>" : ""), true);
+    const sc = leadScoreOf(l), sb = LEAD_SCORE_BADGE[sc.band];
+    if (sb) html += fold("score", "Why this lead is " + sb[1].toLowerCase() + " (" + sc.score + " of 100)", '<div data-lead-score-card><ul class="lead-score-why">' + sc.reasons.map(r => "<li>" + esc(r) + "</li>").join("") + "</ul></div>");
+    html += fold("assistant", "Sales assistant", '<p>It reads this lead, writes down what it saw and suggests the next step. You decide.</p><div class="office-buttons">' + (can ? '<button type="button" class="btn btn-ghost" data-agent-run="' + id + '">' + icon("play", 15) + " Run now</button>" : "") + agentMetaChips(l) + "</div>" +
+      agentWhatNextBox(l) + '<div class="lead-acts mt-16" id="agent-steps">' + ((l.agentSteps || []).length ? l.agentSteps.slice().reverse().map(agentStepHtml).join("") : '<div class="dim">It has not run on this lead yet.</div>') + "</div>" +
+      ((l.evidence || []).length ? '<h4 class="mt-16">Where each fact came from</h4><div class="table-wrap mt-8"><table class="data"><thead><tr><th>Field</th><th>Value</th><th>Source</th><th class="num">Confidence</th><th>By</th></tr></thead><tbody>' + agentEvidenceRows(l) + "</tbody></table></div>" : ""));
+    if (can) html += fold("more", "Close or delete this lead", '<div class="office-buttons">' +
+      (open ? '<button type="button" class="btn btn-ghost" data-lead-transact="' + id + '">The service is done</button><button type="button" class="btn btn-ghost" data-lead-lost="' + id + '">Mark as lost</button>' : "") +
+      '<button type="button" class="btn btn-ghost" data-lead-del="' + id + '">' + icon("trash", 15) + " Delete</button></div>");
     return html;
+  }
+  /* The follow-up date, set beside the next step. An empty date takes it off. */
+  function leadSetFollowUp(id, date) {
+    const l = (state.leads || []).find(x => x.id === id);
+    if (!l || String(l.nextFollowUp || "") === date) return;
+    if (!leadCanEdit(l)) { toast("You can only edit leads you created", "err"); return; }
+    l.nextFollowUp = date;
+    delete l.snoozedUntil;
+    l.updatedAt = new Date().toISOString();
+    (l.activity = l.activity || []).push({ date: l.updatedAt, text: date ? "Follow-up set for " + date : "Follow-up taken off" });
+    rerender(); syncLead(l);
+    toast(date ? "Follow-up set for " + new Date(date + "T00:00:00").toLocaleDateString("en-PH", { weekday: "long", month: "short", day: "numeric" }) : "Follow-up taken off", "ok");
   }
   function leadSelOpt(opts, val) { return opts.map(o => '<option value="' + o[0] + '"' + (val === o[0] ? " selected" : "") + ">" + esc(o[1]) + "</option>").join(""); }
   function leadFld(label, inner, hint) { return '<div class="field"><label>' + label + "</label>" + inner + (hint ? '<div class="field-hint">' + hint + "</div>" : "") + "</div>"; }
@@ -17302,17 +17331,35 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
   function bindLeads() {
     if (!leadHooked) {
       leadHooked = true;
+      document.addEventListener("change", e => {
+        const st = e.target.closest && e.target.closest("[data-lead-stage-pick]");
+        if (st) { leadSetStatus(st.getAttribute("data-lead-stage-pick"), st.value).then(rerender); return; }
+        const fu = e.target.closest && e.target.closest("[data-lead-follow]");
+        if (fu && (!fu.value || /^20\d\d-/.test(fu.value))) leadSetFollowUp(fu.getAttribute("data-lead-follow"), fu.value);
+      });
+      document.addEventListener("toggle", e => { const k = e.target && e.target.getAttribute && e.target.getAttribute("data-fold"); if (k) leadFolds[k] = e.target.open; }, true);
       document.addEventListener("click", e => {
         const mode = e.target.closest("[data-lead-mode]");
         if (mode) { state.leadMode = mode.getAttribute("data-lead-mode"); save(); render(); return; }
         const showMore = e.target.closest("[data-lead-show-more]");
-        if (showMore) { leadColExpanded[showMore.getAttribute("data-lead-show-more")] = true; scopedRender("#lead-results", leadBoardHTML()); return; }
+        if (showMore) { leadColExpanded[showMore.getAttribute("data-lead-show-more")] = true; leadsRedraw(); return; }
+        const showB = e.target.closest("[data-lead-show]");
+        if (showB) { state.leadShow = showB.getAttribute("data-lead-show"); state.leadDetail = null; leadListTop = 0; save(); leadsRedraw(); return; }
+        const viewB = e.target.closest("[data-lead-view]");
+        if (viewB) { state.leadView = viewB.getAttribute("data-lead-view"); state.leadDetail = null; save(); render(); return; }
+        if (e.target.closest("[data-lead-clear]")) { state.leadFilters = {}; save(); render(); return; }
+        const stageB = e.target.closest("[data-lead-stage]");
+        if (stageB) { leadSetStatus(stageB.getAttribute("data-lead-stage"), stageB.getAttribute("data-to")); return; }
+        const soon = e.target.closest("[data-lead-follow-in]");
+        if (soon) { const day = new Date(); day.setDate(day.getDate() + Number(soon.getAttribute("data-lead-follow-in"))); leadSetFollowUp(soon.getAttribute("data-id"), calendarDateKey(day)); return; }
         const calEvent = e.target.closest("[data-cal-event]");
         if (calEvent) { e.stopPropagation(); openCalendarEventEditor("", calEvent.getAttribute("data-cal-lead"), calEvent.getAttribute("data-cal-event")); return; }
         const calNew = e.target.closest("[data-cal-new]");
         if (calNew) { openCalendarEventEditor(); return; }
         const calDay = e.target.closest("[data-cal-day]");
-        if (calDay) { openCalendarEventEditor(calDay.getAttribute("data-cal-day")); return; }
+        if (calDay) { calPicked = calDay.getAttribute("data-cal-day"); const on = document.activeElement && document.activeElement.classList.contains("cal-day-num"); scopedRender("#lead-results", leadCalendarHTML()); if (on) $('#lead-results [data-cal-day="' + calPicked + '"] button').focus({ preventScroll: true }); return; }
+        const calAdd = e.target.closest("[data-cal-add]");
+        if (calAdd) { openCalendarEventEditor(calAdd.getAttribute("data-cal-add")); return; }
         const calNav = e.target.closest("[data-cal-nav]");
         if (calNav) { calendarNavigate(Number(calNav.getAttribute("data-cal-nav"))); return; }
         const calSave = e.target.closest("[data-cal-save]");
@@ -17327,7 +17374,7 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
         if (snz) { e.stopPropagation(); leadSnooze(snz.getAttribute("data-lead-snooze"), Number(snz.getAttribute("data-snz-days")) || 0); return; }
         if (e.target.closest("[data-lead-contact]")) return; /* call/chat links on the card dial out; they do not open the lead */
         const open = e.target.closest("[data-lead-open]");
-        if (open) { state.leadDetail = open.getAttribute("data-lead-open"); save(); render(); return; }
+        if (open) { leadPick(open.getAttribute("data-lead-open")); return; }
         const back = e.target.closest("[data-lead-back]");
         if (back) { state.leadDetail = null; save(); render(); return; }
         const nw = e.target.closest("[data-lead-new]");
@@ -17411,14 +17458,15 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
       if (!el) return;
       el.addEventListener(evt || "change", () => {
         state.leadFilters[key] = el.value;
+        state.leadDetail = null; leadListTop = 0;
         save();
-        scopedRender("#lead-results", leadBoardHTML());
+        leadsRedraw();
       });
     };
     bind("lf-q", "q", "input");
     bind("lf-type", "type"); bind("lf-status", "status"); bind("lf-source", "source"); bind("lf-agent", "agent");
     bind("lf-minb", "minBudget", "input");
-    if (state.leadDetail) agentFetchCloudSteps(state.leadDetail);
+    leadsAfterDraw();
   }
   function ensureLeads() {
     // Demo leads are for local/demo use only, never a signed-in account's CRM.
@@ -18032,12 +18080,12 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
         await loadCloudPlaybooks();
       } else {
         PLAYBOOK_SEED_ITEMS.forEach(item => {
-          state.salesPlaybooks.push(normalizePlaybook({ title: item.title, summary: item.summary, category: item.category, salesStage: item.sales_stage, propertyType: item.property_type, targetCustomer: item.target_customer, status: item.status, sections: item.sections, sortOrder: item.sort_order }));
+          state.salesPlaybooks.push(normalizePlaybook({ id: "pb-" + Date.now() + "-" + n, title: item.title, summary: item.summary, category: item.category, salesStage: item.sales_stage, propertyType: item.property_type, targetCustomer: item.target_customer, status: item.status, sections: item.sections, sortOrder: item.sort_order }));
           n++;
         });
         save();
       }
-      toast("Loaded " + n + " starter playbooks");
+      toast("Loaded " + n + " scripts", "ok");
       render();
     } catch (error) {
       if (btn) btn.disabled = false;
@@ -18151,7 +18199,6 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     return (allLabel ? '<option value="">' + esc(allLabel) + "</option>" : "") + values.map(value => '<option value="' + esc(value) + '"' + (value === selected ? " selected" : "") + ">" + esc(value) + "</option>").join("");
   }
   function playbookStatusLabel(status) { return status === "active" ? "Active" : status === "archived" ? "Archived" : "Draft"; }
-  function playbookStatusBadge(status) { return '<span class="badge ' + (status === "active" ? "green" : status === "archived" ? "gray" : "gold") + '">' + playbookStatusLabel(status) + "</span>"; }
   function playbookFilters() {
     if (!state.playbookFilters) state.playbookFilters = { q: "", stage: "", category: "", propertyType: "", status: "" };
     return state.playbookFilters;
@@ -18169,18 +18216,19 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     const all = (state.salesPlaybooks || []).map(normalizePlaybook);
     const filtered = playbookFiltered();
     const f = playbookFilters();
-    const active = all.filter(x => x.status === "active").length;
-    const draft = all.filter(x => x.status === "draft").length;
-    const archived = all.filter(x => x.status === "archived").length;
     const migration = cloudPlaybooksReady === "missing" ? '<div class="notice-banner pb-migration">' + icon("shield", 15) + '<span><b>Database setup required.</b> Run <code>supabase/archive/sales_playbooks.sql</code> in the Supabase SQL Editor before creating cloud playbooks.</span></div>' : "";
     const loadError = cloudPlaybooksReady === "error" ? '<div class="notice-banner">Could not load Sales Playbooks. Refresh and try again.</div>' : "";
-    const cards = filtered.length ? filtered.map((rec, index) => {
-      const objective = rec.sections.objective || rec.summary || "No objective added yet.";
-      return '<article class="card pb-card"><div class="pb-card-top"><div><div class="pb-card-meta">' + playbookStatusBadge(rec.status) + '<span>' + esc(rec.salesStage) + '</span><span>' + esc(rec.category) + '</span></div><h3>' + esc(rec.title) + '</h3></div><span class="pb-index">' + String(index + 1).padStart(2, "0") + '</span></div><p>' + esc(objective) + '</p><div class="pb-tags"><span>' + esc(rec.propertyType) + '</span>' + (rec.targetCustomer ? '<span>' + esc(rec.targetCustomer) + "</span>" : "") + '</div><div class="pb-card-foot"><small>Updated ' + esc(new Date(rec.updatedAt).toLocaleDateString()) + '</small><div class="pb-actions"><button class="icon-btn" data-pb-move="-1" data-pb-id="' + esc(rec.id) + '" title="Move up">&uarr;</button><button class="icon-btn" data-pb-move="1" data-pb-id="' + esc(rec.id) + '" title="Move down">&darr;</button><button class="btn btn-ghost btn-sm" data-pb-preview="' + esc(rec.id) + '">Preview</button><button class="btn btn-ghost btn-sm" data-pb-edit="' + esc(rec.id) + '">Edit</button><button class="icon-btn" data-pb-duplicate="' + esc(rec.id) + '" title="Duplicate">' + icon("doc", 14) + '</button><button class="icon-btn" data-pb-archive="' + esc(rec.id) + '" title="' + (rec.status === "archived" ? "Restore" : "Archive") + '">' + icon(rec.status === "archived" ? "refresh" : "archive", 14) + '</button><button class="icon-btn danger" data-pb-delete="' + esc(rec.id) + '" title="Delete">' + icon("trash", 14) + "</button></div></div></article>";
-    }).join("") : '<div class="pb-empty"><span>' + icon("target", 28) + '</span><h3>No playbooks found</h3><p>Create a playbook or adjust the filters.</p></div>';
-    const canSeedStarters = PLAYBOOK_SEED_ITEMS.length > 0 && all.length === 0 && !f.q && !f.stage && !f.category && !f.propertyType && !f.status;
-    const starterBanner = canSeedStarters ? '<div class="notice-banner pb-migration" style="align-items:center;justify-content:space-between;gap:12px"><span style="display:flex;align-items:center;gap:8px">' + icon("target", 15) + '<span><b>No playbooks yet.</b> Load 10 ready-to-use Philippine market playbooks (scripts, objections, follow-ups) in one click.</span></span><button class="btn btn-primary btn-sm" data-pb-seed' + (playbookUsesCloud() && !playbookWritable() ? " disabled" : "") + '>Load starter playbooks</button></div>' : "";
-    return '<div class="pb-page"><section class="pb-hero"><div><div class="eyebrow">SUPER ADMIN / SALES ENABLEMENT</div><h1>Sales Playbook</h1><p>Build repeatable scripts, qualification steps, objection responses, and follow-up sequences for every sales conversation.</p></div><button class="btn btn-primary" data-pb-new' + (!playbookWritable() ? " disabled" : "") + '>' + icon("plus", 15) + ' New Playbook</button></section>' + migration + loadError + starterBanner + '<section class="pb-stats"><div><b>' + all.length + '</b><span>Total</span></div><div><b>' + active + '</b><span>Active</span></div><div><b>' + draft + '</b><span>Drafts</span></div><div><b>' + archived + '</b><span>Archived</span></div></section><section class="card pb-filter"><label>Search<input class="input" id="pb-filter-q" value="' + esc(f.q || "") + '" placeholder="Title, audience, property type..."></label><label>Stage<select class="input" id="pb-filter-stage">' + playbookOptionList(PLAYBOOK_STAGES, f.stage, "All stages") + '</select></label><label>Category<select class="input" id="pb-filter-category">' + playbookOptionList(PLAYBOOK_CATEGORIES, f.category, "All categories") + '</select></label><label>Property<select class="input" id="pb-filter-property">' + playbookOptionList(PLAYBOOK_TYPES, f.propertyType, "All property types") + '</select></label><label>Status<select class="input" id="pb-filter-status"><option value="">All statuses</option><option value="draft"' + (f.status === "draft" ? " selected" : "") + '>Draft</option><option value="active"' + (f.status === "active" ? " selected" : "") + '>Active</option><option value="archived"' + (f.status === "archived" ? " selected" : "") + '>Archived</option></select></label><button class="btn btn-ghost" data-pb-clear>Clear</button></section><section class="pb-grid">' + cards + "</section></div>";
+    const starters = PLAYBOOK_SEED_ITEMS.length > 0 && all.length === 0, write = playbookWritable(), P = clientsPaint();
+    const rows = filtered.map(r => ({ id: r.id, title: r.title, stage: r.salesStage, type: r.propertyType, who: r.targetCustomer, status: r.status }));
+    const picked = filtered.find(r => r.id === state.scriptPick) || null, rec = picked || (rows.length ? filtered.find(r => r.salesStage === rows[0].stage) : null);
+    const page = rec ? P.script({ id: rec.id, title: rec.title, stage: rec.salesStage, type: rec.propertyType, who: rec.targetCustomer, status: rec.status, summary: rec.summary, parts: PLAYBOOK_SECTION_FIELDS.filter(x => rec.sections[x[0]]).map(x => [x[0], x[1], rec.sections[x[0]]]) }, write) : "";
+    const choose = (id, label, list, value) => '<div class="field"><label for="' + id + '">' + label + '</label><select class="input" id="' + id + '"><option value="">All</option>' + list.map(x => { const v = Array.isArray(x) ? x : [x, x]; return '<option value="' + esc(v[0]) + '"' + (value === v[0] ? " selected" : "") + ">" + esc(v[1]) + "</option>"; }).join("") + "</select></div>";
+    return '<div class="office-clients pb-page"><div class="hero"><div><h1>Sales Playbook</h1><p>What to say at each step, and how to answer when a client says no.</p></div><div class="actions"><button type="button" class="btn btn-ghost" data-pb-new' + (write ? "" : " disabled") + ">" + icon("plus", 15) + " New script</button></div></div>" + migration + loadError +
+      (all.length ? '<div class="office-filters ' + filtersCardClass("pb") + '" id="pb-filters"><div class="grid grid-4"><div class="field filter-keep"><label for="pb-filter-q">Search</label><input class="input" id="pb-filter-q" type="search" enterkeyhint="search" value="' + esc(f.q || "") + '" placeholder="Words in the script"></div>' + filtersToggle("pb", f) +
+        choose("pb-filter-stage", "Step of the sale", PLAYBOOK_STAGES, f.stage) + choose("pb-filter-category", "Kind of script", Array.from(new Set(all.map(x => x.category).filter(Boolean))).sort(), f.category) + choose("pb-filter-property", "Property", Array.from(new Set(all.map(x => x.propertyType).filter(Boolean))).sort(), f.propertyType) + choose("pb-filter-status", "State", [["active", "In use"], ["draft", "Draft"], ["archived", "Put away"]], f.status) + "</div></div>" : "") +
+      (rows.length ? P.split(P.scriptList(rows, rec.id), page, !!picked, rec.title)
+        : all.length ? P.empty("No script matches", "Try a shorter word, or clear the filters.", '<button type="button" class="btn btn-ghost" data-pb-clear>Clear the search and filters</button>')
+          : P.empty("No scripts yet", starters ? "Start with 10 ready scripts for the Philippine market: what to say, answers to objections and follow-ups." : "Write the first one.", starters ? '<button type="button" class="btn btn-primary" data-pb-seed' + (write ? "" : " disabled") + ">Load the 10 scripts</button>" : "")) + "</div>";
   }
   function playbookEditor(id) {
     if (!playbookAllowed()) { toast("Super Admin access required", "err"); return; }
@@ -18197,7 +18245,7 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     const ov = document.createElement("div");
     playbookReturnFocus = document.activeElement;
     ov.className = "modal-overlay"; ov.id = "pb-modal"; ov.setAttribute("data-pb-editing", rec.id || ""); ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-labelledby", "pb-modal-title");
-    ov.innerHTML = '<div class="modal-card modal-card-wide pb-modal-card"><div class="modal-head"><div><h3 id="pb-modal-title">' + (rec.id ? "Edit Playbook" : "New Sales Playbook") + '</h3><p class="dim tiny">Structured sales guidance visible only to Super Admin.</p></div><button class="icon-btn" data-pb-cancel title="Close" aria-label="Close playbook editor">&times;</button></div><div class="modal-body pb-modal-body"><div class="grid grid-2"><label class="field"><span>Title *</span><input class="input" id="pb-title" maxlength="200" value="' + esc(rec.title) + '" placeholder="Investor discovery call"></label><label class="field"><span>Status</span><select class="input" id="pb-status"><option value="draft"' + (rec.status === "draft" ? " selected" : "") + '>Draft</option><option value="active"' + (rec.status === "active" ? " selected" : "") + '>Active</option><option value="archived"' + (rec.status === "archived" ? " selected" : "") + '>Archived</option></select></label><label class="field"><span>Category</span><select class="input" id="pb-category">' + playbookOptionList(PLAYBOOK_CATEGORIES, rec.category) + '</select></label><label class="field"><span>Sales stage</span><select class="input" id="pb-stage">' + playbookOptionList(PLAYBOOK_STAGES, rec.salesStage) + '</select></label><label class="field"><span>Property type</span><select class="input" id="pb-property-type">' + playbookOptionList(PLAYBOOK_TYPES, rec.propertyType) + '</select></label><label class="field"><span>Target customer</span><input class="input" id="pb-target-customer" maxlength="200" value="' + esc(rec.targetCustomer) + '" placeholder="First-time investor"></label></div><label class="field"><span>Summary</span><textarea class="input" id="pb-summary" rows="2" maxlength="2000" placeholder="Short internal description">' + esc(rec.summary) + '</textarea></label><div class="pb-editor-sections">' + textareas + '</div><p class="dim tiny pb-draft-note">New playbook drafts are recovered during this browser session.</p></div><div class="modal-foot"><button class="btn btn-ghost" data-pb-cancel>Cancel</button><button class="btn btn-primary" data-pb-save>' + icon("check", 15) + " Save Playbook</button></div></div>";
+    ov.innerHTML = '<div class="modal-card modal-card-wide pb-modal-card"><div class="modal-head"><div><h3 id="pb-modal-title">' + (rec.id ? "Edit the script" : "New script") + '</h3><p class="dim tiny">Only the Super Admin sees the scripts.</p></div><button class="icon-btn" data-pb-cancel title="Close" aria-label="Close playbook editor">&times;</button></div><div class="modal-body pb-modal-body"><div class="grid grid-2"><label class="field"><span>Title *</span><input class="input" id="pb-title" maxlength="200" value="' + esc(rec.title) + '" placeholder="Investor discovery call"></label><label class="field"><span>Status</span><select class="input" id="pb-status"><option value="draft"' + (rec.status === "draft" ? " selected" : "") + '>Draft</option><option value="active"' + (rec.status === "active" ? " selected" : "") + '>Active</option><option value="archived"' + (rec.status === "archived" ? " selected" : "") + '>Archived</option></select></label><label class="field"><span>Category</span><select class="input" id="pb-category">' + playbookOptionList(PLAYBOOK_CATEGORIES, rec.category) + '</select></label><label class="field"><span>Sales stage</span><select class="input" id="pb-stage">' + playbookOptionList(PLAYBOOK_STAGES, rec.salesStage) + '</select></label><label class="field"><span>Property type</span><select class="input" id="pb-property-type">' + playbookOptionList(PLAYBOOK_TYPES, rec.propertyType) + '</select></label><label class="field"><span>Target customer</span><input class="input" id="pb-target-customer" maxlength="200" value="' + esc(rec.targetCustomer) + '" placeholder="First-time investor"></label></div><label class="field"><span>Summary</span><textarea class="input" id="pb-summary" rows="2" maxlength="2000" placeholder="Short internal description">' + esc(rec.summary) + '</textarea></label><div class="pb-editor-sections">' + textareas + '</div><p class="dim tiny pb-draft-note">New playbook drafts are recovered during this browser session.</p></div><div class="modal-foot"><button class="btn btn-ghost" data-pb-cancel>Cancel</button><button class="btn btn-primary" data-pb-save>' + icon("check", 15) + " Save Playbook</button></div></div>";
     document.body.appendChild(ov);
     if (!id) ov.addEventListener("input", () => {
       clearTimeout(playbookSearchTimer);
@@ -18216,16 +18264,6 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     });
   }
   function closePlaybookModal() { const modal = document.getElementById("pb-modal"); if (modal) modal.remove(); if (playbookReturnFocus && playbookReturnFocus.isConnected) playbookReturnFocus.focus(); playbookReturnFocus = null; }
-  function playbookPreview(id) {
-    if (!playbookAllowed()) { toast("Super Admin access required", "err"); return; }
-    const rec = (state.salesPlaybooks || []).map(normalizePlaybook).find(x => x.id === id);
-    if (!rec) return;
-    const sections = PLAYBOOK_SECTION_FIELDS.filter(field => rec.sections[field[0]]).map(field => '<section><h4>' + esc(field[1]) + '</h4><p>' + esc(rec.sections[field[0]]).replace(/\n/g, "<br>") + "</p></section>").join("");
-    playbookReturnFocus = document.activeElement;
-    const ov = document.createElement("div"); ov.className = "modal-overlay"; ov.id = "pb-modal"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-labelledby", "pb-preview-title");
-    ov.innerHTML = '<div class="modal-card modal-card-wide pb-preview"><div class="modal-head"><div><div class="pb-card-meta">' + playbookStatusBadge(rec.status) + '<span>' + esc(rec.salesStage) + '</span><span>' + esc(rec.propertyType) + '</span></div><h3 id="pb-preview-title">' + esc(rec.title) + '</h3></div><button class="icon-btn" data-pb-cancel title="Close" aria-label="Close playbook preview">&times;</button></div><div class="modal-body"><p class="pb-preview-summary">' + esc(rec.summary || "No summary provided.") + '</p><div class="pb-preview-sections">' + (sections || '<div class="pb-empty"><p>No playbook sections have been completed.</p></div>') + '</div></div><div class="modal-foot"><button class="btn btn-ghost" data-pb-cancel>Close</button><button class="btn btn-primary" data-pb-edit="' + esc(rec.id) + '">Edit Playbook</button></div></div>';
-    document.body.appendChild(ov);
-  }
   async function savePlaybookFromModal(button) {
     if (!playbookAllowed()) { toast("Super Admin access required", "err"); return; }
     const modal = document.getElementById("pb-modal");
@@ -18303,10 +18341,12 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     if (playbookHooked) return;
     playbookHooked = true;
     document.addEventListener("click", async event => {
+      const pick = event.target.closest("[data-script-open]"); if (pick) { state.scriptPick = pick.getAttribute("data-script-open"); const top = ($(".office-list") || {}).scrollTop || 0; save(); render({ keepScroll: window.matchMedia("(min-width: 1100px)").matches }); if ($(".office-list")) $(".office-list").scrollTop = top; return; }
+      if (event.target.closest("[data-script-back]")) { state.scriptPick = null; save(); render(); return; }
+      const copyPart = event.target.closest("[data-script-copy]"); if (copyPart) { const from = (state.salesPlaybooks || []).map(normalizePlaybook).find(x => x.id === copyPart.getAttribute("data-id")); if (from) copyListingText(from.sections[copyPart.getAttribute("data-script-copy")], "Copied"); return; }
       const newButton = event.target.closest("[data-pb-new]"); if (newButton) { if (!newButton.disabled) playbookEditor(""); return; }
       const cancel = event.target.closest("[data-pb-cancel]"); if (cancel) { closePlaybookModal(); return; }
       const saveButton = event.target.closest("[data-pb-save]"); if (saveButton) { await savePlaybookFromModal(saveButton); return; }
-      const preview = event.target.closest("[data-pb-preview]"); if (preview) { playbookPreview(preview.getAttribute("data-pb-preview")); return; }
       const edit = event.target.closest("[data-pb-edit]"); if (edit) { closePlaybookModal(); playbookEditor(edit.getAttribute("data-pb-edit")); return; }
       const duplicate = event.target.closest("[data-pb-duplicate]"); if (duplicate) { await duplicatePlaybook(duplicate.getAttribute("data-pb-duplicate")); return; }
       const archive = event.target.closest("[data-pb-archive]"); if (archive) { const rec = state.salesPlaybooks.map(normalizePlaybook).find(x => x.id === archive.getAttribute("data-pb-archive")); if (rec) { rec.status = rec.status === "archived" ? "draft" : "archived"; await updatePlaybookRecord(rec, rec.status === "archived" ? "Playbook archived" : "Playbook restored as draft"); } return; }
@@ -21145,7 +21185,7 @@ const ccBtn = e.target.closest("[data-cc-calc]");
   function adminReportOrders() {
     const RO = window.ESREALTY_REPORT_ORDERS;
     if (RO) return RO.html();
-    window.ESREALTY_UTIL.loadScriptOnce("js/report_orders.js?v=5", "ESREALTY_REPORT_ORDERS").then(() => {
+    window.ESREALTY_UTIL.loadScriptOnce("js/report_orders.js?v=6", "ESREALTY_REPORT_ORDERS").then(() => {
       if (window.ESREALTY_REPORT_ORDERS && state.view === "admin" && state.adminTab === "report-orders") render();
     });
     return '<div class="card card-pad" role="status">Loading the report orders…</div>';
