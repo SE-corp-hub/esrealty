@@ -195,7 +195,7 @@
 .sf-site .sf-est .vgs-kept > summary { padding: 14px 0; color: var(--e-ink); font-size: 16px; font-weight: 600; cursor: pointer; }
 
 /* ---- Property type ---- */
-.sf-site .sf-est .sf-est-card .vgs-types .sf-est-chip { justify-content: flex-start; gap: 14px; min-height: 76px; padding: 14px 16px; border-radius: 14px; white-space: normal; transition: border-color .16s var(--sf-ease), background .16s var(--sf-ease), transform .12s var(--sf-ease); }
+.sf-site .sf-est .sf-est-card .vgs-types[data-t] .sf-est-chip { justify-content: flex-start; gap: 14px; min-height: 76px; padding: 14px 16px; border-radius: 14px; white-space: normal; transition: border-color .16s var(--sf-ease), background .16s var(--sf-ease), transform .12s var(--sf-ease); }
 .sf-site .sf-est .sf-est-card .sf-est-chip > span { display: grid; gap: 2px; min-width: 0; }
 .sf-site .sf-est .sf-est-card .vgs-types .sf-est-chip b { color: var(--e-ink); font-size: 17px; font-weight: 650; }
 .sf-site .sf-est .sf-est-card .sf-est-chip small { color: var(--e-mute); font-weight: 400; line-height: 1.35; }
@@ -485,7 +485,7 @@
 @media (max-width: 560px) {
   .vgs-size-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .sf-site .sf-est .sf-est-card .vgs-types { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .sf-site .sf-est .sf-est-card .vgs-types .sf-est-chip { flex-direction: column; align-items: flex-start; gap: 8px; position: relative; padding: 14px; }
+  .sf-site .sf-est .sf-est-card .vgs-types[data-t] .sf-est-chip { flex-direction: column; align-items: flex-start; gap: 8px; position: relative; padding: 14px; }
   .sf-site .sf-est .sf-est-card .vgs-types .sf-est-chip i { position: absolute; top: 14px; right: 12px; }
   .sf-site .sf-est .sf-est-card .vgs-class { padding: 10px 12px; }
   .sf-site .sf-est .sf-est-card .vgs-class .vgs-icon { display: none; }
