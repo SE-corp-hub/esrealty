@@ -7,9 +7,10 @@ export const PRODUCT = "location-business-report";
 export const DEFAULT_PRICE_CENTAVOS = 99900;
 // The lighter report, for a spot outside the sure areas (tools/location/quick_report.js). Off until the owner turns it on.
 export const DEFAULT_LIGHT_PRICE_CENTAVOS = 49900;
-// Batangas has one price of its own, for either report (the owner, 2026-12-29).
+// Batangas has its own two prices (the owner, 2026-12-29).
 export const HOME_PROVINCE = "Batangas";
 export const DEFAULT_HOME_PRICE_CENTAVOS = 49900;
+export const DEFAULT_HOME_LIGHT_PRICE_CENTAVOS = 29900;
 export const ORDER_EXPIRES_MS = 60 * 60 * 1000;
 export const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000;
 export const STATUSES = ["awaiting_payment", "paid", "preparing", "ready", "refunded", "expired"];
@@ -231,15 +232,16 @@ export const NOT_COVERED = "We do not cover this spot yet. Choose another area";
 /* Which report a pin gets and what it costs. Inside the sure areas: the full report. Anywhere else, when the lighter
  * report is switched on and the customer chose the town and barangay from the lists: the lighter one, marked on the
  * order's place as `report: "lighter"` (the quick report job reads it there). Null: no report is sold for this pin. */
-export type Prices = { lighter: boolean; priceCentavos: number; lightPriceCentavos: number; homePriceCentavos: number };
-/* Whether a spot pays the Batangas price. Outside the sure areas the province is the customer's own word, so the pin
+export type Prices = { lighter: boolean; priceCentavos: number; lightPriceCentavos: number; homePriceCentavos: number; homeLightPriceCentavos: number };
+/* Whether a spot pays the Batangas prices. Outside the sure areas the province is the customer's own word, so the pin
  * must also stand in the frame around the province's barangays (data/location-snapshot/areas/batangas.json, and the 5 km
  * a pin may stand from its barangay). */
 export function atHome(place: any, lat: number, lon: number): boolean {
   return !!place && place.province === HOME_PROVINCE && lat >= 13.48 && lat <= 14.27 && lon >= 120.55 && lon <= 121.50;
 }
 export function priceFor(tier: "full" | "lighter", place: any, lat: number, lon: number, s: Prices): number {
-  return atHome(place, lat, lon) ? s.homePriceCentavos : tier === "lighter" ? s.lightPriceCentavos : s.priceCentavos;
+  const home = atHome(place, lat, lon);
+  return tier === "lighter" ? (home ? s.homeLightPriceCentavos : s.lightPriceCentavos) : home ? s.homePriceCentavos : s.priceCentavos;
 }
 export function reportFor(sure: { barangay: string; town: string; province: string } | null, chosen: unknown, s: Prices, lat: number, lon: number): { place: Record<string, string>; tier: "full" | "lighter"; price: number } | null {
   if (sure) return { place: sure, tier: "full", price: priceFor("full", sure, lat, lon, s) };

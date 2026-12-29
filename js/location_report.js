@@ -232,6 +232,8 @@
     "In the lighter report": "Sa mas magaan na report",
     "Full report": "Buong report", "Lighter report": "Mas magaan na report",
     "{home} in Batangas. {price} for a full report anywhere else in the country.": "{home} sa Batangas. {price} para sa buong report saanman sa ibang bahagi ng bansa.",
+    "Full report: {home} in Batangas, {price} elsewhere.": "Buong report: {home} sa Batangas, {price} sa iba.",
+    "Lighter report: {home} in Batangas, {price} elsewhere.": "Mas magaan na report: {home} sa Batangas, {price} sa iba.",
     "The new spot has another price. Choose a spot in the same province as the first one.": "Iba ang presyo sa bagong lugar. Pumili ng lugar sa parehong probinsya ng una.",
     "Full report, {price}": "Buong report, {price}", "Lighter report, {price}": "Mas magaan na report, {price}",
     "Location Business Report, lighter": "Location Business Report, mas magaan",
@@ -780,16 +782,19 @@
   }
   function lightAt(lat, lon) { return lat != null && !!areas && lighterOn() && !SURE.at(areas, lat, lon); }
   function lightNow() { return !!form.light && form.lat != null && lighterOn(); }
-  /* Batangas has one price of its own, for either report. A server from before that has no such price. */
+  /* Batangas has its own two prices. A server from before that does not send them. */
   function isHome(place) { return !!place && place.province === "Batangas"; }
-  function priceKey() { return isHome(form.place) && config.home_price_centavos ? "home_price_centavos" : lightNow() ? "light_price_centavos" : "price_centavos"; }
+  function priceKey() { var k = (lightNow() ? "light_" : "") + "price_centavos"; return isHome(form.place) && config["home_" + k] ? "home_" + k : k; }
   function priceNow() { return !config ? null : config[priceKey()]; }
   /* Said before an area is chosen, when Batangas pays less than the rest. */
-  function twoPrices() { return canOrder() && config.home_price_centavos && config.home_price_centavos !== config.price_centavos ? '<p class="lr-fine">' + E("{home} in Batangas. {price} for a full report anywhere else in the country.", { home: peso(config.home_price_centavos), price: peso(config.price_centavos) }) + '</p>' : ""; }
+  function twoPrices() {
+    if (canOrder() && lighterOn() && config.home_price_centavos && config.home_light_price_centavos) return '<p class="lr-fine">' + E("Full report: {home} in Batangas, {price} elsewhere.", { home: peso(config.home_price_centavos), price: peso(config.price_centavos) }) + '<br>' + E("Lighter report: {home} in Batangas, {price} elsewhere.", { home: peso(config.home_light_price_centavos), price: peso(config.light_price_centavos) }) + '</p>';
+    return canOrder() && config.home_price_centavos && config.home_price_centavos !== config.price_centavos ? '<p class="lr-fine">' + E("{home} in Batangas. {price} for a full report anywhere else in the country.", { home: peso(config.home_price_centavos), price: peso(config.price_centavos) }) + '</p>' : "";
+  }
   /* The other report than the one a paid order is for: its pin cannot move there, since the two have two prices. */
   function otherReport() { return !!swap && !!order && form.lat != null && form.pinOk && ((order.place || {}).report === "lighter") !== !!form.light; }
   /* Nor between Batangas and the rest of the country, while those have two prices. */
-  function otherPrice() { return !!swap && !!order && !!config && form.lat != null && form.pinOk && !!config.home_price_centavos && isHome(order.place) !== isHome(form.place) && config.home_price_centavos !== config[form.light ? "light_price_centavos" : "price_centavos"]; }
+  function otherPrice() { return !!swap && !!order && !!config && form.lat != null && form.pinOk && isHome(order.place) !== isHome(form.place) && (function (k) { return !!config["home_" + k] && config["home_" + k] !== config[k]; })((form.light ? "light_" : "") + "price_centavos"); }
   function retryLater() { clearTimeout(retryTimer); retryTimer = setTimeout(retryNow, 10000); }
   function retryNow() {
     clearTimeout(retryTimer);

@@ -1,5 +1,5 @@
 import {
-  cleanFacts, cleanMobile, cleanNoted, cleanPlace, cleanShops, contactMatches, atHome, DEFAULT_HOME_PRICE_CENTAVOS, DEFAULT_LIGHT_PRICE_CENTAVOS, DEFAULT_PRICE_CENTAVOS, priceFor, type Prices, reportFor, inPhilippines, isLinkCode, isOrderNo, isPhMobile, linkCode,
+  cleanFacts, cleanMobile, cleanNoted, cleanPlace, cleanShops, contactMatches, atHome, DEFAULT_HOME_LIGHT_PRICE_CENTAVOS, DEFAULT_HOME_PRICE_CENTAVOS, DEFAULT_LIGHT_PRICE_CENTAVOS, DEFAULT_PRICE_CENTAVOS, priceFor, type Prices, reportFor, inPhilippines, isLinkCode, isOrderNo, isPhMobile, linkCode,
   looksLikeEmail, looksLikePhone, manilaLabel, maskContact, mergeShops, noticeText, numberGuard, ORDER_EXPIRES_MS, orderNoFrom,
   NOT_COVERED, PRIVACY_NOTICE_VERSION, PRODUCT, readPaidEvent, readRefundEvent, readSession, readySlot, refundRefusal, sameOrder, sameText, sha256Hex, SHOPS_MOST, str, sureAt, validateOrder,
   validateReport, verifyPaymongoSignature, wrongSpot, type SessionPay,
@@ -134,7 +134,7 @@ async function settings(ctx: Ctx) {
     const { data } = await ctx.admin.from("site_settings").select("value").eq("key", "locationReport").maybeSingle();
     if (data && data.value && typeof data.value === "object") v = data.value;
   } catch (_e) { /* table not there yet: defaults, switched off */ }
-  const price = Number(v.priceCentavos), light = Number(v.lightPriceCentavos), home = Number(v.homePriceCentavos);
+  const price = Number(v.priceCentavos), light = Number(v.lightPriceCentavos), home = Number(v.homePriceCentavos), homeLight = Number(v.homeLightPriceCentavos);
   const cap = Number(v.dailyCap);
   const cutoff = Number(v.cutoffHour);
   return {
@@ -143,8 +143,9 @@ async function settings(ctx: Ctx) {
     // The lighter report for the areas outside the sure list, and its price. Off unless the owner switched it on.
     lighter: v.lighter === true,
     lightPriceCentavos: Number.isInteger(light) && light >= 2000 && light <= 10_000_000 ? light : DEFAULT_LIGHT_PRICE_CENTAVOS,
-    // One price for every spot in Batangas, whichever report it gets.
+    // Batangas has its own two prices.
     homePriceCentavos: Number.isInteger(home) && home >= 2000 && home <= 10_000_000 ? home : DEFAULT_HOME_PRICE_CENTAVOS,
+    homeLightPriceCentavos: Number.isInteger(homeLight) && homeLight >= 2000 && homeLight <= 10_000_000 ? homeLight : DEFAULT_HOME_LIGHT_PRICE_CENTAVOS,
     dailyCap: Number.isInteger(cap) && cap >= 0 && cap <= 200 ? cap : 5,
     cutoffHour: Number.isInteger(cutoff) && cutoff >= 6 && cutoff <= 20 ? cutoff : 14,
     sellerName: str(v.sellerName, 160),
@@ -426,6 +427,7 @@ async function getConfig(ctx: Ctx) {
     lighter: s.lighter,
     light_price_centavos: s.lightPriceCentavos,
     home_price_centavos: s.homePriceCentavos,
+    home_light_price_centavos: s.homeLightPriceCentavos,
     ready_by: due ? new Date(due).toISOString() : null,
     seller: { name: s.sellerName, address: s.sellerAddress, tin: s.sellerTin },
     notice_version: PRIVACY_NOTICE_VERSION,
@@ -476,7 +478,7 @@ async function createOrder(ctx: Ctx, req: Request) {
   if (due === null) return json({ error: "Orders are paused for now. Please try again tomorrow" }, 503);
   if (!PAYMONGO_SECRET_KEY) return json({ error: "Online payment is not set up yet" }, 503);
   // The page may have been open since before the price changed. Nobody pays a price they did not see, or gets another
-  // report than the one they saw (in Batangas both cost the same, so the price alone would not tell).
+  // report than the one they saw (two reports can be set to one price, so the price alone would not tell).
   if ((body.price_seen != null && seen !== price) || (body.report_seen != null && body.report_seen !== covered.tier)) return json({ error: "The price has changed. Look at the new price, then press Pay again", price_centavos: price, report: covered.tier }, 409);
 
   const key = str(req.headers.get("idempotency-key") || "", 200) || null;
@@ -569,7 +571,7 @@ async function saveFacts(ctx: Ctx, req: Request, orderNo: string) {
     // The two reports are two products, so a pin cannot move from the area of one into the area of the other.
     if (covered.tier !== was) return json({ error: was === "lighter" ? "The new spot is in an area that gets the full report, and your order is for the lighter one. Choose a spot nearer the first one, or ask us" : "The new spot is outside the area of the full report you paid for. Choose a spot nearer the first one, or ask us" }, 400);
     // Nor between Batangas and the rest of the country, while those have two prices.
-    if (atHome(o.place, o.lat, o.lon) !== atHome(covered.place, lat, lon) && s.homePriceCentavos !== (was === "lighter" ? s.lightPriceCentavos : s.priceCentavos)) return json({ error: "The new spot has another price. Choose a spot in the same province as the first one." }, 400);
+    if (atHome(o.place, o.lat, o.lon) !== atHome(covered.place, lat, lon) && (was === "lighter" ? s.homeLightPriceCentavos !== s.lightPriceCentavos : s.homePriceCentavos !== s.priceCentavos)) return json({ error: "The new spot has another price. Choose a spot in the same province as the first one." }, 400);
     patch.lat = Math.round(lat * 1e6) / 1e6; patch.lon = Math.round(lon * 1e6) / 1e6;
     patch.place = covered.place; patch.pin_changes = 1; patch.snapshot = null;
     // What was said of the shops belongs to the old spot when the pin moved farther than a short walk.

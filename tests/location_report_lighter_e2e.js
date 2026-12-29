@@ -48,7 +48,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
       if (!/\/report-order\//.test(p)) return realFetch.apply(window, arguments);
       const path = p.replace(/^.*\/report-order/, "");
       sent.push({ method, path, body: init && init.body ? body() : null, headers: (init && init.headers) || {} });
-      if (path === "/config") return reply(200, { enabled: true, paused: false, price_centavos: 99900, lighter: true, light_price_centavos: 79900, home_price_centavos: 49900, ready_by: "2026-12-29T10:00:00.000Z", seller: { name: "SEA ESTATES", address: "Lipa City", tin: "" }, notice_version: "2026-12-26", methods: ["qrph"], quick: true });
+      if (path === "/config") return reply(200, { enabled: true, paused: false, price_centavos: 99900, lighter: true, light_price_centavos: 49900, home_price_centavos: 49900, home_light_price_centavos: 29900, ready_by: "2026-12-29T10:00:00.000Z", seller: { name: "SEA ESTATES", address: "Lipa City", tin: "" }, notice_version: "2026-12-26", methods: ["qrph"], quick: true });
       // The office changed the price of the lighter report while the customer was filling in the form.
       if (path === "/orders" && method === "POST" && body().price_seen !== newPrice) return reply(409, { error: "The price has changed. Look at the new price, then press Pay again", price_centavos: newPrice, report: "lighter" });
       if (path === "/orders" && method === "POST") return reply(201, { ok: true, order_no: NO, code: CODE, checkout_url: location.origin + location.pathname + "#/report/" + NO + "." + CODE, ready_by: "2026-12-29T10:00:00.000Z", price_centavos: newPrice });
@@ -70,25 +70,26 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     await until(() => sel("province") && names("province").split(",").length === 3);
     chk("with the lighter report on sale, the lists hold every province where people live, not only the sure ones", names("province") === "Aurora,Batangas,Laguna" && asked.join() === "index", names("province") + " / " + asked.join());
     chk("the page says that every barangay is on the list, and that two reports are sold", /Every barangay where people live is on the list\. Where our map knows the shops well you get the full report, elsewhere the lighter one\./.test(text("[data-lr]")), text(".lr-area").slice(0, 200));
-    chk("before an area is chosen the page says what Batangas and the rest of the country pay", /₱499 in Batangas\. ₱999 for a full report anywhere else in the country\./.test(text("[data-lr]")), text("[data-lr]").slice(0, 400));
+    chk("before an area is chosen the page says what Batangas and the rest of the country pay", /Full report: ₱499 in Batangas, ₱999 elsewhere\.\s*Lighter report: ₱299 in Batangas, ₱499 elsewhere\./.test(text("[data-lr]")), text("[data-lr]").slice(0, 400));
     await choose("province", "Batangas"); await until(() => names("town") === "Balete,Bauan");
     chk("one small file a province is read, when the province is chosen", asked.join() === "index,batangas" && names("town") === "Balete,Bauan", asked.join());
     await choose("town", "Bauan"); await until(() => qa("[data-lr-area-barangay] optgroup").length === 2);
     chk("the barangays of a town stand under the report they get", groups() === "Full report: Poblacion IV, San Teodoro | Lighter report: Durungao", groups());
     await choose("province", "Aurora"); await until(() => kept().place && kept().place.barangay === "Barangay 4");
     chk("a province with one barangay answers itself, also when its list arrives late, and the spot is marked for the lighter report", sel("town").value === "Casiguran" && sel("barangay").value === "Barangay 4" && kept().light === true && kept().pinOk === true && kept().lat === 16.27725, JSON.stringify([sel("town").value, kept().light, kept().lat]));
+    if (innerWidth >= 1000) chk("the lighter report costs its other price outside Batangas", /₱499/.test(text(".lr-side-price")), text(".lr-side-price"));
     await choose("province", "Batangas"); await choose("town", "Bauan"); await choose("barangay", "Poblacion IV");
     chk("a barangay of the full report is not marked", kept().light === false && kept().pinOk === true && kept().place.barangay === "Poblacion IV", JSON.stringify(kept().light));
     await choose("town", "Balete"); await until(() => groups() === "Lighter report: Malabanan, Poblacion");
     await choose("barangay", "Poblacion");
     chk("a barangay of the lighter report puts the pin where most of its people live", kept().lat === 14.01625 && kept().lon === 121.09625 && kept().light === true && kept().pinBy === "list" && kept().pinSaid === false, JSON.stringify([kept().lat, kept().lon, kept().light]));
     chk("the lists are three boxes a thumb can use", qa(".lr-area select").length === 3 && qa(".lr-area select").every(n => n.getBoundingClientRect().height >= 44));
-    if (innerWidth >= 1000) chk("on a wide screen the card beside the form shows the lighter report's price", /₱499/.test(text(".lr-side-price")), text(".lr-side-price"));
+    if (innerWidth >= 1000) chk("on a wide screen the card beside the form shows the lighter report's price", /₱299/.test(text(".lr-side-price")), text(".lr-side-price"));
 
     /* ---- step 4: the pin, and the report it stands in ---- */
     location.hash = "#/location-report?step=4";
     await until(() => text("[data-lr] h1") === "Pin the exact spot" && q("[data-lr-confirm]") && !q("[data-lr-confirm]").disabled);
-    chk("the pin step names the place, the report and its price", /Near Poblacion, Balete, Batangas/.test(text("[data-lr-place]")) && text("[data-lr-place] .lr-tier.lr-tier-light") === "Lighter report, ₱499", text("[data-lr-place]"));
+    chk("the pin step names the place, the report and its price", /Near Poblacion, Balete, Batangas/.test(text("[data-lr-place]")) && text("[data-lr-place] .lr-tier.lr-tier-light") === "Lighter report, ₱299", text("[data-lr-place]"));
     chk("the hint says where the pin was put, and the legend what the grey means", /We put the pin where most people of Poblacion live\. Move the map until it sits on the exact spot\./.test(text("[data-lr-hint]")) && /Grey: lighter report/.test(text(".lr-legend")) && !/not covered/.test(text(".lr-legend")), text("[data-lr-hint]") + " | " + text(".lr-legend"));
     q(".lr-maplink").open = true;
     const link = v => { q('[data-lr-search] [name="q"]').value = v; q("[data-lr-search]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); };
@@ -96,17 +97,17 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     chk("a link to a spot far from the chosen barangay is refused, and the pin stays", /That spot is far from the barangay you chose\. Choose its own barangay from the list first\./.test(text("[data-lr-search-status]")) && kept().lat === 14.01625 && !q("[data-lr-confirm]").disabled, text("[data-lr-search-status]"));
     link("https://www.google.com/maps/@14.0205,121.1,17z");
     await until(() => kept().lat === 14.0205);
-    chk("a link to a spot near it moves the pin, and it is still the lighter report of that barangay", kept().light === true && kept().pinOk === true && kept().pinBy === "link" && kept().place.barangay === "Poblacion" && kept().place.town === "Balete" && /Lighter report, ₱499/.test(text("[data-lr-place]")) && text("[data-lr-search-status]") === "", text("[data-lr-place]"));
+    chk("a link to a spot near it moves the pin, and it is still the lighter report of that barangay", kept().light === true && kept().pinOk === true && kept().pinBy === "link" && kept().place.barangay === "Poblacion" && kept().place.town === "Balete" && /Lighter report, ₱299/.test(text("[data-lr-place]")) && text("[data-lr-search-status]") === "", text("[data-lr-place]"));
     link("https://www.google.com/maps/@13.7925,121.0085,17z");
     await until(() => kept().lat === 13.7925);
-    chk("a link into a sure area is taken wherever it is, and gets the full report, at the same price in Batangas", kept().light === false && kept().place.barangay === "Poblacion IV" && kept().place.town === "Bauan" && text("[data-lr-place] .lr-tier") === "Full report, ₱499" && !q("[data-lr-place] .lr-tier-light"), text("[data-lr-place]"));
+    chk("a link into a sure area is taken wherever it is, and gets the full report, at its Batangas price", kept().light === false && kept().place.barangay === "Poblacion IV" && kept().place.town === "Bauan" && text("[data-lr-place] .lr-tier") === "Full report, ₱499" && !q("[data-lr-place] .lr-tier-light"), text("[data-lr-place]"));
     link("https://www.google.com/maps/@14.33,121.08,17z");
     await until(() => kept().lat === 14.33);
     chk("a sure area outside Batangas costs the full price", kept().light === false && kept().place.province === "Laguna" && text("[data-lr-place] .lr-tier") === "Full report, ₱999", text("[data-lr-place]"));
     link("https://www.google.com/maps/@13.7925,121.0085,17z"); await until(() => kept().lat === 13.7925);
     link("https://www.google.com/maps/@13.805,121.0085,17z");
     await until(() => kept().lat === 13.805);
-    chk("just outside the sure dots the same barangay gets the lighter report", kept().light === true && kept().place.barangay === "Poblacion IV" && /Lighter report, ₱499/.test(text("[data-lr-place]")), text("[data-lr-place]"));
+    chk("just outside the sure dots the same barangay gets the lighter report", kept().light === true && kept().place.barangay === "Poblacion IV" && /Lighter report, ₱299/.test(text("[data-lr-place]")), text("[data-lr-place]"));
     // The map can be moved too: within reach it follows, and the report follows the pin.
     const mapReady = await until(() => q("#lr-map.leaflet-container"), 6000);
     if (mapReady) {
@@ -130,7 +131,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     const adds = text(".lr-adds");
     chk("the list of what is in the lighter report names what is left out", /^In the lighter report/.test(adds) && /A count sheet for the shops, to fill in on foot/.test(adds) && /Left out: a score, a best business, and a comparison of the shops nearby/.test(adds) && !q(".lr-peek"), adds.slice(0, 300));
     const get = q('a[href="#/location-report?step=6"]');
-    chk("the lighter report's price is on the button", !!get && /Get the report, ₱499/.test(get.textContent) && get.getBoundingClientRect().height >= 44, get && get.textContent);
+    chk("the lighter report's price is on the button", !!get && /Get the report, ₱299/.test(get.textContent) && get.getBoundingClientRect().height >= 44, get && get.textContent);
     chk("nothing on the page promises a score or a best business", !/out of 100|best business for|highest and best/i.test(text("[data-lr]").replace(/Left out: a score, a best business/, "")));
     chk("no screen of the form scrolls sideways", document.documentElement.scrollWidth <= innerWidth + 1, document.documentElement.scrollWidth + " of " + innerWidth);
 
@@ -138,7 +139,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     location.hash = "#/location-report?step=6";
     await until(() => q("[data-lr-pay]") && !q(".lr-chk-stop") && q("[data-lr-noted]"));
     chk("before paying, the customer is told that this spot gets the lighter report", qa(".lr-chk-warn").some(n => /This spot gets the lighter report\. It sorts businesses by the people nearby and does not compare the shops\./.test(n.textContent)) && !q(".lr-chk-stop") && q("[data-lr-noted]").checked === false, text("[data-lr-checks]").slice(0, 300));
-    chk("the order summary names the lighter report and its price", /Location Business Report, lighter/.test(text(".lr-order")) && /Poblacion, Balete, Batangas/.test(text(".lr-order")) && /₱499/.test(text(".lr-order")) && !/₱999/.test(text(".lr-order")) && /Pay ₱499/.test(text("[data-lr-paybtn]")), text(".lr-order") + " | " + text("[data-lr-paybtn]"));
+    chk("the order summary names the lighter report and its price", /Location Business Report, lighter/.test(text(".lr-order")) && /Poblacion, Balete, Batangas/.test(text(".lr-order")) && /₱299/.test(text(".lr-order")) && !/₱999/.test(text(".lr-order")) && /Pay ₱299/.test(text("[data-lr-paybtn]")), text(".lr-order") + " | " + text("[data-lr-paybtn]"));
     chk("the refund promise does not speak of thin data, which is why the report is lighter", /Full refund if no report can be made for this spot or the report is late\./.test(text(".lr-promises")) && !/too thin/.test(text(".lr-promises")), text(".lr-promises"));
     const payNow = () => q("[data-lr-pay]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     q('[data-lr-pay] [name="consent"]').checked = true; q('[data-lr-pay] [name="email"]').value = "ana@example.com";
@@ -148,7 +149,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     payNow();
     await until(() => /The price is now/.test(text("[data-lr-pay-status]")));
     const first = sent.filter(s => s.path === "/orders" && s.method === "POST")[0];
-    chk("the order carries the price that was shown, the place, and the tick", !!first && first.body.price_seen === 49900 && first.body.report_seen === "lighter" && first.body.noted.indexOf("light") !== -1 && first.body.place.barangay === "Poblacion" && first.body.place.town === "Balete" && first.body.lat === 14.01625 && first.body.place.report === undefined, first && JSON.stringify([first.body.price_seen, first.body.noted, first.body.place]));
+    chk("the order carries the price that was shown, the place, and the tick", !!first && first.body.price_seen === 29900 && first.body.report_seen === "lighter" && first.body.noted.indexOf("light") !== -1 && first.body.place.barangay === "Poblacion" && first.body.place.town === "Balete" && first.body.lat === 14.01625 && first.body.place.report === undefined, first && JSON.stringify([first.body.price_seen, first.body.noted, first.body.place]));
     chk("a price that changed meanwhile is shown, and nothing is charged until the customer presses Pay again", /The price is now ₱599\. Press Pay to go on\./.test(text("[data-lr-pay-status]")) && /Pay ₱599/.test(text("[data-lr-paybtn]")) && /₱599/.test(text(".lr-order")) && /step=6/.test(location.hash), text("[data-lr-pay-status]") + " | " + text("[data-lr-paybtn]"));
     payNow();
     await until(() => /^#\/report\/LR-TEST0002\./.test(location.hash));

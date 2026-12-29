@@ -605,19 +605,20 @@ they chose "Build it, lighter at P499". Only 4,848 barangays are on the sure lis
 else the free map holds too few shops to compare them, but the people, the spending, the way in, the ground, the costs
 and the plan are measured as well as anywhere.
 
-**Batangas has one price of its own (the owner, 2026-12-29: "499 for batangas only 999 for rest of the country").**
+**Batangas has its own two prices (the owner, 2026-12-29: "499 for batangas only 999 for rest of the country", then
+"Lighter report, batangas 299").**
 
 | | Full report | Lighter report |
 |---|---|---|
-| Batangas (`homePriceCentavos`) | P499 | P499 |
+| Batangas | P499 (`homePriceCentavos`) | P299 (`homeLightPriceCentavos`) |
 | Rest of the country | P999 (`priceCentavos`) | P499 (`lightPriceCentavos`; on a card the owner chose "P999 only for the full report") |
 
-The Super Admin changes all three in Report orders. `atHome()` in `logic.ts` decides: the place's province is Batangas and
+The Super Admin changes all four in Report orders. `atHome()` in `logic.ts` decides: the place's province is Batangas and
 the pin stands in the frame around the province, because outside the sure areas the province is the customer's own word.
-Since both reports cost the same there, the price no longer says which report the page offered: an order also carries
-`report_seen`, and a customer who was shown the other report gets a 409 before paying. A paid pin cannot move between
-Batangas and the rest of the country while the two have two prices. `/config` gives `home_price_centavos`; a page or a
-function from before this change works with the other, and the customer always sees the charged price first.
+An order also carries `report_seen`: two reports can be set to one price, and a customer who was shown the other report
+gets a 409 before paying. A paid pin cannot move between Batangas and the rest of the country while its report has two
+prices. `/config` gives `home_price_centavos` and `home_light_price_centavos`; a page or a function from before this
+change works with the other, and the customer always sees the charged price first.
 
 **Two reports, two prices, one switch.** The pin decides. On a sure dot it is the full report at `priceCentavos`.
 Anywhere else, while `lighter` is on in `site_settings.locationReport` and the customer chose a barangay from the

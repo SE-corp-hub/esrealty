@@ -540,11 +540,11 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     chk("a key Google refuses is said in words, with the button to Google Maps", /did not open/.test(tryBox.textContent) && /drugstore%20near/.test(tryBox.querySelector("[data-lr-google-link]").href));
     tryBox.querySelector("[data-ro-try-close]").click(); await wait(100);
     chk("closing the trial leaves the queue as it was", !q("dialog[data-ro-try]") && !!q("[data-ro-open]"));
-    q("#ro-enabled").checked = true; q("#ro-price").value = "1299"; q("#ro-homePrice").value = "599";
+    q("#ro-enabled").checked = true; q("#ro-price").value = "1299"; q("#ro-homePrice").value = "599"; q("#ro-homeLightPrice").value = "249";
     q("[data-ro-save-settings]").click();
     await until(() => sent.some(s => s.method === "UPSERT"));
     const saved = sent.filter(s => s.method === "UPSERT")[0];
-    chk("saving the settings writes the one settings row", !!saved && saved.path === "site_settings" && saved.body.key === "locationReport" && saved.body.value.enabled === true && saved.body.value.priceCentavos === 129900 && saved.body.value.homePriceCentavos === 59900 && saved.body.is_public === true, saved && JSON.stringify(saved.body));
+    chk("saving the settings writes the one settings row", !!saved && saved.path === "site_settings" && saved.body.key === "locationReport" && saved.body.value.enabled === true && saved.body.value.priceCentavos === 129900 && saved.body.value.homePriceCentavos === 59900 && saved.body.value.homeLightPriceCentavos === 24900 && saved.body.is_public === true, saved && JSON.stringify(saved.body));
     await until(() => q("[data-ro-open]"), 10000);
     q("[data-ro-open]").click();
     await until(() => q("[data-ro-json]"), 10000);
