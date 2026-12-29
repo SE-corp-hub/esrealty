@@ -21,7 +21,7 @@
     if (!nav) throw new Error("portfolio nav missing for super-admin");
     nav.click();
     await wait(600);
-    check("portfolio view renders for super-admin", /Portfolio/.test(document.querySelector("#topbar-title").textContent), document.querySelector("#topbar-title").textContent);
+    check("portfolio view renders for super-admin", /My investments/.test(((document.querySelector("#content h1") || {}).textContent || "")), ((document.querySelector("#content h1") || {}).textContent || ""));
     check("no read-only banner for super-admin", !document.querySelector(".pf-ro-banner"), document.querySelector(".pf-ro-banner") ? "banner" : "none");
     check("overview write button present", !!document.querySelector("[data-pf-new-acc]"), "new-acc");
     document.querySelector('[data-ptab="ledger"]').click();
@@ -31,17 +31,17 @@
 
     await setRole("broker");
     check("broker loses portfolio nav", pfNavHidden(), pfNav() ? pfNav().className : "absent");
-    check("broker is not left on portfolio view", document.querySelector("#topbar-title").textContent !== "Portfolio", document.querySelector("#topbar-title").textContent);
+    check("broker is not left on portfolio view", !/My investments|^Portfolio/.test(((document.querySelector("#content h1") || {}).textContent || "")), ((document.querySelector("#content h1") || {}).textContent || ""));
     check("broker never renders portfolio content", !document.querySelector(".pf-ledger-shell") && !document.querySelector(".pf-perm-denied"), "content");
     check("broker lands on an allowed view", !!document.querySelector("#topbar-title") && document.querySelector("#topbar-title").textContent.length > 0, document.querySelector("#topbar-title").textContent);
 
     await setRole("buyer");
     check("buyer loses portfolio nav", pfNavHidden(), pfNav() ? pfNav().className : "absent");
-    check("buyer is not on portfolio view", document.querySelector("#topbar-title").textContent !== "Portfolio", document.querySelector("#topbar-title").textContent);
+    check("buyer is not on portfolio view", !/My investments|^Portfolio/.test(((document.querySelector("#content h1") || {}).textContent || "")), ((document.querySelector("#content h1") || {}).textContent || ""));
 
     await setRole("owner");
     check("owner loses portfolio nav", pfNavHidden(), pfNav() ? pfNav().className : "absent");
-    check("owner is not on portfolio view", document.querySelector("#topbar-title").textContent !== "Portfolio", document.querySelector("#topbar-title").textContent);
+    check("owner is not on portfolio view", !/My investments|^Portfolio/.test(((document.querySelector("#content h1") || {}).textContent || "")), ((document.querySelector("#content h1") || {}).textContent || ""));
 
     await setRole("super-admin");
     nav = pfNav();

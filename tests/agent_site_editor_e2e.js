@@ -19,7 +19,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     q("#auth-test").click(); await wait(800);
     chk("agents have My website in the menu", !!q('#nav [data-view="website"]') && !q('#nav [data-view="website"]').classList.contains("nav-hidden"));
     q('#nav [data-view="website"]').click(); await wait(900);
-    chk("My website opens", !!q(".site-editor") && /My website/.test(q(".site-editor h1").textContent));
+    chk("My website opens", !!q(".site-editor") && /My page/.test(q(".site-editor h1").textContent));
     chk("a new page is not published, and says so", /Not published/.test((q("[data-site-status]") || {}).textContent || ""));
     chk("the name and licence come from the office's licence check", /Ask a Super Admin to change them/.test(q(".site-editor").textContent) && !q("#site-name"));
     chk("the preview is the real page drawing, and cannot be used", !!preview() && q("[data-site-preview]").hasAttribute("inert"));

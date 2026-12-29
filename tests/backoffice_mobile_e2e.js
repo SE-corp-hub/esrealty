@@ -25,6 +25,8 @@ const shown = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).v
 const rect = e => e.getBoundingClientRect();
 async function login(role) {
   localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
+  /* This suite checks the old menu, which stays one tap away. tests/office_shell_e2e.js checks the new one. */
+  localStorage.setItem("esrealty_office_menu", "old");
   q("#auth-role").value = role;
   q("#auth-test").click();
   await until(() => q("#content") && q("#content").children.length > 0);

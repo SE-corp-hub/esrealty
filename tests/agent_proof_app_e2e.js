@@ -55,9 +55,9 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     chk("the QR library loads only when asked", !!window.qrcode && !!document.querySelector('script[src^="vendor/qrcode/qrcode.min.js"]'));
     // Filipino.
     q("#language-toggle").click(); await wait(600);
-    chk("in Filipino, My website reads Aking website", /Aking website/.test(text(".site-editor h1")) && /I-download ang QR/.test(text(".site-editor")) && /Aking website/.test(text("#topbar-title")), text("#topbar-title"));
+    chk("in Filipino, My page reads Aking pahina", /Aking pahina/.test(text(".site-editor h1")) && /I-download ang QR/.test(text(".site-editor")) && /Opisina/.test(text("#topbar-title")), text("#topbar-title"));
     q("#language-toggle").click(); await wait(600);
-    chk("and back in English", /^My website$/.test(text(".site-editor h1").trim()));
+    chk("and back in English", /^My page$/.test(text(".site-editor h1").trim()));
 
     // A Super Admin records the Verified checks.
     await signIn("super-admin");
