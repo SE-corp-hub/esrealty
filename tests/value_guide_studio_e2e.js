@@ -39,8 +39,10 @@ const sideways = () => document.documentElement.scrollWidth <= innerWidth + 1;
     key(box, "Enter");
     await until(() => state.barangay && state.muniData);
     check("Enter puts town and barangay in the answers and in the lists below", state.municipality === "BAUAN" && state.barangay === "POBLACION I" && q("[data-est-muni]").value === "BAUAN" && q("[data-est-barangay]").value === "POBLACION I", state.barangay);
-    await until(() => document.activeElement && document.activeElement.matches("[data-est-street-q]"));
-    check("the cursor moves on to the street", document.activeElement.matches("[data-est-street-q]"), document.activeElement.outerHTML.slice(0, 80));
+    /* on a touch screen the question gets the focus, not its box: a keyboard would come up by itself (value_guide_lists_e2e) */
+    const atStreet = () => document.activeElement && document.activeElement.matches(matchMedia("(pointer: coarse)").matches ? "#vgs-street-label" : "[data-est-street-q]");
+    await until(atStreet);
+    check("the cursor moves on to the street", atStreet(), document.activeElement.outerHTML.slice(0, 80));
     check("the place card shows the BIR rate and the barangay's place in its town", /₱5,000/.test(q(".vgs-place").textContent) && /of \d+ barangays in Bauan/.test(q(".vgs-place").textContent), q(".vgs-place") && q(".vgs-place").textContent.slice(0, 160));
     type(q("[data-vg-find]"), "zzzzqx"); await until(() => q(".vgs-found-none"));
     check("an unknown place gets a plain answer", /No place by that name/.test((q(".vgs-found-none") || {}).textContent)); key(q("[data-vg-find]"), "Escape"); type(q("[data-vg-find]"), "");

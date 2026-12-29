@@ -248,6 +248,7 @@
 .vgs-street-now i { flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin-top: 1px; border-radius: 50%; background: var(--sf-ink-soft); color: #fff; font: 700 12px/1 var(--sf-font); }
 .sf-site .sf-est .sf-est-card .sf-est-next-hint { font-size: 16px !important; }
 .sf-site .sf-est .vgs-street-ask { display: none; margin: 0; color: #A32E22; font-size: 16px; font-weight: 600; line-height: 1.45; }
+.sf-site .sf-est .sf-est-card .sf-est-field > .vgs-missing { margin: 0; color: #A32E22; font-size: 16px; font-weight: 600; line-height: 1.45; }
 .sf-site .sf-est .sf-est-invalid .vgs-street-ask { display: block; }
 .sf-site .sf-est .sf-est-card .sf-est-invalid .vgs-pick { border-color: #B03A2E; }
 

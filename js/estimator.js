@@ -1124,7 +1124,7 @@
   }
 
   function barangayOptions() {
-    if (!est.muniData) return '<option value="">— choose a municipality first —</option>';
+    if (!est.muniData) return '<option value="">' + (!est.municipality ? "— choose a municipality first —" : est.placeFailed ? "The list did not load" : "Loading the barangays…") + "</option>";
     var keys = Object.keys(est.muniData.barangays).sort(function (a, b) {
       return String(a).localeCompare(String(b));
     });
@@ -2366,8 +2366,7 @@ var displayRange = '';
     var form = card && card.querySelector("[data-est-lead-form]");
     if (!form) return;
     form.scrollIntoView({ behavior: "auto", block: "center" });
-    var first = form.querySelector("input, textarea, select");
-    if (first && first.focus) first.focus();
+    studio.moveTo(form.querySelector("input, textarea, select"), true);
   }
 
   function $q(card, sel) { return card ? card.querySelector(sel) : null; }
@@ -2402,23 +2401,32 @@ var displayRange = '';
 
 function bindCard(card) {
     var self = this;
+    /* A list the reader is using is kept when the screen is drawn anew (studio.frame), so it must not be bound twice. */
+    function onChange(el, act) {
+      if (!el || el._heard) return;
+      el._heard = true;
+      el.addEventListener("change", act);
+    }
     /* Remember which "about this estimate" sections the reader opened. The
        toggle event does not fire for the `open` attribute present at parse
        time, so this records reader intent only - a panel that renderLayout
        force-opens (an invalid indexed scenario) is not silently pinned open. */
     $qa(card, "[data-est-panel]").forEach(function (panel) {
+      if (panel._heard) return;
+      panel._heard = true;
       panel.addEventListener("toggle", function () {
         est.openPanels[panel.getAttribute("data-est-panel")] = panel.open;
       });
     });
     $qa(card, "[data-est-time]").forEach(function (input) {
-      input.addEventListener(input.tagName === "SELECT" ? "change" : "input", function () {
+      var list = input.tagName === "SELECT", take = function () {
         var key = input.getAttribute("data-est-time"); est[key] = key === "timeAnnualPct" ? (input.value === "" ? null : Number(input.value)) : input.value; est.result = null;
-        if (input.tagName === "SELECT" && key !== "timeEvidenceId") { renderLayout(); var next = getCard().querySelector('[data-est-time="' + key + '"]'); if (next) next.focus({ preventScroll: true }); }
-      });
+        if (list) renderLayout();
+      };
+      if (list) onChange(input, take); else input.addEventListener("input", take);
     });
-var saleContext = $q(card, "[data-est-sale-context]");
-    if (saleContext) saleContext.addEventListener("change", function () { est.saleContext = saleContext.value; est.result = null; renderLayout(); });
+    var saleContext = $q(card, "[data-est-sale-context]");
+    onChange(saleContext, function () { est.saleContext = saleContext.value; est.result = null; renderLayout(); });
     var applyTrend = $q(card, "[data-est-time-apply-evidence]");
     if (applyTrend) applyTrend.addEventListener("click", function () {
       var trend = reviewedTrend();
@@ -2428,8 +2436,7 @@ var saleContext = $q(card, "[data-est-sale-context]");
       est.landMethod = "time-indexed";
       est.result = null;
       renderLayout();
-      var base = $q(getCard(), '[data-est-time="timeBaseDate"]');
-      if (base) base.focus({ preventScroll: true });
+      studio.moveTo($q(getCard(), '[data-est-time="timeBaseDate"]'), true);
     });
     $qa(card, "[data-est-cost]").forEach(function (input) { input.addEventListener("input", function () { var key = input.getAttribute("data-est-cost"), value = input.value === "" ? null : Number(input.value); est[key] = key === "brokerPct" ? (value == null ? .03 : value / 100) : value; est.result = null; }); });
     /* The two ways past the street question. The classification (default Residential) survives: it is a property fact,
@@ -2474,14 +2481,15 @@ var saleContext = $q(card, "[data-est-sale-context]");
     if (quickEdit) quickEdit.addEventListener("click", function () {
       est.quickEdit = true;
       renderLayout();
-      var m = getCard() && getCard().querySelector("[data-est-muni]");
-      if (m) m.focus();
+      var m = $q(getCard(), "[data-est-muni]");
+      if (m) { openDisclosureChain(m); studio.moveTo(m); }
     });
 
     var muniSel = $q(card, "[data-est-muni]");
-    if (muniSel) muniSel.addEventListener("change", function () {
+    onChange(muniSel, function () {
       var v = muniSel.value;
-      est.municipality = v;
+      est.openPanels.lists = true; /* the reader works with the lists, so they stay open under the finger */
+      est.municipality = v; est.placeFailed = false;
       est.barangay = "";
       clearStreet();
       est.result = null;
@@ -2498,22 +2506,14 @@ var saleContext = $q(card, "[data-est-sale-context]");
         est.muniData = md;
         renderLayout();
       }).catch(function () {
-        if (est.municipalitySlug !== slug) return;
-        est.muniData = null;
-        renderLayout();
-        var currentCard = getCard();
-        if (currentCard) {
-          var problem = document.createElement("p"); problem.setAttribute("role", "alert"); problem.className = "sf-est-err"; problem.textContent = "Could not load municipality data. Your other inputs are retained.";
-          var retry = document.createElement("button"); retry.type = "button"; retry.className = "sf-est-next"; retry.textContent = "Retry municipality data";
-          retry.addEventListener("click", function () { var select = getCard().querySelector("[data-est-muni]"); if (select) select.dispatchEvent(new Event("change", { bubbles: true })); });
-          (currentCard.querySelector("[data-vg-main]") || currentCard).prepend(problem, retry);
-        }
+        if (est.municipalitySlug === slug) placeProblem(function () { var select = getCard().querySelector("[data-est-muni]"); if (select) select.dispatchEvent(new Event("change", { bubbles: true })); });
       });
     });
 
     var brSel = $q(card, "[data-est-barangay]");
-    if (brSel) brSel.addEventListener("change", function () {
+    onChange(brSel, function () {
       est.barangay = brSel.value;
+      est.openPanels.lists = true;
       clearStreet();
       settleStreet();
       est.result = null;
@@ -2531,11 +2531,15 @@ var saleContext = $q(card, "[data-est-sale-context]");
           studio.refresh();
         }
         if (listEl) {
-          listEl.innerHTML = streetListHtml(sq.value);
+          /* a street already picked does not hide the others when the box is opened again */
+          listEl.innerHTML = streetListHtml(est.streetKey ? "" : sq.value);
           sq.setAttribute("aria-expanded", "true");
+          studio.showList(sq, listEl);
         }
       };
+      var openAgain = function () { if (listEl && !listEl.firstChild) refreshList(); };
       sq.addEventListener("input", refreshList);
+      sq.addEventListener("click", openAgain);
       if (listEl) listEl.addEventListener("mousedown", function (e) { if (e.target.closest("[role=option]")) e.preventDefault(); });
       sq.addEventListener("focus", function () {
         if (sq.hasAttribute("data-street-selection-focus")) {
@@ -2559,6 +2563,7 @@ var saleContext = $q(card, "[data-est-sale-context]");
           sq.removeAttribute("aria-activedescendant");
           return;
         }
+        if (!options.length && e.key === "ArrowDown") { e.preventDefault(); openAgain(); return; }
         if (!options.length || (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Enter")) return;
         var active = options.findIndex(function (option) { return option.classList.contains("keyboard-focus"); });
         if (e.key === "Enter") {
@@ -2595,7 +2600,11 @@ var saleContext = $q(card, "[data-est-sale-context]");
           est.result = null; est.validationIssue = null;
            renderLayout();
            var selectedInput = $q(getCard(), "[data-est-street-q]"), picked = $q(getCard(), '[data-est-street][aria-pressed="true"]');
-           if (selectedInput) { selectedInput.setAttribute("data-street-selection-focus", ""); selectedInput.focus(); selectedInput.select(); }
+           if (selectedInput) {
+             selectedInput.setAttribute("data-street-selection-focus", "");
+             studio.moveTo(selectedInput, true);
+             if (document.activeElement === selectedInput) selectedInput.select(); else selectedInput.removeAttribute("data-street-selection-focus");
+           }
            else if (picked) picked.focus({ preventScroll: true });
           return;
         }
@@ -2608,13 +2617,14 @@ var saleContext = $q(card, "[data-est-sale-context]");
         est.validationIssue = null;
         $qa(card, ".sf-est-invalid").forEach(function (el) { el.classList.remove("sf-est-invalid"); });
         $qa(card, "[aria-invalid]").forEach(function (el) { el.removeAttribute("aria-invalid"); });
+        $qa(card, "[data-est-ask]").forEach(function (el) { el.remove(); });
       };
       card.addEventListener("change", clearInvalid, true);
       card.addEventListener("input", clearInvalid, true);
     }
 
     var classUseSel = $q(card, "[data-est-class-use]");
-    if (classUseSel) classUseSel.addEventListener("change", function () {
+    onChange(classUseSel, function () {
       est.classificationUse = classUseSel.value;
       var codes = classCandidates().filter(function (c) { return useOfClassification(DATA && DATA.config, c) === est.classificationUse; });
       if (codes.indexOf(est.classification) === -1) est.classification = "";
@@ -2629,7 +2639,7 @@ var saleContext = $q(card, "[data-est-sale-context]");
         est.result = null;
         /* the place card shows this use's own rate and rank */
         var place = $q(card, "[data-vg-place]");
-        if (place) place.outerHTML = studio.placeCard();
+        if (place) studio.steady(function () { return choice; }, function () { place.outerHTML = studio.placeCard(); });
       });
     });
 
@@ -2711,7 +2721,7 @@ var saleContext = $q(card, "[data-est-sale-context]");
         revealEstimatorScreen();
         /* "Improve" beside the street goes straight to the street. */
         var at = btn.getAttribute("data-est-at") === "street" ? $q(getCard(), "[data-vg-street]") : null;
-        if (at) { at.scrollIntoView({ block: "center" }); at.querySelector("input, button").focus({ preventScroll: true }); }
+        if (at) studio.moveTo(at.querySelector("input, button"));
       });
     });
 
@@ -2833,6 +2843,7 @@ function missingScreen1Field() {
     msg.setAttribute("aria-live", "assertive");
     $qa(card, ".sf-est-invalid").forEach(function (el) { el.classList.remove("sf-est-invalid"); });
     $qa(card, "[aria-invalid]").forEach(function (el) { el.removeAttribute("aria-invalid"); });
+    $qa(card, "[data-est-ask]").forEach(function (el) { el.remove(); });
     if (missing) {
       var field = $q(card, missing.field);
       /* The cost and time panels now live inside the collapsed "About this
@@ -2852,8 +2863,15 @@ function missingScreen1Field() {
           if (!msg.id) msg.id = "sf-est-err-msg";
           field.setAttribute("aria-describedby", msg.id);
         }
+        /* The message stands beside the button, which is off the screen once the page has moved to the question: say it
+           at the question too. The street question has its own line. Hidden from screen readers, which heard it already. */
+        if (!wrap.querySelector(".vgs-street-ask")) {
+          var ask = document.createElement("p");
+          ask.className = "vgs-missing"; ask.setAttribute("data-est-ask", ""); ask.setAttribute("aria-hidden", "true"); ask.textContent = msg.textContent;
+          wrap.appendChild(ask);
+        }
         try { if (wrap.scrollIntoView) wrap.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {}
-        try { if (field && field.focus) field.focus({ preventScroll: true }); } catch (e) { if (field && field.focus) field.focus(); }
+        if (field) studio.moveTo(field, true);
       }
     }
   }
@@ -2906,7 +2924,7 @@ function missingScreen1Field() {
   function choosePlace(hit) {
     var row = (DATA.index.municipalities || []).filter(function (m) { return m.slug === hit.slug; })[0];
     if (!row) return Promise.resolve();
-    est.municipality = row.name; est.municipalitySlug = row.slug; est.muniRow = row; est.muniData = null;
+    est.municipality = row.name; est.municipalitySlug = row.slug; est.muniRow = row; est.muniData = null; est.placeFailed = false;
     est.barangay = ""; clearStreet(); est.result = null; est.validationIssue = null;
     return loadMunicipality(row.slug).then(function (md) {
       if (est.municipalitySlug !== row.slug) return;
@@ -2918,7 +2936,18 @@ function missingScreen1Field() {
         else settleStreet();
       }
       renderLayout();
-    }).catch(function () { est.muniData = null; renderLayout(); });
+    }).catch(function () { if (est.municipalitySlug === row.slug) placeProblem(function () { choosePlace(hit); }); });
+  }
+  /* The town's list did not load, mostly a lost signal: say so, keep every other answer and offer to try again. */
+  function placeProblem(again) {
+    est.muniData = null; est.placeFailed = true;
+    renderLayout();
+    var card = getCard();
+    if (!card) return;
+    var problem = document.createElement("p"), retry = document.createElement("button");
+    problem.setAttribute("role", "alert"); problem.className = "sf-est-err"; problem.textContent = "Could not load municipality data. Your other inputs are retained.";
+    retry.type = "button"; retry.className = "sf-est-next"; retry.textContent = "Retry municipality data"; retry.addEventListener("click", again);
+    (card.querySelector("[data-vg-main]") || card).prepend(problem, retry);
   }
   /* Saved answers or a shared link. Everything in them counts as the visitor's own answer, so nothing typical is put
      over it; a place the BIR list no longer has leaves the visitor at the place question. */
@@ -2931,6 +2960,7 @@ function missingScreen1Field() {
     est.classificationUse = useOfClassification(DATA.config, est.classification);
     est.screen = 1;
     return choosePlace(where).then(function () {
+      if (est.placeFailed) { placeProblem(function () { restoreAnswers(answers, run); }); revealEstimatorScreen(); return; }
       /* No street in the answers means it was skipped. A street that has left the BIR list is asked again. */
       if (est.barangay && !est.streetKey) {
         if (answers.allOther) { est.allOther = true; est.streetLabel = "Street not listed"; }
@@ -3567,14 +3597,14 @@ return {
     est.fromQuick = est.area > 0; est.quickEdit = false;
     est.result = null;
     var slug = row.slug, ready = muniCache[slug] ? muniCache[slug] : null;
-    est.muniData = null;
+    est.muniData = null; est.placeFailed = false;
     renderLayout();
     loadMunicipality(slug).then(function (md) {
       if (est.municipalitySlug !== slug || est.screen !== 1) return;
       est.muniData = md;
       renderLayout();
       var brgy = getCard() && getCard().querySelector("[data-est-barangay]");
-      if (brgy && brgy.focus) setTimeout(function () { try { brgy.focus({ preventScroll: true }); } catch (e) { brgy.focus(); } }, ready ? 450 : 50);
+      if (brgy && brgy.focus) setTimeout(function () { studio.moveTo(brgy, true); }, ready ? 450 : 50);
     }).catch(function () {});
     return true;
   }
