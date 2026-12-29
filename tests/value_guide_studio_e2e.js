@@ -39,8 +39,8 @@ const sideways = () => document.documentElement.scrollWidth <= innerWidth + 1;
     key(box, "Enter");
     await until(() => state.barangay && state.muniData);
     check("Enter puts town and barangay in the answers and in the lists below", state.municipality === "BAUAN" && state.barangay === "POBLACION I" && q("[data-est-muni]").value === "BAUAN" && q("[data-est-barangay]").value === "POBLACION I", state.barangay);
-    await until(() => document.activeElement && document.activeElement.matches("[data-est-area]"));
-    check("the cursor moves on to the lot area", document.activeElement.matches("[data-est-area]"), document.activeElement.outerHTML.slice(0, 80));
+    await until(() => document.activeElement && document.activeElement.matches("[data-est-street-q]"));
+    check("the cursor moves on to the street", document.activeElement.matches("[data-est-street-q]"), document.activeElement.outerHTML.slice(0, 80));
     check("the place card shows the BIR rate and the barangay's place in its town", /₱5,000/.test(q(".vgs-place").textContent) && /of \d+ barangays in Bauan/.test(q(".vgs-place").textContent), q(".vgs-place") && q(".vgs-place").textContent.slice(0, 160));
     type(q("[data-vg-find]"), "zzzzqx"); await until(() => q(".vgs-found-none"));
     check("an unknown place gets a plain answer", /No place by that name/.test((q(".vgs-found-none") || {}).textContent)); key(q("[data-vg-find]"), "Escape"); type(q("[data-vg-find]"), "");
@@ -49,6 +49,23 @@ const sideways = () => document.documentElement.scrollWidth <= innerWidth + 1;
     q("[data-est-barangay]").value = ""; state.barangay = ""; api.debug.render(1); await wait(100);
     check("a town without its barangay opens the lists by itself", q(".vgs-lists").open);
     state.barangay = "POBLACION I"; api.debug.render(1); await wait(100);
+
+    /* the street has to be answered, and nobody is stopped by it */
+    const go = async (town, barangay) => { const m = q("[data-est-muni]"); if (state.municipality !== town) { m.value = town; m.dispatchEvent(new Event("change", { bubbles: true })); await until(() => state.municipality === town && state.muniData); await wait(60); } const b = q("[data-est-barangay]"); b.value = barangay; b.dispatchEvent(new Event("change", { bubbles: true })); await wait(60); };
+    const keepArea = state.area; state.area = 200; await go("BAUAN", "ALAGAO"); q("[data-est-next]").click(); await wait(80);
+    check("without a street the form stays, says so at the street, and puts the cursor there", state.screen === 1 && q(".vgs-street-ask").checkVisibility() && document.activeElement.closest("[data-vg-street]") && /Pick your street/.test(q("[data-est-next-hint]").textContent), q("[data-est-next-hint]") && q("[data-est-next-hint]").textContent);
+    check("a barangay with few streets shows them all with their rates", qa("[data-est-street]").length === 2 && qa("[data-est-street]").every(b => /₱[\d,]+ per sqm/.test(b.textContent)) && !q("[data-est-street-q]"));
+    q('[data-est-street="kalumala ville subdivision"]').click();
+    check("a street answers it", state.streetKey === "kalumala ville subdivision" && !state.allOther && !state.streetSkip && !q(".vgs-street-ask").checkVisibility());
+    q("[data-est-street-fallback]").click();
+    check("so does a street that is not listed, and the page says which rate it uses", state.allOther && !state.streetKey && !state.streetSkip && /usual rate in Alagao/.test(q("[data-vg-street-now]").textContent) && q("[data-est-street-fallback]").getAttribute("aria-pressed") === "true");
+    q("[data-est-street-skip]").click();
+    check("so does skipping it, and only one answer holds", state.streetSkip && !state.allOther && !state.streetKey && qa("[data-vg-street] [aria-pressed=true]").length === 1 && /come back/.test(q("[data-vg-street-now]").textContent));
+    await go("BAUAN", "POBLACION I"); check("another barangay asks again", !state.streetSkip && !state.streetKey && !state.allOther);
+    await go("LOBO", "APAR"); check("one rate for every street is filled in, with nothing to pick", state.streetKey === "all streets" && !qa("[data-vg-street] button, [data-vg-street] input").length && /One rate covers every street in Apar/.test(q("[data-vg-street]").textContent) && !/All Streets/i.test(q("[data-vg-find]").value), q("[data-vg-street]").textContent + q("[data-vg-find]").value);
+    await go("BALETE", "SOLIS"); q("[data-est-next]").click(); await wait(80);
+    check("a barangay with no street on the tax list does not ask", state.screen === 2 && !state.streetKey, state.screen); api.debug.render(1); await wait(60);
+    await go("BAUAN", "POBLACION I"); q("[data-est-street-skip]").click(); state.area = keepArea; api.debug.render(1); await wait(100);
 
     /* 2) size by box and by slider, and the live figure */
     q('[data-t="type"] [data-val="house_lot"]').click(); await wait(150);
@@ -100,7 +117,7 @@ const sideways = () => document.documentElement.scrollWidth <= innerWidth + 1;
     check("the live figure is the figure of the report", live === total && pesos(q(".sf-est-result-value").textContent) === total, live + " " + total);
     const say = n => window.ESREALTY_VG_TOOLS.short(n), rr = state.result, seen = el => !!el && el.checkVisibility();
     check("the answer is said in words: the range and three prices", [rr.low, rr.high].every(v => q(".sf-est-scenario-range").textContent.includes(say(v))) && qa(".vgs-three dd b").map(b => b.textContent).join("|") === [rr.low, rr.total, rr.recommendedAskingPrice].map(say).join("|") && /Ask for about/.test(q(".vgs-three").textContent), q(".vgs-three").textContent);
-    check("how sure it is stands under the answer, with what would make it better", q("[data-vg-sure]").getAttribute("data-vg-sure") === "2" && /not to a street/.test(q("[data-vg-sure]").textContent) && /You skipped 2 of 3/.test(q("[data-vg-sure]").textContent) && qa("[data-vg-sure] [data-est-edit]").length === 3, q("[data-vg-sure]").textContent.slice(0, 260));
+    check("how sure it is stands under the answer, with what would make it better", q("[data-vg-sure]").getAttribute("data-vg-sure") === "2" && /You skipped the street, so we used/.test(q("[data-vg-sure]").textContent) && !!q('[data-vg-sure] [data-est-at="street"]') && /You skipped 2 of 3/.test(q("[data-vg-sure]").textContent) && qa("[data-vg-sure] [data-est-edit]").length === 3, q("[data-vg-sure]").textContent.slice(0, 260));
     check("the headings alone tell what was found", qa('[data-est-screen="4"] h4').filter(seen).every(h => h.textContent.trim().length > 8) && /% of the value/.test(q("#vgs-built h4").textContent) && /You would keep about ₱/.test(q("#vgs-decision h4").textContent), qa('[data-est-screen="4"] h4').filter(seen).map(h => h.textContent).join(" / "));
     check("steps, sources and the long report wait in folds", !seen(q(".vgs-steps")) && !seen(q(".sf-est-report")) && !seen(q(".sf-est-result-sources")) && qa(".vgs-fold").length >= 5 && !q(".vgs-fold[open]"));
     check("at first only the three largest changes each way are shown", qa("[data-wi]").filter(seen).length <= 6 && qa("[data-wi]").length > 6);
@@ -177,7 +194,7 @@ const sideways = () => document.documentElement.scrollWidth <= innerWidth + 1;
     /* 6) a street of the list that has no rate for the chosen kind of land */
     const muni = state.muniData, spot = Object.keys(muni.barangays).map(b => [b, Object.keys(muni.barangays[b].streets || {}).find(s => s !== "all streets" && s.indexOf("|") === -1 && !(muni.barangays[b].streets[s].classes || {}).I)]).find(x => x[1]);
     Object.assign(state, { barangay: spot[0], classification: "I", classificationUse: "industrial", streetKey: "", streetLabel: "", allOther: false }); api.debug.render(1); await wait(200);
-    const street = q("[data-est-street-q]"); type(street, muni.barangays[spot[0]].streets[spot[1]].name || spot[1]); await wait(250);
+    const street = q("[data-est-street-q]"); if (street) type(street, muni.barangays[spot[0]].streets[spot[1]].name || spot[1]); await wait(250);
     const option = qa("[data-est-street]").find(b => b.getAttribute("data-est-street") === spot[1]); if (option) option.click(); await wait(250);
     check("choosing a street never changes the kind of land", !!option && state.classification === "I" && q("[data-est-class]:checked") && q("[data-est-class]:checked").value === "I", spot.join(" / ") + " " + state.classification);
   } catch (e) { check("runner", false, e && e.stack ? e.stack : e); }

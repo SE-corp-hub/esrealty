@@ -1034,6 +1034,8 @@
     streetKey: "",
     streetLabel: "",
     allOther: false,
+    /* The visitor said "I don't know, skip this". One of streetKey, allOther and streetSkip is needed to go on. */
+    streetSkip: false,
     /* Defaults to Residential (RR), matching the reference form's default. */
     classification: "RR",
     classificationUse: "residential",
@@ -1155,6 +1157,30 @@
     }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
   }
 
+  /* "Which street?" has to be answered (owner's rule, 2026-12-29), with a street, "not on the list" or "skip". Two kinds
+     of barangay have nothing to pick from: some name no street at all, and about 110 have the one entry ALL STREETS. The
+     second kind is answered for the visitor, because without it the guide used the middle rate of the whole town. */
+  var EVERY_STREET = /^all\s+streets?$/i;
+  function streetChoices() {
+    var br = currentBarangay(), list = streetTitles();
+    return {
+      list: list.map(function (t) {
+        var c = (br.streets[t.key].classes || {})[est.classification || "RR"];
+        return { key: t.key, name: titleCase(t.name), rate: c ? Number(c.value) || 0 : 0 };
+      }),
+      kind: !br ? "" : !list.length ? "none" : list.length === 1 && EVERY_STREET.test(list[0].name) ? "one" : "many"
+    };
+  }
+  function clearStreet() { est.streetKey = ""; est.streetLabel = ""; est.allOther = false; est.streetSkip = false; }
+  function settleStreet() {
+    if (streetChoices().kind !== "one") return;
+    clearStreet();
+    est.streetKey = streetTitles()[0].key; est.streetLabel = streetTitles()[0].name;
+  }
+  function streetAnswered() { return !!est.streetKey || est.allOther || est.streetSkip || streetChoices().kind === "none"; }
+  /* The street as part of an address: nothing when it is not listed, skipped, or stands for every street. */
+  function shownStreet() { return est.streetLabel && !est.allOther && !EVERY_STREET.test(est.streetLabel) ? titleCase(est.streetLabel) : ""; }
+
   function classCandidates() {
     var br = currentBarangay();
     var muniByClass = est.muniRow ? est.muniRow.byClass : {};
@@ -1217,7 +1243,7 @@
 
   function locSummary() {
     if (est.screen === 1 || !est.municipality) return '<div class="sf-est-locator"><span class="sf-est-loc-fixed">CALABARZON, Batangas province only</span></div>';
-    var where = [est.streetLabel && !est.allOther ? titleCase(est.streetLabel) : "", titleCase(est.barangay), titleCase(est.municipality)].filter(Boolean).join(", ");
+    var where = [shownStreet(), titleCase(est.barangay), titleCase(est.municipality)].filter(Boolean).join(", ");
     return '<div class="sf-est-locator"><span>' + (est.type === "house_lot" ? "House and lot" : "Vacant lot") + (est.area > 0 ? ", " + esc(fmt(est.area)) + " sqm" : "") + " in <b>" + esc(where) + "</b></span></div>";
   }
 
@@ -1359,11 +1385,7 @@
       '<select data-est-barangay>' + barangayOptions() + "</select></label>" + (carried ? "" : "</div></details>");
     out += studio.placeCard();
 
-    out += '<div class="sf-est-field sf-est-span2 sf-est-street-field"><span class="sf-est-label">Which street? <em>(optional)</em></span><span>It brings the estimate closer. Skip it if you are not sure.</span>' +
-      '<div class="sf-est-street-input-wrap"><input data-est-street-q type="search" placeholder="' + (est.allOther ? "Street not listed — choose another street" : "Type to search streets…") + '" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="sf-est-street-options" aria-expanded="false" aria-label="Search the BIR street list" value="' + esc(est.allOther ? "" : est.streetLabel) + '">' +
-      (est.allOther ? '<span class="sf-est-street-selected"><i aria-hidden="true">✓</i>Using all-other-streets rate</span>' : '') + '</div>' +
-      '<div id="sf-est-street-options" class="sf-est-street-list" data-est-street-list role="listbox" aria-label="BIR streets"></div></div>';
-    out += '<button type="button" class="sf-est-street-fallback sf-est-span2" data-est-street-fallback' + (!est.barangay ? " disabled" : "") + '>My street is not on the list</button>';
+    out += studio.street();
     /* Classification sits with the location (2026-10-18): it sets the BIR rate
        as much as the street does, so a commercial or agricultural lot no longer
        looks "too high" or "too low" because the answer was hidden. */
@@ -1432,7 +1454,7 @@ out += "</div>";
     return Math.round(a * ratio);
   }
   function locationSuggestions() {
-    var street = String(est.streetLabel || est.streetKey || "");
+    var street = EVERY_STREET.test(est.streetLabel) ? "" : String(est.streetLabel || est.streetKey || "");
     var brgy = String(est.barangay || "");
     var subd = streetIsSubdivision(street);
     var agri = String(est.classification || "").toUpperCase().indexOf("A") === 0;
@@ -1528,7 +1550,7 @@ out += "</div>";
     };
     var anySuggested = Object.keys(SITE_ADJ).some(function (k) { return est[k] && est.assumed[k]; });
     return (anySuggested ? '<p class="sf-est-suggest-note" data-est-suggest-note>We pre-selected typical answers for ' +
-        esc([est.streetLabel && !est.allOther ? titleCase(est.streetLabel) : "", titleCase(est.barangay), titleCase(est.municipality)].filter(Boolean).join(", ")) +
+        esc([shownStreet(), titleCase(est.barangay), titleCase(est.municipality)].filter(Boolean).join(", ")) +
         '. Open a row to change one. Each answer shows how it moves the land value.</p>' : "") +
       group("Surroundings", ["community", "floodRisk", "roadAccess"],
       [
@@ -2265,7 +2287,7 @@ var displayRange = '';
           : "We'll call you to confirm your details, then email your report. No other follow-up unless you ask.";
       out += '<form class="sf-est-lead-form" data-est-lead-form>' +
         "<h3>" + leadTitle + "</h3>" +
-        '<p class="sf-est-lead-ctx">For: <b>' + esc(titleCase(est.municipality) + " · " + titleCase(est.barangay) + (est.streetLabel && !est.allOther ? " · " + est.streetLabel : "")) + "</b> · " + leadValue + ".</p>" +
+        '<p class="sf-est-lead-ctx">For: <b>' + esc(titleCase(est.municipality) + " · " + titleCase(est.barangay) + (shownStreet() ? " · " + shownStreet() : "")) + "</b> · " + leadValue + ".</p>" +
         '<p class="sf-est-lead-reassure">' + leadReassure + '</p>' +
         '<div class="sf-est-lead-grid">' +
         '<label>Full name<input name="name" autocomplete="name" required maxlength="160" placeholder="Your name"></label>' +
@@ -2356,20 +2378,25 @@ var displayRange = '';
     return "<small>" + (v > 0 ? money(v) + " per sqm" : "no " + classificationLabelShort().toLowerCase() + " rate") + "</small>";
   }
 
+  /* "jp rizal street" finds "J. P. RIZAL ST": dots, spaces, accents and "street" do not count. */
+  function streetSearchKey(v) {
+    return String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\bstreet\b/g, "st").replace(/[^a-z0-9]/g, "");
+  }
   function streetListHtml(filter) {
     var br = currentBarangay();
     var titles = streetTitles();
-    var f = String(filter || "").toLowerCase().trim();
+    var f = streetSearchKey(filter);
     var out = "";
     if (!br) return '<p class="sf-est-street-empty">Choose a barangay first.</p>';
     titles.filter(function (t) {
       if (!f) return true;
-      return String(t.name).toLowerCase().indexOf(f) !== -1;
+      return streetSearchKey(t.name).indexOf(f) !== -1;
     }).slice(0, 50).forEach(function (t) {
       var active = t.key === est.streetKey && !est.allOther;
-       out += '<button id="sf-est-street-option-' + esc(t.key).replace(/[^A-Za-z0-9_-]/g, "-") + '" type="button" role="option" class="sf-est-street-opt' + (active ? " active" : "") + '" aria-selected="' + (active ? "true" : "false") + '" data-est-street="' + esc(t.key) + '"><b>' + esc(t.name) + "</b>" + streetRateHtml(br, t.key) + "</button>";
+       out += '<button id="sf-est-street-option-' + esc(t.key).replace(/[^A-Za-z0-9_-]/g, "-") + '" type="button" role="option" class="sf-est-street-opt' + (active ? " active" : "") + '" aria-selected="' + (active ? "true" : "false") + '" data-est-street="' + esc(t.key) + '"><b>' + esc(titleCase(t.name)) + "</b>" + streetRateHtml(br, t.key) + "</button>";
     });
-    out += '<button id="sf-est-street-option-all-other" type="button" role="option" class="sf-est-street-opt sf-est-street-all' + (est.allOther ? " active" : "") + '" aria-selected="' + (est.allOther ? "true" : "false") + '" data-est-street-all>Street not listed: use the ALL OTHER STREETS rate</button>';
+    /* "Not on the list" and "skip" are the two buttons right under this list. */
+    if (!out) return '<p class="sf-est-street-empty">No street by that name on the tax list. Try fewer letters, or use a choice below.</p>';
     return out;
   }
 
@@ -2405,12 +2432,20 @@ var saleContext = $q(card, "[data-est-sale-context]");
       if (base) base.focus({ preventScroll: true });
     });
     $qa(card, "[data-est-cost]").forEach(function (input) { input.addEventListener("input", function () { var key = input.getAttribute("data-est-cost"), value = input.value === "" ? null : Number(input.value); est[key] = key === "brokerPct" ? (value == null ? .03 : value / 100) : value; est.result = null; }); });
-    var fallback = $q(card, "[data-est-street-fallback]");
-    if (fallback) fallback.addEventListener("click", function () {
-      /* The classification (default Residential) survives: it is a property
-         fact, not a location fact, so a street fallback must not clear it. */
-      est.allOther = true; est.streetKey = ""; est.streetLabel = "";
-      renderLayout(); var classification = getCard().querySelector("[data-est-class]:checked"); if (classification) classification.focus();
+    /* The two ways past the street question. The classification (default Residential) survives: it is a property fact,
+       not a location fact. */
+    $qa(card, "[data-est-street-fallback], [data-est-street-skip]").forEach(function (button) {
+      /* A press must not take the focus from the search box: its list would close and the button would move away. */
+      button.addEventListener("mousedown", function (e) { e.preventDefault(); });
+      button.addEventListener("click", function () {
+        var skip = button.hasAttribute("data-est-street-skip");
+        clearStreet();
+        est.streetSkip = skip; est.allOther = !skip; est.streetLabel = skip ? "" : "Street not listed";
+        est.result = null; est.validationIssue = null;
+        renderLayout();
+        var again = $q(getCard(), skip ? "[data-est-street-skip]" : "[data-est-street-fallback]");
+        if (again) again.focus({ preventScroll: true });
+      });
     });
     var retryCalculation = $q(card, "[data-est-calc-retry]");
     if (retryCalculation) retryCalculation.addEventListener("click", runEstimate);
@@ -2448,9 +2483,7 @@ var saleContext = $q(card, "[data-est-sale-context]");
       var v = muniSel.value;
       est.municipality = v;
       est.barangay = "";
-      est.streetKey = "";
-      est.streetLabel = "";
-      est.allOther = false;
+      clearStreet();
       est.result = null;
       var row = null;
       (DATA.index.municipalities || []).forEach(function (m) { if (m.name === v) row = m; });
@@ -2481,9 +2514,8 @@ var saleContext = $q(card, "[data-est-sale-context]");
     var brSel = $q(card, "[data-est-barangay]");
     if (brSel) brSel.addEventListener("change", function () {
       est.barangay = brSel.value;
-      est.streetKey = "";
-      est.streetLabel = "";
-      est.allOther = false;
+      clearStreet();
+      settleStreet();
       est.result = null;
       renderLayout();
     });
@@ -2492,8 +2524,10 @@ var saleContext = $q(card, "[data-est-sale-context]");
     if (sq) {
       var listEl = $q(card, "[data-est-street-list]");
       var refreshList = function () {
-        if ((est.streetKey && normKey(sq.value) !== normKey(est.streetLabel)) || (est.allOther && sq.value.trim())) {
-          est.streetKey = ""; est.streetLabel = ""; est.allOther = false; est.result = null;
+        if ((est.streetKey && normKey(sq.value) !== normKey(est.streetLabel)) || ((est.allOther || est.streetSkip) && sq.value.trim())) {
+          clearStreet(); est.result = null;
+          $qa(card, "[data-vg-street] [aria-pressed]").forEach(function (b) { b.setAttribute("aria-pressed", "false"); });
+          $qa(card, "[data-vg-street-now]").forEach(function (p) { p.remove(); });
           studio.refresh();
         }
         if (listEl) {
@@ -2502,6 +2536,7 @@ var saleContext = $q(card, "[data-est-sale-context]");
         }
       };
       sq.addEventListener("input", refreshList);
+      if (listEl) listEl.addEventListener("mousedown", function (e) { if (e.target.closest("[role=option]")) e.preventDefault(); });
       sq.addEventListener("focus", function () {
         if (sq.hasAttribute("data-street-selection-focus")) {
           sq.removeAttribute("data-street-selection-focus");
@@ -2554,27 +2589,15 @@ var saleContext = $q(card, "[data-est-sale-context]");
           est.streetKey = st.getAttribute("data-est-street");
           var t = currentBarangay();
           est.streetLabel = t && t.streets && t.streets[est.streetKey] ? (t.streets[est.streetKey].name || est.streetKey) : est.streetKey;
-          est.allOther = false;
+          est.allOther = false; est.streetSkip = false;
           /* The classification is a fact about the property, so a street never clears it. A street with no rate for it
              falls back to the barangay's, and the result says so. */
-          est.result = null;
+          est.result = null; est.validationIssue = null;
            renderLayout();
-           var selectedInput = $q(getCard(), "[data-est-street-q]");
+           var selectedInput = $q(getCard(), "[data-est-street-q]"), picked = $q(getCard(), '[data-est-street][aria-pressed="true"]');
            if (selectedInput) { selectedInput.setAttribute("data-street-selection-focus", ""); selectedInput.focus(); selectedInput.select(); }
+           else if (picked) picked.focus({ preventScroll: true });
           return;
-        }
-        var all = e.target.closest ? e.target.closest("[data-est-street-all]") : null;
-        if (all && !card.contains(all)) all = null;
-        if (all) {
-          est.allOther = true;
-          est.streetKey = "";
-          est.streetLabel = "Street not listed";
-          /* The classification is a fact about the property, so a street never clears it. A street with no rate for it
-             falls back to the barangay's, and the result says so. */
-          est.result = null;
-           renderLayout();
-           var allInput = $q(getCard(), "[data-est-street-q]");
-           if (allInput) { allInput.setAttribute("data-street-selection-focus", ""); allInput.focus(); allInput.select(); }
         }
       });
     }
@@ -2686,6 +2709,9 @@ var saleContext = $q(card, "[data-est-sale-context]");
         est.screen = target === 2 ? 2 : 1;
         renderLayout();
         revealEstimatorScreen();
+        /* "Improve" beside the street goes straight to the street. */
+        var at = btn.getAttribute("data-est-at") === "street" ? $q(getCard(), "[data-vg-street]") : null;
+        if (at) { at.scrollIntoView({ block: "center" }); at.querySelector("input, button").focus({ preventScroll: true }); }
       });
     });
 
@@ -2758,10 +2784,9 @@ var saleContext = $q(card, "[data-est-sale-context]");
 function missingScreen1Field() {
     if (!est.municipality) return { field: "[data-est-muni]", msg: "Choose a municipality to continue." };
     if (!est.barangay) return { field: "[data-est-barangay]", msg: "Choose a barangay to continue." };
-    /* Street is optional, matching the reference form which labels it
-       "(Optional)". A street-less parcel resolves to the barangay's
-       all-other-streets rate, so the guide stays honest without forcing a
-       non-technical user through a street search they cannot answer. */
+    /* The street has to be answered since 2026-12-29 (owner's rule): it moves the figure more than any other answer. A
+       reader who cannot answer has two ways on, so nobody is stopped here. */
+    if (!streetAnswered()) return { field: "[data-est-street-q], [data-est-street], [data-est-street-skip]", msg: "Pick your street, or tap \"I don't know, skip this\"." };
     if (!est.classification) return { field: "[data-est-class]", msg: "Choose a BIR classification to continue." };
     if (!(est.area > 0)) return { field: "[data-est-area]", msg: "Enter the lot area in sqm to continue." };
     if (!isFinite(Number(est.area)) || est.area < 20 || est.area > 100000) return { field: "[data-est-area]", msg: "Enter a lot area between 20 and 100,000 sqm." };
@@ -2882,7 +2907,7 @@ function missingScreen1Field() {
     var row = (DATA.index.municipalities || []).filter(function (m) { return m.slug === hit.slug; })[0];
     if (!row) return Promise.resolve();
     est.municipality = row.name; est.municipalitySlug = row.slug; est.muniRow = row; est.muniData = null;
-    est.barangay = ""; est.streetKey = ""; est.streetLabel = ""; est.allOther = false; est.result = null; est.validationIssue = null;
+    est.barangay = ""; clearStreet(); est.result = null; est.validationIssue = null;
     return loadMunicipality(row.slug).then(function (md) {
       if (est.municipalitySlug !== row.slug) return;
       est.muniData = md;
@@ -2890,6 +2915,7 @@ function missingScreen1Field() {
         est.barangay = hit.barangay;
         var street = hit.street && (md.barangays[hit.barangay].streets || {})[hit.street];
         if (street) { est.streetKey = hit.street; est.streetLabel = street.name || hit.street; }
+        else settleStreet();
       }
       renderLayout();
     }).catch(function () { est.muniData = null; renderLayout(); });
@@ -2901,11 +2927,15 @@ function missingScreen1Field() {
     Object.keys(SITE_ADJ).concat("ageBand").forEach(function (key) { est.userSet[key] = true; });
     if (answers.floorArea) est.userSet.floorArea = true;
     var where = { slug: answers.municipalitySlug, barangay: answers.barangay, street: answers.streetKey };
-    Object.keys(answers).forEach(function (key) { if (["municipalitySlug", "barangay", "streetKey", "allOther"].indexOf(key) === -1) est[key] = answers[key]; });
+    Object.keys(answers).forEach(function (key) { if (["municipalitySlug", "barangay", "streetKey", "streetLabel", "allOther", "streetSkip"].indexOf(key) === -1) est[key] = answers[key]; });
     est.classificationUse = useOfClassification(DATA.config, est.classification);
     est.screen = 1;
     return choosePlace(where).then(function () {
-      if (answers.allOther && est.barangay) { est.allOther = true; est.streetLabel = "Street not listed"; }
+      /* No street in the answers means it was skipped. A street that has left the BIR list is asked again. */
+      if (est.barangay && !est.streetKey) {
+        if (answers.allOther) { est.allOther = true; est.streetLabel = "Street not listed"; }
+        else if (!answers.streetKey) est.streetSkip = true;
+      }
       if (validScreen1()) { if (run) { runEstimate(); return; } est.screen = 2; }
       renderLayout(); revealEstimatorScreen();
     });
@@ -2927,7 +2957,7 @@ function missingScreen1Field() {
       labelFor: function (kind, key) { return labelFor(DATA.config, kind, key); },
       useOf: function (c) { return useOfClassification(DATA.config, c); },
       choices: { community: COMMUNITIES, floodRisk: FLOOD_RISKS, roadAccess: ROAD_ACCESS, frontage: FRONTAGE, lotShape: LOT_SHAPES, rightOfWay: RIGHT_OF_WAY, elevation: ELEVATIONS, utilities: UTILITIES },
-      rateFor: rateFor, typicalFloor: suggestedFloorArea, currentOpts: currentOpts, previewOpts: previewOpts, compute: computeNow,
+      rateFor: rateFor, streets: streetChoices, shownStreet: shownStreet, needsStreet: function () { return !streetAnswered(); }, typicalFloor: suggestedFloorArea, currentOpts: currentOpts, previewOpts: previewOpts, compute: computeNow,
       costs: function (r, price) { return costsFor(Object.assign({}, r, { salePrice: price }), DATA.config); },
       bank: function (r, limit) {
         var snap = DATA.bankComparables;
@@ -3108,7 +3138,7 @@ return {
     var snap = snapshotFor(r);
     var message = ["Official BIR schedule estimate request"];
     message.push("Location: " + est.municipality + (est.barangay ? " · " + est.barangay : ""));
-    message.push("Street: " + (est.streetLabel && !est.allOther ? est.streetLabel : "Street not listed"));
+    message.push("Street: " + (est.streetLabel && !est.allOther ? est.streetLabel : est.streetSkip ? "Not given (skipped)" : "Street not listed"));
     if (snap) message.push("Factor-based estimate: " + money(snap.marketGuideEstimate) + " (" + money(snap.low) + "–" + money(snap.high) + ") · " + (snap.marketGuideAvailable ? "comparable asking listings shown as context" : "no comparable asking listings available") + " · BIR zonal reference " + money(snap.birZonalValue) + " · " + (snap.typeLabel || snap.type) + " · " + fmt(snap.area) + " sqm · BIR data coverage " + Math.round(snap.dataCoveragePct * 100) + "%");
     var notes = data.get("message");
     if (notes) message.push("Notes: " + notes);
@@ -3533,7 +3563,7 @@ return {
     est.municipality = row.name;
     est.municipalitySlug = row.slug;
     est.muniRow = row;
-    est.barangay = ""; est.streetKey = ""; est.streetLabel = ""; est.allOther = false;
+    est.barangay = ""; clearStreet();
     est.fromQuick = est.area > 0; est.quickEdit = false;
     est.result = null;
     var slug = row.slug, ready = muniCache[slug] ? muniCache[slug] : null;

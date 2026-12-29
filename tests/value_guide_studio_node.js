@@ -103,6 +103,17 @@ check("how sure we are follows the weakest part, and never says close without a 
   assert.match(at(r(2, "checked", 0.14), { assumed: {} }).rows.find(x => x.key === "owner").text, /the 3 questions/);
 });
 
+check("the street line says what was done when there is no street, and offers to pick one only where there is one", () => {
+  const say = streets => ({ fmt, titleCase: s => s, house: "", streets }), r = (depth, planning) => ({ source: { depth }, evidence: { level: "checked", medianAbs: 0.14, records: 9 }, municipality: "BAUAN", barangay: "ALAGAO", type: "house_lot", improvement: 0, streetName: "ALL STREETS", planningReference: planning || null });
+  const line = (x, a, s) => T.sure(x, a, say(s)).rows[0];
+  assert.deepEqual([line(r(2), { streetSkip: true }, "many").text, line(r(2), { streetSkip: true }, "many").at], ["You skipped the street, so we used the rate for other streets in ALAGAO", "street"]);
+  assert.match(line(r(2, {}), { allOther: true }, "many").text, /^Your street is not on the tax list, so we used the middle rate of the streets in ALAGAO/);
+  assert.match(line(r(3), { streetSkip: true }, "many").text, /^You skipped the street, so we used the middle rate of BAUAN/);
+  assert.deepEqual([line(r(3), {}, "none").text, line(r(3), {}, "none").at], ["The tax list names no street in ALAGAO, so we used the middle rate of BAUAN", ""]);
+  assert.deepEqual([line(r(1), {}, "one").text, line(r(1), {}, "one").ok, line(r(1), {}, "one").at], ["Matched to ALAGAO, where one rate covers every street", true, ""]);
+  assert.match(line(r(3), {}, "many").text, /has no rate for this kind of land in ALAGAO/, "a picked street without a rate for the kind of land");
+});
+
 /* ---- What if ---- */
 const answers = { type: "house_lot", area: 200, features: ["solar"], titleStatus: "not_sure", inheritanceStatus: "pending", occupancy: "tenants", floodRisk: "No flooding", rightOfWay: "Shared right of way", elevation: "Below road level", utilities: "Partial", condition: "repair" };
 check("What if offers only changes that are not already the answer", () => {

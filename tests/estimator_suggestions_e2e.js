@@ -22,7 +22,7 @@ const qa = s => Array.prototype.slice.call(document.querySelectorAll(s));
 function setValue(sel, v) { const e = q(sel); e.value = v; e.dispatchEvent(new Event("change", { bubbles: true })); }
 function setInput(sel, v) { const e = q(sel); e.value = v; e.dispatchEvent(new Event("input", { bubbles: true })); }
 async function pickStreet(text, key) {
-  setInput('[data-est-street-q]', text);
+  if (q('[data-est-street-q]')) setInput('[data-est-street-q]', text); /* up to six streets stand in view without a search box */
   await waitFor(() => qa('[data-est-street]').some(b => b.getAttribute("data-est-street") === key), 30, ESP);
   const b = qa('[data-est-street]').find(x => x.getAttribute("data-est-street") === key);
   if (b) b.click();

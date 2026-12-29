@@ -199,13 +199,17 @@
   /* ---- How close the estimate can be ----
      Three things decide it: how exactly the place was matched, how well such properties did in the monthly check against
      bank and Pag-IBIG prices, and how much the visitor told us. The weakest of the first two sets the ceiling.
-     a: the answers. say: { fmt, titleCase, house } where house is the house in words.
+     a: the answers. say: { fmt, titleCase, house, streets } where house is the house in words and streets says what the barangay offers to pick
+     ("many", "one" rate for every street, or "none").
      Each row: { key, ok, text, screen, label }; screen is the step where the visitor can better it. */
   function sure(r, a, say) {
     var rows = [], fmt = say.fmt, town = say.titleCase(r.municipality), barangay = say.titleCase(r.barangay), depth = r.source.depth, e = r.evidence || { level: "unchecked" };
     var where = depth === 1 ? 2 : depth === 2 ? 1 : 0;
-    rows.push({ key: "place", ok: where === 2, screen: 1, label: where === 2 ? "Change the place" : "Change the street",
-      text: where === 2 ? "Matched to your street" + (r.streetName ? ", " + say.titleCase(r.streetName) : "")
+    var why = a.streetSkip ? "You skipped the street" : a.allOther ? "Your street is not on the tax list" : say.streets === "none" ? "The tax list names no street in " + barangay : "";
+    rows.push({ key: "place", ok: where === 2, screen: 1, label: where === 2 || say.streets === "none" ? "Change the place" : "Pick the street", at: where < 2 && say.streets === "many" ? "street" : "",
+      text: where === 2 ? say.streets === "one" ? "Matched to " + barangay + ", where one rate covers every street" : "Matched to your street" + (r.streetName ? ", " + say.titleCase(r.streetName) : "")
+        : where === 1 && why ? why + ", so we used " + (r.planningReference ? "the middle rate of the streets in " + barangay : say.streets === "none" ? "the rate for the whole barangay" : "the rate for other streets in " + barangay)
+        : where === 0 && why ? why + ", so we used the middle rate of " + (depth === 3 ? town : "the province")
         : where === 1 ? "Matched to " + barangay + ", not to a street" + (r.planningReference ? ". We used the middle rate of its listed streets" : a.allOther ? ". We used its rate for streets that are not listed" : "")
         : "Matched to " + (depth === 3 ? town : "the province") + " only, because the tax list has no rate for this kind of land in " + barangay });
     var known = true;
