@@ -6078,7 +6078,7 @@ function bindPerView() {
         else rows.forEach(ev=>{
           const accLabel = (state.portfolioAccounts||[]).find(a=>a.id===ev.accountId);
           const basisBadge = ev.actual? '<span class="badge green">Actual</span>' : '<span class="badge gray" title="Deal-model estimate — not posted cash">Estimated</span>';
-          html += '<tr data-pf-asset-event data-pf-entry="'+esc(ev.id)+'" data-pf-entry-actual="'+(ev.actual?'1':'0')+'"><td>'+esc(ev.date||'')+'</td><td>'+esc(ev.label)+(ev.description? '<div class="tiny dim">'+esc(ev.description)+'</div>':'')+'</td><td class="num"><span class="'+(ev.direction==="out"?'pf-out':'pf-in')+'">'+C.money(ev.amount)+'</span></td><td class="tiny">'+esc(accLabel?accLabel.label:(ev.accountId||"—"))+'</td><td>'+basisBadge+'</td><td class="tiny">'+esc(ev.ref||ev.source||"—")+'</td><td class="tiny">'+(ev.proof? ev.proof+' proof':'-')+'</td></tr>';
+          html += '<tr data-pf-asset-event data-pf-entry="'+esc(ev.id)+'" data-pf-entry-actual="'+(ev.actual?'1':'0')+'"><td>'+esc(ev.date||'')+'</td><td>'+esc(ev.label)+(ev.description? '<div class="tiny dim">'+esc(ev.description)+'</div>':'')+'</td><td class="num"><span class="'+(ev.direction==="out"?'pf-out':'pf-in')+'">'+C.money(ev.amount)+'</span></td><td class="tiny">'+esc(accLabel?accLabel.label:(ev.accountId||""))+'</td><td>'+basisBadge+'</td><td class="tiny">'+esc({acquisition:"The purchase",equity:"Your own money",financing:"The loan",revenue:"The plan"}[ev.ref||ev.source]||ev.ref||ev.source||"")+'</td><td class="tiny">'+(ev.proof? RECORDS.plural(ev.proof,'receipt'):'')+'</td></tr>';
         });
         html += '</table></div><p class="dim tiny mt-8">Tap an Actual row to open it in the cash book.</p>';
       }
@@ -6136,14 +6136,14 @@ let actions;
       html+='<details class="office-fold" data-fold="cash-log"'+(leadFolds["cash-log"]!=null? (leadFolds["cash-log"]? " open":"") : (false? " open":""))+'><summary><span>Who changed what</span></summary>';
       if(!audits.length) html+='<p class="dim tiny">Nothing has been changed yet.</p>';
       else {
-        html+='<div class="table-wrap mt-8"><table class="data pf-audit-table"><tr><th>When</th><th>Actor</th><th>Action</th><th>Ref</th><th>Detail</th></tr>';
+        html+='<div class="table-wrap mt-8"><table class="data pf-audit-table"><tr><th>When</th><th>Who</th><th>What</th><th>Record</th><th>Details</th></tr>';
         audits.forEach(a=>{
           const actClass= a.action.indexOf("revers")>=0 || a.action==="entry_deleted"||a.action==="entry_voided"? "red" : a.action.indexOf("post")>=0? "green" : a.action==="status_changed"? "blue" : "gold";
           html+='<tr><td class="tiny">'+esc((a.at||"").slice(0,19).replace("T"," "))+'</td><td>'+esc(a.actor||"")+'</td><td><span class="badge '+actClass+'">'+esc(a.action)+'</span></td><td>'+esc(a.refLabel||String(a.refId||"-").slice(0,10))+'</td><td class="tiny">'+esc(a.detail||"")+'</td></tr>';
         });
         html+='</table></div>';
       }
-      html+='</div></div>';
+      html+='</details></div>';
     }
 // CONSTRUCTION
     if (state.portfolioTab==="construction") {
@@ -6318,7 +6318,7 @@ html+='</div></div>';
       const badges={ "Posted":"green", "Committed":"blue", "Receivable":"gold", "Payable":"red", "Projected":"purple", "Forecast":"blue", "Estimated":"gray" };
       const basisBadge=(b)=> '<span class="badge '+(badges[b]||"gray")+'" style="font-weight:600">'+esc(b)+'</span>';
       const goLedgerBtn=(dir,txt,cls)=> '<button type="button" class="'+(cls||"pf-cf-link")+'" data-pf-go-ledger="'+esc(dir||"")+'">'+txt+'</button>';
-      html += '<div class="card card-pad"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap"><div><h3>Cash plan</h3><p class="dim">What you have now, what is agreed, and what is still to come.</p></div></div>'+'<details class="office-fold" data-fold="cash-plan-find"'+(leadFolds["cash-plan-find"]!=null? (leadFolds["cash-plan-find"]? " open":"") : (["from","to","accountId","assetId","projectId","presellProjectId"].some(k=>CF[k])? " open":""))+'><summary><span>Choose dates, an account or a property</span></summary>'+'<div class="pf-ledger-filters" aria-label="Choose dates, an account or a property"><label class="field"><span>From</span><input class="input" id="pf-cf-from" type="date" value="'+esc(CF.from||"")+'"></label><label class="field"><span>To</span><input class="input" id="pf-cf-to" type="date" value="'+esc(CF.to||"")+'"></label><label class="field"><span>Account</span><select class="input" id="pf-cf-account"><option value="">All accounts</option>'+(state.portfolioAccounts||[]).map(a=>'<option value="'+esc(a.id)+'"'+(String(CF.accountId||"")===a.id?' selected':'')+'>'+esc(a.label)+'</option>').join("")+'</select></label><label class="field"><span>Asset</span><select class="input" id="pf-cf-asset"><option value="">All assets</option>'+(state.deals||[]).map(d=>'<option value="'+esc(d.id)+'"'+(String(CF.assetId||"")===d.id?' selected':'')+'>'+esc(d.data.property.name)+'</option>').join("")+'</select></label><label class="field"><span>Project</span><select class="input" id="pf-cf-project"><option value="">All projects</option>'+(state.constructionProjects||[]).map(p=>'<option value="'+esc(p.id)+'"'+(String(CF.projectId||"")===p.id?' selected':'')+'>'+esc(p.name||p.id)+'</option>').join("")+'</select></label><label class="field"><span>Pre-selling</span><select class="input" id="pf-cf-presell"><option value="">All pre-selling</option>'+(state.presellProjects||[]).map(p=>'<option value="'+esc(p.id)+'"'+(String(CF.presellProjectId||"")===p.id?' selected':'')+'>'+esc(p.name||p.id)+'</option>').join("")+'</select></label><button class="btn btn-ghost" type="button" data-pf-cf-clear>Clear</button></div>';
+      html += '<div class="card card-pad"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap"><div><h3>Cash plan</h3><p class="dim">What you have now, what is agreed, and what is still to come.</p></div></div>'+'<details class="office-fold" data-fold="cash-plan-find"'+(leadFolds["cash-plan-find"]!=null? (leadFolds["cash-plan-find"]? " open":"") : (["from","to","accountId","assetId","projectId","presellProjectId"].some(k=>CF[k])? " open":""))+'><summary><span>Choose dates, an account or a property</span></summary>'+'<div class="pf-ledger-filters" aria-label="Choose dates, an account or a property"><label class="field"><span>From</span><input class="input" id="pf-cf-from" type="date" value="'+esc(CF.from||"")+'"></label><label class="field"><span>To</span><input class="input" id="pf-cf-to" type="date" value="'+esc(CF.to||"")+'"></label><label class="field"><span>Account</span><select class="input" id="pf-cf-account"><option value="">All accounts</option>'+(state.portfolioAccounts||[]).map(a=>'<option value="'+esc(a.id)+'"'+(String(CF.accountId||"")===a.id?' selected':'')+'>'+esc(a.label)+'</option>').join("")+'</select></label><label class="field"><span>Asset</span><select class="input" id="pf-cf-asset"><option value="">All assets</option>'+(state.deals||[]).map(d=>'<option value="'+esc(d.id)+'"'+(String(CF.assetId||"")===d.id?' selected':'')+'>'+esc(d.data.property.name)+'</option>').join("")+'</select></label><label class="field"><span>Project</span><select class="input" id="pf-cf-project"><option value="">All projects</option>'+(state.constructionProjects||[]).map(p=>'<option value="'+esc(p.id)+'"'+(String(CF.projectId||"")===p.id?' selected':'')+'>'+esc(p.name||p.id)+'</option>').join("")+'</select></label><label class="field"><span>Pre-selling</span><select class="input" id="pf-cf-presell"><option value="">All pre-selling</option>'+(state.presellProjects||[]).map(p=>'<option value="'+esc(p.id)+'"'+(String(CF.presellProjectId||"")===p.id?' selected':'')+'>'+esc(p.name||p.id)+'</option>').join("")+'</select></label><button class="btn btn-ghost" type="button" data-pf-cf-clear>Clear</button></div></details>';
       if(!cc) html += '<p class="dim mt-8">Cash-flow rules are not loaded.</p>';
       else {
         const P=cc.posted;
@@ -6347,43 +6347,41 @@ html+='</div></div>';
         const sc = L && L.presellCashflow ? L.presellCashflow({ projectId:pselProj.id, project:pselProj, units:state.presellUnits, payments:state.presellPayments, entries:state.cashEntries, constructionProjects:state.constructionProjects, phases:state.constructionPhases, today:todayISO }) : null;
         if(sc){
           html += '<div class="pf-ledger-summary mt-8">'
-            +'<div><span>Contracted value</span><b class="pf-in">'+C.money(sc.contracted)+'</b></div>'
-            +'<div><span>Reserved value</span><b>'+C.money(sc.reservedValue)+'</b></div>'
-            +'<div><span>Collected (paid schedules)</span><b class="pf-in">'+C.money(sc.paid.total)+' <span class="tiny dim">('+sc.paid.count+')</span></b></div>'
-            +'<div><span>Pending schedules</span><b>'+C.money(sc.pending.total)+' <span class="tiny dim">('+sc.pending.count+')</span></b></div>'
-            +'<div><span>Ledger footprint</span><b>'+C.money(sc.ledger.total)+' <span class="tiny dim">('+sc.ledger.count+' entries)</span></b></div>'
-            +'<div><span>Construction paid</span><b class="pf-out">'+C.money(sc.construction.paid)+'</b></div>'
-            +'<div><span>Construction remaining <span class="badge gold" style="font-weight:600">Forecast</span></span><b class="pf-out">'+C.money(sc.construction.remaining)+'</b></div>'
-            +'<div><span>Cost per unit <span class="badge gray" style="font-weight:600">Projected</span></span><b>'+C.money(sc.costPerUnit)+'</b></div></div>';
-          if(sc.doubleCounted) html += '<div class="notice-banner mt-8 warn">'+icon("alert",13)+' <span>Double-count guard: ledger links exceed paid schedules — a payment was posted more than once. Reconcile before relying on collections.</span></div>';
-          html += '<div class="notice-banner mt-8">'+icon("info",14)+' <span>Expected margin <b>'+C.money(sc.expectedMargin)+'</b> is <span class="badge purple" style="font-weight:600">Projected</span> — booked contracts + reserves minus forecast construction cost. Not cash.</span></div>';
-          html += '<h4 class="mt-16 mb-8">Expected Collections by Month <span class="badge purple" style="font-weight:600">Projected</span></h4>';
+            +'<div><span>Sold for</span><b class="pf-in">'+C.money(sc.contracted)+'</b></div>'
+            +'<div><span>Reserved, not yet sold</span><b>'+C.money(sc.reservedValue)+'</b></div>'
+            +'<div><span>Collected</span><b class="pf-in">'+C.money(sc.paid.total)+' <span class="tiny dim">('+sc.paid.count+')</span></b></div>'
+            +'<div><span>Still to collect</span><b>'+C.money(sc.pending.total)+' <span class="tiny dim">('+sc.pending.count+')</span></b></div>'
+            +'<div><span>In the cash book</span><b>'+C.money(sc.ledger.total)+' <span class="tiny dim">('+sc.ledger.count+')</span></b></div>'
+            +'<div><span>Building cost paid</span><b class="pf-out">'+C.money(sc.construction.paid)+'</b></div>'
+            +'<div><span>Building cost to come, about</span><b class="pf-out">'+C.money(sc.construction.remaining)+'</b></div>'
+            +'<div><span>Cost of one unit, about</span><b>'+C.money(sc.costPerUnit)+'</b></div></div>';
+          if(sc.doubleCounted) html += '<div class="notice-banner mt-8 warn">'+icon("alert",13)+' <span>A payment is in the cash book more than once. Reverse the extra one before you use these figures.</span></div>';
+          html += '<div class="notice-banner mt-8">'+icon("info",14)+' <span>Expected profit, about <b>'+C.money(sc.expectedMargin)+'</b>: what is sold and reserved, less the building cost. It is a forecast, not cash.</span></div>';
+          html += '<h4 class="mt-16 mb-8">What buyers should pay, month by month</h4>';
           html += '<div class="table-wrap pf-ledger-table-wrap"><table class="data"><tr><th>Month</th><th class="num">Expected</th></tr>';
-          if(!sc.expectedByMonth.length) html += '<tr><td colspan="2" class="dim">No pending schedules — nothing projected.</td></tr>';
+          if(!sc.expectedByMonth.length) html += '<tr><td colspan="2" class="dim">No payment is waiting.</td></tr>';
           else sc.expectedByMonth.forEach(mo=>html+='<tr><td>'+esc(mo.month)+'</td><td class="num">'+C.money(mo.expected)+'</td></tr>');
           html += '</table></div>';
         }
       }
       html += '</div>';
       // Record a pre-selling collection (exact-once posting)
-      html += '<div class="card card-pad mt-16" id="pf-collect-card"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap"><div><h3>Record Pre-Selling Collection</h3><p class="dim tiny">Posts one Cash In ledger entry linked to the chosen payment schedule and marks that payment paid exactly once.</p></div>'+(pfRO?'<span class="badge gold">read-only</span>':'')+'</div>';
-      if(pfRO) html += '<p class="dim tiny mt-8">Posting requires admin / super-admin.</p>';
+      html += '<div class="card card-pad mt-16" id="pf-collect-card"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap"><div><h3>A pre-selling buyer paid</h3><p class="dim">Choose the buyer\'s payment. It goes into the cash book and is marked paid, once.</p></div>'+(pfRO?'<span class="badge gold">read-only</span>':'')+'</div>';
+      if(pfRO) html += '<p class="dim tiny mt-8">Only the Super Admin can save a payment here.</p>';
       else {
         const defAcc=(state.portfolioAccounts||[])[0];
-        html += '<div class="pf-flow-strip">'+["Account","Project","Unit","Payment","Amount","Date","Method","Response→Post"].map((s,i)=>'<span class="step'+(i<5?" done":"")+'">'+(i+1)+' '+esc(s)+'</span>').join("")+'</div>';
-        html += '<div class="pf-ledger-filters mt-8"><label class="field"><span>Account</span><select class="input" id="pf-collect-account"><option value="">— Select —</option>'+(state.portfolioAccounts||[]).map(a=>'<option value="'+esc(a.id)+'"'+(defAcc&&defAcc.id===a.id?' selected':'')+'>'+esc(a.label)+'</option>').join("")+'</select></label>';
-        html += '<label class="field"><span>Pre-selling project</span><select class="input" id="pf-collect-project"><option value="">— Select —</option>'+(state.presellProjects||[]).filter(p=>p.status!=="archived").map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name||p.id)+'</option>').join("")+'</select></label>';
-        html += '<label class="field"><span>Unit</span><select class="input" id="pf-collect-unit" disabled><option value="">— project first —</option></select></label>';
-        html += '<label class="field"><span>Payment schedule</span><select class="input" id="pf-collect-payment" disabled><option value="">— unit first —</option></select></label>';
-        html += '<label class="field"><span>Amount PHP</span><input class="input input-num" id="pf-collect-amount" type="text" inputmode="decimal"></label>';
+        html += '<div class="pf-ledger-filters mt-8"><label class="field"><span>Account</span><select class="input" id="pf-collect-account"><option value="">Choose one</option>'+(state.portfolioAccounts||[]).map(a=>'<option value="'+esc(a.id)+'"'+(defAcc&&defAcc.id===a.id?' selected':'')+'>'+esc(a.label)+'</option>').join("")+'</select></label>';
+        html += '<label class="field"><span>Pre-selling project</span><select class="input" id="pf-collect-project"><option value="">Choose one</option>'+(state.presellProjects||[]).filter(p=>p.status!=="archived").map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name||p.id)+'</option>').join("")+'</select></label>';
+        html += '<label class="field"><span>Unit</span><select class="input" id="pf-collect-unit" disabled><option value="">Choose the project first</option></select></label>';
+        html += '<label class="field"><span>Payment</span><select class="input" id="pf-collect-payment" disabled><option value="">Choose the unit first</option></select></label>';
+        html += '<label class="field"><span>Amount in pesos</span><input class="input input-num" id="pf-collect-amount" type="text" inputmode="decimal"></label>';
         html += '<label class="field"><span>Date</span><input class="input" id="pf-collect-date" type="date" value="'+todayISO+'"></label>';
         html += '<label class="field"><span>Method</span><select class="input" id="pf-collect-method"><option value="Bank Transfer">Bank Transfer</option><option value="Cheque">Cheque</option><option value="Cash Deposit">Cash Deposit</option><option value="GCash">GCash</option><option value="Other">Other</option></select></label>';
-        html += '<label class="field"><span>Counterparty</span><input class="input" id="pf-collect-party" placeholder="e.g. Juan Dela Cruz"></label>';
-        html += '<label class="field"><span>Reference</span><input class="input" id="pf-collect-ref" placeholder="e.g. OR-2024-042"></label></div>';
+        html += '<label class="field"><span>Who paid</span><input class="input" id="pf-collect-party" placeholder="e.g. Juan Dela Cruz"></label>';
+        html += '<label class="field"><span>Receipt number</span><input class="input" id="pf-collect-ref" placeholder="e.g. OR-2024-042"></label></div>';
         html += '<div class="pf-balanced-preview mt-8" id="pf-collect-preview"></div>';
-        html += '<div class="row mt-8" style="gap:8px;flex-wrap:wrap"><span class="dim tiny">Optional proof:</span><input type="file" id="pf-collect-proof" accept="image/jpeg,image/png,image/gif,image/webp,application/pdf" class="input" style="max-width:340px"><div id="pf-collect-proof-preview" class="pf-proof-preview"></div></div>';
-        html += '<div class="row mt-8" style="gap:8px;flex-wrap:wrap"><button class="btn btn-primary" data-pf-collect-post>'+icon("plus",13)+' Post Collection (Cash In)</button><button class="btn btn-ghost" data-pf-collect-reset>Reset</button></div>';
-        html += '<p class="dim tiny mt-8">Posting updates the account balance, the project collection totals, the unit payment status, and monthly projections, all in this one action. The exact-once guard refuses to re-post a schedule that is already paid or already linked to a ledger entry.</p>';
+        html += '<div class="row mt-8" style="gap:8px;flex-wrap:wrap"><span class="office-lab" id="pf-collect-proof-label">Receipt, if you have one</span><input type="file" id="pf-collect-proof" aria-labelledby="pf-collect-proof-label" accept="image/jpeg,image/png,image/gif,image/webp,application/pdf" class="input" style="max-width:340px"><div id="pf-collect-proof-preview" class="pf-proof-preview"></div></div>';
+        html += '<div class="row mt-8" style="gap:8px;flex-wrap:wrap"><button class="btn btn-primary" data-pf-collect-post>'+icon("check",15)+' Save the payment</button><button class="btn btn-ghost" data-pf-collect-reset>Clear</button></div>';
       }
       html += '</div>';
     }
