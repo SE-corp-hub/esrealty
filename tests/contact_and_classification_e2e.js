@@ -36,7 +36,7 @@ const q = s => document.querySelector(s);
     check("Value Guide: Classification comes right after Street, before Lot area", iStreet >= 0 && iClass === iStreet + 1 && (iArea === -1 || iArea === iClass + 1), JSON.stringify(order));
     check("... and is no longer inside More options", !q(".sf-est-more [data-est-class]") && !/classification/i.test((q(".sf-est-more-sub") || {}).textContent || ""));
     check("it says the classification changes the value", /own BIR rates/.test(q("[data-est-class]").closest(".sf-est-field").textContent));
-    check("Residential is still the default", q("[data-est-class]").value === "RR", q("[data-est-class]").value);
+    check("Residential is still the default", q("[data-est-class]:checked").value === "RR", q("[data-est-class]:checked").value);
     check("no sideways scroll", document.documentElement.scrollWidth <= window.innerWidth + 2, document.documentElement.scrollWidth);
   } catch (e) {
     check("runner", false, e && e.stack ? e.stack : String(e));

@@ -82,8 +82,8 @@ function setInput(sel, v) { const e = q(sel); e.value = v; e.dispatchEvent(new E
     chk("mn-options-gte34", pt >= 34, "mn=" + pt);
     chk("legacy-map-removed", !document.getElementById("est-map") && !q('[data-est-step]'), "");
     chk("street-search-input", !!q('[data-est-street-q]'), "");
-    chk("classification-starts-residential", !!q('[data-est-class]') && q('[data-est-class]').value === "RR",
-      "value=" + (q('[data-est-class]') && q('[data-est-class]').value) + " — Residential is the reference's default");
+    chk("classification-starts-residential", !!q('[data-est-class]') && q('[data-est-class]:checked').value === "RR",
+      "value=" + (q('[data-est-class]:checked') && q('[data-est-class]:checked').value) + " — Residential is the reference's default");
 
     q('[data-est-next]').click();
     await wait(60);
@@ -117,8 +117,8 @@ function setInput(sel, v) { const e = q(sel); e.value = v; e.dispatchEvent(new E
     q('[data-est-street-q]').dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     await wait(80);
     chk("street-keyboard-selects", !!estApi()._state().streetKey && !estApi()._state().allOther, "");
-    setValue('[data-est-class]', "CR");
-    chk("class-select-offers-commercial", Array.from(q('[data-est-class]').options).some(o => o.value === "CR"), "opts=" + q('[data-est-class]').options.length);
+    q('[data-est-class][value="CR"]').click();
+    chk("class-cards-offer-commercial", estApi()._state().classification === "CR" && qa('[data-est-class]').length === 4 && /₱/.test(q('[data-est-class][value="CR"]').closest("label").textContent), "class=" + estApi()._state().classification);
     setInput('[data-est-area]', "200");
     const corner = q('[data-est-corner]');
     if (corner && !corner.checked) { corner.checked = true; corner.dispatchEvent(new Event("change", { bubbles: true })); }
@@ -255,9 +255,8 @@ chk("report-six-groups", qa('.sf-est-rsec').length === 6, "n=" + qa('.sf-est-rse
     await wait(150);
     q('[data-est-screen="1"] [data-est-street-fallback]').click();
     await wait(90);
-    const cs2 = q('[data-est-class]');
-    chk("class-select-offers-residential", Array.from(cs2.options).some(o => o.value === "RR"), "opts=" + Array.from(cs2.options).map(o => o.value).join(","));
-    setValue('[data-est-class]', "RR");
+    q('[data-est-class][value="RR"]').click();
+    chk("class-cards-offer-residential", estApi()._state().classification === "RR", "class=" + estApi()._state().classification);
     setInput('[data-est-area]', "100");
     q('[data-est-next]').click();
     await waitFor(() => q('[data-est-screen="2"]'), 30, ESP);

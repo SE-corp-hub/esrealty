@@ -89,6 +89,9 @@
   var finance = typeof module === "object" && module.exports ? require("./value_guide_finance.js") : window.ESREALTY_FINANCE;
   var evidence = typeof module === "object" && module.exports ? require("./value_guide_evidence.js") : window.ESREALTY_EVIDENCE;
   var referenceTools = typeof module === "object" && module.exports ? require("./value_guide_reference.js") : window.ESREALTY_REFERENCE;
+  /* The look and the live parts of the public screens (js/value_guide_studio.js). Browser only: Node tests of the
+     calculation never draw a screen. */
+  var studio = null;
 
   /* ---------------------------------------------------------- */
   /*  normalization / classification mapping                     */
@@ -1087,6 +1090,7 @@
     assumed: {},
     userSet: {}
   };
+  var BLANK = JSON.stringify(est);
 
   /* ---------------------------------------------------------- */
   /*  UI building                                                */
@@ -1191,21 +1195,11 @@
     return map[est.classification] || String(est.classification || "");
   }
 
-  function simpleClassOptions() {
-    /* The reference offers exactly four options with Residential as the
-       default. The internal codes RR / CR / I / A50 map to those four; a saved
-       legacy draft with a narrower code still resolves at estimate time via the
-       use-of-classification mapping. */
-    var codes = [
-      { code: "RR", label: "Residential" },
-      { code: "CR", label: "Commercial" },
-      { code: "I", label: "Industrial" },
-      { code: "A50", label: "Agricultural" }
-    ];
-    var current = est.classification || "RR";
-    return codes.map(function (c) {
-      return '<option value="' + c.code + '"' + (c.code === current ? " selected" : "") + ">" + c.label + "</option>";
-    }).join("");
+  /* The BIR rate for one of the four uses at the place chosen now, with how closely it was matched. */
+  function rateFor(classification) {
+    if (!DATA || !est.muniData || !est.muniRow) return null;
+    return resolveBase({ byBarangay: est.muniData.barangays, muniByClass: est.muniRow.byClass, provinceByClass: DATA.index.provinceByClass },
+      { barangay: est.barangay, streetKey: est.allOther ? "" : est.streetKey, classification: classification });
   }
 
   function classOptions() {
@@ -1357,16 +1351,13 @@
       out += '<div class="sf-est-carried sf-est-span2" data-est-carried><span><b>' + esc(titleCase(est.municipality)) + '</b> · ' + (est.type === "house_lot" ? "House &amp; lot" : "Vacant lot") + ' · ' + esc(fmt(est.area)) + ' sqm</span>' +
         '<button type="button" class="sf-est-carried-edit" data-est-quick-edit aria-label="Change town, property type or lot area">Change</button></div>';
     } else {
-      out += '<label class="sf-est-field sf-est-span2"><span class="sf-est-label">Property type</span>' +
-        chipRow([
-          { label: "Vacant lot", value: "vacant_lot", active: est.type === "vacant_lot" },
-          { label: "House & lot", value: "house_lot", active: est.type === "house_lot" }
-        ], "type") + "</label>";
+      out += studio.typeCards() + studio.finder();
       out += '<label class="sf-est-field"><span class="sf-est-label">Municipality</span>' +
-        '<select data-est-muni><option value="">— choose —</option>' + muniOptions() + "</select></label>";
+        '<select data-est-muni><option value="">Choose a town or city</option>' + muniOptions() + "</select></label>";
     }
-    out += '<label class="sf-est-field' + (carried ? ' sf-est-span2' : '') + '"><span class="sf-est-label">Barangay</span><span>' + (carried ? 'Choose the barangay in ' + esc(titleCase(est.municipality)) : 'Choose after selecting the municipality') + '</span>' +
+    out += '<label class="sf-est-field' + (carried ? ' sf-est-span2' : '') + '"><span class="sf-est-label">Barangay</span>' + (carried ? '<span>Choose the barangay in ' + esc(titleCase(est.municipality)) + '</span>' : '') +
       '<select data-est-barangay>' + barangayOptions() + "</select></label>";
+    out += studio.placeCard();
 
     out += '<div class="sf-est-field sf-est-span2 sf-est-street-field"><span class="sf-est-label">Street <em>(optional)</em></span><span>Skip to use the barangay rate.</span>' +
       '<div class="sf-est-street-input-wrap"><input data-est-street-q type="search" placeholder="' + (est.allOther ? "Street not listed — choose another street" : "Type to search streets…") + '" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="sf-est-street-options" aria-expanded="false" aria-label="Search the BIR street list" value="' + esc(est.allOther ? "" : est.streetLabel) + '">' +
@@ -1376,12 +1367,10 @@
     /* Classification sits with the location (2026-10-18): it sets the BIR rate
        as much as the street does, so a commercial or agricultural lot no longer
        looks "too high" or "too low" because the answer was hidden. */
-    out += '<label class="sf-est-field sf-est-span2"><span class="sf-est-label">Classification</span><span>Residential is the default. Commercial, agricultural and industrial land have their own BIR rates, so the value changes with it.</span>' +
-      '<select data-est-class aria-label="BIR classification">' + simpleClassOptions() + "</select></label>";
+    out += studio.classCards();
     out += '<details class="sf-est-help sf-est-span2"><summary>What does BIR classification mean?</summary><p>The BIR schedule groups land by use: residential, commercial, agricultural or industrial. Choose the one that matches the property. If you are unsure, confirm the classification with the relevant Revenue District Office before relying on the guide.</p></details>';
     if (!carried) {
-      out += '<label class="sf-est-field sf-est-span2"><span class="sf-est-label">Lot area (sqm)</span>' +
-        '<input data-est-area type="number" min="20" max="100000" step="1" inputmode="decimal" placeholder="e.g. 200" value="' + esc(est.area != null ? est.area : "") + '"></label>';
+      out += studio.lotArea();
     }
 
     var moreSummary = [est.purpose, est.corner ? "Corner lot" : "", est.salePrice ? "Price entered" : ""].filter(Boolean).join(" · ");
@@ -1525,7 +1514,8 @@ out += "</div>";
       return picked.length ? picked.join(" · ") + (anyAssumed ? " (suggested)" : "") : "Not set";
     };
     var group = function (title, keys, fields) {
-      return '<details class="sf-est-review-group"><summary><h4>' + esc(title) + '</h4><span class="sf-est-review-picked">' + esc(summary(keys)) + "</span></summary>" +
+      /* an open group stays open while its questions are answered one after another */
+      return '<details class="sf-est-review-group"' + panelOpenAttr("review " + title) + '><summary><h4>' + esc(title) + '</h4><span class="sf-est-review-picked">' + esc(summary(keys)) + "</span></summary>" +
         '<div class="sf-est-fields">' + fields.join("") + "</div></details>";
     };
     var tile = function (label, opts, key) {
@@ -1594,39 +1584,15 @@ out += "</div>";
     out += locSummary();
     out += '<div class="sf-est-step-head"><div><h3>Describe your property</h3><p class="sf-est-step-subtitle">Answer what you know — tap “Not sure” to skip anything you don’t.</p></div></div>';
     if (est.type === "house_lot") {
-      out += '<div class="sf-est-fields">' +
-        '<label class="sf-est-field sf-est-span2">Building condition<select data-est-condition>' + [["unknown", "Not inspected / unknown"], ["new", "New / completed finish"], ["good", "Good condition"], ["repair", "Repairs needed"]].map(function (pair) { return '<option value="' + pair[0] + '"' + (est.condition === pair[0] ? " selected" : "") + '>' + pair[1] + '</option>'; }).join("") + '</select><span>Best guess is fine</span></label>' +
-        '<label class="sf-est-field sf-est-span2">Construction style<span>Main build type</span>' + chipRow(
-          ["wood_prefab", "mixed_chb", "rca_steel"].map(function (k) {
-            return { label: labelFor(DATA.config, "construction", k), value: k, active: est.construction === k };
-          }), "construction") + "</label>" +
-        '<label class="sf-est-field">Total built-up area (sqm)' + (est.assumed.floorArea ? ' <em class="sf-est-suggested" data-est-suggested="floorArea">Suggested</em>' : "") +
-        '<span>Across all storeys. ' + (est.assumed.floorArea ? "Typical for a " + fmt(est.area || 0) + " sqm lot here — enter yours if you know it." : "Blank uses a typical size for the lot.") + '</span>' +
-        '<input data-est-floor type="number" min="0" max="100000" step="0.01" inputmode="decimal" placeholder="auto — ' + fmt(suggestedFloorArea(est.area)) + ' sqm" value="' + esc(est.floorArea) + '"></label>' +
-        '<label class="sf-est-field">Storeys<span>Recorded; the figure above already covers every storey</span>' + chipRow(
-          (DATA.config.floors || []).map(function (f) {
-            return { label: f.label, value: f.key, active: est.floors === f.key };
-          }), "floors") + "</label>" +
-        '<label class="sf-est-field sf-est-span2">Age band' + (est.assumed.ageBand ? ' <em class="sf-est-suggested" data-est-suggested="ageBand">Suggested</em>' : "") + '<span>Straight-line depreciation, capped</span>' + chipRow(
-          (DATA.config.ageBands || []).map(function (b) {
-            return { label: b.label, value: b.key, active: est.ageBand === b.key };
-          }), "ageBand") + "</label>" +
-        '<div class="sf-est-field sf-est-span2">Improvements<span>Things that add real, itemised value</span><div class="sf-est-feat-grid">' +
-        Object.keys(DATA.config.features || {}).map(function (fk) {
-          var f = DATA.config.features[fk];
-          var on = est.features.indexOf(fk) !== -1;
-          return '<label class="sf-est-feat' + (on ? " on" : "") + '"><input type="checkbox" data-est-feature="' + esc(fk) + '"' + (on ? " checked" : "") + ">" +
-            "<span><b>" + esc(f.label) + "</b><small>+" + money(f.cost) + "</small></span></label>";
-        }).join("") + "</div></div>" +
-        "</div>";
+      out += studio.house();
     } else {
       out += '<p class="sf-est-hint">As a vacant lot there is no house to value — we only look at the land.</p>';
     }
-    out += ownershipQuestions();
+    out += '<section class="vgs-block vgs-owner">' + ownershipQuestions() + '</section>';
     /* The reference asks these questions visibly, each with a "Not sure" skip,
        so they sit in the main flow rather than a collapsed corner. Each answer
        moves the estimate by the % shown on its button. */
-    out += '<div class="sf-est-site-review" data-est-site-review>' + reviewFactorBlock() + '</div>';
+    out += '<section class="vgs-block"><h4 class="vgs-block-title">The land and what is around it</h4><div class="sf-est-site-review" data-est-site-review>' + reviewFactorBlock() + '</div></section>';
     out += '<div class="sf-est-actions"><button type="button" class="sf-est-next sf-est-prev" data-est-prev>Back to location</button>' +
       '<button type="button" class="sf-est-next" data-est-next>Calculate my estimate</button></div>';
     return out + "</div>";
@@ -1635,8 +1601,8 @@ out += "</div>";
   function screen3Html() {
     return '<div class="sf-est-step sf-est-anim" data-est-screen="3" role="status" aria-live="polite" aria-busy="true">' +
       locSummary() +
-      '<div class="sf-est-anim-head"><span class="sf-est-step-no">03</span><div><p>YOUR PROPERTY VALUE GUIDE</p><h3 class="sf-est-anim-title">Calculating your property value</h3></div></div>' +
-      '<div class="sf-est-anim-panel"><div class="sf-est-anim-bar" aria-hidden="true"><b></b></div><div class="sf-est-anim-stages" aria-label="Calculation progress">' +
+      '<div class="sf-est-anim-head"><div><h3 class="sf-est-anim-title">Calculating your property value</h3></div></div>' +
+      '<div class="sf-est-anim-panel">' + studio.calculating() + '<div class="sf-est-anim-bar" aria-hidden="true"><b></b></div><div class="sf-est-anim-stages" aria-label="Calculation progress">' +
       '<div class="sf-est-anim-stage active" data-est-stage="0"><i>1</i><span>Reading the BIR schedule</span></div>' +
       '<div class="sf-est-anim-stage" data-est-stage="1"><i>2</i><span>Checking the property details</span></div>' +
       '<div class="sf-est-anim-stage" data-est-stage="2"><i>3</i><span>Preparing your value guide</span></div>' +
@@ -1823,7 +1789,7 @@ out += "</div>";
       note = "On the BIR zonal land value" + (r.improvement > 0 ? " plus the house at depreciated cost" : "") + " (" + money(statutoryBase) + "), the basis the BIR uses unless the assessor's value is higher. On the market guide instead: " + money(estateOnMarket) + ". Assumes this property were the entire citizen/resident estate; actual tax requires all assets, death-date values and deductions, and zero does not establish no filing duty.";
     }
     if (r.purpose === "Loan") { primaryLabel = "Financing reference only"; primaryAmount = null; note = "Bank acceptance, loan-to-value, interest and approval are not determined by this guide."; }
-    return '<section class="sf-est-decision" data-est-decision><h4>' + esc(title) + '</h4>' + comparison + '<div class="sf-est-decision-grid"><div><span>' + primaryLabel + '</span><b>' + amountOrUnknown(primaryAmount) + '</b><small>' + note + '</small></div><div><span>Underlying property guide</span><b>' + money(r.total) + '</b><small>Same property facts give the same value for Buying and Selling.</small></div></div><p>' + esc(r.conditions) + '</p>' + (r.stage === "ready" ? '<p>Before listing: confirm current price, authority to sell and document readiness.</p>' : '') + '</section>';
+    return '<section class="sf-est-decision" id="vgs-decision" tabindex="-1" data-est-decision><h4>' + esc(title) + '</h4>' + comparison + '<div class="sf-est-decision-grid"><div><span>' + primaryLabel + '</span><b>' + amountOrUnknown(primaryAmount) + '</b><small>' + note + '</small></div><div><span>Underlying property guide</span><b>' + money(r.total) + '</b><small>Same property facts give the same value for Buying and Selling.</small></div></div>' + studio.moneyPanel(r) + '<p>' + esc(r.conditions) + '</p>' + (r.stage === "ready" ? '<p>Before listing: confirm current price, authority to sell and document readiness.</p>' : '') + '</section>';
   }
   function projectContextHtml(municipality) {
     var registry = DATA && DATA.projectEvidence;
@@ -2167,18 +2133,19 @@ var displayRange = '';
     var multipleHtml = multipleDisclosure
       ? '<div class="sf-est-result-multiple"><b>' + esc(multipleDisclosure.multipleLabel) + '</b><span>' + esc(multipleDisclosure.text) + '</span><small>' + esc(multipleDisclosure.assumption) + '</small></div>'
       : "";
-return '<section class="sf-est-result-summary" aria-label="Estimated property value">' +
+return '<section class="sf-est-result-summary" aria-label="Estimated property value"><div class="vgs-hero"><div class="vgs-hero-text">' +
       '<div class="sf-est-result-summary-head"><div><p class="sf-est-result-summary-label">ESTIMATED PROPERTY VALUE</p><h4>' + (r.landMethod === "time-indexed" ? 'Indexed-reference planning scenario' : 'Central planning estimate') + '</h4></div>' +
       '<span class="sf-est-result-evidence">' + badge + '</span></div>' +
       '<strong class="sf-est-result-value">' + money(r.marketGuideEstimate) + '</strong>' +
       '<p class="sf-est-scenario-range">Planning range <b>' + money(r.low) + ' – ' + money(r.high) + '</b><span>' + esc(rangeShort(r)) + '</span></p>' +
-      evidenceLinesHtml(r) +
+      studio.gauge(r) + '</div>' + studio.heroPicture() +
       /* The two numbers that make the estimate, then the bank line; the method
          notes (BIR card, multiple, context, reference status, independence) sit
          under one disclosure so the card reads as an answer, not a document. */
       '<dl class="sf-est-result-split"><div><dt>Land</dt><dd>' + money(r.landValue) + '</dd></div>' +
         (r.improvement > 0 ? '<div><dt>House</dt><dd>' + money(r.improvement) + '</dd></div>' : '') +
-        '<div><dt>Per sqm of lot</dt><dd>' + money(r.perSqm) + '</dd></div></dl>' +
+        '<div><dt>Per sqm of lot</dt><dd>' + money(r.perSqm) + '</dd></div></dl></div>' +
+      '<div class="vgs-hero-notes">' + evidenceLinesHtml(r) +
       assumptionsHtml(r) +
       bankSummaryLineHtml(r) +
       termsHtml() +
@@ -2189,7 +2156,7 @@ return '<section class="sf-est-result-summary" aria-label="Estimated property va
       '<p class="sf-est-result-context">' + context + '</p>' +
       '<p class="sf-est-result-reference-label"><b>' + esc(r.referenceVerification.label) + '</b> — published values unchanged; indexing is a separate scenario.</p>' +
       '<p class="sf-est-result-bir-note">SEA ESTATES is independent of the BIR. Confirm the applicable schedule with the relevant Revenue District Office.</p>' +
-      '</details>' +
+      '</details></div>' +
       '</section>';
   }
 
@@ -2204,8 +2171,8 @@ return '<section class="sf-est-result-summary" aria-label="Estimated property va
        schedule note, "analysis complete") is folded into one disclosure
        below it - the same facts, no longer between the reader and the number. */
     var typeWord = r.type === "vacant_lot" ? "vacant lot" : (r.typeLabel || "property").toLowerCase();
-    out += '<div class="sf-est-result-head"><h3 id="sf-est-result-heading" tabindex="-1">Your Value Guide</h3>' +
-      '<p class="sf-est-result-for">For a ' + fmt(r.area) + ' sqm ' + esc(typeWord) + ' in ' + esc(titleCase(r.barangay)) + ', ' + esc(titleCase(r.municipality)) + ' · ' + esc(r.classificationLabel || r.classification) + '</p></div>';
+    out += '<div class="sf-est-result-head"><div><h3 id="sf-est-result-heading" tabindex="-1">Your Value Guide</h3>' +
+      '<p class="sf-est-result-for">For a ' + fmt(r.area) + ' sqm ' + esc(typeWord) + ' in ' + esc(titleCase(r.barangay)) + ', ' + esc(titleCase(r.municipality)) + ' · ' + esc(r.classificationLabel || r.classification) + '</p></div>' + studio.actions() + '</div>';
     out += resultSummaryHtml(r);
     var nextScheduleCheck = manifest() && manifest().provenance && manifest().provenance.nextCurrencyReview;
     var lastScheduleCheck = manifest() && manifest().provenance && manifest().provenance.lastAttemptedCheck;
@@ -2222,8 +2189,10 @@ return '<section class="sf-est-result-summary" aria-label="Estimated property va
      * forms. The bottom CTA still exists for people who read to the end.
      * The decision card (net proceeds / budget) follows it (review item 22). */
     out += nextStepCard();
+    out += studio.jumps(r) + studio.built(r) + studio.whatIf();
     out += decisionHtml(r);
-    out += '<p class="sf-est-report-label">Full report <span>Every figure, source and limitation behind the estimate</span></p>';
+    out += studio.market(r) + studio.savedSection();
+    out += '<p class="sf-est-report-label" id="vgs-report" tabindex="-1">Full report <span>Every figure, source and limitation behind the estimate</span></p>';
     out += '<div class="sf-est-report">';
     reportSections(r).forEach(function (sec, i) {
       out += '<details class="sf-est-rsec"' + (i === 0 ? " open" : "") + '>' +
@@ -2342,6 +2311,7 @@ return '<section class="sf-est-result-summary" aria-label="Estimated property va
   /* ---------------------------------------------------------- */
 
   function renderLayout() {
+    startStudio();
     var out = "";
     if (est.screen === 1) out = screen1Html();
     else if (est.screen === 2) out = screen2Html();
@@ -2359,7 +2329,7 @@ return '<section class="sf-est-result-summary" aria-label="Estimated property va
          progression. There is no review screen and the calculating screen is
          not a step: Details advances straight to the calculation. */
       var progress = '<ol class="sf-est-progress" aria-label="Value guide progress">' + ["Location", "Details", "Report"].map(function (label, i) { return '<li' + (stage === i + 1 ? ' aria-current="step"' : stage > i + 1 ? ' class="done"' : "") + '><b aria-hidden="true"></b><span>' + label + '</span></li>'; }).join("") + '</ol>';
-      card.innerHTML = progress + out; bindCard(card);
+      studio.frame(card, progress, out); bindCard(card);
       if (screenChanged) {
         var step = card.querySelector(".sf-est-step");
         if (step) step.classList.add("sf-est-enter");
@@ -2405,6 +2375,11 @@ return '<section class="sf-est-result-summary" aria-label="Estimated property va
   function $q(card, sel) { return card ? card.querySelector(sel) : null; }
   function $qa(card, sel) { return card ? Array.prototype.slice.call(card.querySelectorAll(sel)) : []; }
 
+  function streetRateHtml(br, key) {
+    var c = br.streets[key].classes && br.streets[key].classes[est.classification || "RR"], v = c ? Number(c.value) : 0;
+    return "<small>" + (v > 0 ? money(v) + " per sqm" : "no " + classificationLabelShort().toLowerCase() + " rate") + "</small>";
+  }
+
   function streetListHtml(filter) {
     var br = currentBarangay();
     var titles = streetTitles();
@@ -2416,9 +2391,9 @@ return '<section class="sf-est-result-summary" aria-label="Estimated property va
       return String(t.name).toLowerCase().indexOf(f) !== -1;
     }).slice(0, 50).forEach(function (t) {
       var active = t.key === est.streetKey && !est.allOther;
-       out += '<button id="sf-est-street-option-' + esc(t.key).replace(/[^A-Za-z0-9_-]/g, "-") + '" type="button" role="option" class="sf-est-street-opt' + (active ? " active" : "") + '" aria-selected="' + (active ? "true" : "false") + '" data-est-street="' + esc(t.key) + '">' + esc(t.name) + "</button>";
+       out += '<button id="sf-est-street-option-' + esc(t.key).replace(/[^A-Za-z0-9_-]/g, "-") + '" type="button" role="option" class="sf-est-street-opt' + (active ? " active" : "") + '" aria-selected="' + (active ? "true" : "false") + '" data-est-street="' + esc(t.key) + '"><b>' + esc(t.name) + "</b>" + streetRateHtml(br, t.key) + "</button>";
     });
-    out += '<button id="sf-est-street-option-all-other" type="button" role="option" class="sf-est-street-opt sf-est-street-all' + (est.allOther ? " active" : "") + '" aria-selected="' + (est.allOther ? "true" : "false") + '" data-est-street-all>Street not listed — use ALL OTHER STREETS rate →</button>';
+    out += '<button id="sf-est-street-option-all-other" type="button" role="option" class="sf-est-street-opt sf-est-street-all' + (est.allOther ? " active" : "") + '" aria-selected="' + (est.allOther ? "true" : "false") + '" data-est-street-all>Street not listed: use the ALL OTHER STREETS rate</button>';
     return out;
   }
 
@@ -2453,15 +2428,13 @@ var saleContext = $q(card, "[data-est-sale-context]");
       var base = $q(getCard(), '[data-est-time="timeBaseDate"]');
       if (base) base.focus({ preventScroll: true });
     });
-    var condition = $q(card, "[data-est-condition]");
-    if (condition) condition.addEventListener("change", function () { est.condition = condition.value; });
     $qa(card, "[data-est-cost]").forEach(function (input) { input.addEventListener("input", function () { var key = input.getAttribute("data-est-cost"), value = input.value === "" ? null : Number(input.value); est[key] = key === "brokerPct" ? (value == null ? .03 : value / 100) : value; est.result = null; }); });
     var fallback = $q(card, "[data-est-street-fallback]");
     if (fallback) fallback.addEventListener("click", function () {
       /* The classification (default Residential) survives: it is a property
          fact, not a location fact, so a street fallback must not clear it. */
       est.allOther = true; est.streetKey = ""; est.streetLabel = "";
-      renderLayout(); var classification = getCard().querySelector("[data-est-class]"); if (classification) classification.focus();
+      renderLayout(); var classification = getCard().querySelector("[data-est-class]:checked"); if (classification) classification.focus();
     });
     var retryCalculation = $q(card, "[data-est-calc-retry]");
     if (retryCalculation) retryCalculation.addEventListener("click", runEstimate);
@@ -2524,7 +2497,7 @@ var saleContext = $q(card, "[data-est-sale-context]");
           var problem = document.createElement("p"); problem.setAttribute("role", "alert"); problem.className = "sf-est-err"; problem.textContent = "Could not load municipality data. Your other inputs are retained.";
           var retry = document.createElement("button"); retry.type = "button"; retry.className = "sf-est-next"; retry.textContent = "Retry municipality data";
           retry.addEventListener("click", function () { var select = getCard().querySelector("[data-est-muni]"); if (select) select.dispatchEvent(new Event("change", { bubbles: true })); });
-          currentCard.prepend(problem, retry);
+          (currentCard.querySelector("[data-vg-main]") || currentCard).prepend(problem, retry);
         }
       });
     });
@@ -2545,7 +2518,7 @@ var saleContext = $q(card, "[data-est-sale-context]");
       var refreshList = function () {
         if ((est.streetKey && normKey(sq.value) !== normKey(est.streetLabel)) || (est.allOther && sq.value.trim())) {
           est.streetKey = ""; est.streetLabel = ""; est.allOther = false; est.result = null;
-          var codes = $q(card, "[data-est-class]"); if (codes) codes.innerHTML = simpleClassOptions();
+          studio.refresh();
         }
         if (listEl) {
           listEl.innerHTML = streetListHtml(sq.value);
@@ -2598,17 +2571,6 @@ var saleContext = $q(card, "[data-est-sale-context]");
     // replaced while typing, so per-button handlers would be lost.
     if (!card.dataset.estStreetDelegationBound) {
       card.dataset.estStreetDelegationBound = "1";
-      var keepClassAfterStreetChange = function () {
-        // A street switch changes which classifications apply. Keep the user's
-        // selection only if it is still offered — silently wiping it was the
-        // main reason "click estimate again" kept re-failing the gate.
-        var keep = est.classification;
-        var br = currentBarangay();
-        var source = est.allOther ? (br && br.other) : (br && br.streets && br.streets[est.streetKey] && br.streets[est.streetKey].classes);
-        var list = source ? Object.keys(source) : [];
-        est.classification = list.indexOf(keep) !== -1 ? keep : "";
-        est.classificationUse = est.classification ? useOfClassification(DATA && DATA.config, est.classification) : "";
-      };
       card.addEventListener("click", function (e) {
         var st = e.target.closest ? e.target.closest("[data-est-street]") : null;
         if (st && !card.contains(st)) st = null;
@@ -2617,7 +2579,8 @@ var saleContext = $q(card, "[data-est-sale-context]");
           var t = currentBarangay();
           est.streetLabel = t && t.streets && t.streets[est.streetKey] ? (t.streets[est.streetKey].name || est.streetKey) : est.streetKey;
           est.allOther = false;
-          keepClassAfterStreetChange();
+          /* The classification is a fact about the property, so a street never clears it. A street with no rate for it
+             falls back to the barangay's, and the result says so. */
           est.result = null;
            renderLayout();
            var selectedInput = $q(getCard(), "[data-est-street-q]");
@@ -2630,7 +2593,8 @@ var saleContext = $q(card, "[data-est-sale-context]");
           est.allOther = true;
           est.streetKey = "";
           est.streetLabel = "Street not listed";
-          keepClassAfterStreetChange();
+          /* The classification is a fact about the property, so a street never clears it. A street with no rate for it
+             falls back to the barangay's, and the result says so. */
           est.result = null;
            renderLayout();
            var allInput = $q(getCard(), "[data-est-street-q]");
@@ -2659,11 +2623,15 @@ var saleContext = $q(card, "[data-est-sale-context]");
       renderLayout();
     });
 
-    var classSel = $q(card, "[data-est-class]");
-    if (classSel) classSel.addEventListener("change", function () {
-      est.classification = classSel.value;
-      est.classificationUse = est.classification ? useOfClassification(DATA && DATA.config, est.classification) : selectedClassificationUse();
-      est.result = null;
+    $qa(card, "[data-est-class]").forEach(function (choice) {
+      choice.addEventListener("change", function () {
+        est.classification = choice.value;
+        est.classificationUse = useOfClassification(DATA && DATA.config, est.classification);
+        est.result = null;
+        /* the place card shows this use's own rate and rank */
+        var place = $q(card, "[data-vg-place]");
+        if (place) place.outerHTML = studio.placeCard();
+      });
     });
 
     var areaIn = $q(card, "[data-est-area]");
@@ -2714,6 +2682,7 @@ var saleContext = $q(card, "[data-est-sale-context]");
         else if (t === "rightOfWay") { est.rightOfWay = btn.getAttribute("data-val"); review = true; }
         else if (t === "elevation") { est.elevation = btn.getAttribute("data-val"); review = true; }
         else if (t === "utilities") { est.utilities = btn.getAttribute("data-val"); review = true; }
+        else if (t === "condition") est.condition = btn.getAttribute("data-val");
         else if (t === "construction") est.construction = btn.getAttribute("data-val");
         else if (t === "floors") est.floors = btn.getAttribute("data-val");
         else if (t === "ageBand") { est.ageBand = btn.getAttribute("data-val"); review = true; }
@@ -2886,20 +2855,9 @@ function missingScreen1Field() {
     }
   }
 
-  function runEstimate() {
-    if (!validScreen1()) return;
-    var currentCalculation = ++calculationRequest;
-    calculationStartedAt = Date.now();
-    est.result = null;
-    est.pricingUnlocked = true;
-    est.leadSubmitted = false;
-    est.screen = 3;
-    renderLayout();
-    revealEstimatorScreen();
-    startStageMotion();
-    var config = DATA.config;
-    var index = DATA.index;
-    var opts = {
+  /* The answers as the calculation takes them. One place, so the report, the live figure and "What if" read the same. */
+  function currentOpts() {
+    return {
       municipality: est.municipality, barangay: est.barangay,
       streetKey: est.allOther ? "" : est.streetKey,
       classification: est.classification, area: est.area,
@@ -2919,6 +2877,104 @@ function missingScreen1Field() {
       community: est.community, floodRisk: est.floodRisk, roadAccess: est.roadAccess, frontage: est.frontage,
       lotShape: est.lotShape, rightOfWay: est.rightOfWay, elevation: est.elevation, utilities: est.utilities
     };
+  }
+  /* The answers as they will be once the typical ones for the place are filled in (suggestAssumptions), so the live
+     figure on the first step is already the figure of the report. */
+  function previewOpts() {
+    var opts = currentOpts(), typical = locationSuggestions();
+    Object.keys(typical).forEach(function (key) { if (!est.userSet[key]) opts[key] = key === "floorArea" ? Number(typical[key]) : typical[key]; });
+    return opts;
+  }
+  /* The calculation on the town data already in hand. No barangay yet: the town's typical one, as the home page's quick
+     estimate does. Null when there is nothing to show. */
+  function computeNow(opts) {
+    if (!DATA || !est.muniData) return null;
+    var typical = opts.barangay ? null : core.typicalBarangay(est.muniData, opts.classification);
+    if (!opts.barangay && !typical) return null;
+    var r = core.computeEstimate(DATA.config, DATA.index, est.muniData, typical ? Object.assign({}, opts, { barangay: typical.name, streetKey: "" }) : opts);
+    return r && r.available ? r : null;
+  }
+
+  function resetAnswers() {
+    ++calculationRequest;
+    Object.assign(est, JSON.parse(BLANK), { muniRow: null, fromQuick: false, quickEdit: false, leadOpen: false, timeTargetDate: new Date().toISOString().slice(0, 10) });
+  }
+  /* Puts a town, a barangay or a street into the answers, whichever the visitor picked. */
+  function choosePlace(hit) {
+    var row = (DATA.index.municipalities || []).filter(function (m) { return m.slug === hit.slug; })[0];
+    if (!row) return Promise.resolve();
+    est.municipality = row.name; est.municipalitySlug = row.slug; est.muniRow = row; est.muniData = null;
+    est.barangay = ""; est.streetKey = ""; est.streetLabel = ""; est.allOther = false; est.result = null; est.validationIssue = null;
+    return loadMunicipality(row.slug).then(function (md) {
+      if (est.municipalitySlug !== row.slug) return;
+      est.muniData = md;
+      if (hit.barangay && md.barangays[hit.barangay]) {
+        est.barangay = hit.barangay;
+        var street = hit.street && (md.barangays[hit.barangay].streets || {})[hit.street];
+        if (street) { est.streetKey = hit.street; est.streetLabel = street.name || hit.street; }
+      }
+      renderLayout();
+    }).catch(function () { est.muniData = null; renderLayout(); });
+  }
+  /* Saved answers or a shared link. Everything in them counts as the visitor's own answer, so nothing typical is put
+     over it; a place the BIR list no longer has leaves the visitor at the place question. */
+  function restoreAnswers(answers, run) {
+    resetAnswers();
+    Object.keys(SITE_ADJ).concat("ageBand").forEach(function (key) { est.userSet[key] = true; });
+    if (answers.floorArea) est.userSet.floorArea = true;
+    var where = { slug: answers.municipalitySlug, barangay: answers.barangay, street: answers.streetKey };
+    Object.keys(answers).forEach(function (key) { if (["municipalitySlug", "barangay", "streetKey", "allOther"].indexOf(key) === -1) est[key] = answers[key]; });
+    est.classificationUse = useOfClassification(DATA.config, est.classification);
+    est.screen = 1;
+    return choosePlace(where).then(function () {
+      if (answers.allOther && est.barangay) { est.allOther = true; est.streetLabel = "Street not listed"; }
+      if (validScreen1()) { if (run) { runEstimate(); return; } est.screen = 2; }
+      renderLayout(); revealEstimatorScreen();
+    });
+  }
+  /* "Use these answers" in What if. */
+  function adoptAnswers(opts) {
+    ["area", "floorArea", "features", "titleStatus", "inheritanceStatus", "occupancy", "condition"].concat(Object.keys(SITE_ADJ)).forEach(function (key) {
+      var next = key === "floorArea" ? (Number(opts.floorArea) > 0 ? String(opts.floorArea) : "") : opts[key];
+      if (JSON.stringify(est[key]) !== JSON.stringify(next)) { est[key] = next; markUserSet(key); }
+    });
+    runEstimate();
+  }
+
+  function startStudio() {
+    if (studio || typeof window === "undefined" || !window.ESREALTY_VG_STUDIO) return;
+    studio = window.ESREALTY_VG_STUDIO.create({
+      est: est, esc: esc, money: money, fmt: fmt, titleCase: titleCase, getCard: getCard, renderLayout: renderLayout,
+      config: function () { return DATA.config; },
+      labelFor: function (kind, key) { return labelFor(DATA.config, kind, key); },
+      useOf: function (c) { return useOfClassification(DATA.config, c); },
+      choices: { community: COMMUNITIES, floodRisk: FLOOD_RISKS, roadAccess: ROAD_ACCESS, frontage: FRONTAGE, lotShape: LOT_SHAPES, rightOfWay: RIGHT_OF_WAY, elevation: ELEVATIONS, utilities: UTILITIES },
+      rateFor: rateFor, typicalFloor: suggestedFloorArea, currentOpts: currentOpts, previewOpts: previewOpts, compute: computeNow,
+      costs: function (r, price) { return costsFor(Object.assign({}, r, { salePrice: price }), DATA.config); },
+      bank: function (r, limit) {
+        var snap = DATA.bankComparables;
+        return !snap || snap.unavailable ? null : evidence.bankNearby(snap, { municipality: r.municipality, barangay: r.barangay, type: r.type, area: r.area, landPerSqm: r.landPerSqm, total: r.total }, limit);
+      },
+      choosePlace: choosePlace, restore: restoreAnswers, adopt: adoptAnswers, today: todayLabel,
+      reset: function () { resetAnswers(); renderLayout(); revealEstimatorScreen(); },
+      go: function (screen) { est.screen = screen; renderLayout(); revealEstimatorScreen(); }
+    });
+  }
+
+  function runEstimate() {
+    if (!validScreen1()) return;
+    var currentCalculation = ++calculationRequest;
+    calculationStartedAt = Date.now();
+    est.result = null;
+    est.pricingUnlocked = true;
+    est.leadSubmitted = false;
+    est.screen = 3;
+    renderLayout();
+    revealEstimatorScreen();
+    startStageMotion();
+    var config = DATA.config;
+    var index = DATA.index;
+    var opts = currentOpts();
     Promise.all([loadMunicipality(est.municipalitySlug), loadComparableListings(opts)]).then(function (parts) {
       if (currentCalculation !== calculationRequest || !getCard()) return;
       var md = parts[0];
@@ -3274,6 +3330,7 @@ return {
       if (!mountedHome) { est.screen = 1; mountedHome = true; }
       renderLayout();
       mountQuick();
+      studio.openLink();
     }).catch(function () {
       var card = getCard();
       dataPromise = null;

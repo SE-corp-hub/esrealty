@@ -47,7 +47,7 @@ const q = selector => document.querySelector(selector), wait = ms => new Promise
     await wait(150);
     check("back-on-screen1-after-optional-street", !!q('[data-est-screen="1"]'));
     q("[data-est-street-fallback]").click();
-    q("[data-est-class]").value = "RR"; q("[data-est-class]").dispatchEvent(new Event("change", { bubbles: true }));
+    q('[data-est-class][value="RR"]').click();
     q('[data-est-sale-price]').value = "-1"; q('[data-est-sale-price]').dispatchEvent(new Event("input", { bubbles: true }));
     q("[data-est-next]").click(); check("negative price rejected rather than treated as blank", /non-negative selling price/.test(q("[data-est-next-hint]").textContent));
     q('[data-est-sale-price]').value = ""; q('[data-est-sale-price]').dispatchEvent(new Event("input", { bubbles: true }));

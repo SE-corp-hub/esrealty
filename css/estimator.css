@@ -176,7 +176,7 @@
 .sf-est-hero #sf-estimator.sf-est { padding: 0; background: transparent; text-align: left; }
 /* The value-guide card is the one surface on the page, so it shares the hero's
    centre axis with the eyebrow, headline, lede, proof strip and buttons. */
-.sf-est-hero #sf-estimator.sf-est .sf-est-card { max-width: 940px; margin: 0 auto; }
+.sf-est-hero #sf-estimator.sf-est .sf-est-card { max-width: 1160px; margin: 0 auto; }
 
 /* save / account block */
 .sf-est-save { margin-top: 24px; padding: 18px; border: 1px dashed rgba(30, 42, 58, .28); border-radius: 8px; background: #f4f2eb; }
