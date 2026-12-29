@@ -3587,7 +3587,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     }
     input.inquiries = officeInquiries().map(x => ({ name: x.full_name || "a visitor", about: x.title || "", age: officeAge(x.created_at), phone: x.phone ? phNormalizeMobile(x.phone) : "" }));
     if (canManageUsers()) input.accounts = remoteProfiles.filter(p => p.registration_status === "pending").map(p => ({ name: p.full_name || p.email, role: p.requested_role ? roleLabel(p.requested_role).replace(/\s*\(.*\)/, "").toLowerCase() : "" }));
-    if (can("payout.approve")) input.payouts = brokeragePayouts().filter(p => (p.status || "pending") !== "paid").map(p => { const t = brokerageTransactions().find(x => x.id === p.transactionId) || {}; return { title: t.title || t.ref || "a sale", approved: p.status === "approved" }; });
+    if (can("payout.approve")) input.payouts = closedTransactions().map(t => ({ t: t, p: comPayout(t) })).filter(x => x.p.status !== "paid").map(x => ({ title: x.t.title || x.t.ref || "a sale", approved: x.p.status === "approved" }));
     return OFFICE.tasks(input);
   }
   function officeOrderPlace(o) { const p = o.place || {}; return typeof p === "string" ? p : [p.barangay, p.town, p.province].filter((x, i, all) => x && all.indexOf(x) === i).join(", "); }
@@ -4195,6 +4195,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
 
   /* ================= GLOBAL BINDINGS ================= */
   function bindGlobal() {
+    document.addEventListener("toggle", e => { const k = e.target && e.target.getAttribute && e.target.getAttribute("data-fold"); if (k) leadFolds[k] = e.target.open; }, true); // folds stay as the person left them
     fillIcons();
     bindNumFormatting();
     // Listings bulk selection: capture-phase so card-open click never fires
@@ -4266,31 +4267,11 @@ document.addEventListener("change", e => {
         return;
       }
       const txact = e.target.closest("[data-tx-bulk-act]");
-      if (txact && (window._txBulkSel || []).length) {
+      if (txact) {
         e.preventDefault(); e.stopPropagation();
-        const a = txact.getAttribute("data-tx-bulk-act");
-        if (a === "clear") { window._txBulkSel = []; scopedRender("#tx-results", txResultsHTML()); return; }
-        if (!txCanManage()) { toast("You don't have permission to modify transactions", "err"); return; }
-        const ids = window._txBulkSel.slice();
-        if (a === "void") {
-          (async () => {
-            const names = ids.map(id => { const t = (state.transactions || []).find(x => x.id === id); return t ? (t.title || t.ref || id) : id; });
-            const confirmed = await confirmModal({ title: "Void " + ids.length + " transaction(s)?", message: "Void removes \"" + names.slice(0, 3).join("\", \"") + (names.length > 3 ? "\" and " + (names.length - 3) + " more" : "\"") + "\" from the transaction list. Voided records can be restored from their detail page.", confirmLabel: "Void transactions", danger: true, typeToConfirm: "VOID" });
-            if (!confirmed) return;
-            let n = 0;
-            ids.forEach(id => { const t = (state.transactions || []).find(x => x.id === id); if (t) { t.voided = true; t.voidedAt = new Date().toISOString(); t.voidedBy = (currentUser && currentUser.name) || "admin"; t.updatedAt = new Date().toISOString(); n++; } });
-            window._txBulkSel = [];
-            save(); render();
-            toast("Voided " + n + " transaction(s)", "ok");
-          })();
-          return;
-        }
-        if (a === "paid") {
-          let n = 0;
-          ids.forEach(id => { const t = (state.transactions || []).find(x => x.id === id); if (t) { t.feePaid = true; t.updatedAt = new Date().toISOString(); n++; } });
-          save(); render(); toast("Marked fee received on " + n + " transaction(s)", "ok");
-          return;
-        }
+        const a = txact.getAttribute("data-tx-bulk-act"), ids = (window._txBulkSel || []).slice();
+        if (a === "clear") { window._txBulkSel = []; salePicking = false; scopedRender("#tx-results", txResultsHTML()); return; }
+        if (ids.length) { if (a === "void") txVoid(ids); else if (a === "paid") txPaid(ids); }
         return;
       }
     }, true);
@@ -6009,6 +5990,33 @@ function bindPerView() {
   }
 
   /* ================= PORTFOLIO — Investor control center (Scenario A) ================= */
+  function pfOverviewHTML(L, accBalance, readOnly) {
+    const P = clientsPaint(), R = recordsPaint(), accounts = state.portfolioAccounts || [];
+    const deals = (state.deals || []).map(d => {
+      try {
+        const m = C.model(d.data), sold = statusKey(d.status) === "sold";
+        return { marketValue: dealValue(d), acquisition: m.acquisition.acquisitionCost || 0, invested: (m.acquisition.acquisitionCost || 0) + (m.returns.totalDevCost || 0), loan: m.acquisition.loanAmount || 0, realizedProfit: sold ? (m.returns.profit || 0) : 0, projectedProfit: sold ? 0 : (m.returns.profit || 0) };
+      } catch (e) { return { marketValue: 0, acquisition: 0, invested: 0, loan: 0, realizedProfit: 0, projectedProfit: 0 }; }
+    });
+    const ov = L && L.overviewRollup ? L.overviewRollup({ accounts: state.portfolioAccounts, entries: state.cashEntries, projects: state.constructionProjects, phases: state.constructionPhases, changeOrders: state.changeOrders, presellUnits: state.presellUnits, presellPayments: state.presellPayments, deals: deals, today: new Date().toISOString().slice(0, 10) }) : null;
+    if (!ov) return P.empty("The totals could not be added up", "Reload the page to try again.");
+    const day = v => esc(officeWhen(String(v || "").slice(0, 10) + "T00:00:00")), panel = (key, title, html) => '<section class="office-panel" data-panel="' + key + '"><h2>' + title + "</h2>" + html + "</section>";
+    const due = (list, late) => list.slice(0, 5).map(x => '<li><div><b>' + esc(x.label) + '</b><span' + (late ? ' class="late"' : "") + ">" + (late ? "Late, was due " : "Due ") + day(x.dueDate) + "</span></div><b>" + C.money(x.amount) + "</b></li>").join("");
+    const over = ov.construction.committed > ov.construction.planned, left = ov.due.upcoming.length + ov.due.overdue.length - Math.min(5, ov.due.upcoming.length) - Math.min(5, ov.due.overdue.length);
+    return R.figures([
+      ["What it is worth", C.money(ov.deals.portfolioValue), RECORDS.plural(ov.deals.count, "property", "properties") + ", an estimate"],
+      ["What you owe on it", C.money(ov.deals.debt), "Loans still open"],
+      ["Worth after the loans", C.money(ov.deals.netWorth), "An estimate"],
+      ["Cash you have", C.money(ov.cash.total), "In " + RECORDS.plural(accounts.length, "account"), ov.cash.total < 0]]) +
+      '<div class="office-panels">' +
+      panel("in", "Money coming in", '<p>Buyers of pre-selling units still owe you <b>' + C.money(ov.presell.receivables) + "</b>. They have paid <b>" + C.money(ov.presell.collected) + "</b>.</p>" +
+        (ov.due.overdue.length || ov.due.upcoming.length ? '<ul class="office-lines">' + due(ov.due.overdue, true) + due(ov.due.upcoming) + "</ul>" + (left > 0 ? '<p class="dim">And ' + left + " more after these.</p>" : "") : '<p class="dim">No payment is scheduled.</p>')) +
+      panel("cash", "Cash by account", (accounts.length ? '<ul class="office-lines">' + accounts.map(a => "<li><div><b>" + esc(a.label) + "</b><span>Started with " + C.money(a.opening_balance || 0) + "</span></div><b>" + C.money(accBalance(a)) + "</b></li>").join("") + "</ul>" : '<p class="dim">Add an account, such as cash on hand or a bank, to start.</p>') +
+        '<p class="dim">In ' + C.money(ov.cash.cashIn) + ", out " + C.money(ov.cash.cashOut) + '. Only money that is posted in the cash book counts.</p><div class="office-buttons">' + (readOnly ? "" : '<button type="button" class="btn btn-ghost" data-pf-new-acc>' + icon("plus", 15) + " Add an account</button>") + '<button type="button" class="btn btn-ghost" data-pf-export-ledger>' + icon("download", 15) + " Download the cash book</button></div>") +
+      panel("build", "Building", (ov.construction.committed || ov.construction.planned || (state.constructionProjects || []).length ? P.facts([["Planned", C.money(ov.construction.planned)], ["Agreed with builders", C.money(ov.construction.committed) + (over ? '<br><span class="late">' + C.money(ov.construction.committed - ov.construction.planned) + " over the plan</span>" : "")], ["Still to pay", C.money(ov.construction.payables)], ["Kept back until it is finished", C.money(ov.construction.retention)], ["Likely final cost", C.money(ov.construction.forecast)]])
+        : '<p class="dim">Nothing is being built.</p>') + (readOnly ? "" : '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-pf-new-proj>' + icon("plus", 15) + " Add a building project</button></div>")) +
+      panel("earn", "What it earns", P.facts([["You have put in", C.money(ov.deals.investedCapital)], ["Units sold before they are built", C.money(ov.presell.bookedRevenue)], ["Profit still expected, an estimate", C.money(ov.deals.projectedProfit)], ["Profit already made", C.money(ov.deals.realizedProfit)]])) + "</div>";
+  }
   function renderPortfolio() {
     ensurePortfolio();
     if (!pfCanView()) {
@@ -6026,136 +6034,67 @@ function bindPerView() {
     const postedEntries = (state.cashEntries || []).filter(e=> e.status==="posted");
     const cashIn = postedEntries.filter(e=>e.direction==="in").reduce((s,e)=> s+Number(e.amount||0),0);
     const cashOut = postedEntries.filter(e=>e.direction==="out").reduce((s,e)=> s+Number(e.amount||0),0);
-    let html = '<div class="hero"><div><h1>Portfolio</h1><p>Investor control center — assets, cash, construction, preselling.' + (pfCloudWiring.loaded ? ' <span class="badge blue" data-pf-cloud>Cloud synced</span>' : (pfCloud() && pfCloudWiring.missing ? ' <span class="badge gold" data-pf-cloud>Local — cloud tables not found</span>' : '')) + '</p></div><div class="actions"><button class="btn btn-primary" data-view="wizard">' + icon("plus", 15) + " New Investment</button></div></div>";
-    if (pfRO) html += '<div class="notice-banner pf-ro-banner">' + icon("shield", 13) + ' <span>Read-only — posting, reversing, voiding, imports, and construction/proof management require <b>admin / super-admin</b>.</span></div>';
-    html += '<div class="grid grid-4 mb-24">' +
-      kpi("Portfolio Value", C.money(ps.value), ps.count + " properties", "green", "briefcase") +
-      kpi("Cash (All Accounts)", C.money(totalCash), (state.portfolioAccounts||[]).length+" account(s)", "blue", "dollar") +
-      kpi("Net Worth", C.money(ps.netWorth), "value − loans", "purple", "trending") +
-      kpi("Cash In / Out", C.money(cashIn)+" / "+C.money(cashOut), (postedEntries.length||0)+" posted", "gold", "check") + '</div>';
-    // tabs
-    const tabs = [["overview","Overview"],["assets","Assets"],["cashflow","Cash Flow"],["ledger","Cash Ledger"],["construction","Construction"],["docs","Proofs"]];
-    html += '<div class="tabs" style="gap:6px;flex-wrap:wrap;margin-bottom:14px">' + tabs.map(t=> '<button class="tab'+(state.portfolioTab===t[0]?' active':'')+'" data-ptab="'+t[0]+'">'+t[1]+'</button>').join("") + '</div>';
-    // OVERVIEW
-    if (state.portfolioTab==="overview") {
-      const dealRows=(state.deals||[]).map(d=>{
-        try{
-          const m=C.model(d.data);
-          const sold=statusKey(d.status)==="sold";
-          return { marketValue: dealValue(d), acquisition: m.acquisition.acquisitionCost||0, invested: (m.acquisition.acquisitionCost||0)+(m.returns.totalDevCost||0), loan: m.acquisition.loanAmount||0, realizedProfit: sold ? (m.returns.profit||0) : 0, projectedProfit: sold ? 0 : (m.returns.profit||0) };
-        }catch(e){ return { marketValue:0, acquisition:0, invested:0, loan:0, realizedProfit:0, projectedProfit:0 }; }
-      });
-      const ov = L && L.overviewRollup ? L.overviewRollup({ accounts: state.portfolioAccounts, entries: state.cashEntries, projects: state.constructionProjects, phases: state.constructionPhases, changeOrders: state.changeOrders, presellUnits: state.presellUnits, presellPayments: state.presellPayments, deals: dealRows, today: new Date().toISOString().slice(0,10) }) : null;
-      const nm = (v)=> (ov!=null ? C.money(v||0) : "—");
-      html += '<div class="grid grid-4 mb-24">' +
-        kpi("Portfolio Value", nm(ov&&ov.deals.portfolioValue), (ov? ov.deals.count+" properties · ":"")+"Projected market value", "green", "briefcase") +
-        kpi("Cash Balance", nm(ov&&ov.cash.total), (ov? ov.cash.postedCount+" posted · ":"")+"Posted, actual cash", "blue", "dollar") +
-        kpi("Net Worth", nm(ov&&ov.deals.netWorth), "Projected value - actual debt", "purple", "trending") +
-        kpi("Cash In / Out", ov? C.money(ov.cash.cashIn)+" / "+C.money(ov.cash.cashOut) : "—", "Actual · net "+(ov? C.money(ov.cash.netCash):"—"), "gold", "check") + '</div>';
-      html += '<div class="grid grid-4 mb-24">' +
-        kpi("Receivables", nm(ov&&ov.presell.receivables), "Contractual · unpaid presell schedules", "gold", "doc") +
-        kpi("Payables", nm(ov&&ov.construction.payables), "Committed - paid construction", "red", "doc") +
-        kpi("Construction Cost", nm(ov&&ov.construction.committed), "Committed of "+(ov? C.money(ov.construction.planned):"—")+" planned", "blue", "layers") +
-        kpi("Construction Forecast", nm(ov&&ov.construction.forecast), "Forecast incl. contingency + change orders", "blue", "trending") + '</div>';
-      html += '<div class="grid grid-4 mb-24">' +
-        kpi("Projected Revenue", nm(ov&&ov.presell.bookedRevenue), "Projected · booked presell contracts", "green", "dollar") +
-        kpi("Projected Profit", nm(ov&&ov.deals.projectedProfit), "Projected · model estimate", "purple", "trending") +
-        kpi("Debt", nm(ov&&ov.deals.debt), "Actual · outstanding loans", "gold", "doc") +
-        kpi("Realized Profit", nm(ov&&ov.deals.realizedProfit), "Realized · sold deals", "green", "check") + '</div>';
-      html += '<div class="grid grid-2 mb-24"><div class="card card-pad"><h3>Cash Overview</h3><div class="table-wrap"><table class="data"><tr><th>Account</th><th>Type</th><th class="num">Opening</th><th class="num">Balance</th></tr>';
-      if (!(state.portfolioAccounts||[]).length) html += '<tr><td colspan="4" class="dim">No accounts — create a cash-on-hand account to start.</td></tr>';
-      else (state.portfolioAccounts||[]).forEach(a=>{ html += '<tr><td>'+esc(a.label)+'</td><td>'+esc(a.account_type||'cash')+'</td><td class="num">'+C.money(a.opening_balance||0)+'</td><td class="num"><b>'+C.money(accBalance(a))+'</b></td></tr>'; });
-      html += '</table></div><div class="row mt-8" style="gap:8px">'+(pfRO?'':'<button class="btn btn-primary btn-sm" data-pf-new-acc>'+icon("plus",13)+' New Account</button>')+'<button class="btn btn-ghost btn-sm" data-pf-export-ledger>Export CSV</button></div><p class="dim tiny mt-8">Balance = opening + posted Cash In − posted Cash Out. Draft/pending do not affect balance. PHP</p></div>';
-      html += '<div class="card card-pad"><h3>Construction Summary</h3>';
-      const projCount=(state.constructionProjects||[]).length;
-      const phaseCount=(state.constructionPhases||[]).length;
-      const Lsum=window.ESPOR||(typeof require!=="undefined"? require("./portfolio_ledger.js"):null);
-      const agg={ planned:0, committed:0, paid:0, contingency:0, changeOrders:0, retentionRate:0 };
-      (state.constructionProjects||[]).forEach(p=>{
-        const chgs=(state.changeOrders||[]).filter(x=>x.project_id===p.id).reduce((s,x)=>s+Number(x.amount||0),0);
-        const sub= Lsum&&Lsum.constructionProjectSummary? Lsum.constructionProjectSummary({ contingency:p.contingency, retentionRate:p.retention_rate, changeOrders:chgs, phases:(state.constructionPhases||[]).filter(ph=>ph.project_id===p.id) }) : null;
-        if(sub){ agg.planned+=sub.planned; agg.committed+=sub.committed; agg.paid+=sub.paid; agg.contingency+=sub.contingency; agg.changeOrders+=sub.changeOrders; agg.retentionRate+=(sub.retentionRate*sub.committed); }
-      });
-      if(agg.committed) agg.retentionRate=Math.round(100*(agg.retentionRate/agg.committed))/100;
-      const aggForecast=agg.committed+agg.contingency+agg.changeOrders;
-      const overB=(agg.committed>agg.planned);
-      html += '<div class="table-wrap"><table class="data"><tr><th>Projects</th><th>Phases</th><th class="num">Planned</th><th class="num">Committed</th><th class="num">Paid</th><th class="num">Retention</th><th class="num">Forecast</th></tr><tr><td>'+projCount+'</td><td>'+phaseCount+'</td><td class="num">'+C.money(agg.planned)+'</td><td class="num">'+C.money(agg.committed)+'</td><td class="num">'+C.money(agg.paid)+'</td><td class="num">'+C.money(Math.round(agg.retentionRate*agg.committed)/100)+'</td><td class="num">'+C.money(aggForecast)+'</td></tr></table></div>';
-      html += '<div class="row mt-8" style="gap:8px;flex-wrap:wrap"><span class="dim tiny">Variance '+C.money(overB? agg.committed-agg.planned : agg.planned-agg.committed)+(overB?' (over)':'')+' · Contingency '+C.money(agg.contingency)+' · Change orders '+C.money(agg.changeOrders)+' · Forecast = committed + contingency + change orders. All values Committed/Planned — posted cash lives on the Cash Ledger.</span>'+(pfRO?'':'<button class="btn btn-primary btn-sm" data-pf-new-proj>'+icon("plus",13)+' New Construction</button>')+'</div></div></div>';
-      html += '<div class="grid grid-2 mb-24"><div class="card card-pad"><h3>Receivables &amp; Due Schedule</h3>';
-      if (ov) {
-        html += '<div class="pf-ledger-summary">'
-          +'<div><span>Receivables</span><b class="pf-in">'+C.money(ov.presell.receivables)+'</b></div>'
-          +'<div><span>Collected</span><b>'+C.money(ov.presell.collected)+'</b></div>'
-          +'<div><span>Due soon</span><b class="pf-out">'+C.money(ov.presell.dueTotal)+'</b></div>'
-          +'<div><span>Overdue</span><b class="pf-out">'+C.money(ov.presell.overdueTotal)+'</b></div></div>';
-        if (!(ov.presell.units||0)) html += '<p class="dim tiny mt-8">No presell units yet — receivables come from scheduled presell collections.</p>';
-        if (ov.due.upcoming.length) html += '<div class="table-wrap mt-8"><table class="data"><tr><th>Due date</th><th>Item</th><th class="num">Amount</th></tr>'+ ov.due.upcoming.slice(0,5).map(it=>'<tr><td>'+esc(it.dueDate)+'</td><td>'+esc(it.label)+'</td><td class="num">'+C.money(it.amount)+'</td></tr>').join('')+'</table></div>';
-        if (ov.due.overdue.length) html += '<div class="notice-banner mt-8">'+icon("bell",12)+' <span>'+ov.due.overdue.length+' overdue payment(s) totaling '+C.money(ov.presell.overdueTotal)+' — review presell schedules.</span></div>';
-      } else html += '<p class="dim">Rollup unavailable.</p>';
-      html += '</div>';
-      html += '<div class="card card-pad"><h3>Payables &amp; Debt</h3>' + (ov?
-        '<div class="pf-ledger-summary">'
-        +'<div><span>Payables</span><b class="pf-out">'+C.money(ov.construction.payables)+'</b></div>'
-        +'<div><span>Retention held</span><b class="pf-out">'+C.money(ov.construction.retention)+'</b></div>'
-        +'<div><span>Debt</span><b class="pf-out">'+C.money(ov.deals.debt)+'</b></div>'
-        +'<div><span>Acquisition cost</span><b>'+C.money(ov.deals.acquisitionCost)+'</b></div></div>'
-        +'<p class="dim tiny mt-8">Invested capital (Acquisition + development): <b>'+C.money(ov.deals.investedCapital)+'</b>. Payables = Committed − Paid. Amounts are Actual unless stated otherwise.</p>'
-        : '<p class="dim">Rollup unavailable.</p>') + '</div></div>';
-      html += '<div class="notice-banner">'+icon("info",14)+' <span>Cash ledger is <b>real on save</b> (admin, per your choice). Posted entries affect balance immediately. Use <b>Reversal</b> to correct posted mistakes — no silent edits.</span></div>';
-    }
+    const cloudNote = !pfCloudWiring.loaded && pfCloud() && pfCloudWiring.missing ? '<p class="office-hint" data-pf-cloud>These records are kept on this device only. The office database does not have a place for them yet.</p>' : "";
+    let html = '<div class="office-clients office-money"><div class="hero"><div><h1>Portfolio</h1><p>What you own, the cash behind it and what it earns.</p></div><div class="actions"><button class="btn btn-ghost" data-view="wizard">' + icon("plus", 15) + " Add an investment</button></div></div>" + cloudNote;
+    if (pfRO) html += '<p class="office-hint pf-ro-banner">You can read this page. Only the Super Admin can add or change money records.</p>';
+    const tabs = [["overview","Overview"],["assets","What I own"],["cashflow","Cash plan"],["ledger","Cash book"],["construction","Building"],["docs","Receipts"]];
+    html += '<div class="office-shows" role="group" aria-label="Parts of My investments">' + tabs.map(t => '<button type="button" class="office-show' + (state.portfolioTab === t[0] ? " active" : "") + '" data-ptab="' + t[0] + '" aria-pressed="' + (state.portfolioTab === t[0]) + '">' + t[1] + "</button>").join("") + "</div>";
+    // OVERVIEW: four figures first, then what is coming in, what is to pay, and what it earns.
+    if (state.portfolioTab==="overview") html += pfOverviewHTML(L, accBalance, pfRO);
     // ASSETS
     if (state.portfolioTab==="assets") {
-      html += '<div class="card card-pad"><h3 class="mb-16">Assets (linked deals)</h3>';
-      if (!state.deals.length) html += '<div class="empty"><h3>No properties yet</h3><p>Create your first investment to build your portfolio.</p><button class="btn btn-primary" data-view="wizard">'+icon("plus",15)+' New Investment</button></div>';
+      html += '<div class="card card-pad"><h3 class="mb-8">What I own</h3>';
+      if (!state.deals.length) html += '<div class="empty"><h3>Nothing here yet</h3><p>Add the first property you bought or plan to buy.</p><button class="btn btn-primary" data-view="wizard">'+icon("plus",15)+' Add an investment</button></div>';
       else {
-        html += '<div class="table-wrap"><table class="data"><tr><th>Property</th><th>Location</th><th>Status</th><th class="num">Investment</th><th class="num">Profit</th><th>Linked</th><th>Actions</th></tr>';
+        html += '<div class="table-wrap"><table class="data"><tr><th>Property</th><th>Location</th><th>Status</th><th class="num">Put in</th><th class="num">Profit</th><th>Also has</th><th>Actions</th></tr>';
         state.deals.forEach(d=>{
           const m=C.model(d.data), rec=C.recommend(d.data);
           const linkedCash=(state.cashEntries||[]).filter(e=> e.linked_asset_id===d.id && e.status==="posted").length;
           const linkedProj=(state.constructionProjects||[]).filter(p=> p.asset_id===d.id).length;
-          html += '<tr><td style="cursor:pointer" data-open-deal="'+d.id+'">'+esc(d.data.property.name)+'</td><td>'+esc(d.data.property.city)+'</td><td>'+statusBadge(d.status)+'</td><td class="num">'+C.money(m.returns.investment)+'</td><td class="num">'+C.money(m.returns.profit)+'</td><td><span class="dim tiny">'+(linkedCash? linkedCash+' cash':'')+(linkedCash&&linkedProj?' · ':'')+(linkedProj? linkedProj+' proj':'')+'</span></td><td><div class="row" style="gap:6px"><button class="btn btn-ghost btn-sm" data-pf-asset-cf="'+d.id+'" title="Asset cash-flow timeline">'+icon("chart",13)+' Cash Flow</button><button class="btn btn-ghost btn-sm" data-edit-deal="'+d.id+'">'+icon("edit",13)+'</button><button class="btn btn-danger btn-sm" data-delete-deal="'+d.id+'">'+icon("trash",13)+'</button></div></td></tr>';
+          html += '<tr><td style="cursor:pointer" data-open-deal="'+d.id+'">'+esc(d.data.property.name)+'</td><td>'+esc(d.data.property.city)+'</td><td>'+statusBadge(d.status)+'</td><td class="num">'+C.money(m.returns.investment)+'</td><td class="num">'+C.money(m.returns.profit)+'</td><td><span class="dim tiny">'+[linkedCash? RECORDS.plural(linkedCash,'cash record') : '', linkedProj? RECORDS.plural(linkedProj,'building project') : ''].filter(Boolean).join(', ')+'</span></td><td><div class="row" style="gap:6px"><button class="btn btn-ghost btn-sm" data-pf-asset-cf="'+d.id+'">Its cash</button><button class="btn btn-ghost btn-sm" data-edit-deal="'+d.id+'">Edit</button><button class="btn btn-ghost btn-sm" data-delete-deal="'+d.id+'" aria-label="Delete">'+icon("trash",15)+'</button></div></td></tr>';
         });
         html += '</table></div>';
       }
       html += '</div>';
       // Asset cash-flow timeline (date-ordered, actual + estimated, source-linked)
       const atlSel = state.portfolioAssetCashflowId && (state.deals||[]).some(d=>d.id===state.portfolioAssetCashflowId) ? state.portfolioAssetCashflowId : ((state.deals||[])[0]&&(state.deals||[])[0].id||"");
-      html += '<div class="card card-pad mt-16"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap"><div><h3>Asset Cash-Flow Timeline</h3><p class="dim tiny">Actual posted cash linked to this asset/deal plus Estimated deal-model records (acquisition, financing, owner equity, projected revenue). Never combine the two into one number.</p></div><label class="field" style="min-width:220px"><span>Asset</span><select class="input" id="pf-asset-cf-sel">'+(state.deals||[]).map(d=>'<option value="'+esc(d.id)+'"'+(d.id===atlSel?' selected':'')+'>'+esc(d.data.property.name)+'</option>').join("")+'</select></label></div>';
+      html += '<div class="card card-pad mt-16"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap"><div><h3>The cash of one property, by date</h3><p class="dim">Money that really moved is marked Actual. The rest is Estimated from the plan, so do not add the two together.</p></div><label class="field" style="min-width:220px"><span>Property</span><select class="input" id="pf-asset-cf-sel">'+(state.deals||[]).map(d=>'<option value="'+esc(d.id)+'"'+(d.id===atlSel?' selected':'')+'>'+esc(d.data.property.name)+'</option>').join("")+'</select></label></div>';
       if(!(state.deals||[]).length) html += '<p class="dim mt-8">No linked assets yet — create an investment first.</p>';
       else {
         const adeal = (state.deals||[]).find(d=>d.id===atlSel);
         const atl = L && L.assetTimeline ? L.assetTimeline({ assetId: adeal.id, asset: (function(){ try{ const m=C.model(adeal.data); return { label: adeal.data.property.name, acquisition: m.acquisition.acquisitionCost||0, loan: m.acquisition.loanAmount||0, invested: (m.acquisition.acquisitionCost||0)+(m.returns.totalDevCost||0), acquiredAt: adeal.data.acquiredAt||adeal.created_at, projectedProfit: statusKey(adeal.status)==="sold"?0:(m.returns.profit||0), projectedAt: adeal.data.projectedAt||adeal.created_at, realizedProfit: statusKey(adeal.status)==="sold"?(m.returns.profit||0):0 }; }catch(e){ return {}; } })(), entries: state.cashEntries, today: new Date().toISOString().slice(0,10) }) : null;
         const tt = atl.totals;
         html += '<div class="pf-ledger-summary">'
-          +'<div><span>Paid cost (actual)</span><b>'+C.money(tt.paidCost)+'</b></div>'
-          +'<div><span>Remaining cost (est.)</span><b>'+C.money(tt.remainingCost)+'</b></div>'
-          +'<div><span>Debt (loan, est.)</span><b class="pf-out">'+C.money(tt.debt)+'</b></div>'
-          +'<div><span>Posted income</span><b class="pf-in">'+C.money(tt.postedIncome)+'</b></div>'
-          +'<div><span>Posted expenses</span><b class="pf-out">'+C.money(tt.postedExpenses)+'</b></div>'
-          +'<div><span>Projected revenue</span><b>'+C.money(tt.projectedRevenue)+'</b></div>'
-          +'<div><span>Realized profit</span><b class="pf-in">'+C.money(tt.realizedProfit)+'</b></div></div>';
+          +'<div><span>Paid so far</span><b>'+C.money(tt.paidCost)+'</b></div>'
+          +'<div><span>Still to spend, about</span><b>'+C.money(tt.remainingCost)+'</b></div>'
+          +'<div><span>Loan, about</span><b class="pf-out">'+C.money(tt.debt)+'</b></div>'
+          +'<div><span>Money in</span><b class="pf-in">'+C.money(tt.postedIncome)+'</b></div>'
+          +'<div><span>Money out</span><b class="pf-out">'+C.money(tt.postedExpenses)+'</b></div>'
+          +'<div><span>Sales expected, about</span><b>'+C.money(tt.projectedRevenue)+'</b></div>'
+          +'<div><span>Profit made</span><b class="pf-in">'+C.money(tt.realizedProfit)+'</b></div></div>';
         const rows = (atl && atl.events) || [];
-        html += '<div class="table-wrap mt-8 pf-ledger-table-wrap"><table class="data"><tr><th>Date</th><th>Item</th><th class="num">Amount</th><th>Account</th><th>Basis</th><th>Source</th><th>Proof</th></tr>';
+        html += '<div class="table-wrap mt-8 pf-ledger-table-wrap"><table class="data"><tr><th>Date</th><th>Item</th><th class="num">Amount</th><th>Account</th><th>Actual or estimate</th><th>From</th><th>Receipt</th></tr>';
         if(!rows.length) html += '<tr><td colspan="7" class="dim">No actual entries or deal estimates for ' + esc(atl.label) + '.</td></tr>';
         else rows.forEach(ev=>{
           const accLabel = (state.portfolioAccounts||[]).find(a=>a.id===ev.accountId);
           const basisBadge = ev.actual? '<span class="badge green">Actual</span>' : '<span class="badge gray" title="Deal-model estimate — not posted cash">Estimated</span>';
           html += '<tr data-pf-asset-event data-pf-entry="'+esc(ev.id)+'" data-pf-entry-actual="'+(ev.actual?'1':'0')+'"><td>'+esc(ev.date||'')+'</td><td>'+esc(ev.label)+(ev.description? '<div class="tiny dim">'+esc(ev.description)+'</div>':'')+'</td><td class="num"><span class="'+(ev.direction==="out"?'pf-out':'pf-in')+'">'+C.money(ev.amount)+'</span></td><td class="tiny">'+esc(accLabel?accLabel.label:(ev.accountId||"—"))+'</td><td>'+basisBadge+'</td><td class="tiny">'+esc(ev.ref||ev.source||"—")+'</td><td class="tiny">'+(ev.proof? ev.proof+' proof':'-')+'</td></tr>';
         });
-        html += '</table></div><p class="dim tiny mt-8">Green "Actual" rows are posted ledger entries and affect cash; gray "Estimated" rows are deal-model projections and never touch the balance. Click an actual row to open it in the ledger.</p>';
+        html += '</table></div><p class="dim tiny mt-8">Tap an Actual row to open it in the cash book.</p>';
       }
       html += '</div>';
     }
     // LEDGER
     if (state.portfolioTab==="ledger") {
       const entries=(state.cashEntries||[]).slice().sort((a,b)=> String(b.entry_date||b.created_at).localeCompare(String(a.entry_date||a.created_at)));
-      html += '<div class="card card-pad pf-ledger-shell"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap"><div><h3>Cash Ledger (Investor)</h3><p class="dim tiny">Record actual SEA ESTATES cash movements. Posted entries update the account balance immediately.</p></div><div class="row" style="gap:8px;flex-wrap:wrap">'+(pfRO?'':'<button class="btn btn-primary" data-pf-new-entry>'+icon("plus",14)+' New Cash Entry</button>')+(pfRO?'':'<button class="btn btn-ghost" data-pf-migrate-presell title="Backfill paid presell collections into the ledger">'+icon("download",13)+' Import Presell</button>')+'<button class="btn btn-ghost" data-pf-export-ledger>Export CSV</button></div></div>';
-      html += '<div class="pf-ledger-summary"><div><span>Posted entries</span><b>'+postedEntries.length+'</b></div><div><span>Cash In</span><b class="pf-in">'+C.money(cashIn)+'</b></div><div><span>Cash Out</span><b class="pf-out">'+C.money(cashOut)+'</b></div><div><span>Current cash</span><b>'+C.money(totalCash)+'</b></div></div>';
+      html += '<div class="card card-pad pf-ledger-shell"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap"><div><h3>Cash book</h3><p class="dim">Every peso in and out. A posted record changes the balance at once.</p></div><div class="row" style="gap:8px;flex-wrap:wrap">'+(pfRO?'':'<button class="btn btn-primary" data-pf-new-entry>'+icon("plus",14)+' Add money in or out</button>')+(pfRO?'':'<button class="btn btn-ghost" data-pf-migrate-presell><span>Bring in pre-selling payments</span></button>')+'<button class="btn btn-ghost" data-pf-export-ledger>'+icon("download",15)+' Download</button></div></div>';
+      html += '<div class="pf-ledger-summary"><div><span>Records</span><b>'+postedEntries.length+'</b></div><div><span>Money in</span><b class="pf-in">'+C.money(cashIn)+'</b></div><div><span>Money out</span><b class="pf-out">'+C.money(cashOut)+'</b></div><div><span>Cash now</span><b>'+C.money(totalCash)+'</b></div></div>';
 const FL=(state.cashLedgerFilters)||{};
-      html += '<div class="pf-ledger-filters" aria-label="Ledger filters"><label class="field"><span>Account</span><select class="input" id="pf-filter-acc"><option value="">All accounts</option>'+(state.portfolioAccounts||[]).map(a=>'<option value="'+esc(a.id)+'"'+(String(FL.accountId||"")===a.id?' selected':'')+'>'+esc(a.label)+'</option>').join("")+'</select></label><label class="field"><span>Direction</span><select class="input" id="pf-filter-dir"><option value="">Cash In & Out</option><option value="in"'+(FL.direction==="in"?' selected':'')+'>Cash In</option><option value="out"'+(FL.direction==="out"?' selected':'')+'>Cash Out</option></select></label><label class="field"><span>Status</span><select class="input" id="pf-filter-status"><option value="">All statuses</option><option value="draft"'+(FL.status==="draft"?' selected':'')+'>Draft</option><option value="pending"'+(FL.status==="pending"?' selected':'')+'>Pending</option><option value="posted"'+(FL.status==="posted"?' selected':'')+'>Posted</option><option value="reversed"'+(FL.status==="reversed"?' selected':'')+'>Reversed</option><option value="voided"'+(FL.status==="voided"?' selected':'')+'>Voided</option></select></label><label class="field pf-ledger-search"><span>Search</span><input class="input" id="pf-search" value="'+esc(FL.search||"")+'" placeholder="Description, counterparty, reference"></label><label class="field"><span>From</span><input class="input" id="pf-date-from" type="date" value="'+esc(FL.from||"")+'"></label><label class="field"><span>To</span><input class="input" id="pf-date-to" type="date" value="'+esc(FL.to||"")+'"></label><button class="btn btn-ghost" type="button" data-pf-clear-filters>Clear filters</button></div>';
-      html += '<div class="row mt-8" style="justify-content:space-between;gap:8px;align-items:center"><span class="dim tiny" id="pf-ledger-count">Showing '+entries.length+' entries</span><span class="dim tiny">Posted balance only · PHP</span></div>';
+      const flOn=["accountId","direction","status","search","from","to"].some(k=>FL[k]);
+      html += '<details class="office-fold" data-fold="cash-find"'+(leadFolds["cash-find"]!=null? (leadFolds["cash-find"]? " open":"") : (flOn? " open":""))+'><summary><span>Find a record</span></summary>'+'<div class="pf-ledger-filters" aria-label="Find a record"><label class="field"><span>Account</span><select class="input" id="pf-filter-acc"><option value="">All accounts</option>'+(state.portfolioAccounts||[]).map(a=>'<option value="'+esc(a.id)+'"'+(String(FL.accountId||"")===a.id?' selected':'')+'>'+esc(a.label)+'</option>').join("")+'</select></label><label class="field"><span>Direction</span><select class="input" id="pf-filter-dir"><option value="">Cash In & Out</option><option value="in"'+(FL.direction==="in"?' selected':'')+'>Cash In</option><option value="out"'+(FL.direction==="out"?' selected':'')+'>Cash Out</option></select></label><label class="field"><span>Status</span><select class="input" id="pf-filter-status"><option value="">All statuses</option><option value="draft"'+(FL.status==="draft"?' selected':'')+'>Draft</option><option value="pending"'+(FL.status==="pending"?' selected':'')+'>Pending</option><option value="posted"'+(FL.status==="posted"?' selected':'')+'>Posted</option><option value="reversed"'+(FL.status==="reversed"?' selected':'')+'>Reversed</option><option value="voided"'+(FL.status==="voided"?' selected':'')+'>Voided</option></select></label><label class="field pf-ledger-search"><span>Search</span><input class="input" id="pf-search" value="'+esc(FL.search||"")+'" placeholder="Description, counterparty, reference"></label><label class="field"><span>From</span><input class="input" id="pf-date-from" type="date" value="'+esc(FL.from||"")+'"></label><label class="field"><span>To</span><input class="input" id="pf-date-to" type="date" value="'+esc(FL.to||"")+'"></label><button class="btn btn-ghost" type="button" data-pf-clear-filters>Clear</button></div></details>';
+      html += '<div class="row mt-8" style="justify-content:space-between;gap:8px;align-items:center"><span class="dim tiny" id="pf-ledger-count">Showing '+entries.length+' entries</span></div>';
       html += '<div class="table-wrap mt-8 pf-ledger-table-wrap"><table class="data pf-ledger-table"><thead><tr><th>Date</th><th>Account</th><th>Direction</th><th class="num">Amount</th><th>Purpose</th><th>Linked</th><th>Proof</th><th>Status</th><th class="num">Balance</th><th>Actions</th></tr></thead><tbody>';
-      if(!entries.length) html+='<tr><td colspan="10" class="dim">No entries — create Cash In or Cash Out.</td></tr>';
+      if(!entries.length) html+='<tr><td colspan="10" class="dim">Nothing written yet. Add the first money in or out.</td></tr>';
       else {
         // running balance per account for display
         const balMap={}; const accMap={}; (state.portfolioAccounts||[]).forEach(a=>{ balMap[a.id]=Number(a.opening_balance||0); accMap[a.id]=a.label; });
@@ -6180,22 +6119,22 @@ const FL=(state.cashLedgerFilters)||{};
           const stClass= isRev||(e.status==="posted"&&revOf)? "gray" : e.status==="posted"? "green" : e.status==="draft"? "gold" : e.status==="pending"? "blue" : e.status==="voided"? "red" : "gray";
           const dirLabel= isRev? "Reversal" : (e.direction==="in"?"Cash In":"Cash Out");
 let actions;
-            if(pfRO){ actions='<span class="dim tiny" title="Posting, reverse, void, purge need admin/super-admin">owner only</span>'; }
+            if(pfRO){ actions='<span class="dim tiny" >Super Admin only</span>'; }
             else {
             actions='<div class="row" style="gap:4px">';
             if(isRev || (e.status==="posted"&&revOf)){ actions+='<span class="tiny dim">locked</span>'; }
-            else if(e.status==="draft"||e.status==="pending"){ actions+='<button class="btn btn-ghost btn-sm" data-pf-edit-entry="'+e.id+'" title="Edit draft">'+icon("edit",12)+'</button><button class="btn btn-danger btn-sm" data-pf-del-entry="'+e.id+'" title="Void entry">'+icon("trash",12)+'</button>'; }
-            else if(e.status==="posted"){ actions+='<button class="btn btn-ghost btn-sm" data-pf-reverse="'+e.id+'" title="Reverse entry">'+icon("undo",12)+'</button>'; }
-            else if(e.status==="voided"){ actions+='<button class="btn btn-danger btn-sm" data-pf-purge-entry="'+e.id+'" title="Permanently delete voided entry">'+icon("trash",12)+'</button>'; }
+            else if(e.status==="draft"||e.status==="pending"){ actions+='<button class="btn btn-ghost btn-sm" data-pf-edit-entry="'+e.id+'" title="Change this draft">Edit</button><button class="btn btn-ghost btn-sm" data-pf-del-entry="'+e.id+'" title="Cancel this draft">Cancel</button>'; }
+            else if(e.status==="posted"){ actions+='<button class="btn btn-ghost btn-sm" data-pf-reverse="'+e.id+'" title="Undo it with an opposite record">Reverse</button>'; }
+            else if(e.status==="voided"){ actions+='<button class="btn btn-ghost btn-sm" data-pf-purge-entry="'+e.id+'" title="Delete it for good">Delete</button>'; }
             actions+='</div>';
             }
           html += '<tr data-pf-ledger-row data-pf-entry-id="'+esc(e.id)+'" data-account="'+esc(e.accountId)+'" data-direction="'+esc(e.direction)+'" data-status="'+esc(displayStatus)+'" data-date="'+esc(e.entry_date||"")+'" data-search="'+esc([e.description,e.counterparty,e.reference_no,e.purpose,e.subcategory].join(" ").toLowerCase())+'"><td>'+esc(e.entry_date||'')+'</td><td>'+esc(accName)+'</td><td><span class="badge '+(e.direction==="in"?"green":"gold")+'">'+dirLabel+(revOf?' <span class="dim tiny" title="Reversed">&#x21A9;</span>':'')+'</span></td><td class="num">'+C.money(e.amount)+'</td><td>'+esc(purpose||'-')+'</td><td>'+linked+'</td><td>'+proof+'</td><td><span class="badge '+stClass+'">'+esc(displayStatus)+'</span></td><td class="num">'+C.money(balAfter[e.id]||0)+'</td><td>'+actions+'</td></tr>';
         });
       }
-      html+='</tbody></table></div><p class="dim tiny mt-8">Cash In increases balance. Cash Out decreases balance and requires one purpose: Project Selling, Construction, or Others. Posted records are corrected with reversal (locked after). Drafts can be edited/voided; voided drafts can be purged. </p>';
+      html+='</tbody></table></div><p class="dim tiny mt-8">A posted record is never changed. To fix a mistake, reverse it and write a new one. Drafts can still be changed.</p>';
       const audits=(state.portfolioAuditEvents||[]).slice().sort((a,b)=>String(b.at).localeCompare(String(a.at))).slice(0,12);
-      html+='<div class="card card-pad mt-16"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h3>Audit Trail</h3><span class="dim tiny">latest '+audits.length+' · every post, edit, reverse, void, purge</span></div>';
-      if(!audits.length) html+='<p class="dim tiny">No audit events yet.</p>';
+      html+='<details class="office-fold" data-fold="cash-log"'+(leadFolds["cash-log"]!=null? (leadFolds["cash-log"]? " open":"") : (false? " open":""))+'><summary><span>Who changed what</span></summary>';
+      if(!audits.length) html+='<p class="dim tiny">Nothing has been changed yet.</p>';
       else {
         html+='<div class="table-wrap mt-8"><table class="data pf-audit-table"><tr><th>When</th><th>Actor</th><th>Action</th><th>Ref</th><th>Detail</th></tr>';
         audits.forEach(a=>{
@@ -6210,8 +6149,8 @@ let actions;
     if (state.portfolioTab==="construction") {
       const L=window.ESPOR || (typeof require!=="undefined"? require("./portfolio_ledger.js"):null);
       const stCls=s=> s==="completed"? "green" : s==="under construction"? "blue" : s==="on hold"? "gold" : s==="archived"? "gray" : "blue";
-      html += '<div class="card card-pad"><div class="row" style="justify-content:space-between;align-items:center"><h3>Construction Projects</h3>'+(pfRO?'':'<button class="btn btn-primary btn-sm" data-pf-new-proj>'+icon("plus",13)+' New Project</button>')+'</div>';
-      if(!(state.constructionProjects||[]).length) html+='<div class="dim mt-8">No projects — link to an asset or presell project.</div>';
+      html += '<div class="card card-pad"><div class="row" style="justify-content:space-between;align-items:center"><h3>Building projects</h3>'+(pfRO?'':'<button class="btn btn-primary btn-sm" data-pf-new-proj>'+icon("plus",15)+' Add a project</button>')+'</div>';
+      if(!(state.constructionProjects||[]).length) html+='<div class="dim mt-8">Nothing is being built. Add a project to follow its budget, builders and bills.</div>';
       else {
         html+='<div class="table-wrap mt-8"><table class="data"><tr><th>Name</th><th>Asset/Presell</th><th>Status</th><th class="num">Contract</th><th class="num">Contingency</th><th class="num">Retention</th><th>Actions</th></tr>';
         (state.constructionProjects||[]).forEach(p=>{
@@ -6379,30 +6318,20 @@ html+='</div></div>';
       const badges={ "Posted":"green", "Committed":"blue", "Receivable":"gold", "Payable":"red", "Projected":"purple", "Forecast":"blue", "Estimated":"gray" };
       const basisBadge=(b)=> '<span class="badge '+(badges[b]||"gray")+'" style="font-weight:600">'+esc(b)+'</span>';
       const goLedgerBtn=(dir,txt,cls)=> '<button type="button" class="'+(cls||"pf-cf-link")+'" data-pf-go-ledger="'+esc(dir||"")+'">'+txt+'</button>';
-      html += '<div class="card card-pad"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap"><div><h3>Cash Command Center</h3><p class="dim tiny">Follow every peso from opening balance through posted cash, committed cost, receivables, payables, and projected future flow. Every amount below carries its state: only <b>Posted</b> values are actual cash.</p></div></div><div class="pf-ledger-filters" aria-label="Cash flow filters"><label class="field"><span>From</span><input class="input" id="pf-cf-from" type="date" value="'+esc(CF.from||"")+'"></label><label class="field"><span>To</span><input class="input" id="pf-cf-to" type="date" value="'+esc(CF.to||"")+'"></label><label class="field"><span>Account</span><select class="input" id="pf-cf-account"><option value="">All accounts</option>'+(state.portfolioAccounts||[]).map(a=>'<option value="'+esc(a.id)+'"'+(String(CF.accountId||"")===a.id?' selected':'')+'>'+esc(a.label)+'</option>').join("")+'</select></label><label class="field"><span>Asset</span><select class="input" id="pf-cf-asset"><option value="">All assets</option>'+(state.deals||[]).map(d=>'<option value="'+esc(d.id)+'"'+(String(CF.assetId||"")===d.id?' selected':'')+'>'+esc(d.data.property.name)+'</option>').join("")+'</select></label><label class="field"><span>Project</span><select class="input" id="pf-cf-project"><option value="">All projects</option>'+(state.constructionProjects||[]).map(p=>'<option value="'+esc(p.id)+'"'+(String(CF.projectId||"")===p.id?' selected':'')+'>'+esc(p.name||p.id)+'</option>').join("")+'</select></label><label class="field"><span>Pre-selling</span><select class="input" id="pf-cf-presell"><option value="">All pre-selling</option>'+(state.presellProjects||[]).map(p=>'<option value="'+esc(p.id)+'"'+(String(CF.presellProjectId||"")===p.id?' selected':'')+'>'+esc(p.name||p.id)+'</option>').join("")+'</select></label><button class="btn btn-ghost" type="button" data-pf-cf-clear>Clear</button></div>';
+      html += '<div class="card card-pad"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap"><div><h3>Cash plan</h3><p class="dim">What you have now, what is agreed, and what is still to come.</p></div></div>'+'<details class="office-fold" data-fold="cash-plan-find"'+(leadFolds["cash-plan-find"]!=null? (leadFolds["cash-plan-find"]? " open":"") : (["from","to","accountId","assetId","projectId","presellProjectId"].some(k=>CF[k])? " open":""))+'><summary><span>Choose dates, an account or a property</span></summary>'+'<div class="pf-ledger-filters" aria-label="Choose dates, an account or a property"><label class="field"><span>From</span><input class="input" id="pf-cf-from" type="date" value="'+esc(CF.from||"")+'"></label><label class="field"><span>To</span><input class="input" id="pf-cf-to" type="date" value="'+esc(CF.to||"")+'"></label><label class="field"><span>Account</span><select class="input" id="pf-cf-account"><option value="">All accounts</option>'+(state.portfolioAccounts||[]).map(a=>'<option value="'+esc(a.id)+'"'+(String(CF.accountId||"")===a.id?' selected':'')+'>'+esc(a.label)+'</option>').join("")+'</select></label><label class="field"><span>Asset</span><select class="input" id="pf-cf-asset"><option value="">All assets</option>'+(state.deals||[]).map(d=>'<option value="'+esc(d.id)+'"'+(String(CF.assetId||"")===d.id?' selected':'')+'>'+esc(d.data.property.name)+'</option>').join("")+'</select></label><label class="field"><span>Project</span><select class="input" id="pf-cf-project"><option value="">All projects</option>'+(state.constructionProjects||[]).map(p=>'<option value="'+esc(p.id)+'"'+(String(CF.projectId||"")===p.id?' selected':'')+'>'+esc(p.name||p.id)+'</option>').join("")+'</select></label><label class="field"><span>Pre-selling</span><select class="input" id="pf-cf-presell"><option value="">All pre-selling</option>'+(state.presellProjects||[]).map(p=>'<option value="'+esc(p.id)+'"'+(String(CF.presellProjectId||"")===p.id?' selected':'')+'>'+esc(p.name||p.id)+'</option>').join("")+'</select></label><button class="btn btn-ghost" type="button" data-pf-cf-clear>Clear</button></div>';
       if(!cc) html += '<p class="dim mt-8">Cash-flow rules are not loaded.</p>';
       else {
         const P=cc.posted;
-        html += '<div class="pf-ledger-summary mt-8">'
-          +'<div><span class="row" style="justify-content:space-between;align-items:center">Opening cash '+basisBadge(P.basis)+'</span><b>'+goLedgerBtn("", C.money(P.opening))+'</b></div>'
-          +'<div><span class="row" style="justify-content:space-between;align-items:center">Posted Cash In '+basisBadge(P.basis)+'</span><b class="pf-in">'+goLedgerBtn("in", C.money(P.cashIn))+'</b></div>'
-          +'<div><span class="row" style="justify-content:space-between;align-items:center">Posted Cash Out '+basisBadge(P.basis)+'</span><b class="pf-out">'+goLedgerBtn("out", C.money(P.cashOut))+'</b></div>'
-          +'<div><span class="row" style="justify-content:space-between;align-items:center">Net movement '+basisBadge(P.basis)+'</span><b class="'+(P.net>=0?'pf-in':'pf-out')+'">'+goLedgerBtn("", C.money(P.net))+'</b></div>'
-          +'<div><span class="row" style="justify-content:space-between;align-items:center">Closing cash '+basisBadge(P.basis)+'</span><b>'+goLedgerBtn("", C.money(P.closing))+'</b></div>'
-          +'<div><span class="row" style="justify-content:space-between;align-items:center">Committed unpaid '+basisBadge(cc.committed.basis)+'</span><b class="pf-out">'+C.money(cc.committed.committedUnpaid)+'</b></div>'
-          +'<div><span class="row" style="justify-content:space-between;align-items:center">Receivables '+basisBadge(cc.receivables.basis)+'</span><b>'+C.money(cc.receivables.total)+'</b></div>'
-          +'<div><span class="row" style="justify-content:space-between;align-items:center">Payables due '+basisBadge(cc.payables.basis)+'</span><b class="pf-out">'+C.money(cc.payables.due)+'</b></div>'
-          +'<div><span class="row" style="justify-content:space-between;align-items:center">Projected future inflow '+basisBadge(cc.projected.basis)+'</span><b>'+C.money(cc.projected.inflow)+'</b></div>'
-          +'<div><span class="row" style="justify-content:space-between;align-items:center">Projected future outflow '+basisBadge(cc.projected.outflowBasis)+'</span><b class="pf-out">'+C.money(cc.projected.outflow)+'</b></div>'
-          +'<div><span class="row" style="justify-content:space-between;align-items:center">Available after committed '+basisBadge(cc.availableAfterCommitted.basis)+'</span><b>'+C.money(cc.availableAfterCommitted.amount)+'</b></div>'
-          +'<div><span class="row" style="justify-content:space-between;align-items:center">Debt '+basisBadge(cc.debt.basis)+'</span><b class="pf-out">'+C.money(cc.debt.principal)+'</b></div></div>';
-        html += '<p class="dim tiny mt-8">Closing <b>'+C.money(P.closing)+'</b> = opening '+C.money(P.opening)+' + posted in '+C.money(P.cashIn)+' − posted out '+C.money(P.cashOut)+'. Financing proceeds across '+cc.debt.dealCount+' deal(s): <b>'+C.money(cc.debt.financingProceeds)+'</b> (Estimated). Projected/projected-forecast values are <b>not cash on hand</b> — do not net them into the closing figure.</p>';
-        html += '<div class="notice-banner mt-8">'+icon("info",14)+' <span>Actual vs future: <b>Posted / Committed / Receivable / Payable</b> are today\'\'s real positions; <b>Projected / Forecast / Estimated</b> are forward-looking and must never be interpreted as received cash.</span></div>';
+        html += recordsPaint().figures([["Cash now", goLedgerBtn("", C.money(P.closing)), "Posted in the cash book", P.closing<0], ["Buyers still owe you", C.money(cc.receivables.total), "Scheduled payments"], ["To pay now", C.money(cc.payables.due), "Bills that are due", cc.payables.due>0], ["Left after what you agreed to pay", C.money(cc.availableAfterCommitted.amount), "Cash now less "+C.money(cc.committed.committedUnpaid), cc.availableAfterCommitted.amount<0]]);
+        html += clientsPaint().fold("Every figure", clientsPaint().facts([
+          ["Cash at the start", goLedgerBtn("", C.money(P.opening))], ["Money in", goLedgerBtn("in", C.money(P.cashIn))], ["Money out", goLedgerBtn("out", C.money(P.cashOut))], ["In less out", goLedgerBtn("", C.money(P.net))],
+          ["Agreed with builders, not paid yet", C.money(cc.committed.committedUnpaid)], ["Expected to come in later, a forecast", C.money(cc.projected.inflow)], ["Expected to go out later, a forecast", C.money(cc.projected.outflow)],
+          ["Loans, an estimate", C.money(cc.debt.principal)]])+'<p class="dim">Only posted money is real cash. A forecast is never added to it.</p>', !!leadFolds["cash-every"], 'data-fold="cash-every"');
         // monthly rollup
         const months = cc.months || [];
-        html += '<h4 class="mt-16 mb-8">Monthly Rollup</h4>';
-        html += '<div class="table-wrap pf-ledger-table-wrap"><table class="data"><tr><th>Month</th><th class="num">Opening</th><th class="num">Cash In</th><th class="num">Cash Out</th><th class="num">Net</th><th class="num">Closing</th><th class="num">Projected In</th></tr>';
-        if(!months.length) html += '<tr><td colspan="7" class="dim">No activity in the selected range.</td></tr>';
+        html += '<h4 class="mt-16 mb-8">Month by month</h4>';
+        html += '<div class="table-wrap pf-ledger-table-wrap"><table class="data"><tr><th>Month</th><th class="num">At the start</th><th class="num">In</th><th class="num">Out</th><th class="num">In less out</th><th class="num">At the end</th><th class="num">Expected in</th></tr>';
+        if(!months.length) html += '<tr><td colspan="7" class="dim">No money moved in these dates.</td></tr>';
         else months.forEach(mo=>{
           html += '<tr><td>'+esc(mo.month)+'</td><td class="num">'+C.money(mo.opening)+'</td><td class="num">'+C.money(mo.cashIn)+'</td><td class="num">'+C.money(mo.cashOut)+'</td><td class="num"><span class="'+(mo.net>=0?'pf-in':'pf-out')+'">'+C.money(mo.net)+'</span></td><td class="num"><b>'+C.money(mo.closing)+'</b></td><td class="num">'+C.money(mo.projectedIn)+'</td></tr>';
         });
@@ -6410,10 +6339,10 @@ html+='</div></div>';
       }
       html += '</div>';
       // Pre-selling project cash flow
-      html += '<div class="card card-pad mt-16"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap"><div><h3>Pre-Selling Project Cash Flow</h3><p class="dim tiny">Collections count once per paid schedule; a paid schedule is never double counted against its ledger cash entry.</p></div><label class="field" style="min-width:240px"><span>Pre-selling project</span><select class="input" id="pf-presell-cf-sel"><option value="">— Select project —</option>'+(state.presellProjects||[]).map(p=>'<option value="'+esc(p.id)+'"'+(String(state.presellProjectCashflowId||"")===p.id?' selected':'')+'>'+esc(p.name||p.id)+'</option>').join("")+'</select></label></div>';
+      html += '<div class="card card-pad mt-16"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap"><div><h3>The cash of one pre-selling project</h3><p class="dim">What its buyers have paid and still owe.</p></div><label class="field" style="min-width:240px"><span>Pre-selling project</span><select class="input" id="pf-presell-cf-sel"><option value="">Choose a project</option>'+(state.presellProjects||[]).map(p=>'<option value="'+esc(p.id)+'"'+(String(state.presellProjectCashflowId||"")===p.id?' selected':'')+'>'+esc(p.name||p.id)+'</option>').join("")+'</select></label></div>';
       const pselProj = state.presellProjectCashflowId && (state.presellProjects||[]).find(p=>p.id===state.presellProjectCashflowId);
-      if(!(state.presellProjects||[]).length) html += '<p class="dim mt-8">No pre-selling projects — add one and generate a unit schedule to see its cash flow.</p>';
-      else if(!pselProj) html += '<p class="dim mt-8">Choose a project to see collections, expected-by-month inflow, construction cost, and projected margin.</p>';
+      if(!(state.presellProjects||[]).length) html += '<p class="dim mt-8">No pre-selling project yet.</p>';
+      else if(!pselProj) html += '<p class="dim mt-8">Choose a project to see its buyers\' payments, building cost and expected profit.</p>';
       else {
         const sc = L && L.presellCashflow ? L.presellCashflow({ projectId:pselProj.id, project:pselProj, units:state.presellUnits, payments:state.presellPayments, entries:state.cashEntries, constructionProjects:state.constructionProjects, phases:state.constructionPhases, today:todayISO }) : null;
         if(sc){
@@ -6468,8 +6397,8 @@ html+='</div></div>';
       });
       proofs.sort((a,b)=> String(b.proof.uploadedAt||"").localeCompare(String(a.proof.uploadedAt||"")));
       const catSet=[]; proofs.forEach(x=>{ const c=x.proof.category||"other"; if(catSet.indexOf(c)<0) catSet.push(c); });
-      html+='<div class="card card-pad"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap"><div><h3>Proofs &amp; Documents</h3><p class="dim tiny">Attach a receipt, deposit slip, transfer confirmation, contract, or invoice on any Cash In/Out (max 5MB, JPG/PNG/GIF/WEBP/PDF). Local mode keeps a downsized private copy in this browser; signed-in mode uses private Supabase Storage — never public URLs.</p></div><label class="field pf-proof-filter-label" style="min-width:170px"><span>Category</span><select class="input" id="pf-proof-category-filter"><option value="">All categories</option>'+catSet.map(c=>'<option value="'+esc(c)+'">'+esc(PROOF_CAT_LABEL[c]||c)+'</option>').join("")+'</select></label></div>';
-      if(!proofs.length) html+='<p class="dim mt-8">No proofs yet — open a Cash Entry and attach one before saving.</p>';
+      html+='<div class="card card-pad"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap"><div><h3>Receipts and papers</h3><p class="dim">Add a receipt, deposit slip, contract or bill to a cash record. Pictures or PDF, up to 5 MB. Nobody outside the office can open them.</p></div><label class="field pf-proof-filter-label" style="min-width:170px"><span>Kind</span><select class="input" id="pf-proof-category-filter"><option value="">All kinds</option>'+catSet.map(c=>'<option value="'+esc(c)+'">'+esc(PROOF_CAT_LABEL[c]||c)+'</option>').join("")+'</select></label></div>';
+      if(!proofs.length) html+='<p class="dim mt-8">No receipt yet. Open the cash book, add money in or out, and attach one before saving.</p>';
       else {
         html+='<div class="pf-proof-grid mt-8" id="pf-proof-list">';
         proofs.forEach(x=>{
@@ -6494,7 +6423,7 @@ html+='</div></div>';
       }
       html+='</div>';
     }
-    return html;
+    return html + "</div>";
   }
   // Portfolio helpers (Scenario A — Investor)
   const PROOF_CAT_LABEL = { receipt:"Receipt", deposit_slip:"Deposit slip", transfer_confirmation:"Transfer confirmation", contract:"Contract", invoice:"Invoice", other:"Other" };
@@ -16030,7 +15959,7 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
       '<p class="dim tiny mb-16">Your supervising licensed broker for CRM leads and transactions.</p>' + body + '</div>';
   }
   /* ---- Leads: a list on the left, the picked lead on the right (js/office_clients.js draws it) ---- */
-  const CLIENTS = window.ESREALTY_CLIENTS;
+  const CLIENTS = window.ESREALTY_CLIENTS, RECORDS = window.ESREALTY_RECORDS;
   const leadFolds = {};
   let leadListTop = 0;
   function clientsPaint() { return CLIENTS.painter({ esc, icon }); }
@@ -17337,7 +17266,6 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
         const fu = e.target.closest && e.target.closest("[data-lead-follow]");
         if (fu && (!fu.value || /^20\d\d-/.test(fu.value))) leadSetFollowUp(fu.getAttribute("data-lead-follow"), fu.value);
       });
-      document.addEventListener("toggle", e => { const k = e.target && e.target.getAttribute && e.target.getAttribute("data-fold"); if (k) leadFolds[k] = e.target.open; }, true);
       document.addEventListener("click", e => {
         const mode = e.target.closest("[data-lead-mode]");
         if (mode) { state.leadMode = mode.getAttribute("data-lead-mode"); save(); render(); return; }
@@ -20264,7 +20192,7 @@ const ccBtn = e.target.closest("[data-cc-calc]");
       { k: "id", label: "Valid government-issued ID (buyer & seller)" },
       { k: "tin", label: "TIN certificate / BIR forms" },
       { k: "marriage", label: "Marriage certificate (if married)" },
-      { k: "spa", label: "SPA — Special Power of Attorney (OFW / overseas buyer)" },
+      { k: "spa", label: "Special Power of Attorney (SPA), for a buyer abroad" },
       { k: "income", label: "Proof of income (COE, bank statements, ITR)" },
       { k: "bank", label: "Bank / financing documents or pre-approval" },
       { k: "survey", label: "Latest survey plan (for lots)" },
@@ -20387,121 +20315,88 @@ const ccBtn = e.target.closest("[data-cc-calc]");
     });
     return changed;
   }
-  function txCard(t) {
-    const c = txCompute(t);
-    const lt = txLinkedTitle(t);
-    const can = txCanManage();
-    return '<div class="tx-card card card-pad" data-tx-open="' + esc(t.id) + '">' +
-      '<div class="row spread"><div class="grow"><div class="tx-title">' + esc(t.title || "Untitled transaction") + "</div>" +
-      '<div class="dim tiny">' + esc(t.ref || "") + " · " + esc(t.buyerName || "Buyer") + (t.sellerName ? " ← " + esc(t.sellerName) : "") + (lt ? " · " + esc(lt) : "") + '</div></div><div class="row" style="gap:6px">' +
-      (can ? '<label class="tx-bulk-label" title="Select for bulk actions"><input type="checkbox" aria-label="Select for bulk actions" data-tx-bulk="' + esc(t.id) + '"' + ((window._txBulkSel || []).indexOf(t.id) >= 0 ? " checked" : "") + '></label>' : "") +
-      txStatusBadge(t.stage) + (t.feePaid ? '<span class="badge green">Fee received</span>' : "") + '<button class="btn btn-ghost btn-sm" data-tx-print="' + esc(t.id) + '" title="Print transaction">' + icon("print", 13) + ' Print</button></div></div>' +
-      '<div class="row mt-8" style="gap:16px"><div><div class="tx-price">' + C.money(c.price) + '</div><div class="dim tiny">Price</div></div>' +
-      '<div><div class="tx-price">' + C.money(c.monthly) + '</div><div class="dim tiny">Est. monthly (loan)</div></div>' +
-      '<div><div class="tx-price">' + C.money(c.dpTotal) + '</div><div class="dim tiny">Down payment</div></div></div>' +
-      (t.stage === "doas" || t.stage === "done" ? '<div class="mt-8"><div class="dim tiny">Closing costs (est.)</div><div class="tx-price">' + C.money(txCostEstimator(t).total) + "</div></div>" : "") +
-      "</div>";
+  function recordsPaint() { return RECORDS.painter({ esc, icon }); }
+  /* A page with a list and the picked item beside it (Sales, Commission, Listings, Pre-selling).
+   * On a wide screen a tap redraws only the box, and the list stays where it was scrolled. */
+  const splitTop = {}, rowsShown = {};
+  function splitDrawn(box, key) {
+    const list = $(box + " .office-list");
+    if (list) { list.scrollTop = splitTop[key] || 0; list.addEventListener("scroll", () => { splitTop[key] = list.scrollTop; }, { passive: true }); }
+    linkFieldLabels($(box));
+  }
+  function splitRedraw(box, key, html) { save(); scopedRender(box, html); splitDrawn(box, key); trackScreen(); }
+  function splitPick(box, key, html) {
+    if (!$(box + " .office-split") || !window.matchMedia("(min-width: 1100px)").matches) { save(); render(); return; }
+    splitRedraw(box, key, html());
+  }
+  let salePicking = false;
+  function saleRowOf(t) {
+    const r = { id: t.id, stage: t.stage || "reservation", papers: txClosingMissing(t, "doas"), paid: !!t.feePaid, voided: !!t.voided };
+    return Object.assign(r, { title: t.title || "No name yet", side: C.money(t.price), sub: t.buyerName || "No buyer written yet", flag: RECORDS.saleFlag(r) });
   }
   function txResultsHTML() {
-    const arr = transactionScope().slice().filter(t => !t.voided).sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
-    const can = txCanManage();
-    let inner = arr.length ? '<div class="tx-grid mt-16">' + paginateRows(arr, "transactions").map(txCard).join("") + "</div>" + paginationBar("transactions") : '<div class="card card-pad empty mt-16">' + icon("file", 40) + "<h3>No transactions yet</h3><p>Start a reservation to track a deal through closing.</p></div>";
-    if (arr.length && can && (window._txBulkSel || []).length) {
-      inner = '<div class="card card-pad mb-16" id="tx-bulkbar"><b>' + window._txBulkSel.length + ' selected</b> &nbsp; ' +
-        '<button class="btn btn-ghost btn-sm" data-tx-bulk-act="paid">Mark Fee Received</button>' +
-        '<button class="btn btn-danger btn-sm" data-tx-bulk-act="void">Void</button>' +
-        '<button class="btn btn-ghost btn-sm" data-tx-bulk-act="clear">Clear selection</button></div>' + inner;
-    }
-    return '<div id="tx-results">' + inner + "</div>";
+    const all = transactionScope().slice().sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))), rows = all.map(saleRowOf);
+    const P = clientsPaint(), R = recordsPaint(), can = txCanManage(), picked = all.find(t => t.id === state.txDetail) || null;
+    const n = k => rows.filter(r => RECORDS.saleShow(r) === k).length;
+    if (!rows.length) return P.empty("No sales yet", can ? "Add a sale when a buyer pays a reservation." : "Your broker has no sale that names you yet.", can ? '<button type="button" class="btn btn-primary" data-tx-new>' + icon("plus", 15) + " Add a sale</button>" : "");
+    const show = RECORDS.SALE_SHOWS.some(x => x[0] === state.saleShow && n(x[0])) ? state.saleShow : n("open") ? "open" : n("done") ? "done" : "void";
+    const groups = RECORDS.saleGroups(rows, show), sel = window._txBulkSel || [], here = picked || all.find(t => t.id === groups[0].rows[0].id);
+    const bar = can && salePicking ? '<div class="office-pickbar" id="tx-bulkbar"><b>' + (sel.length ? sel.length + " chosen" : "Tick the sales to change") + "</b>" +
+      (sel.length ? '<button type="button" class="btn btn-ghost" data-tx-bulk-act="paid">Their commission is in</button><button type="button" class="btn btn-ghost" data-tx-bulk-act="void">Cancel them</button>' : "") +
+      '<button type="button" class="btn btn-ghost" data-tx-bulk-act="clear">Stop choosing</button></div>' : "";
+    return R.shows("Which sales to show", "data-sale-show", show, RECORDS.SALE_SHOWS.map(x => [x[0], x[1], n(x[0])])) + bar +
+      P.split(R.rowList(groups, { open: "data-tx-open", here: here.id, more: "data-rows-more", all: rowsShown, pick: can && salePicking ? "data-tx-bulk" : "", picked: sel }), saleItemHTML(here), !!picked, here.title || "Sale");
   }
   function renderTransactions() {
-    if (state.txDetail) {
-      const t = transactionScope().find(x => x.id === state.txDetail);
-      if (t) return renderTransactionDetail(t);
-      state.txDetail = null;
-    }
-    const canManageTx = txCanManage();
-    let html = '<div class="hero"><div><h1>Transactions</h1><p>Reservation &rarr; Contract to Sell &rarr; Deed of Absolute Sale &rarr; Completed, with computation sheets and closing-cost estimates.</p></div>' +
-      '<div class="actions">' + (canManageTx ? '<button class="btn btn-primary" data-tx-new>' + icon("plus", 15) + " New Transaction</button>" : "") + "</div></div>";
-    html += roleIs("agent") ? '<div class="notice-banner">' + icon("shield", 14) + '<span>Read-only: transactions shared by your linked licensed broker, and deals that name you as an agent.</span></div>' : '<div class="notice-banner">' + icon("shield", 14) + ' <span>Computation sheets and transfer-cost figures are <b>estimates only</b>, subject to verification by the LGU, BIR, Registry of Deeds, and notary. This system does not provide legal or tax advice. Have a licensed broker or lawyer review documents before signing.</span></div>';
-    html += txResultsHTML();
-    return html;
+    if (state.txDetail && !transactionScope().some(x => x.id === state.txDetail)) state.txDetail = null;
+    const can = txCanManage(), any = transactionScope().length > 0;
+    return '<div class="office-clients"><div class="hero"><div><h1>Transactions</h1><p>Every sale from reservation to the final deed.</p></div><div class="actions">' +
+      (can && any ? '<button class="btn btn-ghost" data-tx-new>' + icon("plus", 15) + " Add a sale</button>" + moreActions('<button class="btn btn-ghost" data-sale-choose>' + icon("check", 15) + " Change many at once</button>") : "") + "</div></div>" +
+      (roleIs("agent") ? '<p class="office-hint">These are the sales of your broker and the ones that name you. Only the broker can change them.</p>' : "") + '<div id="tx-results">' + txResultsHTML() + "</div></div>";
   }
   // A Super Admin asks the client of a closed deal for a review of each agent on it.
   function txReviewButtons(t) {
     if (!roleIs("super-admin") || (t.stage !== "doas" && t.stage !== "done")) return "";
     const ids = [[t.buyerAgentId, t.buyerAgentName], [t.sellerAgentId, t.sellerAgentName]].filter((x, i, a) => x[0] && a.findIndex(y => y[0] === x[0]) === i);
     if (!ids.length) return "";
-    return '<div class="row mt-8" style="gap:8px;flex-wrap:wrap">' + ids.map(x => '<button class="btn btn-ghost btn-sm" data-tx-review="' + esc(x[0]) + '">' + icon("link", 14) + " Review link for " + esc(x[1] || "the agent") + "</button>").join("") + "</div>";
+    return '<div class="row mt-8" style="gap:8px;flex-wrap:wrap">' + ids.map(x => '<button class="btn btn-ghost btn-sm" data-tx="' + esc(t.id) + '" data-tx-review="' + esc(x[0]) + '">' + icon("link", 14) + " Review link for " + esc(x[1] || "the agent") + "</button>").join("") + "</div>";
   }
   function txRow(k, v) { return "<tr><td>" + k + "</td><td>" + (v === "" || v === null ? "—" : v) + "</td></tr>"; }
-  function renderTransactionDetail(t) {
-    const c = txCompute(t);
-    const est = txCostEstimator(t);
-    const canManageTx = txCanManage();
-    const cl = txDocChecklist();
-    const done = t.checklist || [];
-    const txDocs = vaultDocs("tx", t.id);
-    const checklistPct = cl.length ? Math.round(done.length / cl.length * 100) : 0;
-    const lt = txLinkedTitle(t);
-    const ltLink = lt && t.listingId ? (state.listings || []).find(x => x.id === t.listingId) : null;
-    let html = '<div class="hero"><div><button class="btn btn-ghost btn-sm" data-tx-back>' + icon("back", 13) + " Back to transactions</button>" +
-      '<h1 class="mt-8">' + esc(t.title || "Transaction") + "</h1><div class='row mt-8' style='gap:8px'>" + txStatusBadge(t.stage) + (t.feePaid ? '<span class="badge green">Fee received</span>' : "") + '<span class="badge blue">' + esc(t.ref || "") + "</span></div></div>" +
-      '<div class="actions"><button class="btn btn-ghost btn-sm" data-tx-print="' + esc(t.id) + '">' + icon("print", 14) + ' Print Transaction</button>' +
-      (window.ESREALTY_DOCS ? '<button class="btn btn-ghost btn-sm" data-tx-docs="' + esc(t.id) + '">' + icon("doc", 14) + " Documents</button>" : "") + (canManageTx ? '<button class="btn btn-ghost btn-sm" data-tx-edit="' + esc(t.id) + '">' + icon("edit", 14) + " Edit</button>" +
-      (t.stage !== "done" ? '<button class="btn btn-primary" data-tx-advance="' + esc(t.id) + '">' + icon("arrow", 14) + " Advance to " + esc((txStageCfg(TX_STAGE_ORDER[Math.min(TX_STAGE_ORDER.indexOf(t.stage) + 1, TX_STAGE_ORDER.length - 1)]).label)) + "</button>" : "") +
-      '<button class="btn btn-ghost btn-sm" data-tx-del="' + esc(t.id) + '">' + icon("trash", 14) + " Delete</button>" : "") + "</div></div>";
-    if (t.voided) {
-      html += '<div class="notice-banner err mt-16">' + icon("alert", 14) + ' <span>This transaction was voided on <b>' + esc((t.voidedAt || "").slice(0, 10) || "—") + "</b>" + (t.voidedBy ? " by <b>" + esc(t.voidedBy) + "</b>" : "") + '. It is hidden from the transaction list. Restore it to bring it back.</span>' +
-        '<div class="mt-8"><button class="btn btn-primary btn-sm" data-tx-restore>' + icon("refresh", 14) + " Restore transaction</button></div></div>";
-    }
-    html += '<div class="grid grid-3 mb-24">';
-    html += '<div class="card card-pad" style="grid-column:span 2"><h3>Parties</h3><div class="table-wrap mt-8"><table class="data"><tbody>' +
-      txRow("Linked listing", lt ? (ltLink ? '<a class="link" data-tx-goto-listing="' + esc(ltLink.id) + '">' + esc(lt) + "</a>" : esc(lt)) : "") +
-      txRow("Buyer / Client", t.buyerName) + txRow("Seller / Developer", t.sellerName) +
-      txRow("Handling agent", t.agentName) + txRow("Referral (if any)", t.referralName) +
-      (t.dealKind === "rental" ? txRow("Deal type", "Rental (lease)") : "") +
-      (t.buyerAgentId ? txRow(t.dealKind === "rental" ? "Tenant's agent" : "Buyer's agent", esc(t.buyerAgentName || "")) : "") + (t.sellerAgentId ? txRow(t.dealKind === "rental" ? "Landlord's agent" : "Seller's agent", esc(t.sellerAgentName || "")) : "") +
-      (t.buyerAgentId || t.sellerAgentId ? txRow("On the agents' pages", t.showDeal ? (t.showPrice ? "Listed with price (client agreed)" : "Listed without price (client agreed)") : "Counted, not listed") : "") +
-      txRow("Price", C.money(c.price)) + txRow("Reservation fee", C.money(c.reservationFee)) +
-      (t.reservationDate ? txRow("Reservation date", t.reservationDate) : "") +
-      (t.ctsDate ? txRow("Contract to Sell date", t.ctsDate) : "") +
-      (t.doasDate ? txRow("Deed of Absolute Sale date", t.doasDate) : "") +
-      "</tbody></table></div>" + txReviewButtons(t) + "</div>";
-    html += '<div class="card card-pad"><h3>Milestones</h3><div class="mt-8">' + TX_STAGES.map(s => {
-      const reached = TX_STAGE_ORDER.indexOf(s.value) <= TX_STAGE_ORDER.indexOf(t.stage);
-      return '<div class="tx-milestone' + (reached ? " on" : "") + '"><div class="tx-milestone-dot"></div><div class="grow">' + esc(s.label) + (s.value === t.stage ? " <span class='dim tiny'>current</span>" : "") + "</div></div>";
-    }).join("") + "</div></div>";
-    html += "</div>";
-    html += '<div class="grid grid-3 mb-24">';
-    html += '<div class="card card-pad" style="grid-column:span 2"><h3>Computation Sheet</h3><div class="table-wrap mt-8"><table class="data"><tbody>' +
-      txRow("Price", C.money(c.price)) +
-      txRow("Down payment (" + c.dpPct + "%)", C.money(c.dpTotal)) +
-      txRow("Monthly DP spread", C.money(c.dpMonthly) + " <span class='dim'>× " + c.dpMonths + " months</span>") +
-      txRow("Loan amount (balance)", C.money(c.loan)) +
-      txRow("Financing rate", c.rate + "% annual · " + c.years + " yrs") +
-      txRow("Monthly amortization (est.)", C.money(c.monthly)) +
-      txRow("Total interest (est.)", C.money(c.totalInterest)) +
-      "</tbody></table></div>" +
-      '<h3 class="mt-16">Down Payment Schedule</h3><div class="table-wrap mt-8" style="max-height:260px;overflow:auto"><table class="data"><thead><tr><th>#</th><th>Amount</th><th>Balance</th></tr></thead><tbody>' +
-      c.dpSchedule.map(r => "<tr><td>" + r.m + "</td><td>" + C.money(r.amount) + "</td><td>" + C.money(Math.max(r.balance, 0)) + "</td></tr>").join("") +
-      "</tbody></table></div></div>";
-    html += '<div class="card card-pad"><h3>Transfer Cost Estimator</h3>' +
-      '<div class="table-wrap mt-8"><table class="data"><tbody>' +
-      txRow("Capital Gains Tax (6%)", C.money(est.cgt)) +
-      txRow("Documentary Stamp Tax (1.5%)", C.money(est.dst)) +
-      txRow("Transfer tax (" + est.transferPct + "% LGU)", C.money(est.transferTax)) +
-      txRow("Registration fees", C.money(est.registration)) +
-      txRow("Notarial fees", C.money(est.notarial)) +
-      txRow("Total estimated closing costs", '<b>' + C.money(est.total) + "</b>") +
-      "</tbody></table></div>" +
-      '<div class="notice-banner mt-8">' + icon("shield", 14) + ' Estimates only — verify current BIR rates, LGU transfer tax, and Registry of Deeds fees. CGT/DST are typically seller costs; allocation is negotiable. Not tax or legal advice.</div></div>';
-    html += "</div>";
-    html += '<div class="card card-pad mb-24"><div class="row spread tx-doc-heading"><div><h3>Document Checklist</h3><p class="dim mt-8">Track required buyer, seller, tax, title, and transfer records.</p></div><div class="tx-doc-progress-label"><b>' + done.length + '/' + cl.length + '</b><span>complete</span></div></div><div class="tx-doc-progress"><i style="width:' + checklistPct + '%"></i></div><div class="chk-grid mt-8">' +
-      cl.map(x => { const ch = done.indexOf(x.k) >= 0; return '<label class="ms-chk"><input type="checkbox" data-tx-chk="' + esc(t.id) + '" data-chk-key="' + esc(x.k) + '"' + (ch ? " checked" : "") + (!canManageTx ? " disabled" : "") + "> " + esc(x.label) + (TX_REQUIRED_FOR_CLOSING.indexOf(x.k) >= 0 ? ' <span class="badge gold">needed to close</span>' : "") + "</label>"; }).join("") + "</div></div>";
-    html += '<div class="card card-pad mb-24 tx-documents"><div class="row spread tx-doc-heading"><div><div class="row" style="gap:8px"><h3>Transaction Documents</h3><span class="badge blue">' + txDocs.length + ' file' + (txDocs.length === 1 ? "" : "s") + '</span></div><div class="dim mt-8">Reservation, contracts, title records, BIR clearances, receipts, and closing documents.</div></div>' +
-      (canManageTx ? '<button class="btn btn-primary btn-sm" data-tx-vault="' + esc(t.id) + '">' + icon("folder", 14) + " Manage Documents</button>" : "") + '</div><div class="vault-list tx-vault-list">' +
-      (txDocs.length ? txDocs.map(d => vaultDocRow(d, !canManageTx)).join("") : '<div class="vault-empty compact">' + icon("folder", 28) + '<b>No transaction documents</b><span>Upload the reservation agreement, contracts, title and closing records.</span></div>') + "</div></div>";
+  /* One sale: where it stands, the next step with its button, the papers, the people and the money. */
+  function saleItemHTML(t) {
+    const P = clientsPaint(), R = recordsPaint(), can = txCanManage(), id = esc(t.id), row = saleRowOf(t), next = RECORDS.saleNext(row), c = txCompute(t), est = txCostEstimator(t);
+    const papers = txDocChecklist(), have = t.checklist || [], files = vaultDocs("tx", t.id), l = t.listingId ? (state.listings || []).find(x => x.id === t.listingId) : null;
+    const fold = (key, title, html, on) => P.fold(title, html, key in leadFolds ? leadFolds[key] : !!on, 'data-fold="' + key + '"');
+    const tick = x => '<label class="office-paper"><input type="checkbox" data-tx-chk="' + id + '" data-chk-key="' + esc(x.k) + '"' + (have.indexOf(x.k) >= 0 ? " checked" : "") + (can ? "" : " disabled") + "><span>" + esc(x.label) + "</span></label>";
+    const must = papers.filter(x => TX_REQUIRED_FOR_CLOSING.indexOf(x.k) >= 0), day = v => v ? esc(officeWhen(String(v).slice(0, 10) + "T00:00:00") || v) : "";
+    const act = { advance: "data-tx-advance", paid: "data-tx-fee", restore: "data-tx-restore" }[next.act];
+    let html = '<button type="button" class="btn btn-ghost office-back" data-tx-back>' + icon("back", 16) + " Back to sales</button>" +
+      '<div class="office-item-head"><div><h2>' + esc(t.title || "No name yet") + "</h2><p>" + esc(C.money(c.price) + (t.buyerName ? ", for " + t.buyerName : "")) + "</p></div></div>" +
+      '<div class="office-tags">' + (t.ref ? "<span>" + esc(t.ref) + "</span>" : "") + (t.agentName ? "<span>With " + esc(t.agentName) + "</span>" : "") + (t.dealKind === "rental" ? "<span>Rental</span>" : "") + (t.feePaid ? '<span class="office-done">' + icon("check", 16) + " Commission is in</span>" : "") + "</div>" +
+      (t.voided ? "" : R.steps(RECORDS.STEPS.map(x => x[1]), t.stage === "done" ? RECORDS.STEPS.length : RECORDS.stepAt(t.stage)));
+    if (t.voided) next.text = "Cancelled" + (t.voidedAt ? " on " + officeWhen(t.voidedAt) : "") + (t.voidedBy ? " by " + t.voidedBy : "") + ". " + next.text;
+    html += R.next(next, can && next.act ? '<button type="button" class="btn btn-primary" ' + act + '="' + id + '">' + esc(next.label) + "</button>" : "",
+      next.papers ? '<div class="office-papers">' + must.filter(x => have.indexOf(x.k) < 0).map(tick).join("") + "</div>" : "");
+    html += fold("sale-people", "The people and the dates", P.facts([
+      ["Buyer", esc(t.buyerName || "")], ["Seller", esc(t.sellerName || "")], ["Handled by", esc(t.agentName || "")], ["Referred by", esc(t.referralName || "")],
+      ["Property", l ? esc(l.title) + '<br><button type="button" class="office-chip" data-tx-goto-listing="' + esc(l.id) + '">Open the listing</button>' : ""],
+      ["Kind of deal", t.dealKind === "rental" ? "Rental (lease)" : ""],
+      [t.dealKind === "rental" ? "Tenant's agent" : "Buyer's agent", t.buyerAgentId ? esc(t.buyerAgentName || "") : ""], [t.dealKind === "rental" ? "Landlord's agent" : "Seller's agent", t.sellerAgentId ? esc(t.sellerAgentName || "") : ""],
+      ["On the agents' pages", t.buyerAgentId || t.sellerAgentId ? (t.showDeal ? (t.showPrice ? "Listed with price (client agreed)" : "Listed without price (client agreed)") : "Counted, not listed") : ""],
+      ["Reserved on", day(t.reservationDate)], ["Contract to Sell", day(t.ctsDate)], ["Deed of Sale", day(t.doasDate)]]) + txReviewButtons(t), true);
+    html += fold("sale-papers", "Papers (" + have.length + " of " + papers.length + ")", '<p class="dim">The first five are needed for the deed. The others depend on the buyer and the property.</p><div class="office-papers">' + must.map(tick).join("") + "</div><h4>If it applies</h4>" + '<div class="office-papers">' + papers.filter(x => must.indexOf(x) < 0).map(tick).join("") + "</div>");
+    html += fold("sale-files", "Files (" + files.length + ")", (files.length ? '<div class="vault-list tx-vault-list">' + files.map(d => vaultDocRow(d, !can)).join("") + "</div>" : '<p class="dim">No file yet. Keep the reservation, the contracts, the title and the receipts here.</p>') +
+      (can ? '<button type="button" class="btn btn-ghost" data-tx-vault="' + id + '">' + icon("folder", 15) + " Add or sort files</button>" : ""));
+    html += fold("sale-pays", "What the buyer pays", P.facts([
+      ["Price", C.money(c.price)], ["Reservation fee", C.money(c.reservationFee)], ["Down payment, " + c.dpPct + "%", C.money(c.dpTotal)], ["Each month for the down payment", C.money(c.dpMonthly) + ", " + c.dpMonths + (c.dpMonths === 1 ? " month" : " months")],
+      ["Left for the loan", C.money(c.loan)], ["Loan each month, about", C.money(c.monthly) + '<br><span class="dim">' + esc(c.rate) + "% a year for " + esc(c.years) + (c.years === 1 ? " year" : " years") + "</span>"], ["Interest in all, about", C.money(c.totalInterest)]]) +
+      P.fold("Down payment, month by month", '<div class="table-wrap"><table class="data"><thead><tr><th>Month</th><th class="num">Amount</th><th class="num">Still to pay</th></tr></thead><tbody>' + c.dpSchedule.map(r => "<tr><td>" + r.m + '</td><td class="num">' + C.money(r.amount) + '</td><td class="num">' + C.money(Math.max(r.balance, 0)) + "</td></tr>").join("") + "</tbody></table></div>"));
+    html += fold("sale-costs", "Cost of moving the title, about " + C.money(est.total), P.facts([
+      ["Capital gains tax, 6%", C.money(est.cgt)], ["Documentary stamp tax, 1.5%", C.money(est.dst)], ["Transfer tax, " + est.transferPct + "%", C.money(est.transferTax)], ["Registration", C.money(est.registration)], ["Notary", C.money(est.notarial)]]) +
+      '<p class="dim">An estimate only, not tax or legal advice. Check the current rates with the BIR, the city or town, and the Registry of Deeds. The seller usually pays the first two.</p>');
+    html += fold("sale-more", can ? "Print, edit or cancel" : "Print", '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-tx-print="' + id + '">' + icon("print", 15) + " Print this sale</button>" +
+      (window.ESREALTY_DOCS ? '<button type="button" class="btn btn-ghost" data-tx-docs="' + id + '">' + icon("doc", 15) + " Make a document</button>" : "") +
+      (can ? '<button type="button" class="btn btn-ghost" data-tx-edit="' + id + '">' + icon("edit", 15) + " Edit</button>" + (t.voided ? "" : '<button type="button" class="btn btn-ghost" data-tx-void="' + id + '">Cancel this sale</button>') + '<button type="button" class="btn btn-ghost" data-tx-del="' + id + '">' + icon("trash", 15) + " Delete</button>" : "") + "</div>", true);
     return html;
   }
   /* Deal documents (J5): offer to buy, reservation agreement, exclusive authority to sell, filled
@@ -20797,6 +20692,24 @@ const ccBtn = e.target.closest("[data-cc-calc]");
     save(); render(); toast("Transaction deleted", "err");
     deleteTransactionFromCloud(id);
   }
+  // Cancelled sales leave every total but keep their record; Sales lists them under Cancelled.
+  async function txVoid(ids) {
+    if (!txCanManage()) { toast("You don't have permission to modify transactions", "err"); return; }
+    const list = transactionScope().filter(t => ids.indexOf(t.id) >= 0 && !t.voided), names = list.map(t => t.title || t.ref || t.id);
+    if (!list.length) return;
+    if (!(await confirmModal({ title: list.length === 1 ? "Cancel this sale?" : "Cancel " + list.length + " sales?", message: '"' + names.slice(0, 3).join('", "') + '"' + (names.length > 3 ? " and " + (names.length - 3) + " more" : "") + " will leave the list and every total. You can bring a sale back from Cancelled.", confirmLabel: list.length === 1 ? "Cancel the sale" : "Cancel the sales", danger: true }))) return;
+    const now = new Date().toISOString();
+    list.forEach(t => { t.voided = true; t.voidedAt = now; t.voidedBy = (currentUser && currentUser.name) || "admin"; t.updatedAt = now; persistTransactionToCloud(t); });
+    window._txBulkSel = []; salePicking = false; state.txDetail = null;
+    save(); render(); toast(list.length === 1 ? "Sale cancelled" : list.length + " sales cancelled", "ok");
+  }
+  function txPaid(ids) {
+    if (!txCanManage()) { toast("You don't have permission to modify transactions", "err"); return; }
+    const list = transactionScope().filter(t => ids.indexOf(t.id) >= 0 && !t.feePaid), now = new Date().toISOString();
+    list.forEach(t => { t.feePaid = true; t.updatedAt = now; persistTransactionToCloud(t); });
+    window._txBulkSel = []; salePicking = false;
+    save(); render(); toast(list.length === 1 ? "Commission marked as received" : "Commission marked as received on " + list.length + " sales", "ok");
+  }
   function txToggleCheck(id, key) {
     if (!txCanManage()) return;
     const t = transactionScope().find(x => x.id === id);
@@ -20805,7 +20718,7 @@ const ccBtn = e.target.closest("[data-cc-calc]");
     const i = t.checklist.indexOf(key);
     if (i >= 0) t.checklist.splice(i, 1); else t.checklist.push(key);
     t.updatedAt = new Date().toISOString();
-    save();
+    splitRedraw("#tx-results", "sales", txResultsHTML());
     persistTransactionToCloud(t);
   }
   let txHooked = false;
@@ -20819,9 +20732,17 @@ const ccBtn = e.target.closest("[data-cc-calc]");
         if (pr) { e.stopPropagation(); printTransaction(pr.getAttribute("data-tx-print")); return; }
         const gol = e.target.closest("[data-tx-goto-listing]");
         if (gol) { state.listingDetail = gol.getAttribute("data-tx-goto-listing"); state.view = "listings"; lsStatBump(state.listingDetail, "views"); lsCarIndex = 0; save(); render(); return; }
-        if (e.target.closest(".tx-bulk-label") && !e.target.closest("[data-tx-bulk]")) return; /* the 44 px box around the checkbox selects; it does not open the card */
+        const show = e.target.closest("[data-sale-show]");
+        if (show) { state.saleShow = show.getAttribute("data-sale-show"); state.txDetail = null; splitTop.sales = 0; splitRedraw("#tx-results", "sales", txResultsHTML()); return; }
+        if (e.target.closest("[data-sale-choose]")) { salePicking = true; state.txDetail = null; splitRedraw("#tx-results", "sales", txResultsHTML()); return; }
+        const more = e.target.closest("#tx-results [data-rows-more]");
+        if (more) { rowsShown[more.getAttribute("data-rows-more")] = true; splitRedraw("#tx-results", "sales", txResultsHTML()); return; }
+        const fee = e.target.closest("[data-tx-fee]");
+        if (fee) { txPaid([fee.getAttribute("data-tx-fee")]); return; }
+        const cancel = e.target.closest("[data-tx-void]");
+        if (cancel) { txVoid([cancel.getAttribute("data-tx-void")]); return; }
         const open = e.target.closest("[data-tx-open]");
-        if (open) { state.txDetail = open.getAttribute("data-tx-open"); save(); render(); return; }
+        if (open) { state.txDetail = open.getAttribute("data-tx-open"); splitPick("#tx-results", "sales", txResultsHTML); return; }
         const back = e.target.closest("[data-tx-back]");
         if (back) { state.txDetail = null; save(); render(); return; }
         const nw = e.target.closest("[data-tx-new]");
@@ -20829,7 +20750,7 @@ const ccBtn = e.target.closest("[data-cc-calc]");
         const ed = e.target.closest("[data-tx-edit]");
         if (ed) { openTxEditor(ed.getAttribute("data-tx-edit")); return; }
         const rvl = e.target.closest("[data-tx-review]");
-        if (rvl) { openReviewLink(state.txDetail, rvl.getAttribute("data-tx-review")); return; }
+        if (rvl) { openReviewLink(rvl.getAttribute("data-tx"), rvl.getAttribute("data-tx-review")); return; }
         const adv = e.target.closest("[data-tx-advance]");
         if (adv) { txAdvance(adv.getAttribute("data-tx-advance")); return; }
         const del = e.target.closest("[data-tx-del]");
@@ -20841,17 +20762,18 @@ const ccBtn = e.target.closest("[data-cc-calc]");
         const vl = e.target.closest("[data-tx-vault]");
         if (vl) { openVault("tx", vl.getAttribute("data-tx-vault"), "Transaction Documents"); return; }
         const rest = e.target.closest("[data-tx-restore]");
-        if (rest) { const t = (state.transactions || []).find(x => x.id === state.txDetail); if (t) { t.voided = false; delete t.voidedAt; delete t.voidedBy; t.updatedAt = new Date().toISOString(); save(); } render(); toast("Transaction restored", "ok"); return; }
+        if (rest) { const t = transactionScope().find(x => x.id === rest.getAttribute("data-tx-restore")); if (t && txCanManage()) { t.voided = false; delete t.voidedAt; delete t.voidedBy; t.updatedAt = new Date().toISOString(); state.txDetail = t.id; save(); render(); persistTransactionToCloud(t); toast("The sale is back", "ok"); } return; }
       });
       document.addEventListener("change", e => {
         const ch = e.target.closest("[data-tx-chk]");
         if (ch) txToggleCheck(ch.getAttribute("data-tx-chk"), ch.getAttribute("data-chk-key"));
       });
     }
+    splitDrawn("#tx-results", "sales");
   }
 
   /* ================= COMMISSION + BROKERAGE ADMIN ================= */
-  function brokerageTransactions() { return transactionScope(); }
+  function brokerageTransactions() { return transactionScope().filter(t => !t.voided); }
   function brokerageLeads() { return roleIs("broker") ? leadScope() : (state.leads || []); }
   function brokerageListings() {
     return state.listings || [];
@@ -20879,6 +20801,8 @@ const ccBtn = e.target.closest("[data-cc-calc]");
   /* Payouts (J2): pending -> approved -> paid, with who and when for each step. */
   function payoutMark(id, status) {
     if (!can("payout.approve")) { toast("You don't have permission to approve payouts", "err"); return; }
+    const deal = brokerageTransactions().find(t => t.id === id);
+    if (deal) ensurePayout(deal); // a sale that closed gets its record on the first tap
     const list = state.commission.payouts || [];
     const i = list.findIndex(x => x.transactionId === id);
     if (i < 0 || !brokeragePayouts().some(x => x.transactionId === id)) return;
@@ -20887,7 +20811,7 @@ const ccBtn = e.target.closest("[data-cc-calc]");
       list[i] = COMX() ? COMX().moveTo(list[i], status, who) : Object.assign(list[i], { status: status });
     } catch (e) { toast(e.message, "err"); return; }
     save(); render();
-    toast({ approved: "Payout approved", paid: "Commission marked paid", pending: "Payout back to pending" }[status] || "Saved");
+    toast({ approved: "Commission approved", paid: "Commission marked as paid", pending: "The approval was taken back" }[status] || "Saved");
   }
   function ensurePayout(t) {
     if (t.stage !== "doas" && t.stage !== "done") return;
@@ -20895,23 +20819,6 @@ const ccBtn = e.target.closest("[data-cc-calc]");
     if (!state.commission.payouts.find(x => x.transactionId === t.id)) {
       state.commission.payouts.push({ transactionId: t.id, status: "pending", createdAt: new Date().toISOString() });
     }
-  }
-  function ensurePayoutAll() {
-    brokerageTransactions().forEach(t => ensurePayout(t));
-  }
-  async function payoutGenerateAll(btn) {
-    if (!can("payout.approve")) { toast("You don't have permission to generate payouts", "err"); return; }
-    const missings = brokerageTransactions().filter(t => (t.stage === "doas" || t.stage === "done") && !brokeragePayouts().find(x => x.transactionId === t.id));
-    if (!missings.length) { toast("No closed deals are waiting for a payout"); return; }
-    const confirmed = await confirmModal({
-      title: "Generate pending payouts?",
-      message: "This creates a Pending payout record for each closed deal (DOAS / Completed) that does not have one yet: " + missings.length + " deal(s). You can mark each one Paid individually afterwards.",
-      confirmLabel: "Generate payouts",
-      danger: false
-    });
-    if (!confirmed) return;
-    ensurePayoutAll();
-    save(); render(); toast("Generated pending payouts for " + missings.length + " closed deal(s)", "ok");
   }
   function adminTabAllowed(tab) {
     const capability = { overview: "brokerage.view", commission: "commission.manage", payouts: "payout.approve", analytics: "brokerage.view", cobroke: "brokerage.view", inventory: "inventory.view", compliance: "brokerage.view", ads: "brokerage.view", "value-guide": "brokerage.view", "report-orders": "brokerage.view" };
@@ -21002,51 +20909,31 @@ const ccBtn = e.target.closest("[data-cc-calc]");
     VG_BUILDS.forEach(k => set("vg-cost-" + k, live.construction[k]));
     toast("Form reset to the live calculator values; approve to publish them");
   }
+  /* Co-broker deals: what waits for you, what waits for the other broker, what is agreed, and the rest. */
   function adminCobroke() {
     loadCobroke();
-    const me = currentUser ? currentUser.id : "";
-    const myEmail = currentUser ? String(currentUser.email || "").toLowerCase() : "";
+    const P = clientsPaint(), me = currentUser ? String(currentUser.id) : "", mail = currentUser ? String(currentUser.email || "").toLowerCase() : "";
     const rows = Array.isArray(state.cobrokeAgreements) ? state.cobrokeAgreements.slice().sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || ""))) : [];
-    const canPropose = roleIs("super-admin") || roleIs("broker");
-    let html = '<div class="card card-pad mb-24"><div class="row spread"><h3>Co-Broking Agreements</h3>' +
-      (canPropose ? '<button class="btn btn-primary btn-sm" data-cb-new>' + icon("plus", 14) + " New Agreement</button>" : "") + "</div>" +
-      '<p class="dim tiny mt-8">Share a listing with another licensed broker at an agreed commission split. Standard PH practice is 50 / 50 between listing and selling brokers.</p></div>';
-    const pending = rows.filter(r => r.status === "proposed" && (r.selling_broker_id === me || (r.partner_email || "").toLowerCase() === myEmail) && String(r.listing_broker_id) !== String(me));
-    if (pending.length) {
-      html += '<div class="notice-banner mb-16"><span><b>' + pending.length + ' invitation' + (pending.length === 1 ? "" : "s") + " waiting for your response.</b></span></div>";
-      html += '<div class="card card-pad mb-24"><h3 class="mb-16">Incoming Proposals</h3><div class="table-wrap"><table class="data"><tr><th>Listing</th><th>From</th><th class="num">Your Split</th><th>Notes</th><th>Actions</th></tr>';
-      pending.forEach(r => {
-        html += '<tr><td><b>' + esc(cbListingTitle(r.listing_id)) + "</b></td><td>" + esc(cbPartnerName(r.listing_broker_id, r.partner_email)) + '</td><td class="num"><b>' + Number(r.split_selling_pct) + "%</b></td><td>" + esc(r.notes || "-") + '</td><td><div class="row" style="gap:6px">' +
-          '<button class="btn btn-primary btn-sm" data-cb-accept="' + esc(r.id) + '">Accept</button>' +
-          '<button class="btn btn-danger btn-sm" data-cb-decline="' + esc(r.id) + '">Decline</button></div></td></tr>';
-      });
-      html += "</table></div></div>";
-    }
-    html += '<div class="card card-pad"><h3 class="mb-16">All Agreements</h3>';
-    if (!rows.length) {
-      html += '<p class="dim">No co-broking agreements yet. Propose one from a published listing to another broker.</p>';
-    } else {
-      html += '<div class="table-wrap"><table class="data"><tr><th>Listing</th><th>Counterparty</th><th>Your Side</th><th class="num">Your %</th><th>Status</th><th>Actions</th></tr>';
-      rows.forEach(r => {
-        const iAmOwner = String(r.listing_broker_id) === String(me);
-        const counterparty = iAmOwner ? cbPartnerName(r.selling_broker_id, r.partner_email) : cbPartnerName(r.listing_broker_id, "");
-        const myPct = iAmOwner ? r.split_listing_pct : r.split_selling_pct;
-        const side = iAmOwner ? "Listing broker" : "Selling broker";
-        const m = { proposed: ["Proposed", "gold"], accepted: ["Accepted", "green"], declined: ["Declined", "red"], completed: ["Completed", "purple"], cancelled: ["Cancelled", "red"] };
-        const c = m[r.status] || [r.status, "blue"];
-        html += '<tr><td><b>' + esc(cbListingTitle(r.listing_id)) + "</b></td><td>" + esc(counterparty) + "</td><td>" + esc(side) + '</td><td class="num">' + Number(myPct) + '%</td><td><span class="badge ' + c[1] + '">' + esc(c[0]) + "</span></td><td><div class=\"row\" style=\"gap:6px\">";
-        if (r.status === "accepted") html += '<button class="btn btn-primary btn-sm" data-cb-complete="' + esc(r.id) + '">Mark Completed</button>';
-        if (r.status === "proposed" && iAmOwner) html += '<button class="btn btn-danger btn-sm" data-cb-cancel="' + esc(r.id) + '">Cancel</button>';
-        html += "</div></td></tr>";
-      });
-      html += "</table></div>";
-    }
-    html += "</div>";
-    return html;
+    const add = roleIs("super-admin") || roleIs("broker") ? '<button type="button" class="btn ' + (rows.length ? "btn-ghost" : "btn-primary") + '" data-cb-new>' + icon("plus", 15) + " Share a listing</button>" : "";
+    if (!rows.length) return '<div class="office-clients office-narrow">' + P.empty("No shared deals yet", "Share one of your listings with another licensed broker and agree how to split the commission. Half each is usual.", add) + "</div>";
+    const said = { declined: "Declined", completed: "Finished", cancelled: "Cancelled" };
+    const group = r => { const mine = String(r.listing_broker_id) === me; return r.status === "proposed" ? (!mine && (String(r.selling_broker_id) === me || String(r.partner_email || "").toLowerCase() === mail) ? "you" : "them") : r.status === "accepted" ? "on" : "past"; };
+    let main = false;
+    const row = r => {
+      const mine = String(r.listing_broker_id) === me, who = mine ? cbPartnerName(r.selling_broker_id, r.partner_email) : cbPartnerName(r.listing_broker_id, ""), pct = Number(mine ? r.split_listing_pct : r.split_selling_pct), g = group(r), id = esc(r.id);
+      const first = !main && g === "you"; if (first) main = true;
+      return '<li class="office-ask" data-cobroke="' + id + '"><div class="office-row-top"><b>' + esc(cbListingTitle(r.listing_id)) + "</b><span>You get " + pct + '%</span></div><p class="office-row-sub">' + esc(who === "Broker" ? "With another broker" : "With " + who) + ". " + (mine ? "Your listing" : "Their listing, you bring the buyer") + "." + (said[r.status] ? " " + said[r.status] + "." : "") + "</p>" + (r.notes ? '<p class="office-said">' + esc(r.notes) + "</p>" : "") +
+        (g === "you" ? '<div class="office-buttons"><button type="button" class="btn ' + (first ? "btn-primary" : "btn-ghost") + '" data-cb-accept="' + id + '">Accept</button><button type="button" class="btn btn-ghost" data-cb-decline="' + id + '">Decline</button></div>'
+          : g === "on" ? '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-cb-complete="' + id + '">The deal is done</button></div>'
+          : g === "them" && mine ? '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-cb-cancel="' + id + '">Take it back</button></div>' : "") + "</li>";
+    };
+    const box = (title, list) => list.length ? '<section class="office-rows"><h2>' + title + " <span>" + list.length + "</span></h2><ul>" + list.map(row).join("") + "</ul></section>" : "", by = g => rows.filter(r => group(r) === g), past = by("past");
+    return '<div class="office-clients office-narrow"><div class="office-bar-top">' + add + "</div>" + box("Waiting for your answer", by("you")) + box("Waiting for the other broker", by("them")) + box("Agreed", by("on")) +
+      (past.length ? P.fold("Finished or declined (" + past.length + ")", '<div class="office-rows"><ul>' + past.map(row).join("") + "</ul></div>", !!leadFolds["cb-past"], 'data-fold="cb-past"') : "") + "</div>";
   }
   function cbListingTitle(listingId) {
     const l = brokerageListings().find(x => x.id === listingId);
-    return (l && l.title) || listingId;
+    return (l && l.title) || "A listing that is no longer here";
   }
   function cbPartnerName(uid, emailFallback) {
     if (uid) {
@@ -21177,7 +21064,7 @@ const ccBtn = e.target.closest("[data-cc-calc]");
       '<div class="actions"><button class="btn btn-ghost btn-sm" data-tl-toggle>' + icon("moon", 14) + (lang === "fil" ? " English" : " Filipino") + "</button></div></div>";
     if (roleIs("broker")) html += '<div class="notice-banner">' + icon("shield", 14) + '<span><b>Private brokerage workspace:</b> transactions, commissions, payouts, and team leads belong to ' + esc((currentUser && currentUser.name) || "this broker") + '. Listings and Inventory use the shared catalog.</span></div>';
     html += '<div class="tabs-row mb-16">' + tabs.map(x => '<button class="tab-btn' + (tab === x[0] ? " on" : "") + '" data-admin-tab="' + x[0] + '">' + x[1] + "</button>").join("") + "</div>";
-    html += '<div id="admin-body">' + (tab === "overview" ? adminOverview() : tab === "commission" ? adminCommission() : tab === "payouts" ? adminPayouts() : tab === "cobroke" ? adminCobroke() : tab === "analytics" ? adminAnalytics() : tab === "inventory" ? adminInventory() : tab === "compliance" ? adminCompliance() : tab === "ads" ? renderAds() : tab === "value-guide" ? adminValueGuide() : tab === "report-orders" ? adminReportOrders() : "") + "</div>";
+    html += '<div id="admin-body">' + (tab === "overview" ? adminOverview() : tab === "commission" ? adminCommission() : tab === "payouts" ? adminCommission() : tab === "cobroke" ? adminCobroke() : tab === "analytics" ? adminAnalytics() : tab === "inventory" ? adminInventory() : tab === "compliance" ? adminCompliance() : tab === "ads" ? renderAds() : tab === "value-guide" ? adminValueGuide() : tab === "report-orders" ? adminReportOrders() : "") + "</div>";
     return html;
   }
   /* Paid Location Business Report orders (js/report_orders.js). The file is fetched the first
@@ -21206,23 +21093,42 @@ const ccBtn = e.target.closest("[data-cc-calc]");
       "</tbody></table></div></div>";
     return html;
   }
+  /* Commission: every closed sale, who gets what, and whether it is approved or paid. One page for
+   * what used to be Commission and Payouts; the usual shares and the statement are folded below. */
+  function comPayout(t) { return brokeragePayouts().find(x => x.transactionId === t.id) || { transactionId: t.id, status: "pending" }; }
+  function comRowsHTML() {
+    const P = clientsPaint(), R = recordsPaint();
+    const deals = closedTransactions().slice().sort((a, b) => String(COMX().closedOn(b)).localeCompare(String(COMX().closedOn(a)))), pick = deals.find(t => t.id === state.comPick) || null;
+    if (!deals.length) return P.empty("No commission yet", "When a sale reaches the Deed of Sale, its commission shows here.", navAllowed("transactions") ? '<button type="button" class="btn btn-ghost" data-office-open="page|sales">Open Sales</button>' : "");
+    const rows = deals.map(t => { const c = commissionFor(t), p = comPayout(t), bad = c.split && !c.split.ok; return { id: t.id, status: p.status || "pending", title: t.title || t.ref || "Sale", side: C.money(c.gross), sub: "Closed " + officeWhen(COMX().closedOn(t) + "T00:00:00") + (t.agentName ? ", " + t.agentName : ""), flag: bad ? "The shares do not add up" : p.status === "paid" ? (p.paidAt ? "Paid " + officeWhen(p.paidAt) : "Paid") : "", late: bad }; });
+    const groups = RECORDS.payGroups(rows), here = pick || deals.find(t => t.id === groups[0].rows[0].id);
+    const sum = st => C.money(rows.filter(r => r.status === st).reduce((x, r) => x + commissionFor(deals.find(t => t.id === r.id)).gross, 0));
+    return '<div class="office-sums-row">' + R.figures([["To approve", sum("pending"), RECORDS.plural(rows.filter(r => r.status === "pending").length, "sale")], ["Approved, to pay", sum("approved"), RECORDS.plural(rows.filter(r => r.status === "approved").length, "sale")], ["Paid", sum("paid"), RECORDS.plural(rows.filter(r => r.status === "paid").length, "sale")]]) + "</div>" +
+      P.split(R.rowList(groups, { open: "data-com-open", here: here.id, more: "data-rows-more", all: rowsShown }), comItemHTML(here), !!pick, here.title || "Commission");
+  }
+  function comItemHTML(t) {
+    const P = clientsPaint(), R = recordsPaint(), c = commissionFor(t), sp = c.split, p = comPayout(t), id = esc(t.id), st = p.status || "pending", next = RECORDS.payNext(st, can("payout.approve"));
+    const btn = (to, label, cls) => '<button type="button" class="btn ' + cls + '" data-payout="' + id + '" data-payout-status="' + to + '">' + esc(label) + "</button>";
+    const when = [p.approvedBy ? "Approved by " + p.approvedBy + (p.approvedAt ? ", " + officeWhen(p.approvedAt) : "") : "", p.paidAt ? "Paid " + officeWhen(p.paidAt) : ""].filter(Boolean).join(". ");
+    if (sp && !sp.ok) { next.title = "Fix the shares first"; next.text = sp.problems.join(". ") + "."; next.to = ""; }
+    else if (st !== "pending" && when) next.text = when + "." + (st === "approved" ? " " + next.text : "");
+    const as = { agent: "Agent", referral: "Referred the buyer", cobroke: "Other broker", broker: "The brokerage" };
+    const parts = (sp ? sp.parts : []).map(x => ({ name: x.role === "broker" ? "The brokerage" : x.name, value: x.amount, amount: C.money(x.net), note: (x.role === "broker" ? "" : as[x.role] + ", ") + C.numFmt(x.pct) + (x.ofGross ? "% off the top" : "%") + (x.withheld > 0 ? ". " + C.money(x.amount) + " less " + C.money(x.withheld) + " tax" : "") }));
+    return '<button type="button" class="btn btn-ghost office-back" data-com-back>' + icon("back", 16) + " Back to commissions</button>" +
+      '<div class="office-item-head"><div><h2>' + esc(t.title || t.ref || "Sale") + "</h2><p>" + esc(C.money(c.gross) + ", " + (sp ? C.numFmt(sp.grossPct) : c.settings.grossPct) + "% of " + C.money(t.price)) + "</p></div></div>" +
+      '<div class="office-tags">' + (t.ref ? "<span>" + esc(t.ref) + "</span>" : "") + "<span>Closed " + esc(officeWhen(COMX().closedOn(t) + "T00:00:00")) + "</span>" + (sp && sp.custom ? "<span>Has its own shares</span>" : "") + "</div>" +
+      R.next(next, (next.to && can("payout.approve") ? btn(next.to, next.label, "btn-primary") : "") + (next.undo && can("payout.approve") ? btn(next.undo, next.undoLabel, "btn-ghost") : "")) +
+      '<section class="office-who"><h3>Who gets what</h3>' + R.shares(parts) + '<div class="office-buttons">' + (can("commission.manage") ? '<button type="button" class="btn btn-ghost" data-com-split="' + id + '">' + icon("edit", 15) + " Change the shares</button>" : "") +
+      (navAllowed("transactions") ? '<button type="button" class="btn btn-ghost" data-office-open="sale|' + id + '">Open the sale</button>' : "") + "</div></section>";
+  }
   function adminCommission() {
-    const s = commissionSettings();
-    const rows = closedTransactions().map(t => { const c = commissionFor(t); return { t: t, c: c }; });
-    let html = '<div class="card card-pad mb-24"><h3>Commission Settings</h3><p class="dim mt-8">Splits are applied automatically to every closed deal (DOAS / Completed).</p><div class="grid grid-3 mt-8">' +
-      '<div class="field"><label>Gross commission (%)</label><input class="input input-num" id="com-gross" type="text" inputmode="decimal" value="' + s.grossPct + '"></div>' +
-      '<div class="field"><label>Broker share (%)</label><input class="input input-num" id="com-broker" type="text" inputmode="decimal" value="' + s.brokerShare + '"></div>' +
-      '<div class="field"><label>Agent share (%)</label><input class="input input-num" id="com-agent" type="text" inputmode="decimal" value="' + s.agentShare + '"></div>' +
-      '<div class="field"><label>Referral share (%)</label><input class="input input-num" id="com-referral" type="text" inputmode="decimal" value="' + s.referralShare + '"></div>' +
-      '<div class="field"><label>Withholding tax on payouts to people (%)</label><input class="input input-num" id="com-wht" type="text" inputmode="decimal" value="' + C.num(s.withholdingPct, 0) + '"><div class="field-hint">Taken from what agents, referrers and co-broke partners are paid. Ask your accountant which rate applies; 0 means none is shown.</div></div>' +
-      "</div>" +
-      '<p class="dim tiny mt-8">Broker, agent and referral shares must add up to 100%. When a deal has no referrer, the referral share goes to the broker. A deal can have its own rate, split and co-broke partner: use Edit split below.</p>' +
-      "<button class='btn btn-primary mt-8' data-com-save>" + icon("check", 15) + " Save Settings</button></div>";
-    html += '<div class="card card-pad"><h3>Commission Register</h3>' + (rows.length ?
-      '<div class="table-wrap mt-8"><table class="data"><thead><tr><th>Transaction</th><th>Price</th><th>Gross (₱)</th><th>Co-broke (₱)</th><th>Broker (₱)</th><th>Agent (₱)</th><th>Referral (₱)</th><th>Status</th><th></th></tr></thead><tbody>' +
-      rows.map(r => { const p = brokeragePayouts().find(x => x.transactionId === r.t.id); const sp = r.c.split; return "<tr><td>" + esc(r.t.title || r.t.ref) + (sp && sp.custom ? ' <span class="badge blue">own split</span>' : "") + (sp && !sp.ok ? '<div class="dim tiny" style="color:var(--red)">' + esc(sp.problems.join(". ")) + "</div>" : "") + "</td><td>" + C.money(r.t.price) + "</td><td>" + C.money(r.c.gross) + "</td><td>" + (r.c.cobrokeAmt ? C.money(r.c.cobrokeAmt) : "—") + "</td><td>" + C.money(r.c.brokerAmt) + "</td><td>" + C.money(r.c.agentAmt) + "</td><td>" + C.money(r.c.referralAmt) + "</td><td>" + payoutBadge(p) + "</td><td>" + (can("commission.manage") ? '<button class="btn btn-ghost btn-sm" data-com-split="' + esc(r.t.id) + '">Edit split</button>' : "") + "</td></tr>"; }).join("") +
-      "</tbody></table></div>" : '<div class="dim mt-8">No closed deals yet — commissions appear automatically once a transaction reaches DOAS or Completed.</div>') + "</div>";
-    return html;
+    const P = clientsPaint(), s = commissionSettings(), box = (id, label, v, hint) => '<div class="field"><label for="' + id + '">' + label + '</label><input class="input input-num" id="' + id + '" type="text" inputmode="decimal" value="' + v + '">' + (hint ? '<div class="field-hint">' + hint + "</div>" : "") + "</div>";
+    const fold = (key, title, html) => P.fold(title, html, !!leadFolds[key], 'data-fold="' + key + '"');
+    return '<div class="office-clients"><div id="com-results">' + comRowsHTML() + '</div><div class="office-below">' +
+      fold("com-statement", "Statement for one person", commissionStatementCard()) +
+      (can("commission.manage") ? fold("com-usual", "The usual shares", '<p class="dim">Used for every sale that has no shares of its own. The three shares must add up to 100%. When nobody referred the buyer, that share goes to the brokerage.</p><div class="grid grid-3">' +
+        box("com-gross", "Commission on the price (%)", s.grossPct) + box("com-broker", "Brokerage share (%)", s.brokerShare) + box("com-agent", "Agent share (%)", s.agentShare) + box("com-referral", "Referral share (%)", s.referralShare) +
+        box("com-wht", "Tax kept from what people are paid (%)", C.num(s.withholdingPct, 0), "Ask your accountant which rate applies. 0 means none.") + '</div><button type="button" class="btn btn-ghost" data-com-save>' + icon("check", 15) + " Save the shares</button>") : "") + "</div></div>";
   }
   /* Commission statement (J2): one person's deals closed in a month, with their share, withholding
    * and net, ready to print or send. */
@@ -21232,10 +21138,10 @@ const ccBtn = e.target.closest("[data-cc-calc]");
     for (let i = 0; i < 12; i++) { const k = new Date(d.getFullYear(), d.getMonth() - i, 1); months.push([k.getFullYear() + "-" + String(k.getMonth() + 1).padStart(2, "0"), k.toLocaleDateString("en-US", { month: "long", year: "numeric" })]); }
     const month = state.comStMonth || months[0][0];
     const people = COMX().peopleIn(brokerageTransactions(), commissionSettings(), month);
-    return '<div class="card card-pad mb-24" data-com-statement-card><h3>Commission statement</h3><p class="dim tiny mt-8">One person\'s deals closed in a month: their share, withholding tax and what they receive.</p>' +
-      '<div class="row mt-8" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><div class="field"><label for="com-st-month">Month</label><select class="input" id="com-st-month">' + months.map(m => '<option value="' + m[0] + '"' + (m[0] === month ? " selected" : "") + ">" + esc(m[1]) + "</option>").join("") + "</select></div>" +
+    return '<div data-com-statement-card><p class="dim">One person\'s sales that closed in a month: their share, the tax and what they receive.</p>' +
+      '<div class="office-asks"><div class="field"><label for="com-st-month">Month</label><select class="input" id="com-st-month">' + months.map(m => '<option value="' + m[0] + '"' + (m[0] === month ? " selected" : "") + ">" + esc(m[1]) + "</option>").join("") + "</select></div>" +
       '<div class="field"><label for="com-st-person">Person</label><select class="input" id="com-st-person">' + (people.length ? people.map(n => '<option value="' + esc(n) + '">' + esc(n) + "</option>").join("") : '<option value="">Nobody this month</option>') + "</select></div>" +
-      '<button class="btn btn-primary" data-com-statement' + (people.length ? "" : " disabled") + ">" + icon("print", 14) + " Open statement</button></div></div>";
+      '<button type="button" class="btn btn-ghost" data-com-statement' + (people.length ? "" : " disabled") + ">" + icon("print", 14) + " Open the statement</button></div></div>";
   }
   function closeComModal() { const m = $("#com-modal"); if (m) m.remove(); }
   function comModal(title, body, foot) {
@@ -21316,32 +21222,6 @@ const ccBtn = e.target.closest("[data-cc-calc]");
     if (typeof persistTransactionToCloud === "function") await persistTransactionToCloud(t);
     closeComModal(); render();
     toast(reset ? "This deal uses the default split" : "Split saved for this deal");
-  }
-  function payoutBadge(p) {
-    const st = (p && p.status) || "pending";
-    return st === "paid" ? '<span class="badge green">Paid' + (p.paidAt ? " · " + esc(new Date(p.paidAt).toLocaleDateString()) : "") + "</span>"
-      : st === "approved" ? '<span class="badge blue">Approved</span>' : '<span class="badge gold">Pending</span>';
-  }
-  function payoutActions(p) {
-    if (!can("payout.approve")) return "";
-    const id = esc(p.transactionId), b = (st, label, cls) => '<button class="btn ' + (cls || "btn-ghost") + ' btn-sm" data-payout="' + id + '" data-payout-status="' + st + '">' + label + "</button>";
-    const st = p.status || "pending";
-    return '<div class="row" style="gap:6px;flex-wrap:wrap">' + (st === "pending" ? b("approved", "Approve", "btn-primary") : st === "approved" ? b("paid", "Mark paid", "btn-primary") + b("pending", "Back to pending") : b("approved", "Undo paid")) + "</div>";
-  }
-  function adminPayouts() {
-    const transactions = brokerageTransactions();
-    const payouts = brokeragePayouts().slice().reverse();
-    const missings = transactions.filter(t => (t.stage === "doas" || t.stage === "done") && !brokeragePayouts().find(x => x.transactionId === t.id));
-    const pendingCount = payouts.filter(p => p.status === "pending").length;
-    let html = commissionStatementCard() + '<div class="card card-pad"><div class="row" style="gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap"><h3>Payout History</h3>' +
-      '<button class="btn btn-primary btn-sm" data-payouts-generate' + (missings.length ? "" : " disabled") + '>' + icon("play", 13) + " Generate pending payouts" + (missings.length ? " (" + missings.length + ")" : "") + "</button></div>" +
-      (pendingCount ? '<div class="dim tiny mt-4">' + pendingCount + " payout(s) still pending — mark them paid individually below.</div>" : "") +
-      (payouts.length ?
-      '<div class="table-wrap mt-8"><table class="data"><thead><tr><th>Transaction</th><th>Gross commission</th><th>Status</th><th>Next step</th></tr></thead><tbody>' +
-      payouts.map(p => { const t = transactions.find(x => x.id === p.transactionId); const c = t ? commissionFor(t) : { gross: 0 }; return "<tr><td>" + esc((t && t.title) || p.transactionId) + "</td><td>" + C.money(c.gross) + "</td><td>" + payoutBadge(p) +
-        (p.approvedBy ? '<div class="dim tiny">Approved by ' + esc(p.approvedBy) + (p.approvedAt ? ", " + esc(new Date(p.approvedAt).toLocaleDateString()) : "") + "</div>" : "") + "</td><td>" + payoutActions(p) + "</td></tr>"; }).join("") +
-      "</tbody></table></div>" : '<div class="dim mt-8">No payouts yet.</div>') + "</div>";
-    return html;
   }
   async function loadTeamPerformance() {
     if (state.teamPerformanceLoaded) return;
@@ -21517,8 +21397,11 @@ const ccBtn = e.target.closest("[data-cc-calc]");
         if (e.target.closest("[data-com-statement]")) { openCommissionStatement(); return; }
         const po = e.target.closest("[data-payout]");
         if (po) { payoutMark(po.getAttribute("data-payout"), po.getAttribute("data-payout-status")); return; }
-        const pgen = e.target.closest("[data-payouts-generate]");
-        if (pgen) { payoutGenerateAll(pgen); return; }
+        const deal = e.target.closest("[data-com-open]");
+        if (deal) { state.comPick = deal.getAttribute("data-com-open"); splitPick("#com-results", "commission", comRowsHTML); return; }
+        if (e.target.closest("[data-com-back]")) { state.comPick = null; save(); render(); return; }
+        const more = e.target.closest("#com-results [data-rows-more]");
+        if (more) { rowsShown[more.getAttribute("data-rows-more")] = true; splitRedraw("#com-results", "commission", comRowsHTML()); return; }
         const tl = e.target.closest("[data-tl-toggle]");
         if (tl) { toggleLang(); return; }
         const ld = e.target.closest("[data-ls-dev]");
@@ -21549,6 +21432,7 @@ const ccBtn = e.target.closest("[data-cc-calc]");
         if (crej) { const hit = complianceStepAt(crej.getAttribute("data-comp-reject")); if (hit) complianceResolveStep(hit.r, hit.step, "rejected"); return; }
       });
     }
+    splitDrawn("#com-results", "commission");
     if (state.view === "admin" && state.adminTab === "inventory" && Date.now() - (state.invLastSynced || 0) > 10000) refreshAdminInventory();
     if (state.view === "admin" && state.adminTab === "compliance" && Date.now() - (state.compLastAgentRun || 0) > 10000) complianceRunAll(true);
   }

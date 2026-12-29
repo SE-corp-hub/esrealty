@@ -44,8 +44,7 @@
     ] },
     { id: "money", label: "Money", fil: "Pera", icon: "dollar", pages: [
       { id: "sales", label: "Sales", fil: "Mga benta", about: "Every sale from reservation to the final deed.", parts: [{ view: "transactions" }] },
-      { id: "commission", label: "Commission", fil: "Komisyon", about: "The commission on each sale and how it is shared.", parts: [admin("commission")] },
-      { id: "payouts", label: "Payouts", fil: "Mga bayad", about: "Commission to approve and pay out.", parts: [admin("payouts")] },
+      { id: "commission", label: "Commission", fil: "Komisyon", about: "Who gets what from each closed sale, and what is still to approve or pay.", firstOnly: true, parts: [admin("commission"), admin("payouts")] },
       { id: "cobroke", label: "Co-broker deals", fil: "Mga co-broker", about: "Sales shared with another broker.", parts: [admin("cobroke")] },
       { id: "investments", label: "My investments", fil: "Mga puhunan ko", about: "What you own, the cash behind it and what it earns.", parts: [{ view: "portfolio" }] }
     ] },
@@ -159,7 +158,7 @@
       add("payment", "today", "Check the payment " + p.name + " sent", dot(p.amount, p.forWhat), "", 0, { open: ["rentals", "payments", "submitted"] });
     });
     (input.payouts || []).forEach(function (p) {
-      add("payout", "soon", (p.approved ? "Pay" : "Approve") + " the commission for " + p.title, p.approved ? "Approved, not paid yet" : "The sale is closed", "", 0, { open: ["page", "payouts"] });
+      add("payout", "soon", (p.approved ? "Pay" : "Approve") + " the commission for " + p.title, p.approved ? "Approved, not paid yet" : "The sale is closed", "", 0, { open: ["page", "commission"] });
     });
     (input.repairs || []).forEach(function (r) {
       add("repair", r.fromTenant ? "today" : "soon", "Repair: " + r.title, r.where, r.fromTenant ? "Tenant asked" : "Open", 0, { open: ["rentals", "maintenance", ""] });

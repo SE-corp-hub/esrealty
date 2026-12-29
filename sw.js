@@ -74,6 +74,7 @@ const SHELL = [
   "./js/agent_next.js",
   "./js/office_shell.js",
   "./js/office_clients.js",
+  "./js/office_records.js",
   "./js/app.min.js",
   "./404.html",
   "./manifest.webmanifest"
