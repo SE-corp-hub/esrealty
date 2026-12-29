@@ -550,7 +550,6 @@
   .sf-site .sf-est .sf-est-card .vgs-hero h4 { font-size: 16px; }
   .vgs-hero-scene { order: 3; max-width: 280px; width: 100%; margin: 4px auto 0; }
   .vgs-three { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  .sf-site .sf-est .vgs-three dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
   .sf-site .sf-est .sf-est-card .vgs-section { padding: 34px 0; }
   .vgs-steps li { grid-template-columns: minmax(0, 1fr) auto; }
   .vgs-step-line { grid-column: 1 / -1; grid-row: 2; height: 12px; }
