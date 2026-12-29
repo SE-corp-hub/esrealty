@@ -768,6 +768,7 @@
     fetch(WIDE_URL + "index.json").then(function (r) { if (!r.ok) throw new Error(); return r.json(); }).then(function (d) { wide.index = d; wide.state = "ready"; if (form.place.province) loadList(form.place.province); }, function () { wide.state = "error"; retryLater(); })
       .then(function () { settle(); redraw(); });
   }
+  function typingName() { var f = document.activeElement; return !!f && !!root && root.contains(f) && f.matches("[data-lr-findin]"); }
   function slugOf(province) { var x = wide.index ? wide.index.provinces.filter(function (p) { return p[0] === province; })[0] : null; return x ? x[1] : ""; }
   function listState(province) { var f = wide.files[slugOf(province)]; return f ? f.state : slugOf(province) ? "idle" : "none"; }
   function loadList(province, now) {
@@ -1111,7 +1112,7 @@
     ul.innerHTML = found.map(function (x, i) { return '<li id="lr-found-' + i + '" role="option" data-lr-foundat="' + i + '" aria-selected="' + (i === foundAt) + '">' + ico(x.barangay ? "pin" : "building") + '<span><b>' + esc(x.barangay || x.town) + '</b><small>' + (x.barangay ? esc(x.town + ", " + x.province) : esc(x.province) + ". " + E("City or town. Choose the barangay next.")) + '</small></span></li>'; }).join("");
     ul.hidden = !found.length; box.setAttribute("aria-expanded", String(!!found.length));
     if (found.length) box.setAttribute("aria-activedescendant", "lr-found-0"); else box.removeAttribute("aria-activedescendant");
-    say(says, q.length < 2 || found.length ? "" : names.rows ? T("No barangay by that name. Check the spelling, or use the lists.") : names.state === "error" ? T("The list of areas did not load. Check your signal.") : T("Loading\u2026"));
+    say(says, q.length < 2 || found.length ? "" : names.rows && !(lighterOn() && wide.state === "loading") ? T("No barangay by that name. Check the spelling, or use the lists.") : names.state === "error" ? T("The list of areas did not load. Check your signal.") : T("Loading\u2026"));
   }
   function moveFound(by) {
     foundAt = (foundAt + by + found.length) % found.length;
@@ -1123,7 +1124,7 @@
     var box = root.querySelector("[data-lr-findin]"); box.value = ""; paintFound();
     root.querySelector('[data-lr-err="place"]').textContent = "";
     chooseArea({ province: x.province, town: x.town, barangay: x.barangay || undefined });
-    if (!x.barangay) { var next = root.querySelector("[data-lr-area-barangay]"); if (next && !next.disabled) next.focus(); }
+    if (!x.barangay) { var next = root.querySelector("[data-lr-area-barangay]"); if (next && !next.disabled) aimAt(next); }
   }
   /* The chosen barangay as one card: how many people are around, and the report it gets with its price. */
   function chosenCard() {
@@ -1178,7 +1179,23 @@
     return list("province", "Province", provinces, p.province, !areas) + list("town", "City or town", towns, p.town, w && !!p.province && listState(p.province) === "loading") +
       list("barangay", "Barangay", all, p.barangay, false, w ? group("Full report", true) + group("Lighter report", false) : "") + (w && p.province && listState(p.province) === "error" ? '<p class="lr-note">' + E("The list of areas did not load. Check your signal.") + '</p>' : "");
   }
-  function paintArea() { var el = root && root.querySelector("[data-lr-area]"), was = listInUse(); if (!el) return; el.innerHTML = areaLists(); if (was) el.querySelector(was).focus({ preventScroll: true }); }
+  /* The list in use stays the same element: an iPhone opens a list that a script puts the focus on. */
+  function paintArea() {
+    var el = root && root.querySelector("[data-lr-area]"), was = listInUse(); if (!el) return;
+    if (!was) { el.innerHTML = areaLists(); return; }
+    var fresh = document.createElement("div"), keep = el.querySelector(was), all = function (s) { return Array.prototype.map.call(s.options, function (o) { return o.value; }).join("|"); }; fresh.innerHTML = areaLists();
+    var twin = fresh.querySelector(was), mine = keep.closest("label"), at = twin.closest("label");
+    if (all(keep) !== all(twin)) keep.innerHTML = twin.innerHTML;
+    keep.disabled = twin.disabled; keep.value = twin.value;
+    while (mine.previousSibling) mine.previousSibling.remove(); while (mine.nextSibling) mine.nextSibling.remove();
+    while (at.previousSibling) el.insertBefore(at.previousSibling, el.firstChild);
+    while (at.nextSibling) el.appendChild(at.nextSibling);
+  }
+  /* To a list or a text box: the focus with a keyboard, only into view on a touch screen, where the focus would open it. */
+  function aimAt(el) {
+    if (!el) return;
+    if (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) el.scrollIntoView({ block: "center", behavior: calm() ? "auto" : "smooth" }); else el.focus();
+  }
   /* The list the cursor is on, so that a redraw can put it back. */
   function listInUse() { var f = document.activeElement, n = f && f.closest("[data-lr-area]") && f.getAttributeNames().filter(function (x) { return x.indexOf("data-lr-area-") === 0; })[0]; return n ? "[" + n + "]" : ""; }
   function pickArea(t) {
@@ -2130,8 +2147,12 @@
     if (step !== (r.params.get("step") || "1")) { r.params.set("step", step); if (window.history && window.history.replaceState) window.history.replaceState(window.history.state, "", location.pathname + location.search + "#/location-report?" + r.params); }
     return step === "2" ? stepLot() : step === "3" ? stepGoal() : step === "4" ? stepPin() : step === "5" ? stepArea() : step === "6" ? stepPay() : stepPlace();
   }
-  function redraw() {
+  var lateDraw = false; // a redraw that waits until the name is typed or the list is left
+  function redraw(now) {
     if (!root || !root.isConnected) return;
+    // While somebody types a name or uses a list the page stays, with its keyboard; only the lists and the names change.
+    if (!now && (typingName() || listInUse())) { lateDraw = true; paintArea(); loadNames(); paintFound(); return; }
+    lateDraw = false;
     var hadMap = !!root.querySelector("#lr-map") && routeNow.path === "location-report" && (stepNow() === 4 || routeNow.params.get("change")) && map;
     if (hadMap) { paintPlace(); return; }
     // A late answer (settings, the data file) must not wipe what someone is typing.
@@ -2142,7 +2163,7 @@
    * the same screen (by this page or by the site around it) can put them back. */
   function capture() {
     var focus = document.activeElement && root.contains(document.activeElement) ? document.activeElement : null;
-    var st = { typed: [], messages: [], open: Array.prototype.map.call(root.querySelectorAll("details"), function (d) { return d.open; }), list: focus ? listInUse() : "", focusKey: focus && focus.name ? focus.name + "|" + (focus.type === "radio" ? focus.value : "") : "" };
+    var find = root.querySelector("[data-lr-findin]"), st = { find: find ? find.value : "", finding: typingName(), typed: [], messages: [], open: Array.prototype.map.call(root.querySelectorAll("details"), function (d) { return d.open; }), list: focus ? listInUse() : "", focusKey: focus && focus.name ? focus.name + "|" + (focus.type === "radio" ? focus.value : "") : "" };
     root.querySelectorAll("input[name], textarea[name], select[name]").forEach(function (n) { st.typed.push([n.name, n.type, n.value, n.checked]); });
     root.querySelectorAll("[data-lr-err], [data-lr-idea-err]").forEach(function (n, i) { st.messages[i] = n.textContent; });
     return st;
@@ -2162,7 +2183,8 @@
     if (ideasBox && ideaMode) ideasBox.hidden = !ideaMode.checked;
     var your = root.querySelector("[data-lr-your]"); if (your) paintAsks(your);
     root.querySelectorAll("[data-lr-err], [data-lr-idea-err]").forEach(function (n, i) { if (st.messages[i]) n.textContent = st.messages[i]; });
-    var list = st.list && root.querySelector(st.list); if (list) list.focus({ preventScroll: true });
+    var find = root.querySelector("[data-lr-findin]"); if (find && (st.find || st.finding)) { find.value = st.find; if (st.finding) find.focus({ preventScroll: true }); loadNames(); paintFound(); }
+    var list = st.list && root.querySelector(st.list); if (list && !(window.matchMedia && window.matchMedia("(pointer: coarse)").matches)) list.focus({ preventScroll: true });
     if (st.focusKey) {
       var again = Array.prototype.filter.call(root.querySelectorAll('[name="' + st.focusKey.split("|")[0] + '"]'), function (n) { return n.type !== "radio" || n.value === st.focusKey.split("|")[1]; })[0];
       if (again) { try { again.focus({ preventScroll: true }); } catch (e) { /* older browsers */ } }
@@ -2254,7 +2276,7 @@
       ev.preventDefault(); placeLive(f);
       if (form.lat == null) {
         var blankList = f.querySelector("[data-lr-area-" + (form.place.town ? "barangay" : form.place.province ? "town" : "province") + "]");
-        if (blankList) { f.querySelector('[data-lr-err="place"]').textContent = T(areaNext()); blankList.focus(); }
+        if (blankList) { f.querySelector('[data-lr-err="place"]').textContent = T(areaNext()); aimAt(blankList); }
         return;
       }
       var miss = ["tenure", "use_now", "work"].filter(function (k) { return !form.lot[k]; })[0];
@@ -2327,12 +2349,12 @@
     var inOrder = !!t.closest("[data-lr-shopform]");
     if (t.hasAttribute("data-lr-retry")) { t.disabled = true; retryNow(); }
     else if (t.hasAttribute("data-lr-foundat")) takeFound(Number(t.getAttribute("data-lr-foundat")));
-    else if (t.hasAttribute("data-lr-rearea")) { areaOpen = true; paintChosen(); var first = root.querySelector("[data-lr-findin], [data-lr-area-province]"); if (first) first.focus({ preventScroll: true }); }
+    else if (t.hasAttribute("data-lr-rearea")) { areaOpen = true; paintChosen(); var first = root.querySelector("[data-lr-findin], [data-lr-area-province]"); aimAt(first); }
     else if (t.hasAttribute("data-lr-sheetopen")) openSheet();
     else if (t.hasAttribute("data-lr-sheetclose")) t.closest("dialog").close();
     else if (t.hasAttribute("data-lr-restart")) {
       var go = t.getAttribute("data-lr-restart"), saved = t.closest("[data-lr-saved], [data-lr-welcome]");
-      if (go === "yes") { startOver(); cameBack = areaOpen = false; flash.focusNext = true; if (/step=1$|location-report$/.test(location.hash)) redraw(); else location.hash = "#/location-report?step=1"; }
+      if (go === "yes") { startOver(); cameBack = areaOpen = false; flash.focusNext = true; if (/step=1$|location-report$/.test(location.hash)) redraw(true); else location.hash = "#/location-report?step=1"; }
       else { saved.outerHTML = saved.hasAttribute("data-lr-welcome") ? welcome(go === "ask") : savedNote(go === "ask"); var b0 = root.querySelectorAll('[data-lr-restart="' + (go === "ask" ? "yes" : "ask") + '"]'); b0.forEach(function (b) { if (b.getClientRects().length) b.focus({ preventScroll: true }); }); }
     }
     else if (t.hasAttribute("data-lr-reask")) {
@@ -2486,7 +2508,7 @@
       routeNow = route; root = el; clearTimeout(pollTimer);
       var shell = el.querySelector("[data-lr]") || el;
       if (arrived && !calm()) { shell.classList.add("lr-enter"); setTimeout(function () { shell.classList.remove("lr-enter"); }, 400); }
-      if (!el._lrBound) { el._lrBound = true; el.addEventListener("submit", onSubmit); el.addEventListener("pointerdown", function () { tapped = Date.now(); }); el.addEventListener("click", onClick); el.addEventListener("change", onChange); el.addEventListener("input", onInput); el.addEventListener("keydown", onKey); el.addEventListener("focusin", function (ev) { if (ev.target.matches("[data-lr-findin]")) loadNames(); }); }
+      if (!el._lrBound) { el._lrBound = true; el.addEventListener("submit", onSubmit); el.addEventListener("pointerdown", function () { tapped = Date.now(); }); el.addEventListener("click", onClick); el.addEventListener("change", onChange); el.addEventListener("input", onInput); el.addEventListener("keydown", onKey); el.addEventListener("focusout", function () { setTimeout(function () { if (lateDraw && !typingName() && !listInUse()) redraw(); }, 400); }); el.addEventListener("focusin", function (ev) { if (ev.target.matches("[data-lr-findin]")) loadNames(); }); }
       // From a listing: the pin and the listing come in the address.
       if (route.path === "location-report" && route.params.get("lat") && route.params.get("listing")) {
         var la = Number(route.params.get("lat")), lo = Number(route.params.get("lon"));

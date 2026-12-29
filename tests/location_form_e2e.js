@@ -18,10 +18,11 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     const type = (el, v) => { el.focus(); el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); };
     const key = (el, k) => { const e = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }); el.dispatchEvent(e); return e; };
     const parts = () => qa(".lr-draw").filter(shown).map(n => n.querySelectorAll("polygon").length)[0] || 0;
-    const asked = [];
+    const asked = []; let release = null;
     window.fetch = function (url) {
       const p = new URL(String(url), location.href).pathname, hit = p.match(/location-snapshot\/(.+)\.json$/);
       if (hit) asked.push(hit[1]);
+      if (hit && hit[1] === "areas/index") return new Promise(r => { release = r; }).then(() => realFetch.apply(window, [url]));
       if (!/\/report-order\//.test(p)) return realFetch.apply(window, arguments);
       return Promise.resolve(new Response(JSON.stringify(/\/config$/.test(p) ? { enabled: true, paused: false, price_centavos: 99900, lighter: true, light_price_centavos: 49900, home_price_centavos: 49900, home_light_price_centavos: 29900, ready_by: "2026-12-29T10:00:00.000Z", seller: { name: "SEA ESTATES", address: "Lipa City", tin: "" }, notice_version: "2026-12-26", methods: ["qrph"], quick: true } : { ok: true }), { status: 200, headers: { "Content-Type": "application/json" } }));
     };
@@ -45,8 +46,12 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     chk("the box has a label, room for a thumb, and letters a phone does not zoom in on", /Type your barangay or town/.test(text(box().closest("label"))) && box().getBoundingClientRect().height >= 44 && parseFloat(getComputedStyle(box()).fontSize) >= 16);
     chk("the lists are three boxes a thumb can use", qa(".lr-area select").length === 3 && qa(".lr-area select").every(n => n.getBoundingClientRect().height >= 44));
     chk("both prices of both reports stand in one small table", /Full report ?₱499 ?₱999 ?Lighter report ?₱299 ?₱499/.test(text(".lr-prices tbody")), text(".lr-prices tbody"));
-    type(box(), "zzqx"); await until(() => /No barangay by that name/.test(text("[data-lr-foundsays]")));
-    chk("a name nobody has says so, and points to the lists", /No barangay by that name/.test(text("[data-lr-foundsays]")) && !offers().length && asked.filter(x => x === "find").length === 1, text("[data-lr-foundsays]"));
+    type(box(), "zzqx"); await wait(150);
+    chk("on a slow signal it says that the names are still on their way", /Loading/.test(text("[data-lr-foundsays]")) && !!release, text("[data-lr-foundsays]"));
+    release(); await until(() => asked.indexOf("find") >= 0);
+    chk("the list arrives under somebody who types: its words and the cursor stay", box().value === "zzqx" && document.activeElement === box(), box().value);
+    await until(() => /No barangay by that name/.test(text("[data-lr-foundsays]")), 25000);
+    chk("a name nobody has says so, and points to the lists", /No barangay by that name/.test(text("[data-lr-foundsays]")) && !offers().length && asked.filter(x => x === "find").length === 1, text("[data-lr-foundsays]") + asked.join());
     type(box(), "brgy 2 bauan"); await until(() => offers().length);
     chk("the first offer is the barangay meant, and a screen reader hears which one is marked", /^Barangay II ?Bauan, Batangas$/.test(offers()[0]) && box().getAttribute("aria-expanded") === "true" && box().getAttribute("aria-activedescendant") === "lr-found-0" && q("#lr-found-0").getAttribute("aria-selected") === "true", offers()[0]);
     chk("each offer is big enough for a thumb", qa("[data-lr-foundat]").every(n => n.getBoundingClientRect().height >= 44));
@@ -64,6 +69,20 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     type(box(), "durungao bauan"); await until(() => /^Durungao/.test(offers()[0] || "")); q("#lr-found-0").click();
     await until(() => kept().place.barangay === "Durungao" && /₱299/.test(text("[data-lr-chosen]")));
     chk("a tap takes an offer too, and a spot of the lighter report says so with its price", kept().light === true && /Lighter report/.test(text("[data-lr-chosen]")) && /₱299/.test(text("[data-lr-chosen]")), text("[data-lr-chosen]"));
+
+    /* ---- the lists, one after the other (an iPhone opens a list that a script puts the focus on) ---- */
+    const touch = matchMedia("(pointer: coarse)").matches, focus = HTMLSelectElement.prototype.focus; let forced = 0;
+    HTMLSelectElement.prototype.focus = function () { forced++; return focus.apply(this, arguments); };
+    q("[data-lr-rearea]").click(); await until(() => shown(q(".lr-area")));
+    const list = k => q("[data-lr-area-" + k + "]"), use = async (k, v) => { const n = list(k); focus.call(n); n.value = v; n.dispatchEvent(new Event("change", { bubbles: true })); await wait(400); return n === list(k) && n.isConnected && document.activeElement === n && n.value === v; };
+    const one = await use("province", "Aurora"), towns = list("town").options.length, two = await use("town", "Baler"), three = list("barangay").options.length;
+    chk("the list in use stays in place while the next one is filled, and no script puts the focus on a list", one && two && towns > 3 && three > 3 && forced === 0 && !list("barangay").disabled && qa(".lr-area label").length === 3 && Array.from(qa(".lr-area select")).map(n => n.getAttributeNames().filter(x => /area-/.test(x))[0]).join() === "data-lr-area-province,data-lr-area-town,data-lr-area-barangay", [one, two, towns, three, forced].join());
+    const back = await use("province", "Batangas");
+    chk("another province empties the two after it", back && list("town").value === "" && list("barangay").disabled, list("town").value);
+    q("[data-lr-your]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); await wait(60);
+    chk("a missing answer goes to its list with a keyboard, and only into view on a touch screen", touch ? forced === 0 : document.activeElement === list("town"), forced);
+    HTMLSelectElement.prototype.focus = focus;
+    type(box(), "durungao bauan"); await until(() => /^Durungao/.test(offers()[0] || "")); q("#lr-found-0").click(); await until(() => kept().place.barangay === "Durungao" && shown(q("[data-lr-chosen]")));
 
     /* ---- the model grows with the answers ---- */
     const placed = parts();
