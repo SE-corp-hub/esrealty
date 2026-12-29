@@ -89,6 +89,9 @@
   var finance = typeof module === "object" && module.exports ? require("./value_guide_finance.js") : window.ESREALTY_FINANCE;
   var evidence = typeof module === "object" && module.exports ? require("./value_guide_evidence.js") : window.ESREALTY_EVIDENCE;
   var referenceTools = typeof module === "object" && module.exports ? require("./value_guide_reference.js") : window.ESREALTY_REFERENCE;
+  /* The look and the live parts of the public screens (js/value_guide_studio.js). Browser only: Node tests of the
+     calculation never draw a screen. */
+  var studio = null;
 
   /* ---------------------------------------------------------- */
   /*  normalization / classification mapping                     */
@@ -1087,6 +1090,7 @@
     assumed: {},
     userSet: {}
   };
+  var BLANK = JSON.stringify(est);
 
   /* ---------------------------------------------------------- */
   /*  UI building                                                */
@@ -1191,21 +1195,11 @@
     return map[est.classification] || String(est.classification || "");
   }
 
-  function simpleClassOptions() {
-    /* The reference offers exactly four options with Residential as the
-       default. The internal codes RR / CR / I / A50 map to those four; a saved
-       legacy draft with a narrower code still resolves at estimate time via the
-       use-of-classification mapping. */
-    var codes = [
-      { code: "RR", label: "Residential" },
-      { code: "CR", label: "Commercial" },
-      { code: "I", label: "Industrial" },
-      { code: "A50", label: "Agricultural" }
-    ];
-    var current = est.classification || "RR";
-    return codes.map(function (c) {
-      return '<option value="' + c.code + '"' + (c.code === current ? " selected" : "") + ">" + c.label + "</option>";
-    }).join("");
+  /* The BIR rate for one of the four uses at the place chosen now, with how closely it was matched. */
+  function rateFor(classification) {
+    if (!DATA || !est.muniData || !est.muniRow) return null;
+    return resolveBase({ byBarangay: est.muniData.barangays, muniByClass: est.muniRow.byClass, provinceByClass: DATA.index.provinceByClass },
+      { barangay: est.barangay, streetKey: est.allOther ? "" : est.streetKey, classification: classification });
   }
 
   function classOptions() {
@@ -1222,12 +1216,9 @@
   }
 
   function locSummary() {
-    var bits = ['<span class="sf-est-loc-fixed">Region IV-A (CALABARZON) · Batangas province only</span>'];
-    if (est.municipality) bits.push("<b>" + esc(titleCase(est.municipality)) + "</b>");
-    if (est.barangay) bits.push(esc(titleCase(est.barangay)));
-    if (est.streetLabel && !est.allOther) bits.push("<span>" + esc(est.streetLabel) + "</span>");
-    else if (est.allOther) bits.push("<span>Street not listed</span>");
-    return '<div class="sf-est-locator"><span>' + bits.join(" · ") + "</span></div>";
+    if (est.screen === 1 || !est.municipality) return '<div class="sf-est-locator"><span class="sf-est-loc-fixed">CALABARZON, Batangas province only</span></div>';
+    var where = [est.streetLabel && !est.allOther ? titleCase(est.streetLabel) : "", titleCase(est.barangay), titleCase(est.municipality)].filter(Boolean).join(", ");
+    return '<div class="sf-est-locator"><span>' + (est.type === "house_lot" ? "House and lot" : "Vacant lot") + (est.area > 0 ? ", " + esc(fmt(est.area)) + " sqm" : "") + " in <b>" + esc(where) + "</b></span></div>";
   }
 
 /* Opening a disclosure that lives inside another closed <details> changes
@@ -1343,7 +1334,7 @@
   function screen1Html() {
     var out = '<div class="sf-est-step" data-est-screen="1">';
     out += locSummary();
-    out += '<div class="sf-est-step-head"><div><h3>Tell us about your property</h3><p class="sf-est-step-subtitle">Location and lot area match the right BIR reference.</p></div></div>';
+    out += '<div class="sf-est-step-head"><div><h3>Tell us about your property</h3><p class="sf-est-step-subtitle">A few short answers are enough for a first estimate.</p></div></div>';
     out += '<div class="sf-est-fields">';
 
     /* 2026-10-15 simplification: the visible questions are the ones that set
@@ -1357,35 +1348,33 @@
       out += '<div class="sf-est-carried sf-est-span2" data-est-carried><span><b>' + esc(titleCase(est.municipality)) + '</b> · ' + (est.type === "house_lot" ? "House &amp; lot" : "Vacant lot") + ' · ' + esc(fmt(est.area)) + ' sqm</span>' +
         '<button type="button" class="sf-est-carried-edit" data-est-quick-edit aria-label="Change town, property type or lot area">Change</button></div>';
     } else {
-      out += '<label class="sf-est-field sf-est-span2"><span class="sf-est-label">Property type</span>' +
-        chipRow([
-          { label: "Vacant lot", value: "vacant_lot", active: est.type === "vacant_lot" },
-          { label: "House & lot", value: "house_lot", active: est.type === "house_lot" }
-        ], "type") + "</label>";
-      out += '<label class="sf-est-field"><span class="sf-est-label">Municipality</span>' +
-        '<select data-est-muni><option value="">— choose —</option>' + muniOptions() + "</select></label>";
+      out += studio.typeCards() + studio.finder();
+      /* Typing finds a place in one go, so the two lists wait in a fold. It opens by itself when the town is known and
+         the barangay is not, when a missing place stopped the reader, and when the list of names did not load. */
+      out += '<details class="vgs-fold vgs-lists sf-est-span2"' + panelOpenAttr("lists", (est.municipality && !est.barangay) || /muni|barangay/.test((est.validationIssue || {}).field || "")) + '><summary>Choose from a list instead</summary><div class="sf-est-fields">' +
+        '<label class="sf-est-field"><span class="sf-est-label">Town or city</span>' +
+        '<select data-est-muni><option value="">Choose a town or city</option>' + muniOptions() + "</select></label>";
     }
-    out += '<label class="sf-est-field' + (carried ? ' sf-est-span2' : '') + '"><span class="sf-est-label">Barangay</span><span>' + (carried ? 'Choose the barangay in ' + esc(titleCase(est.municipality)) : 'Choose after selecting the municipality') + '</span>' +
-      '<select data-est-barangay>' + barangayOptions() + "</select></label>";
+    out += '<label class="sf-est-field' + (carried ? ' sf-est-span2' : '') + '"><span class="sf-est-label">Barangay</span>' + (carried ? '<span>Choose the barangay in ' + esc(titleCase(est.municipality)) + '</span>' : '') +
+      '<select data-est-barangay>' + barangayOptions() + "</select></label>" + (carried ? "" : "</div></details>");
+    out += studio.placeCard();
 
-    out += '<div class="sf-est-field sf-est-span2 sf-est-street-field"><span class="sf-est-label">Street <em>(optional)</em></span><span>Skip to use the barangay rate.</span>' +
+    out += '<div class="sf-est-field sf-est-span2 sf-est-street-field"><span class="sf-est-label">Which street? <em>(optional)</em></span><span>It brings the estimate closer. Skip it if you are not sure.</span>' +
       '<div class="sf-est-street-input-wrap"><input data-est-street-q type="search" placeholder="' + (est.allOther ? "Street not listed — choose another street" : "Type to search streets…") + '" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="sf-est-street-options" aria-expanded="false" aria-label="Search the BIR street list" value="' + esc(est.allOther ? "" : est.streetLabel) + '">' +
       (est.allOther ? '<span class="sf-est-street-selected"><i aria-hidden="true">✓</i>Using all-other-streets rate</span>' : '') + '</div>' +
       '<div id="sf-est-street-options" class="sf-est-street-list" data-est-street-list role="listbox" aria-label="BIR streets"></div></div>';
-    out += '<button type="button" class="sf-est-street-fallback sf-est-span2" data-est-street-fallback' + (!est.barangay ? " disabled" : "") + '>My street is not listed — use the best available BIR reference</button>';
+    out += '<button type="button" class="sf-est-street-fallback sf-est-span2" data-est-street-fallback' + (!est.barangay ? " disabled" : "") + '>My street is not on the list</button>';
     /* Classification sits with the location (2026-10-18): it sets the BIR rate
        as much as the street does, so a commercial or agricultural lot no longer
        looks "too high" or "too low" because the answer was hidden. */
-    out += '<label class="sf-est-field sf-est-span2"><span class="sf-est-label">Classification</span><span>Residential is the default. Commercial, agricultural and industrial land have their own BIR rates, so the value changes with it.</span>' +
-      '<select data-est-class aria-label="BIR classification">' + simpleClassOptions() + "</select></label>";
-    out += '<details class="sf-est-help sf-est-span2"><summary>What does BIR classification mean?</summary><p>The BIR schedule groups land by use: residential, commercial, agricultural or industrial. Choose the one that matches the property. If you are unsure, confirm the classification with the relevant Revenue District Office before relying on the guide.</p></details>';
+    out += studio.classCards();
+    out += '<details class="sf-est-help sf-est-span2"><summary>Not sure which kind it is?</summary><p>Your tax declaration says it, usually as "classification" or "actual use". The BIR groups land by use: residential, commercial, agricultural or industrial. If the papers do not say, confirm it with the relevant Revenue District Office before relying on the guide.</p></details>';
     if (!carried) {
-      out += '<label class="sf-est-field sf-est-span2"><span class="sf-est-label">Lot area (sqm)</span>' +
-        '<input data-est-area type="number" min="20" max="100000" step="1" inputmode="decimal" placeholder="e.g. 200" value="' + esc(est.area != null ? est.area : "") + '"></label>';
+      out += studio.lotArea();
     }
 
     var moreSummary = [est.purpose, est.corner ? "Corner lot" : "", est.salePrice ? "Price entered" : ""].filter(Boolean).join(" · ");
-    out += '<details class="sf-est-more sf-est-span2"' + panelOpenAttr("more") + '><summary><span class="sf-est-more-title">More options</span><span class="sf-est-more-sub">' + esc(moreSummary || "Purpose, price, corner lot") + '</span></summary><div class="sf-est-fields">';
+    out += '<details class="sf-est-more sf-est-span2"' + panelOpenAttr("more") + '><summary><span class="sf-est-more-title">More options</span><span class="sf-est-more-sub">' + esc(moreSummary === "Selling" ? "Now set to selling. Open it if you are buying, got an offer, or have a corner lot." : moreSummary || "Purpose, price, corner lot") + '</span></summary><div class="sf-est-fields">';
     out += '<label class="sf-est-field sf-est-span2"><span class="sf-est-label">What do you need this valuation for?</span>' +
       chipRow((DATA.config.purposes || []).map(function (p) {
         return { label: p, value: p, active: est.purpose === p };
@@ -1525,7 +1514,8 @@ out += "</div>";
       return picked.length ? picked.join(" · ") + (anyAssumed ? " (suggested)" : "") : "Not set";
     };
     var group = function (title, keys, fields) {
-      return '<details class="sf-est-review-group"><summary><h4>' + esc(title) + '</h4><span class="sf-est-review-picked">' + esc(summary(keys)) + "</span></summary>" +
+      /* an open group stays open while its questions are answered one after another */
+      return '<details class="sf-est-review-group"' + panelOpenAttr("review " + title) + '><summary><h4>' + esc(title) + '</h4><span class="sf-est-review-picked">' + esc(summary(keys)) + "</span></summary>" +
         '<div class="sf-est-fields">' + fields.join("") + "</div></details>";
     };
     var tile = function (label, opts, key) {
@@ -1538,8 +1528,8 @@ out += "</div>";
     };
     var anySuggested = Object.keys(SITE_ADJ).some(function (k) { return est[k] && est.assumed[k]; });
     return (anySuggested ? '<p class="sf-est-suggest-note" data-est-suggest-note>We pre-selected typical answers for ' +
-        esc([est.streetLabel && !est.allOther ? est.streetLabel : "", est.barangay, est.municipality].filter(Boolean).join(", ")) +
-        '. Change anything that doesn\'t match your property — each answer shows how it moves the land value.</p>' : "") +
+        esc([est.streetLabel && !est.allOther ? titleCase(est.streetLabel) : "", titleCase(est.barangay), titleCase(est.municipality)].filter(Boolean).join(", ")) +
+        '. Open a row to change one. Each answer shows how it moves the land value.</p>' : "") +
       group("Surroundings", ["community", "floodRisk", "roadAccess"],
       [
         tile("Community", COMMUNITIES.map(function (c) { return { label: c }; }).concat([skip("community")]), "community"),
@@ -1559,90 +1549,66 @@ out += "</div>";
       [tile("Power & water", UTILITIES.map(function (c) { return { label: c }; }).concat([skip("utilities")]), "utilities")]);
   }
 
+  /* One row a question: the question, the answer so far, and the choices a tap away. */
   function ownershipQuestion(key, title, description, options) {
-    return '<fieldset class="sf-est-ownership-question"><legend>' + esc(title) + '</legend><p>' + esc(description) + '</p><div class="sf-est-ownership-options">' + options.map(function (o) {
+    var now = options.filter(function (o) { return o.value === est[key]; })[0], answered = now && now.value !== "not_sure";
+    return '<details class="vgs-ask"' + panelOpenAttr("own " + key) + '><summary><b>' + esc(title) + '</b><span class="vgs-ask-now' + (answered ? " done" : "") + '" data-own-now="' + key + '">' + esc(answered ? now.label : "Not answered") + '</span></summary><fieldset class="sf-est-ownership-question"><legend class="vgs-hear">' + esc(title) + '</legend><p>' + esc(description) + '</p><div class="sf-est-ownership-options">' + options.map(function (o) {
       var active = est[key] === o.value;
       return '<button type="button" class="sf-est-ownership-option' + (active ? " active" : "") + (o.value === "not_sure" ? " sf-est-ownership-skip" : "") + '" data-est-ownership="' + key + '" data-val="' + esc(o.value) + '" aria-pressed="' + (active ? "true" : "false") + '"><b>' + esc(o.label) + '</b><small>' + esc(o.note) + '</small>' + (o.impact ? '<strong>' + esc(o.impact) + '</strong>' : "") + '</button>';
-    }).join("") + '</div></fieldset>';
+    }).join("") + '</div></fieldset></details>';
   }
 
   function ownershipQuestions() {
-    return '<div class="sf-est-ownership-intro"><span class="sf-est-icon sf-est-icon-large" aria-hidden="true">▤</span><div><h4>Ownership &amp; title</h4><b>Important for a confident sale</b><p>Title status, occupancy, and inheritance can affect marketability and how quickly you can sell. Buyers will discover these during due diligence.</p></div></div>' +
-      ownershipQuestion("occupancy", "Is anyone living on the property?", "This affects how quickly and easily you can sell.", [
-        { value: "empty", label: "No, it's empty", note: "Ready for viewing", impact: "" },
-        { value: "caretaker", label: "A caretaker or family member", note: "There with permission; confirm possession", impact: "−5%" },
-        { value: "tenants", label: "Tenants paying rent", note: "Buyer takes on the lease; review income", impact: "−5%" },
-        { value: "informal_settlers", label: "Informal settlers", note: "Possession unresolved; review needed", impact: "−25%" },
-        { value: "not_sure", label: "Not sure", note: "We'll skip this", impact: "" }
+    return '<div class="sf-est-ownership-intro"><div><h4>The title and who lives there</h4><p>A buyer will ask these three. They can lower the price or slow down a sale.</p></div></div>' +
+      ownershipQuestion("occupancy", "Is anyone living on the property?", "An empty property is easier to show and to sell.", [
+        { value: "empty", label: "No, it's empty", note: "Buyers can visit any time", impact: "" },
+        { value: "caretaker", label: "A caretaker or family member", note: "They are there with permission", impact: "−5%" },
+        { value: "tenants", label: "Tenants paying rent", note: "The buyer takes over the lease", impact: "−5%" },
+        { value: "informal_settlers", label: "Informal settlers", note: "They have no permission to stay", impact: "−25%" },
+        { value: "not_sure", label: "Not sure", note: "Leave it open for now", impact: "" }
       ]) +
-      ownershipQuestion("titleStatus", "Do you have a certificate of title?", "A Transfer Certificate of Title (TCT) or Condominium Certificate of Title (CCT).", [
-        { value: "titled_self", label: "Yes, and it's in my name", note: "Title matches the owner", impact: "" },
-        { value: "titled_previous", label: "Yes, but still in the previous owner's name", note: "Verify authority and transfer requirements", impact: "−8%" },
-        { value: "tax_declaration", label: "No, only a tax declaration", note: "Registered ownership unconfirmed", impact: "−15%" },
-        { value: "not_sure", label: "Not sure", note: "We'll skip this", impact: "" }
+      ownershipQuestion("titleStatus", "Do you have a certificate of title?", "The TCT or CCT from the Registry of Deeds, not the tax declaration.", [
+        { value: "titled_self", label: "Yes, and it's in my name", note: "The simplest case", impact: "" },
+        { value: "titled_previous", label: "Yes, but still in the previous owner's name", note: "It must be moved to your name first", impact: "−8%" },
+        { value: "tax_declaration", label: "No, only a tax declaration", note: "Ownership is not registered yet", impact: "−15%" },
+        { value: "not_sure", label: "Not sure", note: "Leave it open for now", impact: "" }
       ]) +
-      ownershipQuestion("inheritanceStatus", "Was this property inherited?", "Inherited properties need an Extrajudicial Settlement before they can be sold.", [
-        { value: "not_inherited", label: "No, I bought it or it's always been mine", note: "No inheritance process", impact: "" },
-        { value: "settled", label: "Yes, and the settlement is finished", note: "Annotated on the title", impact: "" },
-        { value: "pending", label: "Yes, but the settlement isn't done", note: "Settlement must finish before transfer", impact: "−10%" },
-        { value: "not_sure", label: "Not sure", note: "We'll skip this", impact: "" }
+      ownershipQuestion("inheritanceStatus", "Was this property inherited?", "The heirs must settle the estate before it can be sold.", [
+        { value: "not_inherited", label: "No, I bought it or it's always been mine", note: "Nothing more to settle", impact: "" },
+        { value: "settled", label: "Yes, and the settlement is finished", note: "It is written on the title", impact: "" },
+        { value: "pending", label: "Yes, but the settlement isn't done", note: "It must finish before a sale", impact: "−10%" },
+        { value: "not_sure", label: "Not sure", note: "Leave it open for now", impact: "" }
       ]);
   }
 
   function screen2Html() {
     var out = '<div class="sf-est-step" data-est-screen="2">';
     out += locSummary();
-    out += '<div class="sf-est-step-head"><div><h3>Describe your property</h3><p class="sf-est-step-subtitle">Answer what you know — tap “Not sure” to skip anything you don’t.</p></div></div>';
+    out += '<div class="sf-est-step-head"><div><h3>Describe your property</h3><p class="sf-est-step-subtitle">' + (Object.keys(est.assumed).some(function (k) { return est.assumed[k]; }) ? "We filled in typical answers. Change only what is different." : "Answer what you know and skip the rest.") + '</p></div></div>' + studio.hurry();
     if (est.type === "house_lot") {
-      out += '<div class="sf-est-fields">' +
-        '<label class="sf-est-field sf-est-span2">Building condition<select data-est-condition>' + [["unknown", "Not inspected / unknown"], ["new", "New / completed finish"], ["good", "Good condition"], ["repair", "Repairs needed"]].map(function (pair) { return '<option value="' + pair[0] + '"' + (est.condition === pair[0] ? " selected" : "") + '>' + pair[1] + '</option>'; }).join("") + '</select><span>Best guess is fine</span></label>' +
-        '<label class="sf-est-field sf-est-span2">Construction style<span>Main build type</span>' + chipRow(
-          ["wood_prefab", "mixed_chb", "rca_steel"].map(function (k) {
-            return { label: labelFor(DATA.config, "construction", k), value: k, active: est.construction === k };
-          }), "construction") + "</label>" +
-        '<label class="sf-est-field">Total built-up area (sqm)' + (est.assumed.floorArea ? ' <em class="sf-est-suggested" data-est-suggested="floorArea">Suggested</em>' : "") +
-        '<span>Across all storeys. ' + (est.assumed.floorArea ? "Typical for a " + fmt(est.area || 0) + " sqm lot here — enter yours if you know it." : "Blank uses a typical size for the lot.") + '</span>' +
-        '<input data-est-floor type="number" min="0" max="100000" step="0.01" inputmode="decimal" placeholder="auto — ' + fmt(suggestedFloorArea(est.area)) + ' sqm" value="' + esc(est.floorArea) + '"></label>' +
-        '<label class="sf-est-field">Storeys<span>Recorded; the figure above already covers every storey</span>' + chipRow(
-          (DATA.config.floors || []).map(function (f) {
-            return { label: f.label, value: f.key, active: est.floors === f.key };
-          }), "floors") + "</label>" +
-        '<label class="sf-est-field sf-est-span2">Age band' + (est.assumed.ageBand ? ' <em class="sf-est-suggested" data-est-suggested="ageBand">Suggested</em>' : "") + '<span>Straight-line depreciation, capped</span>' + chipRow(
-          (DATA.config.ageBands || []).map(function (b) {
-            return { label: b.label, value: b.key, active: est.ageBand === b.key };
-          }), "ageBand") + "</label>" +
-        '<div class="sf-est-field sf-est-span2">Improvements<span>Things that add real, itemised value</span><div class="sf-est-feat-grid">' +
-        Object.keys(DATA.config.features || {}).map(function (fk) {
-          var f = DATA.config.features[fk];
-          var on = est.features.indexOf(fk) !== -1;
-          return '<label class="sf-est-feat' + (on ? " on" : "") + '"><input type="checkbox" data-est-feature="' + esc(fk) + '"' + (on ? " checked" : "") + ">" +
-            "<span><b>" + esc(f.label) + "</b><small>+" + money(f.cost) + "</small></span></label>";
-        }).join("") + "</div></div>" +
-        "</div>";
-    } else {
-      out += '<p class="sf-est-hint">As a vacant lot there is no house to value — we only look at the land.</p>';
+      out += studio.house();
     }
-    out += ownershipQuestions();
+    out += '<section class="vgs-block vgs-owner">' + ownershipQuestions() + '</section>';
     /* The reference asks these questions visibly, each with a "Not sure" skip,
        so they sit in the main flow rather than a collapsed corner. Each answer
        moves the estimate by the % shown on its button. */
-    out += '<div class="sf-est-site-review" data-est-site-review>' + reviewFactorBlock() + '</div>';
+    out += '<section class="vgs-block"><h4 class="vgs-block-title">The land and what is around it</h4><div class="sf-est-site-review" data-est-site-review>' + reviewFactorBlock() + '</div></section>';
     out += '<div class="sf-est-actions"><button type="button" class="sf-est-next sf-est-prev" data-est-prev>Back to location</button>' +
-      '<button type="button" class="sf-est-next" data-est-next>Calculate my estimate</button></div>';
+      '<button type="button" class="sf-est-next" data-est-next>See my estimate</button></div>';
     return out + "</div>";
   }
 
   function screen3Html() {
     return '<div class="sf-est-step sf-est-anim" data-est-screen="3" role="status" aria-live="polite" aria-busy="true">' +
       locSummary() +
-      '<div class="sf-est-anim-head"><span class="sf-est-step-no">03</span><div><p>YOUR PROPERTY VALUE GUIDE</p><h3 class="sf-est-anim-title">Calculating your property value</h3></div></div>' +
-      '<div class="sf-est-anim-panel"><div class="sf-est-anim-bar" aria-hidden="true"><b></b></div><div class="sf-est-anim-stages" aria-label="Calculation progress">' +
-      '<div class="sf-est-anim-stage active" data-est-stage="0"><i>1</i><span>Reading the BIR schedule</span></div>' +
-      '<div class="sf-est-anim-stage" data-est-stage="1"><i>2</i><span>Checking the property details</span></div>' +
-      '<div class="sf-est-anim-stage" data-est-stage="2"><i>3</i><span>Preparing your value guide</span></div>' +
+      '<div class="sf-est-anim-head"><div><h3 class="sf-est-anim-title">Calculating your property value</h3></div></div>' +
+      '<div class="sf-est-anim-panel">' + studio.calculating() + '<div class="sf-est-anim-bar" aria-hidden="true"><b></b></div><div class="sf-est-anim-stages" aria-label="Calculation progress">' +
+      '<div class="sf-est-anim-stage active" data-est-stage="0"><i>1</i><span>Finding the government rate for your place</span></div>' +
+      '<div class="sf-est-anim-stage" data-est-stage="1"><i>2</i><span>Adding what you told us about the property</span></div>' +
+      '<div class="sf-est-anim-stage" data-est-stage="2"><i>3</i><span>Putting your guide together</span></div>' +
       '</div></div>' +
-      '<p class="sf-est-anim-note" data-est-anim-note>Matching your barangay, street and BIR classification…</p>' +
-      '<p class="sf-est-anim-reassure">Your official BIR reference and indicative market guidance are kept separate.</p></div>';
+      '<p class="sf-est-anim-note" data-est-anim-note>This takes a few seconds.</p>' +
+      '<p class="sf-est-anim-reassure">The government rate is for taxes. Your estimate is kept apart from it.</p></div>';
   }
 
   /* ---- Provenance surface -------------------------------------------------
@@ -1782,12 +1748,6 @@ out += "</div>";
     if (!m) return "85%–130% planning scenarios, not a statistical confidence interval";
     return "measured band: 68% of " + (m.month ? m.month + " " : "") + "bank and Pag-IBIG " + (m.kind === "house_lot" ? "house" : "lot") + " prices (" + fmt(m.records) + " prices, " + fmt(m.projects) + " developments, one development counted once) fell between " + Math.round(r.rangeLowFactor * 100) + "% and " + Math.round(r.rangeHighFactor * 100) + "% of the guide" + (r.rangeBasis.widened ? ", widened because the location was matched only at town level" : "") + "; not a statistical confidence interval";
   }
-  function rangeShort(r) {
-    var m = r.rangeBasis && r.rangeBasis.measured;
-    if (!m) return "85%–130% scenarios, not guaranteed offers or statistical confidence.";
-    return Math.round(r.rangeLowFactor * 100) + "%–" + Math.round(r.rangeHighFactor * 100) + "% of the guide: 68% of " + (m.month ? m.month + " " : "") + "bank and Pag-IBIG prices fell inside" + (r.rangeBasis.widened ? ", widened for a town-level match" : "") + ". Not a guaranteed offer.";
-  }
-
   /* Until 2026-11 this box carried the 130% scenario label while showing the
      +7% figure, so every report printed the wrong pricing advice. */
   function askingPriceHtml(r) {
@@ -1805,13 +1765,11 @@ out += "</div>";
     if (tax.quotationRequired) return '<p class="sf-est-rdp"><b>Developer / unclassified transaction.</b> ' + esc(tax.note) + '</p><p class="sf-est-rdp">Quoted charges outside price: <b>' + amountOrUnknown(tax.quotedDeveloperFees) + '</b> · acquisition budget: <b>' + amountOrUnknown(tax.buyerTotal) + '</b>. Other unquoted costs and financing are not included.</p>';
     return '<div class="sf-est-tax"><span>Illustrative tax base: <b>' + money(tax.base) + '</b> · ' + esc(tax.baseBasis) + '</span><b>CGT 6% ≈ ' + money(tax.cgt) + '</b><b>DST 1.5% ≈ ' + money(tax.dst) + '</b><b>Broker commission ' + fmt(tax.brokerPct * 100) + '% ≈ ' + money(tax.broker) + '</b><b>Transfer ' + (tax.transferBasis === "city" ? "up to " : "~") + fmt(Math.round(tax.transferPct * 10000) / 100) + '% ≈ ' + money(tax.transfer) + '</b><b>Registration (LRA schedule) ≈ ' + money(tax.registration) + '</b></div><p class="sf-est-rdp"><b>Estimated seller costs:</b> ' + money(tax.sellerCosts) + ' · <b>estimated net proceeds:</b> ' + amountOrUnknown(tax.projectedNetProceeds) + ' · <b>Buyer acquisition budget:</b> ' + amountOrUnknown(tax.buyerTotal) + '</p><p class="sf-est-rdp">Qualifying capital-asset resale assumed. CGT, commission and quoted notary are seller-paid; DST, transfer and registration buyer-paid in this illustration. Registration follows the LRA fee schedule; the Registry adds small entry and IT fees. ' + (tax.transferBasis === "city" ? 'City transfer tax is shown at the legal ceiling of 0.75%; the city ordinance may set less. ' : '') + 'Costs and allocation are negotiable; local rates and exemptions require confirmation. Derived locality medians are not confirmed parcel tax-floor inputs.</p>';
   }
+  /* The money question of the reader's purpose: what is kept, what is paid, the estate tax, the loan. The answer is the
+     heading; what is counted, and what is not, is one tap below it. */
   function decisionHtml(r) {
-    var tax = costsFor(r, DATA.config), buying = r.purpose === "Buying", offered = r.salePrice > 0;
-    var comparison = offered && r.total > 0 ? '<p>' + (r.purpose === "I received an offer" ? "Offer received" : buying ? "Asking price / offer" : "Price scenario") + ': <b>' + money(r.salePrice) + '</b> · ' + fmt((r.salePrice / r.total - 1) * 100) + '% relative to the factor guide. This difference does not establish a fair transaction price.</p>' : '<p>No transaction price entered; costs use the central guide as an assumed price.</p>';
-    var title = buying ? "Your buying decision" : r.purpose === "I received an offer" ? "Review the offer" : r.purpose === "Selling" ? "Your selling decision" : "Planning for " + r.purpose;
-    if (r.askingIndication) comparison += '<p>Qualified asking median: <b>' + money(r.askingIndication.value) + '</b>' + (offered ? ' · price is ' + fmt((r.salePrice / r.askingIndication.value - 1) * 100) + '% relative to this asking indication.' : '.') + ' Advertised prices are not achieved sales.</p>';
-    var primaryLabel = buying ? "Total acquisition budget" : "Seller net proceeds", primaryAmount = buying ? tax.buyerTotal : tax.projectedNetProceeds;
-    var note = buying ? (tax.quotationRequired ? "Price plus quoted charges outside price; unquoted costs and financing excluded." : "Price plus assumed buyer-paid costs; financing excluded.") : "Price less assumed seller-paid costs; not a guaranteed sale outcome.";
+    var tax = costsFor(r, DATA.config), buying = r.purpose === "Buying", offered = r.salePrice > 0, short = studio.short;
+    var title, line, rows = [], notes = [];
     if (r.purpose === "Estate") {
       /* Estate tax values real property at the higher of the BIR zonal value and
          the assessor's fair market value (NIRC Sec. 88(B)), not at the market
@@ -1819,11 +1777,28 @@ out += "</div>";
          depreciated cost; the market figure is shown as the upper case. */
       var statutoryBase = (Number(r.birZonalValue) || 0) + (Number(r.improvement) || 0);
       var estateOnStatutory = finance.estate(statutoryBase).tax, estateOnMarket = finance.estate(r.total).tax;
-      primaryLabel = "Property-only estate tax scenario"; primaryAmount = estateOnStatutory;
-      note = "On the BIR zonal land value" + (r.improvement > 0 ? " plus the house at depreciated cost" : "") + " (" + money(statutoryBase) + "), the basis the BIR uses unless the assessor's value is higher. On the market guide instead: " + money(estateOnMarket) + ". Assumes this property were the entire citizen/resident estate; actual tax requires all assets, death-date values and deductions, and zero does not establish no filing duty.";
+      title = estateOnStatutory > 0 ? "Estate tax on this property could be about " + short(estateOnStatutory) : "This property alone may owe no estate tax";
+      line = "The tax is worked out on the government's land rate, not on the selling price.";
+      rows = [["Tax rate value of the land" + (r.improvement > 0 ? " and the house" : ""), money(statutoryBase)], ["Estate tax on that value", money(estateOnStatutory)], ["Estate tax if the estimate were used", money(estateOnMarket)]];
+      notes.push("Property-only estate tax scenario. It uses the BIR zonal land value" + (r.improvement > 0 ? " plus the house at depreciated cost" : "") + ", the basis the BIR uses unless the assessor's value is higher. It assumes this property were the entire citizen/resident estate; actual tax requires all assets, death-date values and deductions, and zero does not establish no filing duty.");
+    } else if (tax.quotationRequired) {
+      title = "Ask the developer for a full quote";
+      line = "A developer's price may or may not include taxes and charges, so we do not guess them.";
+      rows = [["Price", amountOrUnknown(tax.projectedTransactionPrice)], ["Quoted charges outside the price", amountOrUnknown(tax.quotedDeveloperFees)], ["You would pay in all", amountOrUnknown(tax.buyerTotal)]];
+      notes.push("Price plus quoted charges outside price; unquoted costs and financing excluded.");
+    } else {
+      title = '<span data-vg-money-title></span>'; line = '<span data-vg-money-line></span>';
+      notes.push(buying ? "Price plus assumed buyer-paid costs; financing excluded." : "Price less assumed seller-paid costs; not a guaranteed sale outcome.");
+      notes.push("The usual split is used: the seller pays the capital gains tax and the broker, the buyer pays the stamp tax, transfer tax and registration. You can agree on another split.");
     }
-    if (r.purpose === "Loan") { primaryLabel = "Financing reference only"; primaryAmount = null; note = "Bank acceptance, loan-to-value, interest and approval are not determined by this guide."; }
-    return '<section class="sf-est-decision" data-est-decision><h4>' + esc(title) + '</h4>' + comparison + '<div class="sf-est-decision-grid"><div><span>' + primaryLabel + '</span><b>' + amountOrUnknown(primaryAmount) + '</b><small>' + note + '</small></div><div><span>Underlying property guide</span><b>' + money(r.total) + '</b><small>Same property facts give the same value for Buying and Selling.</small></div></div><p>' + esc(r.conditions) + '</p>' + (r.stage === "ready" ? '<p>Before listing: confirm current price, authority to sell and document readiness.</p>' : '') + '</section>';
+    if (r.purpose === "Loan") notes.push("Bank acceptance, loan-to-value, interest and approval are not determined by this guide.");
+    if (offered) notes.push(money(r.salePrice) + " is " + fmt(Math.abs(r.salePrice / r.total - 1) * 100) + "% " + (r.salePrice < r.total ? "below" : "above") + " the estimate. This difference does not establish a fair transaction price.");
+    if (r.askingIndication) notes.push("Qualified asking median: " + money(r.askingIndication.value) + (offered ? ", and your price is " + fmt((r.salePrice / r.askingIndication.value - 1) * 100) + "% relative to it" : "") + ". Advertised prices are not achieved sales.");
+    notes.push(r.conditions);
+    if (r.stage === "ready") notes.push("Before listing: confirm current price, authority to sell and document readiness.");
+    return '<section class="vgs-section" id="vgs-decision" tabindex="-1" data-est-decision><h4>' + title + "</h4><p>" + line + "</p>" + studio.moneyPanel(r) +
+      (rows.length ? '<div class="vgs-ledger"><dl>' + rows.map(function (x, i) { return "<div" + (i === rows.length - 1 && r.purpose !== "Estate" ? ' class="end"' : "") + "><dt>" + x[0] + "</dt><dd>" + x[1] + "</dd></div>"; }).join("") + "</dl></div>" : "") +
+      '<details class="vgs-fold"><summary>What is counted, and what is not</summary><ul class="vgs-notes">' + notes.filter(Boolean).map(function (n) { return "<li>" + esc(n) + "</li>"; }).join("") + "</ul></details></section>";
   }
   function projectContextHtml(municipality) {
     var registry = DATA && DATA.projectEvidence;
@@ -2112,39 +2087,29 @@ var displayRange = '';
     });
   }
 
-  /* What the figure assumed, beside the figure, each with a way to change it
-     (review item 25). */
-  function assumptionsHtml(r) {
-    var rows = [];
-    var where = r.planningReference ? "Street not listed: the barangay's typical listed-street rate is used"
-      : est.allOther ? "Street not listed: the barangay's all-other-streets rate is used"
-      : r.streetName ? "On " + titleCase(r.streetName)
-      : "Barangay rate (no street chosen)";
-    rows.push({ text: where, screen: 1, label: "Change location" });
-    if (r.improvement > 0) {
-      var typical = !(Number(est.floorArea) > 0);
-      rows.push({ text: "House of " + fmt(r.floorArea) + " sqm" + (typical ? " (typical for this lot size)" : "") + ", " + String(labelFor(DATA.config, "ageBands", est.ageBand)).toLowerCase() + " old", screen: 2, label: "Change house details" });
-    }
-    if (est.classification && est.classification !== "RR") rows.push({ text: classificationLabelShort() + " land", screen: 1, label: "Change classification" });
-    return '<div class="sf-est-assume"><p class="sf-est-assume-title">This figure assumes</p><ul>' + rows.map(function (row) {
-      return '<li><span>' + esc(row.text) + '</span><button type="button" class="sf-est-assume-edit" data-est-edit="' + row.screen + '" aria-label="' + esc(row.label) + '">Change</button></li>';
-    }).join("") + '</ul></div>';
-  }
-
   /* Plain meanings for the words the result uses (review item 24). */
   function termsHtml() {
     return '<details class="sf-est-terms"><summary>What do these terms mean?</summary><dl>' +
       '<div><dt>BIR zonal value</dt><dd>The government\'s published land rate per sqm, used to compute taxes. It is a reference, not a selling price.</dd></div>' +
-      '<div><dt>Planning range</dt><dd>The band around the central figure. For houses and lots on residential land it is measured: where 68% of the bank and Pag-IBIG prices fell relative to the guide, one development counted once, widened where the location is matched only at town level. Elsewhere it is the 85% to 130% planning scenarios. It is a planning band, not a forecast of where a sale will land; the monthly check against bank and Pag-IBIG prices reports how often prices fall inside it.</dd></div>' +
+      '<div><dt>Planning range</dt><dd>The lowest and highest price to plan with, around the central planning estimate. For houses and lots on residential land it is measured: where 68% of the bank and Pag-IBIG prices fell relative to the guide, one development counted once, widened where the location is matched only at town level. Elsewhere it is the 85% to 130% planning scenarios. It is a planning band, not a forecast of where a sale will land; the monthly check against bank and Pag-IBIG prices reports how often prices fall inside it.</dd></div>' +
       '<div><dt>Classification</dt><dd>How the BIR groups land by use: residential, commercial, agricultural or industrial.</dd></div>' +
       '<div><dt>All other streets</dt><dd>The BIR rate for streets in a barangay that its list does not name.</dd></div>' +
       '</dl></details>';
   }
 
+  /* The answer, and nothing but the answer: the figure, the range in words, and three prices to remember. */
   function resultSummaryHtml(r) {
+    return '<section class="sf-est-result-summary" aria-label="Estimated property value"><div class="vgs-hero"><div class="vgs-hero-text">' +
+      (r.evidence && r.evidence.level === "low" ? '<span class="sf-est-result-evidence">Low evidence: a starting point only</span>' : "") +
+      '<h4>' + (r.landMethod === "time-indexed" ? "Indexed-reference planning scenario" : studio.asks(r)) + '</h4>' +
+      '<strong class="sf-est-result-value">' + money(r.marketGuideEstimate) + '</strong>' +
+      studio.range(r) + '</div>' + studio.heroPicture() + studio.three(r) + '</div></section>';
+  }
+
+  /* How the figure was made, in the calculator's own words. Kept whole, in the fold at the foot of the page. */
+  function workedOutHtml(r) {
     var bankN = (DATA && DATA.bankComparables && !DATA.bankComparables.unavailable && r.municipality)
       ? evidence.bankNearby(DATA.bankComparables, { municipality: r.municipality, barangay: r.barangay, type: r.type, area: r.area, landPerSqm: r.landPerSqm, total: r.total }).total : 0;
-    var badge = (r.evidence && r.evidence.level === "low" ? "Low evidence · " : "") + (r.marketGuideAvailable ? "Local listing context found" : bankN ? "Factor-based · bank listings for context" : "Factor-based · no comparable listings");
     var context = r.marketGuideAvailable
       ? (r.marketGuide.comparableCount || 0) + " comparable asking listing(s) found for context; listing prices are not direct inputs to this calculation."
       : (bankN ? "No resale asking listings were found to compare; this estimate uses the disclosed BIR-based factors, with bank and Pag-IBIG prices shown for context."
@@ -2167,94 +2132,75 @@ var displayRange = '';
     var multipleHtml = multipleDisclosure
       ? '<div class="sf-est-result-multiple"><b>' + esc(multipleDisclosure.multipleLabel) + '</b><span>' + esc(multipleDisclosure.text) + '</span><small>' + esc(multipleDisclosure.assumption) + '</small></div>'
       : "";
-return '<section class="sf-est-result-summary" aria-label="Estimated property value">' +
-      '<div class="sf-est-result-summary-head"><div><p class="sf-est-result-summary-label">ESTIMATED PROPERTY VALUE</p><h4>' + (r.landMethod === "time-indexed" ? 'Indexed-reference planning scenario' : 'Central planning estimate') + '</h4></div>' +
-      '<span class="sf-est-result-evidence">' + badge + '</span></div>' +
-      '<strong class="sf-est-result-value">' + money(r.marketGuideEstimate) + '</strong>' +
-      '<p class="sf-est-scenario-range">Planning range <b>' + money(r.low) + ' – ' + money(r.high) + '</b><span>' + esc(rangeShort(r)) + '</span></p>' +
-      evidenceLinesHtml(r) +
-      /* The two numbers that make the estimate, then the bank line; the method
-         notes (BIR card, multiple, context, reference status, independence) sit
-         under one disclosure so the card reads as an answer, not a document. */
-      '<dl class="sf-est-result-split"><div><dt>Land</dt><dd>' + money(r.landValue) + '</dd></div>' +
-        (r.improvement > 0 ? '<div><dt>House</dt><dd>' + money(r.improvement) + '</dd></div>' : '') +
-        '<div><dt>Per sqm of lot</dt><dd>' + money(r.perSqm) + '</dd></div></dl>' +
-      assumptionsHtml(r) +
-      bankSummaryLineHtml(r) +
-      termsHtml() +
-      '<details class="sf-est-result-more"><summary>How this number is worked out</summary>' +
+    return '<div class="sf-est-result-more"><h5>How this number is worked out</h5>' +
       '<div class="sf-est-result-bir"><span>' + esc(r.birReferenceLabel) + '</span><b>' + money(r.birZonalValue) + '</b><small>' + money(r.birZonalRatePerSqm) + '/sqm · ' + (r.birReferenceConfirmed ? "tax-reference figure, separate from the estimate" : "derived fallback, not confirmed parcel tax FMV") + '</small></div>' +
       multipleHtml +
       (r.planningReference ? '<p class="sf-est-result-context" data-est-planning-ref>' + esc(r.planningReference.note) + '</p>' : '') +
-      '<p class="sf-est-result-context">' + context + '</p>' +
+      '<p class="sf-est-result-context">' + context + '</p>' + evidenceLinesHtml(r) + bankSummaryLineHtml(r) +
       '<p class="sf-est-result-reference-label"><b>' + esc(r.referenceVerification.label) + '</b> — published values unchanged; indexing is a separate scenario.</p>' +
-      '<p class="sf-est-result-bir-note">SEA ESTATES is independent of the BIR. Confirm the applicable schedule with the relevant Revenue District Office.</p>' +
-      '</details>' +
-      '</section>';
+      '<p class="sf-est-result-bir-note">SEA ESTATES is independent of the BIR. Confirm the applicable schedule with the relevant Revenue District Office.</p></div>';
   }
 
+  /* 2026-12-29, "easy to understand and look": every heading on this screen states what was found, one picture under
+     each, details one tap away. Reading only the headings gives the whole answer. What the calculator says about itself
+     (sources, method, the six-part report) sits together in one fold at the foot. */
   function screen4Html() {
     var r = est.result;
     if (!r || !r.available) return unavailableHtml();
     var selling = r.purpose === "Selling";
     var out = '<div class="sf-est-step sf-est-result-screen' + (selling ? " sf-est-selling-result" : "") + '" data-est-screen="4" data-est-purpose="' + esc(r.purpose || "") + '">';
-    out += locSummary();
-    /* Answer first: one heading line naming the property, then the price.
-       The data provenance that used to sit above the price (source tiles,
-       schedule note, "analysis complete") is folded into one disclosure
-       below it - the same facts, no longer between the reader and the number. */
     var typeWord = r.type === "vacant_lot" ? "vacant lot" : (r.typeLabel || "property").toLowerCase();
     out += '<div class="sf-est-result-head"><h3 id="sf-est-result-heading" tabindex="-1">Your Value Guide</h3>' +
-      '<p class="sf-est-result-for">For a ' + fmt(r.area) + ' sqm ' + esc(typeWord) + ' in ' + esc(titleCase(r.barangay)) + ', ' + esc(titleCase(r.municipality)) + ' · ' + esc(r.classificationLabel || r.classification) + '</p></div>';
-    out += resultSummaryHtml(r);
+      '<p class="sf-est-result-for">For a ' + fmt(r.area) + ' sqm ' + esc(typeWord) + ' in ' + esc(titleCase(r.barangay)) + ', ' + esc(titleCase(r.municipality)) + (r.classification && r.classification !== "RR" ? ", " + esc((classificationLabelShort() || r.classificationLabel || r.classification).toLowerCase()) + " land" : "") + '</p></div>';
+    out += resultSummaryHtml(r) + studio.actions();
+    out += studio.sure(r, r.evidence && r.evidence.level === "low" ? '<p class="sf-est-result-lowev">' + esc(r.evidence.text) + '</p>' : "");
+    /* The next step is offered once the reader has the number and knows how far
+     * to trust it, which is when the question forms. The bottom buttons still
+     * exist for people who read to the end. */
+    out += nextStepCard();
+    out += studio.built(r) + studio.whatIf() + decisionHtml(r) + studio.market(r) + studio.savedSection();
     var nextScheduleCheck = manifest() && manifest().provenance && manifest().provenance.nextCurrencyReview;
     var lastScheduleCheck = manifest() && manifest().provenance && manifest().provenance.lastAttemptedCheck;
     /* The schedule date is years old by design: zonal values stay in force
        until a newer Department Order supersedes them, so the date is framed as
        the start of an ongoing effectivity and the active re-check cycle is
        stated beside it. Without this the raw 2022 date reads as stale data. */
-    out += '<details class="sf-est-result-sources"><summary>Where the numbers come from</summary>' +
+    out += '<details class="vgs-fold vgs-all" id="vgs-report"' + panelOpenAttr("report") + '><summary>Every figure, source and limit<small>For your bank, lawyer or appraiser</small></summary><div class="vgs-all-body">' + workedOutHtml(r) +
+      '<details class="sf-est-result-sources"><summary>Where the numbers come from</summary>' +
       '<div class="sf-est-result-data"><div><b>BIR source match</b><small>' + esc(r.source.label) + '</small></div><div><b>BIR schedule in effect since</b><small>' + esc(r.effectivityDate) + '</small></div><div><b>Dataset version</b><small>' + esc(r.dataVersion) + '</small></div>' + (r.validity ? '<div><b>Bank data as of</b><small>' + esc(monthLabel(r.validity.dataMonth)) + ' · review after ' + esc(r.validity.reviewAfter) + '</small></div>' : '') + '</div>' +
       '<p class="sf-est-result-data-note">BIR zonal values remain in force until a newer Department Order supersedes them.' +
-      (lastScheduleCheck ? ' This is the latest schedule we could find (checked ' + esc(lastScheduleCheck) + ') but it is not yet confirmed with BIR.' : '') + (nextScheduleCheck ? ' Batangas schedules are re-checked every 30 days; next review ' + esc(nextScheduleCheck) + '.' : '') + '</p></details>';
-    /* Placed here, not at the foot of the page: the user has just seen their
-     * number and the evidence behind it, which is when the next-step question
-     * forms. The bottom CTA still exists for people who read to the end.
-     * The decision card (net proceeds / budget) follows it (review item 22). */
-    out += nextStepCard();
-    out += decisionHtml(r);
-    out += '<p class="sf-est-report-label">Full report <span>Every figure, source and limitation behind the estimate</span></p>';
+      (lastScheduleCheck ? ' This is the latest schedule we could find (checked ' + esc(lastScheduleCheck) + ') but it is not yet confirmed with BIR.' : '') + (nextScheduleCheck ? ' Batangas schedules are re-checked every 30 days; next review ' + esc(nextScheduleCheck) + '.' : '') + '</p></details>' + termsHtml();
     out += '<div class="sf-est-report">';
     reportSections(r).forEach(function (sec, i) {
       out += '<details class="sf-est-rsec"' + (i === 0 ? " open" : "") + '>' +
         '<summary class="sf-est-rsec-head"><h4>' + esc(sec.t) + "</h4><span class=\"sf-est-rsec-toggle\" aria-hidden=\"true\"></span></summary>" +
         '<div class="sf-est-rsec-body">' + sec.h + "</div></details>";
     });
-    out += "</div>";
-    out += '<div class="sf-est-actions"><button type="button" class="sf-est-next sf-est-prev" data-est-prev>Adjust my answers</button></div>';
+    out += "</div></div></details>";
     out += leadBlock(r);
     return out + "</div>";
   }
 
   function unavailableHtml() {
-    var r = est.result || {};
+    var r = est.result || {}, offline = r.reason === "connection";
     return '<div class="sf-est-unavail sf-est-step" data-est-screen="4">' +
-      '<span class="sf-est-tag sf-est-tag-unavailable">Unavailable</span>' +
-      "<h3>No estimate available yet" + (est.municipality ? " for " + esc(titleCase(est.municipality)) : "") + "</h3>" +
+      "<h3>" + (offline ? "We could not load the prices" : "We can't give you a figure" + (est.municipality ? " in " + esc(titleCase(est.municipality)) : "") + " yet") + "</h3>" +
       "<p>" + esc(unavailableReason(r.reason)) + "</p>" +
-      '<div class="sf-est-actions"><button type="button" class="sf-est-next sf-est-prev" data-est-prev>← Back to property details</button>' + (r.reason === "connection" ? '<button type="button" class="sf-est-next" data-est-calc-retry>Retry calculation</button>' : "") + '</div>' +
+      '<div class="sf-est-lead-ctas">' + (offline ? '<button type="button" class="vgs-btn vgs-btn-main" data-est-calc-retry>Try again</button>' : "") +
+      '<button type="button" class="vgs-btn' + (offline ? "" : " vgs-btn-main") + '" data-est-prev>Change my answers</button></div>' +
       "</div>";
   }
 
+  /* what went wrong and what to do about it, in words anyone can act on */
   function unavailableReason(reason) {
-    if (reason === "no-data") return "The official BIR schedule for this municipality does not publish a rate for the classification you chose, and no municipality or province median exists for it either. We don't guess — pick another classification, or ask us for an on-ground check.";
-    if (reason === "municipality-not-found") return "That municipality is not in the imported BIR set.";
-    if (reason === "integrity-fail") return "The calculation could not be reconciled and was stopped.";
-    if (reason === "connection") return "The reference data could not be loaded. Your inputs are retained; check your connection and retry.";
-    if (reason === "time-evidence-unavailable") return "No applicable reviewed local land-price history is available. Choose an explicit manual assumption or return to the factor guide.";
-    if (reason === "time-integrity-fail") return "The time scenario exceeded supported numeric precision and was stopped.";
-    if (/^invalid-/.test(reason || "")) return "One or more inputs are invalid or unsupported (" + reason + "). Review areas, categories, price and quoted costs before calculating.";
-    return "Make sure you chose a municipality, barangay, classification and a lot area above.";
+    if (reason === "no-data") return "The government has not published a rate for this kind of land here, and there is nothing close enough to use in its place. We don't guess. Try another kind of land, or check the one on your tax declaration.";
+    if (reason === "municipality-not-found") return "We do not have the government rates for this town yet. Pick another town from the list.";
+    if (reason === "integrity-fail") return "Our own check of the figure did not add up, so we stopped rather than show it. Please try again with your answers.";
+    if (reason === "connection") return "Your answers are safe. Check your internet connection, then try again.";
+    if (reason === "time-evidence-unavailable") return "There is no checked record of how land prices moved here. Type your own yearly change, or go back to the usual method, under About this estimate.";
+    if (reason === "time-integrity-fail") return "The change over time came out too large to work out. Try a nearer date or a smaller yearly change.";
+    if (/^invalid-/.test(reason || "")) return "One of your answers does not fit, such as a size, a price or a cost. Look through them once more, then try again.";
+    return "We still need the town, the barangay, the kind of land and the size of the lot.";
   }
 
 
@@ -2285,16 +2231,14 @@ return '<section class="sf-est-result-summary" aria-label="Estimated property va
     }
     return '<div class="sf-est-nextstep">' +
       '<div class="sf-est-nextstep-head">' +
-      '<span class="sf-est-nextstep-badge">No obligation to list</span>' +
       "<h4>What would you like to do next?</h4>" +
-      '<p>Talk it through with our team, or keep a copy. Neither commits you to anything.</p>' +
+      '<p class="sf-est-nextstep-reassure">There is no obligation to sell or list. Your results are open and stay open. A specialist replies within one business day.</p>' +
       "</div>" +
       '<div class="sf-est-nextstep-grid">' +
       '<button type="button" class="sf-est-nextstep-tile" data-est-broker-open>' + icon('<path d="M4 7a2.5 2.5 0 0 1 2.5-2.5h11A2.5 2.5 0 0 1 20 7v6.5a2.5 2.5 0 0 1-2.5 2.5H12l-4.5 3.5V16H6.5A2.5 2.5 0 0 1 4 13.5V7Z"/><path d="M8.5 10.5h7"/>') + "<span><b>Talk to a licensed broker</b><small>Discuss selling, buying or marketing this property.</small></span><i class=\"sf-est-nextstep-go\" aria-hidden=\"true\">→</i></button>" +
       '<button type="button" class="sf-est-nextstep-tile" data-est-email-open>' + icon('<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="m4.5 7.5 7.5 5.5 7.5-5.5"/>') + "<span><b>Get my full report</b><small>We call to confirm your details, then email the report.</small></span><i class=\"sf-est-nextstep-go\" aria-hidden=\"true\">→</i></button>" +
       "</div>" +
       '<button type="button" class="sf-est-nextstep-more" data-est-lead-open>Need a formal valuation? Request an appraisal consultation</button>' +
-      '<p class="sf-est-nextstep-reassure">Your results are open above. A specialist replies within one business day.</p>' +
       "</div>";
   }
 
@@ -2306,11 +2250,12 @@ return '<section class="sf-est-result-summary" aria-label="Estimated property va
         '<span class="sf-est-lead-done-icon" aria-hidden="true">✓</span>' +
         "<div><b>Request received &mdash; thank you.</b>" +
         "<p>Your request has been received. Your guide remains available above.</p>" +
-        "</div></div></div>";
+        '</div></div><div class="sf-est-lead-ctas"><button type="button" class="vgs-btn" data-est-prev>Change my answers</button></div></div>';
     }
-    out += '<div class="sf-est-lead-ctas">' +
-      '<button type="button" class="sf-est-lead-cta alt" data-est-lead-open><span class="sf-est-cta-icon" aria-hidden="true">✓</span>Request an appraisal consultation →</button>' +
-      '<button type="button" class="sf-est-lead-cta alt" data-est-broker-open><span class="sf-est-cta-icon" aria-hidden="true">✓</span>Talk to a licensed broker →</button></div>';
+    out += '<h4>Want a person to look at it with you?</h4><div class="sf-est-lead-ctas">' +
+      '<button type="button" class="vgs-btn vgs-btn-main" data-est-broker-open>Talk to a licensed broker</button>' +
+      '<button type="button" class="vgs-btn" data-est-lead-open>Request an appraisal consultation</button>' +
+      '<button type="button" class="vgs-btn" data-est-prev>Change my answers</button></div>';
     if (est.leadOpen) {
       var leadTitle = est.leadKind === "broker" ? "Talk to a licensed broker" : est.leadKind === "appraisal" ? "Request an appraisal consultation" : "Get my full report";
       var leadReassure = est.leadKind === "broker"
@@ -2342,6 +2287,7 @@ return '<section class="sf-est-result-summary" aria-label="Estimated property va
   /* ---------------------------------------------------------- */
 
   function renderLayout() {
+    startStudio();
     var out = "";
     if (est.screen === 1) out = screen1Html();
     else if (est.screen === 2) out = screen2Html();
@@ -2359,7 +2305,7 @@ return '<section class="sf-est-result-summary" aria-label="Estimated property va
          progression. There is no review screen and the calculating screen is
          not a step: Details advances straight to the calculation. */
       var progress = '<ol class="sf-est-progress" aria-label="Value guide progress">' + ["Location", "Details", "Report"].map(function (label, i) { return '<li' + (stage === i + 1 ? ' aria-current="step"' : stage > i + 1 ? ' class="done"' : "") + '><b aria-hidden="true"></b><span>' + label + '</span></li>'; }).join("") + '</ol>';
-      card.innerHTML = progress + out; bindCard(card);
+      studio.frame(card, progress, out); bindCard(card);
       if (screenChanged) {
         var step = card.querySelector(".sf-est-step");
         if (step) step.classList.add("sf-est-enter");
@@ -2405,6 +2351,11 @@ return '<section class="sf-est-result-summary" aria-label="Estimated property va
   function $q(card, sel) { return card ? card.querySelector(sel) : null; }
   function $qa(card, sel) { return card ? Array.prototype.slice.call(card.querySelectorAll(sel)) : []; }
 
+  function streetRateHtml(br, key) {
+    var c = br.streets[key].classes && br.streets[key].classes[est.classification || "RR"], v = c ? Number(c.value) : 0;
+    return "<small>" + (v > 0 ? money(v) + " per sqm" : "no " + classificationLabelShort().toLowerCase() + " rate") + "</small>";
+  }
+
   function streetListHtml(filter) {
     var br = currentBarangay();
     var titles = streetTitles();
@@ -2416,9 +2367,9 @@ return '<section class="sf-est-result-summary" aria-label="Estimated property va
       return String(t.name).toLowerCase().indexOf(f) !== -1;
     }).slice(0, 50).forEach(function (t) {
       var active = t.key === est.streetKey && !est.allOther;
-       out += '<button id="sf-est-street-option-' + esc(t.key).replace(/[^A-Za-z0-9_-]/g, "-") + '" type="button" role="option" class="sf-est-street-opt' + (active ? " active" : "") + '" aria-selected="' + (active ? "true" : "false") + '" data-est-street="' + esc(t.key) + '">' + esc(t.name) + "</button>";
+       out += '<button id="sf-est-street-option-' + esc(t.key).replace(/[^A-Za-z0-9_-]/g, "-") + '" type="button" role="option" class="sf-est-street-opt' + (active ? " active" : "") + '" aria-selected="' + (active ? "true" : "false") + '" data-est-street="' + esc(t.key) + '"><b>' + esc(t.name) + "</b>" + streetRateHtml(br, t.key) + "</button>";
     });
-    out += '<button id="sf-est-street-option-all-other" type="button" role="option" class="sf-est-street-opt sf-est-street-all' + (est.allOther ? " active" : "") + '" aria-selected="' + (est.allOther ? "true" : "false") + '" data-est-street-all>Street not listed — use ALL OTHER STREETS rate →</button>';
+    out += '<button id="sf-est-street-option-all-other" type="button" role="option" class="sf-est-street-opt sf-est-street-all' + (est.allOther ? " active" : "") + '" aria-selected="' + (est.allOther ? "true" : "false") + '" data-est-street-all>Street not listed: use the ALL OTHER STREETS rate</button>';
     return out;
   }
 
@@ -2453,15 +2404,13 @@ var saleContext = $q(card, "[data-est-sale-context]");
       var base = $q(getCard(), '[data-est-time="timeBaseDate"]');
       if (base) base.focus({ preventScroll: true });
     });
-    var condition = $q(card, "[data-est-condition]");
-    if (condition) condition.addEventListener("change", function () { est.condition = condition.value; });
     $qa(card, "[data-est-cost]").forEach(function (input) { input.addEventListener("input", function () { var key = input.getAttribute("data-est-cost"), value = input.value === "" ? null : Number(input.value); est[key] = key === "brokerPct" ? (value == null ? .03 : value / 100) : value; est.result = null; }); });
     var fallback = $q(card, "[data-est-street-fallback]");
     if (fallback) fallback.addEventListener("click", function () {
       /* The classification (default Residential) survives: it is a property
          fact, not a location fact, so a street fallback must not clear it. */
       est.allOther = true; est.streetKey = ""; est.streetLabel = "";
-      renderLayout(); var classification = getCard().querySelector("[data-est-class]"); if (classification) classification.focus();
+      renderLayout(); var classification = getCard().querySelector("[data-est-class]:checked"); if (classification) classification.focus();
     });
     var retryCalculation = $q(card, "[data-est-calc-retry]");
     if (retryCalculation) retryCalculation.addEventListener("click", runEstimate);
@@ -2524,7 +2473,7 @@ var saleContext = $q(card, "[data-est-sale-context]");
           var problem = document.createElement("p"); problem.setAttribute("role", "alert"); problem.className = "sf-est-err"; problem.textContent = "Could not load municipality data. Your other inputs are retained.";
           var retry = document.createElement("button"); retry.type = "button"; retry.className = "sf-est-next"; retry.textContent = "Retry municipality data";
           retry.addEventListener("click", function () { var select = getCard().querySelector("[data-est-muni]"); if (select) select.dispatchEvent(new Event("change", { bubbles: true })); });
-          currentCard.prepend(problem, retry);
+          (currentCard.querySelector("[data-vg-main]") || currentCard).prepend(problem, retry);
         }
       });
     });
@@ -2545,7 +2494,7 @@ var saleContext = $q(card, "[data-est-sale-context]");
       var refreshList = function () {
         if ((est.streetKey && normKey(sq.value) !== normKey(est.streetLabel)) || (est.allOther && sq.value.trim())) {
           est.streetKey = ""; est.streetLabel = ""; est.allOther = false; est.result = null;
-          var codes = $q(card, "[data-est-class]"); if (codes) codes.innerHTML = simpleClassOptions();
+          studio.refresh();
         }
         if (listEl) {
           listEl.innerHTML = streetListHtml(sq.value);
@@ -2598,17 +2547,6 @@ var saleContext = $q(card, "[data-est-sale-context]");
     // replaced while typing, so per-button handlers would be lost.
     if (!card.dataset.estStreetDelegationBound) {
       card.dataset.estStreetDelegationBound = "1";
-      var keepClassAfterStreetChange = function () {
-        // A street switch changes which classifications apply. Keep the user's
-        // selection only if it is still offered — silently wiping it was the
-        // main reason "click estimate again" kept re-failing the gate.
-        var keep = est.classification;
-        var br = currentBarangay();
-        var source = est.allOther ? (br && br.other) : (br && br.streets && br.streets[est.streetKey] && br.streets[est.streetKey].classes);
-        var list = source ? Object.keys(source) : [];
-        est.classification = list.indexOf(keep) !== -1 ? keep : "";
-        est.classificationUse = est.classification ? useOfClassification(DATA && DATA.config, est.classification) : "";
-      };
       card.addEventListener("click", function (e) {
         var st = e.target.closest ? e.target.closest("[data-est-street]") : null;
         if (st && !card.contains(st)) st = null;
@@ -2617,7 +2555,8 @@ var saleContext = $q(card, "[data-est-sale-context]");
           var t = currentBarangay();
           est.streetLabel = t && t.streets && t.streets[est.streetKey] ? (t.streets[est.streetKey].name || est.streetKey) : est.streetKey;
           est.allOther = false;
-          keepClassAfterStreetChange();
+          /* The classification is a fact about the property, so a street never clears it. A street with no rate for it
+             falls back to the barangay's, and the result says so. */
           est.result = null;
            renderLayout();
            var selectedInput = $q(getCard(), "[data-est-street-q]");
@@ -2630,7 +2569,8 @@ var saleContext = $q(card, "[data-est-sale-context]");
           est.allOther = true;
           est.streetKey = "";
           est.streetLabel = "Street not listed";
-          keepClassAfterStreetChange();
+          /* The classification is a fact about the property, so a street never clears it. A street with no rate for it
+             falls back to the barangay's, and the result says so. */
           est.result = null;
            renderLayout();
            var allInput = $q(getCard(), "[data-est-street-q]");
@@ -2659,11 +2599,15 @@ var saleContext = $q(card, "[data-est-sale-context]");
       renderLayout();
     });
 
-    var classSel = $q(card, "[data-est-class]");
-    if (classSel) classSel.addEventListener("change", function () {
-      est.classification = classSel.value;
-      est.classificationUse = est.classification ? useOfClassification(DATA && DATA.config, est.classification) : selectedClassificationUse();
-      est.result = null;
+    $qa(card, "[data-est-class]").forEach(function (choice) {
+      choice.addEventListener("change", function () {
+        est.classification = choice.value;
+        est.classificationUse = useOfClassification(DATA && DATA.config, est.classification);
+        est.result = null;
+        /* the place card shows this use's own rate and rank */
+        var place = $q(card, "[data-vg-place]");
+        if (place) place.outerHTML = studio.placeCard();
+      });
     });
 
     var areaIn = $q(card, "[data-est-area]");
@@ -2714,6 +2658,7 @@ var saleContext = $q(card, "[data-est-sale-context]");
         else if (t === "rightOfWay") { est.rightOfWay = btn.getAttribute("data-val"); review = true; }
         else if (t === "elevation") { est.elevation = btn.getAttribute("data-val"); review = true; }
         else if (t === "utilities") { est.utilities = btn.getAttribute("data-val"); review = true; }
+        else if (t === "condition") est.condition = btn.getAttribute("data-val");
         else if (t === "construction") est.construction = btn.getAttribute("data-val");
         else if (t === "floors") est.floors = btn.getAttribute("data-val");
         else if (t === "ageBand") { est.ageBand = btn.getAttribute("data-val"); review = true; }
@@ -2730,6 +2675,8 @@ var saleContext = $q(card, "[data-est-sale-context]");
           b.classList.toggle("active", active);
           b.setAttribute("aria-pressed", active ? "true" : "false");
         });
+        var now = $q(card, '[data-own-now="' + key + '"]'), answered = est[key] !== "not_sure";
+        if (now) { now.textContent = answered ? button.querySelector("b").textContent : "Not answered"; now.classList.toggle("done", answered); }
       });
     });
 
@@ -2886,20 +2833,9 @@ function missingScreen1Field() {
     }
   }
 
-  function runEstimate() {
-    if (!validScreen1()) return;
-    var currentCalculation = ++calculationRequest;
-    calculationStartedAt = Date.now();
-    est.result = null;
-    est.pricingUnlocked = true;
-    est.leadSubmitted = false;
-    est.screen = 3;
-    renderLayout();
-    revealEstimatorScreen();
-    startStageMotion();
-    var config = DATA.config;
-    var index = DATA.index;
-    var opts = {
+  /* The answers as the calculation takes them. One place, so the report, the live figure and "What if" read the same. */
+  function currentOpts() {
+    return {
       municipality: est.municipality, barangay: est.barangay,
       streetKey: est.allOther ? "" : est.streetKey,
       classification: est.classification, area: est.area,
@@ -2919,6 +2855,105 @@ function missingScreen1Field() {
       community: est.community, floodRisk: est.floodRisk, roadAccess: est.roadAccess, frontage: est.frontage,
       lotShape: est.lotShape, rightOfWay: est.rightOfWay, elevation: est.elevation, utilities: est.utilities
     };
+  }
+  /* The answers as they will be once the typical ones for the place are filled in (suggestAssumptions), so the live
+     figure on the first step is already the figure of the report. */
+  function previewOpts() {
+    var opts = currentOpts(), typical = locationSuggestions();
+    Object.keys(typical).forEach(function (key) { if (!est.userSet[key]) opts[key] = key === "floorArea" ? Number(typical[key]) : typical[key]; });
+    return opts;
+  }
+  /* The calculation on the town data already in hand. No barangay yet: the town's typical one, as the home page's quick
+     estimate does. Null when there is nothing to show. */
+  function computeNow(opts) {
+    if (!DATA || !est.muniData) return null;
+    var typical = opts.barangay ? null : core.typicalBarangay(est.muniData, opts.classification);
+    if (!opts.barangay && !typical) return null;
+    var r = core.computeEstimate(DATA.config, DATA.index, est.muniData, typical ? Object.assign({}, opts, { barangay: typical.name, streetKey: "" }) : opts);
+    return r && r.available ? r : null;
+  }
+
+  function resetAnswers() {
+    ++calculationRequest;
+    Object.assign(est, JSON.parse(BLANK), { muniRow: null, fromQuick: false, quickEdit: false, leadOpen: false, timeTargetDate: new Date().toISOString().slice(0, 10) });
+  }
+  /* Puts a town, a barangay or a street into the answers, whichever the visitor picked. */
+  function choosePlace(hit) {
+    var row = (DATA.index.municipalities || []).filter(function (m) { return m.slug === hit.slug; })[0];
+    if (!row) return Promise.resolve();
+    est.municipality = row.name; est.municipalitySlug = row.slug; est.muniRow = row; est.muniData = null;
+    est.barangay = ""; est.streetKey = ""; est.streetLabel = ""; est.allOther = false; est.result = null; est.validationIssue = null;
+    return loadMunicipality(row.slug).then(function (md) {
+      if (est.municipalitySlug !== row.slug) return;
+      est.muniData = md;
+      if (hit.barangay && md.barangays[hit.barangay]) {
+        est.barangay = hit.barangay;
+        var street = hit.street && (md.barangays[hit.barangay].streets || {})[hit.street];
+        if (street) { est.streetKey = hit.street; est.streetLabel = street.name || hit.street; }
+      }
+      renderLayout();
+    }).catch(function () { est.muniData = null; renderLayout(); });
+  }
+  /* Saved answers or a shared link. Everything in them counts as the visitor's own answer, so nothing typical is put
+     over it; a place the BIR list no longer has leaves the visitor at the place question. */
+  function restoreAnswers(answers, run) {
+    resetAnswers();
+    Object.keys(SITE_ADJ).concat("ageBand").forEach(function (key) { est.userSet[key] = true; });
+    if (answers.floorArea) est.userSet.floorArea = true;
+    var where = { slug: answers.municipalitySlug, barangay: answers.barangay, street: answers.streetKey };
+    Object.keys(answers).forEach(function (key) { if (["municipalitySlug", "barangay", "streetKey", "allOther"].indexOf(key) === -1) est[key] = answers[key]; });
+    est.classificationUse = useOfClassification(DATA.config, est.classification);
+    est.screen = 1;
+    return choosePlace(where).then(function () {
+      if (answers.allOther && est.barangay) { est.allOther = true; est.streetLabel = "Street not listed"; }
+      if (validScreen1()) { if (run) { runEstimate(); return; } est.screen = 2; }
+      renderLayout(); revealEstimatorScreen();
+    });
+  }
+  /* "Use these answers" in What if. */
+  function adoptAnswers(opts) {
+    ["area", "floorArea", "features", "titleStatus", "inheritanceStatus", "occupancy", "condition"].concat(Object.keys(SITE_ADJ)).forEach(function (key) {
+      var next = key === "floorArea" ? (Number(opts.floorArea) > 0 ? String(opts.floorArea) : "") : opts[key];
+      if (JSON.stringify(est[key]) !== JSON.stringify(next)) { est[key] = next; markUserSet(key); }
+    });
+    runEstimate();
+  }
+
+  function startStudio() {
+    if (studio || typeof window === "undefined" || !window.ESREALTY_VG_STUDIO) return;
+    studio = window.ESREALTY_VG_STUDIO.create({
+      est: est, esc: esc, money: money, fmt: fmt, titleCase: titleCase, getCard: getCard, renderLayout: renderLayout,
+      config: function () { return DATA.config; },
+      labelFor: function (kind, key) { return labelFor(DATA.config, kind, key); },
+      useOf: function (c) { return useOfClassification(DATA.config, c); },
+      choices: { community: COMMUNITIES, floodRisk: FLOOD_RISKS, roadAccess: ROAD_ACCESS, frontage: FRONTAGE, lotShape: LOT_SHAPES, rightOfWay: RIGHT_OF_WAY, elevation: ELEVATIONS, utilities: UTILITIES },
+      rateFor: rateFor, typicalFloor: suggestedFloorArea, currentOpts: currentOpts, previewOpts: previewOpts, compute: computeNow,
+      costs: function (r, price) { return costsFor(Object.assign({}, r, { salePrice: price }), DATA.config); },
+      bank: function (r, limit) {
+        var snap = DATA.bankComparables;
+        return !snap || snap.unavailable ? null : evidence.bankNearby(snap, { municipality: r.municipality, barangay: r.barangay, type: r.type, area: r.area, landPerSqm: r.landPerSqm, total: r.total }, limit);
+      },
+      choosePlace: choosePlace, restore: restoreAnswers, adopt: adoptAnswers, today: todayLabel,
+      shortDate: shortDate,
+      reset: function () { resetAnswers(); renderLayout(); revealEstimatorScreen(); },
+      go: function (screen) { est.screen = screen; renderLayout(); revealEstimatorScreen(); }
+    });
+  }
+
+  function runEstimate() {
+    if (!validScreen1()) return;
+    var currentCalculation = ++calculationRequest;
+    calculationStartedAt = Date.now();
+    est.result = null;
+    est.pricingUnlocked = true;
+    est.leadSubmitted = false;
+    est.screen = 3;
+    renderLayout();
+    revealEstimatorScreen();
+    startStageMotion();
+    var config = DATA.config;
+    var index = DATA.index;
+    var opts = currentOpts();
     Promise.all([loadMunicipality(est.municipalitySlug), loadComparableListings(opts)]).then(function (parts) {
       if (currentCalculation !== calculationRequest || !getCard()) return;
       var md = parts[0];
@@ -3274,6 +3309,7 @@ return {
       if (!mountedHome) { est.screen = 1; mountedHome = true; }
       renderLayout();
       mountQuick();
+      studio.openLink();
     }).catch(function () {
       var card = getCard();
       dataPromise = null;

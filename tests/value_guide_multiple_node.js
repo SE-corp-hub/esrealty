@@ -580,8 +580,12 @@ async function checkAsync(name, fn) { await fn(); count++; console.log("[PASS] "
      time, so renderLayout() still finds the card. util.js and the three
      value-guide modules are the browser <script> tags from index.html, in
      order, so referenceTools is the same object the page uses. */
-  ["js/util.js", "js/value_guide_finance.js", "js/value_guide_evidence.js", "js/value_guide_reference.js", "js/estimator.js"]
+  ["js/util.js", "js/value_guide_finance.js", "js/value_guide_evidence.js", "js/value_guide_reference.js", "js/value_guide_draw.js", "js/value_guide_tools.js", "js/value_guide_studio.js", "js/estimator.js"]
     .forEach(file => vm.runInContext(fs.readFileSync(path.join(ROOT, file), "utf8"), sandbox, { filename: file }));
+  /* The studio (js/value_guide_studio.js) puts a screen into a real page. Here the screen is only read as text, so that one
+     step is replaced; the markup itself still comes from the real screens and the real studio. */
+  const realCreate = sandbox.ESREALTY_VG_STUDIO.create;
+  sandbox.ESREALTY_VG_STUDIO.create = host => Object.assign(realCreate(host), { frame: (target, progress, body) => { target.innerHTML = progress + body; } });
   sandbox.document = {
     querySelector: sel => (sel === "[data-est-card]" ? card : null),
     querySelectorAll: () => [],
