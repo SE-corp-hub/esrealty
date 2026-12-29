@@ -77,7 +77,7 @@ function setInput(sel, v) { const e = q(sel); e.value = v; e.dispatchEvent(new E
       const labels = Array.prototype.map.call(ol.querySelectorAll('span'), s => s.textContent.trim());
       return labels.length === 3 && labels[0] === "Location" && labels[1] === "Details" && labels[2] === "Report";
     })(), "progress=" + (q('.sf-est-progress') ? q('.sf-est-progress').textContent.replace(/\s+/g, " ").trim() : "none"));
-    chk("screen1-guides-inputs", /Tell us about your property/.test(q('[data-est-screen="1"]').textContent) && /match the right BIR reference/.test(q('[data-est-screen="1"]').textContent), "");
+    chk("screen1-guides-inputs", /Tell us about your property/.test(q('[data-est-screen="1"]').textContent) && /enough for a first estimate/.test(q('[data-est-screen="1"]').textContent), "");
     chk("region-fixed-batangas", !!q('.sf-est-loc-fixed') && /CALABARZON.*Batangas/.test(q('.sf-est-loc-fixed').textContent), "txt=" + (q('.sf-est-loc-fixed') && q('.sf-est-loc-fixed').textContent));
     chk("mn-options-gte34", pt >= 34, "mn=" + pt);
     chk("legacy-map-removed", !document.getElementById("est-map") && !q('[data-est-step]'), "");
@@ -177,6 +177,9 @@ function setInput(sel, v) { const e = q(sel); e.value = v; e.dispatchEvent(new E
     chk("depth1-reconciles", estApi().core.integrityCheck(rD1).ok, "");
     const e1 = await estimateExpected(stateOpts());
     chk("total-matches-core", MONEY(rD1.total) === MONEY(e1.total), "dom=" + MONEY(rD1.total) + " core=" + MONEY(e1.total));
+    /* the long report waits in a fold at the foot of the page since 2026-12-29 */
+    chk("report-waits-in-a-closed-fold", !!q(".vgs-all") && !q(".vgs-all").open && /Every figure, source and limit/.test(q(".vgs-all > summary").textContent), "");
+    q(".vgs-all").open = true;
     chk("corner-note-shown", /corner lot \(\+2.5%\)/.test(document.body.innerText), "");
     chk("bir-reference-still-shown", !!q('.sf-est-bir-primary') && /Official BIR zonal reference/.test(q('.sf-est-bir-primary').textContent) && /\/sqm/.test(q('.sf-est-bir-primary').textContent), "txt=" + ((q('.sf-est-bir-primary') || { textContent: "" }).textContent));
     chk("hidden-values-absent-everywhere", !/Indicative guide range/.test(document.body.innerText) && !/Factor-based guide estimate/.test(document.body.innerText), "");
@@ -192,12 +195,11 @@ function setInput(sel, v) { const e = q(sel); e.value = v; e.dispatchEvent(new E
     chk("provenance-avoids-pvs-claim", !/PVS\s*105/.test(provTxt) && !/PVS[- ]compliant/i.test(provTxt), "");
     chk("per-sqm-shown", !!q('.sf-est-per') && /sqm/.test(q('.sf-est-per').textContent), "");
     chk("bir-value-shown-separately", !!q('.sf-est-bir-primary') && /Official BIR zonal reference/.test(q('.sf-est-bir-primary').textContent) && /tax reference/.test(q('.sf-est-bir-primary').textContent), "");
-chk("central-estimate-and-range-in-summary", !!q('.sf-est-result-summary') && !!q('.sf-est-result-value') && /Central planning estimate/.test(q('.sf-est-result-summary').textContent) && /Planning range/.test(q('.sf-est-result-summary').textContent), "");
+chk("central-estimate-and-range-in-summary", !!q('.sf-est-result-summary') && !!q('.sf-est-result-value') && /could sell for about|rough first idea/i.test(q('.sf-est-result-summary').textContent) && /Plan for anywhere from ₱[\d.,]+( million)? to ₱[\d.,]+/.test(q('.sf-est-result-summary').textContent) && /not an appraisal or an offer/.test(q('.sf-est-result-summary').textContent), q('.sf-est-result-summary').textContent.slice(0, 200));
     chk("central-estimate-amount-matches-core", q('.sf-est-result-value').textContent === MONEY(rD1.marketGuideEstimate), q('.sf-est-result-value').textContent);
     chk("estimate-result-is-large", !!q('.sf-est-result-value') && parseFloat(getComputedStyle(q('.sf-est-result-value')).fontSize) >= 40, "font=" + (q('.sf-est-result-value') && getComputedStyle(q('.sf-est-result-value')).fontSize));
     chk("asking-price-amount-is-large", !!q('.sf-est-result-value') && parseFloat(getComputedStyle(q('.sf-est-result-value')).fontSize) >= 32, "font=" + (q('.sf-est-result-value') && getComputedStyle(q('.sf-est-result-value')).fontSize));
     const reportText = (q('.sf-est-report') || { textContent: "" }).textContent;
-     chk("guide-section-label", /Full report/.test(document.body.innerText), "");
      chk("pricing-strategy-has-no-duplicate-asking-card", qa('[data-est-pricing-body] .sf-est-recommended-ask').length === 0 && qa('.sf-est-result-summary .sf-est-recommended-ask').length === 0, "pricing-body cards=" + qa('[data-est-pricing-body] .sf-est-recommended-ask').length);
       chk("computed-cards-open-without-contact", qa('.sf-est-price-lock').length === 0 && /Transaction taxes/.test(q('[data-est-pricing-body]').textContent) && /₱/.test(q('[data-est-pricing-body]').textContent), "");
     chk("taxes-fees-commissions-shown", /Taxes, fees & commissions/.test(reportText) && /Broker commission/.test(reportText), "");
@@ -288,7 +290,7 @@ chk("report-six-groups", qa('.sf-est-rsec').length === 6, "n=" + qa('.sf-est-rse
     chk("house-available", rH && rH.available, "");
     chk("house-total-matches-core", MONEY(rH.total) === MONEY(eH.total), "dom=" + MONEY(rH.total) + " core=" + MONEY(eH.total));
     chk("house-improvement-included", rH && rH.improvement === eH.improvement && rH.improvement > 0, "imp=" + (rH && rH.improvement));
-    qa('.sf-est-rsec')[1].open = true;
+    q('.vgs-all').open = true; qa('.sf-est-rsec')[1].open = true;
     chk("house-report-shows-house-value", /House value/.test(document.body.innerText), "");
     chk("seller-net-proceeds-shown", /estimated net proceeds/.test((q('.sf-est-report') || { textContent: "" }).textContent), "");
 

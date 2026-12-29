@@ -7,6 +7,9 @@
  *   toDial / fromDial   a slider from 20 sqm to 10 hectares that is still fine at house-lot sizes
  *   steps       splits a finished result into the steps that add up to it, to the peso
  *   changes     lists what a visitor could try in "What if", each as a change of answers
+ *   short       a price the way people say it: ₱5.82 million
+ *   verdict     where a price of the visitor's own sits against the estimate and its range
+ *   sure        how close the estimate can be: good, fair or rough, with the reason for each part
  *   strip       places bank and Pag-IBIG prices on one line so no two dots hide each other
  *   pack / unpack   turns answers into a web address and back, accepting only known answers */
 (function (root, factory) {
@@ -174,8 +177,51 @@
       to("extras", "Improvements", "What you ticked, at building cost", r.landValue + r.improvement);
     }
     to("owner", "Title, people living there, inheritance", pct(-(r.ownershipAdjustmentPct || 0)) + " on the total until these are settled", r.total);
-    sum("total", "Your value guide", "");
+    sum("total", "Your estimate", "");
     return list;
+  }
+
+  /* ---- Prices the way people say them ---- */
+  function short(n) {
+    n = Number(n) || 0;
+    var sign = n < 0 ? "−" : "", v = Math.abs(n);
+    /* three figures are enough to talk about a price, and no more than the estimate can carry */
+    var to = function (x, unit) { return sign + "₱" + String(Number(x.toFixed(x >= 100 ? 0 : x >= 10 ? 1 : 2))) + " " + unit; };
+    if (v >= 999500000) return to(v / 1e9, "billion");
+    if (v >= 999500) return to(v / 1e6, "million");
+    return sign + "₱" + round(v, v >= 100000 ? 1000 : v >= 10000 ? 100 : v >= 1000 ? 10 : 1).toLocaleString("en-US");
+  }
+  function verdict(price, r) {
+    if (!(price > 0) || !(r && r.total > 0)) return null;
+    return { pct: Math.round((price / r.total - 1) * 100), where: price < r.low ? "below" : price > r.high ? "above" : "inside" };
+  }
+
+  /* ---- How close the estimate can be ----
+     Three things decide it: how exactly the place was matched, how well such properties did in the monthly check against
+     bank and Pag-IBIG prices, and how much the visitor told us. The weakest of the first two sets the ceiling.
+     a: the answers. say: { fmt, titleCase, house } where house is the house in words.
+     Each row: { key, ok, text, screen, label }; screen is the step where the visitor can better it. */
+  function sure(r, a, say) {
+    var rows = [], fmt = say.fmt, town = say.titleCase(r.municipality), barangay = say.titleCase(r.barangay), depth = r.source.depth, e = r.evidence || { level: "unchecked" };
+    var where = depth === 1 ? 2 : depth === 2 ? 1 : 0;
+    rows.push({ key: "place", ok: where === 2, screen: 1, label: where === 2 ? "Change the place" : "Change the street",
+      text: where === 2 ? "Matched to your street" + (r.streetName ? ", " + say.titleCase(r.streetName) : "")
+        : where === 1 ? "Matched to " + barangay + ", not to a street" + (r.planningReference ? ". We used the middle rate of its listed streets" : a.allOther ? ". We used its rate for streets that are not listed" : "")
+        : "Matched to " + (depth === 3 ? town : "the province") + " only, because the tax list has no rate for this kind of land in " + barangay });
+    var known = true;
+    if (r.improvement > 0) {
+      known = Number(a.floorArea) > 0 && !(a.assumed && a.assumed.floorArea);
+      rows.push({ key: "house", ok: known, screen: 2, label: "Change the house", text: (known ? "You told us the house: " : "We guessed the house: ") + say.house });
+    }
+    var what = r.type === "vacant_lot" ? "lots" : "houses", off = Math.round((e.medianAbs || 0) * 100), check = 0;
+    if (e.level === "checked") {
+      check = off <= 20 ? 2 : off <= 35 ? 1 : 0;
+      rows.push({ key: "check", ok: check === 2, text: "Half of the " + fmt(e.records) + " " + what + " we checked were " + (check === 2 ? "within " + off + "% of their bank or Pag-IBIG price" : "more than " + off + "% away from their bank or Pag-IBIG price") });
+    } else rows.push({ key: "check", ok: false, text: e.level === "low" ? "We found too few prices of this kind of land to check it against" : "Not yet checked against real prices" });
+    var skipped = ["titleStatus", "occupancy", "inheritanceStatus"].filter(function (k) { return !a[k] || a[k] === "not_sure"; }).length;
+    rows.push({ key: "owner", ok: !skipped, screen: 2, label: "Answer the title questions", text: skipped ? "You skipped " + (skipped === 3 ? "the 3 questions" : skipped + " of 3 questions") + " on the title and who lives there. They can lower the price" : "You told us about the title and who lives there" });
+    var level = !where || !check ? 1 : where === 2 && check === 2 && known ? 3 : 2;
+    return { level: level, rows: rows };
   }
 
   /* ---- What if ----
@@ -196,12 +242,12 @@
       if ((a.features || []).indexOf(key) === -1) add("add " + key, "up", features[key].label, "", { feature: key });
     });
     var unsure = function (v) { return !v || v === "not_sure"; };
-    if (unsure(a.titleStatus)) add("title old", "down", "The title is still in the previous owner's name", "", { titleStatus: "titled_previous" });
-    if (unsure(a.titleStatus)) add("title none", "down", "There is only a tax declaration", "", { titleStatus: "tax_declaration" });
-    if (unsure(a.inheritanceStatus)) add("estate open", "down", "It was inherited and not yet settled", "", { inheritanceStatus: "pending" });
-    if (unsure(a.occupancy)) add("people in", "down", "Tenants or family live there", "", { occupancy: "tenants" });
-    if (a.floodRisk !== "Flood-prone") add("flood", "down", "The lot floods most years", "", { floodRisk: "Flood-prone" });
-    if (a.rightOfWay !== "Shared right of way" && a.rightOfWay !== "Landlocked") add("shared", "down", "The way in is shared with a neighbor", "", { rightOfWay: "Shared right of way" });
+    if (unsure(a.titleStatus)) add("title old", "down", "Title still in the previous owner's name", "", { titleStatus: "titled_previous" });
+    if (unsure(a.titleStatus)) add("title none", "down", "Only a tax declaration, no title", "", { titleStatus: "tax_declaration" });
+    if (unsure(a.inheritanceStatus)) add("estate open", "down", "Inherited and not yet settled", "", { inheritanceStatus: "pending" });
+    if (unsure(a.occupancy)) add("people in", "down", "Tenants or family living there", "", { occupancy: "tenants" });
+    if (a.floodRisk !== "Flood-prone") add("flood", "down", "Floods most years", "", { floodRisk: "Flood-prone" });
+    if (a.rightOfWay !== "Shared right of way" && a.rightOfWay !== "Landlocked") add("shared", "down", "Way in shared with a neighbor", "", { rightOfWay: "Shared right of way" });
     return list;
   }
   /* The answers with some of those changes made. */
@@ -288,5 +334,5 @@
     return a.municipalitySlug && /^[a-z0-9-]{2,60}$/.test(a.municipalitySlug) && a.type ? a : null;
   }
 
-  return { find: find, townRates: townRates, rateOf: rateOf, sizeWords: sizeWords, toDial: toDial, fromDial: fromDial, steps: steps, changes: changes, applied: applied, strip: strip, pack: pack, unpack: unpack };
+  return { find: find, townRates: townRates, rateOf: rateOf, sizeWords: sizeWords, toDial: toDial, fromDial: fromDial, steps: steps, short: short, verdict: verdict, sure: sure, changes: changes, applied: applied, strip: strip, pack: pack, unpack: unpack };
 });

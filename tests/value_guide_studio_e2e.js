@@ -45,6 +45,11 @@ const sideways = () => document.documentElement.scrollWidth <= innerWidth + 1;
     type(q("[data-vg-find]"), "zzzzqx"); await until(() => q(".vgs-found-none"));
     check("an unknown place gets a plain answer", /No place by that name/.test((q(".vgs-found-none") || {}).textContent)); key(q("[data-vg-find]"), "Escape"); type(q("[data-vg-find]"), "");
 
+    check("with the place found, the two lists stay folded and hold the same answer", !q(".vgs-lists").open && q("[data-est-muni]").value === "BAUAN");
+    q("[data-est-barangay]").value = ""; state.barangay = ""; api.debug.render(1); await wait(100);
+    check("a town without its barangay opens the lists by itself", q(".vgs-lists").open);
+    state.barangay = "POBLACION I"; api.debug.render(1); await wait(100);
+
     /* 2) size by box and by slider, and the live figure */
     q('[data-t="type"] [data-val="house_lot"]').click(); await wait(150);
     type(q("[data-est-area]"), "200"); await wait(200);
@@ -78,18 +83,27 @@ const sideways = () => document.documentElement.scrollWidth <= innerWidth + 1;
 
     q("[data-est-next]").click(); await screen(2); await wait(200);
     check("the figure is the same on the next step", (await settled()) === first, first + " then " + figure());
+    check("the second step says it is already filled in, and offers the estimate right away", /filled in typical answers/.test(q('[data-est-screen="2"] .sf-est-step-subtitle').textContent) && qa('[data-vg-do="next"]').some(b => /See my estimate/.test(b.textContent) && b.getClientRects().length));
+    check("the title questions are three rows that show they are not answered", qa(".vgs-ask").length === 3 && qa(".vgs-ask-now").every(n => /Not answered/.test(n.textContent)) && !q(".vgs-ask[open]"));
     const parts = () => q("[data-vg-scene] svg").outerHTML.length, bare = parts();
     q('[data-est-feature="pool"]').click(); await wait(150); const pool = await settled();
     check("a pool adds its cost, says so, and is drawn", pool === first + 500000 && /\+₱500,000/.test(why()) && /pool/i.test(why()) && parts() > bare, (pool - first) + " " + why());
     q('[data-est-ownership="titleStatus"][data-val="tax_declaration"]').click(); await wait(150); const tax = await settled();
     check("a tax declaration lowers it, and an answer stays marked", tax < pool && /−₱/.test(why()) && q('[data-est-ownership="titleStatus"][data-val="tax_declaration"]').getAttribute("aria-pressed") === "true", why());
+    check("its row shows the answer", /tax declaration/.test(q('[data-own-now="titleStatus"]').textContent) && !/tax declaration/.test(q('[data-own-now="occupancy"]').textContent));
     type(q("[data-est-floor]"), "120"); await wait(150); const live = await settled();
     check("no sideways scroll on the second step", sideways(), document.documentElement.scrollWidth);
 
     /* 4) the result */
-    q("[data-est-next]").click(); await screen(4); await wait(300);
+    qa('[data-vg-do="next"]').find(b => b.getClientRects().length).click(); await screen(4); await wait(300);
     const total = state.result.total;
     check("the live figure is the figure of the report", live === total && pesos(q(".sf-est-result-value").textContent) === total, live + " " + total);
+    const say = n => window.ESREALTY_VG_TOOLS.short(n), rr = state.result, seen = el => !!el && el.checkVisibility();
+    check("the answer is said in words: the range and three prices", [rr.low, rr.high].every(v => q(".sf-est-scenario-range").textContent.includes(say(v))) && qa(".vgs-three dd b").map(b => b.textContent).join("|") === [rr.low, rr.total, rr.recommendedAskingPrice].map(say).join("|") && /Ask for about/.test(q(".vgs-three").textContent), q(".vgs-three").textContent);
+    check("how sure it is stands under the answer, with what would make it better", q("[data-vg-sure]").getAttribute("data-vg-sure") === "2" && /not to a street/.test(q("[data-vg-sure]").textContent) && /You skipped 2 of 3/.test(q("[data-vg-sure]").textContent) && qa("[data-vg-sure] [data-est-edit]").length === 3, q("[data-vg-sure]").textContent.slice(0, 260));
+    check("the headings alone tell what was found", qa('[data-est-screen="4"] h4').filter(seen).every(h => h.textContent.trim().length > 8) && /% of the value/.test(q("#vgs-built h4").textContent) && /You would keep about ₱/.test(q("#vgs-decision h4").textContent), qa('[data-est-screen="4"] h4').filter(seen).map(h => h.textContent).join(" / "));
+    check("steps, sources and the long report wait in folds", !seen(q(".vgs-steps")) && !seen(q(".sf-est-report")) && !seen(q(".sf-est-result-sources")) && qa(".vgs-fold").length >= 5 && !q(".vgs-fold[open]"));
+    check("at first only the three largest changes each way are shown", qa("[data-wi]").filter(seen).length <= 6 && qa("[data-wi]").length > 6);
     check("nothing scrolls sideways on the result", sideways(), document.documentElement.scrollWidth);
     const step = li => { const t = li.querySelector(".vgs-step-amount").textContent; return (/−/.test(t) ? -1 : 1) * pesos(t); };
     check("the steps add up to the figure", qa(".vgs-steps li").filter(li => !li.matches(".vgs-step-sum")).reduce((a, li) => a + step(li), 0) === total && step(q(".vgs-step-total")) === total);
@@ -106,10 +120,11 @@ const sideways = () => document.documentElement.scrollWidth <= innerWidth + 1;
     check("Use these answers makes it the guide", state.titleStatus === "titled_self" && state.result.total === better && better > total, state.result.total + " " + better);
 
     /* what the seller keeps, the loan */
-    const money = () => q("[data-vg-money-body]").textContent, keeps = () => pesos(qa(".vgs-ledger .end dd")[0].textContent), pays = () => pesos(qa(".vgs-ledger .end dd")[1].textContent), k0 = keeps(), b0 = pays(), price = q("[data-vg-price]");
+    const money = () => q("[data-vg-money-body]").textContent, keeps = () => pesos(q('[data-vg-side="seller"] .end dd').textContent), pays = () => pesos(q('[data-vg-side="buyer"] .end dd').textContent), k0 = keeps(), b0 = pays(), price = q("[data-vg-price]");
     check("the seller keeps less and the buyer pays more than the price", k0 < better && b0 > better, k0 + " " + b0 + " " + money().slice(0, 60));
     price.value = Number(price.max); price.dispatchEvent(new Event("input", { bubbles: true })); await wait(60);
     check("a higher price moves both, and not the guide", keeps() > k0 && pays() > b0 && state.result.total === better);
+    check("the heading follows the price", q("#vgs-decision h4").textContent === "You would keep about " + say(keeps()), q("#vgs-decision h4").textContent);
     const monthly = () => pesos(q(".vgs-loan-month b").textContent), m0 = monthly(), down = q("[data-vg-down]");
     down.value = 50; down.dispatchEvent(new Event("input", { bubbles: true })); await wait(60);
     check("half down makes the monthly smaller", monthly() < m0 && /50%/.test(q("[data-vg-down-text]").textContent), monthly() + " " + m0);
@@ -121,6 +136,20 @@ const sideways = () => document.documentElement.scrollWidth <= innerWidth + 1;
     check("a saved guide is listed with its figure", qa("[data-vg-saved] li").length === 1 && pesos(q("[data-vg-saved] .vgs-saved-sum").textContent) === better);
     q('[data-vg-do="save"]').click(); await wait(100);
     check("saving the same guide twice keeps one", qa("[data-vg-saved] li").length === 1);
+
+    /* an offer: said in words beside the estimate */
+    state.purpose = "I received an offer"; state.result.purpose = state.purpose; state.result.salePrice = Math.round(better * 0.9); api.debug.render(4); await wait(200);
+    check("an offer is placed against the estimate in one sentence", /The offer of ₱[\d.]+ million is 10% below our estimate, inside the range/.test(q(".vgs-own").textContent), q(".vgs-own") && q(".vgs-own").textContent);
+    state.purpose = "Selling"; state.result.purpose = "Selling"; state.result.salePrice = null; api.debug.render(4); await wait(200);
+
+    /* no figure to give: plain words and one thing to do, no code words */
+    const had = state.result, plain = ["no-data", "municipality-not-found", "integrity-fail", "connection", "time-evidence-unavailable", "time-integrity-fail", "invalid-type", "", "anything"].every(reason => {
+      state.result = { available: false, reason }; api.debug.render(4);
+      const box = q(".sf-est-unavail"), text = box.textContent;
+      return text.length < 330 && !/invalid|unsupported|median|classification|reconciled|numeric|—|←/.test(text) && box.querySelectorAll(".vgs-btn-main").length === 1 && !!q("[data-est-prev]") && (reason === "connection") === !!q("[data-est-calc-retry]");
+    });
+    state.result = had; api.debug.render(4); await wait(200);
+    check("with no figure to give, it says why and what to do in plain words", plain);
 
     /* a link to share: no price, same figure */
     let copied = ""; state.salePrice = 5000000;

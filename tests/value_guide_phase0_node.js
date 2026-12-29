@@ -89,7 +89,7 @@ const BAUAN = { purpose: "Selling", type: "house_lot", municipality: "BAUAN", ba
   eq("...and says so", regItem.rateLabel, "LRA schedule");
   eq("the PDF's transfer line shows the city ceiling for Lipa", trItem.amount, Math.round(sell.taxBase * 0.0075));
   ok("...labelled as such", /up to 0\.75% \(city\)/.test(trItem.rateLabel), trItem.rateLabel);
-  ok("the public Estate decision taxes the statutory basis and names the market case", /statutoryBase/.test(ESTSRC) && /On the market guide instead/.test(ESTSRC));
+  ok("the public Estate decision taxes the statutory basis and names the market case", /statutoryBase/.test(ESTSRC) && /Estate tax if the estimate were used/.test(ESTSRC));
 
   /* ---------- back-office factor defaults = live calculator ---------- */
   const live = { proxy: {}, mid: {}, build: {} };

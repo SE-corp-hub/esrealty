@@ -80,6 +80,29 @@ check("the steps add up to the figure, to the peso, for every kind of property",
   assert.ok(cases > 200, cases + " cases"); console.log("       " + cases + " cases");
 });
 
+/* ---- The words on the result ---- */
+check("prices are said the way people say them, and never lose more than half a percent", () => {
+  [[0, "₱0"], [850400, "₱850,000"], [999600, "₱1 million"], [5823160, "₱5.82 million"], [6000000, "₱6 million"], [12345678, "₱12.3 million"], [123456789, "₱123 million"], [1200000000, "₱1.2 billion"], [-582316, "−₱582,000"]].forEach(x => assert.equal(T.short(x[0]), x[1]));
+  for (let v = 1000; v < 4e9; v *= 1.037) { const m = /^₱([\d.,]+)( million| billion)?$/.exec(T.short(v)); assert.ok(m, T.short(v)); assert.ok(Math.abs(Number(m[1].replace(/,/g, "")) * ({ " million": 1e6, " billion": 1e9 }[m[2]] || 1) / v - 1) < 0.0051, v + " " + T.short(v)); }
+});
+check("a price of the reader's own is placed against the range, with no price it says nothing", () => {
+  const r = { total: 1000, low: 850, high: 1260 };
+  assert.deepEqual(T.verdict(900, r), { pct: -10, where: "inside" }); assert.equal(T.verdict(849, r).where, "below"); assert.equal(T.verdict(1261, r).where, "above"); assert.equal(T.verdict(0, r), null); assert.equal(T.verdict(null, r), null);
+});
+check("how sure we are follows the weakest part, and never says close without a street, a check and a known house", () => {
+  const say = { fmt, titleCase: s => s, house: "150 sqm" }, good = { titleStatus: "titled_self", occupancy: "empty", inheritanceStatus: "not_inherited", floorArea: 150, assumed: {} };
+  const r = (depth, level, medianAbs, type) => ({ source: { depth }, evidence: { level, medianAbs, records: 411 }, municipality: "BAUAN", barangay: "POBLACION I", type: type || "house_lot", improvement: type ? 0 : 1 });
+  const at = (x, a) => T.sure(x, a || good, say);
+  assert.equal(at(r(1, "checked", 0.14)).level, 3); assert.ok(at(r(1, "checked", 0.14)).rows.every(x => x.ok));
+  assert.equal(at(r(2, "checked", 0.14)).level, 2); assert.equal(at(r(3, "checked", 0.14)).level, 1); assert.equal(at(r(4, "checked", 0.14)).level, 1);
+  assert.equal(at(r(1, "checked", 0.46, "vacant_lot")).level, 1, "lots that are often far off"); assert.equal(at(r(1, "checked", 0.3)).level, 2);
+  ["low", "unmeasured", "unchecked"].forEach(l => assert.equal(at(r(1, l, null)).level, 1, l));
+  const guessed = at(r(1, "checked", 0.14), Object.assign({}, good, { assumed: { floorArea: true } }));
+  assert.equal(guessed.level, 2); assert.match(guessed.rows.find(x => x.key === "house").text, /^We guessed the house/);
+  assert.match(at(r(1, "checked", 0.46, "vacant_lot")).rows.find(x => x.key === "check").text, /more than 46% away/);
+  assert.match(at(r(2, "checked", 0.14), { assumed: {} }).rows.find(x => x.key === "owner").text, /the 3 questions/);
+});
+
 /* ---- What if ---- */
 const answers = { type: "house_lot", area: 200, features: ["solar"], titleStatus: "not_sure", inheritanceStatus: "pending", occupancy: "tenants", floodRisk: "No flooding", rightOfWay: "Shared right of way", elevation: "Below road level", utilities: "Partial", condition: "repair" };
 check("What if offers only changes that are not already the answer", () => {
