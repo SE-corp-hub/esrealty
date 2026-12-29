@@ -43,7 +43,7 @@
 
     function signed(n) { return (n > 0 ? "+" : n < 0 ? "−" : "") + money(Math.abs(n)); }
     function place(a) { return [a.barangay ? titleCase(a.barangay) : "", a.municipality ? titleCase(a.municipality) : ""].filter(Boolean).join(", "); }
-    function streetName(a) { return a.allOther || !a.streetLabel ? "" : titleCase(a.streetLabel); }
+    function streetName() { return host.shownStreet(); }
     function useNow() { return host.useOf(est.classification) || "residential"; }
     function answersForDrawing(o) {
       var a = {};
@@ -68,7 +68,7 @@
     }
 
     function finder() {
-      var now = est.barangay ? [streetName(est), place(est)].filter(Boolean).join(", ") : "";
+      var now = est.barangay ? [streetName(), place(est)].filter(Boolean).join(", ") : "";
       return '<div class="sf-est-field sf-est-span2 vgs-find"><label class="sf-est-label" for="vgs-find">Where is it?</label><span>Type the barangay, street or town.</span>' +
         '<div class="vgs-find-box">' + icon("search") + '<input id="vgs-find" data-vg-find type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="vgs-find-list" placeholder="Poblacion 1 Bauan" value="' + esc(now) + '"></div>' +
         '<div id="vgs-find-list" class="vgs-find-list" role="listbox" aria-label="Places found" data-vg-found></div></div>';
@@ -80,7 +80,7 @@
       var t = T.townRates(est.muniData, est.classification || "RR", est.barangay), town = titleCase(est.municipality), name = titleCase(est.barangay);
       var base = host.rateFor(est.classification || "RR"), use = useNow();
       if (!base) return "";
-      var level = base.depth === 1 ? "on " + esc(streetName(est) || "this street") : base.depth === 2 ? "in " + esc(name) : "in the middle of " + (base.depth === 3 ? esc(town) : "the province") + ", because " + esc(name) + " has no " + use + " rate";
+      var level = base.depth === 1 ? "on " + (streetName() ? esc(streetName()) : "every street in " + esc(name)) : base.depth === 2 ? "in " + esc(name) : "in the middle of " + (base.depth === 3 ? esc(town) : "the province") + ", because " + esc(name) + " has no " + use + " rate";
       var out = '<div class="vgs-place sf-est-span2" data-vg-place><p class="vgs-place-rate"><b>' + money(base.value) + "</b> per sqm <span>The government's tax rate (BIR) for " + use + " land " + level + ". Land sells for a different price.</span></p>";
       if (t.rank && t.count > 2 && base.depth <= 2) {
         var top = t.high;
@@ -88,6 +88,27 @@
           return '<i' + (r.name === est.barangay ? ' class="on"' : "") + ' style="height:' + Math.max(6, Math.round(100 * r.rate / top)) + '%" title="' + esc(titleCase(r.name) + ": " + money(r.rate) + " per sqm") + '"></i>';
         }).join("") + '</div><p class="vgs-place-rank">' + (t.rank === 1 ? "The highest" : t.here === t.low ? "The lowest" : "Number " + t.rank) + " of " + t.count + " barangays in " + esc(town) + ", where rates run from " + money(t.low) + " to " + money(t.high) + ".</p>";
       }
+      return out + "</div>";
+    }
+
+    /* Which street? It has to be answered, so each way of answering is one tap: the streets of the barangay (all in view
+       when they are few, a search box when they are many), "not on the list", and "skip". */
+    var FEW_STREETS = 6;
+    function street() {
+      var s = host.streets(), town = titleCase(est.municipality), barangay = titleCase(est.barangay), base = est.barangay && est.muniData ? host.rateFor(est.classification || "RR") : null;
+      var open = '<div class="sf-est-field sf-est-span2 sf-est-street-field" data-vg-street role="group" aria-labelledby="vgs-street-label"><span class="sf-est-label" id="vgs-street-label">Which street?</span>';
+      var usual = base && base.depth === 2 ? "the usual rate in " + barangay : base && base.depth === 4 ? "the middle rate of the province" : "the middle rate of " + (town || "the town");
+      if (s.kind === "one") return open + '<p class="vgs-street-now"><i aria-hidden="true">✓</i><span>One rate covers every street in ' + esc(barangay) + ", so there is nothing to pick.</span></p></div>";
+      if (s.kind === "none") return open + '<p class="vgs-street-now"><i aria-hidden="true">✓</i><span>The tax list names no street in ' + esc(barangay) + ", so there is nothing to pick. We use " + esc(usual) + ".</span></p></div>";
+      function pick(attr, on, name, small, quiet) { return '<button type="button" class="vgs-pick' + (quiet ? " quiet" : "") + '" ' + attr + ' aria-pressed="' + !!on + '"' + (est.barangay ? "" : " disabled") + "><b>" + esc(name) + "</b>" + (small ? "<small>" + small + "</small>" : "") + "</button>"; }
+      var few = s.kind && s.list.length <= FEW_STREETS, now = !est.allOther && est.streetKey ? s.list.filter(function (x) { return x.key === est.streetKey; })[0] : null;
+      var out = open + "<span>" + (!est.barangay ? "Choose the barangay first." : few ? "Pick the one your property is on. It sets the land rate." : "Type it, then pick it from the list. It sets the land rate.") + "</span>" + '<p class="vgs-street-ask">Please pick one of these to go on.</p>';
+      if (few) out += '<div class="vgs-picks">' + s.list.map(function (x) { return pick('data-est-street="' + esc(x.key) + '"', now === x, x.name, x.rate ? money(x.rate) + " per sqm" : "no rate for this kind of land"); }).join("") + "</div>";
+      else out += '<div class="sf-est-street-input-wrap"><input data-est-street-q type="search" placeholder="Type your street" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="sf-est-street-options" aria-expanded="false" aria-label="Search the BIR street list" value="' + esc(now ? now.name : "") + '"' + (est.barangay ? "" : " disabled") + "></div>" +
+        '<div id="sf-est-street-options" class="sf-est-street-list" data-est-street-list role="listbox" aria-label="BIR streets"></div>';
+      if (now && !few) out += '<p class="vgs-street-now" data-vg-street-now><i aria-hidden="true">✓</i><span>' + esc(now.name) + (now.rate ? ", " + money(now.rate) + " per sqm" : "") + "</span></p>";
+      out += '<div class="vgs-picks">' + pick("data-est-street-fallback", est.allOther, "My street is not on the list", "", true) + pick("data-est-street-skip", est.streetSkip, "I don't know, skip this", "", true) + "</div>";
+      if (est.allOther || est.streetSkip) out += '<p class="vgs-street-now" data-vg-street-now><i aria-hidden="true">✓</i><span>We will use ' + esc(usual) + ". " + (est.streetSkip ? "You can come back and pick the street for a closer figure." : "It is less exact than a listed street.") + "</span></p>";
       return out + "</div>";
     }
 
@@ -190,7 +211,7 @@
     function answerRows() {
       var rows = [], house = est.type === "house_lot", later = est.screen === 1;
       function row(label, text, go) { rows.push("<div><dt>" + label + "</dt><dd>" + (text ? esc(text) : '<span class="vgs-none">Not yet</span>') + "</dd>" + (go && go !== est.screen ? '<button type="button" class="vgs-edit" data-vg-go="' + go + '" aria-label="Change ' + label.toLowerCase() + '">Change</button>' : "") + "</div>"); }
-      row("Place", [streetName(est), place(est)].filter(Boolean).join(", "), 1);
+      row("Place", [streetName(), place(est)].filter(Boolean).join(", "), 1);
       row("Property", (house ? "House and lot" : "Vacant lot") + (est.area > 0 ? ", " + fmt(est.area) + " sqm" : "") + (est.corner ? ", corner" : ""), 1);
       if (house) row("House", later ? "" : [Number(est.floorArea) > 0 ? fmt(est.floorArea) + " sqm" : "", host.labelFor("floors", est.floors), host.labelFor("ageBands", est.ageBand)].filter(Boolean).join(", "));
       var owner = [est.titleStatus, est.occupancy, est.inheritanceStatus].filter(function (v) { return v && v !== "not_sure"; }).length;
@@ -329,7 +350,7 @@
       closeFound(input);
       why = titleCase(hit.street || hit.barangay || hit.town);
       host.choosePlace(hit).then(function () {
-        var card = host.getCard(), next = card && (hit.kind === "town" ? card.querySelector("[data-est-barangay]") : est.area > 0 ? card.querySelector("[data-vg-find]") : card.querySelector("[data-est-area]"));
+        var card = host.getCard(), next = card && (hit.kind === "town" ? card.querySelector("[data-est-barangay]") : host.needsStreet() ? card.querySelector("[data-vg-street] :is(input, button)") : est.area > 0 ? card.querySelector("[data-vg-find]") : card.querySelector("[data-est-area]"));
         if (next) next.focus({ preventScroll: hit.kind !== "town" && est.area > 0 });
       });
     }
@@ -358,14 +379,15 @@
       if (el.hasAttribute("data-est-barangay") || el.hasAttribute("data-est-muni")) return titleCase(el.value);
       if (el.hasAttribute("data-est-ownership")) return text(el.querySelector("b"));
       if (el.hasAttribute("data-est-street")) return titleCase(text(el.querySelector("b")) || text(el));
-      if (el.hasAttribute("data-est-street-all") || el.hasAttribute("data-est-street-fallback")) return "Street not on the list";
+      if (el.hasAttribute("data-est-street-skip")) return "Street skipped";
+      if (el.hasAttribute("data-est-street-fallback")) return "Street not on the list";
       if (group && ["purpose", "stage"].indexOf(group.getAttribute("data-t")) === -1) return el.getAttribute("data-val") === "" ? "Not sure" : text(el.querySelector("b")) || text(el).replace(/\s*\([+−][^)]*\)$/, "");
       return "";
     }
     function listen(card) {
       /* In the capture phase, so the reason is known before the calculator draws its screen anew. */
       card.addEventListener("click", function (e) {
-        var el = e.target.closest("[data-val], [data-est-ownership], [data-est-street], [data-est-street-all], [data-est-street-fallback]");
+        var el = e.target.closest("[data-val], [data-est-ownership], [data-est-street], [data-est-street-fallback], [data-est-street-skip]");
         if (el && est.screen < 3) later(reasonFor(el));
       }, true);
       card.addEventListener("change", function (e) {
@@ -436,7 +458,7 @@
     /* ================= The result ================= */
 
     /* What the figure is, in the reader's own words. */
-    function level(r) { return T.sure(r, est, { fmt: fmt, titleCase: titleCase, house: "" }).level; }
+    function level(r) { return T.sure(r, est, { fmt: fmt, titleCase: titleCase, house: "", streets: "" }).level; }
     function asks(r) {
       /* a figure that is often far off is not said as a price it could sell for */
       return level(r) === 1 ? "A rough first idea of the value" : r.purpose === "Selling" || r.purpose === "I received an offer" ? "Your property could sell for about" : r.purpose === "Buying" ? "This property could sell for about" : "This property could be worth about";
@@ -470,12 +492,12 @@
     /* ---- How close it is ---- */
     function sure(r, warning) {
       var house = r.improvement > 0 ? fmt(r.floorArea) + " sqm, " + String(host.labelFor("ageBands", est.ageBand)).toLowerCase() + " old" : "";
-      var s = T.sure(r, est, { fmt: fmt, titleCase: titleCase, house: house });
+      var s = T.sure(r, est, { fmt: fmt, titleCase: titleCase, house: house, streets: host.streets().kind });
       var title = ["", "Only a rough first idea", "Good enough to plan with", "A close estimate"][s.level];
       var next = s.level === 1 ? "Talk to a broker before you agree on a price." : s.level === 2 ? "We are fairly sure, not certain. Better answers bring it closer." : "The place, the property and the price check all agree well.";
       return '<section class="vgs-section vgs-sure" data-vg-sure="' + s.level + '"><div class="vgs-sure-head"><div class="vgs-meter" aria-hidden="true">' + [1, 2, 3].map(function (n) { return "<i" + (n <= s.level ? ' class="on"' : "") + "></i>"; }).join("") + "</div><h4>" + title + "</h4><p>" + next + "</p></div>" + warning +
         '<ul class="vgs-checks">' + s.rows.map(function (x) {
-          return '<li class="' + (x.ok ? "ok" : "no") + '"><i aria-hidden="true">' + (x.ok ? "✓" : "!") + "</i><span>" + '<span class="vgs-hear">' + (x.ok ? "Good: " : "Could be better: ") + "</span>" + esc(x.text) + ".</span>" + (x.screen ? '<button type="button" class="vgs-link" data-est-edit="' + x.screen + '" aria-label="' + esc(x.label) + '">' + (x.ok ? "Change" : "Improve") + "</button>" : "") + "</li>";
+          return '<li class="' + (x.ok ? "ok" : "no") + '"><i aria-hidden="true">' + (x.ok ? "✓" : "!") + "</i><span>" + '<span class="vgs-hear">' + (x.ok ? "Good: " : "Could be better: ") + "</span>" + esc(x.text) + ".</span>" + (x.screen ? '<button type="button" class="vgs-link" data-est-edit="' + x.screen + '"' + (x.at ? ' data-est-at="' + x.at + '"' : "") + ' aria-label="' + esc(x.label) + '">' + (x.ok ? "Change" : "Improve") + "</button>" : "") + "</li>";
         }).join("") + "</ul>" + (r.validity ? '<p class="vgs-small">Good until ' + esc(host.shortDate(r.validity.reviewAfter)) + ". After that, open it again for new prices.</p>" : "") + "</section>";
     }
 
@@ -713,7 +735,7 @@
       });
     }
 
-    return { frame: frame, typeCards: typeCards, finder: finder, placeCard: placeCard, classCards: classCards, lotArea: lotArea, house: house, calculating: calculating, hurry: hurry, short: T.short, asks: asks, range: range, three: three, heroPicture: heroPicture, actions: actions, sure: sure, built: built, whatIf: whatIf, moneyPanel: moneyPanel, market: market, savedSection: savedSection, openLink: openLink, refresh: refresh };
+    return { frame: frame, typeCards: typeCards, finder: finder, placeCard: placeCard, street: street, classCards: classCards, lotArea: lotArea, house: house, calculating: calculating, hurry: hurry, short: T.short, asks: asks, range: range, three: three, heroPicture: heroPicture, actions: actions, sure: sure, built: built, whatIf: whatIf, moneyPanel: moneyPanel, market: market, savedSection: savedSection, openLink: openLink, refresh: refresh };
   }
 
   root.ESREALTY_VG_STUDIO = { create: create };

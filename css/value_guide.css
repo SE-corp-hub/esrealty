@@ -231,6 +231,26 @@
 .sf-site .sf-est .sf-est-card .sf-est-street-opt.active { background: var(--e-accent-soft); color: var(--e-ink); }
 .sf-site .sf-est .sf-est-card .sf-est-street-opt.keyboard-focus { background: var(--e-accent-soft); color: var(--e-ink); outline-color: var(--sf-accent-line); }
 
+/* ---- Street: one tap for each way of answering ---- */
+.sf-site .sf-est .sf-est-card .sf-est-street-empty { margin: 0; padding: 8px 12px; color: var(--e-text); font-size: 16px; font-weight: 400; line-height: 1.45; }
+.vgs-picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.sf-site .sf-est .sf-est-card .vgs-pick { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: 52px; padding: 8px 14px; border: 1px solid var(--e-line); border-radius: 12px; background: #fff; color: var(--e-ink); font: 400 16px/1.3 var(--sf-font); text-align: left; cursor: pointer; transition: border-color .15s var(--sf-ease), background-color .15s var(--sf-ease); }
+.sf-site .sf-est .sf-est-card .vgs-pick b { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.sf-site .sf-est .sf-est-card .vgs-pick small { flex: none; max-width: 48%; color: var(--e-mute); font-size: 15px; text-align: right; font-variant-numeric: tabular-nums; }
+.sf-site .sf-est .sf-est-card .vgs-pick.quiet { background: var(--sf-paper-warm); }
+.sf-site .sf-est .sf-est-card .vgs-pick.quiet b { color: var(--e-text); font-weight: 500; }
+.sf-site .sf-est .sf-est-card .vgs-pick[aria-pressed="true"] { border-color: var(--e-accent); background: var(--e-accent-soft); box-shadow: inset 0 0 0 1px var(--e-accent); }
+.sf-site .sf-est .sf-est-card .vgs-pick[aria-pressed="true"] :is(b, small) { color: var(--e-ink); }
+.sf-site .sf-est .sf-est-card .vgs-pick:disabled { opacity: .55; cursor: default; }
+.sf-site .sf-est .sf-est-card .vgs-pick:focus-visible { outline: 2px solid var(--e-accent); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .sf-site .sf-est .sf-est-card .vgs-pick:not(:disabled, [aria-pressed="true"]):hover { border-color: var(--e-line-strong); } }
+.sf-site .sf-est .vgs-street-now { display: flex; gap: 10px; margin: 0; color: var(--e-text); font-size: 16px; font-weight: 400; line-height: 1.45; }
+.vgs-street-now i { flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin-top: 1px; border-radius: 50%; background: var(--sf-ink-soft); color: #fff; font: 700 12px/1 var(--sf-font); }
+.sf-site .sf-est .sf-est-card .sf-est-next-hint { font-size: 16px !important; }
+.sf-site .sf-est .vgs-street-ask { display: none; margin: 0; color: #A32E22; font-size: 16px; font-weight: 600; line-height: 1.45; }
+.sf-site .sf-est .sf-est-invalid .vgs-street-ask { display: block; }
+.sf-site .sf-est .sf-est-card .sf-est-invalid .vgs-pick { border-color: #B03A2E; }
+
 /* ---- Classification ---- */
 .vgs-classes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .sf-site .sf-est .sf-est-card .vgs-class { position: relative; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 14px; border: 1px solid var(--e-line); border-radius: 12px; background: #fff; cursor: pointer; font-size: 16px !important; transition: border-color .16s var(--sf-ease), background .16s var(--sf-ease); }
@@ -593,6 +613,9 @@
   .sf-site .sf-est .sf-est-card .vgs-checks li { grid-template-columns: 26px minmax(0, 1fr); }
   .sf-site .sf-est .sf-est-card .vgs-checks li .vgs-link { grid-column: 2; justify-self: start; margin-bottom: -8px; }
   .sf-site .sf-est .sf-est-card .sf-est-lead-ctas .vgs-btn { flex: 1 1 100%; }
+}
+@media (max-width: 620px) {
+  .vgs-picks { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 350px) {
   .vgs-classes { grid-template-columns: minmax(0, 1fr); }

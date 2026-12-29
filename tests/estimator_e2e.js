@@ -95,28 +95,38 @@ function setInput(sel, v) { const e = q(sel); e.value = v; e.dispatchEvent(new E
     setValue('[data-est-muni]', "BALAYAN");
     await waitFor(() => qa('[data-est-barangay] option').some(o => o.value === "BACLARAN"), 60, ESP);
     chk("barangay-options-loaded", qa('[data-est-barangay] option').length >= 2, "n=" + qa('[data-est-barangay] option').length);
-    setValue('[data-est-barangay]', "BACLARAN");
-    setInput('[data-est-street-q]', "all street");
-    await waitFor(() => qa('[data-est-street]').length > 0, 30, ESP);
-    chk("street-list-populated", qa('[data-est-street]').length > 0, "n=" + qa('[data-est-street]').length);
-    chk("street-not-listed-button", !!q('[data-est-screen="1"] [data-est-street-all]'), "");
+    /* the street has to be answered (owner's rule, 2026-12-29). Poblacion has 21 streets, so it gets a search box */
+    setValue('[data-est-barangay]', "POBLACION");
+    setInput('[data-est-area]', "200");
+    q('[data-est-next]').click();
+    await wait(80);
+    chk("street-is-required", !!q('[data-est-screen="1"]') && /Pick your street/.test(q('[data-est-next-hint]').textContent) && q('[data-vg-street]').classList.contains("sf-est-invalid") && q('.vgs-street-ask').checkVisibility(), "hint=" + (q('[data-est-next-hint]') || {}).textContent);
+    chk("street-not-listed-and-skip-buttons", !!q('[data-est-street-fallback]') && !!q('[data-est-street-skip]') && !q('[data-est-street-skip]').disabled, "");
     // Search-filtered street buttons are re-injected via innerHTML on each
     // keystroke; clicking them must still select the street (delegated handler).
-    setInput('[data-est-street-q]', "all street");
-    await wait(80);
-    const filtered = qa('[data-est-street]').filter(b => !b.hasAttribute('data-est-street-all'));
-    chk("street-search-filters-list", filtered.length > 0 && filtered.length <= 3 && filtered.some(b => /all street/i.test(b.textContent)), "n=" + filtered.length);
-    const streetKey = (filtered.find(b => /all street/i.test(b.textContent)) || qa('[data-est-street]')[0]).getAttribute("data-est-street");
-    (filtered.find(b => b.getAttribute("data-est-street") === streetKey) || qa('[data-est-street]')[0]).click();
+    setInput('[data-est-street-q]', "martinez");
+    await waitFor(() => qa('[data-est-street]').length > 0, 30, ESP);
+    const filtered = qa('[data-est-street]');
+    chk("street-search-filters-list", filtered.length === 2 && filtered.every(b => /martinez/i.test(b.textContent) && /per sqm|no residential rate/.test(b.textContent)), "n=" + filtered.length);
+    setInput('[data-est-street-q]', "f martinez street");
+    chk("street-search-forgives-dots-and-street", qa('[data-est-street]').map(b => b.getAttribute("data-est-street")).join() === "f martinez st", qa('[data-est-street]').map(b => b.textContent).join());
+    qa('[data-est-street]')[0].click();
     await wait(120);
-    chk("street-clicked-from-search-selects", !!q('[data-est-street-q]') && String(q('[data-est-street-q]').value).toLowerCase() === "all street" && !!estApi()._state().streetKey && !estApi()._state().allOther, "value=" + ((q('[data-est-street-q]') || {}).value || ""));
-    setInput('[data-est-street-q]', "all street");
+    chk("street-clicked-from-search-selects", /^f\.? martinez st$/i.test(q('[data-est-street-q]').value) && estApi()._state().streetKey === "f martinez st" && !estApi()._state().allOther && /F\.? Martinez St/.test(q('[data-vg-street-now]').textContent), "value=" + q('[data-est-street-q]').value + " key=" + estApi()._state().streetKey);
+    setInput('[data-est-street-q]', "zzzz");
+    chk("street-no-match-says-what-to-do", !estApi()._state().streetKey && /No street by that name/.test(q('[data-est-street-list]').textContent), q('[data-est-street-list]').textContent);
+    setInput('[data-est-street-q]', "martinez");
     chk("street-list-has-combobox-semantics", q('[data-est-street-q]').getAttribute("aria-controls") === "sf-est-street-options", "");
     q('[data-est-street-q]').dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
     chk("street-keyboard-highlight", !!q('.sf-est-street-opt.keyboard-focus') && !!q('[data-est-street-q]').getAttribute("aria-activedescendant"), "");
     q('[data-est-street-q]').dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     await wait(80);
-    chk("street-keyboard-selects", !!estApi()._state().streetKey && !estApi()._state().allOther, "");
+    chk("street-keyboard-selects", /martinez st$/.test(estApi()._state().streetKey) && !estApi()._state().allOther, estApi()._state().streetKey);
+    /* Baclaran has four, so they stand in view as buttons */
+    setValue('[data-est-barangay]', "BACLARAN");
+    chk("few-streets-are-buttons", !q('[data-est-street-q]') && qa('[data-est-street]').length === 4 && !estApi()._state().streetKey, "n=" + qa('[data-est-street]').length);
+    q('[data-est-street="all street"]').click();
+    chk("street-button-selects", estApi()._state().streetKey === "all street" && q('[data-est-street="all street"]').getAttribute("aria-pressed") === "true" && document.activeElement === q('[data-est-street="all street"]'), "key=" + estApi()._state().streetKey);
     q('[data-est-class][value="CR"]').click();
     chk("class-cards-offer-commercial", estApi()._state().classification === "CR" && qa('[data-est-class]').length === 4 && /₱/.test(q('[data-est-class][value="CR"]').closest("label").textContent), "class=" + estApi()._state().classification);
     setInput('[data-est-area]', "200");
