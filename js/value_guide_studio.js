@@ -35,6 +35,32 @@
   function read(key) { try { return JSON.parse(localStorage.getItem(key) || "null"); } catch (e) { return null; } }
   function write(key, value) { try { if (value == null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value)); return true; } catch (e) { return false; } }
   function still() { return !root.matchMedia || root.matchMedia("(prefers-reduced-motion: reduce)").matches; }
+  function touch() { return !!root.matchMedia && root.matchMedia("(pointer: coarse)").matches; }
+
+  /* Moves the reader on to a question. On a phone a list or a keyboard opens as soon as a script puts the focus in the
+     field, so there the focus goes to the question's own words: nothing opens until the reader taps it. */
+  function moveTo(field, keepPlace) {
+    if (!field) return;
+    var at = field;
+    if (touch() && field.matches("select, textarea, input:not([type=radio]):not([type=checkbox]):not([type=range])")) {
+      var box = field.closest(".sf-est-field, form");
+      at = box && box.querySelector(".sf-est-label, h3") || field.closest("label") || box;
+      if (at && !at.hasAttribute("tabindex")) at.setAttribute("tabindex", "-1");
+    }
+    if (at) at.focus({ preventScroll: true });
+    if (!keepPlace) field.scrollIntoView({ block: "center", behavior: still() ? "auto" : "smooth" });
+  }
+  /* An open list of places or streets has to be seen: above the keyboard and the bar at the bottom, below the site's header. */
+  function showList(input, list) {
+    function look() {
+      if (!input.isConnected || !list.firstChild) return;
+      var eye = root.visualViewport ? root.visualViewport.height : innerHeight, bar = document.querySelector(".vgs-bar"), top = bar && bar.offsetParent !== null ? bar.getBoundingClientRect().top : eye;
+      var over = list.getBoundingClientRect().bottom + 12 - (top > eye / 2 ? Math.min(eye, top) : eye), room = input.getBoundingClientRect().top - 130;
+      if (over > 0 && room > 0) root.scrollBy({ top: Math.min(over, room), behavior: still() ? "auto" : "smooth" });
+    }
+    look();
+    if (touch()) setTimeout(look, 450); /* once more when the keyboard has come up */
+  }
 
   function create(host) {
     var est = host.est, esc = host.esc, money = host.money, fmt = host.fmt, titleCase = host.titleCase;
@@ -181,17 +207,22 @@
     }
 
     /* What the panel says now. The figure is the same sum the report will print, so it does not jump at the end. */
+    function noFigure() {
+      if (est.landMethod === "time-indexed") return { figure: "", label: "The time scenario needs its numbers", why: "Fill in the yearly change and the dates, or go back to the factor-based guide.", level: 0 };
+      return { figure: "", label: "No BIR rate for this choice", why: "Try another kind of land.", level: 0 };
+    }
     function view() {
       if (!est.municipality) return { figure: "", label: "Your estimate appears here", why: "Choose the place to begin.", level: 0 };
-      if (!est.muniData) return { figure: "…", label: "Reading the BIR list for " + titleCase(est.municipality), why: "", level: 0 };
+      if (!est.muniData && est.placeFailed) return { waiting: true, figure: "", label: "The BIR list for " + titleCase(est.municipality) + " did not load", why: "Check your signal, then tap Retry.", level: 0 };
+      if (!est.muniData) return { waiting: true, figure: "…", label: "Reading the BIR list for " + titleCase(est.municipality), why: "", level: 0 };
       var o = host.previewOpts(), r;
       if (!(o.area >= 20 && o.area <= 100000)) {
         r = host.compute(Object.assign({}, o, { area: 200, type: "vacant_lot" }));
-        if (!r) return { figure: "", label: "No BIR rate for this choice", why: "Try another classification.", level: 0 };
+        if (!r) return noFigure();
         return { figure: money(Math.round(r.landPerSqm / 10) * 10), unit: "per sqm", label: "Land in " + (place(est) || titleCase(est.municipality)), why: "Add the lot area to see the whole figure.", level: est.barangay ? r.source.depth : 3 };
       }
       r = host.compute(o);
-      if (!r) return { figure: "", label: "No BIR rate for this choice", why: "Try another classification.", level: 0 };
+      if (!r) return noFigure();
       var typical = !est.barangay, to = function (n) { return typical ? Math.round(n / 10000) * 10000 : n; };
       return { total: to(r.total), figure: money(to(r.total)), low: to(r.low), high: to(r.high), label: typical ? "First figure, a typical barangay in " + titleCase(est.municipality) : "Your estimate so far", level: typical ? 3 : r.source.depth, result: r };
     }
@@ -247,7 +278,7 @@
         rail._hear = setTimeout(function () { var h = rail.querySelector("[data-vg-hear]"); if (h) h.textContent = v.total ? v.label + ": " + v.figure : ""; }, 900);
       }
       if (v.total) lastTotal = v.total; else if (!est.municipality) lastTotal = null;
-      why = ""; moves = {};
+      if (!v.waiting) { why = ""; moves = {}; } /* the reason waits for the figure it explains */
       keepDraft();
     }
     /* Several answers given at once (or a slider still moving) make one change of the figure, so it gets one reason. */
@@ -277,15 +308,58 @@
 
     /* A control is found again after its screen was drawn anew, so a keyboard user stays where they were. */
     function nameOf(el, main) {
-      if (!el || !main.contains(el)) return "";
+      if (!el || !main || !main.contains(el)) return "";
       var group = el.closest("[data-t]"), v = el.getAttribute("data-val");
       if (group && v != null) return '[data-t="' + group.getAttribute("data-t") + '"] [data-val="' + v + '"]';
-      if (el.hasAttribute("data-est-muni")) return "[data-est-muni]";
-      if (el.hasAttribute("data-est-barangay")) return "[data-est-barangay]";
+      if (el.tagName === "SELECT") {
+        var mark = Array.prototype.filter.call(el.attributes, function (a) { return /^data-est-/.test(a.name); })[0];
+        return mark ? "select[" + mark.name + '="' + mark.value + '"]' : "";
+      }
+      if (el.closest("[data-vg-street]")) return "[data-vg-street]";
       if (el.hasAttribute("data-est-class")) return '[data-est-class][value="' + el.value + '"]';
       return "";
     }
+    /* A list the reader is using stays where it is while the screen is drawn anew around it. Put a new list in its place
+       and an iPhone opens it a second time (the owner met this on 2026-12-29); a computer loses the letters typed so far. */
+    function drawAround(main, body, select, name) {
+      var fresh = document.createElement("div"), kept = [], next = [], n;
+      fresh.innerHTML = body;
+      var twin = fresh.querySelector(name);
+      if (!twin) return false;
+      for (n = select; n !== main; n = n.parentNode) kept.unshift(n);
+      for (n = twin; n !== fresh; n = n.parentNode) next.unshift(n);
+      if (kept.length !== next.length || kept.some(function (k, i) { return k.tagName !== next[i].tagName; })) return false;
+      kept.forEach(function (k, i) {
+        var t = next[i], old = k.parentNode, now = t.parentNode;
+        while (old.firstChild !== k) old.removeChild(old.firstChild);
+        while (k.nextSibling) old.removeChild(k.nextSibling);
+        while (now.firstChild !== t) old.insertBefore(now.firstChild, k);
+        while (t.nextSibling) old.appendChild(t.nextSibling);
+        Array.prototype.slice.call(k.attributes).forEach(function (a) { if (!t.hasAttribute(a.name)) k.removeAttribute(a.name); });
+        Array.prototype.slice.call(t.attributes).forEach(function (a) { if (k.getAttribute(a.name) !== a.value) k.setAttribute(a.name, a.value); });
+      });
+      var names = function (list) { return Array.prototype.map.call(list.options, function (o) { return o.value + "|" + o.text; }).join("\n"); }, value = twin.value;
+      if (names(select) !== names(twin)) { select.textContent = ""; while (twin.firstChild) select.appendChild(twin.firstChild); }
+      select.value = value;
+      return true;
+    }
+    /* What the visitor just touched stays under the finger, whatever comes or goes above it. */
+    var touched = null;
+    function steady(find, change) {
+      var at = find(), top = at && at.getBoundingClientRect().top;
+      change();
+      at = at && find();
+      var moved = at && at.getClientRects().length ? at.getBoundingClientRect().top - top : 0;
+      if (Math.abs(moved) > 1) root.scrollBy({ top: moved, behavior: "instant" });
+    }
     function frame(card, progress, body) {
+      var main = card.querySelector("[data-vg-main]"), step = main && main.querySelector("[data-est-screen]"), name = nameOf(touched && touched.isConnected ? touched : document.activeElement, main);
+      touched = null;
+      if (!name || !step || step.getAttribute("data-est-screen") !== String(est.screen)) draw(card, progress, body);
+      else steady(function () { return main.querySelector(name); }, function () { draw(card, progress, body); });
+      if (est.screen < 3) refresh(); else { clearTimeout(timer); if (est.screen === 4) result(card); }
+    }
+    function draw(card, progress, body) {
       var main = card.querySelector("[data-vg-main]");
       if (!main) {
         card.innerHTML = '<div data-vg-top></div><div class="vgs-layout"><div class="vgs-main" data-vg-main></div></div>';
@@ -294,16 +368,15 @@
         card.querySelector(".vgs-layout").appendChild(rail);
         listen(card); watch(card);
       }
-      var asking = est.screen < 3, held = nameOf(document.activeElement, main);
+      var asking = est.screen < 3, from = document.activeElement, held = nameOf(from, main), list = !!held && from.tagName === "SELECT";
       card.querySelector("[data-vg-top]").innerHTML = progress + welcome();
-      main.innerHTML = body;
+      if (list && drawAround(main, body, from, held)) held = ""; else main.innerHTML = body;
       card.classList.toggle("vgs-asking", asking);
       card.classList.toggle("vgs-done", est.screen === 4);
       rail.hidden = !asking;
       if (!asking && rail.classList.contains("vgs-open")) { sheetFrom = null; sheet(false); }
       seen(card);
-      if (held) { var again = main.querySelector(held); if (again) again.focus({ preventScroll: true }); }
-      if (asking) refresh(); else { clearTimeout(timer); if (est.screen === 4) result(card); }
+      if (held && !(list && touch())) { var again = main.querySelector(held); if (again) again.focus({ preventScroll: true }); }
     }
     /* While the form is on screen its bar takes the place of the site's own bar at the bottom of a phone. */
     function watch(card) {
@@ -334,10 +407,12 @@
         }).join("") : '<p class="vgs-found-none">' + (p ? "No place by that name on the BIR lists for Batangas. Try the town, then choose the barangay." : "The list of places did not load. Choose from the list below.") + "</p>";
         if (!p) { var lists = host.getCard().querySelector(".vgs-lists"); if (lists) lists.open = true; }
         input.setAttribute("aria-expanded", "true"); input.removeAttribute("aria-activedescendant");
-        /* the list opens below the box: bring it into view, but never push the box under the site's header */
-        var eye = root.visualViewport ? root.visualViewport.height : innerHeight, over = list.getBoundingClientRect().bottom + 12 - eye, room = input.getBoundingClientRect().top - 130;
-        if (over > 0 && room > 0) root.scrollBy({ top: Math.min(over, room), behavior: still() ? "auto" : "smooth" });
+        showList(input, list);
       });
+    }
+    /* Back in the box with half a name typed: show what it finds again. The place already chosen needs no list. */
+    function lookAgain(input) {
+      if (input.value.trim() && input.value !== input.defaultValue && !input.closest(".vgs-find").querySelector("[data-vg-found]").firstChild) showFound(input);
     }
     function closeFound(input) {
       var list = input.closest(".vgs-find").querySelector("[data-vg-found]");
@@ -351,13 +426,13 @@
       why = titleCase(hit.street || hit.barangay || hit.town);
       host.choosePlace(hit).then(function () {
         var card = host.getCard(), next = card && (hit.kind === "town" ? card.querySelector("[data-est-barangay]") : host.needsStreet() ? card.querySelector("[data-vg-street] :is(input, button)") : est.area > 0 ? card.querySelector("[data-vg-find]") : card.querySelector("[data-est-area]"));
-        if (next) next.focus({ preventScroll: hit.kind !== "town" && est.area > 0 });
+        moveTo(next, !touch() && hit.kind !== "town" && est.area > 0);
       });
     }
     function findKeys(e, input) {
       var opts = Array.prototype.slice.call(input.closest(".vgs-find").querySelectorAll("[data-vg-hit]")), at = opts.findIndex(function (o) { return o.getAttribute("aria-selected") === "true"; });
       if (e.key === "Escape") { if (opts.length) { e.preventDefault(); closeFound(input); } return; }
-      if (!opts.length) return;
+      if (!opts.length) { if (e.key === "ArrowDown") { e.preventDefault(); lookAgain(input); } return; }
       if (e.key === "Enter") { e.preventDefault(); takeFound(input, Math.max(0, at)); return; }
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
       e.preventDefault();
@@ -377,6 +452,7 @@
       if (el.hasAttribute("data-est-class")) return text(el.closest("label").querySelector("b")) + " land";
       if (el.hasAttribute("data-est-corner")) return el.checked ? "Corner lot" : "Not a corner lot";
       if (el.hasAttribute("data-est-barangay") || el.hasAttribute("data-est-muni")) return titleCase(el.value);
+      if (el.tagName === "SELECT") return text(el.options[el.selectedIndex]);
       if (el.hasAttribute("data-est-ownership")) return text(el.querySelector("b"));
       if (el.hasAttribute("data-est-street")) return titleCase(text(el.querySelector("b")) || text(el));
       if (el.hasAttribute("data-est-street-skip")) return "Street skipped";
@@ -388,9 +464,11 @@
       /* In the capture phase, so the reason is known before the calculator draws its screen anew. */
       card.addEventListener("click", function (e) {
         var el = e.target.closest("[data-val], [data-est-ownership], [data-est-street], [data-est-street-fallback], [data-est-street-skip]");
+        if (el) touched = el;
         if (el && est.screen < 3) later(reasonFor(el));
       }, true);
       card.addEventListener("change", function (e) {
+        if (e.target.matches("select")) touched = e.target;
         if (est.screen < 3 && e.target.matches("select, [data-est-feature], [data-est-corner], [data-est-class]")) later(reasonFor(e.target));
       }, true);
       card.addEventListener("change", function (e) {
@@ -413,6 +491,7 @@
           setTimeout(function () { later(reasonFor(el), which); }, 0);
         }
         if (el.matches("[data-vg-find]")) showFound(el);
+        if (el.matches("input[data-est-time]")) setTimeout(function () { later("Time scenario", "time"); }, 0);
         if (el.matches("[data-wi-area], [data-wi-floor]")) moveWhatIf(card);
         if (el.matches("[data-vg-price], [data-vg-down]")) moveMoney(card);
       });
@@ -427,6 +506,7 @@
     }
 
     function onClick(e) {
+      if (e.target.matches("[data-vg-find]")) { lookAgain(e.target); return; }
       if (e.target === rail && rail.classList.contains("vgs-open")) { sheet(false); return; }
       var hit = e.target.closest("[data-vg-hit]"), go = e.target.closest("[data-vg-go]"), act = e.target.closest("[data-vg-do]"), pick = e.target.closest("[data-wi]"), lender = e.target.closest("[data-vg-lender]");
       if (hit) { takeFound(host.getCard().querySelector("[data-vg-find]"), Number(hit.getAttribute("data-vg-hit"))); return; }
@@ -577,7 +657,7 @@
       /* the slider moves by round sizes; back at the start it gives the exact size again */
       if (a) s.area = Number(a.value) === T.toDial(est.result.area) ? est.result.area : T.fromDial(a.value);
       if (f) s.floor = Number(f.value) === T.toDial(est.result.floorArea, 20, 1500) ? est.result.floorArea : T.fromDial(f.value, 20, 1500);
-      score(card);
+      steady(function () { return a || f; }, function () { score(card); });
     }
     function toggleWhatIf(btn) {
       var s = whatIfState(), key = btn.getAttribute("data-wi"), c = s.all.filter(function (x) { return x.key === key; })[0];
@@ -586,7 +666,7 @@
       /* two answers to the same question cannot both be true */
       if (s.picked[key]) s.all.forEach(function (o) { if (o !== c && !o.set.feature && Object.keys(o.set)[0] === Object.keys(c.set)[0]) s.picked[o.key] = false; });
       host.getCard().querySelectorAll("[data-wi]").forEach(function (b) { var on = !!s.picked[b.getAttribute("data-wi")]; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
-      score(host.getCard());
+      steady(function () { return btn; }, function () { score(host.getCard()); });
     }
     function redrawWhatIf() { var old = host.getCard().querySelector("[data-vg-whatif]"); if (old) { old.outerHTML = whatIf(old.querySelector("details").open); score(host.getCard()); } }
 
@@ -735,7 +815,7 @@
       });
     }
 
-    return { frame: frame, typeCards: typeCards, finder: finder, placeCard: placeCard, street: street, classCards: classCards, lotArea: lotArea, house: house, calculating: calculating, hurry: hurry, short: T.short, asks: asks, range: range, three: three, heroPicture: heroPicture, actions: actions, sure: sure, built: built, whatIf: whatIf, moneyPanel: moneyPanel, market: market, savedSection: savedSection, openLink: openLink, refresh: refresh };
+    return { frame: frame, typeCards: typeCards, finder: finder, placeCard: placeCard, street: street, classCards: classCards, lotArea: lotArea, house: house, calculating: calculating, hurry: hurry, short: T.short, asks: asks, range: range, three: three, heroPicture: heroPicture, actions: actions, sure: sure, built: built, whatIf: whatIf, moneyPanel: moneyPanel, market: market, savedSection: savedSection, openLink: openLink, refresh: refresh, moveTo: moveTo, showList: showList, steady: steady };
   }
 
   root.ESREALTY_VG_STUDIO = { create: create };
