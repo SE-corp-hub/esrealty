@@ -27,6 +27,7 @@
 #                point nearest to its most lived-in dot), the people within 1 km of that, how many kinds of small
 #                business have enough people there and how many are on the low side, and which report it gets
 #                (2 full, 1 full in part of it, 0 lighter). The form's lists read them.
+#   find.json    the names of all of them in one file, read when a customer starts to type a barangay or a town.
 import sys,os,re,io,csv,json,math,time,zipfile,hashlib,urllib.request,collections,numpy as np
 ARGS=sys.argv[1:]; sys.argv=sys.argv[:1]
 import loc,rasterio,shapely,pyarrow.dataset as ds,concurrent.futures as cf
@@ -255,5 +256,7 @@ def main(out):
         rows=[[tn,sorted(S[pn][tn],key=lambda b:order(b[0]))] for tn in sorted(S[pn])]; index.append([pn,slug(pn),sum(len(r[1]) for r in rows),sum(b[6]>0 for r in rows for b in r[1])])
         with open(os.path.join(folder,slug(pn)+".json"),"w",encoding="utf-8") as f: json.dump({"v":1,"province":pn,"towns":rows},f,ensure_ascii=False,separators=(",",":"))
     with open(os.path.join(folder,"index.json"),"w",encoding="utf-8") as f: json.dump({"v":1,"release":loc.rel.split("/")[-1],"made":time.strftime("%Y-%m-%d"),"kinds":len(micro),"provinces":index},f,ensure_ascii=False,separators=(",",":"))
+    # find.json: the same names in one file, so the form can find a barangay as it is typed (js/location_find.js).
+    with open(os.path.join(here,"find.json"),"w",encoding="utf-8") as f: json.dump({"v":1,"provinces":[[pn,[[tn,"|".join(b[0] for b in sorted(S[pn][tn],key=lambda b:order(b[0])))] for tn in sorted(S[pn])]] for pn in sorted(S)]},f,ensure_ascii=False,separators=(",",":"))
     say(f"areas/: {sum(x[2] for x in index):,} barangays in {len(index)} provinces, {sum(x[3] for x in index):,} of them with the full report; {none:,} with nobody on the population map or no dry point;")
 if __name__=="__main__": main(ARGS[0])

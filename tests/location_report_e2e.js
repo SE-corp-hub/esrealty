@@ -85,7 +85,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     await until(() => sel("province") && !sel("province").disabled);
     chk("the form comes first, on a six-part step bar, and the pin has its own step after it", qa(".lr-steps li").map(n => n.textContent.trim()).join() === "Place,Size,Goal,Pin,Area,Pay" && /Place/.test(text(".lr-steps li.now")) && !q("#lr-map") && !q("[data-lr-locate]"), text(".lr-steps"));
     chk("the area is three lists, and only the first can be used", names("province") === "Batangas,Laguna" && sel("town").disabled && sel("barangay").disabled && qa(".lr-area select").every(n => n.getBoundingClientRect().height >= 44), names("province"));
-    chk("there is nothing to type, and the next question waits for the barangay", !qa("[data-lr-your] input:not([type=radio])").some(n => n.checkVisibility()) && !shown(ask("tenure")) && !shown(ask("use_now")) && /Choose the province first/.test(text("[data-lr-sum]")), text("[data-lr-sum]"));
+    chk("there is one box to type a name in, and the next question waits for the barangay", qa("[data-lr-your] input:not([type=radio])").filter(shown).map(n => n.type).join() === "search" && !shown(ask("tenure")) && !shown(ask("use_now")) && /Choose the province first/.test(text("[data-lr-sum]")), text("[data-lr-sum]"));
     go("your"); await wait(80);
     chk("an empty list is pointed out beside it, and the keyboard goes there", /Choose the province first/.test(text('[data-lr-err="place"]')) && document.activeElement === sel("province"), text('[data-lr-err="place"]'));
     choose(sel("province"), "Batangas"); const towns = names("town");
@@ -100,7 +100,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     const first = kept();
     chk("the barangay moves the pin there by itself, and the next question opens", first.lat !== null && first.pinOk === true && first.pinBy === "list" && first.pinSaid === false && shown(ask("tenure")) && !shown(ask("use_now")), JSON.stringify([first.lat, first.pinBy]));
     chk("only the first question shows: is it yours?", qa('[name="tenure"]').length === 5 && !shown(ask("use_now")) && !shown(ask("work")) && !shown(q('[data-lr-more="rent"]')) && !shown(q('[data-lr-more="buy"]')));
-    if (innerWidth >= 1000) chk("on a wide screen the card beside the form shows the area at once", /San Teodoro, Bauan, Batangas/.test(text("[data-lr-side]")) && !!q("[data-lr-side] .lr-spotmap"), text("[data-lr-side]"));
+    if (innerWidth >= 1000) chk("on a wide screen the card beside the form shows the area at once", /San Teodoro, Bauan, Batangas/.test(text("[data-lr-side]")) && !!q("[data-lr-side] .lr-draw"), text("[data-lr-side]"));
     location.hash = "#/location-report?step=4"; await wait(200);
     chk("the pin step does not open before the form is filled", text("[data-lr] h1") === "Tell us about the place" && /step=1$/.test(location.hash), text("[data-lr] h1") + " " + location.hash);
     q("[data-lr-your]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); await wait(100);

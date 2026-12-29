@@ -19,7 +19,7 @@
   var X = window.ESREALTY_SF_EXTRAS || null;
   var esc = U.esc || function (v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (ch) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]; }); };
   var API = String(window.ESREALTY_API_BASE || "").replace(/\/listing-api\/api$/, "/report-order");
-  var SNAPSHOT_URL = "data/location-snapshot/batangas.json", SHOPS_URL = "data/location-snapshot/shops/", AREAS_URL = "data/location-snapshot/sure.json", WIDE_URL = "data/location-snapshot/areas/";
+  var SNAPSHOT_URL = "data/location-snapshot/batangas.json", SHOPS_URL = "data/location-snapshot/shops/", AREAS_URL = "data/location-snapshot/sure.json", WIDE_URL = "data/location-snapshot/areas/", NAMES_URL = "data/location-snapshot/find.json";
   var WAYS_URL = "data/location-snapshot/ways/";
   var SAMPLE_URL = "data/location-snapshot/sample-report.json";
   var FORM_KEY = "esrealty_lr_form_v1", ORDERS_KEY = "esrealty_lr_orders_v1";
@@ -27,6 +27,32 @@
 
   var FIL = {
     "Your report so far": "Ang report mo sa ngayon",
+    "Type your barangay or town": "I-type ang barangay o bayan mo",
+    "No barangay by that name. Check the spelling, or use the lists.": "Walang barangay na ganyan ang pangalan. Tingnan ang spelling, o gamitin ang mga listahan.",
+    "City or town. Choose the barangay next.": "Lungsod o bayan. Barangay ang susunod na piliin.",
+    "Or pick from the lists": "O pumili sa mga listahan",
+    "Elsewhere": "Ibang lugar",
+    "Batangas": "Batangas",
+    "Price of a report": "Presyo ng report",
+    "Which report will I get?": "Aling report ang makukuha ko?",
+    "Which areas are on the list?": "Aling mga lugar ang nasa listahan?",
+    "Your barangay": "Ang barangay mo",
+    "people within a 15 minute walk": "taong malalakad sa loob ng 15 minuto",
+    "Your place takes shape here as you answer.": "Mabubuo rito ang lugar mo habang sumasagot ka.",
+    "A drawing of your answers, not of your real lot.": "Guhit ito ng mga sagot mo, hindi ng tunay mong lote.",
+    "Welcome back. Your answers are still here.": "Maligayang pagbabalik. Narito pa ang mga sagot mo.",
+    "Continue where I stopped": "Ituloy kung saan ako huminto",
+    "Start over": "Magsimula ulit",
+    "This clears every answer.": "Mabubura ang lahat ng sagot.",
+    "Yes, clear my answers": "Oo, burahin ang mga sagot ko",
+    "Keep my answers": "Panatilihin ang mga sagot ko",
+    "Saved on this device": "Naka-save sa device na ito",
+    "Close": "Isara",
+    "Drag to set the size": "I-drag para sa sukat",
+    "Fits this size": "Kasya sa sukat na ito",
+    "Fits, but tight": "Kasya pero masikip",
+    "Does not fit": "Hindi kasya",
+    "See which ones": "Tingnan kung alin",
     "We put the pin in the middle of {place}. Move the map a little until it sits on the exact spot.": "Inilagay namin ang pin sa gitna ng {place}. Igalaw nang kaunti ang mapa hanggang nasa mismong puwesto ito.",
     "We cover only part of {place}, and the pin starts there. Move the map a little until it sits on the exact spot. Grey is not covered yet.": "Bahagi lang ng {place} ang sakop namin, at doon nagsisimula ang pin. Igalaw nang kaunti ang mapa hanggang nasa mismong puwesto ito. Hindi pa sakop ang kulay-abo.",
     "Pin the exact spot": "I-pin ang puwesto",
@@ -230,10 +256,8 @@
     "Ready by {time}": "Handa bago mag-{time}",
     "In the full report": "Sa buong report",
     "In the lighter report": "Sa mas magaan na report",
-    "Full report": "Buong report", "Lighter report": "Mas magaan na report",
-    "{home} in Batangas. {price} for a full report anywhere else in the country.": "{home} sa Batangas. {price} para sa buong report saanman sa ibang bahagi ng bansa.",
-    "Full report: {home} in Batangas, {price} elsewhere.": "Buong report: {home} sa Batangas, {price} sa iba.",
-    "Lighter report: {home} in Batangas, {price} elsewhere.": "Mas magaan na report: {home} sa Batangas, {price} sa iba.",
+    "Full report": "Buong report",
+    "Lighter report": "Mas magaan na report",
     "The new spot has another price. Choose a spot in the same province as the first one.": "Iba ang presyo sa bagong lugar. Pumili ng lugar sa parehong probinsya ng una.",
     "Full report, {price}": "Buong report, {price}", "Lighter report, {price}": "Mas magaan na report, {price}",
     "Location Business Report, lighter": "Location Business Report, mas magaan",
@@ -669,9 +693,11 @@
   function blank() { return { lat: null, lon: null, place: {}, pinOk: false, light: false, pinBy: "", pinSaid: false, shops: [], noted: "", again: false, mode: "best", ideas: ["", ""], about: "", experience: "", lot: {}, contact: {}, consent: false, broker: false, listing_id: "", agent_slug: "", key: "" }; }
   var form = Object.assign(blank(), read(FORM_KEY, {}));
   if (!form.key) form.key = uid();
+  var cameBack = form.lat != null && !!form.lot.tenure; // answers from an earlier visit: offered once, on the first step
   var config = null, configState = "idle", preview = false;
   var snap = null, snapIndex = null, snapState = "idle";
   // The areas a customer can choose (js/location_sure.js), and a pin that came before they were loaded.
+  var FIND = window.ESREALTY_LR_FIND || null; // a barangay by its name, typed
   var SURE = window.ESREALTY_LR_SURE || null, areas = null, areasState = "idle", areasAt = 0, waiting = null;
   // The lists of every barangay where people live, read only while the lighter report is sold ("The lighter report" below).
   var wide = { index: null, state: "idle", at: 0, files: {} };
@@ -752,7 +778,7 @@
       .then(function () {
         settle();
         // A list with one entry answers itself, also when it arrives after the choice.
-        if (f.d && root && root.isConnected && form.place.province === province && !form.place.barangay && root.querySelector("[data-lr-area]")) chooseArea({ province: province, town: form.place.town });
+        if (f.d && root && root.isConnected && form.place.province === province && (!form.place.barangay || form.lat == null) && root.querySelector("[data-lr-area]")) chooseArea({ province: province, town: form.place.town, barangay: form.place.barangay });
         else { paintArea(); paintPlace(); }
       });
   }
@@ -788,8 +814,10 @@
   function priceNow() { return !config ? null : config[priceKey()]; }
   /* Said before an area is chosen, when Batangas pays less than the rest. */
   function twoPrices() {
-    if (canOrder() && lighterOn() && config.home_price_centavos && config.home_light_price_centavos) return '<p class="lr-fine">' + E("Full report: {home} in Batangas, {price} elsewhere.", { home: peso(config.home_price_centavos), price: peso(config.price_centavos) }) + '<br>' + E("Lighter report: {home} in Batangas, {price} elsewhere.", { home: peso(config.home_light_price_centavos), price: peso(config.light_price_centavos) }) + '</p>';
-    return canOrder() && config.home_price_centavos && config.home_price_centavos !== config.price_centavos ? '<p class="lr-fine">' + E("{home} in Batangas. {price} for a full report anywhere else in the country.", { home: peso(config.home_price_centavos), price: peso(config.price_centavos) }) + '</p>' : "";
+    if (!canOrder() || !config.home_price_centavos) return "";
+    var row = function (name, a, b) { return '<tr><th scope="row">' + E(name) + '</th><td>' + peso(a) + '</td><td>' + peso(b) + '</td></tr>'; }, both = lighterOn() && config.home_light_price_centavos;
+    if (!both && config.home_price_centavos === config.price_centavos) return "";
+    return '<table class="lr-prices"><caption>' + E("Price of a report") + '</caption><thead><tr><td></td><th scope="col">' + E("Batangas") + '</th><th scope="col">' + E("Elsewhere") + '</th></tr></thead><tbody>' + row("Full report", config.home_price_centavos, config.price_centavos) + (both ? row("Lighter report", config.home_light_price_centavos, config.light_price_centavos) : "") + '</tbody></table>';
   }
   /* The other report than the one a paid order is for: its pin cannot move there, since the two have two prices. */
   function otherReport() { return !!swap && !!order && form.lat != null && form.pinOk && ((order.place || {}).report === "lighter") !== !!form.light; }
@@ -897,26 +925,67 @@
   function backLink(step) { return '<a class="lr-btn lr-btn-quiet lr-back" href="#/location-report?step=' + step + '">' + E("Back") + '</a>'; }
   /* The bar with the way back, the main button and one line that says what counts now. On a phone it
    * stays in thumb reach; while a text box is being typed in it lets go, so it never covers the box. */
-  function dock(back, action, sum) {
-    return '<div class="lr-dock">' + (sum ? '<div class="lr-dock-sum">' + sum + '</div>' : "") + '<div class="lr-dock-row">' + (back ? backLink(back) : "") + action + '</div></div>';
+  function dock(back, action, sum, sheet) {
+    var open = sheet ? '<button type="button" class="lr-sheetbtn" data-lr-sheetopen aria-haspopup="dialog" aria-label="' + E("Your report so far") + '">' + ico("doc") + '</button>' : "";
+    return '<div class="lr-dock">' + (sum || open ? '<div class="lr-dock-sum">' + (sum || "") + open + '</div>' : "") + '<div class="lr-dock-row">' + (back ? backLink(back) : "") + action + '</div></div>';
   }
-  /* A step, with what the report knows so far beside it when the screen is wide enough. */
+  /* A step, with what the report knows so far beside it when the screen is wide enough; on a phone the button in the
+   * bar opens the same as a sheet. The first three steps, the form itself, carry the paper model of the place. */
   function stepPage(n, cls, main) {
-    return '<div class="lr-cols"><section class="lr-step ' + cls + '">' + progress(n) + main + '</section><aside class="lr-side" data-lr-side aria-label="' + E("Your report so far") + '">' + sideBody(n) + '</aside></div>';
+    var m = n < 5 ? model() : null;
+    return '<div class="lr-cols"><section class="lr-step ' + cls + '">' + progress(n) + (n < 4 ? main.replace("</h1>", "</h1>" + stage(m)) : main) + '</section><aside class="lr-side" aria-label="' + E("Your report so far") + '"><div data-lr-side>' + stage(m) + '<div class="lr-sofar" data-lr-sofar>' + sideBody(n) + '</div></div></aside></div>' +
+      '<dialog class="lr-sheet" data-lr-sheet aria-label="' + E("Your report so far") + '"></dialog>';
+  }
+  /* The model of the place (js/location_draw.js). Drawn once for every place it stands in, and drawn again only when
+   * something on it changed: only the new part moves. */
+  var drawn = [], modelKey = "", modelSvg = "";
+  function model() {
+    if (!DRAW) return null;
+    var idea = form.mode === "idea" && ideaKind(form.ideas[0]);
+    var m = DRAW.scene(form.lot, { placed: form.lat != null, was: drawn, idea: idea && idea.type === "business" ? bizIcon(idea.key) : "", icon: function (name) { return ICONS[name] || ""; } }), key = m.parts.join("|");
+    // Shown again, on the next step for one, it stands still.
+    if (key !== modelKey) { modelKey = key; modelSvg = m.svg; drawn = m.parts; } else modelSvg = modelSvg.replace(/ lr-dw-new/g, "");
+    return { svg: modelSvg, key: modelKey };
+  }
+  function stage(m) { return m ? '<figure class="lr-stage" data-lr-stage>' + m.svg + '<figcaption data-lr-stagecap>' + stageCap() + '</figcaption></figure>' : ""; }
+  function stageCap() {
+    var size = LAND && LAND.roomText(form.lot);
+    return form.lat == null ? '<span>' + E("Your place takes shape here as you answer.") + '</span>' : '<b>' + ico("pin") + esc(form.place.barangay || "") + '</b>' + (size ? '<b>' + esc(T(size)) + '</b>' : "");
+  }
+  function paintStage() {
+    var hosts = root ? root.querySelectorAll("[data-lr-stage]") : []; if (!hosts.length) return;
+    var was = modelKey, m = model();
+    hosts.forEach(function (h) { if (m.key !== was) h.querySelector("svg").outerHTML = m.svg; var c = h.querySelector("[data-lr-stagecap]"), t = stageCap(); if (c.innerHTML !== t) c.innerHTML = t; });
   }
   function sideBody(n) {
     if (form.lat == null) return '<h2>' + E("In the full report") + '</h2>' + addsList() + sampleCard();
-    var size = LAND && LAND.roomOf(form.lot), yours = PLACE ? PLACE.labels(form.lot) : [], row = function (icon, text, small) { return text ? '<li>' + ico(icon) + '<span>' + text + (small ? '<small>' + small + '</small>' : "") + '</span></li>' : ""; };
+    var size = LAND && LAND.roomOf(form.lot), yours = PLACE ? PLACE.labels(form.lot) : [];
+    var row = function (icon, text, small, step) { return text ? '<li>' + ico(icon) + '<span>' + text + (small ? '<small>' + small + '</small>' : "") + '</span>' + (step !== n ? '<a href="#/location-report?step=' + step + '">' + E("Edit") + '</a>' : "") + '</li>' : ""; };
     var k = size && LAND.kinds(form.lot), idea = form.mode === "idea" && form.ideas.filter(Boolean).join(", ");
-    return (n === 4 ? "" : spotMap(form.lat, form.lon, { h: 230, z: form.pinSaid ? 16 : 15, sqm: size && form.pinSaid ? size.sqm : 0 })) + '<h2>' + E("Your report so far") + '</h2>' + '<ul class="lr-known">' +
-      row("pin", esc(placeLabel(form.place) || form.place.label || "")) +
-      row("key", yours.length ? esc(T(yours[0])) : "", esc(yours.slice(1).map(function (x) { return T(x); }).join(". "))) +
-      row("home", n < 2 ? "" : size ? esc(T(LAND.roomText(form.lot))) : esc(T(form.lot.area || form.lot.floor_area || "")), k ? E("{n} of {all} kinds of business fit it.", { n: k.fit.length + k.tight.length, all: k.all }) : "") +
-      row("road", n < 2 ? "" : esc(T(form.lot.road || ""))) +
-      (n > 2 ? row(idea ? "bulb" : "shop", E(idea ? "Is my business idea good here?" : "What business fits here?"), idea ? esc(idea) : "") : "") + '</ul>' +
-      (canOrder() ? '<p class="lr-side-price"><b>' + esc(priceText()) + '</b>' + (config.ready_by ? '<span>' + E("Ready by {time}", { time: manilaTime(config.ready_by) }) + '</span>' : "") + '</p>' : "");
+    return (n < 5 ? '<p class="lr-fine lr-drawnote">' + E("A drawing of your answers, not of your real lot.") + '</p>' : spotMap(form.lat, form.lon, { h: 230, z: form.pinSaid ? 16 : 15, sqm: size && form.pinSaid ? size.sqm : 0 })) + '<h2>' + E("Your report so far") + '</h2>' + '<ul class="lr-known">' +
+      row("pin", esc(placeLabel(form.place) || form.place.label || ""), "", 1) +
+      row("key", yours.length ? esc(T(yours[0])) : "", esc(yours.slice(1).map(function (x) { return T(x); }).join(". ")), 1) +
+      row("home", n < 2 ? "" : size ? esc(T(LAND.roomText(form.lot))) : esc(T(form.lot.area || form.lot.floor_area || "")), k ? E("{n} of {all} kinds of business fit it.", { n: k.fit.length + k.tight.length, all: k.all }) : "", 2) +
+      row("road", n < 2 ? "" : esc(T(form.lot.road || "")), "", 2) +
+      (n > 2 ? row(idea ? "bulb" : "shop", E(idea ? "Is my business idea good here?" : "What business fits here?"), idea ? esc(idea) : "", 3) : "") + '</ul>' +
+      (canOrder() ? '<p class="lr-side-price"><b>' + esc(priceText()) + '</b>' + (config.ready_by ? '<span>' + E("Ready by {time}", { time: manilaTime(config.ready_by) }) + '</span>' : "") + '</p>' : "") + savedNote();
   }
-  function paintSide(n) { var el = root && root.querySelector("[data-lr-side]"); if (el) el.innerHTML = sideBody(n); }
+  /* The answers are kept on the device as they are given. Starting over asks once more. */
+  function savedNote(ask) {
+    return '<div class="lr-saved" data-lr-saved>' + (ask ? '<p>' + E("This clears every answer.") + '</p><button type="button" class="lr-btn lr-btn-quiet" data-lr-restart="yes">' + E("Yes, clear my answers") + '</button><button type="button" class="lr-link" data-lr-restart="no">' + E("Keep my answers") + '</button>' :
+      '<span>' + ico("check") + E("Saved on this device") + '</span><button type="button" class="lr-link" data-lr-restart="ask">' + E("Start over") + '</button>') + '</div>';
+  }
+  function paintSide(n) { var el = root && root.querySelector("[data-lr-sofar]"); if (el) el.innerHTML = sideBody(n); paintStage(); }
+  function openSheet() {
+    var s = root.querySelector("[data-lr-sheet]"); if (!s || !s.showModal) return;
+    s.innerHTML = '<div class="lr-sheet-in"><button type="button" class="lr-sheet-x" data-lr-sheetclose aria-label="' + E("Close") + '">' + ico("cross") + '</button><div class="lr-sofar">' + sideBody(stepNow()) + '</div></div>'; s.showModal();
+  }
+  /* Where the customer stopped the last time: the first step whose answer is missing. */
+  function nextStep() { return form.lat == null || !placeDone() ? 1 : !((form.lot.area || form.lot.floor_area) && form.lot.road) ? 2 : form.pinOk && form.pinSaid ? 5 : 3; }
+  function welcome(ask) {
+    if (ask) return '<div class="lr-welcome" data-lr-welcome><p>' + E("This clears every answer.") + '</p><button type="button" class="lr-btn lr-btn-quiet" data-lr-restart="yes">' + E("Yes, clear my answers") + '</button><button type="button" class="lr-link" data-lr-restart="no">' + E("Keep my answers") + '</button></div>';
+    return cameBack && nextStep() > 1 ? '<div class="lr-welcome" data-lr-welcome><p>' + E("Welcome back. Your answers are still here.") + '</p><a class="lr-btn lr-btn-primary" href="#/location-report?step=' + nextStep() + '">' + E("Continue where I stopped") + '</a><button type="button" class="lr-link" data-lr-restart="ask">' + E("Start over") + '</button></div>' : "";
+  }
   /* What the customer pays for, and a drawn look at it that opens the sample. */
   var ADDS = [["rank", "Best businesses, ranked"], ["road", "How customers get there, on a map"], ["pin", "Rivals by name and distance"], ["home", "What your place has room for"], ["hammer", "Cost to build, renovate or rent"], ["wallet", "Spending within reach"], ["bulb", "Your own idea, checked"], ["doc", "PDF and spreadsheet"]];
   // The lighter report: what it holds, and in one line what it leaves out.
@@ -1015,10 +1084,61 @@
     return form.way && form.way.level !== "ok" ? '<p class="lr-note lr-note-way">' + ico("road") + '<span>' + E("No road reaches this pin, so customers cannot get there yet. The report will say so and show how to get a way in.") + '</span></p>' : "";
   }
   function listLede() { return lighterOn() ? "Every barangay where people live is on the list. Where our map knows the shops well you get the full report, elsewhere the lighter one." : "Only areas our map knows well enough are on the list. It is renewed every month."; }
-  /* The lists of areas we cover, or why they are not there. */
-  function areaPart() {
-    return !SURE || areasState === "error" ? '<p class="lr-note">' + E("The list of areas did not load. Check your signal.") + '</p>' + retryButton() :
-      '<div class="lr-area" data-lr-area>' + areaLists() + '</div><span class="lr-err" data-lr-err="place" role="alert"></span>';
+  /* The lists of areas we cover, or why they are not there. On the first step they stand under a box that finds a
+   * barangay by its name, and fold to the chosen one like every other answered question. */
+  function areaPart(first) {
+    if (!SURE || areasState === "error") return '<p class="lr-note">' + E("The list of areas did not load. Check your signal.") + '</p>' + retryButton();
+    var lists = '<div class="lr-area" data-lr-area>' + areaLists() + '</div><span class="lr-err" data-lr-err="place" role="alert"></span>';
+    return !first ? lists : '<div class="lr-where1" data-lr-where1><div class="lr-chosen" data-lr-chosen></div><div class="lr-pickarea">' + (FIND ? findBox() + '<p class="lr-or">' + E("Or pick from the lists") + '</p>' : "") + lists +
+      twoPrices() + '<details class="lr-which"><summary>' + E(lighterOn() ? "Which report will I get?" : "Which areas are on the list?") + '</summary><p>' + E(listLede()) + '</p></details></div></div>';
+  }
+  function findBox() {
+    return '<div class="lr-findbox"><label class="lr-field">' + E("Type your barangay or town") + '<span class="lr-findin">' + ico("search") + '<input type="search" data-lr-findin role="combobox" aria-expanded="false" aria-controls="lr-found" aria-autocomplete="list" autocomplete="off" autocapitalize="words" spellcheck="false" maxlength="60" enterkeyhint="search"' + (areas ? "" : " disabled") + '></span></label>' +
+      '<ul class="lr-found" id="lr-found" role="listbox" aria-label="' + E("Your barangay") + '" data-lr-found hidden></ul><p class="lr-status" data-lr-foundsays role="status"></p></div>';
+  }
+  /* The names are read when the box is first used: a small file for the whole country, or the areas already here. */
+  var names = { rows: null, wide: null, state: "idle" }, found = [], foundAt = -1;
+  function loadNames() {
+    if (!FIND || !areas || names.state === "loading" || (names.rows && names.wide === wideOn())) return;
+    var w = wideOn(), done = function (list) { names = { rows: FIND.open(list), wide: w, state: "ready" }; paintFound(); };
+    if (w) { names.state = "loading"; json(NAMES_URL).then(function (d) { done(d.provinces); }, function () { names = { rows: null, wide: null, state: "error" }; paintFound(); }); return; }
+    var by = {}, out = []; areas.d.towns.forEach(function (t) { if (!by[t[0]]) out.push([t[0], by[t[0]] = []]); by[t[0]].push([t[1], t[2].map(function (b) { return b[0]; }).join("|")]); }); done(out);
+  }
+  function paintFound() {
+    var box = root && root.querySelector("[data-lr-findin]"); if (!box) return;
+    var ul = root.querySelector("[data-lr-found]"), says = root.querySelector("[data-lr-foundsays]"), q = box.value.trim();
+    found = names.rows && q.length > 1 ? FIND.search(names.rows, q, 7) : []; foundAt = found.length ? 0 : -1;
+    ul.innerHTML = found.map(function (x, i) { return '<li id="lr-found-' + i + '" role="option" data-lr-foundat="' + i + '" aria-selected="' + (i === foundAt) + '">' + ico(x.barangay ? "pin" : "building") + '<span><b>' + esc(x.barangay || x.town) + '</b><small>' + (x.barangay ? esc(x.town + ", " + x.province) : esc(x.province) + ". " + E("City or town. Choose the barangay next.")) + '</small></span></li>'; }).join("");
+    ul.hidden = !found.length; box.setAttribute("aria-expanded", String(!!found.length));
+    if (found.length) box.setAttribute("aria-activedescendant", "lr-found-0"); else box.removeAttribute("aria-activedescendant");
+    say(says, q.length < 2 || found.length ? "" : names.rows ? T("No barangay by that name. Check the spelling, or use the lists.") : names.state === "error" ? T("The list of areas did not load. Check your signal.") : T("Loading\u2026"));
+  }
+  function moveFound(by) {
+    foundAt = (foundAt + by + found.length) % found.length;
+    root.querySelectorAll("[data-lr-foundat]").forEach(function (n, i) { n.setAttribute("aria-selected", String(i === foundAt)); if (i === foundAt) n.scrollIntoView({ block: "nearest" }); });
+    root.querySelector("[data-lr-findin]").setAttribute("aria-activedescendant", "lr-found-" + foundAt);
+  }
+  function takeFound(i) {
+    var x = found[i]; if (!x) return;
+    var box = root.querySelector("[data-lr-findin]"); box.value = ""; paintFound();
+    root.querySelector('[data-lr-err="place"]').textContent = "";
+    chooseArea({ province: x.province, town: x.town, barangay: x.barangay || undefined });
+    if (!x.barangay) { var next = root.querySelector("[data-lr-area-barangay]"); if (next && !next.disabled) next.focus(); }
+  }
+  /* The chosen barangay as one card: how many people are around, and the report it gets with its price. */
+  function chosenCard() {
+    if (form.lat == null) return "";
+    var b = home() || [], c = cellAt(form.lat, form.lon), people = b[5] || (c && c.p1) || 0;
+    return '<div class="lr-chosen-top">' + ico("pin") + '<span><b>' + esc(form.place.barangay || "") + '</b><small>' + esc([form.place.town, form.place.province].filter(Boolean).join(", ")) + '</small></span><button type="button" class="lr-link" data-lr-rearea aria-label="' + E("Change") + ': ' + E("Your barangay") + '">' + E("Change") + '</button></div>' +
+      (people || canOrder() ? '<div class="lr-chosen-facts">' + (people ? '<p>' + ico("people") + '<span><b>' + esc(near(people)) + '</b> ' + E("people within a 15 minute walk") + '</span></p>' : "") + (canOrder() ? '<p>' + ico("doc") + '<span><b>' + esc(priceText()) + '</b> ' + E(lighterOn() && form.light ? "Lighter report" : "Full report") + '</span></p>' : "") + '</div>' : "");
+  }
+  var areaOpen = false; // "Change" was pressed on the chosen barangay
+  function paintChosen() {
+    var el = root && root.querySelector("[data-lr-where1]"); if (!el) return;
+    var card = el.querySelector("[data-lr-chosen]"), t = chosenCard(), shut = !!t && !areaOpen, had = document.activeElement && el.querySelector(".lr-pickarea").contains(document.activeElement);
+    if (card.innerHTML !== t) card.innerHTML = t;
+    el.classList.toggle("lr-picked", shut);
+    if (shut && had) el.querySelector("[data-lr-rearea]").focus({ preventScroll: true });
   }
   function pinSays() { return '<p class="lr-status lr-err" data-lr-search-status role="status">' + E(flash.pin || "") + '</p>'; }
   /* Two quick ways to the lot: for someone who stands on it, and for someone who has a link. */
@@ -1032,7 +1152,7 @@
       '<div class="lr-legends"><p class="lr-legend' + (lighterOn() ? " lr-legend-light" : "") + '"><i></i>' + E(lighterOn() ? "Grey: lighter report" : "Grey: not covered yet") + '</p>' + (lotSide() ? '<p class="lr-legend lr-legend-lot"><i></i>' + E("Size of your lot") + '</p>' : "") + '</div><div data-lr-way role="status">' + wayLine() + '</div></div>';
   }
   function pinDock(back, action) {
-    return dock(back, action, ico("pin") + '<p class="lr-spot" data-lr-place role="status">' + placeLine() + '</p><div data-lr-wayshort>' + wayShort() + '</div>');
+    return dock(back, action, ico("pin") + '<p class="lr-spot" data-lr-place role="status">' + placeLine() + '</p><div data-lr-wayshort>' + wayShort() + '</div>', !!back);
   }
   function pinButton(text, order) { return '<button type="button" class="lr-btn lr-btn-primary" data-lr-confirm="' + esc(order) + '"' + (pinReady() ? "" : " disabled") + '>' + E(text) + '</button>'; }
   /* The form has moved the pin to the chosen barangay. What is left is a small move, to the lot itself. */
@@ -1073,6 +1193,7 @@
     var all = of.town ? barangaysOf(of.province, of.town) : []; if (!of.barangay && all.length === 1) of.barangay = all[0][0];
     var b = all.filter(function (x) { return x[0] === of.barangay; })[0];
     form.place = of;
+    areaOpen = false;
     if (b) { setPin(b[1], b[2], false, "list"); return; }
     var box = root.querySelector("[data-lr-mapbox]"); if (box) box.hidden = true;
     form.lat = form.lon = null; form.pinOk = form.pinSaid = form.light = false; form.way = null; saveForm(); paintArea(); paintPlace(); paintWay();
@@ -1122,6 +1243,7 @@
   function goTo(lat, lon, by) { flash.pin = setPin(lat, lon, false, by) ? "" : !lighterOn() ? (form.lat == null ? NOT_HERE : "We do not cover that spot yet. The pin stays where it was.") : form.place.barangay ? "That spot is far from the barangay you chose. Choose its own barangay from the list first." : "Choose the barangay from the list first."; say(root && root.querySelector("[data-lr-search-status]"), T(flash.pin), true); }
   function paintPlace() {
     if (!root) return;
+    paintChosen();
     var line = root.querySelector("[data-lr-place]"), btn = root.querySelector("[data-lr-confirm]"), hint = root.querySelector("[data-lr-hint]");
     if (line) line.innerHTML = placeLine();
     if (btn) btn.disabled = !pinReady();
@@ -1213,13 +1335,16 @@
       '<div data-lr-waynote>' + wayNote() + '</div>' + (lite ? lightBody() : snapshotBody()) + '<div data-lr-shopbox>' + shopsAsk() + '</div>' + previewNote() +
       '<div class="lr-adds"><h2>' + E(lite ? "In the lighter report" : "In the full report") + '</h2>' + (lite ? lightAdds() : addsList() + lookInside()) + '</div>' +
       '<p class="lr-fine"><a href="#/location-report?step=quote">' + E("Need advice on the land itself? Ask for a Reviewed Land Use Study quote.") + '</a></p>' +
-      dock(4, cta, say));
+      dock(4, cta, say, true));
   }
   /* The lot and business questions. Each is a row of chips, and "I don't know" is always an answer. */
+  var DRAW = window.ESREALTY_LR_DRAW || null;   // the paper model of the place
   var LAND = window.ESREALTY_LR_LAND || null;   // sizes and the space each business needs
   var PLACE = window.ESREALTY_LR_PLACE || null; // whose it is, what stands there, and whether to build
   var LOT_SIZE = (LAND ? LAND.SIZES.map(function (x) { return x.label; }) : ["Under 200 sqm", "200 to 500 sqm", "500 to 1,000 sqm", "1,000 to 5,000 sqm", "Over 5,000 sqm"]).concat(["I don't know"]);
   var LOT_ROAD = ["Main road", "Barangay road", "Narrow street or alley", "No road yet", "I don't know"];
+  var ROAD_ICON = { "Main road": "road", "Barangay road": "car", "Narrow street or alley": "walk", "No road yet": "cross", "I don't know": "search" };
+  var MORE_ICON = { "Corner lot": "flag", "Middle of the block": "home", "Behind other lots": "building", "Flat": "land", "Sloping": "slope", "Low, floods at times": "drop", "Electricity": "bolt", "Water line": "drop", "Internet": "signal", "I don't know": "search" };
   var LOT_POSITION = ["Corner lot", "Middle of the block", "Behind other lots", "I don't know"];
   var LOT_FLOOR = (LAND ? LAND.FLOORS.map(function (x) { return x.label; }) : []).concat(["I don't know"]);
   var LOT_LEVEL = ["Ground floor, facing the street", "Ground floor, inside", "Upper floor", "I don't know"];
@@ -1252,19 +1377,25 @@
     return (here ? '<div class="lr-size-map">' + here + '</div>' : "") + sizePic(z.sqm) + '<span><b>' + esc(T(LAND.roomText(lot))) + '</b><small>' + E(z.sqm >= 420 ? "The dark box is a basketball court." : "The dark box is a parked car.") + '</small></span>' +
       '<span><b>' + E("{n} of {all}", { n: n, all: k.all }) + '</b><small>' + E("kinds of business fit this size") + '</small></span>' + (here ? '<p class="lr-fine">' + E("{size} at your pin, drawn to scale. The shape is a guess.", { size: T(LAND.roomText(lot)) }) + '</p>' : "");
   }
-  function chips(name, legend, options, value, multi, like) {
+  /* `icons`: a picture for each answer. `fold`: once answered, only the chosen card shows, with Change beside it. */
+  function chips(name, legend, options, value, multi, like, icons, fold) {
     var on = multi ? String(value || "").split(", ") : [value];
-    return '<fieldset class="lr-chips' + (like ? " lr-cards" : "") + '"><legend>' + E(legend) + '</legend>' + options.map(function (o) {
-      return '<label><input type="' + (multi ? "checkbox" : "radio") + '" name="' + name + '" value="' + esc(o) + '"' + (on.indexOf(o) >= 0 ? " checked" : "") + '><span>' + (like ? '<b>' + E(o) + '</b><small>' + E(like[o] || "") + '</small>' : E(o)) + '</span></label>';
+    return '<fieldset class="lr-chips' + (like ? " lr-cards" : "") + (icons ? " lr-icons" : "") + '"' + (fold ? ' data-lr-tiles="' + name + '"' : "") + '><legend>' + E(legend) + '</legend>' + (fold ? reask(name, legend) : "") + options.map(function (o) {
+      return '<label><input type="' + (multi ? "checkbox" : "radio") + '" name="' + name + '" value="' + esc(o) + '"' + (on.indexOf(o) >= 0 ? " checked" : "") + '><span>' + (like ? '<b>' + E(o) + '</b><small>' + E(like[o] || "") + '</small>' : (icons && icons[o] ? ico(icons[o]) : "") + '<b>' + E(o) + '</b>') + '</span></label>';
     }).join("") + '<span class="lr-err" data-lr-err="' + name + '" role="alert"></span></fieldset>';
   }
+  function reask(name, legend) { return '<button type="button" class="lr-link lr-again" data-lr-reask="' + name + '" aria-label="' + E("Change") + ': ' + E(legend) + '">' + E("Change") + '</button>'; }
   /* A question as cards with a picture; `list` comes from js/location_place.js. */
   function tiles(name, legend, list, value) {
-    return '<fieldset class="lr-chips lr-cards lr-pics" data-lr-tiles="' + name + '"><legend>' + E(legend) + '</legend><button type="button" class="lr-link lr-again" data-lr-reask="' + name + '" aria-label="' + E("Change") + ': ' + E(legend) + '">' + E("Change") + '</button>' + list.map(function (o) {
+    return '<fieldset class="lr-chips lr-cards lr-pics" data-lr-tiles="' + name + '"><legend>' + E(legend) + '</legend>' + reask(name, legend) + list.map(function (o) {
       return '<label><input type="radio" name="' + name + '" value="' + esc(o.v) + '"' + (o.v === value ? " checked" : "") + '><span>' + ico(o.i) + '<b>' + E(o.t) + '</b><small>' + E(o.s) + '</small></span></label>';
     }).join("") + '<span class="lr-err" data-lr-err="' + name + '" role="alert"></span></fieldset>';
   }
   function area(name, label, value) { return '<label class="lr-field lr-field-wide">' + E(label) + '<textarea name="' + name + '" maxlength="200" rows="2">' + esc(value || "") + '</textarea></label>'; }
+  /* An amount in pesos, with the sign in the box. */
+  function money(name, label, hint, value) {
+    return '<label class="lr-field">' + E(label) + '<span class="lr-peso"><i aria-hidden="true">\u20b1</i><input name="' + name + '" value="' + esc(value || "") + '" maxlength="80" autocomplete="off" inputmode="' + (name === "rent" ? "decimal" : "text") + '"></span><small>' + E(hint) + '</small></label>';
+  }
   function sec(icon, title) { return '<h2 class="lr-sec">' + ico(icon) + '<span>' + E(title) + '</span></h2>'; }
   function field(name, label, hint, value, attrs) {
     return '<label class="lr-field">' + E(label) + '<input name="' + name + '" value="' + esc(value || "") + '" maxlength="80" ' + (attrs || "") + '><small>' + E(hint) + '</small></label>';
@@ -1287,8 +1418,9 @@
       bizList("idea2", "A second idea (optional)", form.ideas[1]) + '</details></div>' +
       sec("wallet", "How much can you put in?") + chips("budget", "How much can you put in?", BUDGETS, form.lot.budget) +
       (pl.changes || pl.tenure === "buy" ? '<p class="lr-fine">' + (pl.changes ? E("Count the building work in it.") + " " : "") + (pl.tenure === "buy" ? E("Leave out the price of the property.") : "") + '</p>' : "") +
-      dock(2, '<button type="submit" class="lr-btn lr-btn-primary">' + E("Continue") + '</button>') + '</form>');
+      dock(2, '<button type="submit" class="lr-btn lr-btn-primary">' + E("Continue") + '</button>', '<p data-lr-sum role="status">' + goalSum() + '</p>', true) + '</form>');
   }
+  function goalSum() { var idea = form.mode === "idea"; return idea && !form.ideas[0] ? E("Choose the business.") : '<b>' + E(idea ? "Is my business idea good here?" : "What business fits here?") + '</b>' + (idea ? " " + esc(form.ideas[0]) : ""); }
   /* The list of businesses we have figures for (js/location_idea.js; the quick report reads the same file). An order
      keeps the English name, whatever the language of the page. */
   var IDEA = window.ESREALTY_LR_IDEA || null;
@@ -1465,13 +1597,12 @@
     var l = form.lot, w = PLACE.works(l.use_now), p = PLACE.of(l), shut = function (yes) { return yes ? " hidden" : ""; };
     var here = form.lat != null;
     return stepPage(1, "lr-yourstep", '<h1>' + E("Tell us about the place") + '</h1>' +
-      '<p class="lr-lede">' + E(listLede()) + '</p>' + twoPrices() +
-      '<form data-lr-your novalidate>' + areaPart() + pinSays() + '<div data-lr-ask="tenure"' + shut(!here) + '>' + tiles("tenure", "Is it yours?", PLACE.TENURE, l.tenure) +
-      '<div class="lr-fields lr-fields-2" data-lr-more="rent"' + shut(p.tenure !== "rent") + '>' + field("rent", "Monthly rent", "for example 15,000", l.rent, 'inputmode="decimal"') + field("lease", "Years of the lease", "for example 3", l.lease, 'inputmode="decimal"') + '</div>' +
-      '<div class="lr-fields" data-lr-more="buy"' + shut(p.tenure !== "buy") + '>' + field("price", "Asking price", "for example 2.5 million", l.price, "") + '</div></div>' +
+      welcome() + '<form data-lr-your novalidate>' + areaPart(true) + pinSays() + '<div data-lr-ask="tenure"' + shut(!here) + '>' + tiles("tenure", "Is it yours?", PLACE.TENURE, l.tenure) +
+      '<div class="lr-fields lr-fields-2" data-lr-more="rent"' + shut(p.tenure !== "rent") + '>' + money("rent", "Monthly rent", "for example 15,000", l.rent) + field("lease", "Years of the lease", "for example 3", l.lease, 'inputmode="decimal"') + '</div>' +
+      '<div class="lr-fields" data-lr-more="buy"' + shut(p.tenure !== "buy") + '>' + money("price", "Asking price", "for example 2.5 million", l.price) + '</div></div>' +
       '<div data-lr-ask="use_now"' + shut(!(here && l.tenure)) + '>' + tiles("use_now", "What is there now?", PLACE.NOW, l.use_now) + '</div>' +
       '<div data-lr-ask="work"' + shut(!(here && l.tenure && p.on)) + '>' + (w.length ? tiles("work", "Do you need to build?", w, l.work) : "") + '</div>' +
-      dock(0, '<button type="submit" class="lr-btn lr-btn-primary">' + E("Continue") + '</button>', '<p data-lr-sum role="status">' + placeSum() + '</p>') + '</form>');
+      dock(0, '<button type="submit" class="lr-btn lr-btn-primary">' + E("Continue") + '</button>', '<p data-lr-sum role="status">' + placeSum() + '</p>', true) + '</form>');
   }
   function placeSum() { if (form.lat == null) return E(areaNext()); var a = PLACE.labels(form.lot).map(function (x) { return T(x); }); return a.length ? '<b>' + esc(a[0]) + '</b>' + (a.length > 1 ? ". " + esc(a.slice(1).join(". ")) : "") : E("Whose place it is comes first."); }
   /* Shows the questions that follow from the answers so far. */
@@ -1485,7 +1616,7 @@
   }
   /* Once the next question is open, the one before shows its answer only. "Change" opens it again. */
   function foldAnswered(f) {
-    var done = { tenure: !!form.lot.tenure, use_now: !!(form.lot.tenure && PLACE.of(form.lot).on) };
+    var done = { tenure: !!form.lot.tenure, use_now: !!(form.lot.tenure && PLACE.of(form.lot).on), area: !!form.lot.area, floor_area: !!form.lot.floor_area };
     f.querySelectorAll("[data-lr-tiles]").forEach(function (n) { var k = n.getAttribute("data-lr-tiles"); n.classList.toggle("lr-asked", !!done[k] && n.getAttribute("data-lr-open") !== "1" && !!n.querySelector("input:checked")); });
   }
   /* An answer is kept at once. A new thing on the lot has its own answers about building, so those are asked again. */
@@ -1511,18 +1642,19 @@
     return stepPage(2, "lr-lotstep", '<h1>' + E(p.unit ? "How big is the unit?" : inside ? "How big is the space inside?" : "How big is the land?") + '</h1>' +
       '<p class="lr-lede">' + E("The size decides which businesses fit.") + '</p>' +
       '<form data-lr-lot novalidate>' +
-      (inside ? chips("floor_area", "Floor space you can use", LOT_FLOOR, l.floor_area, false, FLOOR_LIKE) : chips("area", "Lot size", LOT_SIZE, l.area, false, SIZE_LIKE)) +
+      (inside ? chips("floor_area", "Floor space you can use", LOT_FLOOR, l.floor_area, false, FLOOR_LIKE, null, true) : chips("area", "Lot size", LOT_SIZE, l.area, false, SIZE_LIKE, null, true)) +
+      '<div class="lr-sizer"><input type="range" class="lr-slide" data-lr-slide min="0" max="' + (sizeStops().length - 1) + '" step="1" value="' + stopNow(l) + '" style="--at:' + stopShare(stopNow(l)) + '" aria-label="' + E("Drag to set the size") + '" aria-valuetext="' + esc(T(LAND.roomText(l) || "Drag to set the size")) + '"><small>' + E("Drag to set the size") + '</small>' +
+      '<div class="lr-size" data-lr-size role="status">' + sizeSays(l) + '</div><div data-lr-kinds>' + kindsHtml(l) + '</div></div>' +
       '<div class="lr-fields lr-fields-2">' + (inside ? size("floor", "Exact floor size (optional)", "for example 40 sqm, or 5 x 8 m") : land) + field("frontage", inside ? "Width of the front in metres (optional)" : "Frontage in metres (optional)", "for example 12", l.frontage, 'inputmode="decimal"') + '</div>' +
-      '<div class="lr-size" data-lr-size role="status">' + sizeSays(l) + '</div>' +
       (has("level") ? chips("level", "Which floor", LOT_LEVEL, l.level) : "") +
-      chips("road", "Road in front", LOT_ROAD, l.road) +
+      chips("road", "Road in front", LOT_ROAD, l.road, false, null, ROAD_ICON) +
       '<h2>' + E(p.unit ? "More about the unit" : inside ? "More about the place" : "More about the lot") + '</h2><p class="lr-fine" data-lr-filled>' + filledSays() + '</p><div class="lr-groups">' +
       (p.builds ? group("hammer", "What you will build", "floor" + (has("old") ? " old" : ""), '<div class="lr-fields">' + size("floor", "Floor area you will build (optional)", "for example 40 sqm, or 5 x 8 m") + (has("old") ? size("old", "Floor area to tear down (optional)", "for example 80 sqm") : "") + '</div>') : "") +
-      (has("position") ? group("home", inside ? "The lot around it" : "Where it sits", (inside ? "sqm area " : "") + "position ground", (inside ? '<div class="lr-fields">' + land + '</div>' + chips("area", "Lot size", LOT_SIZE, l.area) : "") + chips("position", "Where the lot sits", LOT_POSITION, l.position) + chips("ground", "The ground", LOT_GROUND, l.ground)) : "") +
-      group("bolt", "Electricity, water and internet", "utilities", chips("utilities", inside ? "Already in the place" : "Already at the lot", LOT_UTIL, l.utilities, true)) +
+      (has("position") ? group("home", inside ? "The lot around it" : "Where it sits", (inside ? "sqm area " : "") + "position ground", (inside ? '<div class="lr-fields">' + land + '</div>' + chips("area", "Lot size", LOT_SIZE, l.area) : "") + chips("position", "Where the lot sits", LOT_POSITION, l.position, false, null, MORE_ICON) + chips("ground", "The ground", LOT_GROUND, l.ground, false, null, MORE_ICON)) : "") +
+      group("bolt", "Electricity, water and internet", "utilities", chips("utilities", inside ? "Already in the place" : "Already at the lot", LOT_UTIL, l.utilities, true, null, MORE_ICON)) +
       (has("land_class") ? group("doc", "Papers", "land_class", chips("land_class", "Land class on the tax declaration", LOT_CLASS, l.land_class)) : "") +
       group("building", "What stands beside it", "beside", '<div class="lr-fields">' + area("beside", "What stands beside it? (optional)", l.beside) + '</div>') + '</div>' +
-      dock(1, '<button type="submit" class="lr-btn lr-btn-primary">' + E("Continue") + '</button>', '<p data-lr-sum>' + lotSum() + '</p>') + '</form>');
+      dock(1, '<button type="submit" class="lr-btn lr-btn-primary">' + E("Continue") + '</button>', '<p data-lr-sum>' + lotSum() + '</p>', true) + '</form>');
   }
   /* The details of the lot sit in folded groups; each says what was answered, so nothing has to be opened to check it. */
   function lotMore() { return PLACE.asks(form.lot).filter(function (k) { return ["area", "floor_area", "road", "sqm"].indexOf(k) === -1 && !(k === "floor" && PLACE.of(form.lot).inside); }); }
@@ -1547,9 +1679,30 @@
   function lotLive(f) {
     readLot(f);
     f.querySelectorAll("[data-lr-got]").forEach(function (n) { n.innerHTML = gotSays(n.getAttribute("data-lr-got")); });
-    f.querySelector("[data-lr-filled]").innerHTML = filledSays(); f.querySelector("[data-lr-sum]").innerHTML = lotSum();
+    f.querySelector("[data-lr-filled]").innerHTML = filledSays(); f.querySelector("[data-lr-sum]").innerHTML = lotSum(); foldAnswered(f);
     ["area", "floor_area", "road"].forEach(function (k) { if (form.lot[k] && f.querySelector('[data-lr-err="' + k + '"]')) f.querySelector('[data-lr-err="' + k + '"]').textContent = ""; });
     paintSide(2);
+  }
+  /* The sizes the slider stops at. A stop is written into the box for the exact size, so it can still be put right. */
+  var LAND_STOPS = [10, 20, 30, 40, 50, 75, 100, 125, 150, 200, 250, 300, 350, 400, 450, 500, 600, 700, 800, 1000, 1200, 1500, 2000, 2500, 3000, 4000, 5000, 6000, 7500, 10000, 15000, 20000, 30000, 40000, 50000, 75000, 100000];
+  var FLOOR_STOPS = [4, 6, 8, 10, 12, 15, 18, 20, 24, 30, 36, 40, 50, 60, 80, 100, 120, 150, 200, 250, 300, 400, 500, 750, 1000];
+  function sizeStops() { return PLACE.of(form.lot).inside ? FLOOR_STOPS : LAND_STOPS; }
+  function stopNow(lot) {
+    var z = LAND.roomOf(lot), stops = sizeStops(), best = Math.round(stops.length * 0.35); if (!z) return best;
+    stops.forEach(function (v, i) { if (Math.abs(Math.log(v / z.sqm)) < Math.abs(Math.log(stops[best] / z.sqm))) best = i; }); return best;
+  }
+  function stopShare(i) { return (i / (sizeStops().length - 1)).toFixed(3); }
+  function slideSize(el) {
+    var f = el.form, v = sizeStops()[Number(el.value)], box = f.querySelector('[name="' + sizeNames()[0] + '"]');
+    box.value = v >= 10000 ? v / 10000 + (v === 10000 ? " hectare" : " hectares") : String(v);
+    saySize(f, true); lotLive(f);
+  }
+  /* What the size has room for: a few pictures that light up, and every kind by name behind a tap. */
+  var KIND_PICS = ["sari-sari store", "water refilling", "laundry", "eatery/restaurant", "pharmacy", "hardware", "car wash", "dorm/apartment", "sports court/field", "gas station"];
+  function kindsHtml(lot, open) {
+    if (!LAND.roomOf(lot)) return "";
+    var k = LAND.kinds(lot), group = function (name, list, cls) { return list.length ? '<h3>' + E(name) + ' <span>' + list.length + '</span></h3><ul class="' + cls + '">' + list.map(function (x) { return '<li>' + ico(bizIcon(x)) + esc(IDEA ? kindName(x) : nice(x)) + '</li>'; }).join("") + '</ul>' : ""; };
+    return '<details class="lr-kinds"' + (open ? " open" : "") + '><summary><span class="lr-kindpics" aria-hidden="true">' + KIND_PICS.map(function (x) { return '<i' + (LAND.fits(x, lot).level === 0 ? "" : ' class="on"') + '>' + ico(bizIcon(x)) + '</i>'; }).join("") + '</span><span>' + E("See which ones") + '</span></summary>' + group("Fits this size", k.fit, "") + group("Fits, but tight", k.tight, "") + group("Does not fit", k.no, "lr-kindno") + '</details>';
   }
   /* The names of the size that counts here: the typed one, the tapped one, and the bands it falls in. */
   function sizeNames() { return PLACE.of(form.lot).inside ? ["floor", "floor_area", LAND.floorBand] : ["sqm", "area", LAND.bandOf]; }
@@ -1565,6 +1718,10 @@
     if (err && (!text || v)) err.textContent = "";
     var now = f.querySelector('[name="' + N[1] + '"]:checked'), lot = { use_now: form.lot.use_now, work: form.lot.work }; lot[N[0]] = v ? text : ""; lot[N[1]] = now ? now.value : "";
     if (box) box.innerHTML = sizeSays(lot);
+    var list = f.querySelector("[data-lr-kinds]"), sl = f.querySelector("[data-lr-slide]"), was = list.querySelector("details"), at = stopNow(lot);
+    list.innerHTML = kindsHtml(lot, was && was.open);
+    if (document.activeElement !== sl || !typed) sl.value = at;
+    sl.style.setProperty("--at", stopShare(Number(sl.value))); sl.setAttribute("aria-valuetext", T(LAND.roomText(lot)));
   }
   function keepLot(d, keys) {
     keys.forEach(function (k) { var v = d.getAll(k).map(function (x) { return String(x).trim(); }).filter(Boolean).join(", ").slice(0, 200); if (v) form.lot[k] = v; else delete form.lot[k]; });
@@ -2060,6 +2217,8 @@
       if (root.querySelector("[data-lr-waynote], [data-lr-way]") && !form.way) checkWay();
       if (step === "5" && !flash.hit && cellAt(form.lat, form.lon)) { flash.hit = true; call("POST", "/hit", { step: "snapshot" }).catch(function () {}); }
     }
+    var lotForm = root.querySelector("[data-lr-lot]"); if (lotForm) foldAnswered(lotForm);
+    paintChosen();
     animate();
     var sc = scenes(), open = sc && r.path.indexOf("report/") === 0 && openReport();
     if (open) sc.bind(open);
@@ -2160,11 +2319,22 @@
   function onClick(ev) {
     var sc = scenes(), open = sc && openReport();
     if (open && root.contains(ev.target) && sc.click(ev.target, open)) { if (googleList()) googleList().follow(); return; }
-    var t = ev.target.closest("[data-lr-reask],[data-lr-locate],[data-lr-toroad],[data-lr-pinhome],[data-lr-confirm],[data-lr-copy],[data-lr-payagain],[data-lr-pdf],[data-lr-xlsx],[data-lr-broker],[data-lr-star],[data-lr-jump],[data-lr-openall],[data-lr-pick],[data-lr-tell],[data-lr-drop],[data-lr-moreshops],[data-lr-sendshops],[data-lr-mail],[data-lr-mailok],[data-lr-again],[data-lr-retry],[data-lr-refund]");
+    if (ev.target.matches("dialog.lr-sheet")) { ev.target.close(); return; } // a tap beside the sheet
+    if (ev.target.closest(".lr-sheet a")) ev.target.closest("dialog").close();
+    var t = ev.target.closest("[data-lr-reask],[data-lr-locate],[data-lr-toroad],[data-lr-pinhome],[data-lr-confirm],[data-lr-copy],[data-lr-payagain],[data-lr-pdf],[data-lr-xlsx],[data-lr-broker],[data-lr-star],[data-lr-jump],[data-lr-openall],[data-lr-pick],[data-lr-tell],[data-lr-drop],[data-lr-moreshops],[data-lr-sendshops],[data-lr-mail],[data-lr-mailok],[data-lr-again],[data-lr-retry],[data-lr-refund],[data-lr-foundat],[data-lr-rearea],[data-lr-sheetopen],[data-lr-sheetclose],[data-lr-restart]");
     if (!t || !root.contains(t)) return;
     var code = orderKey.split(".")[1];
     var inOrder = !!t.closest("[data-lr-shopform]");
     if (t.hasAttribute("data-lr-retry")) { t.disabled = true; retryNow(); }
+    else if (t.hasAttribute("data-lr-foundat")) takeFound(Number(t.getAttribute("data-lr-foundat")));
+    else if (t.hasAttribute("data-lr-rearea")) { areaOpen = true; paintChosen(); var first = root.querySelector("[data-lr-findin], [data-lr-area-province]"); if (first) first.focus({ preventScroll: true }); }
+    else if (t.hasAttribute("data-lr-sheetopen")) openSheet();
+    else if (t.hasAttribute("data-lr-sheetclose")) t.closest("dialog").close();
+    else if (t.hasAttribute("data-lr-restart")) {
+      var go = t.getAttribute("data-lr-restart"), saved = t.closest("[data-lr-saved], [data-lr-welcome]");
+      if (go === "yes") { startOver(); cameBack = areaOpen = false; flash.focusNext = true; if (/step=1$|location-report$/.test(location.hash)) redraw(); else location.hash = "#/location-report?step=1"; }
+      else { saved.outerHTML = saved.hasAttribute("data-lr-welcome") ? welcome(go === "ask") : savedNote(go === "ask"); var b0 = root.querySelectorAll('[data-lr-restart="' + (go === "ask" ? "yes" : "ask") + '"]'); b0.forEach(function (b) { if (b.getClientRects().length) b.focus({ preventScroll: true }); }); }
+    }
     else if (t.hasAttribute("data-lr-reask")) {
       var ask = t.closest("[data-lr-tiles]"); ask.setAttribute("data-lr-open", "1"); foldAnswered(ask.closest("form"));
       var was = ask.querySelector("input:checked"); if (was) was.focus({ preventScroll: true });
@@ -2250,7 +2420,15 @@
     var next = { tenure: PLACE.of(form.lot).tenure === "rent" || PLACE.of(form.lot).tenure === "buy" ? null : '[data-lr-ask="use_now"]', use_now: '[data-lr-ask="work"]' }[t.name], el = next && root.querySelector(next);
     if (el && !el.hidden) el.scrollIntoView({ block: "nearest", behavior: calm() ? "auto" : "smooth" });
   }
+  function onKey(ev) {
+    if (!ev.target.matches("[data-lr-findin]")) return;
+    if (ev.key === "Enter") { ev.preventDefault(); if (found.length) takeFound(foundAt); } // never sends the form
+    else if (ev.key === "Escape" && ev.target.value) { ev.preventDefault(); ev.target.value = ""; paintFound(); }
+    else if (found.length && (ev.key === "ArrowDown" || ev.key === "ArrowUp")) { ev.preventDefault(); moveFound(ev.key === "ArrowDown" ? 1 : -1); }
+  }
   function onInput(ev) {
+    if (ev.target.matches("[data-lr-findin]")) { loadNames(); paintFound(); return; }
+    if (ev.target.matches("[data-lr-slide]")) { slideSize(ev.target); return; }
     var t = ev.target, sc = scenes(), open = sc && openReport();
     if (open && (t.type === "number" || /^lrl-/.test(t.name)) && sc.typed(t, open)) return;
     // A tap also sends "input" first; those are read on "change", once the typed size has been put right.
@@ -2258,6 +2436,9 @@
     if (t.form && t.form.matches("[data-lr-your]") && t.type !== "radio") placeLive(t.form);
   }
   function onChange(ev) {
+    if (ev.target.matches("[data-lr-findin], [data-lr-slide]")) return;
+    if (/^(rent|price)$/.test(ev.target.name) && /^\s*\d{4,}\s*$/.test(ev.target.value)) ev.target.value = num(Number(ev.target.value)); // 15000 reads as 15,000
+    if (ev.target.name === "phone" && /^09\d{9}$/.test(ev.target.value.trim())) ev.target.value = ev.target.value.trim().replace(/(\d{4})(\d{3})(\d{4})/, "$1 $2 $3");
     var t = ev.target, sc = scenes(), open = sc && openReport();
     if (open && ((t.type === "radio" && sc.typed(t, open)) || (t.type === "file" && sc.picked(t, open)))) return;
     if (t.matches("[data-lr-noted]")) { var cs = checks(); form.noted = t.checked && cs ? cs.key : ""; saveForm(); if (t.checked) root.querySelector("[data-lr-noted-err]").textContent = ""; }
@@ -2265,10 +2446,10 @@
     else if (t.name === "email" && t.form && t.form.matches("[data-lr-pay]")) { var mm = SCREEN && SCREEN.mailMeant(t.value.trim()); if (mm && form.mailOk !== t.value.trim()) sayMail(t.form, mm); else t.form.querySelector('[data-lr-err="email"]').textContent = ""; }
     else if (t.closest("[data-lr-area]")) pickArea(t);
     else if (t.form && t.form.matches("[data-lr-your]")) { placeLive(t.form, t.name); if (t.type === "radio") nextAsk(t); }
-    else if (t.form && t.form.matches("[data-lr-lot]")) { if (t.name === sizeNames()[1]) saySize(t.form, false); lotLive(t.form); }
+    else if (t.form && t.form.matches("[data-lr-lot]")) { var tile = t.closest("[data-lr-tiles]"); if (tile) tile.removeAttribute("data-lr-open"); if (t.name === sizeNames()[1]) saySize(t.form, false); lotLive(t.form); }
     else if (t.form && t.form.matches("[data-lr-goal]")) { if (t.name === "mode") root.querySelector("[data-lr-ideas]").hidden = t.value !== "idea"; goalLive(t.form); }
   }
-  function goalLive(f) { readGoal(f); markPicks(form.ideas[0]); if (form.ideas[0]) f.querySelector("[data-lr-idea-err]").textContent = ""; paintSide(3); }
+  function goalLive(f) { readGoal(f); markPicks(form.ideas[0]); f.querySelector("[data-lr-sum]").innerHTML = goalSum(); if (form.ideas[0]) f.querySelector("[data-lr-idea-err]").textContent = ""; paintSide(3); }
   function download(bytes, name, type) {
     var url = URL.createObjectURL(new Blob([bytes], { type: type })), a = document.createElement("a");
     a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
@@ -2278,7 +2459,7 @@
   var cssAdded = false;
   function ensureCss() {
     if (cssAdded) return; cssAdded = true;
-    var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/location_report.css?v=19"; document.head.appendChild(l);
+    var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/location_report.css?v=20"; document.head.appendChild(l);
   }
 
   window.ESREALTY_LOCATION_REPORT = {
@@ -2305,7 +2486,7 @@
       routeNow = route; root = el; clearTimeout(pollTimer);
       var shell = el.querySelector("[data-lr]") || el;
       if (arrived && !calm()) { shell.classList.add("lr-enter"); setTimeout(function () { shell.classList.remove("lr-enter"); }, 400); }
-      if (!el._lrBound) { el._lrBound = true; el.addEventListener("submit", onSubmit); el.addEventListener("pointerdown", function () { tapped = Date.now(); }); el.addEventListener("click", onClick); el.addEventListener("change", onChange); el.addEventListener("input", onInput); }
+      if (!el._lrBound) { el._lrBound = true; el.addEventListener("submit", onSubmit); el.addEventListener("pointerdown", function () { tapped = Date.now(); }); el.addEventListener("click", onClick); el.addEventListener("change", onChange); el.addEventListener("input", onInput); el.addEventListener("keydown", onKey); el.addEventListener("focusin", function (ev) { if (ev.target.matches("[data-lr-findin]")) loadNames(); }); }
       // From a listing: the pin and the listing come in the address.
       if (route.path === "location-report" && route.params.get("lat") && route.params.get("listing")) {
         var la = Number(route.params.get("lat")), lo = Number(route.params.get("lon"));

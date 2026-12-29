@@ -245,9 +245,23 @@ and take their names and section headings from one file, `js/location_idea.js`:
   with Back, the main button and one line that says what is chosen so far. The bar lets go while the
   customer types, so it never covers a field or the keyboard.
 - **The customer sees their own place.** Step 4 is the map itself. The pay step, the waiting page, the saved
-  orders and, on a wide screen, the card beside the form carry a still map with the pin. Once the pin is
+  orders and, from the area step on, the card beside a wide form carry a still map with the pin. Once the pin is
   confirmed, the size step also draws the lot on such a map at its real size, as a square, and says the shape
   is a guess. The people counts of step 5 stand on the map inside the 1 km circle.
+- **A model grows with the answers** (`js/location_draw.js`): the place, the lot at its size and front, the road,
+  what stands there, what will be built, the business idea. It is a drawing of the answers and says so beside it. Only
+  what the last answer added moves into place. Its colours are in `css/location_report.css`. When the file does not
+  load, the form works without it.
+- **Type a name, or pick from the lists.** The box on step 1 (`js/location_find.js`) offers only barangays and towns
+  that are on the lists; free text never becomes the place. While the lighter report is sold it reads
+  `data/location-snapshot/find.json`, once, when somebody first uses the box. `tools/location/sure.py` writes that file
+  together with the lists, so they cannot disagree; `tests/location_form_node.js` holds them side by side.
+- **A slider, a card or a number for the size.** All three show the same size, and below them the kinds of business it
+  has room for, each by name behind a tap.
+- **"Your report so far"** holds the drawing, every answer with a way back to it, and the price: beside the form on a
+  wide screen, in a sheet behind the round button on a phone.
+- **Answers are kept on the device.** A customer who comes back is offered the step where they stopped. "Start over"
+  asks once more before it clears.
 - **A question folds to its answer.** On the place step an answered question shows only the card that
   was tapped, with Change beside it, so the next question is always in view.
 - **Ask with pictures, keep the rest folded.** Lot sizes are cards with a comparison ("a basketball

@@ -70,7 +70,8 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     await until(() => sel("province") && names("province").split(",").length === 3);
     chk("with the lighter report on sale, the lists hold every province where people live, not only the sure ones", names("province") === "Aurora,Batangas,Laguna" && asked.join() === "index", names("province") + " / " + asked.join());
     chk("the page says that every barangay is on the list, and that two reports are sold", /Every barangay where people live is on the list\. Where our map knows the shops well you get the full report, elsewhere the lighter one\./.test(text("[data-lr]")), text(".lr-area").slice(0, 200));
-    chk("before an area is chosen the page says what Batangas and the rest of the country pay", /Full report: ₱499 in Batangas, ₱999 elsewhere\.\s*Lighter report: ₱299 in Batangas, ₱499 elsewhere\./.test(text("[data-lr]")), text("[data-lr]").slice(0, 400));
+    chk("before an area is chosen the page says what Batangas and the rest of the country pay", /Batangas ?Elsewhere/.test(text(".lr-prices thead")) && /Full report ?₱499 ?₱999 ?Lighter report ?₱299 ?₱499/.test(text(".lr-prices tbody")), text(".lr-prices"));
+    chk("the lists are three boxes a thumb can use", qa(".lr-area select").length === 3 && qa(".lr-area select").every(n => n.getBoundingClientRect().height >= 44));
     await choose("province", "Batangas"); await until(() => names("town") === "Balete,Bauan");
     chk("one small file a province is read, when the province is chosen", asked.join() === "index,batangas" && names("town") === "Balete,Bauan", asked.join());
     await choose("town", "Bauan"); await until(() => qa("[data-lr-area-barangay] optgroup").length === 2);
@@ -83,7 +84,6 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     await choose("town", "Balete"); await until(() => groups() === "Lighter report: Malabanan, Poblacion");
     await choose("barangay", "Poblacion");
     chk("a barangay of the lighter report puts the pin where most of its people live", kept().lat === 14.01625 && kept().lon === 121.09625 && kept().light === true && kept().pinBy === "list" && kept().pinSaid === false, JSON.stringify([kept().lat, kept().lon, kept().light]));
-    chk("the lists are three boxes a thumb can use", qa(".lr-area select").length === 3 && qa(".lr-area select").every(n => n.getBoundingClientRect().height >= 44));
     if (innerWidth >= 1000) chk("on a wide screen the card beside the form shows the lighter report's price", /₱299/.test(text(".lr-side-price")), text(".lr-side-price"));
 
     /* ---- step 4: the pin, and the report it stands in ---- */
