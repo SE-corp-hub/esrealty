@@ -11,7 +11,7 @@
  * the verdict, three reasons, the score, the notes and the checks. The back office refuses a report
  * that still holds a WRITE note, or a figure the calculator did not produce.
  *
- * The businesses come out best-backed first: fewest on the map against the usual number for places
+ * The businesses come out in the order to check: fewest on the map against the usual number for places
  * with the same number of people, among the kinds with household spending in reach. */
 "use strict";
 const fs = require("fs");

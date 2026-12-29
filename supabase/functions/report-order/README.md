@@ -174,7 +174,7 @@ How the quick report decides, so nobody has to guess:
   and `data/location-snapshot/country.npz`; the record says `country`). A busy centre is held against centres
   whose map is as full as its own, within one and a half times, because buyers from outside come to those too.
   It takes 25 places in three towns or more. Where even that fails, the pin's own surroundings are used, the
-  record says `same_area`, and the report makes no best-backed claim and lists nothing to avoid.
+  record says `same_area`, and the report names no first business to check and lists nothing to avoid.
 - A visitor area (40 or more places to stay, and either twice the usual number or three for every
   thousand people within 10 km) is named in the notes, and confidence is low: buyers from outside are not in
   the figures. There a crowded count does not sink the customer's idea; the call is to test it. A busy centre
@@ -523,7 +523,7 @@ half of the town centres and where about 8 in 10 people of Batangas live, so mos
 it. Set the line again when a map release changes much. On such a spot:
 
 - a business with none on the map is marked `unsure`. Its gap counts for half at most, and for less the emptier the
-  map is, so it falls behind the businesses the map does show, and it is never the "best-backed" one or a clear yes to an idea;
+  map is, so it falls behind the businesses the map does show, and it is never the first one to check or a clear yes to an idea;
 - the first page says "Our map misses shops here", the label is "None on our map" instead of "None nearby" with a
   tick, the confidence is low, and the reader is sent to Google Maps. The live list sits under the competitor map;
 - a shop that the customer or the office adds or marks closed takes the mark away.
@@ -621,7 +621,7 @@ shop) and one of five doubts about a business (local rules, a market nearby, spa
 its own rules:
 
 - a marked entry leaves the count; the usual number stays as it is;
-- a doubt only moves a business down. It is never "best-backed" or a clear yes to an idea, and the reader gets one
+- a doubt only moves a business down. It is never the first one to check or a clear yes to an idea, and the reader gets one
   of our own five sentences. No word Claude writes reaches a customer;
 - the report says that an AI read the names, how many it left out, and that it can be wrong. Report orders lists
   the entries and the doubts under "What the AI check marked", so the person who checks the report can disagree;
@@ -676,12 +676,12 @@ keeps the idea of a gap did better on any exam. The only one that lifted exam 1 
 kind already stands (14% to 26%, still under the pass mark), and it turned exam 2 the wrong way. So the ranking was not
 turned around, and nothing was re-weighted. What `quick_report.js` does now:
 
-- A business with none of its kind counted within reach is never a clear gap, so never "best-backed", and an idea of
+- A business with none of its kind counted within reach is never a clear gap, so never the first to check, and an idea of
   that kind is a test, never a good fit. Its line and the idea's answer say why, in the sentence of the doubt `alone`
   ("None nearby is not yet a gap. New shops mostly open where their own kind already trades. ...").
 - The list holds the same eight businesses, but those with none counted here come after the ones whose kind already
   trades here with fewer shops than usual. Where every listed kind has none nearby, the verdict says so and names no
-  best-backed business.
+  first business to check.
 - Thin maps, kinds that maps miss, and kinds with a licence count keep their own rules.
 
 | Exam | Rule before | Rule now |
@@ -695,9 +695,15 @@ scorecard keeps both rows (`report`, `report_now`) so the next change is held ag
 the wording is in the list itself: of similar places with enough people, 40% have the kind within reach, while 89% of
 new shops opened where their kind already stood. Whether a shop that opens alone closes more often could not be read
 (11 closings among 7,799 such shops). On 29 saved records of real places that give a report, the verdict changed at 5:
-three lost "best-backed" for a kind with none nearby (Bangued, a spot by the Star Tollway, Nasugbu), one now names a
+three lost the first place for a kind with none nearby (Bangued, a spot by the Star Tollway, Nasugbu), one now names a
 kind that trades there (Dumaguete), and one thin-map town now leads with the only kind its map shows (Casiguran). The
 order of the list changed at 7, and seven ideas went from good fit to test.
+
+**"First to check", not "best-backed" (the owner's choice on a card, 2026-12-29).** Because the ranking fails the exams,
+the verdict no longer calls a business "the best-backed business at this spot". It says "X is the first business to
+check at this spot.": the order tells the customer where to look first, not which business will do well. Keep
+"best-backed" out of every sentence the report writes (`quick_report_node` checks it). The compare table still says
+"best first", and the form still says "rank the best businesses": the owner has not been asked about those.
 
 What changed for a customer's report: the Claude check now knows these findings, and has a fifth doubt, `alone`: none
 of its kind is counted here and nothing given shows that its buyers pass. Like every doubt it only moves a business

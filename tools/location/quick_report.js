@@ -231,7 +231,9 @@ function quick(d, order, today) {
       would_change: big ? outBy[1] : noRoad ? "A written right of way and a road that a tricycle can use." : call === "not_backed" ? "Proof that buyers will come from farther away, such as orders or bookings from other towns." : outside ? "A count of how busy the same shops nearby are, on a weekday and on a weekend." : "A count of the same shops on the ground. Small shops are often missing from the map." });
   }
 
-  // The verdict: the customer's idea when it was asked and matched, else the best-backed business.
+  // The verdict: the customer's idea when it was asked and matched, else the first business to check. It was called
+  // "the best-backed business" until the exams (tools/location/exams) showed that this ranking does not tell which
+  // business opens or lasts. The owner chose the new words on 2026-12-29: the order says where to look first.
   const top = ranked[0], idea = ideas[0], subject = idea ? all.find((x) => x.name === idea.key) : top;
   const p1 = r.people.rings.find((x) => x.km === 1), walk = (access || {}).walkers || {};
   const rc = r.people.roof_check, roofsLead = !!(rc && rc.people_from_roofs > 1.5 * rc.people_on_map), roofsLow = !!(rc && rc.people_on_map > 2 * rc.people_from_roofs);
@@ -244,7 +246,7 @@ function quick(d, order, today) {
   const roomy = !place.inside && (LAND.sizeOf(lot) || {}).sqm >= 1000 && LAND.uses(r, lot).some((u) => u.level > 0 && u.set !== "shop");
   r.verdict.sentence = noRoad ? "No road reaches this spot" + (lot.road === "No road yet" ? "" : " on the map") + ", so customers cannot get there yet. Settle the way in before you plan " + noun(subject.name) + "."
     : quiet && !idea && !visitors && !centre ? (enough(top) > 0 ? "Few people live within a walk of this spot. " + cap(noun(top.name)) + " needs the fewest customers" + (roomy ? ", and the rest of the lot has room for more." : ".") : "Too few people live within a walk of this spot for a small shop. " + (roomy ? "The lot has room for uses that need land instead." : cap(noun(top.name)) + " comes nearest to enough."))
-    : !idea ? (stands ? cap(noun(top.name)) + " is the best-backed business at this spot." : (unsure(top) && !none ? "Our map misses shops here, so no business can be called a gap yet. " + cap(noun(top.name)) + " comes first on the people nearby." : alone(top) && !none ? "No business clearly stands out at this spot. None of the kinds listed has a shop nearby, and none nearby is not yet a gap. " + cap(noun(top.name)) + " comes first on the people nearby." : "No business clearly stands out at this spot. " + (none ? "Every kind the map counts is at or above its usual number. " : "") + cap(noun(top.name)) + " is the nearest to a gap."))
+    : !idea ? (stands ? cap(noun(top.name)) + " is the first business to check at this spot." : (unsure(top) && !none ? "Our map misses shops here, so no business can be called a gap yet. " + cap(noun(top.name)) + " comes first on the people nearby." : alone(top) && !none ? "No business clearly stands out at this spot. None of the kinds listed has a shop nearby, and none nearby is not yet a gap. " + cap(noun(top.name)) + " comes first on the people nearby." : "No business clearly stands out at this spot. " + (none ? "Every kind the map counts is at or above its usual number. " : "") + cap(noun(top.name)) + " is the nearest to a gap."))
     : idea.call === "go" ? cap(noun(subject.name)) + " is a good fit at this spot on the map figures."
     : idea.call === "test" && idea.outside ? cap(noun(subject.name)) + " needs a check on the ground at this spot. The map figures cannot settle it here."
     : idea.call === "test" ? cap(noun(subject.name)) + " is worth a small test at this spot."
