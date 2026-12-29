@@ -1,5 +1,5 @@
 import {
-  cleanFacts, cleanMobile, cleanNoted, cleanPlace, cleanShops, contactMatches, DEFAULT_LIGHT_PRICE_CENTAVOS, DEFAULT_PRICE_CENTAVOS, reportFor, inPhilippines, isLinkCode, isOrderNo, isPhMobile, linkCode,
+  cleanFacts, cleanMobile, cleanNoted, cleanPlace, cleanShops, contactMatches, atHome, DEFAULT_HOME_PRICE_CENTAVOS, DEFAULT_LIGHT_PRICE_CENTAVOS, DEFAULT_PRICE_CENTAVOS, priceFor, type Prices, reportFor, inPhilippines, isLinkCode, isOrderNo, isPhMobile, linkCode,
   looksLikeEmail, looksLikePhone, manilaLabel, maskContact, mergeShops, noticeText, numberGuard, ORDER_EXPIRES_MS, orderNoFrom,
   NOT_COVERED, PRIVACY_NOTICE_VERSION, PRODUCT, readPaidEvent, readRefundEvent, readSession, readySlot, refundRefusal, sameOrder, sameText, sha256Hex, SHOPS_MOST, str, sureAt, validateOrder,
   validateReport, verifyPaymongoSignature, wrongSpot, type SessionPay,
@@ -134,7 +134,7 @@ async function settings(ctx: Ctx) {
     const { data } = await ctx.admin.from("site_settings").select("value").eq("key", "locationReport").maybeSingle();
     if (data && data.value && typeof data.value === "object") v = data.value;
   } catch (_e) { /* table not there yet: defaults, switched off */ }
-  const price = Number(v.priceCentavos), light = Number(v.lightPriceCentavos);
+  const price = Number(v.priceCentavos), light = Number(v.lightPriceCentavos), home = Number(v.homePriceCentavos);
   const cap = Number(v.dailyCap);
   const cutoff = Number(v.cutoffHour);
   return {
@@ -143,6 +143,8 @@ async function settings(ctx: Ctx) {
     // The lighter report for the areas outside the sure list, and its price. Off unless the owner switched it on.
     lighter: v.lighter === true,
     lightPriceCentavos: Number.isInteger(light) && light >= 2000 && light <= 10_000_000 ? light : DEFAULT_LIGHT_PRICE_CENTAVOS,
+    // One price for every spot in Batangas, whichever report it gets.
+    homePriceCentavos: Number.isInteger(home) && home >= 2000 && home <= 10_000_000 ? home : DEFAULT_HOME_PRICE_CENTAVOS,
     dailyCap: Number.isInteger(cap) && cap >= 0 && cap <= 200 ? cap : 5,
     cutoffHour: Number.isInteger(cutoff) && cutoff >= 6 && cutoff <= 20 ? cutoff : 14,
     sellerName: str(v.sellerName, 160),
@@ -423,6 +425,7 @@ async function getConfig(ctx: Ctx) {
     price_centavos: s.priceCentavos,
     lighter: s.lighter,
     light_price_centavos: s.lightPriceCentavos,
+    home_price_centavos: s.homePriceCentavos,
     ready_by: due ? new Date(due).toISOString() : null,
     seller: { name: s.sellerName, address: s.sellerAddress, tin: s.sellerTin },
     notice_version: PRIVACY_NOTICE_VERSION,
@@ -435,7 +438,7 @@ async function getConfig(ctx: Ctx) {
 // The areas a report can be ordered for. The file comes from the site itself and changes every month, so it is read
 // again after an hour. When the site does not answer, the page's own check has to do: a sale is not refused for that.
 let areas: any = null, areasAt = 0;
-async function coveredPlace(lat: number, lon: number, chosen: any, s: { lighter: boolean; priceCentavos: number; lightPriceCentavos: number }, seen?: number) {
+async function coveredPlace(lat: number, lon: number, chosen: any, s: Prices, seen?: { price?: number; report?: unknown }) {
   if (!areas || Date.now() - areasAt > 3600_000) {
     try {
       const r = await fetch(SITE_URL + "/data/location-snapshot/sure.json", { signal: QUICKLY() }), d = r.ok ? await r.json() : null;
@@ -443,11 +446,16 @@ async function coveredPlace(lat: number, lon: number, chosen: any, s: { lighter:
       areas = d; areasAt = Date.now();
     } catch (err) {
       console.error("report-order areas", (err as Error).message);
-      // Without the list, the price the customer saw says which report the page offered.
-      if (!areas) return s.lighter && seen === s.lightPriceCentavos && seen !== s.priceCentavos ? reportFor(null, chosen, s) : { place: cleanPlace(chosen), tier: "full" as const, price: s.priceCentavos };
+      // Without the list, the page's own word says which report it offered. A page from before it sent that word is known
+      // by the price it showed, where the two reports have two prices.
+      if (!areas) {
+        const place = cleanPlace(chosen), full = priceFor("full", place, lat, lon, s), light = priceFor("lighter", place, lat, lon, s);
+        const lite = seen?.report === "lighter" || (seen?.report == null && seen?.price === light && light !== full);
+        return s.lighter && lite ? reportFor(null, chosen, s, lat, lon) : { place, tier: "full" as const, price: full };
+      }
     }
   }
-  return reportFor(sureAt(areas, lat, lon, chosen), chosen, s);
+  return reportFor(sureAt(areas, lat, lon, chosen), chosen, s, lat, lon);
 }
 
 async function createOrder(ctx: Ctx, req: Request) {
@@ -458,7 +466,7 @@ async function createOrder(ctx: Ctx, req: Request) {
   const v = validateOrder(body);
   if (!v.ok) return json({ error: v.error }, 400);
   const seen = Number(body.price_seen);
-  const covered = await coveredPlace(v.order.lat, v.order.lon, v.order.place, s, seen);
+  const covered = await coveredPlace(v.order.lat, v.order.lon, v.order.place, s, { price: seen, report: body.report_seen });
   if (!covered) return json({ error: NOT_COVERED }, 400);
   v.order.place = covered.place;
   const price = covered.price;
@@ -467,8 +475,9 @@ async function createOrder(ctx: Ctx, req: Request) {
   const due = await promise(ctx, s, Date.now());
   if (due === null) return json({ error: "Orders are paused for now. Please try again tomorrow" }, 503);
   if (!PAYMONGO_SECRET_KEY) return json({ error: "Online payment is not set up yet" }, 503);
-  // The page may have been open since before the price changed. Nobody pays a price they did not see.
-  if (body.price_seen != null && seen !== price) return json({ error: "The price has changed. Look at the new price, then press Pay again", price_centavos: price, report: covered.tier }, 409);
+  // The page may have been open since before the price changed. Nobody pays a price they did not see, or gets another
+  // report than the one they saw (in Batangas both cost the same, so the price alone would not tell).
+  if ((body.price_seen != null && seen !== price) || (body.report_seen != null && body.report_seen !== covered.tier)) return json({ error: "The price has changed. Look at the new price, then press Pay again", price_centavos: price, report: covered.tier }, 409);
 
   const key = str(req.headers.get("idempotency-key") || "", 200) || null;
   let order: any = null;
@@ -555,10 +564,12 @@ async function saveFacts(ctx: Ctx, req: Request, orderNo: string) {
     const was = (o.place || {}).report === "lighter" ? "lighter" : "full";
     // A paid lighter order keeps its one pin change when the lighter report has been switched off since.
     const now = await settings(ctx), s = was === "lighter" ? { ...now, lighter: true } : now;
-    const covered = await coveredPlace(lat, lon, pin.place, s, was === "lighter" ? s.lightPriceCentavos : undefined);
+    const covered = await coveredPlace(lat, lon, pin.place, s, { report: was });
     if (!covered) return json({ error: NOT_COVERED }, 400);
-    // The two reports have two prices, so a pin cannot move from the area of one into the area of the other.
-    if (covered.tier !== was) return json({ error: was === "lighter" ? "The new spot is in an area that gets the full report, at another price. Choose a spot nearer the first one, or ask us" : "The new spot is outside the area of the full report you paid for. Choose a spot nearer the first one, or ask us" }, 400);
+    // The two reports are two products, so a pin cannot move from the area of one into the area of the other.
+    if (covered.tier !== was) return json({ error: was === "lighter" ? "The new spot is in an area that gets the full report, and your order is for the lighter one. Choose a spot nearer the first one, or ask us" : "The new spot is outside the area of the full report you paid for. Choose a spot nearer the first one, or ask us" }, 400);
+    // Nor between Batangas and the rest of the country, while those have two prices.
+    if (atHome(o.place, o.lat, o.lon) !== atHome(covered.place, lat, lon) && s.homePriceCentavos !== (was === "lighter" ? s.lightPriceCentavos : s.priceCentavos)) return json({ error: "The new spot has another price. Choose a spot in the same province as the first one." }, 400);
     patch.lat = Math.round(lat * 1e6) / 1e6; patch.lon = Math.round(lon * 1e6) / 1e6;
     patch.place = covered.place; patch.pin_changes = 1; patch.snapshot = null;
     // What was said of the shops belongs to the old spot when the pin moved farther than a short walk.

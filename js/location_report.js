@@ -231,6 +231,8 @@
     "In the full report": "Sa buong report",
     "In the lighter report": "Sa mas magaan na report",
     "Full report": "Buong report", "Lighter report": "Mas magaan na report",
+    "{home} in Batangas. {price} for a full report anywhere else in the country.": "{home} sa Batangas. {price} para sa buong report saanman sa ibang bahagi ng bansa.",
+    "The new spot has another price. Choose a spot in the same province as the first one.": "Iba ang presyo sa bagong lugar. Pumili ng lugar sa parehong probinsya ng una.",
     "Full report, {price}": "Buong report, {price}", "Lighter report, {price}": "Mas magaan na report, {price}",
     "Location Business Report, lighter": "Location Business Report, mas magaan",
     "Grey: lighter report": "Abo: mas magaan na report",
@@ -241,7 +243,7 @@
     "That spot is far from the barangay you chose. Choose its own barangay from the list first.": "Malayo ang lugar na iyon sa barangay na pinili mo. Piliin muna sa listahan ang sarili nitong barangay.",
     "Choose the barangay from the list first.": "Piliin muna ang barangay sa listahan.",
     "This spot gets the lighter report, and your order is for the full one. Move the pin out of the grey.": "Mas magaan na report ang para sa lugar na ito, at buong report ang order mo. Ilabas ang pin sa abo.",
-    "This spot gets the full report, at another price. Move the pin into the grey, nearer the first spot.": "Buong report ang para sa lugar na ito, sa ibang presyo. Ilipat ang pin sa abo, mas malapit sa unang lugar.",
+    "This spot gets the full report, and your order is for the lighter one. Move the pin into the grey, nearer the first spot.": "Buong report ang para sa lugar na ito, at ang mas magaan ang order mo. Ilipat ang pin sa abo, mas malapit sa unang lugar.",
     "This spot gets the lighter report, at {price}. Press Pay to go on.": "Mas magaan na report ang para sa lugar na ito, {price}. Pindutin ang Magbayad para magpatuloy.",
     "This spot gets the full report, at {price}. Press Pay to go on.": "Buong report ang para sa lugar na ito, {price}. Pindutin ang Magbayad para magpatuloy.",
     "people within 1 km of where most of {place} lives": "tao sa loob ng 1 km mula sa tinitirhan ng karamihan sa {place}",
@@ -778,9 +780,16 @@
   }
   function lightAt(lat, lon) { return lat != null && !!areas && lighterOn() && !SURE.at(areas, lat, lon); }
   function lightNow() { return !!form.light && form.lat != null && lighterOn(); }
-  function priceNow() { return !config ? null : lightNow() ? config.light_price_centavos : config.price_centavos; }
+  /* Batangas has one price of its own, for either report. A server from before that has no such price. */
+  function isHome(place) { return !!place && place.province === "Batangas"; }
+  function priceKey() { return isHome(form.place) && config.home_price_centavos ? "home_price_centavos" : lightNow() ? "light_price_centavos" : "price_centavos"; }
+  function priceNow() { return !config ? null : config[priceKey()]; }
+  /* Said before an area is chosen, when Batangas pays less than the rest. */
+  function twoPrices() { return canOrder() && config.home_price_centavos && config.home_price_centavos !== config.price_centavos ? '<p class="lr-fine">' + E("{home} in Batangas. {price} for a full report anywhere else in the country.", { home: peso(config.home_price_centavos), price: peso(config.price_centavos) }) + '</p>' : ""; }
   /* The other report than the one a paid order is for: its pin cannot move there, since the two have two prices. */
   function otherReport() { return !!swap && !!order && form.lat != null && form.pinOk && ((order.place || {}).report === "lighter") !== !!form.light; }
+  /* Nor between Batangas and the rest of the country, while those have two prices. */
+  function otherPrice() { return !!swap && !!order && !!config && form.lat != null && form.pinOk && !!config.home_price_centavos && isHome(order.place) !== isHome(form.place) && config.home_price_centavos !== config[form.light ? "light_price_centavos" : "price_centavos"]; }
   function retryLater() { clearTimeout(retryTimer); retryTimer = setTimeout(retryNow, 10000); }
   function retryNow() {
     clearTimeout(retryTimer);
@@ -1071,12 +1080,13 @@
   }
   /* The pin of a paid order can be changed once, so the same spot is not a change. */
   function sameSpot() { return !!swap && !!order && form.lat != null && Math.hypot(form.lat - order.lat, form.lon - order.lon) < 1e-5; }
-  function pinReady() { return !!areas && form.pinOk && !sameSpot() && !otherReport(); }
+  function pinReady() { return !!areas && form.pinOk && !sameSpot() && !otherReport() && !otherPrice(); }
   function areaNext() { return form.place.town ? "Now choose the barangay." : form.place.province ? "Now choose the city or town." : "Choose the province first."; }
   function placeLine() {
     if (form.lat == null) return E(areaNext());
     if (!form.pinOk) return '<span class="lr-err">' + E(lighterOn() ? "This spot is too far from the barangay you chose. Choose its own barangay from the list." : "We do not cover this spot yet. Move the pin out of the grey.") + '</span> <button type="button" class="lr-link" data-lr-pinhome>' + E("Put the pin back") + '</button>';
-    if (otherReport()) return '<span class="lr-err">' + E(form.light ? "This spot gets the lighter report, and your order is for the full one. Move the pin out of the grey." : "This spot gets the full report, at another price. Move the pin into the grey, nearer the first spot.") + '</span>';
+    if (otherReport()) return '<span class="lr-err">' + E(form.light ? "This spot gets the lighter report, and your order is for the full one. Move the pin out of the grey." : "This spot gets the full report, and your order is for the lighter one. Move the pin into the grey, nearer the first spot.") + '</span>';
+    if (otherPrice()) return '<span class="lr-err">' + E("The new spot has another price. Choose a spot in the same province as the first one.") + '</span>';
     return sameSpot() ? E("Move the map until the pin sits on your lot.") : E("Near {place}", { place: placeLabel(form.place) }) + reportHere();
   }
   /* Which report the pin gets and its price, said while the pin moves. Only while both reports are on sale. */
@@ -1450,7 +1460,7 @@
     var l = form.lot, w = PLACE.works(l.use_now), p = PLACE.of(l), shut = function (yes) { return yes ? " hidden" : ""; };
     var here = form.lat != null;
     return stepPage(1, "lr-yourstep", '<h1>' + E("Tell us about the place") + '</h1>' +
-      '<p class="lr-lede">' + E(listLede()) + '</p>' +
+      '<p class="lr-lede">' + E(listLede()) + '</p>' + twoPrices() +
       '<form data-lr-your novalidate>' + areaPart() + pinSays() + '<div data-lr-ask="tenure"' + shut(!here) + '>' + tiles("tenure", "Is it yours?", PLACE.TENURE, l.tenure) +
       '<div class="lr-fields lr-fields-2" data-lr-more="rent"' + shut(p.tenure !== "rent") + '>' + field("rent", "Monthly rent", "for example 15,000", l.rent, 'inputmode="decimal"') + field("lease", "Years of the lease", "for example 3", l.lease, 'inputmode="decimal"') + '</div>' +
       '<div class="lr-fields" data-lr-more="buy"' + shut(p.tenure !== "buy") + '>' + field("price", "Asking price", "for example 2.5 million", l.price, "") + '</div></div>' +
@@ -1630,7 +1640,7 @@
       lat: form.lat, lon: form.lon, place: form.place, snapshot: c ? { p05: c.p05, p1: c.p1, b1: c.b1, u1: c.u1, roofs: c.roofs, trees: c.trees, crops: c.crops, built: c.built, strength: { s: "strong", f: "fair", w: "weak" }[c.s], release: snap.release } : null,
       goal: { mode: form.mode, ideas: form.ideas.filter(Boolean), about: form.about || "", experience: form.experience || "" }, lot: PLACE ? PLACE.clean(form.lot) : form.lot, contact: form.contact, consent: true, broker_followup: form.broker,
       listing_id: form.listing_id || "", agent_slug: form.agent_slug || "", lang: lang(),
-      shops: SHOPS ? SHOPS.clean(form.shops) : [], noted: s ? s.warn.map(function (x) { return x.k; }) : [], again: form.again === true, price_seen: priceNow()
+      shops: SHOPS ? SHOPS.clean(form.shops) : [], noted: s ? s.warn.map(function (x) { return x.k; }) : [], again: form.again === true, price_seen: priceNow(), report_seen: lightNow() ? "lighter" : "full"
     };
     (preview ? staffToken() : Promise.resolve("")).then(function (token) {
       var h = { "Idempotency-Key": form.key }; if (token) h.Authorization = "Bearer " + token;
@@ -1646,8 +1656,9 @@
       if (err.payload && err.payload.price_centavos && config) {
         // The server says which report this spot gets and what it costs now.
         var lite = err.payload.report === "lighter", other = lite !== lightNow();
-        if (lite) { config.lighter = true; config.light_price_centavos = err.payload.price_centavos; loadWide(); } else config.price_centavos = err.payload.price_centavos;
+        if (lite) { config.lighter = true; loadWide(); }
         if (other) { form.light = lite; saveForm(); }
+        config[priceKey()] = err.payload.price_centavos;
         redraw();
         say(root.querySelector("[data-lr-pay-status]"), T(!other ? "The price is now {price}. Press Pay to go on." : lite ? "This spot gets the lighter report, at {price}. Press Pay to go on." : "This spot gets the full report, at {price}. Press Pay to go on.", { price: priceText() }), true); return;
       }

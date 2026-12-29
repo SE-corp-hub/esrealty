@@ -48,7 +48,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
       if (!/\/report-order\//.test(p)) return realFetch.apply(window, arguments);
       const path = p.replace(/^.*\/report-order/, "");
       sent.push({ method, path, body: init && init.body ? body() : null, headers: (init && init.headers) || {} });
-      if (path === "/config") return reply(200, { enabled: true, paused: false, price_centavos: 99900, lighter: true, light_price_centavos: 49900, ready_by: "2026-12-29T10:00:00.000Z", seller: { name: "SEA ESTATES", address: "Lipa City", tin: "" }, notice_version: "2026-12-26", methods: ["qrph"], quick: true });
+      if (path === "/config") return reply(200, { enabled: true, paused: false, price_centavos: 99900, lighter: true, light_price_centavos: 79900, home_price_centavos: 49900, ready_by: "2026-12-29T10:00:00.000Z", seller: { name: "SEA ESTATES", address: "Lipa City", tin: "" }, notice_version: "2026-12-26", methods: ["qrph"], quick: true });
       // The office changed the price of the lighter report while the customer was filling in the form.
       if (path === "/orders" && method === "POST" && body().price_seen !== newPrice) return reply(409, { error: "The price has changed. Look at the new price, then press Pay again", price_centavos: newPrice, report: "lighter" });
       if (path === "/orders" && method === "POST") return reply(201, { ok: true, order_no: NO, code: CODE, checkout_url: location.origin + location.pathname + "#/report/" + NO + "." + CODE, ready_by: "2026-12-29T10:00:00.000Z", price_centavos: newPrice });
@@ -70,6 +70,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     await until(() => sel("province") && names("province").split(",").length === 3);
     chk("with the lighter report on sale, the lists hold every province where people live, not only the sure ones", names("province") === "Aurora,Batangas,Laguna" && asked.join() === "index", names("province") + " / " + asked.join());
     chk("the page says that every barangay is on the list, and that two reports are sold", /Every barangay where people live is on the list\. Where our map knows the shops well you get the full report, elsewhere the lighter one\./.test(text("[data-lr]")), text(".lr-area").slice(0, 200));
+    chk("before an area is chosen the page says what Batangas and the rest of the country pay", /₱499 in Batangas\. ₱999 for a full report anywhere else in the country\./.test(text("[data-lr]")), text("[data-lr]").slice(0, 400));
     await choose("province", "Batangas"); await until(() => names("town") === "Balete,Bauan");
     chk("one small file a province is read, when the province is chosen", asked.join() === "index,batangas" && names("town") === "Balete,Bauan", asked.join());
     await choose("town", "Bauan"); await until(() => qa("[data-lr-area-barangay] optgroup").length === 2);
@@ -98,7 +99,11 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     chk("a link to a spot near it moves the pin, and it is still the lighter report of that barangay", kept().light === true && kept().pinOk === true && kept().pinBy === "link" && kept().place.barangay === "Poblacion" && kept().place.town === "Balete" && /Lighter report, ₱499/.test(text("[data-lr-place]")) && text("[data-lr-search-status]") === "", text("[data-lr-place]"));
     link("https://www.google.com/maps/@13.7925,121.0085,17z");
     await until(() => kept().lat === 13.7925);
-    chk("a link into a sure area is taken wherever it is, and gets the full report at its price", kept().light === false && kept().place.barangay === "Poblacion IV" && kept().place.town === "Bauan" && text("[data-lr-place] .lr-tier") === "Full report, ₱999" && !q("[data-lr-place] .lr-tier-light"), text("[data-lr-place]"));
+    chk("a link into a sure area is taken wherever it is, and gets the full report, at the same price in Batangas", kept().light === false && kept().place.barangay === "Poblacion IV" && kept().place.town === "Bauan" && text("[data-lr-place] .lr-tier") === "Full report, ₱499" && !q("[data-lr-place] .lr-tier-light"), text("[data-lr-place]"));
+    link("https://www.google.com/maps/@14.33,121.08,17z");
+    await until(() => kept().lat === 14.33);
+    chk("a sure area outside Batangas costs the full price", kept().light === false && kept().place.province === "Laguna" && text("[data-lr-place] .lr-tier") === "Full report, ₱999", text("[data-lr-place]"));
+    link("https://www.google.com/maps/@13.7925,121.0085,17z"); await until(() => kept().lat === 13.7925);
     link("https://www.google.com/maps/@13.805,121.0085,17z");
     await until(() => kept().lat === 13.805);
     chk("just outside the sure dots the same barangay gets the lighter report", kept().light === true && kept().place.barangay === "Poblacion IV" && /Lighter report, ₱499/.test(text("[data-lr-place]")), text("[data-lr-place]"));
@@ -143,7 +148,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     payNow();
     await until(() => /The price is now/.test(text("[data-lr-pay-status]")));
     const first = sent.filter(s => s.path === "/orders" && s.method === "POST")[0];
-    chk("the order carries the price that was shown, the place, and the tick", !!first && first.body.price_seen === 49900 && first.body.noted.indexOf("light") !== -1 && first.body.place.barangay === "Poblacion" && first.body.place.town === "Balete" && first.body.lat === 14.01625 && first.body.place.report === undefined, first && JSON.stringify([first.body.price_seen, first.body.noted, first.body.place]));
+    chk("the order carries the price that was shown, the place, and the tick", !!first && first.body.price_seen === 49900 && first.body.report_seen === "lighter" && first.body.noted.indexOf("light") !== -1 && first.body.place.barangay === "Poblacion" && first.body.place.town === "Balete" && first.body.lat === 14.01625 && first.body.place.report === undefined, first && JSON.stringify([first.body.price_seen, first.body.noted, first.body.place]));
     chk("a price that changed meanwhile is shown, and nothing is charged until the customer presses Pay again", /The price is now ₱599\. Press Pay to go on\./.test(text("[data-lr-pay-status]")) && /Pay ₱599/.test(text("[data-lr-paybtn]")) && /₱599/.test(text(".lr-order")) && /step=6/.test(location.hash), text("[data-lr-pay-status]") + " | " + text("[data-lr-paybtn]"));
     payNow();
     await until(() => /^#\/report\/LR-TEST0002\./.test(location.hash));
@@ -157,7 +162,10 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     await until(() => text("[data-lr] h1") === "Change the pin" && q("#lr-map.leaflet-container") && sel("barangay") && sel("barangay").value === "Poblacion");
     chk("changing the pin starts from the order's own spot, which is not a change", q("[data-lr-confirm]").disabled === true && !q("[data-lr-place] .lr-tier"), text("[data-lr-place]"));
     await choose("town", "Bauan"); await choose("barangay", "Poblacion IV"); await wait(150);
-    chk("the pin of a lighter order cannot move into a sure area: that is the full report, at another price", /This spot gets the full report, at another price\. Move the pin into the grey, nearer the first spot\./.test(text("[data-lr-place]")) && q("[data-lr-confirm]").disabled === true, text("[data-lr-place]"));
+    chk("the pin of a lighter order cannot move into a sure area: that is the full report, another product", /This spot gets the full report, and your order is for the lighter one\. Move the pin into the grey, nearer the first spot\./.test(text("[data-lr-place]")) && q("[data-lr-confirm]").disabled === true, text("[data-lr-place]"));
+    await choose("province", "Aurora"); await until(() => /another price/.test(text("[data-lr-place]")));
+    chk("nor can it leave Batangas for a province where the lighter report costs more", /The new spot has another price\. Choose a spot in the same province as the first one\./.test(text("[data-lr-place]")) && q("[data-lr-confirm]").disabled === true, text("[data-lr-place]"));
+    await choose("province", "Batangas");
     await choose("town", "Balete"); await choose("barangay", "Malabanan");
     await until(() => !q("[data-lr-confirm]").disabled);
     q("[data-lr-confirm]").click();

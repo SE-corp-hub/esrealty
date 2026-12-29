@@ -167,7 +167,7 @@ function goodReport(orderNo) {
       let j = null; try { j = await res.json(); } catch (_e) { /* none */ }
       return { status: res.status, body: j };
     };
-    const on = (extra) => db.tables.site_settings.push({ key: "locationReport", value: Object.assign({ enabled: true, priceCentavos: 99900, dailyCap: 5 }, extra || {}), is_public: true });
+    const on = (extra) => db.tables.site_settings.push({ key: "locationReport", value: Object.assign({ enabled: true, priceCentavos: 99900, dailyCap: 5, homePriceCentavos: (extra && extra.priceCentavos) || 99900 }, extra || {}), is_public: true }); // one price everywhere, so that what is not about Batangas (9d) reads the same
     return { db, net, call, on };
   }
 
@@ -493,9 +493,9 @@ function goodReport(orderNo) {
 
     r = await call("POST", "/orders", { ...GOOD_ORDER, contact: { email: "price@x.ph" }, price_seen: 49900 }, { ip: "60" });
     c("price: a customer who still sees the old price is told before paying", r.status === 409 && r.body.price_centavos === 99900 && !db.tables.report_orders.some((o) => o.contact_email === "price@x.ph"), JSON.stringify(r));
-    a = await place({}, "k-old"); a.o.status = "expired"; db.tables.site_settings[0].value.priceCentavos = 129900;
+    a = await place({}, "k-old"); a.o.status = "expired"; db.tables.site_settings[0].value.homePriceCentavos = 129900;
     r = await call("POST", "/orders", { ...GOOD_ORDER, contact: { email: "c" + n + "@x.ph" }, price_seen: 129900 }, { "idempotency-key": "k-old", ip: "61" });
-    c("price: an order that ran out opens again at today's price", r.status === 201 && !!r.body.checkout_url && a.o.price_centavos === 129900 && r.body.order_no === a.o.order_no, JSON.stringify(r)); db.tables.site_settings[0].value.priceCentavos = 99900;
+    c("price: an order that ran out opens again at today's price", r.status === 201 && !!r.body.checkout_url && a.o.price_centavos === 129900 && r.body.order_no === a.o.order_no, JSON.stringify(r)); db.tables.site_settings[0].value.homePriceCentavos = 99900;
     a = await place({}, "k-used"); await pay(a, "pay_used");
     r = await call("POST", "/orders", { ...GOOD_ORDER, lat: 13.95, contact: { email: "c" + n + "@x.ph" } }, { "idempotency-key": "k-used", ip: "62" });
     c("used: a second question after paying in another browser asks for a new key, and changes nothing", r.status === 409 && r.body.used === true && a.o.lat === GOOD_ORDER.lat, JSON.stringify(r));
@@ -588,7 +588,7 @@ function goodReport(orderNo) {
     await pay(lite); await pay(full);
     c("lighter: each is paid at its own price", lite.o.status === "paid" && full.o.status === "paid", lite.o.status + " " + full.o.status);
     r = await call("POST", "/orders/" + lite.o.order_no + "/facts", { pin: { lat: GOOD_ORDER.lat, lon: GOOD_ORDER.lon, place: GOOD_ORDER.place } }, lite.h);
-    c("lighter: its pin cannot move into a sure area, which is the full report", r.status === 400 && /full report, at another price/.test(r.body.error) && lite.o.lat === AURORA.lat && lite.o.pin_changes === 0, JSON.stringify(r));
+    c("lighter: its pin cannot move into a sure area, which is the full report", r.status === 400 && /full report, and your order is for the lighter one/.test(r.body.error) && lite.o.lat === AURORA.lat && lite.o.pin_changes === 0, JSON.stringify(r));
     r = await call("POST", "/orders/" + full.o.order_no + "/facts", { pin: AURORA }, full.h);
     c("lighter: and the pin of a full report cannot move out of the sure areas", r.status === 400 && /outside the area of the full report you paid for/.test(r.body.error) && full.o.lat === GOOD_ORDER.lat && full.o.pin_changes === 0, JSON.stringify(r));
     // The owner switches the lighter report off again.
@@ -612,6 +612,38 @@ function goodReport(orderNo) {
     r = await offS.call("GET", "/config");
     c("lighter: it is off until the owner turns it on", r.body.lighter === false && r.body.light_price_centavos === 49900 && (await offS.call("POST", "/orders", { ...GOOD_ORDER, ...AURORA, price_seen: 49900 })).status === 400, JSON.stringify(r.body));
   }
+
+  /* 9d. Batangas has one price of its own, for either report (the owner, 2026-12-29) */
+  {
+    const { call, on, db } = setup();
+    on({ dailyCap: 100, lighter: true, homePriceCentavos: undefined }); // the settings row says nothing of it: 499
+    let n = 500, r;
+    const AURORA = { lat: 16.27725, lon: 122.12375, place: { barangay: "Barangay 4", town: "Casiguran", province: "Aurora" } }, NASUGBU = { lat: 14.07, lon: 120.63, place: { barangay: "Wawa", town: "Nasugbu", province: "Batangas" } }; // outside the test's sure block
+    const place = async (patch) => { n++; r = await call("POST", "/orders", { ...GOOD_ORDER, contact: { email: "h" + n + "@x.ph" }, ...patch }, { ip: String(n) }); return { res: r, o: db.tables.report_orders.find((x) => x.order_no === r.body.order_no), h: { "x-report-code": r.body.code } }; };
+    r = await call("GET", "/config");
+    c("Batangas: the page is told its price beside the other two", r.body.home_price_centavos === 49900 && r.body.price_centavos === 99900 && r.body.light_price_centavos === 49900, JSON.stringify(r.body));
+    const full = await place({ price_seen: 49900, report_seen: "full" }), lite = await place({ ...NASUGBU, price_seen: 49900, report_seen: "lighter" });
+    c("Batangas: the full report costs 499 there", full.res.status === 201 && full.o.price_centavos === 49900 && full.o.place.report === undefined, JSON.stringify(full.res));
+    c("Batangas: and so does the lighter one", lite.res.status === 201 && lite.o.price_centavos === 49900 && lite.o.place.report === "lighter", JSON.stringify(lite.res));
+    const wrong = await place({ ...NASUGBU, price_seen: 49900, report_seen: "full" });
+    c("Batangas: with one price for both, a customer who was shown the other report is told before paying", wrong.res.status === 409 && wrong.res.body.report === "lighter" && wrong.res.body.price_centavos === 49900 && !wrong.o, JSON.stringify(wrong.res));
+    db.tables.site_settings[0].value.lightPriceCentavos = 79900;
+    const lie = await place({ ...AURORA, place: { ...NASUGBU.place }, price_seen: 49900, report_seen: "lighter" });
+    c("Batangas: its price is not given to a pin far away that only says Batangas", lie.res.status === 409 && lie.res.body.price_centavos === 79900 && !lie.o, JSON.stringify(lie.res));
+    for (const x of [full, lite]) { x.o.status = "paid"; x.o.paid_at = new Date().toISOString(); }
+    r = await call("POST", "/orders/" + lite.o.order_no + "/facts", { pin: AURORA }, lite.h);
+    c("Batangas: an order paid at its price cannot move its pin to where the report costs more", r.status === 400 && /another price/.test(r.body.error) && lite.o.lat === NASUGBU.lat && lite.o.pin_changes === 0, JSON.stringify(r));
+    r = await call("POST", "/orders/" + lite.o.order_no + "/facts", { pin: { lat: 14.075, lon: 120.635, place: NASUGBU.place } }, lite.h);
+    c("Batangas: a move inside the province is free", r.status === 200 && lite.o.lat === 14.075, JSON.stringify(r));
+    const S = { lighter: true, priceCentavos: 99900, lightPriceCentavos: 49900, homePriceCentavos: 49900 }, cebu = { barangay: "Lahug", town: "Cebu City", province: "Cebu" };
+    c("the rest of the country pays the full price for the full report", logic.reportFor(cebu, null, S, 10.33, 123.9).price === 99900 && logic.reportFor(null, cebu, S, 10.33, 123.9).price === 49900);
+    const frame = JSON.parse(FS.readFileSync(PATH.join(__dirname, "../data/location-snapshot/areas/batangas.json"), "utf8")).towns.flatMap((t) => t[1]);
+    c("every barangay of Batangas, and a pin 5 km around it, stands in the frame that gets its price", frame.length > 1000 && frame.every((b) => [[.045, 0], [-.045, 0], [0, .047], [0, -.047]].every(([y, x]) => logic.atHome({ province: "Batangas" }, b[1] + y, b[2] + x))));
+    const down = setup(); down.on({ lighter: true, homePriceCentavos: 49900 }); down.net.areas = null;
+    await down.call("POST", "/orders", { ...GOOD_ORDER, ...NASUGBU, price_seen: 49900, report_seen: "lighter" });
+    c("Batangas: when the list of sure areas cannot be read, the report the customer was shown decides", down.db.tables.report_orders[0].place.report === "lighter" && down.db.tables.report_orders[0].price_centavos === 49900);
+  }
+
 
   /* 10. Without keys */
   {
