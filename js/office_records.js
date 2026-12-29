@@ -89,6 +89,25 @@
     return { title: "Share it", text: "It is on the website. A post brings more people to it.", act: "ad", label: "Copy a post to share" };
   }
 
+  /* ---------------- a unit of a pre-selling project ---------------- */
+  var UNIT_SHOWS = [["", "All"], ["available", "Free"], ["reserved", "Reserved"], ["sold", "Sold"], ["blocked", "Held back"]];
+  function unitState(s) { for (var i = 1; i < UNIT_SHOWS.length; i++) if (UNIT_SHOWS[i][0] === s) return UNIT_SHOWS[i][1]; return "Free"; }
+  /* u: {status, payments: how many are planned, due: {what, amount, days} the next one not paid, papers: names not ticked, sale: it has a record in Sales} */
+  function unitNext(u) {
+    if (u.status === "blocked") return { title: "Held back from selling", act: "available", label: "Open it for sale" };
+    if (u.status !== "reserved" && u.status !== "sold") return { title: "Free to sell", text: "Reserve it when a buyer pays the reservation fee.", act: "reserve", label: "Reserve it for a buyer" };
+    if (!u.payments) return { title: "Plan the payments", text: "Set the down payment and the loan once. Each due date is then worked out.", act: "plan", label: "Plan the payments" };
+    if (u.due) return { title: (u.due.days < 0 ? "Collect " : "Next payment: ") + u.due.amount, text: u.due.what + (u.due.days < 0 ? ", late by " + plural(-u.due.days, "day") : u.due.days === 0 ? ", due today" : ", due in " + plural(u.due.days, "day")) + ".", act: "paid", label: "It is paid", late: u.due.days < 0 };
+    if (u.status === "reserved") return { title: "Everything is paid", text: "Mark the unit as sold.", act: "sold", label: "Mark it as sold" };
+    if (!u.sale && u.papers.length) return { title: "Get the next paper: " + u.papers[0], text: "Tick it below when it is signed." };
+    return { title: "Sold and paid" };
+  }
+  function unitFlag(u) {
+    if (u.status !== "reserved" && u.status !== "sold") return "";
+    if (!u.payments) return "No payment plan yet";
+    return u.due && u.due.days < 0 ? "Payment late by " + plural(-u.due.days, "day") : "";
+  }
+
   /* ---------------- time in words ---------------- */
   function minutes(m) {
     m = Math.round(Number(m));
@@ -146,7 +165,7 @@
     }
     /* Shares of one amount as a bar with its list below. parts: {name, note, value, amount}. */
     function shares(parts, total) {
-      return '<div class="office-bar" aria-hidden="true">' + parts.map(function (p, i) { return p.value > 0 ? '<i class="s' + i + '" style="flex:' + p.value + ' 0 0"></i>' : ""; }).join("") + "</div>" +
+      return '<div class="office-share-bar" aria-hidden="true">' + parts.map(function (p, i) { return p.value > 0 ? '<i class="s' + i + '" style="flex:' + p.value + ' 0 0"></i>' : ""; }).join("") + "</div>" +
         '<ul class="office-shares">' + parts.map(function (p, i) {
           return '<li><i class="s' + i + '"></i><div><b>' + esc(p.name) + "</b><span>" + esc(p.note) + "</span></div><b>" + esc(p.amount) + "</b></li>";
         }).join("") + (total ? '<li class="sum"><i></i><div><b>' + esc(total[0]) + "</b></div><b>" + esc(total[1]) + "</b></li>" : "") + "</ul>";
@@ -156,5 +175,5 @@
 
   return { STEPS: STEPS, stepAt: stepAt, saleNext: saleNext, saleFlag: saleFlag, SALE_SHOWS: SALE_SHOWS, saleShow: saleShow, saleGroups: saleGroups,
     payGroups: payGroups, payNext: payNext, LISTING_SHOWS: LISTING_SHOWS, listingLook: listingLook, listingIn: listingIn, listingCounts: listingCounts, listingNext: listingNext,
-    minutes: minutes, plural: plural, painter: painter };
+    UNIT_SHOWS: UNIT_SHOWS, unitState: unitState, unitNext: unitNext, unitFlag: unitFlag, minutes: minutes, plural: plural, painter: painter };
 });

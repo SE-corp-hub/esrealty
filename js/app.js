@@ -487,7 +487,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     const max = Math.max(1, pagMaxPageOf(view));
     const next = Math.min(max, Math.max(1, (pagState[view] || 1) + dir));
     pagState[view] = next;
-    if (view === "listings") { if (state.listingDetail) return; scopedRender("#ls-results", lsResultsHTML()); }
+    if (view === "listings") { if (!$("#ls-results")) return; scopedRender("#ls-results", lsResultsHTML()); }
     else if (view === "transactions") { render({ keepScroll: true }); }
     else if (view === "users") {
       render({ keepScroll: true });
@@ -1048,16 +1048,14 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       const un = await SB.from("presell_units").select("*").order("unit_no");
       if (un.error) throw un.error;
       state.presellProjects = pr.data || [];
-      state.presellUnits = un.data || [];
+      // Ticked papers have no column on the server: keep the ones ticked on this device.
+      const ticks = {}; (state.presellUnits || []).forEach(u => { if (u.doc_checklist || u.tx_ref) ticks[u.id] = { doc_checklist: u.doc_checklist, tx_ref: u.tx_ref }; });
+      state.presellUnits = (un.data || []).map(u => Object.assign({}, ticks[u.id], u));
       try { const py = await SB.from("presell_payments").select("*").order("due_date"); if (!py.error) state.presellPayments = py.data || []; } catch (pyErr) {}
       save();
     } catch (e) { toast("Could not load pre-selling inventory: " + esc(friendlyErr(e.message)), "err"); }
   }
   function psProject(id) { return (state.presellProjects || []).find(p => p.id === id); }
-  function psUnitCounts(pid) {
-    const u = (state.presellUnits || []).filter(x => x.project_id === pid);
-    return { total: u.length, available: u.filter(x => x.status === "available").length, reserved: u.filter(x => x.status === "reserved").length, sold: u.filter(x => x.status === "sold").length };
-  }
   const PS_UNIT_TYPES = [["Studio", "Studio"], ["1BR", "1-Bedroom"], ["2BR", "2-Bedroom"], ["3BR", "3-Bedroom"], ["Penthouse", "Penthouse"], ["Commercial", "Commercial / Shophouse"]];
   function psStatusBadge(s) {
     const m = { available: ["Available", "green"], reserved: ["Reserved", "gold"], sold: ["Sold", "red"], blocked: ["Blocked", "blue"] };
@@ -1122,136 +1120,84 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
   function psCanManage() { return roleIs("super-admin"); }
   function renderPresell() {
     psEnsure();
-    const manage = psCanManage();
     if (!state.presellProjects.length && !state.presellUnits.length && !psCloud()) seedPresellSample();
-    const pid = state.psProjectId || "";
-    if (pid && !psProject(pid)) state.psProjectId = "";
-    return state.psProjectId ? psDetailView(manage) : psListView(manage);
+    if (state.psProjectId && !psProject(state.psProjectId)) state.psProjectId = "";
+    const can = psCanManage(), any = psLiveProjects().length > 0;
+    return '<div class="office-clients"><div class="hero"><div><h1>Pre-Selling Projects</h1><p>Units sold while they are still being built.</p></div>' +
+      (can && any ? '<div class="actions"><button class="btn btn-ghost" data-ps-new-project>' + icon("plus", 15) + " Add a project</button></div>" : "") + '</div><div id="ps-results">' + psResultsHTML() + "</div></div>";
   }
-  function psListView(manage) {
-    const active = state.presellProjects.filter(p => p.status !== "archived");
-    const counts = psUnitCountsAll();
-    let html = '<div class="hero"><div><h1>Pre-Selling Projects</h1><p>Inventory matrix for pre-selling developments - track every unit from available to sold.</p></div>' +
-      (manage ? '<div class="actions"><button class="btn btn-primary" data-ps-new-project>' + icon("plus", 15) + " New Project</button></div>" : "") + "</div>";
-    html += '<div class="grid grid-4 mb-24">' +
-      kpi("Projects", active.length, "in pipeline", "green", "briefcase") +
-      kpi("Total Units", counts.total, "across projects", "blue", "layers") +
-      kpi("Available", counts.available, "open for reservation", "green", "check") +
-      kpi("Reserved / Sold", counts.reserved + counts.sold, counts.reserved + " reserved · " + counts.sold + " sold", "gold", "doc") + "</div>";
-    if (!active.length) {
-      html += '<div class="card card-pad empty">' + icon("layers", 40) + "<h3>No pre-selling projects yet</h3><p>Create your first project to start tracking its unit inventory.</p></div>";
-      return html;
-    }
-    html += '<div class="grid grid-2">';
-    active.forEach(p => {
-      const c = counts.byProject[p.id] || { total: 0, available: 0, reserved: 0, sold: 0 };
-      html += '<article class="card card-pad"><div class="row spread"><h3 style="margin:0">' + esc(p.name) + "</h3>" + psStatusBadge(p.status === "sold_out" ? "sold" : p.status === "archived" ? "blocked" : "available") + "</div>" +
-        '<p class="dim tiny mt-8">' + esc(p.developer || "-") + " · " + esc(p.location || "-") + "</p>" +
-        (p.lts_no ? '<p class="tiny mt-4"><span class="badge blue">LTS ' + esc(p.lts_no) + "</span></p>" : "") +
-        '<div class="row mt-8 dim tiny">' + c.total + " units · " + c.available + " available · " + c.reserved + " reserved · " + c.sold + " sold</div>" +
-        '<div class="row mt-16" style="gap:8px"><button class="btn btn-primary btn-sm" data-ps-open="' + esc(p.id) + '\">Open Inventory</button>' +
-        (manage ? '<button class="btn btn-ghost btn-sm" data-ps-edit-project="' + esc(p.id) + '\">Edit</button><button class="btn btn-danger btn-sm" data-ps-archive-project="' + esc(p.id) + '\">Archive</button>' : "") +
-        "</div></article>";
+  /* The projects on the left, the units of the chosen one on the right. A unit opens where it is. */
+  function psLiveProjects() { return (state.presellProjects || []).filter(p => p.status !== "archived"); }
+  function psResultsHTML() {
+    const list = psLiveProjects(), P = clientsPaint(), R = recordsPaint(), can = psCanManage(), counts = psUnitCountsAll().byProject;
+    if (!list.length) return P.empty("No pre-selling project yet", can ? "Add a project, then its units. Each unit keeps its buyer, payments and papers." : "Please look again soon.", can ? '<button type="button" class="btn btn-primary" data-ps-new-project>' + icon("plus", 15) + " Add a project</button>" : "");
+    const picked = list.find(p => p.id === state.psProjectId) || null, here = picked || list[0];
+    const rows = list.map(p => {
+      const c = counts[p.id] || { total: 0, available: 0 }, late = can ? (state.presellUnits || []).filter(u => u.project_id === p.id && RECORDS.unitFlag(psUnitRow(u)).indexOf("late") > 0).length : 0;
+      return { id: p.id, title: p.name || "No name yet", side: c.total ? c.available + " of " + c.total + " free" : "", sub: [p.developer, p.location].filter(Boolean).join(", "), flag: late ? RECORDS.plural(late, "late payment") : p.status === "sold_out" ? "Sold out" : c.total ? "" : "No units yet", late: !!late };
     });
-    html += "</div>";
+    return P.split(R.rowList([{ id: "projects", rows: rows }], { open: "data-ps-open", here: here.id, more: "data-rows-more", all: rowsShown }), psProjectHTML(here), !!picked, here.name || "Project");
+  }
+  function psUnitRow(u) {
+    const plan = psScheduleRows(u.id), due = plan.find(r => r.status === "pending"), docs = psUnitDocChecklist(u.id);
+    return { status: u.status || "available", payments: plan.length, due: due ? { id: due.id, what: due.label || "Payment", amount: C.money(Number(due.amount || 0)), days: officeDaysTo(due.due_date) } : null,
+      papers: docs.filter(d => !d.done).map(d => d.name), sale: psUnitSale(u) };
+  }
+  function psUnitSale(u) { return (state.transactions || []).find(t => t.presellUnitId === u.id || (u.tx_ref && t.ref === u.tx_ref)) || null; }
+  function psUnitPlace(u) { return [u.unit_type, u.tower ? "tower " + u.tower : "", u.floor == null || u.floor === "" ? "" : "floor " + u.floor].filter(Boolean).join(", "); }
+  function psProjectHTML(p) {
+    const P = clientsPaint(), R = recordsPaint(), can = psCanManage(), id = esc(p.id), all = (state.presellUnits || []).filter(u => u.project_id === p.id), n = k => all.filter(u => (u.status || "available") === k).length;
+    const show = state.psStatusFilter && n(state.psStatusFilter) ? state.psStatusFilter : "", q = String(state.psQuery || "").toLowerCase();
+    const fold = (key, title, html, on) => P.fold(title, html, key in leadFolds ? leadFolds[key] : !!on, 'data-fold="' + key + '"');
+    const units = all.filter(u => (!show || (u.status || "available") === show) && (!q || [u.unit_no, u.tower, u.unit_type, can ? u.reserved_for : ""].join(" ").toLowerCase().indexOf(q) >= 0))
+      .sort((a, b) => String(a.unit_no).localeCompare(String(b.unit_no), undefined, { numeric: true }));
+    let html = '<button type="button" class="btn btn-ghost office-back" data-ps-back>' + icon("back", 16) + " Back to projects</button>" +
+      '<div class="office-item-head"><div><h2>' + esc(p.name || "No name yet") + "</h2><p>" + esc([p.developer, p.location].filter(Boolean).join(", ")) + "</p></div>" +
+      (can && all.length ? '<button type="button" class="btn btn-ghost" data-ps-add-unit="' + id + '">' + icon("plus", 15) + " Add a unit</button>" : "") + "</div>" +
+      '<div class="office-tags">' + (p.lts_no ? "<span>License to Sell " + esc(p.lts_no) + "</span>" : '<span class="office-late">No License to Sell written yet</span>') + (p.turnover_date ? "<span>Ready by " + esc(new Date(String(p.turnover_date).slice(0, 10) + "T00:00:00").toLocaleDateString("en-PH", { month: "long", year: "numeric" })) + "</span>" : "") +
+      (p.status === "ready_for_occupancy" ? "<span>Ready to move in</span>" : p.status === "sold_out" ? "<span>Sold out</span>" : "") + "</div>";
+    if (!all.length) html += P.empty("No units yet", can ? "Add the first unit with its number and price." : "The units are not listed yet.", can ? '<button type="button" class="btn btn-primary" data-ps-add-unit="' + id + '">' + icon("plus", 15) + " Add a unit</button>" : "");
+    else {
+      html += R.shows("Which units to show", "data-ps-show", show, RECORDS.UNIT_SHOWS.map(x => [x[0], x[1], x[0] ? n(x[0]) : all.length]));
+      if (all.length > 8) html += '<div class="field office-seek"><label>Find a unit</label><input class="input" id="ps-q" type="text" enterkeyhint="search" value="' + esc(state.psQuery || "") + '" placeholder="' + (can ? "Unit, tower or buyer" : "Unit or tower") + '"></div>';
+      html += units.length ? '<ul class="office-units">' + units.map(u => psUnitHTML(u, can)).join("") + "</ul>" : P.empty("Nothing matches", "Try another word.", "");
+      html += fold("ps-floors", "See the units by floor", psAvailabilityGridHtml(p.id));
+    }
+    if (p.description) html += fold("ps-about", "About the project", "<p>" + esc(p.description) + "</p>");
+    if (can) html += fold("ps-more", "Edit, download or archive", '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-ps-edit-project="' + id + '">' + icon("edit", 15) + " Edit the project</button>" +
+      (all.length ? '<button type="button" class="btn btn-ghost" data-ps-export="' + id + '">' + icon("download", 15) + " Download the units</button>" : "") + '<button type="button" class="btn btn-ghost" data-ps-archive-project="' + id + '">Archive it</button></div>');
     return html;
   }
+  function psUnitHTML(u, can) {
+    const row = psUnitRow(u), id = esc(u.id), on = state.psUnitId === u.id, mine = !!(u.reserved_by && currentUser && u.reserved_by === currentUser.id), see = can || mine || roleIs("broker") || roleIs("agent"), flag = see ? RECORDS.unitFlag(row) : "";
+    const who = row.status === "available" ? "Free" : RECORDS.unitState(row.status) + (mine && !can ? " by you" : can && u.reserved_for ? (row.status === "sold" ? " to " : " for ") + u.reserved_for : "");
+    return '<li class="office-unit' + (on ? " on" : "") + '"><button type="button" class="office-unit-open" data-ps-unit="' + id + '" aria-expanded="' + on + '"><i class="' + esc(row.status) + '"></i><span class="office-row-text"><span class="office-row-top"><b>' + esc(u.unit_no || "No number") + "</b><span>" + (Number(u.price) > 0 ? C.money(Number(u.price)) : "") + '</span></span><span class="office-row-sub">' + esc([who, psUnitPlace(u)].filter(Boolean).join(". ")) + "</span>" +
+      (flag ? '<span class="office-row-flag' + (flag.indexOf("late") > 0 ? " late" : "") + '">' + esc(flag) + "</span>" : "") + "</span>" + icon("chevron-down", 18) + "</button>" + (on ? psUnitOpenHTML(u, row, can, see) : "") + "</li>";
+  }
+  function psUnitOpenHTML(u, row, can, see) {
+    const P = clientsPaint(), R = recordsPaint(), id = esc(u.id), taken = row.status === "reserved" || row.status === "sold", next = RECORDS.unitNext(row), plan = psScheduleRows(u.id), sale = row.sale;
+    const paid = plan.filter(r => r.status === "paid").reduce((s, r) => s + Number(r.amount || 0), 0), total = Number(u.total_contract_price || u.price || 0), docs = psUnitDocChecklist(u.id), mark = k => 'data-ps-mark="' + id + ":" + k + '"';
+    let html = '<div class="office-unit-body">';
+    if (can) {
+      const act = { reserve: 'data-ps-reserve-btn="' + id + '"', plan: 'data-ps-sched="' + id + '"', paid: 'data-ps-pay="' + esc(row.due ? row.due.id : "") + '"', sold: mark("sold"), available: mark("available") }[next.act];
+      html += R.next(next, act ? '<button type="button" class="btn btn-primary" ' + act + ">" + esc(next.label) + "</button>" : "");
+    } else if (row.status === "available") html += R.next({ title: "This unit is free", text: "Reserve it and our team will call you to finish the agreement." }, roleIs("buyer") ? '<button type="button" class="btn btn-primary" data-ps-self-reserve="' + id + '">Reserve this unit</button>' : "");
+    if (taken && see && plan.length) html += '<div class="office-paid"><div class="office-share-bar" aria-hidden="true"><i class="s0" style="flex:' + paid + ' 0 0"></i><i class="s9" style="flex:' + Math.max(0, total - paid) + ' 0 0"></i></div><p><b>' + C.money(paid) + "</b> of " + C.money(total) + " paid</p></div>";
+    html += P.facts([["Buyer", can ? esc(u.reserved_for || "") : ""], ["Reserved on", see && u.reserved_at ? esc(officeWhen(u.reserved_at).replace(/^Today,.*/, "Today")) : ""], ["Buyer's email", can ? esc(u.client_email || "") : ""], ["Buyer can see it online", can && u.reserved_by ? "Yes" : ""], ["Notes", can ? esc(u.notes || "") : ""]]);
+    if (can && taken && !sale) html += "<h4>Papers</h4>" + '<div class="office-papers">' + docs.map((d, i) => '<label class="office-paper"><input type="checkbox" data-doc-check="' + id + '" data-doc-idx="' + i + '"' + (d.done ? " checked" : "") + "><span>" + esc(d.name) + "</span></label>").join("") + "</div>";
+    html += '<div class="office-buttons">' + (taken && see ? '<button type="button" class="btn btn-ghost" data-ps-sched="' + id + '">' + icon("calendar", 15) + (plan.length ? " See every payment" : " Plan the payments") + "</button>" : "") +
+      (can && taken && txCanManage() ? sale ? '<button type="button" class="btn btn-ghost" data-ps-sale="' + esc(sale.id) + '">' + icon("file", 15) + " Open its sale</button>" : '<button type="button" class="btn btn-ghost" data-ps-to-tx="' + id + '">' + icon("plus", 15) + " Follow it in Sales</button>" : "") +
+      (can ? '<button type="button" class="btn btn-ghost" data-ps-edit-unit="' + id + '">' + icon("edit", 15) + " Edit</button>" : "") +
+      (can && row.status === "reserved" && next.act !== "sold" ? '<button type="button" class="btn btn-ghost" ' + mark("sold") + ">Mark as sold</button>" : "") +
+      (can && taken ? '<button type="button" class="btn btn-ghost" ' + mark("available") + ">Make it free again</button>" : "") +
+      (can && row.status === "available" ? '<button type="button" class="btn btn-ghost" ' + mark("blocked") + ">Hold it back</button>" : "") + "</div>";
+    return html + "</div>";
+  }
+  function psRedraw() { splitRedraw("#ps-results", "presell", psResultsHTML()); }
   function psUnitCountsAll() {
-    const out = { total: 0, available: 0, reserved: 0, sold: 0, byProject: {} };
-    (state.presellUnits || []).forEach(u => {
-      out.total++;
-      if (out[u.status] != null) out[u.status]++;
-      out.byProject[u.project_id] = out.byProject[u.project_id] || { total: 0, available: 0, reserved: 0, sold: 0 };
-      const b = out.byProject[u.project_id];
-      b.total++;
-      if (b[u.status] != null) b[u.status]++;
-    });
+    const out = { byProject: {} };
+    (state.presellUnits || []).forEach(u => { const b = out.byProject[u.project_id] = out.byProject[u.project_id] || { total: 0, available: 0 }; b.total++; if ((u.status || "available") === "available") b.available++; });
     return out;
-  }
-  function psDetailView(manage) {
-    const proj = psProject(state.psProjectId);
-    if (!proj) return psListView(manage);
-    const q = String(state.psQuery || "").toLowerCase();
-    const sf = state.psStatusFilter || "";
-    let units = (state.presellUnits || []).filter(u => u.project_id === proj.id);
-    if (sf) units = units.filter(u => u.status === sf);
-    if (q) units = units.filter(u => ((u.unit_no || "") + " " + (u.tower || "") + " " + (u.unit_type || "") + " " + (u.reserved_for || "")).toLowerCase().indexOf(q) !== -1);
-    const c = psUnitCounts(proj.id);
-    let html = '<div class="hero"><div><button class="btn btn-ghost btn-sm mb-8" data-ps-back>&larr; All Projects</button><h1>' + esc(proj.name) + "</h1><p>" + esc(proj.developer || "") + (proj.lts_no ? " · LTS " + esc(proj.lts_no) : "") + (proj.turnover_date ? " · Turnover " + esc(String(proj.turnover_date).slice(0, 10)) : "") + "</p></div>" +
-      (manage ? '<div class="actions"><button class="btn btn-primary" data-ps-add-unit="' + esc(proj.id) + '">Add Unit</button><button class="btn btn-ghost" data-ps-export="' + esc(proj.id) + '">' + icon("download", 15) + " Export CSV</button></div>" : "") + "</div>";
-    html += '<div class="grid grid-4 mb-24">' +
-      kpi("Total Units", c.total, "in this project", "blue", "layers") +
-      kpi("Available", c.available, "open for reservation", "green", "check") +
-      kpi("Reserved", c.reserved, "awaiting completion", "gold", "doc") +
-      kpi("Sold", c.sold, "closed units", "red", "dollar") + "</div>";
-    html += '<section class="card pb-filter"><label>Search<input class="input" id="ps-q" value="' + esc(state.psQuery || "") + '" placeholder="Unit, tower, client..."></label><label>Status<select class="input" id="ps-sf">' + psSelect("_x", [["", "All statuses"], ["available", "Available"], ["reserved", "Reserved"], ["sold", "Sold"], ["blocked", "Blocked"]], sf).replace(/^<select[^>]*>|<\/select>$/g, "") + "</select></label></section>";
-    if (!units.length) {
-      html += '<div class="card card-pad empty">' + icon("layers", 36) + "<h3>No units match</h3><p>Add units or adjust the filters.</p></div>";
-      return html;
-    }
-    html += '<div class="card card-pad"><div class="table-wrap"><table class="data"><tr><th>Unit</th><th>Tower</th><th>Floor</th><th>Type</th><th class="num">Price</th><th>Status</th>' + "<th>Actions</th>" + (manage ? "<th>Client</th>" : "") + "</tr>";
-    units.slice().sort((a, b) => String(a.unit_no).localeCompare(String(b.unit_no))).forEach(u => {
-      html += '<tr><td><b>' + esc(u.unit_no) + "</b>" + (u.reserved_by ? '<div class="badge green mt-4" style="font-size:9px">Portal-linked</div>' : "") + "</td><td>" + esc(u.tower || "-") + "</td><td>" + esc(u.floor == null ? "-" : u.floor) + "</td><td>" + esc(u.unit_type || "-") + "</td><td class=\"num\">" + (Number(u.price) > 0 ? C.money(Number(u.price)) : "-") + "</td><td>" + psStatusBadge(u.status);
-      // Inline payment summary for reserved/sold units
-      if ((u.status === "reserved" || u.status === "sold")) {
-        const rows = psScheduleRows(u.id);
-        const paid = rows.filter(r => r.status === "paid").reduce((s, r) => s + Number(r.amount || 0), 0);
-        const total = Number(u.total_contract_price || u.price || 0);
-        const next = rows.find(r => r.status === "pending");
-        html += '<div class="dim tiny mt-4">' +
-          '₱' + C.numFmt(paid).replace("₱","") + ' / ₱' + C.numFmt(total).replace("₱","") +
-          (next ? ' · next <b>' + esc(String(next.due_date || "").slice(0, 10)) + '</b> ₱' + C.numFmt(next.amount || 0) : '') +
-          '</div>';
-      }
-      html += "</td>";
-      if (manage) {
-        html += "<td>" + esc(u.reserved_for || "-") + "</td>";
-      }
-        html += '<td><div class="row" style="gap:6px">';
-        if (roleIs("buyer") && u.status === "available") {
-          html += '<button class="btn btn-primary btn-sm" data-ps-self-reserve="' + esc(u.id) + '">Reserve This Unit</button>';
-        }
-        if (manage) {
-          html += '<button class="btn btn-ghost btn-sm" data-ps-reserve-btn="' + esc(u.id) + '">Reserve</button>';
-          html += '<button class="btn btn-ghost btn-sm" data-ps-mark="' + esc(u.id) + ':sold">Sold</button>';
-          html += '<button class="btn btn-ghost btn-sm" data-ps-mark="' + esc(u.id) + ':available">Release</button>';
-        html += '<button class=\"icon-btn btn-sm\" data-ps-edit-unit=\"' + esc(u.id) + '\" title=\"Edit\">' + icon("edit", 13) + "</button>";
-        }
-        html += '<button class="btn btn-ghost btn-sm" data-ps-sched="' + esc(u.id) + '">Schedule</button>';
-        html += "</div></td>";
-      html += "</tr>";
-    });
-    html += "</table></div></div>";
-    html += psAvailabilityGridHtml(proj.id);
-    // Doc checklist + auto-sold suggestion for reserved/sold units
-    const managed = units.filter(u => u.status === "reserved" || u.status === "sold");
-    if (managed.length && manage) {
-      html += '<div class="card card-pad mt-16"><h3 class="mb-8">' + icon("doc", 15) + ' Document Checklist & Pipeline</h3>';
-      managed.forEach(u => {
-        const docs = psUnitDocChecklist(u.id);
-        const doneCount = docs.filter(d => d.done).length;
-        const allPaid = psAllPaymentsPaid(u.id);
-        const canConvert = !u.tx_ref;
-        html += '<div class="row spread mt-8" style="flex-wrap:wrap;align-items:center;gap:8px"><b>' + esc(u.unit_no || "") + '</b><span class="dim tiny">' + esc(u.reserved_for || "") + '</span>';
-        if (allPaid && u.status === "reserved") {
-          html += '<span class="badge green">All payments paid — suggest marking Sold</span>';
-          html += '<button class="btn btn-primary btn-sm" data-ps-mark="' + esc(u.id) + ':sold">Mark Sold</button>';
-        }
-        if (canConvert && txCanManage()) {
-          html += '<button class="btn btn-ghost btn-sm" data-ps-to-tx="' + esc(u.id) + '">Create Transaction</button>';
-        } else if (u.tx_ref) {
-          html += '<span class="badge blue">TX: ' + esc(u.tx_ref) + '</span>';
-        }
-        html += "</div>";
-        html += '<div class="row mt-4" style="gap:6px;flex-wrap:wrap">';
-        docs.forEach((d, i) => {
-          html += '<label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;cursor:pointer"><input type="checkbox" data-doc-check="' + esc(u.id) + '" data-doc-idx="' + i + '"' + (d.done ? " checked" : "") + '> ' + esc(d.name) + '</label>';
-        });
-        html += '<span class="dim tiny">' + doneCount + "/" + docs.length + ' documents</span></div>';
-      });
-      html += "</div>";
-    }
-    return html;
   }
   async function psSaveProject(editId) {
     const g = id => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
@@ -1294,45 +1240,43 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     if (!currentUser || !currentUser.id) { toast("Sign in with your SEA ESTATES account first", "err"); return; }
     const u = (state.presellUnits || []).find(x => x.id === unitId);
     if (!u || u.status !== "available") return;
-    const patch = { status: "reserved", reserved_for: (currentUser.name || currentUser.email || "Buyer"), reserved_by: currentUser.id, reserved_at: new Date().toISOString(), client_email: String(currentUser.email || "").toLowerCase() };
-    Object.assign(u, patch); u.reserved_at = patch.reserved_at;
-    save(); render(); toast("Unit reserved! Our team will contact you to complete the reservation agreement.");
-    if (psCloud()) { const r = await SB.from("presell_units").update(patch).eq("id", unitId); if (r.error) toast("Cloud update failed: " + esc(friendlyErr(r.error.message)), "err"); }
+    const before = Object.assign({}, u), patch = { status: "reserved", reserved_for: (currentUser.name || currentUser.email || "Buyer"), reserved_by: currentUser.id, reserved_at: new Date().toISOString() };
+    if (psCloud()) {
+      // The database lets only the office change a unit: when no row comes back, nothing was reserved.
+      const r = await SB.from("presell_units").update(patch).eq("id", unitId).select("id");
+      if (r.error || !(r.data || []).length) { Object.assign(u, before); toast("This unit cannot be reserved online yet. Please call or message our team.", "err"); return; }
+    }
+    Object.assign(u, patch);
+    save(); render({ keepScroll: true }); toast("Unit reserved! Our team will contact you to complete the reservation agreement.");
   }
   async function psSetUnitStatus(unitId, status, resName, resContact, resEmail) {
     const u = (state.presellUnits || []).find(x => x.id === unitId);
     if (!u) return;
-    const patch = { status: status };
-    if (status === "reserved") { u.reserved_for = resName || ""; u.reserved_at = new Date().toISOString(); u.client_email = (resEmail || "").toLowerCase(); patch.reserved_for = u.reserved_for; patch.reserved_at = u.reserved_at; patch.client_email = u.client_email; patch.reserved_by = null; }
-    if (status === "available") { u.reserved_for = ""; u.reserved_at = null; patch.reserved_for = ""; patch.reserved_at = null; }
-    if (status === "sold" && !u.reserved_for && resName) { u.reserved_for = resName; patch.reserved_for = resName; }
-    u.status = status;
-    save(); render();
-    if (psCloud()) { const r = await SB.from("presell_units").update(patch).eq("id", unitId); if (r.error) toast("Cloud update failed: " + esc(friendlyErr(r.error.message)), "err"); }
+    const before = Object.assign({}, u), patch = { status: status }, email = String(resEmail || "").toLowerCase();
+    if (status === "reserved") {
+      // The buyer's own account is what opens the unit in their portal; the email only helps to find it.
+      const account = email ? (remoteProfiles || []).find(x => String(x.email || "").toLowerCase() === email) : null;
+      Object.assign(patch, { reserved_for: resName || "", reserved_at: new Date().toISOString(), reserved_by: account ? account.id : null });
+      if (email && !account && psCloud()) toast("No account uses " + esc(email) + " yet, so the buyer cannot see the unit online", "info");
+    }
+    if (status === "available") Object.assign(patch, { reserved_for: "", reserved_at: null, reserved_by: null });
+    if (status === "sold" && !u.reserved_for && resName) patch.reserved_for = resName;
+    Object.assign(u, patch, status === "reserved" ? { client_email: email } : status === "available" ? { client_email: "" } : {});
+    save(); render({ keepScroll: true });
+    if (psCloud()) {
+      const r = await SB.from("presell_units").update(patch).eq("id", unitId);
+      if (r.error) { Object.assign(u, before); save(); render({ keepScroll: true }); toast("Could not save the unit: " + esc(friendlyErr(r.error.message)), "err"); return; }
+    }
+    toast({ reserved: "Unit reserved", sold: "Marked as sold", available: "The unit is free again", blocked: "The unit is held back" }[status] || "Unit saved");
   }
   function psAvailabilityGridHtml(projId) {
-    const units = (state.presellUnits || []).filter(u => u.project_id === projId);
-    if (!units.length) return "";
-    const colors = { available: "#22c55e", reserved: "#f59e0b", sold: "#ef4444", blocked: "#6b7280" };
-    const towers = Array.from(new Set(units.map(u => u.tower || "Main")));
-    let html = '<div class="card card-pad mt-16"><h3 class="mb-8">' + icon("layers", 15) + ' Availability Grid</h3>';
-    html += '<div class="row mb-8" style="gap:12px;flex-wrap:wrap">' +
-      Object.keys(colors).map(k => '<span style="display:inline-flex;align-items:center;gap:4px;font-size:11px"><span style="width:10px;height:10px;border-radius:2px;background:' + colors[k] + ';display:inline-block"></span> ' + k.charAt(0).toUpperCase() + k.slice(1) + '</span>').join("") + "</div>";
-    towers.forEach(tw => {
-      const towerUnits = units.filter(u => (u.tower || "Main") === tw);
-      const floors = Array.from(new Set(towerUnits.map(u => u.floor != null ? String(u.floor) : "?"))).sort((a, b) => (parseInt(b) || 0) - (parseInt(a) || 0));
-      html += '<div class="mb-12"><b class="tiny">' + esc(tw) + "</b>";
-      floors.forEach(fl => {
-        html += '<div class="row mt-4" style="gap:4px;flex-wrap:wrap;align-items:center"><span class="dim tiny" style="min-width:28px">F' + fl + '</span>';
-        towerUnits.filter(u => String(u.floor ?? "?") === fl).forEach(u => {
-          const col = colors[u.status] || colors.available;
-          html += '<a href="#" data-ps-open-unit="' + esc(u.id) + '" style="display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:28px;border-radius:5px;background:' + col + ';color:#fff;font-size:10px;font-weight:700;text-decoration:none;padding:0 4px" title="' + esc(u.unit_no || "") + ' · ' + esc(u.status || "") + '">' + esc(u.unit_no || "?") + '</a>';
-        });
-        html += "</div>";
-      });
-      html += "</div>";
-    });
-    return html + "</div>";
+    const units = (state.presellUnits || []).filter(u => u.project_id === projId), towers = Array.from(new Set(units.map(u => u.tower || "")));
+    const key = '<p class="office-key">' + RECORDS.UNIT_SHOWS.slice(1).filter(x => units.some(u => (u.status || "available") === x[0])).map(x => '<span><i class="' + x[0] + '"></i>' + x[1] + "</span>").join("") + "</p>";
+    return key + towers.map(tw => {
+      const inside = units.filter(u => (u.tower || "") === tw), floors = Array.from(new Set(inside.map(u => u.floor == null || u.floor === "" ? "" : String(u.floor)))).sort((a, b) => Number(b) - Number(a));
+      return (tw ? "<h4>Tower " + esc(tw) + "</h4>" : "") + floors.map(fl => '<div class="office-floor"><span>' + (fl === "" ? "" : "Floor " + esc(fl)) + "</span><div>" + inside.filter(u => String(u.floor == null ? "" : u.floor) === fl).map(u =>
+        '<button type="button" class="' + esc(u.status || "available") + '" data-ps-unit="' + esc(u.id) + '" aria-label="' + esc("Unit " + (u.unit_no || "") + ", " + RECORDS.unitState(u.status).toLowerCase()) + '">' + esc(u.unit_no || "?") + "</button>").join("") + "</div></div>").join("");
+    }).join("");
   }
   function psUnitDocChecklist(unitId) {
     const u = (state.presellUnits || []).find(x => x.id === unitId);
@@ -1355,7 +1299,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     const tx = {
       id: "tx-" + Date.now() + "-" + Math.floor(Math.random() * 999),
       ref: txRef(),
-      title: (u.reserved_for || u.unit_no) + " — " + (proj.name || "") + " Unit " + (u.unit_no || ""),
+      title: (proj.name ? proj.name + ", unit " : "Unit ") + (u.unit_no || ""),
       stage: u.status === "sold" ? "cts" : "reservation",
       price: Number(u.price || u.total_contract_price || 0),
       buyerName: u.reserved_for || "",
@@ -1364,15 +1308,15 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       reservationDate: today,
       dpPct: 20, dpMonths: Number(u.downpayment_months || 24),
       rate: Number(u.loan_rate_annual || 7.5), years: Number(u.loan_term_years || 15),
-      listingId: "", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+      listingId: "", presellUnitId: u.id, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
       createdBy: currentUser && currentUser.id
     };
     if (!state.transactions) state.transactions = [];
     state.transactions.unshift(tx);
     u.tx_ref = tx.ref;
     save();
-    persistTransactionToCloud(tx);
-    toastHtml("Transaction <b>" + esc(tx.ref) + "</b> created for Unit " + esc(u.unit_no || ""), "ok");
+    persistTransactionToCloud(tx); render({ keepScroll: true });
+    toastHtml("Unit " + esc(u.unit_no || "") + " is now in Sales as <b>" + esc(tx.ref) + "</b>", "ok");
   }
   function psExportCsv(projId) {
     const proj = psProject(projId) || {};
@@ -1434,8 +1378,23 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
         render(); return;
       }
       const openProj = q("[data-ps-open]");
-      if (openProj) { state.psProjectId = openProj.getAttribute("data-ps-open"); state.psQuery = ""; state.psStatusFilter = ""; render(); return; }
-      if (q("[data-ps-back]")) { state.psProjectId = ""; render(); return; }
+      if (openProj) { state.psProjectId = openProj.getAttribute("data-ps-open"); state.psQuery = ""; state.psStatusFilter = ""; state.psUnitId = ""; splitPick("#ps-results", "presell", psResultsHTML); return; }
+      if (q("[data-ps-back]")) { state.psProjectId = ""; state.psUnitId = ""; render(); return; }
+      const psShow = q("[data-ps-show]");
+      if (psShow) { state.psStatusFilter = psShow.getAttribute("data-ps-show"); state.psUnitId = ""; psRedraw(); return; }
+      const psUnit = q("[data-ps-unit]");
+      if (psUnit) {
+        const id = psUnit.getAttribute("data-ps-unit"), tile = !psUnit.closest(".office-unit");
+        state.psUnitId = !tile && state.psUnitId === id ? "" : id;
+        if (tile) { state.psStatusFilter = ""; state.psQuery = ""; }
+        psRedraw();
+        const at = $('.office-unit [data-ps-unit="' + CSS.escape(id) + '"]');
+        if (at) { at.focus({ preventScroll: true }); if (tile) at.scrollIntoView({ block: "center" }); }
+        return;
+      }
+      if (q("#ps-results [data-rows-more]")) { rowsShown.projects = true; psRedraw(); return; }
+      const psSale = q("[data-ps-sale]");
+      if (psSale) { state.txDetail = psSale.getAttribute("data-ps-sale"); if (officeOn()) officeGo("sales", () => { state.txDetail = psSale.getAttribute("data-ps-sale"); }); else navigate("transactions"); return; }
       const addUnit = q("[data-ps-add-unit]");
       if (addUnit) { psOpenUnitEditor(addUnit.getAttribute("data-ps-add-unit"), ""); return; }
       const editUnit = q("[data-ps-edit-unit]");
@@ -1478,7 +1437,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
         const idx = parseInt(docChk.getAttribute("data-doc-idx"), 10);
         const u4 = (state.presellUnits || []).find(x => x.id === uid2);
         if (u4 && Array.isArray(u4.doc_checklist) && u4.doc_checklist[idx]) u4.doc_checklist[idx].done = docChk.checked;
-        save();
+        psRedraw();
         return;
       }
       const toTx = q("[data-ps-to-tx]");
@@ -1488,23 +1447,12 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       }
       const expB2 = q("[data-ps-export]");
       if (expB2) { psExportCsv(expB2.getAttribute("data-ps-export")); return; }
-      const docChk2 = q("[data-doc-check]");
-      if (docChk2) {
-        var uid5 = docChk2.getAttribute("data-doc-check");
-        var idx5 = parseInt(docChk2.getAttribute("data-doc-idx"), 10);
-        var u6 = (state.presellUnits || []).find(function(x){return x.id === uid5;});
-        if (u6 && Array.isArray(u6.doc_checklist) && u6.doc_checklist[idx5]) { u6.doc_checklist[idx5].done = docChk2.checked; save(); }
-        return;
-      }
     });
     document.addEventListener("input", e => {
       if (e.target && e.target.id === "ps-q") {
         clearTimeout(window.__psQT);
-        window.__psQT = setTimeout(() => { state.psQuery = e.target.value; render(); const el2 = document.getElementById("ps-q"); if (el2) { el2.focus(); el2.setSelectionRange(el2.value.length, el2.value.length); } }, 250);
+        window.__psQT = setTimeout(() => { state.psQuery = e.target.value; psRedraw(); const el2 = document.getElementById("ps-q"); if (el2) { el2.focus(); el2.setSelectionRange(el2.value.length, el2.value.length); } }, 250);
       }
-    });
-    document.addEventListener("change", e => {
-      if (e.target && e.target.id === "ps-sf") { state.psStatusFilter = e.target.value; render(); }
     });
   }
 
@@ -4195,7 +4143,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
 
   /* ================= GLOBAL BINDINGS ================= */
   function bindGlobal() {
-    document.addEventListener("toggle", e => { const k = e.target && e.target.getAttribute && e.target.getAttribute("data-fold"); if (k) leadFolds[k] = e.target.open; }, true); // folds stay as the person left them
+    document.addEventListener("toggle", e => { const k = e.target && e.target.getAttribute && e.target.getAttribute("data-fold"); if (k) leadFolds[k] = e.target.open; if (k === "ls-map") lsMap(); }, true); // folds stay as the person left them
     fillIcons();
     bindNumFormatting();
     // Listings bulk selection: capture-phase so card-open click never fires
@@ -4235,25 +4183,16 @@ document.addEventListener("change", e => {
         const at = window._lsBulkSel.indexOf(id);
         if (blk.checked && at === -1) window._lsBulkSel.push(id);
         if (!blk.checked && at >= 0) window._lsBulkSel.splice(at, 1);
-        scopedRender("#ls-results", lsResultsHTML());
+        scopedRender("#ls-results", lsResultsHTML()); splitDrawn("#ls-results", "listings");
         return;
       }
       const act = e.target.closest("[data-bulk-act]");
-      if (act && (window._lsBulkSel || []).length) {
+      if (act) {
         e.preventDefault(); e.stopPropagation();
-        const a = act.getAttribute("data-bulk-act");
-        if (a === "clear") { window._lsBulkSel = []; }
-        else {
-          let n = 0;
-          (state.listings || []).forEach(l => {
-            if (window._lsBulkSel.indexOf(l.id) === -1 || !listingCanManage()) return;
-            if (a === "sold" || a === "reserved") { l.status = a; l.updatedAt = new Date().toISOString(); n++; }
-            else if (a === "publish") { l.isPublished = true; delete l.autoUnpublishedAt; l.updatedAt = new Date().toISOString(); n++; }
-            else if (a === "draft") { l.isPublished = false; l.updatedAt = new Date().toISOString(); n++; }
-          });
-          toast((a === "publish" ? "Published " : a === "draft" ? "Unpublished " : "Marked ") + n + " listing(s)", "ok");
-        }
-        save(); render(); return;
+        const a = act.getAttribute("data-bulk-act"), ids = (window._lsBulkSel || []).slice();
+        if (a === "clear") { window._lsBulkSel = []; lsPicking = false; scopedRender("#ls-results", lsResultsHTML()); splitDrawn("#ls-results", "listings"); }
+        else if (ids.length) listingChange(ids, a);
+        return;
       }
       const tbx = e.target.closest("[data-tx-bulk]");
       if (tbx) {
@@ -14153,7 +14092,7 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
   }
   function listingCard(l) {
     const img = listingMainPhoto(l);
-    const canBulk = listingCanManage();
+    const canBulk = lsPicking && listingCanManage();
     const ppsm = listingPriceSqm(l);
     const dropAmt = (C.num(l.previousPrice, 0) > 0 && C.num(l.price, 0) > 0 && C.num(l.price, 0) < C.num(l.previousPrice, 0)) ? (C.num(l.previousPrice, 0) - C.num(l.price, 0)) : 0;
     const ageDays = Math.floor((Date.now() - new Date(l.createdAt || Date.now()).getTime()) / 86400000);
@@ -14185,17 +14124,84 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
         "</div>" +
       "</div></div>";
   }
+  /* The people who look after listings work from a list with the chosen one beside it, or from the
+   * photo cards if they prefer them. Everyone else sees the photo cards. */
+  let lsPicking = false;
+  function lsIdle(l) { return Math.floor((Date.now() - new Date(l.updatedAt || l.createdAt || Date.now()).getTime()) / 86400000); }
+  function lsRowOf(l) {
+    const r = { id: l.id, status: l.status, live: l.isPublished !== false, idle: lsIdle(l), autoOff: !!l.autoUnpublishedAt, photo: "", price: C.num(l.dealType === "rent" ? l.rent : l.price, 0) }, img = listingMainPhoto(l);
+    if (img) r.photo = "<img " + thumbAttrs(img, "this.remove()") + ' alt="" loading="lazy">';
+    const look = RECORDS.listingLook(r), status = l.status === "available" ? "" : listStatusLabel(l.status);
+    return Object.assign(r, { title: l.title || "No title yet", side: r.price ? C.money(r.price) + (l.dealType === "rent" ? " a month" : "") : "", sub: [listTypeLabel(l.propertyType), l.city || l.province].filter(Boolean).join(", "),
+      flag: look || [status, r.live || l.status === "sold" ? "" : "Not on the website"].filter(Boolean).join(", "), late: !!look, photoIcon: "home" });
+  }
+  function lsPickBar(sel) {
+    return lsPicking ? '<div class="office-pickbar" id="ls-bulkbar"><b>' + (sel.length ? sel.length + " chosen" : "Tick the listings to change") + "</b>" +
+      (sel.length ? [["publish", "Put on the website"], ["draft", "Take off the website"], ["reserved", "Mark as reserved"], ["sold", "Mark as sold"]].map(x => '<button type="button" class="btn btn-ghost" data-bulk-act="' + x[0] + '">' + x[1] + "</button>").join("") : "") +
+      '<button type="button" class="btn btn-ghost" data-bulk-act="clear">Stop choosing</button></div>' : "";
+  }
   function lsResultsHTML() {
-    const arr = lsFiltered();
-    if (!arr.length) return '<div class="card card-pad empty">' + icon("search", 40) + "<h3>No listings found</h3><p>Try adjusting your filters, or add a new listing.</p></div>";
-    return '<div class="ls-count dim tiny mb-8">' + arr.length + " listing" + (arr.length > 1 ? "s" : "") + "</div>" +
-      ((window._lsBulkSel || []).length && listingCanManage() ? '<div class="card card-pad mb-16" id="ls-bulkbar"><b>' + window._lsBulkSel.length + ' selected</b> &nbsp; ' +
-        '<button class="btn btn-ghost btn-sm" data-bulk-act="sold">Mark Sold</button>' +
-        '<button class="btn btn-ghost btn-sm" data-bulk-act="reserved">Mark Reserved</button>' +
-        '<button class="btn btn-ghost btn-sm" data-bulk-act="publish">Publish</button>' +
-        '<button class="btn btn-ghost btn-sm" data-bulk-act="draft">Unpublish</button>' +
-        '<button class="btn btn-danger btn-sm" data-bulk-act="clear">Clear selection</button></div>' : "") +
-      "<div class='ls-grid'>" + paginateRows(arr, "listings").map(listingCard).join("") + "</div>" + paginationBar("listings");
+    const arr = lsFiltered(), can = listingCanManage(), P = clientsPaint(), R = recordsPaint(), f = state.listingFilters || {};
+    const cards = list => "<div class='ls-grid'>" + paginateRows(list, "listings").map(listingCard).join("") + "</div>" + paginationBar("listings");
+    if (!arr.length) return (state.listings || []).length ? P.empty("Nothing matches", f.favOnly ? "You have not saved a listing yet, or it does not fit the other filters." : "Try another word or clear the filters.", '<button type="button" class="btn btn-ghost" data-ls-clear>Clear the search and filters</button>')
+      : P.empty("No listings yet", can ? "Add the first home or lot you want to sell or rent out." : "Please look again soon.", can ? '<button type="button" class="btn btn-primary" data-ls-new>' + icon("plus", 15) + " Add a listing</button>" : "");
+    if (!can) return '<div class="ls-count dim tiny mb-8">' + arr.length + " listing" + (arr.length > 1 ? "s" : "") + "</div>" + cards(arr);
+    const rows = arr.map(lsRowOf), n = RECORDS.listingCounts(rows), show = n[state.lsShow] ? state.lsShow : "all", sel = window._lsBulkSel || [];
+    const shown = rows.filter(r => RECORDS.listingIn(r, show)), chips = R.shows("Which listings to show", "data-ls-show", show, RECORDS.LISTING_SHOWS.map(x => [x[0], x[1], n[x[0]]]));
+    if (state.lsPhotos) { const ids = shown.map(r => r.id); return chips + lsPickBar(sel) + cards(arr.filter(l => ids.indexOf(l.id) >= 0)); }
+    const all = state.listings || [], picked = all.find(l => l.id === state.listingDetail) || null, here = picked || all.find(l => l.id === shown[0].id);
+    return chips + lsPickBar(sel) + P.split(R.rowList([{ id: "listings", rows: shown }], { open: "data-ls-open", here: here.id, more: "data-rows-more", all: rowsShown, pick: lsPicking ? "data-ls-bulk" : "", picked: sel }), listingItemHTML(here), !!picked, here.title || "Listing");
+  }
+  /* One listing: is it seen, what to do next, how it is doing, then everything about it. */
+  function listingItemHTML(l) {
+    const P = clientsPaint(), R = recordsPaint(), mine = listingCanEdit(l), id = esc(l.id), row = lsRowOf(l), next = RECORDS.listingNext(row), perf = listingPerformance(l), ppsm = listingPriceSqm(l);
+    const fold = (key, title, html, on) => P.fold(title, html, key in leadFolds ? leadFolds[key] : !!on, 'data-fold="' + key + '"');
+    const yes = v => v === "yes" ? "Yes" : v === "no" ? "No" : "", area = v => C.num(v, 0) > 0 ? C.num(v, 0).toLocaleString() + " sqm" : "", num = v => C.num(v, 0) > 0 ? String(v) : "", link = (u, t) => u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + t + "</a>" : "";
+    const asks = (state.portalInquiries || []).filter(x => x.listingId === l.id), page = location.origin + "/listing/" + encodeURIComponent(l.id), act = { edit: "data-ls-edit", ad: "data-ls-ad-copy" }[next.act] || 'data-ls-set="' + esc(next.act || "") + '" data-id';
+    let html = '<button type="button" class="btn btn-ghost office-back" data-ls-back>' + icon("back", 16) + " Back to listings</button>" +
+      '<div class="office-item-head"><div><h2>' + esc(l.title || "No title yet") + "</h2><p>" + esc([l.barangay, l.city, l.province].filter(Boolean).join(", ") || "No place written yet") + "</p></div></div>" +
+      '<div class="office-tags">' + (l.ref ? "<span>" + esc(l.ref) + "</span>" : "") + '<span class="' + (row.live ? "office-done" : "office-late") + '">' + (row.live ? icon("check", 16) + " On the website" : "Not on the website") + "</span><span>" + esc(listStatusLabel(l.status)) + "</span>" +
+      (l.featured ? "<span>Featured</span>" : "") + (roleIs("super-admin") ? "<span>Added by " + esc(listingCreator(l)) + "</span>" : "") + "</div>";
+    if (row.photo) { lsCarIndex = Math.max(0, Math.min(lsCarIndex, (l.photos || []).filter(Boolean).length - 1)); html += '<div class="office-photos">' + lsCarouselHTML(l) + "</div>"; }
+    html += mine ? R.next(next, next.act ? '<button type="button" class="btn btn-primary" ' + act + '="' + id + '">' + esc(next.label) + "</button>" : "")
+      : '<p class="office-hint">This listing belongs to ' + esc(listingCreator(l) === "—" ? "someone else" : listingCreator(l)) + ". Only they and the Super Admin can change it.</p>";
+    html += R.figures([["Price", row.price ? listingDisplayPrice(l) : "None yet", (ppsm > 0 ? C.money(Math.round(ppsm)) + " per sqm" : "") + (perf.dropped ? (ppsm > 0 ? ", " : "") + "was " + C.money(perf.previousPrice) : "")],
+      ["Page views", String(perf.views), perf.perWeek ? "About " + perf.perWeek + " a week" : ""], ["Inquiries", String(Math.max(perf.inquiries, asks.length)), perf.views >= 50 && !perf.inquiries ? "Look at the price or photos again" : ""], ["Days listed", perf.days == null ? "Not known" : String(perf.days), ""]]);
+    if (asks.length) html += '<button type="button" class="office-chip" ' + (officeOn() ? 'data-office-go="inquiries"' : "data-ls-inquiries") + ">" + esc(RECORDS.plural(asks.length, "person", "people")) + " asked about it</button>";
+    html += fold("ls-facts", "About the property", P.facts([
+      ["Kind", esc(listTypeLabel(l.propertyType)) + (l.dealType === "rent" ? ", for rent" : ", for sale")], ["Address", esc([l.address, l.barangay, l.city, l.province].filter(Boolean).join(", "))], ["Lot", area(l.lotArea)], ["Floor", area(l.floorArea)],
+      ["Bedrooms", esc(num(l.bedrooms))], ["Bathrooms", esc(num(l.bathrooms))], ["Parking", esc(num(l.parking))], ["Floors", esc(num(l.floors))],
+      ["Furnishing", esc(({ bare: "Bare", semi: "Semi-furnished", full: "Fully furnished" })[l.furnishing] || l.furnishing || "")], ["Pets allowed", yes(l.petFriendly)], ["Balcony", yes(l.balcony)], ["Faces", esc(l.facing ? l.facing.charAt(0).toUpperCase() + l.facing.slice(1) : "")],
+      ["The buyer can pay by", (l.financing || []).map(x => esc((LISTING_FINANCING.find(z => z[0] === x) || [x, x])[1])).join(", ")], ["Association dues", C.num(l.hoaDues, 0) > 0 ? C.money(l.hoaDues) + " a month" : ""], ["Condo dues", C.num(l.condoDues, 0) > 0 ? C.money(l.condoDues) + " a month" : ""],
+      ["Developer or broker", esc(l.developer || "")], ["Turnover", esc(l.turnoverDate || "")], ["Video", link(safeHttpsUrl(l.videoUrl), "Watch the video")], ["360 tour", link(safeHttpsUrl(l.tourUrl), "Open the tour")]]), true);
+    html += fold("ls-legal", "Title and permits", P.facts([
+      ["Kind of title", esc((LISTING_TITLES.find(x => x[0] === l.titleType) || [0, ""])[1])], ["Title number", esc(l.titleNo || "")], ["Tax declaration", esc(l.taxDecNo || "")], ["Zoning", esc(l.zoning || "")], ["Way in", esc(l.accessNote || "")],
+      ["License to Sell", listingIsPresell(l) ? esc((l.licenseToSell || "Not written yet") + (l.licenseToSellUntil ? ", until " + l.licenseToSellUntil : "")) : ""], ["Checked by the office", l.officeChecked ? "Yes" + (l.officeCheckedOn ? ", " + esc(l.officeCheckedOn) : "") : ""]]) || '<p class="dim">Nothing written yet.</p>');
+    html += fold("ls-words", "What visitors read", (l.description ? "<p>" + esc(l.description) + "</p>" : '<p class="dim">No description yet.</p>') + '<p class="dim">' + esc(listingDisclosure(l)) + "</p>" + (row.live ? '<a class="btn btn-ghost" href="' + esc(page) + '" target="_blank" rel="noopener">' + icon("eye", 15) + " See its page</a>" : ""));
+    if (C.num(l.lat, 0) && C.num(l.lng, 0)) html += fold("ls-map", "On the map", '<div id="ls-static-map" class="ls-map"></div>');
+    html += fold("ls-share", "Share it", '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-ls-ad-copy="' + id + '">' + icon("doc", 15) + ' Copy a post</button><button type="button" class="btn btn-ghost" data-ls-mktcopy="' + id + '">' + icon("copy", 15) + " Copy for Marketplace</button>" + (row.live ? '<button type="button" class="btn btn-ghost" data-ls-link="' + esc(page) + '">' + icon("link", 15) + " Copy the link</button>" : "") + "</div>");
+    if (mine) {
+      html += '<div data-ls-perf="' + id + '">' + fold("ls-owner", "Tell the owner how it is doing", '<p class="dim">Views, inquiries and days listed, ready to send. Calls and walk-ins are not counted.</p><div class="office-buttons">' + gmailLink("", "Listing update: " + (l.title || ""), listingOwnerSummary(l, perf) + emailSignature(), "Write an email") + '<button type="button" class="btn btn-ghost" data-ls-perf-copy="' + id + '">' + icon("copy", 15) + " Copy the summary</button></div>") + "</div>";
+      const set = (k, t) => '<button type="button" class="btn btn-ghost" data-ls-set="' + k + '" data-id="' + id + '">' + t + "</button>";
+      html += fold("ls-more", "Edit, change or delete", '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-ls-edit="' + id + '">' + icon("edit", 15) + " Edit</button>" + (row.live ? set("draft", "Take off the website") : next.act === "publish" ? "" : set("publish", "Put on the website")) +
+        (l.status === "available" ? "" : set("available", "Mark as available")) + (l.status === "reserved" ? "" : set("reserved", "Mark as reserved")) + (l.status === "sold" ? "" : set("sold", "Mark as sold")) +
+        '<button type="button" class="btn btn-ghost" data-ls-fav="' + id + '">' + icon("star", 15) + (lsFav(l.id) ? " Take out of saved" : " Save for later") + '</button><button type="button" class="btn btn-ghost" data-ls-del="' + id + '">' + icon("trash", 15) + " Delete</button></div>", true);
+    }
+    return html;
+  }
+  /* Change one or many listings and save each one online. If one is refused it goes back to what it was. */
+  async function listingChange(ids, what) {
+    const patch = { publish: { isPublished: true }, draft: { isPublished: false }, fresh: {} }[what] || { status: what };
+    const list = (state.listings || []).filter(l => ids.indexOf(l.id) >= 0 && listingCanEdit(l)), before = list.map(l => Object.assign({}, l)), local = IS_LOCAL_DEV && !currentUser.registrationStatus;
+    if (!list.length) { toast("You can only change listings you added", "err"); return; }
+    list.forEach(l => { Object.assign(l, patch, { updatedAt: new Date().toISOString() }); if (what === "publish" || what === "fresh") delete l.autoUnpublishedAt; });
+    window._lsBulkSel = []; lsPicking = false; save(); render({ keepScroll: true });
+    const bad = [];
+    if (!local) await Promise.all(list.map((l, i) => persistListingToCloud(l).catch(e => { bad.push(e); Object.keys(l).forEach(k => delete l[k]); Object.assign(l, before[i]); })));
+    if (bad.length) { save(); render({ keepScroll: true }); }
+    const n = list.length - bad.length, it = n === 1 ? "1 listing is" : n + " listings are";
+    if (n) toast({ publish: it + " on the website", draft: it + " off the website", fresh: "Noted. It stays on the website.", sold: it + " marked as sold", reserved: it + " marked as reserved", available: it + " available again" }[what]);
+    if (bad.length) toast(RECORDS.plural(bad.length, "listing") + " could not be saved: " + esc(friendlyErr(bad[0].message)), "err");
   }
   /* Saved searches (website > Properties > Save this search, migration 0022): listed here so a
    * person can see what they are alerted about and remove one. Kept out of state (not saved). */
@@ -14221,45 +14227,48 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
   function renderListings() {
     if (state.listingDetail) {
       const l = (state.listings || []).find(x => x.id === state.listingDetail);
-      if (l) return renderListingDetail(l);
-      state.listingDetail = null;
+      if (l && !listingCanManage()) return renderListingDetail(l);
+      if (l && state.lsPhotos && state.lsTab !== "ads") return '<div class="office-clients office-alone"><section class="office-item">' + listingItemHTML(l) + "</section></div>";
+      if (!l) state.listingDetail = null;
     }
     const f = state.listingFilters = state.listingFilters || {};
     const can = listingCanManage();
     const opt = (opts, val, allLabel) => '<option value="">' + esc(allLabel || "All") + "</option>" + opts.map(o => '<option value="' + o[0] + '"' + (val === o[0] ? " selected" : "") + ">" + esc(o[1]) + "</option>").join("");
     const cityOpts = '<option value="">All cities</option>' + lsCityList().map(c => '<option value="' + esc(c) + '"' + (f.city === c ? " selected" : "") + ">" + esc(c) + "</option>").join("");
     const openInquiries = (state.portalInquiries || []).filter(x => (x.status || "new") !== "converted" && !x.crmLeadId).length;
-    let html = '<div class="hero"><div><h1>Listings</h1><p>Browse the brokerage portfolio — filter, save favorites, and manage property listings.</p></div><div class="actions">' +
-      (can ? '<button class="btn btn-primary" data-ls-new>' + icon("plus", 15) + " Add Listing</button>" : "") +
-      moreActions(
-        '<button class="btn btn-ghost" data-ls-inquiries>' + icon("chat", 15) + ' Inquiries' + (openInquiries ? ' <span class="badge gold">' + openInquiries + "</span>" : "") + "</button>" +
-        '<button class="btn btn-ghost" data-ls-export>' + icon("download", 15) + " Export CSV</button>",
-        openInquiries ? ' <span class="badge gold" aria-label="' + openInquiries + ' open inquiries">' + openInquiries + "</span>" : "") + "</div></div>";
+    const old = !officeOn(), any = (state.listings || []).length > 0;
+    let html = '<div class="hero"><div><h1>Listings</h1><p>' + (can ? "Every home and lot you sell or rent out, and what each one needs." : "Homes and lots for sale or rent.") + '</p></div><div class="actions">' +
+      (can && any ? '<button class="btn btn-ghost" data-ls-new>' + icon("plus", 15) + " Add a listing</button>" : "") +
+      (any ? moreActions(
+        (can ? '<button class="btn btn-ghost" data-ls-photos>' + icon(state.lsPhotos ? "layers" : "grid", 15) + (state.lsPhotos ? " Show as a list" : " Show as photos") + "</button>" +
+          '<button class="btn btn-ghost" data-ls-choose>' + icon("check", 15) + " Change many at once</button>" : "") +
+        (can && old ? '<button class="btn btn-ghost" data-ls-inquiries>' + icon("chat", 15) + ' Inquiries' + (openInquiries ? ' <span class="badge gold">' + openInquiries + "</span>" : "") + "</button>" : "") +
+        '<button class="btn btn-ghost" data-ls-export>' + icon("download", 15) + " Download as a spreadsheet</button>",
+        can && old && openInquiries ? ' <span class="badge gold" aria-label="' + openInquiries + ' open inquiries">' + openInquiries + "</span>" : "") : "") + "</div></div>";
     html += savedSearchesCard();
-    html += '<div class="card card-pad mb-24 ' + filtersCardClass("ls") + '" id="ls-filters"><div class="grid grid-4">' +
-      '<div class="field filter-keep"><label>Search</label><input class="input" id="ls-q" type="text" enterkeyhint="search" value="' + esc(f.q || "") + '" placeholder="Title, city, developer…"></div>' +
+    const ads = state.lsTab === "ads";
+    if (!ads && any) html += '<div class="' + (can ? "office-filters " : "card card-pad mb-24 ") + filtersCardClass("ls") + '" id="ls-filters"><div class="grid grid-4">' +
+      '<div class="field filter-keep"><label>Search</label><input class="input" id="ls-q" type="text" enterkeyhint="search" value="' + esc(f.q || "") + '" placeholder="Name, town or listing number"></div>' +
       filtersToggle("ls", f) +
-      '<div class="field"><label>Property type</label><select class="input" id="ls-type">' + opt(LISTING_TYPES, f.type) + "</select></div>" +
+      '<div class="field"><label>Kind</label><select class="input" id="ls-type">' + opt(LISTING_TYPES, f.type) + "</select></div>" +
       '<div class="field"><label>Status</label><select class="input" id="ls-status">' + opt(LISTING_STATUSES, f.status) + "</select></div>" +
-      '<div class="field"><label>City / Municipality</label><select class="input" id="ls-city">' + cityOpts + "</select></div>" +
-      '<div class="field"><label>Min price (₱)</label><input class="input input-num" id="ls-minp" type="text" inputmode="decimal" value="' + (C.num(f.minPrice, 0) > 0 ? C.fmtNum(f.minPrice) : "") + '" placeholder="0"></div>' +
-      '<div class="field"><label>Max price (₱)</label><input class="input input-num" id="ls-maxp" type="text" inputmode="decimal" value="' + (C.num(f.maxPrice, 0) > 0 ? C.fmtNum(f.maxPrice) : "") + '" placeholder="0"></div>' +
-      '<div class="field"><label>Min bedrooms</label><input class="input input-num" id="ls-minb" type="text" inputmode="decimal" value="' + (f.minBeds || "") + '" placeholder="0"></div>' +
-      '<div class="field"><label>Min area (sqm)</label><input class="input input-num" id="ls-mina" type="text" inputmode="decimal" value="' + (f.minArea || "") + '" placeholder="0"></div>' +
-      '<div class="field"><label>Financing accepted</label><select class="input" id="ls-fin">' + opt(LISTING_FINANCING, f.financing) + "</select></div>" +
-      '<div class="field"><label>RFO / Pre-Selling</label><select class="input" id="ls-rfo">' + opt([["rfo", "RFO"], ["pre-selling", "Pre-Selling"]], f.rfo) + "</select></div>" +
-      '<div class="field"><label>Sort by</label><select class="input" id="ls-sort">' + opt(LISTING_SORTS, f.sort || "newest", "Newest") + "</select></div>" +
-      '<div class="field" style="justify-content:flex-end"><label>&nbsp;</label><label class="ms-chk"><input type="checkbox" id="ls-fav"' + (f.favOnly ? " checked" : "") + "> Favorites only</label></div>" +
-      "</div>" +
-      '<div class="grid grid-4 mt-8">' +
+      '<div class="field"><label>Town or city</label><select class="input" id="ls-city">' + cityOpts + "</select></div>" +
+      '<div class="field"><label>Price from</label><input class="input input-num" id="ls-minp" type="text" inputmode="decimal" value="' + (C.num(f.minPrice, 0) > 0 ? C.fmtNum(f.minPrice) : "") + '" placeholder="0"></div>' +
+      '<div class="field"><label>Price up to</label><input class="input input-num" id="ls-maxp" type="text" inputmode="decimal" value="' + (C.num(f.maxPrice, 0) > 0 ? C.fmtNum(f.maxPrice) : "") + '" placeholder="0"></div>' +
+      '<div class="field"><label>Bedrooms, at least</label><input class="input input-num" id="ls-minb" type="text" inputmode="decimal" value="' + (f.minBeds || "") + '" placeholder="0"></div>' +
+      '<div class="field"><label>Area in sqm, at least</label><input class="input input-num" id="ls-mina" type="text" inputmode="decimal" value="' + (f.minArea || "") + '" placeholder="0"></div>' +
+      '<div class="field"><label>The buyer can pay by</label><select class="input" id="ls-fin">' + opt(LISTING_FINANCING, f.financing) + "</select></div>" +
+      '<div class="field"><label>Ready or pre-selling</label><select class="input" id="ls-rfo">' + opt([["rfo", "Ready to move in"], ["pre-selling", "Pre-Selling"]], f.rfo) + "</select></div>" +
+      '<div class="field"><label>Order</label><select class="input" id="ls-sort">' + opt(LISTING_SORTS, f.sort || "newest", "Newest") + "</select></div>" +
+      '<div class="field" style="justify-content:flex-end"><label>&nbsp;</label><label class="ms-chk"><input type="checkbox" id="ls-fav"' + (f.favOnly ? " checked" : "") + "> Saved ones only</label></div>" +
       '<div class="field"><label>Furnishing</label><select class="input" id="ls-furnishing">' + opt([["bare", "Bare"], ["semi", "Semi-Furnished"], ["full", "Fully Furnished"]], f.furnishing) + "</select></div>" +
-      '<div class="field"><label>Pet-friendly</label><select class="input" id="ls-pet">' + opt([["yes", "Yes"], ["no", "No"]], f.pet) + "</select></div>" +
+      '<div class="field"><label>Pets allowed</label><select class="input" id="ls-pet">' + opt([["yes", "Yes"], ["no", "No"]], f.pet) + "</select></div>" +
       '<div class="field"><label>Balcony</label><select class="input" id="ls-balcony">' + opt([["yes", "Yes"], ["no", "No"]], f.balcony) + "</select></div>" +
-      '<div class="field" style="justify-content:flex-end"><label>&nbsp;</label><label class="ms-chk"><input type="checkbox" id="ls-drop"' + (f.dropOnly ? " checked" : "") + "> Price drops only</label></div>" +
+      '<div class="field" style="justify-content:flex-end"><label>&nbsp;</label><label class="ms-chk"><input type="checkbox" id="ls-drop"' + (f.dropOnly ? " checked" : "") + "> Price went down</label></div>" +
       "</div></div>";
     html += '<div class="tabs-row mb-16">' + [["catalog", "Listings"], ["ads", "Ads &amp; Funnel"]].map(x => '<button class="tab-btn' + (state.lsTab === x[0] ? " on" : "") + '" data-ls-tab="' + x[0] + '">' + x[1] + "</button>").join("") + "</div>";
-    html += state.lsTab === "ads" ? renderAds() : '<div id="ls-results">' + lsResultsHTML() + "</div>";
-    return html;
+    html += ads ? renderAds() : '<div id="ls-results">' + lsResultsHTML() + "</div>";
+    return can ? '<div class="office-clients' + (ads ? " office-money" : "") + '">' + html + "</div>" : html;
   }
   function lsStat(label, val) { return '<div class="ls-stat"><div class="ls-stat-v">' + esc(String(val == null || val === "" ? "—" : val)) + '</div><div class="ls-stat-l dim">' + esc(label) + "</div></div>"; }
   function lsDetailRow(k, v) { return "<tr><td>" + esc(k) + "</td><td>" + (v ? esc(String(v)) : "—") + "</td></tr>"; }
@@ -14288,10 +14297,15 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
       '<div class="ls-car-dots">' + dots + "</div>" +
       "</div>";
   }
+  function lsRedraw() { state.listingDetail = null; lsCarIndex = 0; pagState.listings = 1; scopedRender("#ls-results", lsResultsHTML()); if (listingCanManage()) { splitDrawn("#ls-results", "listings"); lsMap(); } }
+  // The listing on screen: the one picked, or the first of the list when none is.
+  function lsOnScreen() { const e = $("#ls-results .office-row.on [data-ls-open]"), id = state.listingDetail || (e && e.getAttribute("data-ls-open")); return (state.listings || []).find(x => x.id === id); }
+  // The map draws itself only when its box is open, so it never starts with no size.
+  function lsMap() { const el = $("#ls-static-map"), l = lsOnScreen(), box = el && el.closest("details"); if (el && l && !el.firstChild && (!box || box.open)) initListingStaticMap("ls-static-map", l.lat, l.lng); }
   function lsCarGo() {
     const el = $("#ls-carousel");
     if (!el) return;
-    const l = (state.listings || []).find(x => x.id === state.listingDetail);
+    const l = lsOnScreen();
     if (!l) return;
     const photos = (l.photos || []).filter(Boolean);
     const n = photos.length;
@@ -14786,13 +14800,24 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
           return;
         }
         const open = e.target.closest("[data-ls-open]");
-        if (open) { state.listingDetail = open.getAttribute("data-ls-open"); if (state.view === "dashboard") state.view = "listings"; lsStatBump(state.listingDetail, "views"); lsCarIndex = 0; save(); render(); return; }
+        if (open) { state.listingDetail = open.getAttribute("data-ls-open"); if (state.view === "dashboard") state.view = "listings"; if (!listingCanManage()) lsStatBump(state.listingDetail, "views"); lsCarIndex = 0; if (listingCanManage() && !state.lsPhotos) { splitPick("#ls-results", "listings", lsResultsHTML); lsMap(); } else { save(); render(); } return; }
+        const lsShow = e.target.closest("[data-ls-show]");
+        if (lsShow) { state.lsShow = lsShow.getAttribute("data-ls-show"); state.listingDetail = null; lsCarIndex = 0; pagState.listings = 1; delete splitTop.listings; splitRedraw("#ls-results", "listings", lsResultsHTML()); return; }
+        if (e.target.closest("[data-ls-photos]")) { state.lsPhotos = !state.lsPhotos; state.listingDetail = null; save(); render(); return; }
+        if (e.target.closest("[data-ls-choose]")) { lsPicking = !lsPicking; window._lsBulkSel = []; state.listingDetail = null; save(); render(); return; }
+        if (e.target.closest("[data-ls-clear]")) { state.listingFilters = {}; state.lsShow = "all"; save(); render(); return; }
+        const lsMore = e.target.closest("#ls-results [data-rows-more]");
+        if (lsMore) { rowsShown.listings = true; splitRedraw("#ls-results", "listings", lsResultsHTML()); return; }
+        const lsSet = e.target.closest("[data-ls-set]");
+        if (lsSet) { listingChange([lsSet.getAttribute("data-id")], lsSet.getAttribute("data-ls-set")); return; }
+        const lsLink = e.target.closest("[data-ls-link]");
+        if (lsLink) { copyListingText(lsLink.getAttribute("data-ls-link"), "Listing link copied"); return; }
         const back = e.target.closest("[data-ls-back]");
         if (back) { state.listingDetail = null; lsCarIndex = 0; save(); render(); return; }
         const carPrev = e.target.closest("[data-ls-car-prev]");
-        if (carPrev) { const pl = (state.listings || []).find(x => x.id === state.listingDetail); const pn = (pl && pl.photos || []).filter(Boolean).length; if (pn > 1) { lsCarIndex--; lsCarGo(); } return; }
+        if (carPrev) { const pl = lsOnScreen(); const pn = (pl && pl.photos || []).filter(Boolean).length; if (pn > 1) { lsCarIndex--; lsCarGo(); } return; }
         const carNext = e.target.closest("[data-ls-car-next]");
-        if (carNext) { const nl = (state.listings || []).find(x => x.id === state.listingDetail); const nn = (nl && nl.photos || []).filter(Boolean).length; if (nn > 1) { lsCarIndex++; lsCarGo(); } return; }
+        if (carNext) { const nl = lsOnScreen(); const nn = (nl && nl.photos || []).filter(Boolean).length; if (nn > 1) { lsCarIndex++; lsCarGo(); } return; }
         const carDot = e.target.closest("[data-ls-car-dot]");
         if (carDot) { lsCarIndex = parseInt(carDot.getAttribute("data-ls-car-dot"), 10) || 0; lsCarGo(); return; }
         const nw = e.target.closest("[data-ls-new]");
@@ -14819,7 +14844,7 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
         if (copy) { copyListingText(location.href, "Listing link copied"); return; }
         const marketCopy = e.target.closest("[data-ls-mktcopy]");
         if (marketCopy) {
-          const l = (state.listings || []).find(x => x.id === state.listingDetail);
+          const l = (state.listings || []).find(x => x.id === (marketCopy.getAttribute("data-ls-mktcopy") || state.listingDetail));
           if (l) copyListingText(listingMarketCopy(l), "Marketplace post copied");
           return;
         }
@@ -14874,11 +14899,9 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
         }
       });
     }
-    if (state.listingDetail) {
-      const l = (state.listings || []).find(x => x.id === state.listingDetail);
-      if (l) initListingStaticMap("ls-static-map", l.lat, l.lng);
-      return;
-    }
+    lsMap();
+    if (state.listingDetail && !$("#ls-results")) return;
+    if (listingCanManage() && $("#ls-results")) splitDrawn("#ls-results", "listings");
     const f = state.listingFilters = state.listingFilters || {};
     const bind = (id, key, evt) => {
       const el = document.getElementById(id);
@@ -14886,18 +14909,18 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
       el.addEventListener(evt || "change", () => {
         state.listingFilters[key] = el.value;
         save();
-        scopedRender("#ls-results", lsResultsHTML());
+        lsRedraw();
       });
     };
     bind("ls-q", "q", "input");
     bind("ls-type", "type"); bind("ls-status", "status"); bind("ls-city", "city"); bind("ls-fin", "financing");
     bind("ls-minp", "minPrice", "input"); bind("ls-maxp", "maxPrice", "input"); bind("ls-minb", "minBeds", "input"); bind("ls-mina", "minArea", "input");
     bind("ls-rfo", "rfo"); bind("ls-sort", "sort");
-    const updAttrs = () => { const f = state.listingFilters = state.listingFilters || {}; ["furnishing", "pet", "balcony"].forEach(k => { const el = document.getElementById("ls-" + k); if (el) f[k] = el.value; }); const dp = document.getElementById("ls-drop"); if (dp) f.dropOnly = dp.checked; save(); scopedRender("#ls-results", lsResultsHTML()); };
+    const updAttrs = () => { const f = state.listingFilters = state.listingFilters || {}; ["furnishing", "pet", "balcony"].forEach(k => { const el = document.getElementById("ls-" + k); if (el) f[k] = el.value; }); const dp = document.getElementById("ls-drop"); if (dp) f.dropOnly = dp.checked; save(); lsRedraw(); };
     ["ls-furnishing", "ls-pet", "ls-balcony"].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener("change", updAttrs); });
     const dropChk = document.getElementById("ls-drop"); if (dropChk) dropChk.addEventListener("change", updAttrs);
     const fav = document.getElementById("ls-fav");
-    if (fav) fav.addEventListener("change", () => { state.listingFilters.favOnly = fav.checked; save(); scopedRender("#ls-results", lsResultsHTML()); });
+    if (fav) fav.addEventListener("change", () => { state.listingFilters.favOnly = fav.checked; save(); lsRedraw(); });
   }
   async function loadListingInquiries() {
     // Merge cloud rows for MY listings with local demo seeds; never throws.
@@ -20729,7 +20752,7 @@ const ccBtn = e.target.closest("[data-cc-calc]");
         const pr = e.target.closest("[data-tx-print]");
         if (pr) { e.stopPropagation(); printTransaction(pr.getAttribute("data-tx-print")); return; }
         const gol = e.target.closest("[data-tx-goto-listing]");
-        if (gol) { state.listingDetail = gol.getAttribute("data-tx-goto-listing"); state.view = "listings"; lsStatBump(state.listingDetail, "views"); lsCarIndex = 0; save(); render(); return; }
+        if (gol) { state.listingDetail = gol.getAttribute("data-tx-goto-listing"); state.view = "listings"; if (!listingCanManage()) lsStatBump(state.listingDetail, "views"); lsCarIndex = 0; save(); render(); return; }
         const show = e.target.closest("[data-sale-show]");
         if (show) { state.saleShow = show.getAttribute("data-sale-show"); state.txDetail = null; splitTop.sales = 0; splitRedraw("#tx-results", "sales", txResultsHTML()); return; }
         if (e.target.closest("[data-sale-choose]")) { salePicking = true; state.txDetail = null; splitRedraw("#tx-results", "sales", txResultsHTML()); return; }
@@ -22324,7 +22347,7 @@ const ccBtn = e.target.closest("[data-cc-calc]");
   function listingMarketCopy(l) {
     const d = l.description || "";
     const ppsm = listingPriceSqm(l);
-    return (l.title || "") + "\n" + listingDisplayPrice(l) + (ppsm ? " (" + C.money(Math.round(ppsm)) + "/sqm)" : "") + "\n" + [l.barangay, l.city, l.province].filter(Boolean).join(", ") + "\n" + (l.lotArea ? "Lot: " + l.lotArea + " sqm" : "") + (l.floorArea ? " Floor: " + l.floorArea + " sqm" : "") + "\n" + (d ? d + "\n" : "") + "More: " + location.href + "\n#RealEstatePH #ForSale";
+    return (l.title || "") + "\n" + listingDisplayPrice(l) + (ppsm ? " (" + C.money(Math.round(ppsm)) + "/sqm)" : "") + "\n" + [l.barangay, l.city, l.province].filter(Boolean).join(", ") + "\n" + (l.lotArea ? "Lot: " + l.lotArea + " sqm" : "") + (l.floorArea ? " Floor: " + l.floorArea + " sqm" : "") + "\n" + (d ? d + "\n" : "") + "More: " + location.origin + "/listing/" + encodeURIComponent(l.id) + "\n#RealEstatePH #ForSale";
   }
 
   /* ================= TEST HELPERS ================= */
