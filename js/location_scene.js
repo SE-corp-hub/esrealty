@@ -115,7 +115,7 @@
     // A very good month would flatten the other two lines, so the top stops at three times the money put in.
     hi = Math.min(hi, 3 * c.total); return { lo: lo < -2.2 * c.total ? -2.2 * c.total : lo - pad, hi: hi + pad, span: c.span, lines: c.cases.map(function (x) { return { id: x.id, label: x.label, from: -c.total, to: x.end, back: x.months <= c.span ? x.months : null }; }) };
   }
-  function peso(n) { n = Math.round(Number(n) || 0); var a = Math.abs(n), t = a >= 1e6 ? (Math.round(a / 1e4) / 100) + " million" : nf(MONEY ? MONEY.near(a) : a); return (n < 0 ? "\u2212" : "") + "\u20b1" + t; }
+  function peso(n) { n = Math.round(Number(n) || 0); var a = Math.abs(n), t = a >= 1e12 ? (Math.round(a / 1e10) / 100) + " trillion" : a >= 1e9 ? (Math.round(a / 1e7) / 100) + " billion" : a >= 1e6 ? (Math.round(a / 1e4) / 100) + " million" : nf(MONEY ? MONEY.near(a) : a); return (n < 0 ? "\u2212" : "") + "\u20b1" + t; }
   function months(x) { return x.months === Infinity ? "Never at this rate" : x.months > 240 ? "Over 20 years" : x.months >= 36 ? "In about " + (Math.round(x.months / 6) / 2) + " years" : "In about " + Math.max(1, Math.round(x.months)) + " months"; }
   function sold(q, i) { q = Math.ceil(q); return isFinite(q) ? nf(q) + " " + i.unit + (q === 1 ? "" : "s") + (i.monthly ? "" : " a day") : "no number of sales"; }
   function range(o) { return o.high == null ? peso(o.low) + " and up" : o.low === o.high ? "about " + peso(o.low) : peso(o.low) + " to " + peso(o.high); }
@@ -346,7 +346,7 @@
       if (SHOP) SHOP.glide(o.root, ".lr-stack i, .lr-cbar i", bars); else bars();
       if (SHOP && q("[data-lrc-scene]")) {
         var c = MONEY.calc(i, b), left = c.cases[1].left, box = q("[data-lrc-leftbox]"), rolls = shopRolls(o.root), st = calcPage.state(i, b);
-        SHOP.grow(q("[data-lrc-scene]"), calcPage.shop(i, b)); SHOP.rollTo(rolls[0], c.total); SHOP.rollTo(rolls[1], left);
+        SHOP.grow(q("[data-lrc-scene]"), calcPage.shop(i, b)); SHOP.rollTo(rolls[0], c.total); SHOP.rollTo(rolls[1], left); var bar = q(".lr-cstrip"); if (bar) bar.classList.toggle("lr-clong", Math.max(Math.abs(c.total), Math.abs(left)) >= 1e9);
         box.classList.toggle("lr-cshort", left < 0); put(o, "[data-lrc-leftsays]", calcPage.leftSays(left));
         if (q("[data-lrc-state]").innerHTML !== st) put(o, "[data-lrc-state]", st);
       }
@@ -674,7 +674,7 @@
         v = typedNow(o); var key = m[1] === "slide" ? "qty" : m[1];
         // An empty box is nothing, but a business that never opens or sells for nothing has no answer: those keep their last figure.
         if (!t.value.trim() && /^(qty|sale|days)$/.test(key)) return true;
-        v[key] = key === "days" ? Math.max(1, Math.min(31, val)) : /^(deposit|reserve)$/.test(key) ? Math.min(60, val) : val;
+        v[key] = key === "days" ? Math.max(1, Math.min(31, val)) : /^(deposit|reserve)$/.test(key) ? Math.min(60, val) : key === "staff" ? Math.min(500, Math.round(val)) : key === "qty" ? Math.min(1e6, val) : key === "wage" ? Math.min(1e5, val) : key === "sale" ? Math.min(1e7, val) : val;
       }
       keep(o.no); planAgain(o); return true;
     }

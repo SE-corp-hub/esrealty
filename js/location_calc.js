@@ -18,9 +18,9 @@
   "use strict";
   function n(v) { v = Number(v); return isFinite(v) ? v : 0; }
   function nf(v) { return String(Math.round(n(v))).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
-  function peso(v) { v = Math.round(n(v)); var a = Math.abs(v); return (v < 0 ? "\u2212" : "") + "\u20b1" + (a >= 1e6 ? (Math.round(a / 1e4) / 100) + " million" : nf(MONEY.near(a))); }
+  function peso(v) { v = Math.round(n(v)); var a = Math.abs(v); return (v < 0 ? "\u2212" : "") + "\u20b1" + (a >= 1e12 ? (Math.round(a / 1e10) / 100) + " trillion" : a >= 1e9 ? (Math.round(a / 1e7) / 100) + " billion" : a >= 1e6 ? (Math.round(a / 1e4) / 100) + " million" : nf(MONEY.near(a))); }
   /* What a person types: 15000, 15,000, 15k, 1.5 million, ₱200. Null when there is no number in it. */
-  function read(text) { text = String(text == null ? "" : text).trim(); if (!text) return 0; return /\d/.test(text) ? Math.min(1e10, MONEY.amount(text)) : null; }
+  function read(text) { text = String(text == null ? "" : text).trim(); if (!text) return 0; return /\d/.test(text) ? Math.min(1e9, MONEY.amount(text)) : null; }
   /* The number as the box shows it. */
   function show(v) { v = n(v); if (!v) return ""; var d = Math.round(v * 100) / 100, whole = Math.floor(d), rest = Math.round((d - whole) * 100); return nf(whole) + (rest ? "." + ("0" + rest).slice(-2) : ""); }
 
@@ -73,7 +73,7 @@
     }
 
     /* The name of a line of money: the customer's own words stay as they typed them. */
-    function called(label) { var m = /^Bills for the first (\d+) months$/.exec(label); return m ? E("Bills for the first {n} months", { n: m[1] }) : E(label); }
+    function called(label) { var m = /^Bills for the first ([\d.]+) months$/.exec(label); return m ? E("Bills for the first {n} months", { n: m[1] }) : E(label); }
     /* The answer, part 1: what it takes to open, against the money in hand. */
     function need(i, b) {
       var c = MONEY.calc(i, b), m = MONEY.money(i), all = m.lines.reduce(function (t, x) { return t + x.pesos; }, 0) || 1, big = m.lines.slice().sort(function (x, y) { return y.pesos - x.pesos; }), four = big.slice(0, 4), rest = big.slice(4).reduce(function (t, x) { return t + x.pesos; }, 0);
@@ -135,7 +135,7 @@
       if (!SHOP) return "";
       var c = MONEY.calc(i, b), left = c.cases[1].left;
       return '<div class="lr-cscene" data-lr-in data-lrc-scene><div class="lr-cstate2" data-lrc-state>' + state(i, b) + '</div>' + SHOP.draw(shop(i, b)) + '</div>' +
-        '<div class="lr-cstrip" aria-hidden="true"><svg class="lr-cthumb" viewBox="118 28 296 186" focusable="false"><use href="#lr-sh-all"/></svg><p><span>' + E("To open") + '</span><b data-lrc-roll="' + c.total + '" data-lrc-r="open">' + esc(peso(c.total)) + '</b></p><p data-lrc-leftbox class="' + (left < 0 ? "lr-cshort" : "") + '"><span data-lrc-leftsays>' + leftSays(left) + '</span><b data-lrc-roll="' + left + '" data-lrc-r="left">' + esc(peso(Math.abs(left))) + '</b></p></div>';
+        '<div class="lr-cstrip' + (Math.max(Math.abs(c.total), Math.abs(left)) >= 1e9 ? " lr-clong" : "") + '" aria-hidden="true"><svg class="lr-cthumb" viewBox="118 28 296 186" focusable="false"><use href="#lr-sh-all"/></svg><p><span>' + E("To open") + '</span><b data-lrc-roll="' + c.total + '" data-lrc-r="open">' + esc(peso(c.total)) + '</b></p><p data-lrc-leftbox class="' + (left < 0 ? "lr-cshort" : "") + '"><span data-lrc-leftsays>' + leftSays(left) + '</span><b data-lrc-roll="' + left + '" data-lrc-r="left">' + esc(peso(Math.abs(left))) + '</b></p></div>';
     }
     function leftSays(left) { return E(left < 0 ? "Short a month" : "Left a month"); }
     /* The whole calculator. `o.pick` is the list of businesses. */

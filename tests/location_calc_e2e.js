@@ -107,6 +107,12 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     chk("Start over asks once more", need() === "\u20b1522,000" && /Tap again/.test(text("[data-lr-calc-reset]")), text("[data-lr-calc-reset]"));
     q("[data-lr-calc-reset]").click(); await wait(400);
     chk("then the example figures are back", need() !== "\u20b1522,000" && !q('[name="lrcn-once-0"]'), need());
+    // Numbers far too big for a small business, and a half month, still read well.
+    openAll(); ["build", "rent", "staff", "wage"].forEach(n => type(q('[name="lrc-' + n + '"]'), "999999999999")); await wait(700);
+    const sums = qa(".lr-cstrip b").map(n => n.textContent);
+    chk("a sum far too big is capped and still fits its bar", q('[name="lrc-staff"]').value === "500" && sums.every(t => /^[\u2212]?\u20b1[\d.,]+( million| billion| trillion)?$/.test(t) && t.length <= 16) && qa(".lr-cstrip b").every(n => n.scrollWidth <= n.clientWidth + 1), sums.join(" | ") + " staff " + q('[name="lrc-staff"]').value);
+    type(q('[name="lrc-reserve"]'), "1.5"); await wait(300);
+    chk("a half month of bills has its line", /Bills for the first 1\.5 months|Bayarin sa unang 1\.5 buwan/.test(text(".lr-plan")), "");
   } catch (e) {
     chk("test ran without error", false, String(e && e.stack || e));
   } finally {

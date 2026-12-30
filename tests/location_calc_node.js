@@ -24,6 +24,7 @@ c("the report's question on opening uses it too, with no budget in the order", (
 
 /* ---- what a person types ---- */
 c("amounts are read the way people write them", [["15000", 15000], ["15,000", 15000], ["\u20b115,000", 15000], ["15k", 15000], ["1.5 million", 1500000], ["", 0], ["12.50", 12.5]].every(([t, v]) => C.read(t) === v), ["15000", "15,000", "15k", "1.5 million", "", "12.50"].map(C.read).join());
+c("one box takes a billion at most, and big sums are said in billions", C.read("999999999999") === 1e9 && C.peso(3.146e12) === "\u20b13.15 trillion" && C.peso(2.5e9) === "\u20b12.5 billion" && C.peso(1.19e6) === "\u20b11.19 million", C.peso(2.5e9));
 c("words without a number change nothing", C.read("ask Mang Jun") === null);
 c("a number is shown with commas and centavos only when it has them", C.show(1234567) === "1,234,567" && C.show(3.75) === "3.75" && C.show(12.5) === "12.50" && C.show(0) === "" && C.show(1.999) === "2");
 c("the slider always reaches past the sales that pay the bills and past the plan", [[1, 5], [49, 68], [900, 100], [3, 0], [Infinity, 40]].every(([e, q]) => { const t = C.top({ qty: q }, e); return t >= q && (!isFinite(e) || t >= e) && t >= 10; }));

@@ -1366,6 +1366,8 @@ ul.lr-chips li { padding: .3rem .7rem; border: 1px solid var(--sf-line); border-
 @media (max-width: 999px) {
   .lr-cstrip { position: sticky; top: var(--lr-head); z-index: 5; }
   .lr-cstuck .lr-cthumb { display: block; }
+  .lr-clong b, .lr-cstuck.lr-clong b { font-size: 1rem; letter-spacing: -.035em; } .lr-clong .lr-cthumb, .lr-cstuck.lr-clong .lr-cthumb { display: none; }
+  @media (max-width: 360px) { .lr .lr-cstrip { gap: .5rem; padding-inline: .7rem; } .lr-cstrip p + p { padding-left: .5rem; } .lr-cstrip b { font-size: 1.0625rem; } .lr-cstrip span { font-size: .8125rem; } .lr-cstuck .lr-cthumb { display: none; } }
   .lr .lr-cstuck p { flex: 1 1 auto; } .lr-cstuck span { font-size: .875rem; white-space: nowrap; } .lr-cstuck b { font-size: 1.125rem; }
   .lr-cin :is(input, select, summary, button) { scroll-margin-top: 11rem; }
 }
