@@ -747,15 +747,23 @@ body.office-new #content .office-switch-row, body.office-new #content .office-sw
   .office-find-box { width: 100%; height: 100%; max-height: none; border-radius: 0; padding-top: env(safe-area-inset-top, 0px); }
 }
 @media print { .office-tools, .office-tabs, .office-nav, .office-find { display: none !important; } }
-@media (max-width: 760px) {
-  .office-look { grid-template-columns: minmax(0, 1fr); }
-  .office-log { grid-template-columns: 78px minmax(0, 1fr); padding: 12px; }
-  .office-clients .hero { gap: 12px; }
-  .office-calc { display: flex; flex-direction: column; align-items: stretch; gap: 16px; }
+/* Beside the menu there is room for the form or the answer, not both: a tablet reads them as a phone does. */
+@media (max-width: 1099px) {
+  .office-calc { --office-top: 72px; display: flex; flex-direction: column; align-items: stretch; gap: 16px; }
   .office-answer { position: sticky; top: calc(var(--office-top, 60px) + 6px); z-index: 20; order: -1; padding: 12px 16px; background: var(--surface); border: 2px solid var(--accent); box-shadow: 0 10px 24px rgba(16, 24, 40, .12); }
   .office-answer b { font-size: 26px; }
   .office-answer em { font-size: 15px; }
   .office-calc-more { padding-top: 0; }
+  .invest-answer .office-answer { position: static; order: 0; }
+  .invest-answer .office-answer b { font-size: 32px; }
+  .invest .office-stepbar span { display: none; }
+  .invest .office-stepbar i { width: 32px; height: 32px; }
+}
+@media (max-width: 760px) {
+  .office-calc { --office-top: 60px; }
+  .office-look { grid-template-columns: minmax(0, 1fr); }
+  .office-log { grid-template-columns: 78px minmax(0, 1fr); padding: 12px; }
+  .office-clients .hero { gap: 12px; }
   .office-ranks.is-saved li { flex-direction: column; align-items: stretch; }
   .office-find-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .office-find-row > .btn, .office-find-row > .is-wide, .office-find-row.is-found > * { grid-column: 1 / -1; }
@@ -777,6 +785,4 @@ body.office-new #content .office-switch-row, body.office-new #content .office-sw
   .office-clients .adj-grid em { display: block; margin: 2px 0 0; }
   .invest .appr-top > div:not(.actions-more) { order: 0; flex: 1 1 0; }
   .fz-slide { grid-template-columns: minmax(0, 1fr) 124px; gap: 12px; }
-  .invest-answer .office-answer { position: static; order: 0; }
-  .invest-answer .office-answer b { font-size: 32px; }
 }
