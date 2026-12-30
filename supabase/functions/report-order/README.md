@@ -292,16 +292,21 @@ raise `?v=` in `lookInside()`.
 ## Eleven questions first, proof below
 
 The report opens with the score and **eleven plain questions**, each with one mark (Good, Careful,
-Problem, You check). Everything else is proof, folded under its finding. A tap on "See the proof"
-opens it; one button opens every section. The page, pages 1 and 2 of the PDF and the sheet
-"Eleven questions" read the same list from `js/location_brief.js`.
+Problem, You check). The page, pages 1 and 2 of the PDF and the sheet "Eleven questions" read the same list
+from `js/location_brief.js`.
 
-**The answers are drawn as one picture.** `js/location_info.js` turns each question that has a figure into a
-panel: one big figure, one drawing, one sentence. The page (`js/location_scene.js`) and page 1 of the PDF draw the
-same panels from it. A question without a figure (is it allowed there?) stays a line of text under them.
+**On the page each question is one closed line**: the question, the mark and the short answer. A tap opens its
+picture, one sentence and "See the proof". Under the questions stands the start-up calculator, and everything else
+(maps, people, shops, roads, costs, papers) waits behind one button, "See all the details". "See the proof" opens
+that button and the right section. So the page is four things: the score, the questions, the calculator, the details.
+The PDF keeps every figure.
 
-- The ranking opens the picture and what to do next closes it. The customer's own idea is shown with its
-  true place in the ranking even when it is far down.
+**The answers have pictures.** `js/location_info.js` turns each question that has a figure into a
+panel: one big figure, one drawing, one sentence. The page (`js/location_scene.js`) draws it inside the line, page 1
+of the PDF draws them all as one picture. A question without a figure (is it allowed there?) is text only.
+
+- The ranking and what to do next stand beside the questions (below them on a phone). The customer's own idea is
+  shown with its true place in the ranking even when it is far down.
 - Small counts are rows of the thing itself, a shop or a person, with the number always written
   beside them. A person can stand for 10 or 1,000 people; the panel says how many. Counts too large
   for a row are bars.
@@ -764,6 +769,19 @@ the PDF and the spreadsheet leave its section out.
 | `drivers` | Malls, factories, ports and the rest within 10 km | `drivers.py` |
 | `economy`, `location.volcano` | Town and region growth, prices, loans, jobs; the nearest active volcano | `economy.js`, `economy.json`, `towns.csv`, `volcanoes.csv` |
 | `businesses[].start`, `what_if` | Published startup costs with their sources; what could change at the spot | `js/location_money.js`, `draft_report.js` |
+
+**The start-up calculator** (`js/location_calc.js`, sums in `js/location_money.js`) lets the customer type every
+figure of their start: what is paid once, what is paid every month, what is sold, and the money they have, with up
+to eight lines of their own in each cost group. It answers with the money to open, how much is short, the sales
+that pay the bills, and what a month leaves. The same figures go into the PDF and the spreadsheet. It also stands
+on a page of its own, `#/location-report?step=calculator`, free and without an order, in English and Filipino.
+
+- The first figures are examples and say so. A cost with no published figure starts at nothing, never at a guess.
+- Money borrowed is not counted as their own money to win back, because its payment is already in the bills. When
+  money is borrowed and no payment is typed, the page says that it is missing.
+- It says "worked out from the figures you see here", never what a business will earn.
+- What is typed stays on the customer's device. "Start over" asks once more.
+- Tests: `tests/location_calc_node.js`, `tests/location_calc_e2e.js`.
 
 A report with its pictures is 90 to 200 KB. The function takes up to 450 KB (`REPORT_MAX_BYTES`), and
 migration 0024 holds the same line in the table. Drawings are letters and numbers only, and the photo

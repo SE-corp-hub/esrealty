@@ -26,6 +26,154 @@
   var NOTICE_VERSION = "2026-12-27";
 
   var FIL = {
+    // The start-up calculator (js/location_calc.js)
+    "Setup and equipment": "Setup at kagamitan",
+    "Building or renovation": "Pagpapatayo o renovation",
+    "Building": "Pagpapatayo",
+    "Renovation": "Renovation",
+    "Tearing down and building": "Paggiba at pagpapatayo",
+    "First stock": "Unang paninda",
+    "If it is not in the cost above": "Kung wala pa sa halaga sa itaas",
+    "Permits and registration": "Mga permit at rehistro",
+    "DTI, barangay, mayor\u2019s permit, BIR": "DTI, barangay, mayor\u2019s permit, BIR",
+    "Signs and opening day": "Karatula at araw ng pagbubukas",
+    "Months of rent paid ahead": "Ilang buwang upa ang paunang bayad",
+    "Deposit and advance": "Deposit at advance",
+    "Months of bills kept in cash": "Ilang buwang gastos ang itatabi",
+    "For the slow first months": "Para sa mga unang buwang mahina pa",
+    "Rent": "Upa",
+    "Workers you pay": "Mga tauhang sinusuwelduhan",
+    "Pay a day for each worker": "Suweldo kada araw ng bawat tauhan",
+    "13th month and benefits are added": "Idinadagdag na ang 13th month at benepisyo",
+    "Electricity, water and other bills": "Kuryente, tubig at iba pang bayarin",
+    "Internet and phone": "Internet at telepono",
+    "Repairs and supplies": "Pagkukumpuni at mga gamit",
+    "Ads and promos": "Ads at promo",
+    "Loan payment": "Hulog sa utang",
+    "Your own pay": "Sarili mong suweldo",
+    "Your own money": "Sarili mong pera",
+    "Money you will borrow": "Perang uutangin mo",
+    "Type its payment under \u201cPay every month\u201d": "Ilagay ang hulog nito sa \u201cBayarin buwan-buwan\u201d",
+    "Not known yet": "Hindi pa alam",
+    "What is it?": "Ano ito?",
+    "Amount in pesos": "Halaga sa piso",
+    "Take this line off": "Alisin ang linyang ito",
+    "Add your own cost": "Magdagdag ng sarili mong gastos",
+    "{sum} a month": "{sum} kada buwan",
+    "{price} each": "{price} bawat isa",
+    "Not typed yet": "Hindi pa nailalagay",
+    "Pay once, before you open": "Isang beses, bago magbukas",
+    "Pay every month": "Bayarin buwan-buwan",
+    "What you sell": "Ang ibinebenta mo",
+    "The money you have": "Ang perang hawak mo",
+    "How many {units} a month": "Ilang {units} kada buwan",
+    "How many {units} a day": "Ilang {units} kada araw",
+    "Price for each {unit}": "Presyo ng bawat {unit}",
+    "What each {unit} costs you": "Puhunan mo sa bawat {unit}",
+    "Goods, ingredients, packaging": "Paninda, sangkap, lalagyan",
+    "Days open a month": "Ilang araw bukas kada buwan",
+    "You need, to open": "Kailangan mo para makapagbukas",
+    "Everything else": "Lahat ng iba pa",
+    "The equipment is not in it yet. Ask a supplier for a price and type it in.": "Wala pa rito ang kagamitan. Magtanong ng presyo sa supplier at ilagay ito.",
+    "You are {sum} short.": "Kulang ka ng {sum}.",
+    "You have enough.": "Sapat ang pera mo.",
+    "You have enough, with {sum} to spare.": "Sapat ang pera mo, may matitira pang {sum}.",
+    "Rent deposit and advance": "Deposit at advance sa upa",
+    "Bills for the first month": "Bayarin sa unang buwan",
+    "Bills for the first two months": "Bayarin sa unang dalawang buwan",
+    "Bills for the first three months": "Bayarin sa unang tatlong buwan",
+    "Other": "Iba pa",
+    "Bills for the first four months": "Bayarin sa unang apat na buwan",
+    "Bills for the first five months": "Bayarin sa unang limang buwan",
+    "Bills for the first six months": "Bayarin sa unang anim na buwan",
+    "Bills for the first {n} months": "Bayarin sa unang {n} buwan",
+    "Building work": "Pagpapagawa ng gusali",
+    "The payment for the loan is not in it yet.": "Wala pa rito ang hulog sa utang.",
+    "Slow month": "Mahinang buwan",
+    "As planned": "Ayon sa plano",
+    "Busy month": "Malakas na buwan",
+    "Rent goes up 20%": "Tumaas ng 20% ang upa",
+    "Supplies cost 10% more": "Tumaas ng 10% ang presyo ng paninda",
+    "Wages go up 10%": "Tumaas ng 10% ang sahod",
+    "The money you put in does not come back.": "Hindi babalik ang perang inilabas mo.",
+    "Your money is back after more than 20 years.": "Mababawi mo ang pera pagkalipas ng mahigit 20 taon.",
+    "Your money is back in about {n} years.": "Mababawi mo ang pera sa loob ng mga {n} taon.",
+    "Your money is back in about 1 month.": "Mababawi mo ang pera sa loob ng mga 1 buwan.",
+    "Your money is back in about {n} months.": "Mababawi mo ang pera sa loob ng mga {n} buwan.",
+    "Drag to try more or fewer sales": "I-drag para subukan ang mas marami o mas kaunting benta",
+    "Pays the bills": "Bayad na ang gastos",
+    "This price does not cover what each one costs you.": "Hindi sapat ang presyong ito sa puhunan mo sa bawat isa.",
+    "{units} {per} pay the bills": "{units} {per} ang bubuo sa gastos",
+    "a day": "kada araw",
+    "a month": "kada buwan",
+    "If you sell": "Kung makabenta ka ng",
+    "Sales in a month": "Benta sa isang buwan",
+    "What the goods cost you": "Puhunan sa paninda",
+    "Bills": "Mga bayarin",
+    "left each month, before tax": "ang natitira kada buwan, bago ang buwis",
+    "short each month": "ang kulang kada buwan",
+    "In a slow month, with 3 in 10 fewer sales, {sum} is left.": "Sa mahinang buwan, kung 3 sa 10 benta ang mawala, {sum} ang matitira.",
+    "In a slow month, with 3 in 10 fewer sales, you are {sum} short.": "Sa mahinang buwan, kung 3 sa 10 benta ang mawala, kulang ka ng {sum}.",
+    "Worked out from the figures you see here. It is not a forecast or a promise of income. Income tax is not in it.": "Kinuwenta mula sa mga numerong nakikita mo rito. Hindi ito hula o pangako ng kita. Wala pa rito ang income tax.",
+    "Start from a published example": "Magsimula sa isang nailathalang halimbawa",
+    "Not in it:": "Wala rito:",
+    "The published cost is for a whole new building. You have one, so type your own price for the furniture and the equipment.": "Ang nailathalang halaga ay para sa buong bagong gusali. Mayroon ka na nito, kaya ilagay ang sarili mong presyo ng gamit at kagamitan.",
+    "No start-up cost is published for this business. Ask a supplier for a price and type it in.": "Walang nailathalang puhunan para sa negosyong ito. Magtanong ng presyo sa supplier at ilagay ito.",
+    "The published cost already holds the building work.": "Kasama na sa nailathalang halaga ang pagpapatayo.",
+    "Your own figures, kept on this device.": "Sarili mong mga numero, nakatabi sa device na ito.",
+    "These are examples. Change them to yours.": "Mga halimbawa ito. Palitan ng sa iyo.",
+    "Tap again to clear your figures": "Pindutin ulit para burahin ang mga numero mo",
+    "Your business": "Ang negosyo mo",
+    "your idea": "ideya mo",
+    "Something else": "Iba pa",
+    "Start-up calculator": "Calculator ng puhunan",
+    "Work out your start": "Kuwentahin ang simula mo",
+    "Type what you will spend and sell. The answer changes as you type.": "Ilagay ang gagastusin at ibebenta mo. Nagbabago ang sagot habang nagta-type ka.",
+    "See slow and busy months": "Tingnan ang mahina at malakas na buwan",
+    "Next, check the place.": "Sunod, suriin ang lugar.",
+    "The location report shows who lives nearby, who sells the same, and how customers get there.": "Ipinapakita ng location report kung sino ang nakatira sa malapit, sino ang nagbebenta ng pareho, at paano makakarating ang mga customer.",
+    "Check a location": "Suriin ang isang lokasyon",
+    "Plan your costs first": "Kuwentahin muna ang gastos",
+    "Free calculator, no order needed": "Libreng calculator, hindi kailangang umorder",
+    "See all the details": "Tingnan ang lahat ng detalye",
+    "Maps, people, shops nearby, roads, costs and papers": "Mga mapa, tao, kalapit na tindahan, kalsada, gastos at papeles",
+    "Made from maps and public statistics. It is not an appraisal, a feasibility study or a promise of income.": "Gawa mula sa mga mapa at pampublikong estadistika. Hindi ito appraisal, feasibility study o pangako ng kita.",
+    "customers": "customer",
+    "customer": "customer",
+    "load": "load",
+    "session": "session",
+    "booking": "booking",
+    "event": "event",
+    "unit": "unit",
+    "jug": "galon",
+    "jugs": "galon",
+    "tanks": "tangke",
+    "tank": "tangke",
+    "jobs": "trabaho",
+    "job": "trabaho",
+    "loads": "load",
+    "sessions": "session",
+    "rooms": "kuwarto",
+    "room": "kuwarto",
+    "cups": "baso",
+    "cup": "baso",
+    "patients": "pasyente",
+    "patient": "pasyente",
+    "visits": "bisita",
+    "visit": "bisita",
+    "students": "estudyante",
+    "student": "estudyante",
+    "vehicles": "sasakyan",
+    "vehicle": "sasakyan",
+    "bookings": "booking",
+    "room nights": "gabi ng kuwarto",
+    "room night": "gabi ng kuwarto",
+    "nights": "gabi",
+    "night": "gabi",
+    "events": "event",
+    "hours": "oras",
+    "hour": "oras",
+    "units": "unit",
     "Your report so far": "Ang report mo sa ngayon",
     "Type your barangay or town": "I-type ang barangay o bayan mo",
     "No barangay by that name. Check the spelling, or use the lists.": "Walang barangay na ganyan ang pangalan. Tingnan ang spelling, o gamitin ang mga listahan.",
@@ -1453,7 +1601,7 @@
   var scenePage = null;
   function scenes() {
     var S = window.ESREALTY_LR_SCENE;
-    if (!scenePage && S) scenePage = S.page({ esc: esc, ico: ico, bar: bar, nice: nice });
+    if (!scenePage && S) scenePage = S.page({ esc: esc, ico: ico, bar: bar, nice: nice, E: E, T: T, kind: function (key) { return key === "other" ? T("Something else") : kindName(key); } });
     return scenePage;
   }
   /* The live Google Maps list of a paid report (js/location_google.js). The sample and the staff preview have none. */
@@ -1465,8 +1613,22 @@
   }
   /* The report on the screen, for the parts that answer to taps and typing. */
   function openReport() {
+    if (soloNow()) return scenes() && root ? { r: soloReport(), no: "plan", lot: {}, goal: {}, root: root, solo: true } : null;
     var r = routeNow && routeNow.path === "report/sample" ? sample : order && (order.report || order.quick);
     return r && root ? { r: r, no: (r.about || {}).order_no || "", lot: lotOf(routeNow.path === "report/sample" ? example(r) : order), goal: ((routeNow.path === "report/sample" ? example(r) : order) || {}).goal || {}, root: root } : null;
+  }
+  /* The calculator on a page of its own: every business we have figures for, and no place. */
+  var soloWas = null;
+  function soloNow() { return !!routeNow && routeNow.path === "location-report" && routeNow.params.get("step") === "calculator"; }
+  function soloReport() {
+    var M = window.ESREALTY_LR_MONEY, area = (form.place || {}).region || "Calabarzon";
+    if (!soloWas || soloWas.place.region !== area) soloWas = { about: {}, place: { region: area }, businesses: Object.keys(M.RUN).map(function (k) { return { name: k, start: M.start(k) }; }).sort(function (a, b) { return nice(a.name) < nice(b.name) ? -1 : 1; }).concat([{ name: "other", start: [] }]) };
+    return soloWas;
+  }
+  function stepCalculator() {
+    var sc = scenes(), html = sc && window.ESREALTY_LR_MONEY ? sc.solo(soloReport(), "plan") : "";
+    return '<div class="lr-solo">' + (html || '<h1>' + E("Part of this page did not load") + '</h1><p class="lr-lede">' + E("Check your connection, then open the page again. Your answers are kept.") + '</p>') +
+      '<div class="lr-cnext"><p><b>' + E("Next, check the place.") + '</b> ' + E("The location report shows who lives nearby, who sells the same, and how customers get there.") + '</p><a class="lr-btn lr-btn-primary" href="#/location-report">' + E("Check a location") + '</a></div></div>';
   }
   /* The sample has no order: its made-up lot and question are kept in the report itself. */
   function example(r) { return ((r || {}).about || {}).sample_order || null; }
@@ -1619,8 +1781,10 @@
       '<div class="lr-fields" data-lr-more="buy"' + shut(p.tenure !== "buy") + '>' + money("price", "Asking price", "for example 2.5 million", l.price) + '</div></div>' +
       '<div data-lr-ask="use_now"' + shut(!(here && l.tenure)) + '>' + tiles("use_now", "What is there now?", PLACE.NOW, l.use_now) + '</div>' +
       '<div data-lr-ask="work"' + shut(!(here && l.tenure && p.on)) + '>' + (w.length ? tiles("work", "Do you need to build?", w, l.work) : "") + '</div>' +
-      dock(0, '<button type="submit" class="lr-btn lr-btn-primary">' + E("Continue") + '</button>', '<p data-lr-sum role="status">' + placeSum() + '</p>', true) + '</form>');
+      dock(0, '<button type="submit" class="lr-btn lr-btn-primary">' + E("Continue") + '</button>', '<p data-lr-sum role="status">' + placeSum() + '</p>', true) + '</form>' + calcLink());
   }
+  /* The way to the calculator, for those who have an idea and no place yet. */
+  function calcLink() { return '<a class="lr-calclink" href="#/location-report?step=calculator">' + ico("wallet") + '<span><b>' + E("Plan your costs first") + '</b><small>' + E("Free calculator, no order needed") + '</small></span></a>'; }
   function placeSum() { if (form.lat == null) return E(areaNext()); var a = PLACE.labels(form.lot).map(function (x) { return T(x); }); return a.length ? '<b>' + esc(a[0]) + '</b>' + (a.length > 1 ? ". " + esc(a.slice(1).join(". ")) : "") : E("Whose place it is comes first."); }
   /* Shows the questions that follow from the answers so far. */
   function paintAsks(f) {
@@ -2025,7 +2189,7 @@
   var FOLD_ICON = { yours: "wallet", land: "slope", biz: "rank", people: "people", demand: "search", drivers: "building", traffic: "car", place: "slope", money: "wallet", economy: "signal", papers: "doc" };
   function fold(html) { return html.replace(/^<section class="lr-proof" id="lr-s-([\w-]+)"><h2>([\s\S]*?)<\/h2>([\s\S]*)<\/section>$/, function (all, id, head, body) { return '<details class="lr-proof lr-fold" id="lr-s-' + id + '"><summary>' + ico(FOLD_ICON[id] || "doc") + '<h2>' + head + '</h2></summary>' + body + '</details>'; }); }
   /* Opens a section with everything it sits in, and says how the button that opens all of them stands. */
-  function unfold(el) { for (; el && el !== root; el = el.parentNode) if (el.classList && el.classList.contains("lr-fold")) el.open = true; }
+  function unfold(el) { for (; el && el !== root; el = el.parentNode) if (el.tagName === "DETAILS") el.open = true; }
   function reportPage(r, o, plain, quick) {
     if (!IDEA) loadIdea();
     var H = findings(r), S = scenes(), no = (r.about || {}).order_no || "", lot = lotOf(o || example(r)), own = !!o;
@@ -2078,9 +2242,10 @@
     var sl = Number(loc.slope_pct);
     var tiles = [loc.slope_pct != null ? ["slope", sl < 3 ? "Flat" : sl < 8 ? "Gentle slope" : sl < 18 ? "Sloping" : "Steep", "the ground nearby"] : null,
       loc.buildings_1km != null ? ["building", num(loc.buildings_1km), "buildings within 1 km"] : null, !r.access && (loc.roads || []).length ? ["road", num(loc.roads[0].m) + " m", "to the nearest road"] : null].filter(Boolean);
-    var parts = S ? { cover: S.cover(r), see: S.see(r, no, own), way: S.way(r, no, lot), yours: S.yours(r, no, lot), land: S.land(r, no, lot), map: S.map(r, no), demand: S.demand(r, no, lot), traffic: S.traffic(r, no, own), money: S.money(r, no, lot), change: S.whatIf(r), brief: S.brief(r, no, lot, (o || example(r) || {}).goal || {}), drivers: S.drivers(r, no), economy: S.economy(r), papers: S.papers(r, no, lot) } : { cover: "", see: "", way: "", yours: "", land: "", map: "", demand: "", traffic: "", money: "", change: "", brief: "", drivers: "", economy: "", papers: "" };
+    var parts = S ? { cover: S.cover(r), see: S.see(r, no, own), way: S.way(r, no, lot), yours: S.yours(r, no, lot), land: S.land(r, no, lot), map: S.map(r, no), demand: S.demand(r, no, lot), traffic: S.traffic(r, no, own), money: S.money(r, no, lot), change: S.whatIf(r), brief: S.brief(r, no, lot, (o || example(r) || {}).goal || {}), drivers: S.drivers(r, no), economy: S.economy(r), papers: S.papers(r, no, lot), plan: plain ? "" : S.plan(r, no, lot) } : { cover: "", see: "", way: "", yours: "", land: "", map: "", demand: "", traffic: "", money: "", change: "", brief: "", drivers: "", economy: "", papers: "" };
     var jump = [["see", "Location", parts.see], ["way", "Getting there", parts.way], ["yours", "Your plan", parts.yours], ["land", PLACE && PLACE.of(lot).inside ? "Your space" : "Your lot", parts.land], ["biz", "Businesses", 1], ["map", "Competitors", parts.map], ["people", "People", 1], ["demand", "Demand", parts.demand], ["drivers", "Big places", parts.drivers], ["traffic", "Traffic", parts.traffic], ["place", "The ground", 1], ["money", "Money and risk", parts.money], ["economy", "Economy", parts.economy], ["papers", "Papers", parts.papers], ["next", "Next steps", 1]].filter(function (j) { return j[2]; });
-    var tight = !!parts.brief && !plain && !(window.matchMedia && window.matchMedia("(min-width: 1000px)").matches);
+    // The answer, what to do and the calculator stand open. Everything that proves them waits behind one button.
+    var tight = !!parts.brief && !plain;
     // The files, or the way to order one like it, stay in reach at the bottom of the screen.
     var actions = plain ? "" : o ? dock(0, '<button type="button" class="lr-btn lr-btn-primary" data-lr-pdf>' + ico("download") + E("Download PDF") + '</button><button type="button" class="lr-btn lr-btn-quiet" data-lr-xlsx aria-label="' + E("Download spreadsheet") + '">' + E("Spreadsheet") + '</button><p class="lr-status" data-lr-dl-status role="status">' + (inApp() ? E("Inside Facebook or Messenger a file may not save. Open this page in Chrome or Safari.") : "") + '</p>')
       : dock(0, '<a class="lr-btn lr-btn-primary" href="#/location-report">' + E("Order a report") + '</a>', '<p>' + E("Get one for your lot.") + '</p>');
@@ -2102,8 +2267,8 @@
       '<svg class="lr-dial" viewBox="0 0 120 120" aria-hidden="true"><path class="lr-dial-track" pathLength="100" d="M26.1 93.9A48 48 0 1 1 93.9 93.9"/><path class="lr-dial-fill" pathLength="100" d="M26.1 93.9A48 48 0 1 1 93.9 93.9" style="stroke-dashoffset:' + (100 - score) + '"/></svg>' +
       '<b data-lr-count="' + esc(score) + '">' + esc(v.score) + '</b><span>out of 100</span></div>') +
       '<div class="lr-top-text"><p class="lr-where">' + ico("pin") + '<span>' + esc(placeLabel(p)) + '</span></p><h1>' + esc(v.sentence || "") + '</h1>' +
-      '<p class="lr-pills"><span class="lr-conf lr-grade"><b>' + (lighter ? "Lighter report" : grade) + '</b></span><span class="lr-conf lr-conf-' + esc(v.confidence) + '">' + dots(conf[1]) + '<b>' + esc(conf[0]) + '</b></span></p>' + why + '</div></div></header>' + parts.brief +
-      '<div class="lr-body"><nav class="lr-jump" aria-label="Report sections">' + jump.map(function (j) { return '<button type="button" data-lr-jump="lr-s-' + j[0] + '">' + j[1] + '</button>'; }).join("") + '</nav><div class="lr-main">' + parts.see + parts.way + (tight ? "" : parts.yours + parts.land) + (parts.brief ? '<div class="lr-folds-head"><h2>More proof</h2><button type="button" class="lr-link" data-lr-openall aria-expanded="false">Open every section</button></div>' : "") + [tight ? parts.yours : "", tight ? parts.land : "",
+      '<p class="lr-pills"><span class="lr-conf lr-grade"><b>' + (lighter ? "Lighter report" : grade) + '</b></span><span class="lr-conf lr-conf-' + esc(v.confidence) + '">' + dots(conf[1]) + '<b>' + esc(conf[0]) + '</b></span></p>' + why + '</div></div></header>' + parts.brief + (parts.plan || "") +
+      (tight ? '<details class="lr-all"><summary><span><b>' + E("See all the details") + '</b><small>' + E("Maps, people, shops nearby, roads, costs and papers") + '</small></span></summary>' : "") + '<div class="lr-body"><nav class="lr-jump" aria-label="Report sections">' + jump.map(function (j) { return '<button type="button" data-lr-jump="lr-s-' + j[0] + '">' + j[1] + '</button>'; }).join("") + '</nav><div class="lr-main">' + parts.see + parts.way + (tight ? "" : parts.yours + parts.land) + (parts.brief ? '<div class="lr-folds-head"><h2>More proof</h2><button type="button" class="lr-link" data-lr-openall aria-expanded="false">Open every section</button></div>' : "") + [tight ? parts.yours : "", tight ? parts.land : "",
       '<section class="lr-proof" id="lr-s-biz"><h2>' + esc(H.biz) + '</h2><p class="lr-fine">' + (lighter ? "This lighter report sorts micro businesses, the kind run by up to nine people, by the people who live within a walk of the spot. It does not compare the shops nearby. Count them on foot with the sheet below." : "This report ranks micro businesses, the kind run by up to nine people. Customers are counted within 1 km or less, because they walk. A business ranks high when enough people live within a walk of it and few like it are there.") + '</p>' + compare + parts.map + (own && googleList() && (r.businesses || []).length ? googleList().box(!!o.google_key, !!SHOPS && SHOPS.thin(r), lighter) : "") +
       '<h3>' + (lighter ? "The first " : "Why the top ") + (biz.length >= 3 ? "three" : biz.length === 2 ? "two" : "one") + (lighter ? " by people" : "") + '</h3><ol class="lr-bizlist">' + bizTop + '</ol>' +
       (bizRest ? '<details class="lr-morebiz"><summary>Show ' + (biz.length - 3) + ' more businesses</summary><ol class="lr-bizlist" start="4">' + bizRest + '</ol></details>' : "") + '</section>',
@@ -2123,9 +2288,9 @@
       ((ch.visit_checklist || []).length ? '<h3>Site-visit checklist</h3><ul class="lr-checklist">' + ch.visit_checklist.map(function (s, i) { return '<li><label><input type="checkbox" data-lr-tick="' + i + '"><span>' + esc(s) + '</span></label></li>'; }).join("") + '</ul>' : "") +
       ((ch.avoid || []).length ? '<h3>What to avoid</h3>' + list(ch.avoid, "cross") : "") +
       ((ch.land_facts || []).length ? '<details><summary>Facts about the land</summary>' + list(ch.land_facts) + '</details>' : "") +
-      '<h3>Limits of this report</h3><div class="lr-fine">' + list(ch.limits) + '</div></section>' + after +
+      '<h3>Limits of this report</h3><div class="lr-fine">' + list(ch.limits) + '</div></section>' + (tight ? '</div></div></details><p class="lr-fine lr-limit">' + E("Made from maps and public statistics. It is not an appraisal, a feasibility study or a promise of income.") + '</p><div class="lr-tail">' : "") + after +
       '<footer class="lr-foot"><p>Report ' + esc(a.order_no || "") + ', ' + (quick ? "quick version, not yet checked by a person" : 'version ' + esc(a.version || 1)) + ', made ' + esc(a.made_on || "") + '. Map release ' + esc(a.map_release || "") + (a.census_year ? ". Census " + esc(a.census_year) : "") + '.</p>' +
-      ((a.sources || []).length ? '<details><summary>Where the figures come from</summary><ul class="lr-plain">' + a.sources.map(function (s) { return '<li>' + esc(s.name) + (s.date ? " (" + esc(s.date) + ")" : "") + '</li>'; }).join("") + '</ul></details>' : "") + '</footer></div></div>' + actions + '</article>';
+      ((a.sources || []).length ? '<details><summary>Where the figures come from</summary><ul class="lr-plain">' + a.sources.map(function (s) { return '<li>' + esc(s.name) + (s.date ? " (" + esc(s.date) + ")" : "") + '</li>'; }).join("") + '</ul></details>' : "") + '</footer></div>' + (tight ? "" : '</div>') + actions + '</article>';
   }
   /* ---------------- render and wire ---------------- */
   function inner() {
@@ -2135,6 +2300,7 @@
     if (r.path.indexOf("report/") === 0) { var k = parseKey(r.path); return k ? statusPage(k) : ordersHome(); }
     var step = r.params.get("step") || "1";
     if (step === "quote") return quoteStep();
+    if (step === "calculator") return stepCalculator();
     if (r.params.get("change")) return stepChange(r.params.get("change"));
     if (!(PLACE && LAND)) return '<section class="lr-step"><h1>' + E("Part of this page did not load") + '</h1><p class="lr-lede">' + E("Check your connection, then open the page again. Your answers are kept.") + '</p></section>';
     // Nobody lands on a step whose questions need the answers of the one before.
@@ -2242,7 +2408,7 @@
     var lotForm = root.querySelector("[data-lr-lot]"); if (lotForm) foldAnswered(lotForm);
     paintChosen();
     animate();
-    var sc = scenes(), open = sc && r.path.indexOf("report/") === 0 && openReport();
+    var sc = scenes(), open = sc && (r.path.indexOf("report/") === 0 || soloNow()) && openReport();
     if (open) sc.bind(open);
     if (googleList() && r.path.indexOf("report/") === 0) googleList().bind(root, (order && (order.report || order.quick)) || {}, order && order.google_key);
     var first = root.querySelector("h1");
@@ -2422,7 +2588,7 @@
     } else if (t.hasAttribute("data-lr-pdf") || t.hasAttribute("data-lr-xlsx")) {
       var ds = root.querySelector("[data-lr-dl-status]"), pdf = t.hasAttribute("data-lr-pdf");
       say(ds, pdf ? T("Making the PDF…") : ""); t.disabled = true;
-      U.loadScriptOnce("js/location_report_pdf.js?v=17", "ESREALTY_LR_PDF").then(function (m) { return pdf ? m.pdf(order.report || order.quick, pageLink(), order) : m.xlsx(order.report || order.quick, order); })
+      U.loadScriptOnce("js/location_report_pdf.js?v=18", "ESREALTY_LR_PDF").then(function (m) { return pdf ? m.pdf(order.report || order.quick, pageLink(), order) : m.xlsx(order.report || order.quick, order); })
         .then(function (file) { say(ds, ""); download(file.bytes, file.name, file.type); }, function (err) { say(ds, (err && err.message) || "Could not make the file. Please try again.", true); })
         .then(function () { t.disabled = false; });
     } else if (t.hasAttribute("data-lr-broker")) {
@@ -2452,7 +2618,7 @@
     if (ev.target.matches("[data-lr-findin]")) { loadNames(); paintFound(); return; }
     if (ev.target.matches("[data-lr-slide]")) { slideSize(ev.target); return; }
     var t = ev.target, sc = scenes(), open = sc && openReport();
-    if (open && (t.type === "number" || /^lrl-/.test(t.name)) && sc.typed(t, open)) return;
+    if (open && (/^lrl-/.test(t.name) || (/^lrc[np]?-/.test(t.name))) && sc.typed(t, open)) return;
     // A tap also sends "input" first; those are read on "change", once the typed size has been put right.
     if (t.form && t.form.matches("[data-lr-lot]") && t.type !== "radio" && t.type !== "checkbox") { if (t.name === sizeNames()[0]) saySize(t.form, true); lotLive(t.form); }
     if (t.form && t.form.matches("[data-lr-your]") && t.type !== "radio") placeLive(t.form);
@@ -2462,7 +2628,7 @@
     if (/^(rent|price)$/.test(ev.target.name) && /^\s*\d{4,}\s*$/.test(ev.target.value)) ev.target.value = num(Number(ev.target.value)); // 15000 reads as 15,000
     if (ev.target.name === "phone" && /^09\d{9}$/.test(ev.target.value.trim())) ev.target.value = ev.target.value.trim().replace(/(\d{4})(\d{3})(\d{4})/, "$1 $2 $3");
     var t = ev.target, sc = scenes(), open = sc && openReport();
-    if (open && ((t.type === "radio" && sc.typed(t, open)) || (t.type === "file" && sc.picked(t, open)))) return;
+    if (open && (sc.changed(t, open) || (t.type === "file" && sc.picked(t, open)))) return;
     if (t.matches("[data-lr-noted]")) { var cs = checks(); form.noted = t.checked && cs ? cs.key : ""; saveForm(); if (t.checked) root.querySelector("[data-lr-noted-err]").textContent = ""; }
     else if (t.name === "shopname" && IDEA) { var gk = IDEA.classify(t.value), sel = t.form.querySelector('[name="shopkind"]'); if (gk.type === "business" && !sel.value) sel.value = gk.key; }
     else if (t.name === "email" && t.form && t.form.matches("[data-lr-pay]")) { var mm = SCREEN && SCREEN.mailMeant(t.value.trim()); if (mm && form.mailOk !== t.value.trim()) sayMail(t.form, mm); else t.form.querySelector('[data-lr-err="email"]').textContent = ""; }
@@ -2481,7 +2647,7 @@
   var cssAdded = false;
   function ensureCss() {
     if (cssAdded) return; cssAdded = true;
-    var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/location_report.css?v=20"; document.head.appendChild(l);
+    var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/location_report.css?v=21"; document.head.appendChild(l);
   }
 
   window.ESREALTY_LOCATION_REPORT = {

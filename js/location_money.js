@@ -10,6 +10,8 @@
  *   WAGE   the highest daily minimum wage of each region, as reported on 1 May 2026.
  *   RUN    example prices and costs to start the calculator with. They are nobody's forecast: the
  *          page marks them as examples and the customer changes them.
+ *   Everything else a customer may pay (first stock, signs, internet, a loan, their own pay, rows of
+ *   their own) starts at nothing and is theirs to type.
  * The calculator never says what a business will earn. It answers "with these numbers, how many
  * customers cover the costs", and shows a slow, a planned and a busy month side by side. */
 (function (root, factory) {
@@ -170,7 +172,9 @@
     // The published option that fits the customer's budget; else the smallest one.
     var fit = able.filter(function (i) { return bud && (bud.high == null || opts[i].low <= bud.high); }), pick = able.indexOf(option) !== -1 ? option : fit.length ? fit[bud.high == null ? fit.length - 1 : 0] : able.length ? able[0] : -1;
     var o = opts[pick], rent = P.tenure === "rent" ? amount(lot.rent) : 0, work = build(key, lot, o);
-    var i = { option: o ? pick : -1, setup: o ? near((o.low + (o.high || o.low)) / 2) : bud ? near(bud.high ? (bud.low + bud.high) / 2 : bud.low) : 0, unit: r[0], monthly: !!r[5], sale: r[1], goods: r[2], staff: r[3], wage: wage(region), other: r[4], rent: rent, days: r[5] ? 1 : 26, aim: AIM[key] || 24, qty: 0 };
+    var i = { option: o ? pick : -1, setup: o ? near((o.low + (o.high || o.low)) / 2) : bud ? near(bud.high ? (bud.low + bud.high) / 2 : bud.low) : 0, unit: r[0], monthly: !!r[5], sale: r[1], goods: r[2], staff: r[3], wage: wage(region), other: r[4], rent: rent, days: r[5] ? 1 : 26, aim: AIM[key] || 24, qty: 0,
+      // What the customer may add. Nothing here is guessed: each stays at nothing until it is typed.
+      stock: 0, signs: 0, permits: PERMITS, deposit: 3, reserve: 3, net: 0, supplies: 0, ads: 0, loan: 0, own: 0, have: 0, borrow: 0, once: [], month: [] };
     // Building work, when the place needs it. A building serves for many years, so the part of the money that
     // goes into it is given eight years to come back; on rented land all of it must be back before the lease ends.
     i.build = work ? near(work.mid) : 0; i.building = P.changes || P.unsure; i.work = P.work;
@@ -179,20 +183,37 @@
     // Not a forecast: the number of sales that would bring the startup money back in the time aimed for.
     i.qty = Math.max(1, Math.ceil(targets(i).aim)); return i;
   }
-  function fixed(i) { return n(i.rent) + n(i.staff) * n(i.wage) * 26 * STAFF_LOAD + n(i.other); }
+  /* Rows the customer added, each { name, pesos }. */
+  function added(list) { return (list || []).filter(function (x) { return n(x.pesos) > 0; }); }
+  function sum(list) { return added(list).reduce(function (t, x) { return t + n(x.pesos); }, 0); }
+  /* Every bill of a month, one line each. Workers count for 26 days with their 13th month and benefits. */
+  function bills(i) {
+    return [["rent", "Rent", n(i.rent)], ["staff", "Workers", n(i.staff) * n(i.wage) * 26 * STAFF_LOAD], ["other", "Electricity, water and other bills", n(i.other)], ["net", "Internet and phone", n(i.net)], ["supplies", "Repairs and supplies", n(i.supplies)], ["ads", "Ads and promos", n(i.ads)], ["loan", "Loan payment", n(i.loan)], ["own", "Your own pay", n(i.own)]]
+      .map(function (x) { return { id: x[0], label: x[1], pesos: x[2] }; }).concat(added(i.month).map(function (x) { return { id: "more", label: x.name || "Other", pesos: n(x.pesos) }; })).filter(function (x) { return x.pesos > 0; });
+  }
+  function fixed(i) { return bills(i).reduce(function (t, x) { return t + x.pesos; }, 0); }
   var WORKS = { "new": "Building", renovate: "Renovation", rebuild: "Tearing down and building" };
+  function monthsOf(v, usual) { return v == null ? usual : n(v); }
+  var FEW = ["", "month", "two months", "three months", "four months", "five months", "six months"];
+  /* " and three months of bills", for a caption under the money to open. */
+  function kept(i) { var w = monthsOf(i.reserve, 3); return w > 0 ? " and " + (w === 1 ? "one month" : FEW[w] || w + " months") + " of bills" : ""; }
   /* Everything needed before and at opening: the setup, permits, the usual three months to a landlord, and
-   * three months of bills in hand while customers find the place. */
+   * three months of bills in hand while customers find the place. The customer changes any of them. */
   function money(i) {
-    var f = fixed(i), lines = [["Setup and equipment", n(i.setup)], [WORKS[i.work] || "Building work", n(i.build)], ["Permits and registration", n(i.setup) || n(i.build) ? PERMITS : 0], ["Rent deposit and advance", 3 * n(i.rent)], ["Bills for the first three months", 3 * f]].filter(function (x) { return x[1] > 0; });
+    var f = fixed(i), wait = monthsOf(i.reserve, 3), paper = i.permits == null ? (n(i.setup) || n(i.build) ? PERMITS : 0) : n(i.permits);
+    var lines = [["Setup and equipment", n(i.setup)], [WORKS[i.work] || "Building work", n(i.build)], ["First stock", n(i.stock)], ["Permits and registration", paper], ["Signs and opening day", n(i.signs)], ["Rent deposit and advance", monthsOf(i.deposit, 3) * n(i.rent)]]
+      .concat(added(i.once).map(function (x) { return [x.name || "Other", n(x.pesos)]; }), [["Bills for the first " + (FEW[wait] || wait + " months"), wait * f]]).filter(function (x) { return x[1] > 0; });
     return { lines: lines.map(function (x) { return { label: x[0], pesos: near(x[1]) }; }), total: near(lines.reduce(function (s, x) { return s + x[1]; }, 0)) };
   }
+  /* The part of the opening money that comes from the customer's own pocket. A loan is paid back by the month,
+   * inside the bills, so counting it here again would count it twice. */
+  function put(i) { return Math.max(0, money(i).total - n(i.borrow)); }
   function margin(i) { return n(i.sale) * (1 - clamp(n(i.goods), 0, 100) / 100); }
   function month(i, qty) { var sales = qty * n(i.sale) * n(i.days), f = fixed(i); return { sales: sales, goods: sales * clamp(n(i.goods), 0, 100) / 100, bills: f, left: qty * margin(i) * n(i.days) - f }; }
   /* Sales a day (or a month) needed to cover the bills, to bring the money back in the time aimed for
    * (two years for most businesses), and to do it in half that time. */
   function targets(i) {
-    var m = margin(i) * n(i.days), f = fixed(i), t = money(i).total, need = function (x) { return m > 0 ? x / m : Infinity; };
+    var m = margin(i) * n(i.days), f = fixed(i), t = put(i), need = function (x) { return m > 0 ? x / m : Infinity; };
     var a = n(i.aim) || 24;
     return { even: need(f), aim: need(f + t / a), fast: need(f + 2 * t / a) };
   }
@@ -203,12 +224,12 @@
    * one more competitor (buyers split evenly between the shops there are). */
   function calc(i, b) {
     b = b || {};
-    var total = money(i).total, q = n(i.qty), t = targets(i), here = n(b.here), keep = (here + 1) / (here + 2);
+    var total = money(i).total, mine = put(i), have = n(i.have) + n(i.borrow), q = n(i.qty), t = targets(i), here = n(b.here), keep = (here + 1) / (here + 2);
     var span = Math.round((n(i.aim) || 24) * 1.5);  // the money line runs half as long again as the aim: three years for most
-    var row = function (id, label, qty, change) { var j = change ? Object.assign({}, i, change) : i, m = month(j, qty); return { id: id, label: label, qty: qty, sales: m.sales, goods: m.goods, bills: m.bills, left: m.left, months: back(total, m.left), end: m.left * span - total }; };
+    var row = function (id, label, qty, change) { var j = change ? Object.assign({}, i, change) : i, m = month(j, qty); return { id: id, label: label, qty: qty, sales: m.sales, goods: m.goods, bills: m.bills, left: m.left, months: back(mine, m.left), end: m.left * span - mine }; };
     var sales = month(i, q).sales, spend = n(b.spending_month);
     return {
-      total: total, targets: t, plan: q, span: span, partial: !(n(i.setup) > 0),  // partial: nobody has said what the setup costs yet
+      total: total, put: mine, have: have, gap: have > 0 ? total - have : null, targets: t, plan: q, span: span, partial: !(n(i.setup) > 0),  // partial: nobody has said what the setup costs yet
       cases: [row("slow", "Slow month", q * 0.7), row("plan", "As planned", q), row("busy", "Busy month", q * 1.3)],
       whatif: [row("rival", "One more competitor opens", q * keep), row("rent", "Rent goes up 20%", q, { rent: n(i.rent) * 1.2 }), row("goods", "Supplies cost 10% more", q, { goods: clamp(n(i.goods) * 1.1, 0, 100) }), row("wage", "Wages go up 10%", q, { wage: n(i.wage) * 1.1 })].filter(function (x) { return (x.id !== "rent" || n(i.rent) > 0) && (x.id !== "wage" || n(i.staff) > 0); }),
       share: spend > 0 ? 100 * sales / spend : null, keep: Math.round(100 * keep),
@@ -229,7 +250,7 @@
     else if (b.unsure && !here) add("Competitors", "medium", "None on our map within " + WAY.reach(b.radius_km) + ", but it misses shops here. Check Google Maps first.");
     else add("Competitors", here > high ? "high" : here >= usual && here > 0 ? "medium" : "low", here + " within " + WAY.reach(b.radius_km) + ". Similar places usually have " + (b.usual_low != null && b.usual_low !== b.usual_high ? b.usual_low + " to " + b.usual_high : b.usual_high != null ? b.usual_high : usual) + ".");
     if (c.share != null) add("Buyers you need", c.share < 5 ? "low" : c.share <= 15 ? "medium" : "high", "Your plan needs " + pct(c.share) + " of what families nearby spend on this group of goods.");
-    var bud = budget(lot && lot.budget);
+    var bud = n(i.have) > 0 ? { low: 0, high: n(i.have) + n(i.borrow) } : budget(lot && lot.budget);
     if (c.partial) add("Money to start", "medium", "No startup cost is published for it. Ask a supplier for a quote first.");
     else add("Money to start", !bud ? "medium" : bud.high == null || c.total <= bud.high ? "low" : c.total <= bud.high * 1.5 ? "medium" : "high", bud ? (bud.high == null || c.total <= bud.high ? "It fits the budget you gave." : "It is above the budget you gave.") : "You did not give a budget, so compare it with what you can afford to lose.");
     var P = PLACE.of(lot), plan = c.cases[1];
@@ -252,5 +273,5 @@
   }
   function pct(v) { return v < 0.1 ? "under 0.1%" : v < 10 ? (Math.round(v * 10) / 10) + "%" : Math.round(v) + "%"; }
 
-  return { RATE: RATE, RATE_SRC: RATE_SRC, holds: holds, build: build, options: options, STAFF_LOAD: STAFF_LOAD, PERMITS: PERMITS, start: start, wage: wage, WAGE_SRC: WAGE_SRC, budget: budget, amount: amount, defaults: defaults, money: money, fixed: fixed, month: month, targets: targets, calc: calc, line: line, risks: risks, survive: survive, near: near, pct: pct, START: START, SRC: SRC, RUN: RUN, WAGE: WAGE };
+  return { kept: kept, RATE: RATE, RATE_SRC: RATE_SRC, holds: holds, build: build, options: options, STAFF_LOAD: STAFF_LOAD, PERMITS: PERMITS, start: start, wage: wage, WAGE_SRC: WAGE_SRC, budget: budget, amount: amount, defaults: defaults, money: money, put: put, bills: bills, fixed: fixed, month: month, targets: targets, calc: calc, line: line, risks: risks, survive: survive, near: near, pct: pct, START: START, SRC: SRC, RUN: RUN, WAGE: WAGE };
 });

@@ -61,7 +61,7 @@
       add("use", "Get the certificate of occupancy", "The building office and the fire bureau check the finished work. You may not open without it.", "", "About 8 working days when papers are complete");
     } else if (p.on === "house") add("use", "Change the use of the house", "A house may not be used as a shop until the building office gives a certificate for the new use.", "\u20b15 for each sqm, more if it needs changes", "");
     add("business", "Get the business permits", "Business name, barangay clearance, mayor\u2019s permit and BIR registration." + (p.unit ? " Ask the building\u2019s manager for its own rules too." : ""), "About " + peso(MONEY.PERMITS), "About 2 to 3 weeks");
-    add("open", "Open with cash in hand", "Keep three months of bills in cash while customers find you.", i ? "About " + peso(3 * MONEY.fixed(i)) : "", "");
+    add("open", "Open with cash in hand", "Keep " + (!i || !i.reserve || i.reserve === 3 ? "three months" : i.reserve + (i.reserve === 1 ? " month" : " months")) + " of bills in cash while customers find you.", i ? "About " + peso(((i && i.reserve) || 3) * MONEY.fixed(i)) : "", "");
     return out.map(function (x, n) { x.n = n + 1; return x; });
   }
 

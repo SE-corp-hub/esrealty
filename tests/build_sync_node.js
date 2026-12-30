@@ -122,7 +122,7 @@ const RETIRED_HOOKS = ["data-sf-sticky", "data-sf-sticky-call"];
 if (src !== null) {
   const shipped = ["index.html", "js/app.js", "js/storefront.js", "js/agent_page.js", "js/agent_directory.js", "js/agent_share.js", "js/estimator.js", "js/agent_next.js",
     "js/portfolio_ledger.js", "js/portfolio_cloud.js", "js/pms_cloud.js", "js/pms_ledger.js", "js/compliance_due.js", "js/data.js", "js/core.js",
-    "js/value_guide_flow.js", "services-3d.html", "js/location_report.js", "js/location_scene.js", "js/location_demand.js", "js/location_brief.js", "js/location_info.js", "js/location_google.js", "js/report_orders.js"]
+    "js/value_guide_flow.js", "services-3d.html", "js/location_report.js", "js/location_scene.js", "js/location_demand.js", "js/location_brief.js", "js/location_info.js", "js/location_calc.js", "js/location_google.js", "js/report_orders.js"]
     .map(f => readOr(path.join(ROOT, f))).filter(Boolean).join("\n");
   check("removed bottom-bar hooks stay absent", RETIRED_HOOKS.every(h => !shipped.includes(h)), "explicit removal contract");
 

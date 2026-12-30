@@ -91,7 +91,10 @@
   /* The money to open, as one bar cut into what it is for. */
   function start(r, b, i) {
     var m = MONEY.money(i), partial = MONEY.calc(i, b).partial; if (partial || !(m.total > 0)) return null;
-    return { big: peso(m.total), head: "to open", pic: { type: "stack", parts: m.lines.map(function (x) { return { name: x.label, pesos: x.pesos, says: "\u20b1" + nf(x.pesos), part: x.pesos / m.lines.reduce(function (s, y) { return s + y.pesos; }, 0) }; }) } };
+    // Five pieces at most: the four largest, and the rest of what the customer typed in one.
+    var lines = m.lines, big = lines.slice().sort(function (x, y) { return y.pesos - x.pesos; }).slice(0, 4);
+    if (lines.length > 5) lines = lines.filter(function (x) { return big.indexOf(x) !== -1; }).concat([{ label: "Everything else", pesos: lines.reduce(function (s, x) { return s + (big.indexOf(x) === -1 ? x.pesos : 0); }, 0) }]);
+    return { big: peso(m.total), head: "to open", pic: { type: "stack", parts: lines.map(function (x) { return { name: x.label, pesos: x.pesos, says: "\u20b1" + nf(x.pesos), part: x.pesos / lines.reduce(function (s, y) { return s + y.pesos; }, 0) }; }) } };
   }
   /* The sales that pay the bills, as homes out of the hundred nearest: how many must buy, each day or month. */
   function bills(r, b, i) {

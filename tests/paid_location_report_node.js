@@ -90,7 +90,14 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == 
   const body = page.slice(page.indexOf("\n  };", page.indexOf("var FIL = {")));
   const used = new Set();
   for (const m of body.matchAll(/\b[ET]\(([^;]*?)(?:, \{|\)\s*[+;,)])/g)) for (const s of m[1].matchAll(/"([A-Z](?:[^"\\]|\\.){4,})"/g)) used.add(JSON.parse('"' + s[1] + '"'));
-  const missing = [...used].filter((k) => !keys.has(k));
+  // The calculator's own file: its sentences, the names of its boxes and what the sums are called.
+  const calc = L("js/location_calc.js"), sceneCalc = L("js/location_scene.js"), MONEYJS = require("../js/location_money.js"), CALCJS = require("../js/location_calc.js");
+  for (const m of (calc + sceneCalc).matchAll(/\b(?:ui\.)?[ET]\((?:[a-z][^";]*\? )?"((?:[^"\\]|\\.){4,})"(?: : "((?:[^"\\]|\\.){4,})")?/g)) [m[1], m[2]].filter(Boolean).forEach((s) => used.add(JSON.parse('"' + s + '"')));
+  CALCJS.ONCE.concat(CALCJS.MONTH, CALCJS.HAVE).forEach((f) => [f[1], f[2]].filter(Boolean).forEach((s) => used.add(s)));
+  { const w = MONEYJS.calc({ setup: 1000, rent: 1000, staff: 1, wage: 500, other: 100, qty: 5, sale: 10, goods: 20 }, {}); w.cases.concat(w.whatif).filter((x) => x.id !== "rival").forEach((x) => used.add(x.label)); }
+  [["new", 1], ["renovate", 2], ["rebuild", 3], ["", 4], ["", 5], ["", 6]].forEach(([work, reserve]) => MONEYJS.money({ setup: 1000, build: 1000, stock: 1000, signs: 1000, rent: 1000, staff: 1, wage: 500, other: 100, once: [{ name: "", pesos: 1000 }], work, reserve }).lines.forEach((x) => used.add(x.label)));
+  Object.values(MONEYJS.RUN).forEach((r) => { used.add(r[0]); used.add(r[0] + "s"); });
+  const missing = [...used].filter((k) => /[a-z]/i.test(k) && !keys.has(k));
   c("every page sentence has a Filipino version", keys.size >= 140 && used.size >= 100 && missing.length === 0, missing.join(" | "));
   const hand = L("supabase/functions/report-order/handler.ts"), rules = L("supabase/functions/report-order/logic.ts"), forCustomer = hand.slice(hand.indexOf("async function createOrder("), hand.indexOf("async function webhook("));
   const answers = [...forCustomer.matchAll(/error: "([^"]+)"[^\n]*?\}, (\d+)\)/g)].filter((m) => m[2] !== "500" && !["Not found", "Unknown step"].includes(m[1])).map((m) => m[1])

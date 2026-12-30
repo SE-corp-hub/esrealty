@@ -360,16 +360,19 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     // The results as an infographic: one question, one big figure, one picture, one sentence.
     const eleven = qa("[data-lr-q]"), marks = w => eleven.filter(n => n.querySelector("em").textContent.replace(".", "") === w).length;
     chk("the page opens on the place itself: the photo from above with the score over it", !!q('.lr-verdict .lr-cover image[href^="data:image/jpeg"]') && /Copernicus/.test(text(".lr-cover")) && q(".lr-verdict").classList.contains("lr-is-good") === report.verdict.score >= 70, q(".lr-verdict").className);
-    chk("the answers are counted in words and in a strip of eleven, with what to watch first right under it", qa(".lr-tally i").length === 11 && text(".lr-tally-key").indexOf(marks("Good") + " good") === 0 && /^Watch first\. .+\?/.test(text(".lr-watch")) && !!(q(".lr-watch").compareDocumentPosition(q(".lr-poster")) & 4), text(".lr-tally-key") + " / " + text(".lr-watch"));
+    chk("the answers are counted in words and in a strip of eleven", qa(".lr-tally i").length === 11 && text(".lr-tally-key").indexOf(marks("Good") + " good") === 0, text(".lr-tally-key"));
     chk("eleven questions, each once, each with its mark", eleven.length === 11 && new Set(eleven.map(n => n.getAttribute("data-lr-q"))).size === 11 && eleven.every(n => /^(Good|Careful|Problem|You check)\.?$/.test(n.querySelector("em").textContent)) && /^11 questions, answered for a/.test(text(".lr-brief-for")), text(".lr-brief-for"));
-    const panels = qa(".lr-panel[data-lr-q]");
-    chk("a question with a figure gets a panel: a big figure, a drawing, a sentence and a way to the proof", panels.length >= 6 && panels.every(n => /\d/.test(n.querySelector(".lr-big b").textContent) && n.querySelector(".lr-pic svg, .lr-pic i") && n.querySelector(".lr-a").textContent.length > 12 && n.querySelector("[data-lr-jump]").getBoundingClientRect().height >= 43.5), panels.map(n => n.getAttribute("data-lr-q")).join());
-    chk("the other questions are one line each, with a short answer", qa(".lr-also .lr-q").length === 11 - panels.length && qa(".lr-also .lr-q").every(n => n.querySelector("span > span").textContent.length > 12 && n.getBoundingClientRect().height >= 43.5));
-    chk("the ranking opens the picture and what to do next closes it", !!q(".lr-poster > .lr-panel-rank:first-child") && qa(".lr-podium li").length >= 3 && !!q(".lr-poster > .lr-panel-next:last-child") && qa(".lr-todo li").length >= 1);
-    chk("no words of the picture are cut off, and none run over its side", panels.concat(qa(".lr-panel-rank, .lr-panel-next")).every(n => n.scrollWidth <= n.clientWidth + 1), panels.filter(n => n.scrollWidth > n.clientWidth + 1).map(n => n.className).join());
-    chk("the proof is folded under its finding until it is asked for", qa(".lr-fold").length === (innerWidth < 1000 ? 11 : 9) && qa(".lr-fold").every(d => !d.open) && qa(".lr-fold > summary > h2").every(h => h.textContent.trim().length > 8), qa(".lr-fold").length);
-    q('.lr-panel [data-lr-jump="lr-s-biz"]').click();
-    chk("See the proof opens its section and no other", q("#lr-s-biz").open && qa(".lr-fold").filter(d => d.open).length === 1);
+    const lines = qa(".lr-lines > li[data-lr-q] > details");
+    chk("each question is one closed line with its short answer, easy to tap", lines.length === 11 && lines.every(d => !d.open && d.querySelector("summary").getBoundingClientRect().height >= 43.5 && d.querySelector("summary small").textContent.length > 12) && lines.filter(d => d.querySelector("summary strong") && /\d/.test(d.querySelector("summary strong").textContent)).length >= 6);
+    lines.forEach(d => { d.open = true; });
+    chk("a tap opens its picture, a sentence and a way to the proof", lines.filter(d => d.querySelector(".lr-pic svg, .lr-pic i")).length >= 6 && lines.every(d => d.querySelector(".lr-a").textContent.length > 12 && d.querySelector("[data-lr-jump]").getBoundingClientRect().height >= 43.5), lines.filter(d => d.querySelector(".lr-pic svg, .lr-pic i")).length);
+    chk("everything else waits behind one button, and the page says what it is not", q(".lr-all") && !q(".lr-all").open && !!q(".lr-all").querySelector("#lr-s-see") && !q("#lr-s-see").checkVisibility() && q("#lr-s-plan").checkVisibility() && /not an appraisal, a feasibility study or a promise of income/.test(text(".lr-limit")) && q(".lr-limit").checkVisibility());
+    chk("the businesses to look at and what to do next stand beside the answers", qa(".lr-pside > .lr-panel-rank, .lr-pside > .lr-panel-next").length === 2 && qa(".lr-podium li").length >= 3 && qa(".lr-todo li").length >= 1);
+    chk("no words of the picture are cut off, and none run over its side", lines.concat(qa(".lr-panel-rank, .lr-panel-next, .lr-ccard, .lr-cg")).every(n => n.scrollWidth <= n.clientWidth + 1), lines.filter(n => n.scrollWidth > n.clientWidth + 1).map(n => n.textContent.slice(0, 40)).join());
+    lines.forEach(d => { d.open = false; });
+    chk("the proof is folded under its finding until it is asked for", qa(".lr-fold").length === 11 && qa(".lr-fold").every(d => !d.open) && qa(".lr-fold > summary > h2").every(h => h.textContent.trim().length > 8), qa(".lr-fold").length);
+    q('.lr-panel-rank [data-lr-jump="lr-s-biz"]').click();
+    chk("See the proof opens the details and its section, and no other", q(".lr-all").open && q("#lr-s-biz").open && qa(".lr-fold").filter(d => d.open).length === 1);
     q("#lr-s-money").scrollIntoView({ block: "start", behavior: "instant" });
     await until(() => /Money and risk/.test(text(".lr-jump [aria-current]")) && q(".lr-jump [aria-current]").getBoundingClientRect().right <= innerWidth + 1);
     chk("the row of sections stays on the screen and marks the one being read", qa(".lr-jump [aria-current]").length === 1 && /Money and risk/.test(text(".lr-jump [aria-current]")) && q(".lr-jump").getBoundingClientRect().top >= q(".sf-header").getBoundingClientRect().bottom - 1 && q(".lr-jump").getBoundingClientRect().top < 140 && q(".lr-jump [aria-current]").getBoundingClientRect().right <= innerWidth + 1, text(".lr-jump [aria-current]") + " " + q(".lr-jump").getBoundingClientRect().top);
@@ -462,9 +465,9 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     set('[name="lrc-rent"]', "20000");
     chk("typing a rent changes the money at risk and the sales that cover the bills", text(".lr-tile-key b") !== risk0 && Number(text(".lr-out .lr-tile:nth-child(2) b")) > Number(even) && document.activeElement !== null, even + " to " + text(".lr-out .lr-tile:nth-child(2) b"));
     chk("three ways it can go, a money line for each, what-ifs with the rent, and the risks", qa(".lr-cases li").length === 3 && qa(".lr-chart .lr-c-line").length === 3 && qa(".lr-whatif tbody tr").length === 4 && qa(".lr-risks li").length >= 6);
-    chk("the calculator says it is not a promise", /not a forecast or a promise of income/.test(text(".lr-out")) && /example figures/.test(text("[data-lr-calc]")));
+    chk("the calculator says it is not a promise", /not a forecast or a promise of income/.test(text(".lr-out")) && /not a forecast or a promise of income/.test(text("[data-lrc-month]")));
     chk("what is typed is kept on this phone only", /"rent":20000/.test(localStorage.getItem("esrealty_lr_mine_v1") || "") && sent.length === before);
-    chk("every new button and box is at least 44 px high", qa("#lr-s-see button, #lr-s-see .lr-btn, #lr-s-map button, #lr-s-demand button, #lr-s-traffic button, #lr-s-money button:not(.lr-link), .lr-calc-in input").every(e => e.getBoundingClientRect().height >= 43.5));
+    chk("every new button and box is at least 44 px high", qa("#lr-s-see button, #lr-s-see .lr-btn, #lr-s-map button, #lr-s-demand button, #lr-s-traffic button, #lr-s-money button:not(.lr-link), .lr-plan input, .lr-plan select, .lr-plan summary, .lr-plan button:not([data-lr-calc-reset])").filter(e => e.getClientRects().length).every(e => e.getBoundingClientRect().height >= 43.5));
 
     q("[data-lr-pdf]").click();
     const pdf = await until(() => blobs.filter(b => b.type === "application/pdf")[0], 25000);
@@ -482,7 +485,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     location.hash = "#/report/sample"; await until(() => /Sample report/.test(text(".lr-note")));
     chk("the public sample has nothing from Google in it", !!q("#lr-s-map") && !q("[data-lr-google]"));
     chk("the sample report is marked as a sample and has no download or rating", /Sample report/.test(text(".lr-note")) && !q("[data-lr-pdf]") && !q("[data-lr-star]"));
-    chk("the sample shows the pictures and the calculator, without the photo box and the counter", qa("#lr-s-see [data-lr-view]").length >= 2 && !!q(".lr-cover image") && !!q("#lr-s-see svg") && !!q(".lr-calc-in") && !q("[data-lr-photo]") && !q("[data-lr-count-go]"));
+    chk("the sample shows the pictures and the calculator, without the photo box and the counter", qa("#lr-s-see [data-lr-view]").length >= 2 && !!q(".lr-cover image") && !!q("#lr-s-see svg") && !!q("[data-lr-calc]") && !q("[data-lr-photo]") && !q("[data-lr-count-go]"));
     chk("the sample carries the same part", /empty land you own/.test(text("#lr-s-yours h2")) && qa(".lr-ways li.on").length === 1, text("#lr-s-yours h2"));
 
     /* ---- the other kinds of place: a unit, then a house ---- */

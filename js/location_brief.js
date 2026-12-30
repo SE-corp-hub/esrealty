@@ -129,7 +129,7 @@
       (through ? "A through road at the spot" : road ? "No through road at the spot" : "No road figure for the spot") + (by.length ? (through ? ", and " : ", but ") + by[0].name + " is " + WAY.reach(by[0].km) + " away." : ". No school, market or terminal within a 10-minute walk.");
     add("crowd", "What brings people here?", pl.up && draw === "good" ? "careful" : draw, comes + (life && life.here >= 5 ? " " + nf(life.here) + " shops and places are within 500 m." : ""), acc ? "way" : r.drivers ? "drivers" : "traffic", comes);
 
-    x = risk(rows, "Money to start"); var told = !!MONEY.budget(lot.budget), extra = pl.tenure === "buy" ? " The price of the property is extra." : pl.unsure ? " Building work is not counted yet." : "";
+    x = risk(rows, "Money to start"); var told = i.have > 0 || !!MONEY.budget(lot.budget), extra = pl.tenure === "buy" ? " The price of the property is extra." : pl.unsure ? " Building work is not counted yet." : "";
     add("start", "Can you afford to open?", c.partial || !told ? "check" : FROM[x.level],
       c.partial ? "No startup cost is published for it. Ask a supplier for a quote." : "About " + peso(c.total) + " to open" + (n(i.build) > 0 ? ", building work included" : "") + (!told ? ". Compare it with your budget." : x.level === "low" ? ", inside your budget." : ", above your budget.") + extra, n(i.build) > 0 || pl.unsure ? "yours" : "money",
       c.partial ? "" : (!told ? "Compare it with your budget." : x.level === "low" ? "Inside your budget." : "Above your budget.") + extra);
