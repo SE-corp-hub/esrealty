@@ -7,7 +7,7 @@
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     document.querySelector("#auth-role").value="super-admin";
     document.querySelector("#auth-test").click(); await wait(500);
-    document.querySelector('[data-view="pms"]').click(); await wait(700);
+    window.__ESREALTY_GO('pms'); await wait(700);
     checks.push({name:"pms no h-scroll", ok:document.documentElement.scrollWidth<=window.innerWidth+2, detail:"sw="+document.documentElement.scrollWidth});
     // open property modal
     var nb=document.querySelector('[data-pms-new="property"]');
@@ -32,10 +32,9 @@
     // buyer portal mobile
     var rs=document.querySelector("#user-role-select");
     if(rs){ rs.value="buyer"; rs.dispatchEvent(new Event("change",{bubbles:true})); await wait(550); }
-    var pv=document.querySelector('[data-view="portal"]');
-    if(pv){ pv.click(); await wait(600); }
+    window.__ESREALTY_GO('portal'); await wait(600);
     checks.push({name:"portal no h-scroll", ok:document.documentElement.scrollWidth<=window.innerWidth+2, detail:"sw="+document.documentElement.scrollWidth});
-    checks.push({name:"portal renders mobile", ok:/My Buyer Portal/.test(document.querySelector("#content").innerHTML), detail:""});
+    checks.push({name:"portal renders mobile", ok:/My list/.test(document.querySelector("#content").innerHTML), detail:""});
     ok=checks.every(function(c){return c.ok;})&&checks.length>0;
   } catch(e){ log.push("ERR:"+e.message); ok=false; }
   window.__msChecks=checks; window.__msOk=ok; window.__msDone=true;

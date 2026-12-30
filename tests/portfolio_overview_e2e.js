@@ -8,7 +8,7 @@
     document.querySelector("#auth-role").value = "super-admin";
     document.querySelector("#auth-test").click();
     await wait(800);
-    document.querySelector('[data-view="portfolio"]').click();
+    window.__ESREALTY_GO('portfolio');
     await wait(700);
     var html = document.querySelector("#content").textContent;
     var figures = {};

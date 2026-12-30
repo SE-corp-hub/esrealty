@@ -9,7 +9,7 @@
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     document.querySelector("#auth-role").value="super-admin";
     document.querySelector("#auth-test").click(); await wait(500);
-    document.querySelector('[data-view="listings"]').click(); await wait(650);
+    window.__ESREALTY_GO('listings'); await wait(650);
     // CREATE aged listing (createdAt 100 days ago)
     document.querySelector("[data-ls-new]").click(); await wait(400);
     setv("#ls-title","Aged House QC"); setv("#ls-m-city","Quezon City"); setv("#ls-price","10000000"); setv("#ls-lot","200"); setv("#ls-floor","150"); setv("#ls-ed-status","available");
@@ -23,13 +23,13 @@
       // Stale counts from the last save, not from creation: a listing saved just now is not stale.
       window.__ESREALTY_TEST_HELPERS.setListingPublished(newListing.id, true);
     }
-    document.querySelector('[data-view="listings"]').click(); await wait(800);
+    window.__ESREALTY_GO('listings'); await wait(800);
     var fresh = document.querySelector("#content").innerHTML;
     checks.push({name:"created 100 days ago but saved just now: not stale", ok:/Aged House QC/.test(fresh) && !/Not changed for/.test(fresh), detail:(fresh.match(/Not changed for \d+ days/)||["none"])[0]});
     checks.push({name:"... and still shows how long it has been listed", ok:/Days listed<\/dt><dd>100</.test(fresh), detail:(fresh.match(/Days listed.{0,40}/)||["none"])[0]});
     if (newListing) window.__ESREALTY_TEST_HELPERS.setListingUpdatedAt(newListing.id, new Date(Date.now() - 80 * 86400000).toISOString());
     // Re-render listings view
-    document.querySelector('[data-view="listings"]').click(); await wait(800);
+    window.__ESREALTY_GO('listings'); await wait(800);
     html=document.querySelector("#content").innerHTML;
     checks.push({name:"aged listing shown", ok:/Aged House QC/.test(html), detail:""});
     checks.push({name:"stale badge counts from the last save (80 days)", ok:/Not changed for 80 days/.test(html), detail:(html.match(/Not changed for \d+ days/)||["none"])[0]});

@@ -17,7 +17,7 @@ const qa = s => Array.from(document.querySelectorAll(s));
 const phone = window.innerWidth <= 760;
 const noSideways = () => document.documentElement.scrollWidth <= window.innerWidth + 2;
 const tab = async name => { const t = q('[data-pmtab="' + name + '"]'); t.click(); await wait(450); };
-const setRole = async role => { const rs = q("#user-role-select"); if (rs) { rs.value = role; rs.dispatchEvent(new Event("change", { bubbles: true })); await wait(600); } const n = q('#nav [data-view="pms"]'); if (n) n.click(); await wait(600); };
+const setRole = async role => { const rs = q("#user-role-select"); if (rs) { rs.value = role; rs.dispatchEvent(new Event("change", { bubbles: true })); await wait(600); } window.__ESREALTY_GO('pms'); await wait(600); };
 const setVal = (sel, v) => { const el = q(sel); el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); };
 
 (async () => {
@@ -30,7 +30,7 @@ const setVal = (sel, v) => { const el = q(sel); el.value = v; el.dispatchEvent(n
     q("#auth-test").click();
     await until(() => q("#content") && q("#content").children.length > 0);
     await wait(400);
-    q('#nav [data-view="pms"]').click();
+    window.__ESREALTY_GO('pms');
     await wait(800);
     const S = window.__ESREALTY_TEST_HELPERS.getState();
     const L = window.ESPMSLEDGER;
@@ -102,8 +102,8 @@ const setVal = (sel, v) => { const el = q(sel); el.value = v; el.dispatchEvent(n
     q("#pms-tenant-pay [data-td-ok]").click(); await wait(500);
     const sent = S.pms.payments.find(p => p.reference === "GC-9001");
     check("tenant: the payment is saved as sent, not paid", !!sent && sent.status === "submitted" && sent.amount === 5000 && !sent.receipt_no, sent ? sent.status : "missing");
-    check("tenant: the rent card says it was sent and waits for a check", /You sent ₱5,000/.test((q(".pms-sent-line") || {}).textContent || ""), (q(".pms-sent-line") || {}).textContent);
-    check("tenant: the history shows it as being checked", /Sent — being checked/.test(q("#content").textContent));
+    check("tenant: the rent card says it was sent and waits for a check", /You sent ₱5,000/.test((q(".office-sent") || {}).textContent || ""), (q(".office-sent") || {}).textContent);
+    check("tenant: the history shows it as being checked", /The office is checking it/.test(q("#content").textContent));
     q('[data-pms-askfix="' + lease.id + '"]').click(); await wait(300);
     q("#pms-tenant-fix [data-td-ok]").click(); await wait(300);
     check("tenant: a repair request needs a title", !!q("#pms-tenant-fix"));
@@ -111,8 +111,8 @@ const setVal = (sel, v) => { const el = q(sel); el.value = v; el.dispatchEvent(n
     q("#pms-tenant-fix [data-td-ok]").click(); await wait(500);
     const req = S.pms.maintenance.find(m => m.title === "Leaking faucet");
     check("tenant: the request lands in the work orders, marked as theirs", !!req && req.source === "tenant" && req.status === "open" && req.unit_id === lease.unit_id && req.request === "Kitchen sink drips all night");
-    const reqSec = qa("details.pms-sec").find(d => /Repair requests/.test(d.textContent));
-    check("tenant: their requests are listed with a plain status", !!reqSec && /Leaking faucet/.test(reqSec.textContent) && /Received/.test(reqSec.textContent));
+    const reqSec = q('[data-home="repairs"]');
+    check("tenant: their requests are listed with a plain status", !!reqSec && /Leaking faucet/.test(reqSec.textContent) && /The office has it/.test(reqSec.textContent));
     check("tenant: no sideways scroll", noSideways(), document.documentElement.scrollWidth);
 
     // Manager: what tenants sent
@@ -153,7 +153,7 @@ const setVal = (sel, v) => { const el = q(sel); el.value = v; el.dispatchEvent(n
     setVal("#pms-maint-status", "in progress");
     q('[data-pms-save="maintenance"]').click(); await wait(400);
     await setRole("tenant");
-    const reqSec2 = qa("details.pms-sec").find(d => /Repair requests/.test(d.textContent));
+    const reqSec2 = q('[data-home="repairs"]');
     check("tenant: sees the repair is being fixed", !!reqSec2 && /Being fixed/.test(reqSec2.textContent));
     check("tenant: sees the payment was not accepted, and why", /Not accepted/.test(q("#content").textContent) && /Not in our GCash account/.test(q("#content").textContent));
     const tr = q('[data-pms-print="receipt:' + sent.id + '"]');

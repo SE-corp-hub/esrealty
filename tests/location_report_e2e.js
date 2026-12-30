@@ -519,7 +519,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     if (!role) { const signIn = q("[data-sf-auth='signin']"); if (signIn) signIn.click(); await until(() => q("#auth-role"), 4000); }
     q("#auth-role").value = "super-admin";
     q("#auth-test").click(); await wait(700);
-    q('#nav [data-view="admin"]').click(); await wait(600);
+    window.__ESREALTY_GO('admin'); await wait(600);
     const tab = await until(() => q('[data-admin-tab="report-orders"]'));
     chk("the Brokerage view has a Report orders tab", !!tab);
     tab.click();

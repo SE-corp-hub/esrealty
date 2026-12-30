@@ -713,7 +713,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     ov.innerHTML = '<div class="modal-card" style="max-width:520px;width:100%"><div class="modal-head"><h3>Move all records</h3><button class="icon-btn" data-transfer-close aria-label="Close">&times;</button></div>' +
       '<div class="modal-body"><p>Every owner, tenant, property, unit, lease, payment, repair, expense and document of <b>' + esc(from.name) + '</b> moves to:</p>' +
       '<div class="field"><label for="pms-transfer-to">New manager</label><select class="input" id="pms-transfer-to">' + opts + '</select></div>' +
-      '<p class="dim">Owners and tenants keep their logins and portals. The move is logged.</p></div>' +
+      '<p class="dim">Owners and tenants keep their logins. The move is logged.</p></div>' +
       '<div class="modal-foot"><button class="btn btn-ghost" data-transfer-close>Cancel</button><button class="btn btn-primary" data-transfer-go>' + icon("check", 15) + ' Move records</button></div></div>';
     document.body.appendChild(ov);
     ov.addEventListener("click", async e => {
@@ -1119,7 +1119,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     if (!u) return;
     psModal("Reserve Unit " + u.unit_no,
       psField("Client name *", psText("psf-res-name", u.reserved_for || "")) +
-      psField("Client account email (optional - links their Buyer Portal)", psText("psf-res-email", "", "buyer@email.com", "email")),
+      psField("Email of their account, if they have one. They then see the unit in their list.", psText("psf-res-email", "", "buyer@email.com", "email")),
       "Reserve Unit");
     const saveBtn = document.querySelector("#ps-modal [data-ps-save]");
     if (saveBtn) saveBtn.setAttribute("data-ps-reserve", unitId);
@@ -3364,7 +3364,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     if (addBtn) addBtn.classList.toggle("hidden", !items.length);
   }
   /* The old screens name themselves after the old menu. Give the heading the page's own name. */
-  const OFFICE_OLD_TITLES = ["Brokerage", "CRM / Leads", "Users & Access", "Transactions", "Property Management", "Portfolio", "Listings", "Sales Playbook", "Settings", "Financing", "Market Scan", "Pre-Selling Projects", "AI Assistant", "Report Generator", "Appraisal Module", "My website", "Aking website", "My Buyer Portal"];
+  const OFFICE_OLD_TITLES = ["Brokerage", "CRM / Leads", "Users & Access", "Transactions", "Property Management", "Portfolio", "Listings", "Sales Playbook", "Settings", "Pre-Selling Projects", "My website", "Aking website"];
   function officeHeading() {
     const h1 = officeHere && $("#content .hero h1");
     if (!h1 || OFFICE_OLD_TITLES.indexOf(h1.textContent.trim()) < 0) return;
@@ -8865,12 +8865,12 @@ premise: "Fee Simple / As Improved",
     return homePaint().hero(kind === "tenant" ? "My rent" : "My rentals", "") + clientsPaint().empty("Nothing here yet", text, c.tel ? '<a class="btn btn-primary" href="tel:' + esc(c.tel) + '">' + icon("phone", 16) + " Call " + esc(c.phone) + "</a>" : "");
   }
   /* The bills of one lease that are late or due this month, the oldest first. */
-  function pmsBills(l) {
+  function pmsOwedBills(l) {
     return pmsUnpaidMonths(l).map(m => ({ name: l.rent_type === "lease" ? "Rent for the whole lease" : "Rent for " + m.label, day: m.due, amount: m.balance }))
       .concat(pmsChargesOwed(l).map(c => ({ name: c.label, day: c.due || "", amount: c.balance }))).sort((a, b) => String(a.day).localeCompare(String(b.day)));
   }
   function pmsRentSays(l) {
-    const st = pmsAutoStatus(l), now = pmsLeaseLedger(l).current, today = pmsToday(), bills = pmsBills(l), late = bills.filter(b => b.day && b.day < today), next = bills.find(b => late.indexOf(b) < 0), sum = a => C.money(a.reduce((t, b) => t + C.num(b.amount, 0), 0));
+    const st = pmsAutoStatus(l), now = pmsLeaseLedger(l).current, today = pmsToday(), bills = pmsOwedBills(l), late = bills.filter(b => b.day && b.day < today), next = bills.find(b => late.indexOf(b) < 0), sum = a => C.money(a.reduce((t, b) => t + C.num(b.amount, 0), 0));
     const ended = st === "terminated" || st === "expired", on = next ? next.day : String(now.nextDue || "");
     return HOME.rentWords({ state: ended ? "ended" : late.length ? "late" : now.state === "upcoming" ? "upcoming" : next ? "due" : "paid", owes: ended ? (bills.length ? sum(bills) : "") : late.length ? sum(late) : "",
       since: late.length ? pmsShortDay(late[0].day) : "", many: late.length > 1, days: late.length ? PL().daysBetween(late[0].day, today) : 0, amount: next ? C.money(next.amount) : "", on: on ? pmsShortDay(on) : "", starts: pmsShortDay(l.start) });
@@ -9021,7 +9021,7 @@ premise: "Fee Simple / As Improved",
     if (!mine.length) return '<div class="office-clients office-narrow office-home">' + pmsNotLinked("tenant") + "</div>";
     const ids = mine.map(t => t.id), leases = pmsActiveLeases().filter(l => ids.indexOf(l.tenant_id) !== -1), self = pmsSelfService();
     const payments = pmsActivePayments().filter(p => leases.some(l => l.id === p.lease_id));
-    const now = leases.filter(l => { const s = pmsAutoStatus(l); return (s !== "expired" && s !== "terminated") || pmsBills(l).length; }), past = leases.filter(l => now.indexOf(l) < 0);
+    const now = leases.filter(l => { const s = pmsAutoStatus(l); return (s !== "expired" && s !== "terminated") || pmsOwedBills(l).length; }), past = leases.filter(l => now.indexOf(l) < 0);
     const dates = l => [pmsShortDay(l.start), pmsShortDay(l.end)].filter(Boolean).join(" to ");
     return '<div class="office-clients office-narrow office-home">' + homePaint().tenant({
       contact: officeContact(), payments: pmsPaymentRows(payments),
@@ -9029,7 +9029,7 @@ premise: "Fee Simple / As Improved",
         const sent = payments.filter(p => p.lease_id === l.id && p.status === "submitted").reduce((t, p) => t + C.num(p.amount, 0), 0);
         const home = pms().properties.find(p => p.id === l.property_id) || {}, landlord = pms().owners.find(o => o.id === home.owner_id) || pms().owners.find(o => o.id === l.owner_id);
         return { id: l.id, place: pmsPlace(l), words: pmsRentSays(l), sent: sent ? C.money(sent) : "", send: !!self, main: i === 0,
-          bills: pmsBills(l).map(b => ({ name: b.name, due: b.day ? pmsShortDay(b.day) : "", amount: C.money(b.amount) })),
+          bills: pmsOwedBills(l).map(b => ({ name: b.name, due: b.day ? pmsShortDay(b.day) : "", amount: C.money(b.amount) })),
           facts: clientsPaint().facts([["Rent", C.money(l.rent) + (l.rent_type === "lease" ? " for the whole lease" : " a month, due on day " + PL().dueDay(l))], ["Your lease", esc(dates(l))], ["Landlord", landlord ? esc(landlord.name) : ""]]) };
       }),
       repairs: self ? pmsTenantRequests(ids).map(r => ({ title: r.title || "Repair", side: pmsShortDay(r.date), sub: [r.category, r.request].filter(Boolean).join(". "), flag: HOME.repairWords(r.status) })) : [],
@@ -9685,7 +9685,7 @@ premise: "Fee Simple / As Improved",
     const overdue = p.date && String(p.date).slice(0, 10) < pmsToday();
     return "Hi " + (tenant.name || "") + ", this is a reminder from SEA ESTATES that your " + (p.charge_id ? pmsPaymentFor(p) + " bill of " + C.money(p.amount) : "rent of " + C.money(p.amount) + " for " + pmsMonthText(p.month)) + " (" + pmsPropertyTitle(lease.property_id) + ") " +
       (overdue ? "was due on " + pmsDispDate(pmsDateObj(String(p.date).slice(0, 10))) + " and is still unpaid" : "is due" + (p.date ? " on " + pmsDispDate(pmsDateObj(String(p.date).slice(0, 10))) : "")) +
-      ". If you have already paid, you can send the proof in your tenant portal. Thank you!";
+      ". If you have already paid, you can send the receipt from your My rent page. Thank you!";
   }
   function pmsReminderLinks(p) {
     const lease = pms().leases.find(l => l.id === p.lease_id);
@@ -11648,9 +11648,10 @@ function vgMigrateLegacy(f) {
 
   function bindMarketScan() {
     $$("#content [data-market-show]").forEach(b => b.addEventListener("click", () => { state.marketPart = b.getAttribute("data-market-show"); save(); render(); }));
-    const form = $("[data-ms-form]"), storesForm = $("[data-ms-stores-form]");
+    const form = $("[data-ms-form]"), storesForm = $("[data-ms-stores-form]"), more = $("[data-ms-more]");
     if (form) form.addEventListener("submit", e => { e.preventDefault(); marketRun(); });
     if (storesForm) storesForm.addEventListener("submit", e => { e.preventDefault(); marketStoresRun(); });
+    if (more) more.addEventListener("toggle", () => { state.marketMore = more.open; });
     const clearBtn = $("#ms-clear");
     if (clearBtn) clearBtn.addEventListener("click", () => {
       clearMarketResults({ live: true });
@@ -12247,7 +12248,8 @@ function vgMigrateLegacy(f) {
   }
   /* One home or lot, as a buyer or seller sees it. Staff get listingItemHTML instead. */
   function renderListingDetail(l) {
-    const P = clientsPaint(), id = esc(l.id), rent = l.dealType === "rent", ppsm = listingPriceSqm(l), was = C.num(l.previousPrice, 0), now = C.num(rent ? l.rent : l.price, 0), saved = lsFav(l.id), tel = officeContact();
+    const P = clientsPaint(), id = esc(l.id), rent = l.dealType === "rent", ppsm = listingPriceSqm(l), was = C.num(l.previousPrice, 0), now = C.num(rent ? l.rent : l.price, 0), saved = lsFav(l.id), phone = l.businessPhone || state.businessPhone || officeContact().phone, tel = String(phone || "").replace(/[^\d+]/g, "");
+    const wa = String(l.businessWhatsApp || state.businessWhatsApp || (IS_LOCAL_DEV ? "639171234567" : "")).replace(/\D/g, "");
     const area = v => C.num(v, 0) > 0 ? C.num(v, 0).toLocaleString() + " sqm" : "", num = v => C.num(v, 0) > 0 ? esc(String(v)) : "", yes = v => v === "yes" ? "Yes" : v === "no" ? "No" : "", link = (u, t) => u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + t + "</a>" : "";
     const page = location.origin + "/listing/" + encodeURIComponent(l.id), line = encodeURIComponent((l.title || "") + ", " + String(listingDisplayPrice(l)).replace(/<[^>]*>/g, "") + " " + page), gone = l.status === "sold" ? "Sold" : l.status === "reserved" ? "Reserved" : "";
     let html = '<button type="button" class="btn btn-ghost office-back always" data-ls-back>' + icon("back", 16) + " Back to homes and lots</button>" +
@@ -12256,7 +12258,8 @@ function vgMigrateLegacy(f) {
     html += '<div class="office-price"><b>' + listingDisplayPrice(l) + "</b><span>" + esc([gone, rent ? "For rent" : "For sale", ppsm > 0 ? C.money(Math.round(ppsm)) + " per sqm" : "", was > now && now > 0 ? "was " + C.money(was) : ""].filter(Boolean).join(", ")) + "</span></div>" +
       '<div class="office-buttons">' + (l.isPublished === false || gone === "Sold" ? "" : '<button type="button" class="btn btn-primary" data-ls-ask>' + icon("chat", 16) + " Ask about it</button>") +
       '<button type="button" class="btn btn-ghost" data-ls-fav="' + id + '" aria-pressed="' + saved + '">' + icon("star", 16) + (saved ? " Take out of my list" : " Save to my list") + "</button>" +
-      (tel.tel ? '<a class="btn btn-ghost" href="tel:' + esc(tel.tel) + '" data-listing-contact="call" data-listing-id="' + id + '">' + icon("phone", 16) + " Call us</a>" : "") + "</div>";
+      (tel ? '<a class="btn btn-ghost" href="tel:' + esc(tel) + '" data-listing-contact="call" data-listing-id="' + id + '">' + icon("phone", 16) + " Call us</a>" : "") +
+      (wa ? '<a class="btn btn-ghost" target="_blank" rel="noopener" href="https://wa.me/' + wa + "?text=" + encodeURIComponent("Hi! I would like to know more about " + (l.title || "this listing") + (l.ref ? " (" + l.ref + ")" : "") + ".") + '" data-listing-contact="whatsapp" data-listing-id="' + id + '">' + icon("chat", 16) + " WhatsApp</a>" : "") + "</div>";
     if (l.description) html += '<p class="office-about">' + esc(l.description) + "</p>";
     html += '<div class="office-about">' + P.facts([
       ["Kind", esc(listTypeLabel(l.propertyType))], ["Lot", area(l.lotArea)], ["Floor", area(l.floorArea)], ["Bedrooms", num(l.bedrooms)], ["Bathrooms", num(l.bathrooms)], ["Parking", num(l.parking)], ["Floors", num(l.floors)],
@@ -12715,6 +12718,8 @@ function vgMigrateLegacy(f) {
         if (nw) { openListingEditor(); return; }
         const ex = e.target.closest("[data-ls-export]");
         if (ex) { lsExportCsv(); return; }
+        const inqConv = e.target.closest("[data-inq-convert]");
+        if (inqConv) { convertInquiryToLead(inqConv.getAttribute("data-inq-convert")); return; }
         const ed = e.target.closest("[data-ls-edit]");
         if (ed) { openListingEditor(ed.getAttribute("data-ls-edit")); return; }
         const del = e.target.closest("[data-ls-del]");
@@ -12728,6 +12733,12 @@ function vgMigrateLegacy(f) {
         const copy = e.target.closest("[data-ls-copylink]");
         if (copy) { copyListingText(copy.getAttribute("data-ls-copylink") || location.href, "Link copied"); return; }
         if (e.target.closest("[data-ls-ask]")) { const f = $("#ls-inq"); if (f) f.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); return; }
+        const marketCopy = e.target.closest("[data-ls-mktcopy]");
+        if (marketCopy) {
+          const l = (state.listings || []).find(x => x.id === marketCopy.getAttribute("data-ls-mktcopy"));
+          if (l) copyListingText(listingMarketCopy(l), "Marketplace post copied");
+          return;
+        }
         const adCopy = e.target.closest("[data-ls-ad-copy]");
         if (adCopy) { copyListingAd(adCopy.getAttribute("data-ls-ad-copy")); return; }
         const perfCopy = e.target.closest("[data-ls-perf-copy]");
@@ -12794,6 +12805,38 @@ function vgMigrateLegacy(f) {
     const dropChk = document.getElementById("ls-drop"); if (dropChk) dropChk.addEventListener("change", updAttrs);
     const fav = document.getElementById("ls-fav");
     if (fav) fav.addEventListener("change", () => { state.listingFilters.favOnly = fav.checked; save(); lsRedraw(); });
+  }
+  function convertInquiryToLead(id) {
+    const x = (state.portalInquiries || []).find(y => y.id === id);
+    if (!x || inquiryMeta(id).leadRef) return;
+    if (x.crmLeadId) { toast("This inquiry is already in Leads", "ok"); return; }
+    const l = (state.listings || []).find(y => y.id === x.listingId);
+    const name = x.full_name || "Portal Inquirer";
+    const lead = {
+      id: "lead-" + Date.now() + "-" + Math.floor(Math.random() * 1000),
+      ref: "LD-" + String((state.leads || []).length + 1).padStart(4, "0"),
+      name: name, type: "buyer", status: "new", source: "listing",
+      email: x.email || "", phone: phNormalizeMobile(x.phone),
+      propertyInterest: x.title || (l ? l.title : ""),
+      listingId: x.listingId || "", listingTitle: x.title || "",
+      budget: C.num(l ? l.price : 0, 0), note: "Converted from listing inquiry.",
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+      activity: [{ date: new Date().toISOString(), text: "Lead created from listing inquiry" }]
+    };
+    if (l && l.createdBy) {
+      const owner = (state.users || []).find(u => u.id === l.createdBy);
+      lead.assignedTo = owner ? (owner.name || owner.email || "") : "";
+    }
+    const inquiryAd = (state.ads || []).find(a => a.listingId === x.listingId && a.status !== "draft");
+    if (inquiryAd) { lead.adId = inquiryAd.id; inquiryAd.perfInquiries = Number(inquiryAd.perfInquiries || 0) + 1; }
+    if (!state.leads) state.leads = [];
+    state.leads.unshift(lead);
+    state.inquiryMeta = state.inquiryMeta || {};
+    state.inquiryMeta[id] = { status: "converted", leadRef: lead.ref };
+    save(); syncLead(lead);
+    if (inquiryAd) persistAdToCloud(inquiryAd);
+    toastHtml("Lead <b>" + esc(lead.ref + " " + name) + "</b> created", "ok");
+    render();
   }
   async function loadListingInquiries() {
     // Merge cloud rows for MY listings with local demo seeds; never throws.
@@ -16523,7 +16566,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     ["pms.view", "Property management"], ["pms.manage", "Manage property management books"],
     ["brokerage.view", "Brokerage (team, co-broke, inventory)"], ["agents.supervise", "Supervise agents"],
     ["commission.manage", "Commission settings"], ["payout.approve", "Approve payouts"], ["inventory.view", "Developer inventory"],
-    ["reports.view", "Reports"], ["assistant.view", "Assistant"], ["buyer.portal.view", "Buyer portal"],
+    ["reports.view", "Reports"], ["assistant.view", "Assistant"], ["buyer.portal.view", "A buyer\u2019s own list"],
     ["portfolio.view", "Investor portfolio"], ["investments.manage", "Investment analysis"], ["playbook.manage", "Sales playbooks"],
     ["users.manage", "Users, access and change log"], ["website.manage", "My website (public agent page)"], ["settings.view", "Settings"]
   ];
@@ -19695,6 +19738,11 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       '<label class="ms-chk office-consent"><input type="checkbox" id="lq-consent"> <span>SEA ESTATES may use my details to answer me (Data Privacy Act of 2012).</span></label>' +
       '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-ls-inquire="' + esc(l.id) + '">' + icon("mail", 16) + " Send my question</button></div></section>";
   }
+  function listingMarketCopy(l) {
+    const d = l.description || "";
+    const ppsm = listingPriceSqm(l);
+    return (l.title || "") + "\n" + listingDisplayPrice(l) + (ppsm ? " (" + C.money(Math.round(ppsm)) + "/sqm)" : "") + "\n" + [l.barangay, l.city, l.province].filter(Boolean).join(", ") + "\n" + (l.lotArea ? "Lot: " + l.lotArea + " sqm" : "") + (l.floorArea ? " Floor: " + l.floorArea + " sqm" : "") + "\n" + (d ? d + "\n" : "") + "More: " + location.origin + "/listing/" + encodeURIComponent(l.id) + "\n#RealEstatePH #ForSale";
+  }
   async function submitListingInquiry(id) {
     const $v = idn => { const el = document.getElementById(idn); return el ? el.value.trim() : ""; };
     const name = $v("lq-name"), phone = $v("lq-phone");
@@ -19790,8 +19838,11 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     render();
     document.body.classList.remove("preload");
     window.__ESREALTY_READY = true;
-    // Tests on this computer open a screen by its name, whatever the menu looks like.
-    if (IS_LOCAL_DEV) window.__ESREALTY_GO = navigate;
+    // Tests on this computer open a screen by its name, and read which screens the person's menu holds.
+    if (IS_LOCAL_DEV) {
+      window.__ESREALTY_GO = navigate;
+      window.__ESREALTY_MENU = () => [...new Set(OFFICE.menuFor(officeMay, userRole()).flatMap(a => a.pages.flatMap(p => p.parts.concat(p.also || []))).map(x => x.view))];
+    }
   });
   /* The agent value-guide renderer, exposed for js/value_guide_ui.js
      mountGuide(container, { mode: "agent" }) so the shared entry point can mount

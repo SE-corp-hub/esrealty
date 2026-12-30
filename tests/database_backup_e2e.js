@@ -25,7 +25,7 @@
     await wait(800);
 
     // Seed the workspace with a real listing so exports have data rows
-    document.querySelector('[data-view="listings"]').click();
+    window.__ESREALTY_GO('listings');
     await wait(650);
     document.querySelector("[data-ls-new]").click();
     await wait(400);
@@ -41,8 +41,7 @@
     check("demo listing created for backup test", /Backup Test Condo/.test(document.querySelector("#content").innerHTML), "grid");
 
     // Open Settings
-    var settingsNav = document.querySelector('[data-view="settings"]');
-    if (settingsNav) settingsNav.click();
+    window.__ESREALTY_GO("settings");
     await wait(600);
 
     // Backup card present (super-admin only)

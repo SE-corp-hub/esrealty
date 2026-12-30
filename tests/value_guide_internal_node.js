@@ -33,16 +33,12 @@ function section(name) { console.log("\n== " + name + " =="); }
 
 /* ---------- navigation + access ---------- */
 section("navigation and access");
-/* The item carries a nested icon span between the attribute and the label. */
-ok(/data-view="value-guide"[\s\S]{0,120}?Value Guide</.test(HTML), "Analysis dropdown has a Value Guide item");
-ok(/nav-dropdown-menu[^>]*data-dropdown-menu="analysis"/.test(HTML) &&
-   HTML.indexOf('data-view="value-guide"') > HTML.indexOf('data-dropdown-menu="analysis"'),
-  "Value Guide sits inside the Analysis dropdown");
+ok(require("../js/office_shell.js").AREAS.some(a => a.id === "tools" && a.pages.some(p => p.parts.some(x => x.view === "value-guide"))),
+  "the Value Guide sits under Tools in the menu");
 ok(/"value-guide"\s*:\s*"appraisal\.view"/.test(APP),
   "value-guide reuses the appraisal.view capability");
 /* The view key is quoted in the source, so the pattern must allow for that. */
 ok(/["']value-guide["']\s*:\s*renderValueGuide/.test(APP), "render map routes value-guide");
-ok(/"value-guide"\s*:\s*"Value Guide"/.test(APP), "title map has Value Guide");
 ok(/state\.view === "value-guide"\) bindValueGuide\(\)/.test(APP), "bindPerView binds the view");
 
 /* The capability must not be quietly widened. super-admin has "*", broker has

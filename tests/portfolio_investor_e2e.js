@@ -6,7 +6,7 @@
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     document.querySelector("#auth-role").value="super-admin";
     document.querySelector("#auth-test").click(); await wait(800);
-    document.querySelector('[data-view="portfolio"]').click(); await wait(700);
+    window.__ESREALTY_GO('portfolio'); await wait(700);
     check("portfolio view renders", /My investments/.test(((document.querySelector("#content h1") || {}).textContent || "")), ((document.querySelector("#content h1") || {}).textContent || ""));
     check("overview KPIs present", document.querySelectorAll('#content .office-sums dd').length>=4, document.querySelectorAll('#content .office-sums dd').length+"");
     check("tabs present", document.querySelectorAll('[data-ptab]').length===6, document.querySelectorAll('[data-ptab]').length+"");

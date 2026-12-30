@@ -68,6 +68,13 @@ ok("a posted ad asks for its numbers, and again after a week", R.adNext(ad()).ac
 ok("many who saw it and nobody who asked is said", /nobody asked/.test(R.adNext(ad({ days: 1, views: 300 })).title));
 ok("stock in words", R.stockWords({ available: 2, rfo: 1, reserved: 1, sold: 4 }) === "3 open, 1 reserved, 4 sold" && R.stockWords({ sold: 1 }) === "1 sold", R.stockWords({ available: 2, rfo: 1, reserved: 1, sold: 4 }));
 
+// Rows from the server put over the ones on this device.
+const sid = i => "0000000" + i + "-0000-4000-8000-000000000000";
+const put = R.fromServer([{ id: sid(1), price: 1, papers: ["ID"] }, { id: sid(2), price: 2 }, { id: "psu-17", price: 3 }], [{ id: sid(1), price: 10 }, { id: sid(3), price: 30 }]);
+ok("the server's figure wins, what only this device knows stays", put[0].price === 10 && put[0].papers.length === 1, put[0]);
+ok("a row deleted on the server goes, one that never reached it stays", put.map(r => r.id).join() === [sid(1), sid(3), "psu-17"].join(), put.map(r => r.id));
+ok("nothing to start from", R.fromServer(undefined, undefined).length === 0);
+
 // Words and drawing.
 ok("minutes in words", [[1, "1 minute"], [45, "45 minutes"], [60, "1 hour"], [600, "10 hours"], [4320, "3 days"], [-1, ""], [null, "0 minutes"]].every(x => R.minutes(x[0]) === x[1]), [1, 45, 60, 600, 4320, -1].map(R.minutes));
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]), D = R.painter({ esc, icon: () => "" });

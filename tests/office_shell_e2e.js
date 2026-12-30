@@ -22,7 +22,7 @@ const h1 = () => { const h = qa("#content h1").find(seen); return h ? h.textCont
     location.hash = "#/home";
     window.confirm = () => true;
     await until(() => q("#auth-test"));
-    ["esrealty_v1", "esrealty_user", "esrealty_office_menu"].forEach(k => localStorage.removeItem(k));
+    ["esrealty_v1", "esrealty_user"].forEach(k => localStorage.removeItem(k));
     check("the public site shows none of it", !document.body.classList.contains("office-new") && !seen(q("#office-tools")) && !seen(q("#office-tabs")));
     q("#auth-role").value = "super-admin";
     q("#auth-test").click();
@@ -32,7 +32,6 @@ const h1 = () => { const h = qa("#content h1").find(seen); return h ? h.textCont
     /* ---- the frame ---- */
     const areas = qa("#office-nav .office-nav-item span").map(s => s.textContent.trim());
     check("six areas in the menu", areas.join() === "Today,Clients,Properties,Money,Tools,Office", areas.join());
-    check("the old menu is out of sight but still there", !seen(q("#nav")) && !!q('#nav [data-view="leads"]'));
     if (phone) {
       check("bottom bar: four areas and More", qa("#tabbar .tabbar-item").map(b => b.textContent.trim()).join() === "Today,Clients,Properties,Money,More", q("#tabbar").textContent);
       q("[data-tab-more]").click(); await wait(400);
@@ -138,14 +137,6 @@ const h1 = () => { const h = qa("#content h1").find(seen); return h ? h.textCont
     check("the menu turns to Filipino", /Mga kliyente/.test(q("#office-nav").textContent), q("#office-nav").textContent);
     q("#language-toggle").click(); await wait(300);
 
-    /* ---- the way back ---- */
-    await go("today");
-    q("#office-switch").click(); await wait(400);
-    check("Use the old menu brings it back", !document.body.classList.contains("office-new") && !q(".office-today") && qa("#nav .nav-item").length > 0 && !seen(q("#office-tools")) && /new menu/.test(q("#office-switch").textContent));
-    check("and is remembered", localStorage.getItem("esrealty_office_menu") === "old");
-    q("#office-switch").click(); await wait(400);
-    check("and forward again", document.body.classList.contains("office-new") && !!q(".office-today"));
-
     /* ---- the other roles ---- */
     await role("agent");
     q("#office-add").click(); await wait(80);
@@ -158,9 +149,10 @@ const h1 = () => { const h = qa("#content h1").find(seen); return h ? h.textCont
     q("[data-office-find-close]").click();
     await role("broker");
     check("a broker starts from the same Today", (await go("today")) && h1() === "Today" && document.body.classList.contains("office-new"));
-    for (const r of ["owner", "tenant", "buyer", "seller"]) {
+    for (const [r, menu] of [["owner", "rentals,account"], ["tenant", "rentals,account"], ["buyer", "mine,listings,presell,loan,account"], ["seller", "mine,listings,presell,loan,account"]]) {
       await role(r);
-      check("the " + r + " keeps the old menu", !document.body.classList.contains("office-new") && !seen(q("#office-switch")) && !seen(q("#office-tools")));
+      const has = qa("#office-nav [data-office-go]").map(b => b.dataset.officeGo).join();
+      check("the " + r + " has a short menu, without search or Add", has === menu && !seen(q("#office-tools")) && !q("#office-nav .office-count"), has);
     }
     check("no script errors", !errors.length, errors.slice(0, 3).join(" || "));
   } catch (e) {

@@ -11,9 +11,8 @@
     if (role) role.value = "super-admin";
     click("#auth-test");
     await wait(500);
-    var nav = document.querySelector('[data-view="playbook"]');
-    check("super admin nav visible", nav && !nav.classList.contains("nav-hidden"), nav ? nav.className : "missing");
-    if (nav) nav.click();
+    check("Call scripts are in the super admin's menu", window.__ESREALTY_MENU().includes("playbook"));
+    window.__ESREALTY_GO("playbook");
     await wait(500);
     check("playbook dashboard renders", !!document.querySelector(".pb-page"), "page=" + !!document.querySelector(".pb-page"));
     click("[data-pb-new]");
@@ -43,8 +42,7 @@
     var roleSelect = document.querySelector("#user-role-select");
     if (roleSelect) { roleSelect.value = "broker"; roleSelect.dispatchEvent(new Event("change", { bubbles: true })); }
     await wait(500);
-    nav = document.querySelector('[data-view="playbook"]');
-    check("broker nav hidden", nav && nav.classList.contains("nav-hidden"), nav ? nav.className : "missing");
+    check("Call scripts are not in the broker's menu", !window.__ESREALTY_MENU().includes("playbook"));
     check("broker cannot retain playbook view", !document.querySelector(".pb-page") && document.querySelector(".topbar-title").textContent !== "Sales Playbook", document.querySelector(".topbar-title").textContent);
     check("no horizontal scroll", document.documentElement.scrollWidth <= window.innerWidth + 2, "scrollW=" + document.documentElement.scrollWidth + " viewport=" + window.innerWidth);
   } catch (error) {

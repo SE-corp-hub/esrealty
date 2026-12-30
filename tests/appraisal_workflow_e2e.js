@@ -10,7 +10,7 @@
     document.querySelector("#auth-role").value="super-admin";
     document.querySelector("#auth-test").click(); await wait(500);
     // PH workflow order mirrors the tabs: Setup -> Details -> Comps -> Adjustments -> Approaches -> Reconciliation -> Report
-    document.querySelector('[data-view="appraisal"]').click(); await wait(700); log.push("view");
+    window.__ESREALTY_GO('appraisal'); await wait(700); log.push("view");
     document.querySelector("#ap-reset").click(); await wait(300);
     // STEP 1 Engagement
     setv("#ap-name","Bauan Lot — BPI Mortgage"); await wait(250);

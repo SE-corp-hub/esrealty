@@ -6,7 +6,7 @@
    - P4: every row button says what it does;
    - B25: a unit or lease whose lease has ended can be archived;
    - B26: the owner portal's net matches the reports tab;
-   - P8 / B28: the tenant portal says what is owed in words, from the ledger;
+   - P8 / B28: a tenant's page says what is owed in words, from the ledger;
    - S6: a receipt photo stored as a private file opens from a "Photo" button;
    - S8: drop-down values are escaped. */
 window.__msChecks = [];
@@ -19,7 +19,7 @@ const qa = s => Array.from(document.querySelectorAll(s));
 const phone = window.innerWidth <= 760;
 const visible = el => !!el && el.offsetParent !== null && getComputedStyle(el).display !== "none";
 const tab = async name => { const t = q('[data-pmtab="' + name + '"]'); if (t) t.click(); await wait(450); };
-const setRole = async role => { const rs = q("#user-role-select"); if (rs) { rs.value = role; rs.dispatchEvent(new Event("change", { bubbles: true })); await wait(600); } const n = q('#nav [data-view="pms"]'); if (n) n.click(); await wait(600); };
+const setRole = async role => { const rs = q("#user-role-select"); if (rs) { rs.value = role; rs.dispatchEvent(new Event("change", { bubbles: true })); await wait(600); } window.__ESREALTY_GO('pms'); await wait(600); };
 
 (async () => {
   try {
@@ -31,7 +31,7 @@ const setRole = async role => { const rs = q("#user-role-select"); if (rs) { rs.
     q("#auth-test").click();
     await until(() => q("#content") && q("#content").children.length > 0);
     await wait(400);
-    q('#nav [data-view="pms"]').click();
+    window.__ESREALTY_GO('pms');
     await wait(800);
     const S = window.__ESREALTY_TEST_HELPERS.getState();
     const L = window.ESPMSLEDGER;
@@ -92,27 +92,26 @@ const setRole = async role => { const rs = q("#user-role-select"); if (rs) { rs.
     const incomeRow = qa("#pms-list tr").find(tr => tr.cells.length === 7 && tr.cells[0].textContent === propTitle);
     const reportNet = incomeRow ? incomeRow.cells[6].textContent.replace(/[^0-9-]/g, "") : "";
 
-    // P8 / B28: tenant portal
+    // P8 / B28: what a tenant reads first
     await setRole("tenant");
-    const led = L.ledger(lease, S.pms.payments.filter(p => !p.archived), L.today());
-    const status = q(".pms-rent-status");
-    check("tenant: rent card shows what is overdue", !!status && (led.overdue > 0 ? status.textContent.replace(/[^0-9]/g, "").indexOf(String(led.overdue)) === 0 && /overdue/.test(status.textContent) : /Paid up|due/.test(status.textContent)), status ? status.textContent : "none");
-    const owedRows = qa(".pms-owed-row").length;
-    const wantRows = led.months.filter(m => m.balance > 0 && (m.due <= L.today() || m.key === L.today().slice(0, 7))).length;
-    check("tenant: lists each month still owed", owedRows === wantRows, owedRows + " vs " + wantRows);
-    check("tenant: statement button", !!q('.pms-rent-card [data-pms-print="lease:l-seed-1"]'));
-    check("tenant: no demo wording for a linked tenant", !/demo account/i.test(q("#content").textContent));
+    const led = L.ledger(lease, S.pms.payments.filter(p => !p.archived), L.today()), peso = v => "₱" + Number(v).toLocaleString("en-US");
+    const says = q('[data-home="rent"]');
+    check("tenant: the first box says what is late, in words", !!says && (led.overdue > 0 ? says.textContent.indexOf("You owe " + peso(led.overdue)) >= 0 && /due on/.test(says.textContent) : /due on|is paid/.test(says.textContent)), says ? says.textContent : "none");
+    const wantRows = led.months.filter(m => m.balance > 0 && (m.due <= L.today() || m.key === L.today().slice(0, 7))).length, owedRows = qa('[data-home="bills"] li').length;
+    check("tenant: several unpaid months are listed one by one", owedRows === (wantRows > 1 ? wantRows : 0), owedRows + " vs " + wantRows);
+    check("tenant: statement button", !!q('.office-lease [data-pms-print="lease:l-seed-1"]'));
+    check("tenant: one main button", qa("#content .btn-primary").filter(visible).length === 1);
+    check("tenant: no demo wording for a linked tenant", !/demo account|test account/i.test(q("#content").textContent));
     check("tenant: no sideways scroll", document.documentElement.scrollWidth <= window.innerWidth + 2, document.documentElement.scrollWidth);
 
-    // P8 / B26: owner portal
+    // P8 / B26: what an owner reads first
     await setRole("owner");
-    check("owner: four figures", qa(".pms-kpis .kpi").length === 4, qa(".pms-kpis .kpi").length);
-    const netTile = qa(".pms-kpis .kpi").find(k => /Net/i.test(k.querySelector(".k-label").textContent));
-    const ownerNet = netTile ? netTile.querySelector(".k-value").textContent.replace(/[^0-9-]/g, "") : "";
-    check("owner: net matches the reports tab", !!ownerNet && ownerNet === reportNet, ownerNet + " vs " + reportNet);
-    const secs = qa("details.pms-sec");
-    check("owner: long sections fold", secs.length >= 5 && secs.some(d => !d.open) && secs.some(d => d.open), secs.map(d => (d.open ? "+" : "-") + d.querySelector(".pms-sec-title").textContent).join(","));
-    check("owner: bank account is masked", !/\b\d{8,}\b/.test((q(".pms-owner-line") || {}).textContent || ""));
+    const sums = qa("#content .office-sums > *");
+    check("owner: four figures", sums.length === 4, sums.length);
+    check("owner: what is left matches the reports", !!reportNet && sums.some(k => k.textContent.replace(/[^0-9-]/g, "").indexOf(reportNet) >= 0), sums.map(k => k.textContent).join(" | ") + " vs " + reportNet);
+    const secs = qa("#content details.office-fold[data-fold]");
+    check("owner: the long lists are folded, tenants are not", secs.length >= 3 && secs.some(d => !d.open) && !!q('[data-home="tenants"]') && !q('[data-home="tenants"]').closest("details"), secs.map(d => (d.open ? "+" : "-") + d.querySelector("summary").textContent).join(" "));
+    check("owner: bank account is masked", !/\b\d{8,}\b/.test(q("#content").textContent) && /account ending in \d{4}/.test(q("#content").textContent));
     check("owner: no sideways scroll", document.documentElement.scrollWidth <= window.innerWidth + 2, document.documentElement.scrollWidth);
 
     // S6: a receipt stored as a private file

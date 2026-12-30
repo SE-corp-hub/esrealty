@@ -15,7 +15,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     const H = window.__ESREALTY_TEST_HELPERS;
 
     // ---- K2
-    q('[data-view="users"]').click(); await wait(800);
+    window.__ESREALTY_GO('users'); await wait(800);
     const rt = q('[data-users-tab="roles"]');
     chk("People leads to what each role may do", !!rt, "");
     rt.click(); await wait(600);
@@ -36,7 +36,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     chk("a deal already at Deed of Sale is not blocked again", H.txClosingMissing({ stage: "doas", checklist: [] }, "done").length === 0);
 
     // ---- F6 bulk update
-    q('[data-view="leads"]').click(); await wait(900);
+    window.__ESREALTY_GO('leads'); await wait(900);
     chk("leads page offers Bulk update and Import CSV", !!q("[data-lead-bulk]") && !!q("[data-lead-import]"), "");
     const before = (H.getState().leads || []).length;
     q("[data-lead-bulk]").click(); await wait(400);

@@ -9,7 +9,7 @@
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     document.querySelector("#auth-role").value = "super-admin";
     document.querySelector("#auth-test").click(); await wait(600);
-    document.querySelector('[data-view="leads"]').click(); await wait(1200);
+    window.__ESREALTY_GO('leads'); await wait(1200);
     check1: {
       log.push("cards=" + document.querySelectorAll("[data-lead-open]").length);
       checks.push({ name: "leads board renders", ok: document.querySelectorAll("[data-lead-open]").length >= 3, detail: "cards=" + document.querySelectorAll("[data-lead-open]").length });

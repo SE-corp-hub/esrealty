@@ -20,9 +20,9 @@
     document.querySelector("#auth-test").click();
     await wait(700);
     // Seed presell sample by visiting the presell view first
-    document.querySelector('[data-view="presell"]').click();
+    window.__ESREALTY_GO('presell');
     await wait(600);
-    document.querySelector('[data-view="portfolio"]').click();
+    window.__ESREALTY_GO('portfolio');
     await wait(500);
 
     // ── Cash Command Center renders ──

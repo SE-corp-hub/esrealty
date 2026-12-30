@@ -46,7 +46,7 @@
     // The test driver says yes to the question by itself (cdp_driver_runner.js).
     document.querySelector(".office-item [data-comp-del]").click(); await wait(900);
     checks.push({ name: "deleting takes it off the list", ok: !rowOf("Bond, Test Branch"), detail: rows().length });
-    document.querySelector('#nav [data-view="leads"]').click(); await wait(900);
+    window.__ESREALTY_GO('leads'); await wait(900);
     var addLead = document.querySelector("[data-lead-new]");
     log.push("leadNew=" + !!addLead);
     checks.push({ name: "canonical source vocabulary (whatsapp/viber/google/site)", ok: !!addLead, detail: "open lead editor to check source options" });

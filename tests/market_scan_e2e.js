@@ -8,7 +8,7 @@
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     document.querySelector("#auth-role").value="super-admin";
     document.querySelector("#auth-test").click(); await wait(500);
-    document.querySelector('[data-view="market"]').click(); await wait(700);
+    window.__ESREALTY_GO('market'); await wait(700);
     // Live scan, NCR/Metro Manila
     var reg=document.querySelector("#ms-region"); reg.value="NCR"; reg.dispatchEvent(new Event("change",{bubbles:true})); await wait(250);
     var prov=document.querySelector("#ms-province"); prov.value="Metro Manila"; prov.dispatchEvent(new Event("change",{bubbles:true})); await wait(250);
@@ -34,7 +34,6 @@
     if(btn){
       var firstTitle=(document.querySelector("#market-results .ms-card .ms-title").textContent||"").trim().slice(0,15).replace(/&/g,"&amp;");
       btn.click(); await wait(500);
-      var nav=document.querySelector('[data-view="appraisal"]');
       var onAppr = document.querySelector("#content").innerHTML;
       checks.push({name:"jumps to appraisal comps", ok:!!document.querySelector(".comp-card")||/Homes sold near it/.test(onAppr), detail:onAppr.length+" chars"});
       checks.push({name:"comp added", ok: firstTitle.length>3 && onAppr.indexOf(firstTitle)!==-1, detail:"t="+firstTitle});

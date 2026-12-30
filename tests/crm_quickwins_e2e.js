@@ -8,7 +8,7 @@
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     document.querySelector("#auth-role").value="super-admin";
     document.querySelector("#auth-test").click(); await wait(500);
-    document.querySelector('[data-view="leads"]').click(); await wait(700);
+    window.__ESREALTY_GO('leads'); await wait(700);
     // SEARCH
     setv("#lf-q","a"); await wait(400);
     var before=document.querySelectorAll(".office-list [data-lead-open]").length;

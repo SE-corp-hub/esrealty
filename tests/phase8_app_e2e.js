@@ -10,7 +10,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     q("#auth-role").value = "super-admin";
     q("#auth-test").click(); await wait(600);
-    q('[data-view="leads"]').click(); await wait(900);
+    window.__ESREALTY_GO('leads'); await wait(900);
     const H = window.__ESREALTY_TEST_HELPERS;
     const lead = (H.getState().leads || []).find(l => l.email);
     const card = lead && q('[data-lead-open="' + lead.id + '"]');
@@ -25,7 +25,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     chk("in a new tab, without giving Gmail this page", g.target === "_blank" && /noopener/.test(g.rel));
     chk("signed with the staff name and SEA ESTATES", /\n\nRegards,\n.+\nSEA ESTATES/.test(u.searchParams.get("body")), "");
     // Password reset (demo): the modal offers Gmail when the account has an email.
-    q('[data-view="users"]').click(); await wait(900);
+    window.__ESREALTY_GO('users'); await wait(900);
     const approved = q('[data-users-tab="approved"]'); if (approved) { approved.click(); await wait(600); }
     const btn = q("[data-cloud-reset-pass]");
     chk("a reset button is shown", !!btn, "");
@@ -39,7 +39,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     }
     // H8: listing performance for the owner.
     qa(".modal-backdrop, #rp-modal").forEach(m => m.remove());
-    q('#nav [data-view="listings"]').click(); await wait(900);
+    window.__ESREALTY_GO('listings'); await wait(900);
     if (!q("[data-ls-open]")) {
       q("[data-ls-new]").click(); await wait(600);
       q("#ls-title").value = "Test 3BR House and Lot, Silang"; q("#ls-price").value = "5600000";
@@ -58,7 +58,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     // I11: unpaid rent by age.
     const ag = H.pmsAgeing([]);
     chk("rent ageing has four buckets", Array.isArray(ag) && ag.length === 4, JSON.stringify(ag));
-    q('#nav [data-view="pms"]').click(); await wait(800);
+    window.__ESREALTY_GO('pms'); await wait(800);
     q('[data-pmtab="reports"]').click();
     await wait(700);
     chk("reports show unpaid rent by age and yield", /How late the rent is/.test(q("#pms-list").textContent) && /What each property earns in a year/.test(q("#pms-list").textContent), "");

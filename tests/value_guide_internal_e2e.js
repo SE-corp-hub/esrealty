@@ -40,9 +40,9 @@ if (window.ESREALTY_LISTINGS_API && window.ESREALTY_LISTINGS_API.contact) window
 
     /* ---------- 1. who may open it ---------- */
     await enter("agent");
-    chk("an agent has no Value Guide in the menu", !q('.office-page[data-office-go="value-guide"]') && (!q('#nav [data-view="value-guide"]') || q('#nav [data-view="value-guide"]').classList.contains("nav-hidden")));
+    chk("an agent has no Value Guide in the menu", !window.__ESREALTY_MENU().includes("value-guide"));
     await enter("super-admin");
-    q('#nav [data-view="value-guide"]').click();
+    window.__ESREALTY_GO('value-guide');
     await until(() => q("[data-guide-form]") && field("municipality"));
     chk("the page opens with its questions", !!q("[data-guide-form]"));
     chk("it is one page, not steps", !qa("[data-guide-form] button").some(b => /next|calculate/i.test(b.textContent)) && !!field("salePrice") && !!field("occupancy"));

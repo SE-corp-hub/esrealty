@@ -13,7 +13,7 @@
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     document.querySelector("#auth-role").value="super-admin";
     document.querySelector("#auth-test").click(); await wait(500);
-    document.querySelector('[data-view="listings"]').click(); await wait(650);
+    window.__ESREALTY_GO('listings'); await wait(650);
     // CREATE with attrs
     document.querySelector("[data-ls-new]").click(); await wait(400);
     setv("#ls-title","Condo Makati Ave");

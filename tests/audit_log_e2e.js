@@ -14,7 +14,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     q("#auth-role").value = "super-admin";
     q("#auth-test").click(); await wait(600);
-    q('[data-view="users"]').click(); await wait(900);
+    window.__ESREALTY_GO('users'); await wait(900);
 
     chk("People shows who can sign in", !!q("#people-results") && qa("[data-person-open]").length > 0, qa("[data-person-open]").length);
     q('.office-page[data-office-go="log"]').click(); await wait(900);

@@ -32,7 +32,7 @@
 
     // Navigate to portfolio in demo (local) mode. Cloud guard must be OFF:
     // no cloud badge, no cloud errors, and local CRUD still works.
-    document.querySelector('[data-view="portfolio"]').click();
+    window.__ESREALTY_GO('portfolio');
     await wait(500);
     check("portfolio view renders in demo mode", !!document.querySelector("#content") && /My investments/.test(document.querySelector("#content").textContent), "view");
     check("no cloud badge in demo mode", !document.querySelector("[data-pf-cloud]"), document.querySelector("[data-pf-cloud]") ? "badge" : "none");

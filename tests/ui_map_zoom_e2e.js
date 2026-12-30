@@ -8,13 +8,11 @@ async function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
   try {
     const tBtn = document.querySelector("#auth-test");
     if (tBtn) { tBtn.click(); await wait(1500); }
-    const nav = document.querySelector('#nav [data-view="deal"], [data-view="deal"].nav-item');
-    if (nav) nav.click();
+    window.__ESREALTY_GO("deal");
     await wait(2000);
     window.__msLog.push("deal-view=" + (!!document.querySelector("#content").innerHTML.match(/map|Deal/i) !== null));
     // go to appraisal details
-    const nav2 = document.querySelector('#nav [data-view="appraisal"], [data-view="appraisal"].nav-item');
-    if (nav2) nav2.click();
+    window.__ESREALTY_GO("appraisal");
     await wait(2000);
     { const start = document.querySelector("#ap-reset"); if (start) { start.click(); await wait(400); } }
     const detailsTab = document.querySelector('[data-atab="details"]');

@@ -8,7 +8,8 @@
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     document.querySelector("#auth-role").value = "super-admin";
     document.querySelector("#auth-test").click(); await wait(1300);
-    var openRow = document.querySelector("[data-open-deal]");
+    window.__ESREALTY_GO("portfolio"); await wait(700); document.querySelector('[data-ptab="assets"]').click(); await wait(500);
+    var openRow = Array.from(document.querySelectorAll("[data-open-deal]")).find(x => /Tagaytay/.test(x.textContent)); // the other sample has no floor area yet, so it shows no result
     chk("recent-deal-row", !!openRow, openRow ? (openRow.textContent || "").trim().slice(0, 40) : "none");
     if (openRow) openRow.click();
     await wait(1100);

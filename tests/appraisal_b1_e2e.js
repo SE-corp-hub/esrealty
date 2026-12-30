@@ -21,7 +21,7 @@
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     var role = document.querySelector("#auth-role"); if (role) role.value = "super-admin";
     document.querySelector("#auth-test").click(); await wait(500);
-    document.querySelector('[data-view="appraisal"]').click(); await wait(700);
+    window.__ESREALTY_GO('appraisal'); await wait(700);
     document.querySelector("#ap-reset").click(); await wait(300);
     setv("#ap-name","E2E Tax"); await wait(200);
     setv("#ap-sp","6500000"); setv("#ap-zonal","3500"); setv("#ap-smv","2800"); setv("#ap-al","20"); setv("#ap-haircut","40");

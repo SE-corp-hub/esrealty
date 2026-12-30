@@ -135,7 +135,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     location.hash = ""; localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     if (!(await until(() => q("#auth-role"), 4000))) { const signIn = q("[data-sf-auth='signin']"); if (signIn) signIn.click(); await until(() => q("#auth-role"), 4000); }
     q("#auth-role").value = "super-admin"; q("#auth-test").click(); await wait(700);
-    q('#nav [data-view="admin"]').click(); (await until(() => q('[data-admin-tab="report-orders"]'))).click();
+    window.__ESREALTY_GO('admin'); (await until(() => q('[data-admin-tab="report-orders"]'))).click();
     await until(() => q("[data-ro-open]"), 10000);
     const root = () => text("[data-ro-root]");
     chk("the queue shows who wants the money back, and a quick report that never came", /Wants the money back/.test(root()) && /No quick report yet/.test(root()), text("[data-ro-root] table"));

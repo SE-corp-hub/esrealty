@@ -18,7 +18,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
       q("#auth-role").value = role;
       q("#auth-test").click(); await wait(900);
     };
-    const go = async view => { q('#nav [data-view="' + view + '"]').click(); await wait(900); };
+    const go = async view => { window.__ESREALTY_GO(view); await wait(900); };
     const tab = async name => { (q('[data-users-tab="' + name + '"]') || q('.office-page[data-office-go="' + ({ routing: "sharing", reviews: "website" })[name] + '"]')).click(); await wait(700); };
 
     // Sign-up: brokers and agents give their licence number; agents also name their broker.

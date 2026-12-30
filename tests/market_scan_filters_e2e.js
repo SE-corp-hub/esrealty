@@ -15,7 +15,7 @@
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     document.querySelector("#auth-role").value="super-admin";
     document.querySelector("#auth-test").click(); await wait(500);
-    document.querySelector('[data-view="market"]').click(); await wait(700);
+    window.__ESREALTY_GO('market'); await wait(700);
     var live=document.querySelector("#ms-live"); if(live && live.checked) live.click(); await wait(120);
     // A) Province only (no city): NCR / Metro Manila — must exclude non-NCR benchmark rows
     var reg=document.querySelector("#ms-region"); reg.value="NCR"; reg.dispatchEvent(new Event("change",{bubbles:true})); await wait(250);

@@ -7,7 +7,7 @@
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     document.querySelector("#auth-role").value="super-admin";
     document.querySelector("#auth-test").click(); await wait(500);
-    document.querySelector('[data-view="leads"]').click(); await wait(700);
+    window.__ESREALTY_GO('leads'); await wait(700);
     checks.push({name:"no h-scroll", ok:document.documentElement.scrollWidth<=window.innerWidth+2, detail:"sw="+document.documentElement.scrollWidth+" vw="+window.innerWidth});
     // the list fits, and so does each column of the board
     var fits=function(sel,name){var el=document.querySelector(sel), w=el?el.getBoundingClientRect().width:0; checks.push({name:name, ok:w>0&&w<=window.innerWidth, detail:"w="+Math.round(w)});};

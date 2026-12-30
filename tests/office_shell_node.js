@@ -11,12 +11,13 @@ let bad = 0, n = 0;
 const check = (name, ok, detail = "") => { n++; if (!ok) bad++; console.log("  [" + (ok ? "PASS" : "FAIL") + "] " + name + (ok ? "" : " " + detail)); };
 const same = (name, a, b) => check(name, JSON.stringify(a) === JSON.stringify(b), JSON.stringify(a) + " is not " + JSON.stringify(b));
 
-/* ---- every old screen and tab keeps a home ---- */
+/* ---- every screen and tab has a home ---- */
 const parts = O.AREAS.flatMap(a => a.pages.flatMap(p => p.parts));
-const oldViews = [...new Set([...html.slice(html.indexOf('id="nav"'), html.indexOf('id="office-nav"')).matchAll(/data-view="([^"]+)"/g)].map(m => m[1]))];
-check("the old menu was read (" + oldViews.length + " screens)", oldViews.length >= 20);
+const grab = (from, to) => app.slice(app.indexOf(from), app.indexOf(to, app.indexOf(from)) + to.length);
+const VIEW = new Function(grab("const VIEW_CAPABILITY = {", "};") + " return VIEW_CAPABILITY;")();
+check("the screens were read (" + Object.keys(VIEW).length + ")", Object.keys(VIEW).length >= 20);
 /* "portal" is the buyer's own page, never a staff one. */
-same("every screen of the old menu is in the new one", oldViews.filter(v => v !== "portal" && !parts.some(p => p.view === v)), []);
+same("every screen is in the menu", Object.keys(VIEW).filter(v => v !== "portal" && !parts.some(p => p.view === v)), []);
 const adminTabs = [...app.slice(app.indexOf("function renderAdmin()"), app.indexOf("function renderAdmin()") + 1500).matchAll(/\["([a-z-]+)", "[A-Z]/g)].map(m => m[1]);
 check("the Brokerage tabs were read", adminTabs.length >= 10, adminTabs.join());
 same("every Brokerage tab is in the new menu", adminTabs.filter(t => !parts.some(p => p.key === "adminTab" && p.tabs.includes(t))), []);
@@ -28,15 +29,13 @@ check("at most six areas", O.AREAS.length <= 6);
 check("every label has a Filipino one", O.AREAS.every(a => a.fil && a.pages.every(p => p.fil && p.parts.every(x => !x.label || x.fil))));
 
 /* ---- the menu by role, with the app's own permission table ---- */
-const grab = (from, to) => app.slice(app.indexOf(from), app.indexOf(to, app.indexOf(from)) + to.length);
 const CAPS = new Function(grab("const ROLE_CAPABILITIES = {", "\n  };") + " return ROLE_CAPABILITIES;")();
-const VIEW = new Function(grab("const VIEW_CAPABILITY = {", "};") + " return VIEW_CAPABILITY;")();
 const TAB = new Function("return " + grab("{ overview: \"brokerage.view\"", "}") + ";")();
 const mayFor = role => part => { const can = c => CAPS[role].includes("*") || CAPS[role].includes(c); return can(VIEW[part.view] || "dashboard.view") && (part.view !== "admin" || can(TAB[part.tabs[0]] || "brokerage.view")) && (part.view !== "website" || role === "broker" || role === "agent"); };
 const pagesOf = role => O.menuFor(mayFor(role)).map(a => a.id + ": " + a.pages.map(p => p.id).join(" "));
 same("Super Admin sees everything", O.menuFor(mayFor("super-admin")).flatMap(a => a.pages.map(p => p.id)), ids);
-same("agent menu", pagesOf("agent"), ["today: today", "clients: leads calendar inquiries", "properties: listings presell ads", "money: sales", "tools: loan invest", "office: website account"]);
-same("broker menu", pagesOf("broker"), ["today: today", "clients: leads calendar inquiries report-orders", "properties: listings presell rentals developers ads", "money: sales commission cobroke", "tools: value-guide appraisal market loan invest", "office: permits results website account"]);
+same("agent menu", pagesOf("agent"), ["today: today", "clients: leads calendar inquiries", "properties: listings presell ads", "money: sales", "tools: loan", "office: website account"]);
+same("broker menu", pagesOf("broker"), ["today: today", "clients: leads calendar inquiries report-orders", "properties: listings presell rentals developers ads", "money: sales commission cobroke", "tools: value-guide appraisal market loan", "office: permits results website account"]);
 const agentSite = O.pageById(O.menuFor(mayFor("agent")), "website");
 check("an agent's only website page is called My page", agentSite.label === "My page");
 check("the Super Admin has no page of their own to edit", !O.pageById(O.menuFor(mayFor("super-admin")), "website").parts.some(p => p.view === "website") && /part\.view !== "website" \|\| roleIs\("broker"\) \|\| roleIs\("agent"\)/.test(app));

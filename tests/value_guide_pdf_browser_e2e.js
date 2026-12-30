@@ -123,9 +123,8 @@ async function pagesOf(bytes) {
     q("#auth-test").click();
     await wait(900);
 
-    chk("the value guide nav item is reachable as super-admin", !!q('#nav [data-view="value-guide"]'), "");
-    if (!q('#nav [data-view="value-guide"]')) { finish(); return; }
-        q('#nav [data-view="value-guide"]').click();
+    chk("the Value Guide is in the super admin's menu", window.__ESREALTY_MENU().includes("value-guide"), "");
+    window.__ESREALTY_GO('value-guide');
     await waitFor(function () { return q('[data-vg-set="municipality"]'); }, 80, 150);
     chk("the wizard opened", !!q('[data-vg-set="municipality"]'), "");
 

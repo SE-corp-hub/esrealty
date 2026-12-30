@@ -18,7 +18,7 @@
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     document.querySelector("#auth-role").value="super-admin";
     document.querySelector("#auth-test").click(); await wait(500);
-    document.querySelector('[data-view="appraisal"]').click(); await wait(700);
+    window.__ESREALTY_GO('appraisal'); await wait(700);
     document.querySelector("#ap-reset").click(); await wait(300);
     setv("#ap-name","E2E B3"); await wait(200);
     // comps tab QC

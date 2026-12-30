@@ -9,9 +9,7 @@ async function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
   try {
     const tBtn = document.querySelector("#auth-test");
     if (tBtn) { tBtn.click(); await wait(1500); }
-    const nav = document.querySelector('#nav [data-view="appraisal"], [data-view="appraisal"].nav-item, .nav-dropdown-item[data-view="appraisal"]');
-    window.__msLog.push("nav-appraisal=" + !!nav);
-    if (nav) { nav.click(); await wait(2500); }
+    window.__ESREALTY_GO("appraisal"); await wait(2500);
     { const start = document.querySelector("#ap-reset"); if (start) { start.click(); await wait(400); } }
     const detailsTab = document.querySelector('[data-atab="details"]');
     if (detailsTab) { detailsTab.click(); await wait(2500); }

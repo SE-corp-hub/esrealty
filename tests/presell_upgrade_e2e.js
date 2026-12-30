@@ -11,7 +11,7 @@
     localStorage.clear();
     document.querySelector("#auth-role").value="super-admin";
     document.querySelector("#auth-test").click(); await wait(500);
-    document.querySelector('[data-view="presell"]').click(); await wait(650);
+    window.__ESREALTY_GO('presell'); await wait(650);
     // Create project
     document.querySelector("[data-ps-new-project]").click(); await wait(350);
     setv("#psf-name","FinCalc Test"); saveModal(); await wait(800);

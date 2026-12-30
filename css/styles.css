@@ -21,11 +21,9 @@
  * earlier in the cascade, so the two-column rule wins and the contact form
  * overflows the viewport by 94px. tests/css_load_order_node.js guards this.
  *
- * The admin no longer borrows any storefront class. The "My Property Space"
- * dashboard used to render .sf-eyebrow / .sf-empty and patch them with
- * overrides; it now renders .ls-eyebrow / .ls-empty, which the app owns.
- * That decoupling is what allowed those storefront rules to move out of this
- * file. Do not reintroduce the borrowing.
+ * The admin borrows no storefront class (.sf-eyebrow, .sf-empty). That is what
+ * allowed those storefront rules to move out of this file. Do not bring the
+ * borrowing back.
  *
  * Keep public marketing CSS out of this file.
  */
@@ -834,7 +832,7 @@ body .modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding:
 .auth-close:hover { color: var(--text); background: var(--stroke); }
 .main.public-main { margin-left: 0; width: 100%; min-height: 100vh; min-height: 100dvh; }
 
-.sf-section-head, .section-title-row { display: flex; justify-content: space-between; align-items: end; gap: 24px; margin-bottom: 32px; }
+.sf-section-head { display: flex; justify-content: space-between; align-items: end; gap: 24px; margin-bottom: 32px; }
 .sf-section-head h2, .sf-values h2 { margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: clamp(32px, 4vw, 54px); font-weight: 400; letter-spacing: -.035em; line-height: 1.05; overflow-wrap: anywhere; text-wrap: balance; }
 
 .sf-property-grid.list { grid-template-columns: 1fr; }
@@ -865,47 +863,6 @@ body .modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding:
  * These are the same visual treatment, owned by the app. Values are copied
  * from what the admin actually resolved to, so nothing moves visually.
  */
-.ls-eyebrow {
-  margin: 0 0 9px;
-  color: #7a4a1a;
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: .2em;
-  text-transform: uppercase;
-}
-[data-theme="light"] .ls-eyebrow { color: #8A4A1A; }
-[data-theme="dark"] .ls-eyebrow { color: #FDBA74; }
-
-.ls-empty {
-  grid-column: 1 / -1;
-  display: flex;
-  min-height: 210px;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 40px;
-  border: 1px dashed var(--stroke);
-  border-radius: 6px;
-  text-align: center;
-}
-.ls-empty > div {
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  background: var(--surface-2);
-  color: var(--accent);
-}
-.ls-empty h3 {
-  margin: 16px 0 6px;
-  font-family: var(--font-sans);
-  font-size: 17px;
-  color: var(--text);
-}
-.ls-empty p { margin: 0; color: #4A5568; font-size: 12px; }
-[data-theme="dark"] .ls-empty h3 { color: #F9FAFB; }
-[data-theme="dark"] .ls-empty p { color: #9CA3AF; }
 
 .sf-results-bar button.active { border-color: #1e2a3a; background: #1e2a3a; color: #fff; }
 
@@ -951,7 +908,6 @@ body .modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding:
   .sf-contact-card { position: static; }
   .sf-footer { grid-template-columns: 1fr; }
   .sf-footer > div:last-child { justify-content: flex-start; }
-  .section-title-row { align-items: flex-start; flex-direction: column; }
   .sf-hero-actions { flex-direction: column; align-items: stretch; }
   .sf-hero-btn, .sf-hero-link { width: 100%; }
   .sf-process, .sf-cta { padding-left: 17px; padding-right: 17px; }

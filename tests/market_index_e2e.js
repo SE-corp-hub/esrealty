@@ -30,7 +30,7 @@
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     document.querySelector("#auth-role").value="super-admin";
     document.querySelector("#auth-test").click(); await wait(500);
-    document.querySelector('[data-view="market"]').click(); await wait(400);
+    window.__ESREALTY_GO('market'); await wait(400);
     document.querySelector('[data-market-show="prices"]').click();
     for(var i=0;i<10;i++){ await wait(300); if(document.querySelector("[data-idx-city]")) break; }
     html=document.querySelector("#content").innerHTML;

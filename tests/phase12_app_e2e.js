@@ -11,7 +11,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     q("#auth-role").value = "super-admin";
     q("#auth-test").click(); await wait(700);
-    q('#nav [data-view="users"]').click(); await wait(900);
+    window.__ESREALTY_GO('users'); await wait(900);
     const ap = q('[data-users-tab="approved"]'); if (ap) { ap.click(); await wait(600); }
     const chip = q("[data-last-signin]");
     chk("approved accounts show when they last signed in", !!chip && /^(3 days ago|Today|Never)$/.test(chip.textContent), chip ? chip.textContent : "none");

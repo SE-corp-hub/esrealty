@@ -21,7 +21,7 @@
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     document.querySelector("#auth-role").value = "super-admin";
     document.querySelector("#auth-test").click(); await wait(600);
-    document.querySelector('[data-view="leads"]').click(); await wait(800);
+    window.__ESREALTY_GO('leads'); await wait(800);
 
     // The form: a date picker, showing the demo lead's date.
     var edit = document.querySelector("[data-lead-edit]");
@@ -55,9 +55,9 @@
     add("clearing the date removes the reminder", !/Follow-up 3 days late/.test(html), (html.match(/Follow-up \d+ days? late/) || ["none"])[0]);
 
     // Investment check, Ask about it: honest wording, instant answer.
-    document.querySelector('.office-nav-item[data-office-go="today"]').click(); await wait(700);
-    document.querySelector("[data-open-deal]").click(); await wait(900);
-    document.querySelector('[data-view="assistant"]').click(); await wait(500);
+    window.__ESREALTY_GO("portfolio"); await wait(700); document.querySelector('[data-ptab="assets"]').click(); await wait(500);
+    Array.from(document.querySelectorAll("[data-open-deal]")).find(x => /Tagaytay/.test(x.textContent)).click(); await wait(900);
+    window.__ESREALTY_GO('assistant'); await wait(500);
     var words = document.querySelector("#content").textContent;
     add("the page says the answers are not from AI", /from your numbers and fixed rules, not from AI/.test(words), words.slice(0, 120));
     var before = document.querySelectorAll("#chat-log .is-a").length;

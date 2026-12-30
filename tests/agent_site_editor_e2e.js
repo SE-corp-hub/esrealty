@@ -17,8 +17,8 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     location.hash = "";
     q("#auth-role").value = "agent";
     q("#auth-test").click(); await wait(800);
-    chk("agents have My website in the menu", !!q('#nav [data-view="website"]') && !q('#nav [data-view="website"]').classList.contains("nav-hidden"));
-    q('#nav [data-view="website"]').click(); await wait(900);
+    chk("agents have My website in the menu", window.__ESREALTY_MENU().includes("website"));
+    window.__ESREALTY_GO('website'); await wait(900);
     chk("My website opens", !!q(".site-editor") && /My page/.test(q(".site-editor h1").textContent));
     chk("a new page is not published, and says so", /Not published/.test((q("[data-site-status]") || {}).textContent || ""));
     chk("the name and licence come from the office's licence check", /Ask a Super Admin to change them/.test(q(".site-editor").textContent) && !q("#site-name"));
@@ -61,7 +61,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     location.hash = "";
     q("#auth-role").value = "super-admin";
     q("#auth-test").click(); await wait(800);
-    q('#nav [data-view="users"]').click(); await wait(900);
+    window.__ESREALTY_GO('users'); await wait(900);
     const openPerson = async id => { const row = q('[data-person-open="' + id + '"]'); if (row) row.click(); await wait(400); };
     const approvedTab = q('[data-users-tab="approved"]'); if (approvedTab) { approvedTab.click(); await wait(700); }
     await openPerson("demo-approved-1");

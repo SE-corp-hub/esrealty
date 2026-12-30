@@ -25,7 +25,7 @@ const name = () => (q(".office-item h2") || {}).textContent;
     location.hash = "#/home";
     window.confirm = () => true;
     await until(() => q("#auth-test"));
-    ["esrealty_v1", "esrealty_user", "esrealty_office_menu"].forEach(k => localStorage.removeItem(k));
+    ["esrealty_v1", "esrealty_user"].forEach(k => localStorage.removeItem(k));
     q("#auth-role").value = "super-admin";
     q("#auth-test").click();
     await until(() => q(".office-today"));

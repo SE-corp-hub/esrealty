@@ -27,7 +27,7 @@ const shown = sel => { const el = q(sel); return !!el && el.style.display !== "n
     q("#auth-test").click();
     await until(() => q("#content") && q("#content").children.length > 0);
     await wait(400);
-    q('#nav [data-view="pms"]').click(); await wait(800);
+    window.__ESREALTY_GO('pms'); await wait(800);
     const S = window.__ESREALTY_TEST_HELPERS.getState();
     const L = window.ESPMSLEDGER;
     const lease = S.pms.leases.find(l => l.id === "l-seed-1");

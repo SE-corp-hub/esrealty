@@ -13,7 +13,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     q("#auth-role").value = "super-admin";
     q("#auth-test").click(); await wait(700);
-    q('#nav [data-view="pms"]').click(); await wait(900);
+    window.__ESREALTY_GO('pms'); await wait(900);
     const H = window.__ESREALTY_TEST_HELPERS, S = H.getState(), L = window.ESPMSLEDGER;
     const lease = S.pms.leases.find(l => l.id === "l-seed-1");
     const back = new Date(); back.setMonth(back.getMonth() - 6); lease.start = L.today(back);

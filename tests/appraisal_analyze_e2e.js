@@ -43,7 +43,7 @@
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     var role = document.querySelector("#auth-role"); if (role) role.value = "super-admin";
     click("#auth-test"); await wait(500);
-    click("#tb-new-deal"); await wait(500);
+    window.__ESREALTY_GO("wizard"); await wait(500);
     click('[data-step="2"]'); await wait(3000);
     log.push("coords-before: " + ((document.querySelector("#wz-map-coords")||{}).textContent||"").slice(0,60));
     setv("#wz-map-q", "Manila City Hall");

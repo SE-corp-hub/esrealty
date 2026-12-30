@@ -6,17 +6,14 @@
   function has(sel){ return !!document.querySelector(sel); }
   function txt(sel){ const el = document.querySelector(sel); return el ? el.textContent : ""; }
   function stored(){ try { return JSON.parse(localStorage.getItem("esrealty_v1") || "{}") || {}; } catch(e){ return {}; } }
-  function lsAdsTab(){ return Array.prototype.slice.call(document.querySelectorAll("[data-ls-tab]")).find(t => t.getAttribute("data-ls-tab") === "ads"); }
-  function lsCatTab(){ return Array.prototype.slice.call(document.querySelectorAll("[data-ls-tab]")).find(t => t.getAttribute("data-ls-tab") === "catalog"); }
+  function lsAdsTab(){ return document.querySelector('.office-page[data-office-go="ads"]'); }
+  function lsCatTab(){ return document.querySelector('.office-page[data-office-go="listings"]'); }
   try {
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     document.querySelector("#auth-role").value = "super-admin";
     document.querySelector("#auth-test").click(); await wait(600);
-    document.querySelector('#nav [data-view="listings"]').click(); await wait(900);
-    var lsTabs = Array.prototype.slice.call(document.querySelectorAll("[data-ls-tab]"));
-    log.push("ls tabs=" + lsTabs.map(t => t.getAttribute("data-ls-tab")).join(","));
-    var adsTab = lsTabs.find(t => t.getAttribute("data-ls-tab") === "ads");
-    checks.push({ name: "listings ads sub-tab present", ok: !!adsTab, detail: lsTabs.map(t => t.getAttribute("data-ls-tab")).join(",") });
+    window.__ESREALTY_GO('listings'); await wait(900);
+    checks.push({ name: "Ads is a page beside Listings", ok: !!lsAdsTab() && !!lsCatTab(), detail: "" });
     var lsNew = document.querySelector("[data-ls-new]");
     log.push("lsNew=" + !!lsNew);
     checks.push({ name: "can add a listing (UI)", ok: !!lsNew, detail: lsNew ? "add button" : "missing" });
@@ -31,7 +28,7 @@
     }
     var adsFresh = lsAdsTab();
     log.push("adsFresh=" + !!adsFresh);
-    checks.push({ name: "ads sub-tab re-queried after add", ok: !!adsFresh, detail: adsFresh ? "tab" : "missing" });
+    checks.push({ name: "Ads is still there after adding a listing", ok: !!adsFresh, detail: adsFresh ? "tab" : "missing" });
     if (adsFresh) adsFresh.click(); await wait(900);
     checks.push({ name: "ads empty state renders", ok: /No ads yet/.test(txt("#content")) && has("[data-ad-pick]"), detail: "empty + create button" });
     document.querySelector('[data-ads-show="from"]').click(); await wait(500);
@@ -75,7 +72,7 @@
       // The WhatsApp button is for buyers: the office sees its own page for the listing.
       var asRole = async function (r) { var s = document.querySelector("#user-role-select"); s.value = r; s.dispatchEvent(new Event("change", { bubbles: true })); await wait(700); };
       await asRole("buyer");
-      document.querySelector('#nav [data-view="listings"]').click(); await wait(700);
+      window.__ESREALTY_GO('listings'); await wait(700);
       var buyerCard = document.querySelector('[data-ls-open="' + wid + '"]'); if (buyerCard) { buyerCard.click(); await wait(800); }
       var wa = document.querySelector('[data-listing-contact="whatsapp"]');
       checks.push({ name: "click-to-chat whatsapp button", ok: !!wa && (wa.getAttribute("href") || "").indexOf("wa.me/639171234567") >= 0, detail: wa ? wa.getAttribute("href").slice(0, 60) : "missing" });
@@ -87,7 +84,7 @@
       log.push("waTaps=" + taps + " adInquiries=" + (liveAd ? liveAd.perfInquiries : "no-ad"));
       checks.push({ name: "whatsapp tap records funnel attribution", ok: taps === 1 && !!liveAd && Number(liveAd.perfInquiries) === 1, detail: "waTaps=" + taps + " adInquiries=" + (liveAd ? liveAd.perfInquiries : "-") });
     }
-    document.querySelector('#nav [data-view="listings"]').click(); await wait(700);
+    window.__ESREALTY_GO('listings'); await wait(700);
     var backPerf = document.querySelector("[data-ls-back]");
     if (backPerf) { backPerf.click(); await wait(600); }
     var perfTab = lsAdsTab();
@@ -109,7 +106,7 @@
       checks.push({ name: "what each ad brought is a table", ok: has("[data-ad-roi] table") && /Lamudi/.test(txt("[data-ad-roi]")), detail: txt("[data-ad-roi]").slice(0, 200) });
     }
     var leadCountBefore = (stored().leads || []).length;
-    document.querySelector('#nav [data-view="leads"]').click(); await wait(900);
+    window.__ESREALTY_GO('leads'); await wait(900);
     var leadNew = document.querySelector("[data-lead-new]");
     checks.push({ name: "add lead button available in CRM", ok: !!leadNew, detail: leadNew ? "button" : "missing" });
     if (leadNew) {
@@ -136,7 +133,7 @@
       var prosLiveAd = (stProspect.ads || []).find(a => a.listingId === wid && a.status !== "draft");
       log.push("adProspect adId=" + newLead.adId + " liveAd=" + (prosLiveAd ? prosLiveAd.id : "none"));
       checks.push({ name: "new lead stamped with matching adId", ok: !!newLead.adId && !!prosLiveAd && newLead.adId === prosLiveAd.id, detail: "adId=" + (newLead.adId || "-") });
-      document.querySelector('#nav [data-view="listings"]').click(); await wait(800);
+      window.__ESREALTY_GO('listings'); await wait(800);
       var backBtn = document.querySelector("[data-ls-back]");
       if (backBtn) backBtn.click(); await wait(600);
       var adsTab2 = lsAdsTab();
@@ -149,7 +146,7 @@
       checks.push({ name: "funnel avg first response persists", ok: /First answer after/.test(funnelTxt), detail: "column header present" });
     }
     // Phase 0.3 acceptance: pre-selling listings always carry the DHSUD footer on copy/publish
-    document.querySelector('#nav [data-view="listings"]').click(); await wait(800);
+    window.__ESREALTY_GO('listings'); await wait(800);
     var catPs = lsCatTab();
     if (catPs) catPs.click(); await wait(800);
     var lsNewPs = document.querySelector("[data-ls-new]");
@@ -193,7 +190,7 @@
       log.push("presellAdPosted=" + (psAd ? psAd.caption.slice(0, 120) : "none"));
       checks.push({ name: "pre-selling publish appends DHSUD footer", ok: !!psAd && /DHSUD License-to-Sell LTS-6622-01/.test(String(psAd.caption || "")) && /not an offer to sell/.test(String(psAd.caption || "")), detail: psAd ? "published caption carries DHSUD footer" : "no posted ad" });
     }
-    document.querySelector('#nav [data-view="admin"]').click(); await wait(900);
+    window.__ESREALTY_GO('admin'); await wait(900);
     var adminAds = Array.prototype.slice.call(document.querySelectorAll("[data-admin-tab]")).find(t => t.getAttribute("data-admin-tab") === "ads");
     checks.push({ name: "admin ads tab present", ok: !!adminAds, detail: adminAds ? "tab" : "missing" });
     if (adminAds) { adminAds.click(); await wait(900); checks.push({ name: "the Ads page opens from the brokerage screen too", ok: /Your ads/.test(txt("#admin-body")), detail: "admin ads body" });

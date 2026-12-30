@@ -25,16 +25,13 @@ const shown = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).v
 const rect = e => e.getBoundingClientRect();
 async function login(role) {
   localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
-  /* This suite checks the old menu, which stays one tap away. tests/office_shell_e2e.js checks the new one. */
-  localStorage.setItem("esrealty_office_menu", "old");
   q("#auth-role").value = role;
   q("#auth-test").click();
   await until(() => q("#content") && q("#content").children.length > 0);
   await wait(400);
 }
 async function go(view) {
-  const b = q('#nav [data-view="' + view + '"]');
-  if (b) b.click();
+  window.__ESREALTY_GO(view);
   await wait(700);
   window.scrollTo(0, 0);
 }
@@ -70,10 +67,8 @@ async function go(view) {
       menuBtn.click(); await wait(200);
       check("menu button reports the drawer open", menuBtn.getAttribute("aria-expanded") === "true", menuBtn.getAttribute("aria-expanded"));
     }
-    const agentViews = Array.prototype.filter.call(document.querySelectorAll("#nav [data-view]"), b => !b.classList.contains("nav-hidden"));
-    const visibleViews = agentViews.filter(shown);
-    check("agent sees every screen without opening a group", agentViews.length >= 7 && visibleViews.length === agentViews.length, visibleViews.length + "/" + agentViews.length);
-    check("menu groups report their state", Array.prototype.every.call(document.querySelectorAll("#nav .nav-dropdown-trigger"), t => /^(true|false)$/.test(t.getAttribute("aria-expanded") || "") && !!document.getElementById(t.getAttribute("aria-controls"))));
+    const areas = Array.prototype.slice.call(document.querySelectorAll("#office-nav [data-office-go]"));
+    check("the whole menu is in sight, nothing to unfold", areas.length >= 5 && areas.every(shown), areas.filter(shown).length + "/" + areas.length);
     if (phone) {
       menuBtn.click(); await wait(200);
       check("menu button reports the drawer closed", menuBtn.getAttribute("aria-expanded") === "false");
@@ -165,7 +160,8 @@ async function go(view) {
 
     /* ---- Phase 6 ---- */
     /* 7) wide tables become cards on a phone and stay tables on desktop */
-    await go("portal");
+    await go("pms");
+    q('[data-pmtab="payments"]').click(); await wait(500);
     const wide = q("#content .table-wrap table.tbl-stack");
     check("wide tables are marked for the card layout", !!wide);
     if (wide) {
@@ -178,28 +174,27 @@ async function go(view) {
     }
     check("offline banner hidden while online", !shown(q("#offline-banner")));
 
-    /* 8) agent: bottom tab bar, Today home, Back gesture, filter chips */
+    /* 8) agent: bottom bar, Today, Back gesture, filter chips (tests/office_shell_e2e.js checks what is in the bar) */
     await login("agent");
     await go("dashboard");
     const tabs = Array.prototype.slice.call(document.querySelectorAll("#tabbar .tabbar-item"));
     if (phone) {
-      check("bottom tab bar shows for agents", shown(q("#tabbar")) && tabs.map(t => t.textContent.trim()).join(",") === "Home,Leads,Listings,Deals,More", tabs.map(t => t.textContent.trim()).join(","));
-      check("tab bar marks the current screen", !!q('#tabbar [data-tab-view="dashboard"][aria-current="page"]'));
-      check("tab bar buttons are large touch targets", tabs.every(t => rect(t).height >= 48), tabs.map(t => Math.round(rect(t).height)).join(","));
-      check("menu button gives way to the More tab", !shown(q("#menu-btn")));
+      check("bottom bar marks the current area", shown(q("#tabbar")) && !!q('#tabbar [data-office-go="today"][aria-current="page"]'), q("#tabbar").textContent);
+      check("bottom bar buttons are large touch targets", tabs.length === 5 && tabs.every(t => rect(t).height >= 48), tabs.map(t => Math.round(rect(t).height)).join(","));
+      check("menu button gives way to More", !shown(q("#menu-btn")));
       q("#tabbar [data-tab-more]").click(); await wait(200);
-      check("More tab opens the drawer", q("#sidebar").classList.contains("open") && q("#tabbar [data-tab-more]").getAttribute("aria-expanded") === "true");
+      check("More opens the drawer", q("#sidebar").classList.contains("open") && q("#tabbar [data-tab-more]").getAttribute("aria-expanded") === "true");
       q("#sidebar").classList.remove("open"); await wait(150);
     } else {
-      check("no bottom tab bar on desktop", !shown(q("#tabbar")));
+      check("no bottom bar on desktop", !shown(q("#tabbar")));
     }
-    check("agent home starts with today's work", /Today/.test((q("#content h1") || {}).textContent || "") && /Follow-ups due/.test(q("#content").textContent) && /New leads/.test(q("#content").textContent));
+    check("an agent starts from Today", /Today/.test((q("#content h1") || {}).textContent || "") && !!q(".office-today"));
     if (phone) {
-      q('#tabbar [data-tab-view="leads"]').click();
+      q('#tabbar [data-office-go="leads"]').click();
       await until(() => q(".office-row"));
       history.back();
-      await until(() => q(".today-hero"), 40);
-      check("Back returns to the previous screen", !!q(".today-hero") && /Dashboard/.test(q("#topbar-title").textContent), q("#topbar-title").textContent);
+      await until(() => q(".office-today"), 40);
+      check("Back returns to the previous screen", !!q(".office-today") && q("#topbar-title").textContent === "Today", q("#topbar-title").textContent);
       history.forward();
       await until(() => q(".office-row"), 40);
       const typeSel = q("#lf-type");

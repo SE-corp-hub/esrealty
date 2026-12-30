@@ -20,7 +20,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     Object.assign(t, { stage: "doas", doasDate: new Date().toISOString().slice(0, 10), price: 5000000, agentName: "Ana Agent", referralName: "Ben Referrer", title: "Test house" });
     delete t.commission;
     S.adminTab = "commission";
-    q('#nav [data-view="admin"]').click(); await wait(800);
+    window.__ESREALTY_GO('admin'); await wait(800);
     const tabBtn = q('[data-admin-tab="commission"]'); if (tabBtn) { tabBtn.click(); await wait(600); }
     chk("commission settings show withholding", !!q("#com-wht"));
     // Shares that do not add to 100 are refused.
@@ -60,7 +60,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     // J5: deal documents.
     Object.assign(t, { buyerName: "Carla Buyer", sellerName: "Sam Seller", reservationFee: 50000, reservationDate: "2026-10-01" });
     S.txDetail = t.id;
-    q('#nav [data-view="transactions"]').click(); await wait(800);
+    window.__ESREALTY_GO('transactions'); await wait(800);
     const db = q('[data-tx-docs="' + t.id + '"]');
     chk("a deal has Documents", !!db);
     db.click(); await wait(500);
