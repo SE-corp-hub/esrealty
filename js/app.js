@@ -1190,7 +1190,12 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     if (can) {
       const act = { reserve: 'data-ps-reserve-btn="' + id + '"', plan: 'data-ps-sched="' + id + '"', paid: 'data-ps-pay="' + esc(row.due ? row.due.id : "") + '"', sold: mark("sold"), available: mark("available") }[next.act];
       html += R.next(next, act ? '<button type="button" class="btn btn-primary" ' + act + ">" + esc(next.label) + "</button>" : "");
-    } else if (row.status === "available") html += R.next({ title: "This unit is free", text: "Reserve it and our team will call you to finish the agreement." }, roleIs("buyer") ? '<button type="button" class="btn btn-primary" data-ps-self-reserve="' + id + '">Reserve this unit</button>' : "");
+    } else if (row.status === "available") {
+      // Online only the office may change a unit, so a buyer calls. The demo has no database and reserves by itself.
+      const c = officeContact(), demo = !psCloud();
+      html += R.next({ title: "This unit is free", text: demo ? "Reserve it and our team will call you to finish the agreement." : "Call us and we will reserve it for you." }, !roleIs("buyer") ? "" :
+        demo ? '<button type="button" class="btn btn-primary" data-ps-self-reserve="' + id + '">Reserve this unit</button>' : c.tel ? '<a class="btn btn-primary" href="tel:' + esc(c.tel) + '">' + icon("phone", 16) + " Call " + esc(c.phone) + "</a>" : "");
+    }
     if (taken && see && plan.length) html += '<div class="office-paid"><div class="office-share-bar" aria-hidden="true"><i class="s0" style="flex:' + paid + ' 0 0"></i><i class="s9" style="flex:' + Math.max(0, total - paid) + ' 0 0"></i></div><p><b>' + C.money(paid) + "</b> of " + C.money(total) + " paid</p></div>";
     html += P.facts([["Buyer", can ? esc(u.reserved_for || "") : ""], ["Reserved on", see && u.reserved_at ? esc(officeWhen(u.reserved_at).replace(/^Today,.*/, "Today")) : ""], ["Buyer's email", can ? esc(u.client_email || "") : ""], ["Buyer can see it online", can && u.reserved_by ? "Yes" : ""], ["Notes", can ? esc(u.notes || "") : ""]]);
     if (can && taken && !sale) html += "<h4>Papers</h4>" + '<div class="office-papers">' + docs.map((d, i) => '<label class="office-paper"><input type="checkbox" data-doc-check="' + id + '" data-doc-idx="' + i + '"' + (d.done ? " checked" : "") + "><span>" + esc(d.name) + "</span></label>").join("") + "</div>";
