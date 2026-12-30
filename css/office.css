@@ -299,6 +299,25 @@ body .office-clients .office-paper, body .office-clients .office-paper span { fo
 .office-clients .office-fold .input { min-height: 44px; font-size: 16px; }
 .office-clients .field-hint { font-size: 14px; }
 .office-rows + .office-rows { margin-top: 0; }
+/* The pages of a buyer, seller, owner and tenant: rows that are only read, with their small buttons. */
+.office-row-read { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; min-height: 56px; padding: 11px 14px; }
+.office-row-read.has-photo { flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; }
+.office-row-read.has-photo .office-row-text { flex: 1; }
+.office-row-act { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px 8px 0; }
+.office-home .office-rows { margin-bottom: 26px; }
+.office-home .office-fold .office-rows { margin: 0 0 18px; }
+.office-older { margin-top: 0; border-top: 0; }
+.office-older summary { min-height: 48px; padding: 0 2px; }
+.office-lease { margin: 0 0 26px; }
+.office-lease > h2 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.3; }
+.office-lease .office-next { margin: 12px 0 18px; }
+.office-lease .office-next > b { font-size: 24px; }
+.office-lease .office-lines { margin: 0 0 18px; }
+.office-next.late { background: color-mix(in srgb, var(--red) 12%, var(--surface)); }
+.office-sent { display: flex; align-items: flex-start; gap: 8px; }
+.office-sent svg { flex: none; margin-top: 4px; }
+.office-help { margin: 22px 0 0; color: var(--text-dim); font-size: 16px; }
+.office-help a { color: var(--accent); }
 /* My investments: the money tabs keep their tables; this gives them the same sizes and quiet buttons. */
 .office-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px; align-items: start; }
 .office-panel { min-width: 0; padding: 20px; border: 1px solid var(--stroke); border-radius: 14px; background: var(--surface); }

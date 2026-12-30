@@ -1188,7 +1188,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     if (taken && see && plan.length) html += '<div class="office-paid"><div class="office-share-bar" aria-hidden="true"><i class="s0" style="flex:' + paid + ' 0 0"></i><i class="s9" style="flex:' + Math.max(0, total - paid) + ' 0 0"></i></div><p><b>' + C.money(paid) + "</b> of " + C.money(total) + " paid</p></div>";
     html += P.facts([["Buyer", can ? esc(u.reserved_for || "") : ""], ["Reserved on", see && u.reserved_at ? esc(officeWhen(u.reserved_at).replace(/^Today,.*/, "Today")) : ""], ["Buyer's email", can ? esc(u.client_email || "") : ""], ["Buyer can see it online", can && u.reserved_by ? "Yes" : ""], ["Notes", can ? esc(u.notes || "") : ""]]);
     if (can && taken && !sale) html += "<h4>Papers</h4>" + '<div class="office-papers">' + docs.map((d, i) => '<label class="office-paper"><input type="checkbox" data-doc-check="' + id + '" data-doc-idx="' + i + '"' + (d.done ? " checked" : "") + "><span>" + esc(d.name) + "</span></label>").join("") + "</div>";
-    html += '<div class="office-buttons">' + (taken && see ? '<button type="button" class="btn btn-ghost" data-ps-sched="' + id + '">' + icon("calendar", 15) + (plan.length ? " See every payment" : " Plan the payments") + "</button>" : "") +
+    html += '<div class="office-buttons">' + (taken && see && (can || plan.length) ? '<button type="button" class="btn btn-ghost" data-ps-sched="' + id + '">' + icon("calendar", 15) + (plan.length ? " See every payment" : " Plan the payments") + "</button>" : "") +
       (can && taken && txCanManage() ? sale ? '<button type="button" class="btn btn-ghost" data-ps-sale="' + esc(sale.id) + '">' + icon("file", 15) + " Open its sale</button>" : '<button type="button" class="btn btn-ghost" data-ps-to-tx="' + id + '">' + icon("plus", 15) + " Follow it in Sales</button>" : "") +
       (can ? '<button type="button" class="btn btn-ghost" data-ps-edit-unit="' + id + '">' + icon("edit", 15) + " Edit</button>" : "") +
       (can && row.status === "reserved" && next.act !== "sold" ? '<button type="button" class="btn btn-ghost" ' + mark("sold") + ">Mark as sold</button>" : "") +
@@ -1459,8 +1459,8 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     });
   }
 
-  /* ================= BUYER PORTAL ================= */
-  let portalLoadedKey = "";
+  /* ================= A BUYER'S OR SELLER'S LIST ================= */
+  let portalLoadedKey = "", myListLoading = false;
   function seedPortalSample() {
     psEnsure();
     if (!state.presellProjects.some(p => p.id === "psp-portal")) {
@@ -1475,12 +1475,13 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       { id: "sv-seed-1", title: "Shophouse in Davao", price: 12500000, city: "Davao City" }
     ];
   }
-  async function loadBuyerPortal(force) {
+  async function loadMyList() {
     if (!currentUser) return;
     const key = currentUser.id || currentUser.email;
-    if (!force && portalLoadedKey === key) return;
+    if (portalLoadedKey === key) return;
     portalLoadedKey = key;
     if (!SB || !currentUser.id || currentUser.demo) { seedPortalSample(); return; }
+    myListLoading = true;
     try {
       psEnsure();
       const units = await SB.from("presell_units").select("*").eq("reserved_by", currentUser.id).order("reserved_at", { ascending: false });
@@ -1498,61 +1499,26 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       state.portalInquiries = inq.error ? [] : (inq.data || []).map(r => ({ id: r.id, listingId: r.listing_id, status: r.status, created_at: r.created_at, title: inqTitles[r.listing_id] || r.listing_id }));
       const saved = await SB.from("saved_listings").select("listing_id, created_at, shared_listings(title, price, city)").eq("user_id", currentUser.id).order("created_at", { ascending: false }).limit(12);
       state.portalSaved = saved.error ? [] : (saved.data || []).map(r => ({ id: r.listing_id, listingId: r.listing_id, title: r.shared_listings ? r.shared_listings.title : r.listing_id, price: r.shared_listings ? r.shared_listings.price : null, city: r.shared_listings ? r.shared_listings.city : "" }));
-    } catch (e) { toast("Could not load your portal: " + esc(friendlyErr(e.message)), "err"); }
+    } catch (e) { toast("Your list could not be loaded: " + esc(friendlyErr(e.message)), "err"); }
+    myListLoading = false;
+    if (state.view === "portal" || (state.view === "dashboard" && roleIs("seller"))) render();
   }
-  function renderBuyerPortal() {
-    if (!currentUser) return '<div class="card card-pad empty">Please sign in.</div>';
-    loadBuyerPortal();
-    psEnsure();
-    const myEmail = String(currentUser.email || "").toLowerCase();
-    const myUnits = (state.presellUnits || []).filter(u => u.reserved_by === currentUser.id || (u.client_email && String(u.client_email).toLowerCase() === myEmail));
-    const inquiries = Array.isArray(state.portalInquiries) ? state.portalInquiries : [];
-    const savedListings = Array.isArray(state.portalSaved) ? state.portalSaved : [];
-    const totalValue = myUnits.reduce((s, u) => s + Number(u.price || 0), 0);
-    let html = '<div class="hero"><div><h1>My Buyer Portal</h1><p>Your reservations, saved properties, and inquiries in one place.</p></div></div>';
-    html += '<div class="grid grid-4 mb-24">' +
-      kpi("Reserved Units", myUnits.length, "in pre-selling projects", "green", "layers") +
-      kpi("Total Reserved Value", C.money(totalValue), "your future home", "gold", "dollar") +
-      kpi("Saved Properties", savedListings.length, "shortlisted for you", "blue", "star") +
-      kpi("Inquiries", inquiries.length, "sent to brokers", "purple", "chat") + "</div>";
-    html += '<div class="card card-pad mb-24"><h3 class="mb-16">My Reservations</h3>';
-    if (!myUnits.length) {
-      html += '<p class="dim">No reserved units yet. Browse <b>Pre-Selling</b> projects and reserve the unit you love.</p>';
-    } else {
-      html += '<div class="table-wrap"><table class="data"><tr><th>Project</th><th>Unit</th><th>Type</th><th class="num">Price</th><th>Reserved On</th><th>Status</th></tr>';
-      myUnits.forEach(u => {
-        const proj = psProject(u.project_id) || {};
-        html += '<tr><td><b>' + esc(proj.name || "-") + '</b>' + (proj.lts_no ? ' <span class="badge blue">LTS ' + esc(proj.lts_no) + "</span>" : "") + "</td><td>" + esc((u.tower ? u.tower + "-" : "") + (u.unit_no || "")) + "</td><td>" + esc(u.unit_type || "-") + "</td><td class=\"num\">" + C.money(Number(u.price || 0)) + "</td><td>" + esc(String(u.reserved_at || "").slice(0, 10)) + "</td><td>" + psStatusBadge(u.status) + "</td></tr>";
-      });
-      html += "</table></div>";
-    }
-    html += "</div>";
-    html += '<div class="grid grid-2">';
-    html += '<div class="card card-pad"><h3 class="mb-16">My Inquiries</h3>';
-    if (!inquiries.length) {
-      html += '<p class="dim">No inquiries yet. Ask about any listing and it will appear here.</p>';
-    } else {
-      html += '<div class="table-wrap"><table class="data"><tr><th>Property</th><th>Status</th><th>Date</th></tr>';
-      inquiries.forEach(q => {
-        const m = { new: ["New", "blue"], contacted: ["Contacted", "gold"], qualified: ["Qualified", "green"], closed: ["Closed", "red"], spam: ["Spam", "red"] };
-        const c = m[q.status] || [q.status, "blue"];
-        html += '<tr><td><b>' + esc(typeof q.title === "string" && q.title.slice(0, 30) === q.title ? q.title : (q.title || "Listing") ) + "</b></td><td><span class=\"badge " + c[1] + "\">" + esc(c[0]) + "</span></td><td>" + esc(String(q.created_at || "").slice(0, 10)) + "</td></tr>";
-      });
-      html += "</table></div>";
-    }
-    html += "</div>";
-    html += '<div class="card card-pad"><h3 class="mb-16">Saved Properties</h3>';
-    if (!savedListings.length) {
-      html += '<p class="dim">Nothing saved yet. Tap \u2661 Save on any property in Listings.</p>';
-    } else {
-      html += '<div class="table-wrap"><table class="data"><tr><th>Property</th><th>Location</th><th class="num">Price</th></tr>';
-      savedListings.forEach(sv => {
-        html += '<tr><td><b>' + esc(sv.title || sv.id) + "</b></td><td>" + esc(sv.city || "-") + "</td><td class=\"num\">" + (Number(sv.price) > 0 ? C.money(Number(sv.price)) : "-") + "</td></tr>";
-      });
-      html += "</table></div>";
-    }
-    html += "</div></div>";
-    return html;
+  /* "My list": a buyer's first page (view portal) and a seller's (view dashboard). */
+  function renderMyList() {
+    if (!currentUser) return "";
+    loadMyList();
+    const listings = state.listings || [], open = id => listings.some(l => l.id === id) ? "listing|" + id : "", place = x => [x.barangay, x.city].filter(Boolean).join(", ");
+    const starred = (cloudSavedListings.length ? cloudSavedListings : listings.filter(l => lsFav(l.id))).map(l => Object.assign({ listingId: l.id }, l));
+    const saved = starred.concat((state.portalSaved || []).filter(x => !starred.some(l => l.id === (x.listingId || x.id))));
+    return '<div class="office-clients office-narrow office-home">' + homePaint().mine({
+      seller: roleIs("seller"), contact: officeContact(), looking: myListLoading,
+      units: HOME.mineOnly(state.presellUnits, currentUser.id, currentUser.email).map(u => {
+        const p = psProject(u.project_id) || {};
+        return { title: (p.name || "Pre-selling unit") + ", unit " + [u.tower, u.unit_no].filter(Boolean).join("\u2011"), side: C.money(u.price), sub: [u.unit_type, p.location, u.reserved_at ? "since " + pmsShortDay(u.reserved_at) : ""].filter(Boolean).join(", "), flag: HOME.unitWords(u.status), open: p.id ? "unit|" + p.id + "|" + u.id : "" };
+      }),
+      saved: saved.map(l => { const photo = listingMainPhoto(l); return { title: l.title || "A listing", side: Number(l.price) > 0 ? C.money(Number(l.price)) : "", sub: place(l), flag: open(l.listingId || l.id) ? "" : l.listingId ? "No longer listed" : "", open: open(l.listingId || l.id), photoIcon: "home", photo: photo ? "<img " + thumbAttrs(photo, "this.remove()") + ' alt="" loading="lazy">' : "" }; }),
+      asks: (state.portalInquiries || []).map(q => ({ title: q.title || "A listing", side: pmsShortDay(q.created_at), flag: HOME.askWords(q.status), open: open(q.listingId) }))
+    }) + "</div>";
   }
 
   /* ================= NOTIFICATIONS ================= */
@@ -2793,71 +2759,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     const main = document.querySelector(".main");
     if (main) main.classList.remove("public-main");
     hideAuth();
-    const title = { dashboard: "Dashboard", wizard: "New Investment", deal: "Deal Analysis", portfolio: "Portfolio", pms: "Property Management", assistant: "AI Assistant", reports: "Reports", appraisal: "Appraisal", "value-guide": "Value Guide", market: "Market Scan", listings: "Listings", leads: "CRM / Leads", transactions: "Transactions", financing: "Financing", presell: "Pre-Selling", portal: "Buyer Portal", playbook: "Sales Playbook", users: "Users & Access", admin: "Brokerage", website: "My website", settings: "Settings", inquiries: "Inquiries", "site-contact": "Website" };
-    $("#topbar-title").textContent = (lang === "fil" ? (FIL_TITLES[state.view] || title[state.view]) : title[state.view]) || "SEA ESTATES";
-    $$("#nav .nav-item").forEach(b => b.classList.toggle("active", b.getAttribute("data-view") === state.view));
-    $$("#nav .nav-dropdown-item").forEach(b => {
-      b.classList.toggle("active", b.getAttribute("data-view") === state.view);
-      b.classList.toggle("nav-hidden", !navAllowed(b.getAttribute("data-view")));
-    });
-    $$("#nav .nav-item").forEach(b => {
-      const view = b.getAttribute("data-view");
-      b.classList.toggle("nav-hidden", !navAllowed(view) || ((roleIs("broker") || roleIs("owner") || roleIs("tenant")) && view === "dashboard"));
-    });
-    $$("#nav .nav-dropdown").forEach(dd => {
-      const trigger = dd.querySelector(".nav-dropdown-trigger");
-      const menu = dd.querySelector(".nav-dropdown-menu");
-      const items = dd.querySelectorAll(".nav-dropdown-item");
-      const hasActive = Array.prototype.some.call(items, i => i.getAttribute("data-view") === state.view);
-      const hasVisible = Array.prototype.some.call(items, i => !i.classList.contains("nav-hidden"));
-      if (trigger) {
-        trigger.classList.toggle("has-active", hasActive);
-        trigger.classList.toggle("nav-hidden", !hasVisible);
-        if (hasActive) trigger.setAttribute("aria-expanded", "true");
-      }
-      if (hasActive && menu) menu.classList.add("open");
-    });
-    /* A short menu (an agent sees 7 screens) opens every group, so on a phone
-     * any screen is one tap after opening the drawer instead of two. Long
-     * menus (super-admin, 20 screens) keep the accordion. */
-    navShortMenu = $$("#nav [data-view]").filter(b => !b.classList.contains("nav-hidden")).length <= 10;
-    if (navShortMenu) $$("#nav .nav-dropdown").forEach(dd => {
-      const trigger = dd.querySelector(".nav-dropdown-trigger");
-      const menu = dd.querySelector(".nav-dropdown-menu");
-      if (trigger && menu && !trigger.classList.contains("nav-hidden")) { menu.classList.add("open"); trigger.setAttribute("aria-expanded", "true"); }
-    });
-    const langIndex = lang === "fil" ? 1 : 0;
-    $$("#nav .nav-item").forEach(b => {
-      const label = LANG_NAV[b.getAttribute("data-view")];
-      const text = Array.prototype.slice.call(b.childNodes).find(n => n.nodeType === 3);
-      if (label && text) text.nodeValue = " " + label[langIndex];
-    });
-    $$("#nav .nav-section").forEach(s => {
-      const label = LANG_SECTIONS[s.getAttribute("data-section")];
-      if (label) s.textContent = label[langIndex];
-    });
-    (() => {
-      const nav = $("#nav");
-      let current = null;
-      let hasVisible = false;
-      const hide = s => s.classList.toggle("nav-hidden", !hasVisible);
-      Array.prototype.forEach.call(nav ? nav.children : [], el => {
-        if (el.classList.contains("nav-section")) {
-          if (current) hide(current);
-          current = el;
-          hasVisible = false;
-        } else if (el.classList.contains("nav-dropdown")) {
-          const trigger = el.querySelector(".nav-dropdown-trigger");
-          const items = el.querySelectorAll(".nav-dropdown-item");
-          const anyVisible = (trigger && !trigger.classList.contains("nav-hidden")) ||
-            Array.prototype.some.call(items, i => !i.classList.contains("nav-hidden"));
-          if (current && anyVisible) hasVisible = true;
-        } else if (el.classList.contains("nav-item")) {
-          if (current && !el.classList.contains("nav-hidden")) hasVisible = true;
-        }
-      });
-      if (current) hide(current);
-    })();
+    $("#topbar-title").textContent = "SEA ESTATES";
     drawOffice();
     const languageToggle = $("#language-toggle");
     if (languageToggle) { languageToggle.textContent = lang === "fil" ? "FIL" : "EN"; languageToggle.title = lang === "fil" ? "Switch to English" : "Lumipat sa Filipino"; }
@@ -2866,13 +2768,12 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     const prevScroll = opts.keepScroll && content ? content.scrollTop : null;
     const prevFocus = opts.keepFocus && document.activeElement ? document.activeElement : null;
     const prevFocusId = prevFocus && prevFocus.id ? prevFocus.id : null;
-    const map = { dashboard: renderDashboard, wizard: renderWizard, deal: renderDeal, portfolio: renderPortfolio, pms: renderPMS, assistant: renderAssistant, reports: renderReports, appraisal: renderAppraisal, "value-guide": renderValueGuide, market: renderMarketScan, listings: renderListings, leads: renderLeads, transactions: renderTransactions, financing: renderFinancing, presell: renderPresell, portal: renderBuyerPortal, playbook: renderPlaybook, users: renderUsers, admin: renderAdmin, website: renderWebsite, settings: renderSettings };
+    const map = { dashboard: renderDashboard, wizard: renderWizard, deal: renderDeal, portfolio: renderPortfolio, pms: renderPMS, assistant: renderAssistant, reports: renderReports, appraisal: renderAppraisal, "value-guide": renderValueGuide, market: renderMarketScan, listings: renderListings, leads: renderLeads, transactions: renderTransactions, financing: renderFinancing, presell: renderPresell, portal: renderMyList, playbook: renderPlaybook, users: renderUsers, admin: renderAdmin, website: renderWebsite, settings: renderSettings };
     map.inquiries = renderInquiriesPage;
     map["site-contact"] = renderSiteContactPage;
     content.innerHTML = map[state.view] ? map[state.view]() : "";
     officeHeading();
     showOfficeGroups();
-    updateDealPicker();
     fillIcons();
     linkFieldLabels(content);
     enhanceTables(content);
@@ -2955,7 +2856,6 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
    * cards, and dialog semantics for every .modal-overlay. On desktop the CSS
    * shows the same controls inline, so the wide layout does not change. */
   const filtersOpen = {};
-  let navShortMenu = false;
   let fieldSeq = 0;
   /* On a phone, putting the cursor in a box by script opens the keyboard or the list by surprise. */
   function touchScreen() { return window.matchMedia("(pointer: coarse)").matches; }
@@ -3064,7 +2964,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       if (b) b.setAttribute("aria-expanded", "false");
     });
     document.addEventListener("click", e => {
-      if (tbActions && tbActions.classList.contains("more-open") && (!e.target.closest("#topbar-extra") || e.target.closest("#tb-new-deal"))) setMore(false);
+      if (tbActions && tbActions.classList.contains("more-open") && !e.target.closest("#topbar-extra")) setMore(false);
       const moreBtn = e.target.closest(".actions-more-btn");
       if (moreBtn) {
         const box = moreBtn.closest(".actions-more");
@@ -3119,23 +3019,10 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
         $("#sidebar").classList.toggle("open");
         return;
       }
-      const b = e.target.closest("[data-tab-view]");
-      if (!b) return;
-      const v = b.getAttribute("data-tab-view");
-      $("#sidebar").classList.remove("open");
-      /* tapping the tab you are on goes back to its list */
-      if (state.view === v) { if (v === "leads") state.leadDetail = null; if (v === "listings") state.listingDetail = null; if (v === "transactions") state.txDetail = null; }
-      navigate(v);
-      window.scrollTo(0, 0);
     });
 
-    /* Phase 6: agent home rows, filter chips */
+    /* Phase 6: filter chips */
     document.addEventListener("click", e => {
-      const go = e.target.closest("[data-today-go]");
-      if (go) { navigate(go.getAttribute("data-today-go")); window.scrollTo(0, 0); return; }
-      if (e.target.closest("[data-today-add]")) { navigate("leads"); openLeadEditor(); return; }
-      const lead = e.target.closest("[data-today-lead]");
-      if (lead && !e.target.closest("[data-lead-contact]")) { state.leadDetail = lead.getAttribute("data-today-lead"); navigate("leads"); window.scrollTo(0, 0); return; }
       const chip = e.target.closest("[data-filter-clear]");
       if (chip) {
         const parts = chip.getAttribute("data-filter-clear").split(":");
@@ -3144,10 +3031,6 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
         save(); render();
       }
     });
-    document.addEventListener("keydown", e => {
-      if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches("[data-today-lead]")) { e.preventDefault(); e.target.click(); }
-    });
-
     /* Phase 6: unsaved changes in a pop-up */
     const markDirty = e => {
       if (!e.isTrusted || !e.target || !e.target.closest) return;
@@ -3221,77 +3104,24 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
    * driven from render() and bindPhoneShell(); the CSS block "BACK OFFICE ON
    * PHONES, PHASE 6" shows it only at phone width. */
 
-  /* Bottom tab bar: the screens each role uses most, then More (the drawer).
-   * Owners and tenants have two screens, so they keep the drawer only. */
-  const TABBAR = {
-    agent: [["dashboard", "Home", "dashboard"], ["leads", "Leads", "users"], ["listings", "Listings", "home"], ["transactions", "Deals", "file"]],
-    broker: [["leads", "Leads", "users"], ["listings", "Listings", "home"], ["admin", "Team", "target"], ["transactions", "Deals", "file"]],
-    "super-admin": [["dashboard", "Home", "dashboard"], ["leads", "Leads", "users"], ["listings", "Listings", "home"], ["users", "Users", "shield"]],
-    seller: [["dashboard", "Home", "dashboard"], ["listings", "Listings", "home"], ["presell", "Pre-Selling", "layers"], ["financing", "Financing", "dollar"]],
-    buyer: [["portal", "Portal", "star"], ["listings", "Listings", "home"], ["presell", "Pre-Selling", "layers"], ["financing", "Financing", "dollar"]]
-  };
+  /* Bottom tab bar on phones: the first four areas of the menu, then More (the drawer with all of it). */
   function renderTabbar() {
     const bar = $("#tabbar");
     if (!bar) return;
     if (officeOn()) {
-      /* The new menu: the first four areas, then More (the drawer with all six). */
       const paint = officePaint(), areas = officeMenu.slice(0, 4), open = !!($("#sidebar") && $("#sidebar").classList.contains("open"));
       const inAreas = !!officeHere && areas.some(a => a.id === officeHere.area.id);
       document.body.classList.add("has-tabbar");
       bar.classList.remove("hidden");
       bar.innerHTML = areas.map(a => {
         const on = !!officeHere && a.id === officeHere.area.id;
-        return '<button type="button" class="tabbar-item' + (on ? " active" : "") + '" data-office-go="' + a.pages[0].id + '"' + (on ? ' aria-current="page"' : "") + ">" + icon(a.icon, 22) + "<span>" + esc(paint.name(a)) + "</span></button>";
+        return '<button type="button" class="tabbar-item' + (on ? " active" : "") + '" data-office-go="' + a.pages[0].id + '"' + (on ? ' aria-current="page"' : "") + ">" + icon(a.icon, 22) + "<span>" + esc(paint.short(a)) + "</span></button>";
       }).join("") + '<button type="button" class="tabbar-item' + (inAreas ? "" : " active") + '" data-tab-more aria-controls="sidebar" aria-expanded="' + open + '">' + icon("menu", 22) + "<span>" + (lang === "fil" ? "Iba pa" : "More") + "</span></button>";
       return;
     }
-    const items = currentUser && !showPublicLink() ? (TABBAR[userRole()] || []).filter(t => navAllowed(t[0])) : [];
-    const show = items.length >= 2;
-    document.body.classList.toggle("has-tabbar", show);
-    bar.classList.toggle("hidden", !show);
-    if (!show) { bar.innerHTML = ""; return; }
-    const inBar = items.some(t => t[0] === state.view);
-    const drawer = $("#sidebar");
-    const drawerOpen = !!(drawer && drawer.classList.contains("open"));
-    bar.innerHTML = items.map(t => {
-      const on = t[0] === state.view;
-      return '<button type="button" class="tabbar-item' + (on ? " active" : "") + '" data-tab-view="' + t[0] + '"' + (on ? ' aria-current="page"' : "") + ">" + icon(t[2], 22) + "<span>" + esc(t[1]) + "</span></button>";
-    }).join("") +
-      '<button type="button" class="tabbar-item' + (inBar ? "" : " active") + '" data-tab-more aria-controls="sidebar" aria-expanded="' + drawerOpen + '">' + icon("menu", 22) + "<span>" + (lang === "fil" ? "Iba pa" : "More") + "</span></button>";
-  }
-
-  /* Agent home: what to do today, before the listings dashboard. */
-  function agentTodayHTML() {
-    const leads = leadScope();
-    const due = leads.filter(l => { const s = leadFollowupState(l); return s && s.due; })
-      .sort((a, b) => String(a.nextFollowUp || "").localeCompare(String(b.nextFollowUp || "")));
-    const time = l => new Date(l.createdAt || 0).getTime() || 0;
-    const fresh = leads.filter(l => l.status === "new").sort((a, b) => time(b) - time(a));
-    const active = leads.filter(l => ["contacted", "site-visit", "offer", "negotiation"].indexOf(l.status) >= 0).length;
-    const won = leads.filter(l => l.status === "closed").length;
-    const statusLabel = s => (LEAD_STATUSES.find(x => x[0] === s) || [s, s])[1];
-    const hasBudget = l => l.budget || l.askingPrice || l.rentBudget;
-    const row = l => {
-      const fu = leadFollowupState(l);
-      return '<div class="today-lead" data-today-lead="' + esc(l.id) + '" role="button" tabindex="0" aria-label="Open lead ' + esc(l.name || "Unnamed") + '">' +
-        '<div class="today-lead-top">' + leadAvatar(l.name) +
-        '<div class="grow"><div class="lead-card-name">' + esc(l.name || "Unnamed") + '</div><div class="lead-card-sub dim tiny">' + esc(statusLabel(l.status)) + (hasBudget(l) ? " · " + leadBudget(l) : "") + "</div></div>" +
-        (fu ? '<span class="badge ' + fu.cls + '">' + esc(fu.label) + "</span>" : "") + "</div>" +
-        leadContactButtons(l) + "</div>";
-    };
-    const list = (items, empty) => items.length
-      ? '<div class="today-list">' + items.slice(0, 5).map(row).join("") + "</div>" + (items.length > 5 ? '<button type="button" class="btn btn-ghost today-more" data-today-go="leads">See all ' + items.length + "</button>" : "")
-      : '<div class="empty"><div class="dim">' + empty + "</div></div>";
-    return '<div class="hero today-hero"><div><h1>Today</h1><p>Follow-ups due, new leads and your pipeline, with one-tap calling.</p></div><div class="actions">' +
-      (leadCanManage() ? '<button type="button" class="btn btn-primary" data-today-add>' + icon("plus", 15) + " Add Lead</button>" : "") +
-      '<button type="button" class="btn btn-ghost" data-today-go="leads">' + icon("users", 15) + " Open CRM</button></div></div>" +
-      '<div class="grid grid-4 mb-24">' +
-        kpi("Follow-ups due", String(due.length), due.length ? "call these first" : "all caught up", due.length ? "red" : "green", "calendar") +
-        kpi("New leads", String(fresh.length), "not contacted yet", "blue", "users") +
-        kpi("In pipeline", String(active), "contacted to negotiating", "gold", "layers") +
-        kpi("Closed / won", String(won), "all time", "green", "check") + "</div>" +
-      '<section class="card card-pad mb-24 today-section"><h2 class="mb-16">Follow-ups due</h2>' + list(due, "No follow-ups due today.") + "</section>" +
-      '<section class="card card-pad mb-24 today-section"><h2 class="mb-16">New leads</h2>' + list(fresh, "No new leads right now.") + "</section>";
+    document.body.classList.remove("has-tabbar");
+    bar.classList.add("hidden");
+    bar.innerHTML = "";
   }
 
   /* Tables: four or more columns become one card per row on phones (labels
@@ -3405,17 +3235,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     else overlay.classList.add("hidden");
   }
 
-  function updateDealPicker() {
-    const el = $("#deal-picker");
-    if (!el) return;
-    el.textContent = state.current ? "◈ " + (state.current.property.name || "Untitled") : "No deal loaded";
-  }
   function updateSidebar() {
-    const total = portfolioStats();
-    const pv = $("#side-portfolio-value");
-    const mini = pv ? pv.closest(".loan-mini") : null;
-    if (mini) mini.style.display = canSeePortfolioValue() ? "" : "none";
-    if (pv) pv.textContent = C.money(total.value);
     const av = $("#user-avatar");
     if (av) av.textContent = currentUser ? (currentUser.name || currentUser.email || "?").charAt(0).toUpperCase() : "?";
     const un = $("#user-name");
@@ -3424,25 +3244,16 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     if (rs) rs.value = userRole();
     const tb = document.querySelector(".topbar");
     if (tb) tb.classList.remove("hidden");
-    const picker = $("#deal-picker");
-    const newDeal = $("#tb-new-deal");
-    if (picker) picker.classList.toggle("hidden", !roleIs("super-admin"));
-    if (newDeal) newDeal.classList.toggle("hidden", !roleIs("super-admin"));
   }
 
   /* ================= OFFICE SHELL (redesign step 1, 2026-12-29) =================
-   * The six-item menu, page row, Today list, search and Add for Super Admin, broker and agent.
-   * js/office_shell.js decides what exists and in which order; this block feeds it the records
-   * and does what a tap asks. The old menu (#nav) stays in the page, hidden, and comes back with
-   * "Use the old menu" (kept per device). Other roles never see any of this. */
-  const OFFICE = window.ESREALTY_OFFICE || null;
-  const OFFICE_KEY = "esrealty_office_menu";
-  let officeHere = null, officeMenu = [], officeOrders = null, officeOrdersNote = "", officeLoadedAt = 0, officeLoadedFor = "", officeOpenGroups = {}, officeFold = false;
-  function officeRole() { return !!OFFICE && !!currentUser && OFFICE.ROLES.indexOf(userRole()) >= 0; }
-  function officeOn() {
-    if (!officeRole() || showPublicLink()) return false;
-    try { return localStorage.getItem(OFFICE_KEY) !== "old"; } catch (e) { return true; }
-  }
+   * The menu, page row, Today list, search and Add. js/office_shell.js decides what exists for
+   * whom and in which order; this block feeds it the records and does what a tap asks. */
+  const OFFICE = window.ESREALTY_OFFICE;
+  let officeHere = null, officeMenu = [], officeOrders = null, officeOrdersNote = "", officeLoadedAt = 0, officeLoadedFor = "", officeOpenGroups = {};
+  /* Staff get the six areas, Today, search and Add. Everyone else gets a short menu of their own. */
+  function officeStaff() { return OFFICE.ROLES.indexOf(userRole()) >= 0; }
+  function officeOn() { return !!currentUser && !showPublicLink(); }
   /* Only brokers and agents have a public page of their own. */
   function officeMay(part) { return navAllowed(part.view) && (part.view !== "admin" || adminTabAllowed(part.tabs[0])) && (part.view !== "website" || roleIs("broker") || roleIs("agent")); }
   function officePaint() { return OFFICE.painter({ esc: esc, icon: icon, lang: lang }); }
@@ -3506,9 +3317,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
   function renderOfficeToday() {
     officeLoad();
     const date = new Date().toLocaleDateString("en-PH", { weekday: "long", month: "long", day: "numeric" });
-    return officePaint().today(officeTasks(), officeFigures(), { date: date, note: officeOrdersNote }) +
-      '<details class="office-fold" id="office-fold"' + (officeFold ? " open" : "") + '><summary><span>' + (roleIs("super-admin") ? "Saved properties, listings and investments" : "Saved properties and my listings") + "</span></summary>" +
-      renderListingAccountDashboard() + (roleIs("super-admin") ? renderInvestmentOverview() : "") + "</details>";
+    return officePaint().today(officeTasks(), officeFigures(), { date: date, note: officeOrdersNote });
   }
   /* The lists that live on the server: accounts, inquiries and report orders. Fetched when Today
    * opens, at most every two minutes, and the page is redrawn only when something changed. */
@@ -3534,16 +3343,15 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
   function drawOffice() {
     const on = officeOn();
     document.body.classList.toggle("office-new", on);
-    const sw = $("#office-switch");
-    if (sw) { sw.classList.toggle("hidden", !officeRole()); sw.textContent = on ? "Use the old menu" : "Use the new menu"; }
-    ["#office-nav", "#office-tabs", "#office-tools"].forEach(s => { const el = $(s); if (el) el.classList.toggle("hidden", !on); });
+    ["#office-nav", "#office-tabs"].forEach(s => { const el = $(s); if (el) el.classList.toggle("hidden", !on); });
+    $("#office-tools").classList.toggle("hidden", !on || !officeStaff());
     if (!on) { officeHere = null; officeMenu = []; delete document.body.dataset.officePage; return; }
-    officeMenu = OFFICE.menuFor(officeMay);
+    officeMenu = OFFICE.menuFor(officeMay, userRole());
     officeHere = OFFICE.locate(officeMenu, state);
     const paint = officePaint();
     document.body.dataset.officePage = officeHere ? officeHere.page.id : "";
     let waiting = 0;
-    try { waiting = officeTasks().filter(t => t.level !== "soon").length; } catch (e) { console.warn("[office]", e); }
+    if (officeStaff()) try { waiting = officeTasks().filter(t => t.level !== "soon").length; } catch (e) { console.warn("[office]", e); }
     $("#office-nav").innerHTML = paint.nav(officeMenu, officeHere, waiting);
     const rows = $("#office-tabs"), html = paint.rows(officeHere);
     rows.innerHTML = html;
@@ -3567,7 +3375,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
 
   /* then: what else to set before the screen is drawn, so Back needs one step, not two. */
   function officeGo(spec, then) {
-    const bits = String(spec).split(":"), page = OFFICE.pageById(OFFICE.menuFor(officeMay), bits[0]);
+    const bits = String(spec).split(":"), page = OFFICE.pageById(OFFICE.menuFor(officeMay, userRole()), bits[0]);
     if (!page) return;
     const part = page.parts[Number(bits[1]) || 0] || page.parts[0];
     if (part.key) state[part.key] = part.tabs[0];
@@ -3581,7 +3389,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     if (part.view === "admin" && part.tabs[0] === "inventory") refreshAdminInventory();
   }
   /* Opens one record or page: "lead|id", "listing|id", "sale|id", "rentals|tab|filter",
-   * "rentalfind|tab|words", "people|tab|words", "page|id". */
+   * "rentalfind|tab|words", "people|tab|words", "unit|project|id", "page|id". */
   function officeOpen(spec) {
     const b = String(spec).split("|"), kind = b[0], id = b[1];
     const home = { payments: "rent", leases: "homes", tenants: "homes", properties: "homes", units: "homes", maintenance: "repairs" };
@@ -3589,6 +3397,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     if (kind === "page") officeGo(id);
     else if (kind === "lead") officeGo("leads", () => { state.leadDetail = id; });
     else if (kind === "listing") officeGo("listings", () => { state.listingDetail = id; });
+    else if (kind === "unit") officeGo("presell", () => { state.psProjectId = id; state.psUnitId = b[2] || ""; state.psQuery = ""; state.psStatusFilter = ""; });
     else if (kind === "sale") officeGo("sales", () => { state.txDetail = id; });
     else if (kind === "rentals") officeGo("rentals", () => rentals(id, b[2] || "", ""));
     else if (kind === "rentalfind") officeGo("rentals", () => rentals(id, "", b.slice(2).join("|")));
@@ -3640,7 +3449,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     if (officeFindBack && document.contains(officeFindBack)) officeFindBack.focus({ preventScroll: true });
   }
   function openOfficeFind() {
-    if (!officeOn() || $("#office-find")) return;
+    if (!officeOn() || !officeStaff() || $("#office-find")) return;
     officeFindBack = document.activeElement;
     const ov = document.createElement("div");
     ov.id = "office-find"; ov.className = "office-find";
@@ -3673,13 +3482,6 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     btn.setAttribute("aria-expanded", open ? "true" : "false");
   }
   function bindOffice() {
-    if (!OFFICE) return;
-    const sw = $("#office-switch");
-    if (sw) sw.addEventListener("click", () => {
-      try { localStorage.setItem(OFFICE_KEY, officeOn() ? "old" : "new"); } catch (e) { toast("This browser does not keep settings, so the menu could not be changed.", "err"); }
-      $("#sidebar").classList.remove("open");
-      render(); window.scrollTo(0, 0);
-    });
     document.addEventListener("click", e => {
       const t = e.target;
       if (!t || !t.closest) return;
@@ -3696,7 +3498,6 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       const more = t.closest("[data-office-more]");
       if (more) { const g = more.closest(".office-group"); officeOpenGroups[g.dataset.level] = true; showOfficeGroups(); const first = g.querySelector(".office-task-extra button"); if (first) first.focus({ preventScroll: true }); }
     });
-    document.addEventListener("toggle", e => { if (e.target && e.target.id === "office-fold") officeFold = e.target.open; }, true);
     document.addEventListener("keydown", e => {
       if (!officeOn()) return;
       if (e.key === "Escape") { const menu = $("#office-add-menu"); if (menu && !menu.classList.contains("hidden")) { setOfficeAdd(false); $("#office-add").focus(); } return; }
@@ -4181,26 +3982,6 @@ document.addEventListener("change", e => {
         if (el && el !== document.body && !el.closest(".leaflet-container")) el.blur();
       }
     });
-    $("#nav").addEventListener("click", e => {
-      const dropdownTrigger = e.target.closest(".nav-dropdown-trigger");
-      if (dropdownTrigger) {
-        e.preventDefault();
-        e.stopPropagation();
-        const dropdown = dropdownTrigger.closest(".nav-dropdown");
-        const menu = dropdown.querySelector(".nav-dropdown-menu");
-        const isOpen = dropdownTrigger.getAttribute("aria-expanded") === "true";
-        if (!isOpen && !navShortMenu) document.querySelectorAll(".nav-dropdown-menu.open").forEach(m => {
-          if (m !== menu) { m.classList.remove("open"); m.closest(".nav-dropdown").querySelector(".nav-dropdown-trigger").setAttribute("aria-expanded", "false"); }
-        });
-        menu.classList.toggle("open");
-        dropdownTrigger.setAttribute("aria-expanded", !isOpen);
-        return;
-      }
-      const b = e.target.closest(".nav-item:not(.nav-dropdown-trigger)");
-      if (b) { $("#sidebar").classList.remove("open"); navigate(b.getAttribute("data-view")); }
-      const dropdownItem = e.target.closest(".nav-dropdown-item");
-      if (dropdownItem) { $("#sidebar").classList.remove("open"); navigate(dropdownItem.getAttribute("data-view")); }
-    });
 document.addEventListener("click", e=>{
       const tab=e.target.closest("[data-ptab]"); if(tab){ state.portfolioTab=tab.getAttribute("data-ptab"); save(); render(); return; }
       if(e.target.closest("[data-pf-new-acc]")){ pfNewAccount(); return; }
@@ -4297,12 +4078,6 @@ document.addEventListener("click", e=>{
     bindOffice();
     const languageToggle = $("#language-toggle");
     if (languageToggle) languageToggle.addEventListener("click", toggleLang);
-    $("#tb-new-deal").addEventListener("click", () => {
-      investNew();
-    });
-    $("#sidebar").addEventListener("click", e => {
-      if (e.target.closest("[data-view]")) $("#sidebar").classList.remove("open");
-    });
     document.addEventListener("click", e => {
       const sidebar = $("#sidebar");
       const menuBtn = $("#menu-btn");
@@ -5137,60 +4912,7 @@ function bindPerView() {
       publishSiteSetting("siteContact", c);
     });
   }
-  function renderListingAccountDashboard() {
-    const saved = cloudSavedListings || [];
-    const mine = cloudMyListings || [];
-    let html = '<div class="hero listing-dashboard-hero"><div><span class="ls-eyebrow">MY PROPERTY SPACE</span><h1>Welcome back, ' + esc((currentUser && currentUser.name) || "there") + '</h1><p>Keep your shortlist and property activity in one place.</p></div><div class="actions"><button class="btn btn-ghost" data-view="listings">Browse Listings</button>';
-    if (listingCanManage()) html += '<button class="btn btn-primary" data-ls-new>' + icon("plus", 15) + ' New Listing</button>';
-    html += '</div></div>';
-    html += '<div class="grid grid-3 mb-24">' +
-      kpi("Saved Properties", String(saved.length), "your current shortlist", "green", "star") +
-      kpi("Available Listings", String((state.listings || []).filter(lsLive).length), "published inventory", "blue", "home") +
-      kpi(listingCanManage() ? "My Listings" : "Account", listingCanManage() ? String(mine.length) : roleLabel(userRole()), listingCanManage() ? "drafts and published" : "approved access", "gold", "briefcase") + '</div>';
-    html += '<section class="account-listing-section"><div class="section-title-row"><div><h2>Saved properties</h2><p class="dim">Properties you want to revisit.</p></div><button class="btn btn-ghost btn-sm" data-view="listings">Explore more</button></div>';
-    html += saved.length ? '<div class="ls-grid">' + saved.slice(0, 6).map(listingCard).join("") + '</div>' : '<div class="ls-empty"><div>♡</div><h3>Your shortlist is empty</h3><p>Save properties from the listings page to compare them here.</p></div>';
-    html += '</section>';
-    if (listingCanManage()) {
-      html += '<section class="account-listing-section mt-24"><div class="section-title-row"><div><h2>My listings</h2><p class="dim">Manage drafts and published inventory.</p></div><button class="btn btn-primary btn-sm" data-ls-new>' + icon("plus", 14) + ' Add listing</button></div>';
-      html += mine.length ? '<div class="ls-grid">' + mine.slice(0, 6).map(listingCard).join("") + '</div>' : '<div class="ls-empty"><div>＋</div><h3>No listings yet</h3><p>Create a draft, add property details, then publish when it is ready.</p></div>';
-      html += '</section>';
-    }
-    return html;
-  }
-  function renderDashboard() {
-    if (officeOn()) return renderOfficeToday();
-    const listingDashboard = renderListingAccountDashboard();
-    if (roleIs("agent")) return agentTodayHTML() + listingDashboard;
-    if (!roleIs("super-admin")) return listingDashboard;
-    return listingDashboard + renderInvestmentOverview();
-  }
-  function renderInvestmentOverview() {
-    const ps = portfolioStats();
-    let html = '<div class="hero mt-24"><div><h1>Investment overview</h1><p>Portfolio performance and analysis tools.</p></div><div class="actions"><button class="btn btn-primary" data-view="wizard">' + icon("plus", 15) + " New Investment</button></div></div>";
-    html += '<div class="grid grid-4 mb-24">' +
-      kpi("Portfolio Value", C.money(ps.value), ps.count + " properties", "green", "briefcase") +
-      kpi("Net Worth", C.money(ps.netWorth), "value − loans", "blue", "trending") +
-      kpi("Annual Cash Flow", C.money(ps.cashflow), "rental + sales", "purple", "dollar") +
-      kpi("Outstanding Loans", C.money(ps.loan), "across portfolio", "gold", "doc") + '</div>';
-    html += '<div class="grid grid-2 mb-24"><div class="card card-pad"><h3 class="mb-16">Recent Deals</h3><div class="table-wrap"><table class="data"><tr><th>Property</th><th>Status</th><th class="num">ROI</th><th>Grade</th></tr>';
-    const recent = state.deals.slice(-5).reverse();
-    if (!recent.length) {
-      html += '<tr><td colspan="4" class="dim" style="text-align:center;padding:20px">No deals yet — create your first investment.</td></tr>';
-    } else {
-      recent.forEach(d => {
-        const rec = C.recommend(d.data);
-        html += '<tr style="cursor:pointer" data-open-deal="' + d.id + '"><td>' + esc(d.data.property.name) + '</td><td>' + statusBadge(d.status) + '</td><td class="num">' + C.pct(C.model(d.data).returns.roi) + '</td><td><span class="badge ' + (rec.pass ? "green" : "red") + '">' + rec.grade + '</span></td></tr>';
-      });
-    }
-    html += '</table></div></div>';
-    html += '<div class="card card-pad"><h3 class="mb-16">Modules</h3><div class="module-grid">' +
-      '<div class="module-card" data-view="wizard">' + icon("plus", 22) + "<h4>New Investment</h4><p>Input a property and run AI feasibility.</p><span class='module-tag'>Explore →</span></div>" +
-      '<div class="module-card" data-view="portfolio">' + icon("briefcase", 22) + "<h4>Portfolio</h4><p>Manage saved properties and rollups.</p><span class='module-tag'>Explore →</span></div>" +
-      '<div class="module-card" data-view="assistant">' + icon("chat", 22) + "<h4>AI Assistant</h4><p>Ask about your property analysis.</p><span class='module-tag'>Explore →</span></div>" +
-      '<div class="module-card" data-view="reports">' + icon("file", 22) + "<h4>Reports</h4><p>Export PDF and Excel deliverables.</p><span class='module-tag'>Explore →</span></div>" +
-      '</div></div></div>';
-    return html;
-  }
+  function renderDashboard() { return officeStaff() ? renderOfficeToday() : renderMyList(); }
 
   /* ================= PORTFOLIO — Investor control center (Scenario A) ================= */
   function pfOverviewHTML(L, accBalance, readOnly) {
@@ -9177,47 +8899,36 @@ premise: "Fee Simple / As Improved",
     } catch (e) { toast("Export unavailable in this browser", "err"); }
   }
 
-  /* Owner and tenant portals (PMS analysis P8): what is owed and when, in
-   * words, then the history. Statuses come from the dates and the rent ledger,
-   * so an ended lease never shows as overdue (B28). */
-  function pmsRentLine(l) {
-    const r = pmsLeaseLedger(l), c = r.current, st = pmsAutoStatus(l);
-    const day = v => v ? pmsDispDate(pmsDateObj(String(v).slice(0, 10))) : "";
-    if (r.overdue > 0) return { cls: "red", text: C.money(r.overdue) + " overdue", sub: c.nextDue ? "since " + day(c.nextDue) : "" };
-    if (st === "terminated" || st === "expired") return { cls: "dim", text: r.dueToDate > 0 ? C.money(r.dueToDate) + " still owed" : "Lease ended", sub: r.dueToDate > 0 ? "" : "nothing owed" };
-    if (c.state === "due") {
-      const m = r.months.find(x => x.key === c.month);
-      return { cls: "gold", text: C.money(m ? m.balance : r.dueToDate) + " due", sub: "on " + day(c.nextDue) };
-    }
-    if (c.state === "upcoming") return { cls: "blue", text: "Starts " + day(l.start), sub: "first rent due " + day(c.nextDue) };
-    return { cls: "green", text: "Paid up", sub: c.nextDue ? "next rent due " + day(c.nextDue) : "" };
+  /* A tenant's rent and an owner's rentals (js/office_home.js holds the words). What is owed comes
+   * from the dates and the rent ledger, so an ended lease never shows as late (B28). */
+  const HOME = window.ESREALTY_OFFICE_HOME;
+  function homePaint() { return HOME.painter({ esc: esc, icon: icon }); }
+  function officeContact() { const c = siteContactData(); return { phone: c.phone || "", tel: String(c.phone || "").replace(/[^0-9+]/g, ""), email: c.email || "" }; }
+  function pmsNotLinked(kind) {
+    const c = officeContact(), who = currentUser ? currentUser.email : "your email";
+    const text = currentUser && currentUser.demo ? "This test account has no " + (kind === "tenant" ? "tenant" : "owner") + " record. Add one with the email " + who + " as Super Admin, then come back."
+      : "Your login " + who + " is not joined to " + (kind === "tenant" ? "a rental" : "a property") + " yet. Ask the office to join it, then sign in again.";
+    return homePaint().hero(kind === "tenant" ? "My rent" : "My rentals", "") + clientsPaint().empty("Nothing here yet", text, c.tel ? '<a class="btn btn-primary" href="tel:' + esc(c.tel) + '">' + icon("phone", 16) + " Call " + esc(c.phone) + "</a>" : "");
   }
-  function pmsPortalHelp(kind) {
-    const sc = siteContactData();
-    const tel = String(sc.phone || "").replace(/[^0-9+]/g, "");
-    return '<p class="dim pms-portal-help">' + (kind === "owner" ? "Questions about your properties or a payout? " : "Questions about your rent or the property? ") +
-      (tel ? 'Call SEA ESTATES at <a href="tel:' + esc(tel) + '">' + esc(sc.phone) + "</a>" : "Contact SEA ESTATES") +
-      (sc.email ? ' or email <a href="mailto:' + esc(sc.email) + '">' + esc(sc.email) + "</a>" : "") + ".</p>";
+  /* The bills of one lease that are late or due this month, the oldest first. */
+  function pmsBills(l) {
+    return pmsUnpaidMonths(l).map(m => ({ name: l.rent_type === "lease" ? "Rent for the whole lease" : "Rent for " + m.label, day: m.due, amount: m.balance }))
+      .concat(pmsChargesOwed(l).map(c => ({ name: c.label, day: c.due || "", amount: c.balance }))).sort((a, b) => String(a.day).localeCompare(String(b.day)));
   }
-  function pmsPortalUnlinked(kind) {
-    const who = esc(currentUser ? currentUser.email : "your email");
-    const body = currentUser && currentUser.demo
-      ? "This demo account isn't linked to " + (kind === "tenant" ? "a tenant" : "an owner") + " yet. Log in as Admin and create " + (kind === "tenant" ? "a tenant" : "an owner") + " whose email matches <b>" + who + "</b>, then switch back here."
-      : "Your login (<b>" + who + "</b>) isn't linked to " + (kind === "tenant" ? "a rental" : "a property") + " yet. Ask SEA ESTATES to link it, then sign in again.";
-    return '<div class="card card-pad empty">' + icon(kind === "tenant" ? "home" : "star", 46) + "<h3>No " + kind + " record for your account</h3><p>" + body + "</p></div>" + pmsPortalHelp(kind);
+  function pmsRentSays(l) {
+    const st = pmsAutoStatus(l), now = pmsLeaseLedger(l).current, today = pmsToday(), bills = pmsBills(l), late = bills.filter(b => b.day && b.day < today), next = bills.find(b => late.indexOf(b) < 0), sum = a => C.money(a.reduce((t, b) => t + C.num(b.amount, 0), 0));
+    const ended = st === "terminated" || st === "expired", on = next ? next.day : String(now.nextDue || "");
+    return HOME.rentWords({ state: ended ? "ended" : late.length ? "late" : now.state === "upcoming" ? "upcoming" : next ? "due" : "paid", owes: ended ? (bills.length ? sum(bills) : "") : late.length ? sum(late) : "",
+      since: late.length ? pmsShortDay(late[0].day) : "", many: late.length > 1, days: late.length ? PL().daysBetween(late[0].day, today) : 0, amount: next ? C.money(next.amount) : "", on: on ? pmsShortDay(on) : "", starts: pmsShortDay(l.start) });
   }
-  function pmsPortalPayments(payments, emptyText) {
-    if (!payments.length) return '<p class="dim">' + emptyText + "</p>";
-    const rows = payments.slice().sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
-    return '<div class="table-wrap"><table class="data"><tr><th>Date</th><th>Period</th><th class="num">Amount</th><th>Method</th><th>Status</th><th>Receipt</th></tr>' +
-      rows.map(p => {
-        const sc = PAYMENT_STATUSES.find(x => x.value === p.status);
-        const label = p.status === "submitted" ? "Sent \u2014 being checked" : sc ? sc.label : (p.status || "—");
-        const note = p.status === "rejected" && p.reject_reason ? '<div class="dim tiny">' + esc(p.reject_reason) + "</div>" : p.status === "paid" && p.receipt_no ? '<div class="dim tiny pms-ar-no">' + esc(p.receipt_no) + "</div>" : "";
-        const ar = p.status === "paid" && p.receipt_no ? '<button type="button" class="btn btn-ghost btn-sm" data-pms-print="receipt:' + esc(p.id) + '">' + icon("print", 13) + " Receipt</button>" : "";
-        const proof = pmsHasProof(p) ? pmsProofCell(p) : "";
-        return '<tr><td>' + esc(String(p.date || "").slice(0, 10)) + '</td><td>' + esc(pmsPaymentFor(p) || "—") + '</td><td class="num">' + pmsAmountCell(p) + '</td><td>' + esc(p.method || "—") + '</td><td>' + pmsStatusBadge(sc, label) + note + '</td><td>' + (ar || proof ? '<div class="row" style="gap:6px;flex-wrap:wrap">' + ar + proof + "</div>" : '<span class="dim">—</span>') + '</td></tr>';
-      }).join("") + "</table></div>";
+  function pmsLastFirst(list) { return list.slice().sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))); }
+  function pmsPaymentRows(payments, forOwner) {
+    return pmsLastFirst(payments).map(p => {
+      const known = PAYMENT_STATUSES.find(x => x.value === p.status), held = p.charge_id ? 0 : C.num(p.withheld, 0);
+      return { title: pmsPaymentFor(p) || "Payment", side: C.money(p.amount), late: p.status === "rejected", flag: HOME.paymentWords({ status: p.status, reason: p.reject_reason, label: known ? known.label : p.status }),
+        sub: [forOwner ? pmsTenantName(p.tenant_id) : "", pmsShortDay(p.date), p.method, held > 0 ? C.money(held) + " tax held back" : ""].filter(Boolean).join(", "),
+        act: (p.status === "paid" && p.receipt_no ? '<button type="button" class="btn btn-ghost" data-pms-print="receipt:' + esc(p.id) + '">' + icon("print", 15) + " Receipt</button>" : "") + (pmsHasProof(p) ? pmsProofCell(p) : "") };
+    });
   }
   /* Tenant self-service: send proof of a payment, ask for a repair. "local" in
    * the demo; "cloud" once the database has the tenant functions
@@ -9238,21 +8949,6 @@ premise: "Fee Simple / As Improved",
     if (pmsSelfService() === "cloud") return pmsMyRequests;
     return pmsActiveMaintenance().filter(m => m.source === "tenant" && tenantIds.indexOf(m.tenant_id) !== -1)
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  }
-  const PMS_REQUEST_STATE = { open: ["Received", "gold"], "in progress": ["Being fixed", "blue"], completed: ["Done", "green"], closed: ["Closed", "purple"] };
-  function pmsRequestRows(list) {
-    if (!list.length) return '<p class="dim">No repair requests yet.</p>';
-    return list.map(r => {
-      const st = PMS_REQUEST_STATE[r.status] || [r.status || "Received", "gold"];
-      return '<div class="pms-req-row"><div class="row spread" style="gap:8px;flex-wrap:wrap"><b>' + esc(r.title || "Repair") + '</b><span class="badge ' + st[1] + '">' + esc(st[0]) + '</span></div>' +
-        '<div class="dim tiny">' + esc(String(r.date || "").slice(0, 10)) + (r.category ? " \u00B7 " + esc(r.category) : "") + '</div>' +
-        (r.request ? '<div class="pms-req-text">' + esc(r.request) + "</div>" : "") + "</div>";
-    }).join("");
-  }
-  function pmsSection(title, count, inner, open, extra) {
-    return '<details class="card card-pad mb-16 pms-sec"' + (open ? " open" : "") + '><summary><span class="pms-sec-title">' + esc(title) + '</span>' +
-      (count !== null && count !== undefined ? ' <span class="badge blue">' + count + "</span>" : "") + (extra ? ' <span class="dim pms-sec-extra">' + extra + "</span>" : "") + "</summary>" +
-      '<div class="pms-sec-body">' + inner + "</div></details>";
   }
 
   // Tenant dialogs. Their own small window, since tenants can't use the managers' editors.
@@ -9368,45 +9064,23 @@ premise: "Fee Simple / As Improved",
     // One login can be a tenant in several books (the company's and a broker's): use every record linked to it.
     let mine = pmsActiveTenants().filter(t => currentUser && t.authUserId === currentUser.id);
     if (!mine.length) mine = pmsActiveTenants().filter(t => String(t.email || "").toLowerCase() === em).slice(0, 1);
-    const tenant = mine[0];
-    const tenantIds = mine.map(t => t.id);
-    let html = '<div class="hero"><div><h1>Tenant Portal</h1><p>Your rent, your lease and your payments.</p></div></div>';
-    if (!tenant) return html + pmsPortalUnlinked("tenant");
-    const leases = pmsActiveLeases().filter(l => tenantIds.indexOf(l.tenant_id) !== -1);
-    const payIds = leases.map(l => l.id);
-    const payments = pmsActivePayments().filter(p => payIds.indexOf(p.lease_id) !== -1);
-    const self = pmsSelfService();
-    const current = leases.filter(l => { const s = pmsAutoStatus(l); return (s !== "expired" && s !== "terminated") || pmsLeaseArrears(l) > 0; });
-    const past = leases.filter(l => current.indexOf(l) === -1);
-    if (!leases.length) html += '<div class="card card-pad mb-16"><p class="dim">No leases on file for your account yet.</p></div>';
-    current.forEach(l => {
-      const st = pmsAutoStatus(l), sc = LEASE_STATUSES.find(x => x.value === st);
-      const ow = pms().owners.find(o => o.id === (pms().properties.find(p => p.id === l.property_id) || {}).owner_id) || pms().owners.find(o => o.id === l.owner_id);
-      const line = pmsRentLine(l);
-      const owed = pmsUnpaidMonths(l);
-      const sent = payments.filter(p => p.lease_id === l.id && p.status === "submitted");
-      const sentTotal = sent.reduce((s, p) => s + C.num(p.amount, 0), 0);
-      html += '<section class="card card-pad mb-16 pms-rent-card">' +
-        '<div class="row spread" style="flex-wrap:wrap;gap:8px;align-items:flex-start"><div><h2 class="pms-rent-place">' + esc(pmsPropertyTitle(l.property_id)) + '</h2><div class="dim">' + esc(pmsUnitName(l.unit_id)) + (ow ? " · Landlord: " + esc(ow.name) : "") + '</div></div>' + pmsStatusBadge(sc, sc ? sc.label : st) + '</div>' +
-        '<div class="pms-rent-status ' + line.cls + '"><b>' + esc(line.text) + '</b>' + (line.sub ? '<span>' + esc(line.sub) + '</span>' : "") + '</div>' +
-        (owed.length || pmsChargesOwed(l).length ? '<div class="pms-owed"><div class="pms-owed-head">What you owe</div>' + owed.map(m => '<div class="pms-owed-row"><span>' + esc(l.rent_type === "lease" ? "Lease total" : m.label) + '<small class="dim"> · due ' + esc(pmsDispDate(m.date)) + '</small></span><b>' + C.money(m.balance) + '</b></div>').join("") +
-          pmsChargesOwed(l).map(c => '<div class="pms-owed-row pms-owed-charge"><span>' + esc(c.label) + '<small class="dim"> · due ' + esc(c.due ? pmsDispDate(pmsDateObj(c.due)) : "") + '</small></span><b>' + C.money(c.balance) + '</b></div>').join("") + '</div>' : "") +
-        (sent.length ? '<div class="pms-sent-line">' + icon("info", 14) + " You sent " + C.money(sentTotal) + (sent.length > 1 ? " in " + sent.length + " payments" : "") + ". SEA ESTATES will check it and confirm; it counts once confirmed.</div>" : "") +
-        '<div class="pms-rent-meta dim">' + C.money(l.rent) + (l.rent_type === "lease" ? " for the whole lease" : " a month, due on day " + PL().dueDay(l)) + ' · ' + esc(String(l.start || "—").slice(0, 10)) + ' → ' + esc(String(l.end || "—").slice(0, 10)) + '</div>' +
-        '<div class="row mt-8 pms-self" style="gap:8px;flex-wrap:wrap">' +
-        (self ? '<button type="button" class="btn btn-primary btn-sm" data-pms-sendpay="' + esc(l.id) + '">' + icon("upload", 13) + ' I paid: send proof</button>' +
-          '<button type="button" class="btn btn-ghost btn-sm" data-pms-askfix="' + esc(l.id) + '">' + icon("settings", 13) + ' Ask for a repair</button>' : "") +
-        '<button type="button" class="btn btn-ghost btn-sm" data-pms-print="lease:' + esc(l.id) + '">' + icon("print", 13) + ' Statement</button></div>' +
-        '</section>';
-    });
-    html += pmsSection("Payment history", payments.length, pmsPortalPayments(payments, "No payments recorded for your account yet."), true);
-    if (self) {
-      const asks = pmsTenantRequests(tenantIds);
-      const openAsks = asks.filter(r => r.status === "open" || r.status === "in progress").length;
-      html += pmsSection("Repair requests", asks.length, pmsRequestRows(asks), openAsks > 0, openAsks ? openAsks + " open" : "");
-    }
-    if (past.length) html += pmsSection("Past leases", past.length, past.map(l => '<div class="pms-past-row"><b>' + esc(pmsPropertyTitle(l.property_id)) + '</b> ' + esc(pmsUnitName(l.unit_id)) + '<div class="dim tiny">' + esc(String(l.start || "").slice(0, 10)) + ' → ' + esc(String(l.end || "").slice(0, 10)) + ' · ' + esc((LEASE_STATUSES.find(x => x.value === pmsAutoStatus(l)) || {}).label || "") + '</div></div>').join(""), false);
-    return html + pmsPortalHelp("tenant");
+    if (!mine.length) return '<div class="office-clients office-narrow office-home">' + pmsNotLinked("tenant") + "</div>";
+    const ids = mine.map(t => t.id), leases = pmsActiveLeases().filter(l => ids.indexOf(l.tenant_id) !== -1), self = pmsSelfService();
+    const payments = pmsActivePayments().filter(p => leases.some(l => l.id === p.lease_id));
+    const now = leases.filter(l => { const s = pmsAutoStatus(l); return (s !== "expired" && s !== "terminated") || pmsBills(l).length; }), past = leases.filter(l => now.indexOf(l) < 0);
+    const dates = l => [pmsShortDay(l.start), pmsShortDay(l.end)].filter(Boolean).join(" to ");
+    return '<div class="office-clients office-narrow office-home">' + homePaint().tenant({
+      contact: officeContact(), payments: pmsPaymentRows(payments),
+      leases: now.map((l, i) => {
+        const sent = payments.filter(p => p.lease_id === l.id && p.status === "submitted").reduce((t, p) => t + C.num(p.amount, 0), 0);
+        const home = pms().properties.find(p => p.id === l.property_id) || {}, landlord = pms().owners.find(o => o.id === home.owner_id) || pms().owners.find(o => o.id === l.owner_id);
+        return { id: l.id, place: pmsPlace(l), words: pmsRentSays(l), sent: sent ? C.money(sent) : "", send: !!self, main: i === 0,
+          bills: pmsBills(l).map(b => ({ name: b.name, due: b.day ? pmsShortDay(b.day) : "", amount: C.money(b.amount) })),
+          facts: clientsPaint().facts([["Rent", C.money(l.rent) + (l.rent_type === "lease" ? " for the whole lease" : " a month, due on day " + PL().dueDay(l))], ["Your lease", esc(dates(l))], ["Landlord", landlord ? esc(landlord.name) : ""]]) };
+      }),
+      repairs: self ? pmsTenantRequests(ids).map(r => ({ title: r.title || "Repair", side: pmsShortDay(r.date), sub: [r.category, r.request].filter(Boolean).join(". "), flag: HOME.repairWords(r.status) })) : [],
+      past: past.map(l => ({ title: pmsPlace(l), sub: dates(l) }))
+    }) + "</div>";
   }
 
   function pmsMyOwnerIds() {
@@ -9416,72 +9090,26 @@ premise: "Fee Simple / As Improved",
     return mine.map(o => o.id);
   }
   function pmsOwnerPortal() {
-    const em = currentUser ? String(currentUser.email || "").toLowerCase() : "";
     // One login can own properties in several books: use every owner record linked to it.
-    let mine = pmsActiveOwners().filter(o => currentUser && o.authUserId === currentUser.id);
-    if (!mine.length) mine = pmsActiveOwners().filter(o => String(o.email || "").toLowerCase() === em).slice(0, 1);
-    const owner = mine[0];
-    const ownerIds = mine.map(o => o.id);
-    let html = '<div class="hero"><div><h1>Owner Portal</h1><p>Your properties, tenants, rent and spending.</p></div></div>';
-    if (!owner) return html + pmsPortalUnlinked("owner");
-    const myProps = pmsActiveProperties().filter(p => ownerIds.indexOf(p.owner_id) !== -1);
-    const propIds = myProps.map(p => p.id);
-    const units = pmsActiveUnits().filter(u => propIds.indexOf(u.property_id) !== -1);
-    const leases = pmsActiveLeases().filter(l => propIds.indexOf(l.property_id) !== -1);
+    const ids = pmsMyOwnerIds(), mine = pms().owners.filter(o => ids.indexOf(o.id) !== -1);
+    if (!mine.length) return '<div class="office-clients office-narrow office-home">' + pmsNotLinked("owner") + "</div>";
+    const homes = pmsActiveProperties().filter(p => ids.indexOf(p.owner_id) !== -1), propIds = homes.map(p => p.id), ofMine = x => propIds.indexOf(x.property_id) !== -1;
+    const units = pmsActiveUnits().filter(ofMine), leases = pmsActiveLeases().filter(ofMine), repairs = pmsActiveMaintenance().filter(ofMine), spent = pmsActiveExpenses().filter(ofMine);
     const payments = pmsActivePayments().filter(p => { const l = pms().leases.find(x => x.id === p.lease_id); return propIds.indexOf(l ? l.property_id : p.property_id) !== -1; });
-    const active = leases.filter(l => pmsLeaseLive(l));
-    const myExpenses = pmsActiveExpenses().filter(e => propIds.indexOf(e.property_id) !== -1);
-    const myMaint = pmsActiveMaintenance().filter(m => propIds.indexOf(m.property_id) !== -1);
-    const myDocs = pmsActiveDocuments().filter(d => propIds.indexOf(d.property_id) !== -1);
-    const money = pmsMoneyFor(propIds);
-    const due = pmsArrearsFor(leases);
-    const owing = leases.filter(l => pmsLeaseArrears(l) > 0);
-    const thisMonth = pmsToday().slice(0, 7);
-    const monthPaid = pmsPaySum(payments.filter(p => String(p.date || "").slice(0, 7) === thisMonth), ["paid"]);
-    const occupied = units.filter(u => pmsUnitTenantCount(u.id) > 0).length;
-    html += '<div class="grid grid-4 mb-16 pms-kpis">' +
-      kpi("Occupied", occupied + " / " + units.length, units.length === 1 ? "unit with a tenant" : "units with a tenant", "cyan", "check") +
-      kpi("Collected", C.money(monthPaid), "this month · " + C.money(money.collected) + " all time", "green", "dollar") +
-      kpi("Overdue", C.money(due), owing.length ? owing.length + (owing.length === 1 ? " lease behind" : " leases behind") : "nobody is behind", due > 0 ? "red" : "green", "trending") +
-      kpi("Net", C.money(money.net), "after " + C.money(money.spent) + " spending", money.net >= 0 ? "green" : "red", "chart") + '</div>';
-    const banked = mine.find(o => o.bank) || owner;
-    const acct = String(banked.account_number || "");
-    html += '<div class="row pms-owner-line" style="gap:10px;flex-wrap:wrap;align-items:center"><p class="dim" style="margin:0">' + esc(owner.name || "") + (banked.bank ? ' · Payouts to ' + esc(banked.bank) + (acct ? " •••• " + esc(acct.slice(-4)) : "") : "") + '</p>' +
-      '<button type="button" class="btn btn-ghost btn-sm" data-pms-ownerstmt="mine">' + icon("print", 13) + ' Monthly statement</button></div>';
-
-    const leaseRows = leases.length ? leases.slice().sort((a, b) => pmsLeaseArrears(b) - pmsLeaseArrears(a)).map(l => {
-      const st = pmsAutoStatus(l), sc = LEASE_STATUSES.find(x => x.value === st), line = pmsRentLine(l);
-      return '<div class="pms-lease-row"><div class="row spread" style="flex-wrap:wrap;gap:8px"><div><b>' + esc(pmsTenantName(l.tenant_id)) + '</b><div class="dim tiny">' + esc(pmsPropertyTitle(l.property_id)) + ' · ' + esc(pmsUnitName(l.unit_id)) + '</div></div>' +
-        '<div style="text-align:right"><div class="pms-rent-status ' + line.cls + ' compact"><b>' + esc(line.text) + '</b>' + (line.sub ? '<span>' + esc(line.sub) + '</span>' : "") + '</div></div></div>' +
-        '<div class="row mt-8" style="gap:8px;flex-wrap:wrap;align-items:center">' + pmsStatusBadge(sc, sc ? sc.label : st) + '<span class="dim tiny">' + C.money(l.rent) + (l.rent_type === "lease" ? " lease total" : "/mo") + ' · ' + esc(String(l.start || "").slice(0, 10)) + ' → ' + esc(String(l.end || "").slice(0, 10)) + '</span></div></div>';
-    }).join("") : '<p class="dim">No leases on your properties yet.</p>';
-    html += pmsSection("Leases and rent", leases.length, leaseRows, true, active.length + " running");
-    html += pmsSection("Payments", payments.length, pmsPortalPayments(payments, "No payments recorded for your properties yet."), true, C.money(money.collected) + " received");
-
-    const propRows = myProps.length ? '<div class="table-wrap"><table class="data"><tr><th>Property</th><th>Location</th><th>Type</th><th class="num">Units</th><th class="num">Occupied</th><th class="num">Net</th></tr>' + myProps.map(p => {
-      const u = units.filter(x => x.property_id === p.id), oc = u.filter(x => pmsUnitTenantCount(x.id) > 0).length;
-      return '<tr><td><b>' + esc(p.title || "Untitled") + '</b></td><td>' + esc([p.barangay, p.city, p.province].filter(Boolean).join(", ") || p.address || "—") + '</td><td>' + esc(p.type || "—") + '</td><td class="num">' + u.length + '</td><td class="num">' + oc + '</td><td class="num">' + C.money(pmsMoneyFor([p.id]).net) + '</td></tr>';
-    }).join("") + '</table></div>' : '<p class="dim">No properties on file for your account.</p>';
-    html += pmsSection("Properties", myProps.length, propRows, false);
-
-    const expRows = myExpenses.length ? '<div class="table-wrap"><table class="data"><tr><th>Date</th><th>Property</th><th>Category</th><th>Description</th><th class="num">Amount</th></tr>' +
-      myExpenses.slice().sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))).map(e => '<tr><td>' + esc(String(e.date || "").slice(0, 10)) + '</td><td>' + esc(pmsPropertyTitle(e.property_id)) + '</td><td>' + esc(e.category || "-") + '</td><td>' + esc(e.description || "-") + '</td><td class="num">' + C.money(C.num(e.amount, 0)) + '</td></tr>').join("") +
-      '<tr><td colspan="4"><b>Total expenses</b></td><td class="num"><b>' + C.money(money.expenses) + "</b></td></tr></table></div>" : '<p class="dim">No expenses recorded for your properties.</p>';
-    html += pmsSection("Expenses", myExpenses.length, expRows, false, C.money(money.expenses));
-
-    const maintRows = myMaint.length ? '<div class="table-wrap"><table class="data"><tr><th>Date</th><th>Work Order</th><th>Property / Unit</th><th>Status</th><th class="num">Cost</th></tr>' +
-      myMaint.slice().sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))).map(m => {
-        const sc = MAINT_STATUSES.find(x => x.value === m.status);
-        return '<tr><td>' + esc(String(m.date || "").slice(0, 10)) + '</td><td><b>' + esc(m.title || "-") + '</b>' + (m.vendor ? '<div class="dim tiny">' + esc(m.vendor) + '</div>' : "") + '</td><td>' + esc(pmsPropertyTitle(m.property_id)) + (m.unit_id ? ' <span class="dim tiny">' + esc(pmsUnitName(m.unit_id)) + '</span>' : "") + '</td><td>' + pmsStatusBadge(sc, sc ? sc.label : (m.status || "-")) + '</td><td class="num">' + (C.num(m.cost, 0) > 0 ? C.money(C.num(m.cost, 0)) : "-") + '</td></tr>';
-      }).join("") +
-      '<tr><td colspan="4"><b>Finished repairs</b>' + (money.estimates > 0 ? '<div class="dim tiny">Open work orders, estimated: ' + C.money(money.estimates) + '</div>' : "") + '</td><td class="num"><b>' + C.money(money.repairs) + "</b></td></tr></table></div>" : '<p class="dim">No work orders on your properties yet.</p>';
-    const openCount = myMaint.filter(m => m.status === "open" || m.status === "in progress").length;
-    html += pmsSection("Repairs", myMaint.length, maintRows, openCount > 0, openCount ? openCount + " open" : "");
-
-    const docRows = myDocs.length ? '<div class="table-wrap"><table class="data"><tr><th>Name</th><th>Type</th><th>Category</th><th>Property / Unit</th><th class="num">Date</th><th>Notes</th></tr>' +
-      myDocs.slice().sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))).map(d => '<tr><td><b>' + esc(d.name || "-") + '</b></td><td>' + esc(d.type || "-") + '</td><td>' + esc(d.category || "-") + '</td><td>' + esc(pmsPropertyTitle(d.property_id)) + (d.unit_id ? ' <span class="dim tiny">' + esc(pmsUnitName(d.unit_id)) + '</span>' : "") + '</td><td class="num">' + esc(String(d.date || "").slice(0, 10)) + '</td><td>' + esc(d.notes || "") + '</td></tr>').join("") + '</table></div>' : '<p class="dim">No documents on file for your properties.</p>';
-    html += pmsSection("Documents", myDocs.length, docRows, false);
-    return html + pmsPortalHelp("owner");
+    const money = pmsMoneyFor(propIds), due = pmsArrearsFor(leases), behind = leases.filter(l => pmsLeaseArrears(l) > 0).length, used = units.filter(u => pmsUnitTenantCount(u.id) > 0).length;
+    const month = pmsPaySum(payments.filter(p => String(p.date || "").slice(0, 7) === pmsToday().slice(0, 7)), ["paid"]), open = m => HOME.repairOpen(m.status), bank = mine.find(o => o.bank), acct = String((bank || {}).account_number || "");
+    const tenants = leases.filter(l => pmsLeaseLive(l) || pmsLeaseArrears(l) > 0 || pmsAutoStatus(l) === "upcoming").sort((a, b) => pmsLeaseArrears(b) - pmsLeaseArrears(a));
+    return '<div class="office-clients office-narrow office-home">' + homePaint().owner({
+      folds: leadFolds, contact: officeContact(), paidTo: bank ? bank.bank + (acct ? ", account ending in " + acct.slice(-4) : "") : "",
+      words: HOME.ownerWords({ month: month > 0 ? C.money(month) : "", late: behind, empty: units.length - used, repairs: repairs.filter(open).length }),
+      figures: recordsPaint().figures([["Came in this month", C.money(month), C.money(money.collected) + " in all"], ["Late", C.money(due), behind ? RECORDS.plural(behind, "tenant") : "Nobody is late", due > 0], ["Rented out", used + " of " + units.length, RECORDS.plural(units.length, "unit")], ["Left after spending", C.money(money.net), C.money(money.spent) + " spent in all", money.net < 0]]),
+      tenants: tenants.map(l => { const w = pmsRentSays(l); return { title: pmsTenantName(l.tenant_id), side: C.money(l.rent) + (l.rent_type === "lease" ? " in all" : " a month"), sub: [pmsPlace(l), "until " + pmsShortDay(l.end)].join(", "), flag: w.late ? w.title.replace(/^You (still )?owe/, "Owes") + (w.text && !/ended/.test(w.text) ? ", " + w.text.replace(/^The oldest was/, "oldest").replace(/^It was /, "").replace(/\.$/, "") : "") : w.title.replace(/^Your lease starts/, "Moves in").replace(/^Your rent is paid/, "Paid up"), late: !!w.late }; }),
+      payments: pmsPaymentRows(payments, true),
+      repairs: pmsLastFirst(repairs).sort((a, b) => open(b) - open(a)).map(m => ({ open_now: open(m), title: m.title || "Repair", side: C.num(m.cost, 0) > 0 ? C.money(m.cost) : "", sub: [pmsPlace(m), pmsShortDay(m.date), m.vendor].filter(Boolean).join(", "), flag: m.status === "open" ? "Not started" : HOME.repairWords(m.status) })),
+      spent: pmsLastFirst(spent).map(e => ({ title: e.description || e.category || "Expense", side: C.money(C.num(e.amount, 0)), sub: [e.description ? e.category : "", pmsPlace(e), pmsShortDay(e.date)].filter(Boolean).join(", ") })),
+      homes: homes.map(p => { const u = units.filter(x => x.property_id === p.id); return { title: p.title || "No name yet", side: C.money(pmsMoneyFor([p.id]).net) + " left", sub: [[p.barangay, p.city, p.province].filter(Boolean).join(", ") || p.address, u.filter(x => pmsUnitTenantCount(x.id) > 0).length + " of " + RECORDS.plural(u.length, "unit") + " rented out"].filter(Boolean).join(". ") }; }),
+      papers: pmsLastFirst(pmsActiveDocuments().filter(ofMine)).map(d => ({ title: d.name || "Paper", side: pmsShortDay(d.date), sub: [d.category, pmsPlace(d), d.notes].filter(Boolean).join(", ") }))
+    }) + "</div>";
   }
 
   /* ---- PMS editors & persistence ---- */
@@ -12535,7 +12163,7 @@ function vgMigrateLegacy(f) {
       : '<p class="office-hint">This listing belongs to ' + esc(listingCreator(l) === "—" ? "someone else" : listingCreator(l)) + ". Only they and the Super Admin can change it.</p>";
     html += R.figures([["Price", row.price ? listingDisplayPrice(l) : "None yet", (ppsm > 0 ? C.money(Math.round(ppsm)) + " per sqm" : "") + (perf.dropped ? (ppsm > 0 ? ", " : "") + "was " + C.money(perf.previousPrice) : "")],
       ["Page views", String(perf.views), perf.perWeek ? "About " + perf.perWeek + " a week" : ""], ["Inquiries", String(Math.max(perf.inquiries, asks.length)), perf.views >= 50 && !perf.inquiries ? "Look at the price or photos again" : ""], ["Days listed", perf.days == null ? "Not known" : String(perf.days), ""]]);
-    if (asks.length) html += '<button type="button" class="office-chip" ' + (officeOn() ? 'data-office-go="inquiries"' : "data-ls-inquiries") + ">" + esc(RECORDS.plural(asks.length, "person", "people")) + " asked about it</button>";
+    if (asks.length) html += '<button type="button" class="office-chip" ' + 'data-office-go="inquiries"' + ">" + esc(RECORDS.plural(asks.length, "person", "people")) + " asked about it</button>";
     html += fold("ls-facts", "About the property", P.facts([
       ["Kind", esc(listTypeLabel(l.propertyType)) + (l.dealType === "rent" ? ", for rent" : ", for sale")], ["Address", esc([l.address, l.barangay, l.city, l.province].filter(Boolean).join(", "))], ["Lot", area(l.lotArea)], ["Floor", area(l.floorArea)],
       ["Bedrooms", esc(num(l.bedrooms))], ["Bathrooms", esc(num(l.bathrooms))], ["Parking", esc(num(l.parking))], ["Floors", esc(num(l.floors))],
@@ -12608,19 +12236,15 @@ function vgMigrateLegacy(f) {
     const can = listingCanManage();
     const opt = (opts, val, allLabel) => '<option value="">' + esc(allLabel || "All") + "</option>" + opts.map(o => '<option value="' + o[0] + '"' + (val === o[0] ? " selected" : "") + ">" + esc(o[1]) + "</option>").join("");
     const cityOpts = '<option value="">All cities</option>' + lsCityList().map(c => '<option value="' + esc(c) + '"' + (f.city === c ? " selected" : "") + ">" + esc(c) + "</option>").join("");
-    const openInquiries = (state.portalInquiries || []).filter(x => (x.status || "new") !== "converted" && !x.crmLeadId).length;
-    const old = !officeOn(), any = (state.listings || []).length > 0;
-    let html = '<div class="hero"><div><h1>Listings</h1><p>' + (can ? "Every home and lot you sell or rent out, and what each one needs." : "Homes and lots for sale or rent.") + '</p></div><div class="actions">' +
+    const any = (state.listings || []).length > 0;
+    let html = '<div class="hero"><div><h1>' + (can ? "Listings" : "Homes and lots") + '</h1><p>' + (can ? "Every home and lot you sell or rent out, and what each one needs." : "Homes and lots for sale or rent.") + '</p></div><div class="actions">' +
       (can && any ? '<button class="btn btn-ghost" data-ls-new>' + icon("plus", 15) + " Add a listing</button>" : "") +
-      (any ? moreActions(
-        (can ? '<button class="btn btn-ghost" data-ls-photos>' + icon(state.lsPhotos ? "layers" : "grid", 15) + (state.lsPhotos ? " Show as a list" : " Show as photos") + "</button>" +
-          '<button class="btn btn-ghost" data-ls-choose>' + icon("check", 15) + " Change many at once</button>" : "") +
-        (can && old ? '<button class="btn btn-ghost" data-ls-inquiries>' + icon("chat", 15) + ' Inquiries' + (openInquiries ? ' <span class="badge gold">' + openInquiries + "</span>" : "") + "</button>" : "") +
-        '<button class="btn btn-ghost" data-ls-export>' + icon("download", 15) + " Download as a spreadsheet</button>",
-        can && old && openInquiries ? ' <span class="badge gold" aria-label="' + openInquiries + ' open inquiries">' + openInquiries + "</span>" : "") : "") + "</div></div>";
+      (any && can ? moreActions('<button class="btn btn-ghost" data-ls-photos>' + icon(state.lsPhotos ? "layers" : "grid", 15) + (state.lsPhotos ? " Show as a list" : " Show as photos") + "</button>" +
+        '<button class="btn btn-ghost" data-ls-choose>' + icon("check", 15) + " Change many at once</button>" +
+        '<button class="btn btn-ghost" data-ls-export>' + icon("download", 15) + " Download as a spreadsheet</button>") : "") + "</div></div>";
     html += savedSearchesCard();
-    const ads = state.lsTab === "ads";
-    if (!ads && any) html += '<div class="' + (can ? "office-filters " : "card card-pad mb-24 ") + filtersCardClass("ls") + '" id="ls-filters"><div class="grid grid-4">' +
+    const ads = can && state.lsTab === "ads";
+    if (!ads && any) html += '<div class="office-filters ' + filtersCardClass("ls") + '" id="ls-filters"><div class="grid grid-4">' +
       '<div class="field filter-keep"><label>Search</label><input class="input" id="ls-q" type="text" enterkeyhint="search" value="' + esc(f.q || "") + '" placeholder="Name, town or listing number"></div>' +
       filtersToggle("ls", f) +
       '<div class="field"><label>Kind</label><select class="input" id="ls-type">' + opt(LISTING_TYPES, f.type) + "</select></div>" +
@@ -12630,7 +12254,7 @@ function vgMigrateLegacy(f) {
       '<div class="field"><label>Price up to</label><input class="input input-num" id="ls-maxp" type="text" inputmode="decimal" value="' + (C.num(f.maxPrice, 0) > 0 ? C.fmtNum(f.maxPrice) : "") + '" placeholder="0"></div>' +
       '<div class="field"><label>Bedrooms, at least</label><input class="input input-num" id="ls-minb" type="text" inputmode="decimal" value="' + (f.minBeds || "") + '" placeholder="0"></div>' +
       '<div class="field"><label>Area in sqm, at least</label><input class="input input-num" id="ls-mina" type="text" inputmode="decimal" value="' + (f.minArea || "") + '" placeholder="0"></div>' +
-      '<div class="field"><label>The buyer can pay by</label><select class="input" id="ls-fin">' + opt(LISTING_FINANCING, f.financing) + "</select></div>" +
+      '<div class="field"><label>' + (can ? "The buyer" : "You") + ' can pay by</label><select class="input" id="ls-fin">' + opt(LISTING_FINANCING, f.financing) + "</select></div>" +
       '<div class="field"><label>Ready or pre-selling</label><select class="input" id="ls-rfo">' + opt([["rfo", "Ready to move in"], ["pre-selling", "Pre-Selling"]], f.rfo) + "</select></div>" +
       '<div class="field"><label>Order</label><select class="input" id="ls-sort">' + opt(LISTING_SORTS, f.sort || "newest", "Newest") + "</select></div>" +
       '<div class="field" style="justify-content:flex-end"><label>&nbsp;</label><label class="ms-chk"><input type="checkbox" id="ls-fav"' + (f.favOnly ? " checked" : "") + "> Saved ones only</label></div>" +
@@ -12639,9 +12263,8 @@ function vgMigrateLegacy(f) {
       '<div class="field"><label>Balcony</label><select class="input" id="ls-balcony">' + opt([["yes", "Yes"], ["no", "No"]], f.balcony) + "</select></div>" +
       '<div class="field" style="justify-content:flex-end"><label>&nbsp;</label><label class="ms-chk"><input type="checkbox" id="ls-drop"' + (f.dropOnly ? " checked" : "") + "> Price went down</label></div>" +
       "</div></div>";
-    html += '<div class="tabs-row mb-16">' + [["catalog", "Listings"], ["ads", "Ads"]].map(x => '<button class="tab-btn' + (state.lsTab === x[0] ? " on" : "") + '" data-ls-tab="' + x[0] + '">' + x[1] + "</button>").join("") + "</div>";
     html += ads ? renderAds() : '<div id="ls-results">' + lsResultsHTML() + "</div>";
-    return can ? '<div class="office-clients' + (ads ? " office-money" : "") + '">' + html + "</div>" : html;
+    return '<div class="office-clients' + (ads ? " office-money" : "") + '">' + html + "</div>";
   }
   function lsStat(label, val) { return '<div class="ls-stat"><div class="ls-stat-v">' + esc(String(val == null || val === "" ? "—" : val)) + '</div><div class="ls-stat-l dim">' + esc(label) + "</div></div>"; }
   function lsDetailRow(k, v) { return "<tr><td>" + esc(k) + "</td><td>" + (v ? esc(String(v)) : "—") + "</td></tr>"; }
@@ -12692,64 +12315,29 @@ function vgMigrateLegacy(f) {
     const c = el.querySelector(".ls-car-count");
     if (c) c.textContent = (idx + 1) + " / " + n;
   }
+  /* One home or lot, as a buyer or seller sees it. Staff get listingItemHTML instead. */
   function renderListingDetail(l) {
-    const can = listingCanEdit(l);
-    const ppsm = listingPriceSqm(l);
-    const fin = (l.financing || []);
-    const presell = listingIsPresell(l);
-    lsCarIndex = Math.max(0, Math.min(lsCarIndex, (l.photos || []).filter(Boolean).length - 1 || 0));
-    let html = '<div class="hero"><div><button class="btn btn-ghost btn-sm" data-ls-back>' + icon("back", 13) + ' Back to listings</button><h1 class="mt-8">' + esc(l.title || "Listing") + "</h1>" +
-      '<div class="ls-loc dim">' + icon("pin", 13) + " " + esc([l.barangay, l.city, l.province].filter(Boolean).join(", ") || "Philippines") + "</div></div>" +
-      '<div class="actions">' +
-      '<button class="btn btn-ghost btn-sm" data-ls-fav="' + esc(l.id) + '">' + icon("star", 14) + (lsFav(l.id) ? " Saved" : " Save") + "</button>" +
-      (can ? '<button class="btn btn-ghost btn-sm" data-ls-edit="' + esc(l.id) + '">' + icon("edit", 14) + " Edit</button>" +
-        '<button class="btn btn-ghost btn-sm" data-ls-del="' + esc(l.id) + '">' + icon("trash", 14) + " Delete</button>" : "") +
-      "</div></div>";
-    html += '<div class="grid grid-3 mb-24">';
-    html += '<div style="grid-column:span 2">' + lsCarouselHTML(l) + "</div>";
-    html += '<div class="ls-side card card-pad">' +
-      '<div class="ls-price ls-price-big">' + listingDisplayPrice(l) + (ppsm > 0 ? '<div class="ls-ppsqm">' + C.money(Math.round(ppsm)) + " per sqm</div>" : "") +
-      (C.num(l.previousPrice, 0) > 0 && C.num(l.price, 0) > 0 && C.num(l.price, 0) < C.num(l.previousPrice, 0) ? '<div class="badge green" style="display:inline-block;margin-top:6px">▼ Reduced from ' + esc(C.money(C.num(l.previousPrice, 0))) + (l.priceDroppedAt ? " · " + esc(new Date(l.priceDroppedAt).toLocaleDateString()) : "") + "</div>" : "") + "</div>" +
-      '<div class="ls-stats">' + lsStat("Bedrooms", l.bedrooms) + lsStat("Bathrooms", l.bathrooms) + lsStat("Parking", l.parking) + lsStat("Floors", l.floors) + "</div>" +
-      '<div class="ls-stats">' + lsStat("Lot area", l.lotArea ? C.num(l.lotArea, 0).toLocaleString() + " sqm" : "—") + lsStat("Floor area", l.floorArea ? C.num(l.floorArea, 0).toLocaleString() + " sqm" : "—") + lsStat("Turnover", l.turnoverDate || "—") + lsStat("Status", listStatusLabel(l.status)) + "</div>";
-    if (fin.length) html += '<div class="mt-16"><label class="ls-sublabel">Financing accepted</label><div class="chip-row">' + fin.map(x => '<span class="chip">' + esc((LISTING_FINANCING.find(z => z[0] === x) || [x, x])[1]) + "</span>").join("") + "</div></div>";
-    if (l.developer) html += '<div class="mt-8"><label class="ls-sublabel">Developer / Broker</label><div>' + esc(l.developer) + "</div></div>";
-    if (l.hoaDues || l.condoDues) html += '<div class="mt-8"><label class="ls-sublabel">Association / Condo dues</label><div>' + (l.hoaDues ? "HOA " + C.money(l.hoaDues) + "/mo" : "") + (l.condoDues ? (l.hoaDues ? " · " : "") + "Condo " + C.money(l.condoDues) + "/mo" : "") + "</div></div>";
-    html += listingContactHtml(l);
-    html += "</div></div>";
-    if (listingCanEdit(l) && l.id) html += listingOwnerReportHtml(l);
-    html += '<div class="grid grid-3 mb-24">';
-    html += '<div class="card card-pad" style="grid-column:span 2">' +
-      (l.description ? "<h3>Description</h3><p class='dim mt-8'>" + esc(l.description) + "</p>" : "") +
-      '<h3 class="mt-16">Property Details</h3><div class="table-wrap mt-8"><table class="data"><tbody>' +
-        lsDetailRow("Listing Ref", l.ref) +
-        (roleIs("super-admin") ? lsDetailRow("Created by", listingCreator(l)) : "") +
-        lsDetailRow("Property Type", listTypeLabel(l.propertyType)) +
-        lsDetailRow("Deal Type", l.dealType === "rent" ? "For Rent" : "For Sale") +
-        lsDetailRow("Location", [l.address, l.barangay, l.city, l.province].filter(Boolean).join(", ")) +
-        lsDetailRow("Title Type", (LISTING_TITLES.find(x => x[0] === l.titleType) || [0, "—"])[1]) +
-        lsDetailRow("Title No.", l.titleNo) +
-        lsDetailRow("Tax Declaration No.", l.taxDecNo) +
-        lsDetailRow("Zoning Classification", l.zoning) +
-        lsDetailRow("Furnishing", l.furnishing ? ({ bare: "Bare", semi: "Semi-Furnished", full: "Fully Furnished" })[l.furnishing] || l.furnishing : "—") +
-        lsDetailRow("Pet-friendly", l.petFriendly ? (l.petFriendly === "yes" ? "Yes" : "No") : "—") +
-        lsDetailRow("Balcony", l.balcony ? (l.balcony === "yes" ? "Yes" : "No") : "—") +
-        lsDetailRow("Facing", l.facing ? l.facing.charAt(0).toUpperCase() + l.facing.slice(1) : "—") +
-        lsDetailRow("Access / RROW", l.accessNote || "—") +
-        lsDetailRow("Turnover Date", l.turnoverDate) +
-        (presell ? lsDetailRow("DHSUD License to Sell", (l.licenseToSell || "Pending") + (l.licenseToSellUntil ? ", valid until " + l.licenseToSellUntil : "")) : "") +
-        (safeHttpsUrl(l.videoUrl) ? '<tr><td>Video</td><td><a href="' + esc(safeHttpsUrl(l.videoUrl)) + '" target="_blank" rel="noopener">Watch video</a></td></tr>' : "") +
-        (safeHttpsUrl(l.tourUrl) ? '<tr><td>360° tour</td><td><a href="' + esc(safeHttpsUrl(l.tourUrl)) + '" target="_blank" rel="noopener">Open tour</a></td></tr>' : "") +
-        (l.officeChecked ? '<tr><td>Checked by SEA ESTATES</td><td>Yes' + (l.officeCheckedOn ? ", " + esc(l.officeCheckedOn) : "") + "</td></tr>" : "") +
-      "</tbody></table></div></div>";
-    html += '<div class="card card-pad"><h3>Location</h3><div id="ls-static-map" class="ls-map mt-8"></div></div>';
-    html += "</div>";
-    html += l.isPublished === false
-      ? '<div class="notice-banner mt-16">This is a private draft preview. Publish the listing to enable public inquiries.</div>'
-      : listingInquiryForm(l);
-    html += '<div class="notice-banner">' + icon("shield", 14) + ' <span>Prices and monthly dues are marketing estimates for reference only. Verify title, zoning, and association dues with the developer or Registry of Deeds before transacting. This system does not provide legal or tax advice.</span></div>';
-    html += '<div class="notice-banner" style="border-left:3px solid var(--accent)">' + icon("doc", 14) + ' <span><b>Disclosure:</b> ' + esc(listingDisclosure(l)) + "</span></div>";
-    return html;
+    const P = clientsPaint(), id = esc(l.id), rent = l.dealType === "rent", ppsm = listingPriceSqm(l), was = C.num(l.previousPrice, 0), now = C.num(rent ? l.rent : l.price, 0), saved = lsFav(l.id), tel = officeContact();
+    const area = v => C.num(v, 0) > 0 ? C.num(v, 0).toLocaleString() + " sqm" : "", num = v => C.num(v, 0) > 0 ? esc(String(v)) : "", yes = v => v === "yes" ? "Yes" : v === "no" ? "No" : "", link = (u, t) => u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + t + "</a>" : "";
+    const page = location.origin + "/listing/" + encodeURIComponent(l.id), line = encodeURIComponent((l.title || "") + ", " + String(listingDisplayPrice(l)).replace(/<[^>]*>/g, "") + " " + page), gone = l.status === "sold" ? "Sold" : l.status === "reserved" ? "Reserved" : "";
+    let html = '<button type="button" class="btn btn-ghost office-back always" data-ls-back>' + icon("back", 16) + " Back to homes and lots</button>" +
+      '<div class="office-item-head"><div><h2>' + esc(l.title || "A listing") + "</h2><p>" + esc([l.barangay, l.city, l.province].filter(Boolean).join(", ")) + "</p></div></div>";
+    if (listingMainPhoto(l)) { lsCarIndex = Math.max(0, Math.min(lsCarIndex, (l.photos || []).filter(Boolean).length - 1)); html += '<div class="office-photos">' + lsCarouselHTML(l) + "</div>"; }
+    html += '<div class="office-price"><b>' + listingDisplayPrice(l) + "</b><span>" + esc([gone, rent ? "For rent" : "For sale", ppsm > 0 ? C.money(Math.round(ppsm)) + " per sqm" : "", was > now && now > 0 ? "was " + C.money(was) : ""].filter(Boolean).join(", ")) + "</span></div>" +
+      '<div class="office-buttons">' + (l.isPublished === false || gone === "Sold" ? "" : '<button type="button" class="btn btn-primary" data-ls-ask>' + icon("chat", 16) + " Ask about it</button>") +
+      '<button type="button" class="btn btn-ghost" data-ls-fav="' + id + '" aria-pressed="' + saved + '">' + icon("star", 16) + (saved ? " Take out of my list" : " Save to my list") + "</button>" +
+      (tel.tel ? '<a class="btn btn-ghost" href="tel:' + esc(tel.tel) + '" data-listing-contact="call" data-listing-id="' + id + '">' + icon("phone", 16) + " Call us</a>" : "") + "</div>";
+    if (l.description) html += '<p class="office-about">' + esc(l.description) + "</p>";
+    html += '<div class="office-about">' + P.facts([
+      ["Kind", esc(listTypeLabel(l.propertyType))], ["Lot", area(l.lotArea)], ["Floor", area(l.floorArea)], ["Bedrooms", num(l.bedrooms)], ["Bathrooms", num(l.bathrooms)], ["Parking", num(l.parking)], ["Floors", num(l.floors)],
+      ["Furnishing", esc(({ bare: "Bare", semi: "Semi-furnished", full: "Fully furnished" })[l.furnishing] || "")], ["Pets allowed", yes(l.petFriendly)], ["Balcony", yes(l.balcony)], ["Way in", esc(l.accessNote || "")],
+      ["You can pay by", (l.financing || []).map(x => esc((LISTING_FINANCING.find(z => z[0] === x) || [x, x])[1])).join(", ")], ["Association dues", C.num(l.hoaDues, 0) > 0 ? C.money(l.hoaDues) + " a month" : ""], ["Condo dues", C.num(l.condoDues, 0) > 0 ? C.money(l.condoDues) + " a month" : ""],
+      ["Developer or broker", esc(l.developer || "")], ["Kind of title", esc((LISTING_TITLES.find(x => x[0] === l.titleType) || [0, ""])[1])], ["Ready by", l.turnoverDate ? pmsShortDay(l.turnoverDate) || esc(l.turnoverDate) : ""], ["License to Sell", listingIsPresell(l) ? esc(l.licenseToSell || "Not given yet, ask us first") : ""],
+      ["Checked by our office", l.officeChecked ? "Yes" + (l.officeCheckedOn ? ", " + esc(l.officeCheckedOn) : "") : ""], ["Video", link(safeHttpsUrl(l.videoUrl), "Watch the video")], ["360 tour", link(safeHttpsUrl(l.tourUrl), "Open the tour")], ["Listing number", esc(l.ref || "")]]) + "</div>";
+    if (C.num(l.lat, 0) && C.num(l.lng, 0)) html += P.fold("On the map", '<div id="ls-static-map" class="ls-map"></div>', leadFolds["ls-map"], 'data-fold="ls-map"');
+    if (l.isPublished !== false) html += P.fold("Share it", '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-ls-copylink="' + esc(page) + '">' + icon("link", 16) + ' Copy the link</button><a class="btn btn-ghost" href="https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(page) + '" target="_blank" rel="noopener">Facebook</a><a class="btn btn-ghost" href="viber://forward?text=' + line + '">Viber</a><a class="btn btn-ghost" href="https://api.whatsapp.com/send?text=' + line + '" target="_blank" rel="noopener">WhatsApp</a></div>', leadFolds["ls-share"], 'data-fold="ls-share"');
+    html += l.isPublished === false || gone === "Sold" ? "" : listingInquiryForm(l);
+    return '<div class="office-clients office-narrow office-home">' + html + '<p class="office-help">' + esc(listingDisclosure(l)) + "</p></div>";
   }
   function initListingStaticMap(id, lat, lng) {
     const el = document.getElementById(id);
@@ -16610,9 +16198,6 @@ function vgMigrateLegacy(f) {
   }
 
   /* ================= BROKERAGE: ROLES, i18n, USERS ================= */
-  const FIL_TITLES = { dashboard: "Dashboard", wizard: "Bagong Investment", deal: "Pagsusuri ng Deal", portfolio: "Portfolio", pms: "Pamamahala ng Ari-arian", assistant: "AI Katulong", reports: "Mga Ulat", appraisal: "Pagtatasa", "value-guide": "Value Guide", market: "Market Scan", listings: "Mga Listahan", leads: "CRM / Mga Leads", transactions: "Mga Transaksyon", financing: "Pagpopondo", playbook: "Sales Playbook", users: "Mga User at Access", admin: "Brokerage", website: "Aking website", settings: "Mga Setting" };
-  const LANG_NAV = { website: ["My website", "Aking website"], dashboard: ["Dashboard", "Dashboard"], wizard: ["New Investment", "Bagong Investment"], deal: ["Deal Analysis", "Pagsusuri ng Deal"], appraisal: ["Appraisal", "Pagtatasa"], "value-guide": ["Value Guide", "Gabay sa Halaga"], market: ["Market Scan", "Market Scan"], leads: ["CRM / Leads", "CRM / Mga Leads"], listings: ["Listings", "Mga Listahan"], portfolio: ["Portfolio", "Portfolio"], pms: ["Property Manager", "Pamamahala ng Ari-arian"], assistant: ["AI Assistant", "AI Katulong"], reports: ["Reports", "Mga Ulat"], transactions: ["Transactions", "Mga Transaksyon"], financing: ["Financing", "Pagpopondo"], playbook: ["Sales Playbook", "Sales Playbook"], users: ["Users", "Mga User"], admin: ["Brokerage", "Brokerage"], settings: ["Settings", "Mga Setting"] };
-  const LANG_SECTIONS = { ANALYSIS: ["ANALYSIS", "PAGSUSURI"], WORKSPACE: ["WORKSPACE", "WORKSPACE"], BROKERAGE: ["BROKERAGE", "BROKERAGE"], ACCOUNT: ["ACCOUNT", "ACCOUNT"] };
   let lang = "en";
   function setLang(l) { lang = (l === "fil") ? "fil" : "en"; state.lang = lang; save(); render(); }
   function toggleLang() { setLang(lang === "en" ? "fil" : "en"); }
@@ -16621,10 +16206,10 @@ function vgMigrateLegacy(f) {
   const ROLE_CAPABILITIES = {
     "super-admin": ["*"],
     // Brokers manage Property Management records of their own (pms_v3_books.sql); agents don't.
-    broker: ["dashboard.view", "presell.view", "appraisal.view", "market.view", "leads.view", "leads.manage", "listings.view", "listings.manage", "transactions.view", "transactions.manage", "financing.view", "financing.manage", "assistant.view", "brokerage.view", "commission.manage", "payout.approve", "inventory.view", "agents.supervise", "pms.view", "pms.manage", "website.manage", "settings.view"],
-    agent: ["dashboard.view", "presell.view", "leads.view", "leads.manage", "listings.view", "listings.manage", "transactions.view", "transactions.manage", "financing.view", "financing.manage", "assistant.view", "website.manage", "settings.view"],
-    buyer: ["presell.view", "buyer.portal.view", "listings.view", "financing.view", "assistant.view", "reports.view", "settings.view"],
-    seller: ["dashboard.view", "presell.view", "listings.view", "financing.view", "assistant.view", "reports.view", "settings.view"],
+    broker: ["dashboard.view", "presell.view", "appraisal.view", "market.view", "leads.view", "leads.manage", "listings.view", "listings.manage", "transactions.view", "transactions.manage", "financing.view", "financing.manage", "brokerage.view", "commission.manage", "payout.approve", "inventory.view", "agents.supervise", "pms.view", "pms.manage", "website.manage", "settings.view"],
+    agent: ["dashboard.view", "presell.view", "leads.view", "leads.manage", "listings.view", "listings.manage", "transactions.view", "transactions.manage", "financing.view", "financing.manage", "website.manage", "settings.view"],
+    buyer: ["presell.view", "buyer.portal.view", "listings.view", "financing.view", "settings.view"],
+    seller: ["dashboard.view", "presell.view", "listings.view", "financing.view", "settings.view"],
     owner: ["pms.view", "settings.view"],
     tenant: ["pms.view", "settings.view"]
   };
@@ -20433,45 +20018,33 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     toast(copied ? message : "Could not copy text", copied ? "" : "err");
   }
   function listingInquiryForm(l) {
-    return '<div class="card card-pad mt-16" id="ls-inq"><h3>Inquire about this property</h3>' +
-      '<div class="grid grid-2 mt-8">' +
-      '<div class="field"><label>Full name *</label><input class="input" id="lq-name" type="text" placeholder="Juan Dela Cruz"></div>' +
-      '<div class="field"><label>Mobile / phone *</label><input class="input" id="lq-phone" type="tel" autocomplete="tel" placeholder="+63 9xx xxx xxxx"></div>' +
-      '<div class="field"><label>Email</label><input class="input" id="lq-email" type="email" autocomplete="email" placeholder="you@email.com"></div>' +
-      '<div class="field"><label>I am a</label><select class="input" id="lq-type"><option value="buyer">Buyer / Client</option><option value="renter">Renter</option><option value="investor">Investor</option><option value="seller">Seller</option></select></div>' +
-      '<div class="field" style="grid-column:span 2"><label>Budget / message</label><textarea class="input" id="lq-msg" rows="3" placeholder="Hi, I would like to know more about this property…"></textarea></div>' +
-      "</div>" +
-      '<label class="ms-chk mt-8" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="lq-consent"> <span>I consent to SEA ESTATES processing my contact details to respond to this inquiry, per the Data Privacy Act of 2012 (RA 10173). *</span></label>' +
-      '<button class="btn btn-primary mt-8" data-ls-inquire="' + esc(l.id) + '">' + icon("mail", 15) + " Send Inquiry</button>" +
-      '<div class="row mt-16" style="gap:8px">' +
-      '<a class="btn btn-ghost btn-sm" href="https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(location.href) + '" target="_blank" rel="noopener">' + icon("share", 14) + " Facebook</a>" +
-      '<a class="btn btn-ghost btn-sm" href="https://twitter.com/intent/tweet?text=' + encodeURIComponent((l.title || "") + " — " + listingDisplayPrice(l)) + '&url=' + encodeURIComponent(location.href) + '" target="_blank" rel="noopener">' + icon("share", 14) + " X/Twitter</a>" +
-      '<a class="btn btn-ghost btn-sm" href="https://api.whatsapp.com/send?text=' + encodeURIComponent((l.title || "") + " " + listingDisplayPrice(l) + " " + location.href) + '" target="_blank" rel="noopener">' + icon("chat", 14) + " WhatsApp</a>" +
-      '<a class="btn btn-ghost btn-sm" href="viber://forward?text=' + encodeURIComponent((l.title || "") + " " + location.href) + '" target="_blank" rel="noopener">' + icon("phone", 14) + " Viber</a>" +
-      '<button class="btn btn-ghost btn-sm" data-ls-copylink>' + icon("link", 14) + " Copy Link</button>" +
-      "</div>" +
-      '<div class="notice-banner mt-8">' + icon("shield", 14) + ' Share to <b>Facebook Marketplace</b> using the copy button below — paste the title, price, description, and photos into your Marketplace listing.</div>' +
-      '<button class="btn btn-ghost btn-sm mt-8" data-ls-mktcopy>' + icon("copy", 14) + " Copy Marketplace Post</button>" +
-      "</div>";
+    const me = currentUser || {}, field = (id, label, type, value, more) => '<div class="field"><label for="' + id + '">' + label + '</label><input class="input" id="' + id + '" type="' + type + '" value="' + esc(value || "") + '"' + (more || "") + "></div>";
+    return '<section class="office-ask-form" id="ls-inq"><h2>Ask about it</h2><p class="dim">Our office answers you by phone or email.</p><div class="grid grid-2">' +
+      field("lq-name", "Your name", "text", me.name, ' autocomplete="name"') + field("lq-phone", "Mobile number", "tel", me.phone, ' autocomplete="tel" placeholder="0917 000 0000"') + field("lq-email", "Email, if you want", "email", me.email, ' autocomplete="email"') +
+      '<div class="field"><label for="lq-type">You want to</label><select class="input" id="lq-type">' + [["buyer", "Buy it"], ["renter", "Rent it"], ["investor", "Buy it as an investment"], ["seller", "Sell one like it"]].map(x => '<option value="' + x[0] + '"' + (x[0] === (l.dealType === "rent" ? "renter" : "buyer") ? " selected" : "") + ">" + x[1] + "</option>").join("") + "</select></div>" +
+      '<div class="field col-full"><label for="lq-msg">Your question</label><textarea class="input" id="lq-msg" rows="3" placeholder="Is it still free? Can I see it on Saturday?"></textarea></div></div>' +
+      '<label class="ms-chk office-consent"><input type="checkbox" id="lq-consent"> <span>SEA ESTATES may use my details to answer me (Data Privacy Act of 2012).</span></label>' +
+      '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-ls-inquire="' + esc(l.id) + '">' + icon("mail", 16) + " Send my question</button></div></section>";
   }
   async function submitListingInquiry(id) {
     const $v = idn => { const el = document.getElementById(idn); return el ? el.value.trim() : ""; };
     const name = $v("lq-name"), phone = $v("lq-phone");
     const consent = $("#lq-consent") ? $("#lq-consent").checked : false;
-    if (!name || !phone) { toast("Name and mobile number are required", "err"); return; }
-    if (!consent) { toast("Please consent to the Data Privacy Act notice to continue", "err"); return; }
+    if (!name || !phone) { toast("Write your name and mobile number first", "err"); return; }
+    if (!consent) { toast("Tick the box so our office may use your details to answer you", "err"); return; }
     const l = (state.listings || []).find(x => x.id === id);
     if (!l) return;
     try {
       if (IS_LOCAL_DEV && !currentUser.registrationStatus) {
-        toastHtml("Demo inquiry recorded for <b>" + esc(name) + "</b>");
+        toastHtml("Demo only: the question of <b>" + esc(name) + "</b> was not sent");
         return;
       }
       if (!LISTINGS_API) throw new Error("Listings API is unavailable");
       await LISTINGS_API.inquire(id, { full_name: name, phone: phone, email: $v("lq-email"), contact_type: $v("lq-type") || "buyer", message: $v("lq-msg") || "Inquiry from listing page.", consent: true });
-      toastHtml("Inquiry sent — we'll contact you within the day. <b>Thanks, " + esc(name) + "!</b>");
+      toastHtml("Sent. Thank you, <b>" + esc(name) + "</b>. It is on your list now.");
+      portalLoadedKey = "";
       render();
-    } catch (e) { toast("Could not send inquiry: " + esc(friendlyErr(e.message)), "err"); }
+    } catch (e) { toast("Your question was not sent: " + esc(friendlyErr(e.message)), "err"); }
   }
   function listingMarketCopy(l) {
     const d = l.description || "";
@@ -20553,6 +20126,8 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     render();
     document.body.classList.remove("preload");
     window.__ESREALTY_READY = true;
+    // Tests on this computer open a screen by its name, whatever the menu looks like.
+    if (IS_LOCAL_DEV) window.__ESREALTY_GO = navigate;
   });
   /* The agent value-guide renderer, exposed for js/value_guide_ui.js
      mountGuide(container, { mode: "agent" }) so the shared entry point can mount

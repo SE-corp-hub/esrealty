@@ -6,7 +6,8 @@
  * records in and does what a tap asks for. Page names here are only labels; the screens keep their
  * old names inside (data-view), so phone alerts, saved links and tests go on working.
  *
- * Super Admin, broker and agent get this menu. Everyone keeps "Use the old menu" for now.
+ * Super Admin, broker and agent get AREAS. A buyer, seller, owner or tenant gets a short menu of
+ * their own (OWN), without the Today list, the search and the Add button.
  *
  * UMD: the browser gets window.ESREALTY_OFFICE, Node gets the same object for the test. */
 (function (root, factory) {
@@ -74,11 +75,27 @@
     ] }
   ];
 
+  /* The people the office serves. Each page stands alone, so every area holds one. */
+  function own(id, label, fil, icon, view, about) { return { id: id, label: label, fil: fil, icon: icon, pages: [{ id: id, label: label, fil: fil, about: about, parts: [view === "listings" ? { view: view, key: "lsTab", tabs: ["catalog"] } : { view: view }] }] }; }
+  var HOMES = own("listings", "Homes and lots", "Mga bahay at lote", "home", "listings", "Homes and lots for sale or rent."),
+    PRESELL = own("presell", "Pre-selling", "Pre-selling", "layers", "presell", "Units sold while they are still being built."),
+    LOAN = own("loan", "Loan calculator", "Kalkulador ng utang", "scale", "financing", "What you would pay each month."),
+    ACCOUNT = own("account", "My account", "Aking account", "users", "settings", "Your name, password and alerts.");
+  /* The bar at the foot of a phone has room for one short word. */
+  HOMES.short = "Homes"; HOMES.shortFil = "Bahay"; LOAN.short = "Loan"; LOAN.shortFil = "Utang";
+  var MINE = ["mine", "My list", "Listahan ko", "star"], MINE_ABOUT = "What you reserved, saved and asked about.";
+  var OWN = {
+    buyer: [own.apply(null, MINE.concat("portal", MINE_ABOUT)), HOMES, PRESELL, LOAN, ACCOUNT],
+    seller: [own.apply(null, MINE.concat("dashboard", MINE_ABOUT)), HOMES, PRESELL, LOAN, ACCOUNT],
+    owner: [own("rentals", "My rentals", "Mga paupahan ko", "home", "pms", "Your units, the rent that came in and what was spent."), ACCOUNT],
+    tenant: [own("rentals", "My rent", "Upa ko", "home", "pms", "What you owe, what you paid and your repairs."), ACCOUNT]
+  };
+
   function copy(o, extra) { var r = {}, k; for (k in o) r[k] = o[k]; for (k in extra) r[k] = extra[k]; return r; }
 
   /* The menu one person gets. may(part) says if they can open that screen or tab. */
-  function menuFor(may) {
-    return AREAS.map(function (a) {
+  function menuFor(may, role) {
+    return (OWN[role] || AREAS).map(function (a) {
       var pages = a.pages.map(function (p) {
         var parts = p.parts.filter(may);
         if (!parts.length) return null;
@@ -216,6 +233,7 @@
   function painter(h) {
     var esc = h.esc, icon = h.icon, fil = h.lang === "fil";
     function name(x) { return fil && x.fil ? x.fil : x.label; }
+    function short(x) { return (fil ? x.shortFil : x.short) || name(x); }
 
     function nav(menu, here, waiting) {
       return menu.map(function (a) {
@@ -280,8 +298,8 @@
     function addMenu(items) {
       return items.map(function (x) { return '<button type="button" role="menuitem" class="office-add-item" data-office-add="' + x[0] + '">' + icon(x[2], 18) + "<span>" + esc(x[1]) + "</span></button>"; }).join("");
     }
-    return { name: name, nav: nav, rows: rows, today: today, results: results, addMenu: addMenu };
+    return { name: name, short: short, nav: nav, rows: rows, today: today, results: results, addMenu: addMenu };
   }
 
-  return { ROLES: ROLES, AREAS: AREAS, DEFAULTS: DEFAULTS, menuFor: menuFor, locate: locate, pageById: pageById, tasks: tasks, summary: summary, find: find, painter: painter };
+  return { ROLES: ROLES, AREAS: AREAS, OWN: OWN, DEFAULTS: DEFAULTS, menuFor: menuFor, locate: locate, pageById: pageById, tasks: tasks, summary: summary, find: find, painter: painter };
 });
