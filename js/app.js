@@ -1516,7 +1516,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       seller: roleIs("seller"), contact: officeContact(), looking: myListLoading,
       units: HOME.mineOnly(state.presellUnits, currentUser.id, currentUser.email).map(u => {
         const p = psProject(u.project_id) || {};
-        return { title: (p.name || "Pre-selling unit") + ", unit " + [u.tower, u.unit_no].filter(Boolean).join("\u2011"), side: C.money(u.price), sub: [u.unit_type, p.location, u.reserved_at ? "since " + pmsShortDay(u.reserved_at) : ""].filter(Boolean).join(", "), flag: HOME.unitWords(u.status), open: p.id ? "unit|" + p.id + "|" + u.id : "" };
+        return { title: (p.name || "Pre-selling unit") + ", unit " + [u.tower, u.unit_no].filter(Boolean).join("\u2011"), side: C.num(u.price, 0) > 0 ? C.money(u.price) : "", sub: [u.unit_type, p.location, u.reserved_at ? "since " + pmsShortDay(u.reserved_at) : ""].filter(Boolean).join(", "), flag: HOME.unitWords(u.status), open: p.id ? "unit|" + p.id + "|" + u.id : "" };
       }),
       saved: saved.map(l => { const photo = listingMainPhoto(l); return { title: l.title || "A listing", side: Number(l.price) > 0 ? C.money(Number(l.price)) : "", sub: place(l), flag: open(l.listingId || l.id) ? "" : l.listingId ? "No longer listed" : "", open: open(l.listingId || l.id), photoIcon: "home", photo: photo ? "<img " + thumbAttrs(photo, "this.remove()") + ' alt="" loading="lazy">' : "" }; }),
       asks: (state.portalInquiries || []).map(q => ({ title: q.title || "A listing", side: pmsShortDay(q.created_at), flag: HOME.askWords(q.status), open: open(q.listingId) }))
