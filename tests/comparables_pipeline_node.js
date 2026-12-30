@@ -205,6 +205,43 @@ test("build: next month replaces the data - delisted properties disappear", asyn
   assert.deepStrictEqual(history(ws).months.map(m => m.month), ["2026-10", "2026-11"]);
 });
 
+test("evidence: a price that leaves the lists is kept for 183 days, counted once, then dropped", async () => {
+  const EV = require(path.join(ROOT, "market-scan/comparables/evidence.js"));
+  const evidence = ws => JSON.parse(fs.readFileSync(path.join(ws.out, "evidence.json"), "utf8"));
+  const ws = workspace();
+  fs.writeFileSync(path.join(ws.raw, "bdo--batangas.pdf"), makePdf(ITEMS));
+  fs.writeFileSync(path.join(ws.raw, "bpi--luzon.html"), BPI_HTML);
+  await run(ws, "2026-10-15");
+  const first = latest(ws);
+  assert.strictEqual(evidence(ws).records.length, first.records.length, "first run: the evidence is today's list");
+  assert.ok(evidence(ws).records.every(r => r.listed === true));
+  /* November: BDO sold the Calaca lot and the Lemery house. Their prices stay as evidence. */
+  const nov = ITEMS.filter(i => !(i.page === 1 && i.y <= 30) && !(i.page === 1 && i.y >= 395 && i.y <= 445))
+    .map(i => /as of 10Oct2026/.test(i.str) ? Object.assign({}, i, { str: i.str.replace("10Oct2026", "05Nov2026") }) : i);
+  fs.writeFileSync(path.join(ws.raw, "bdo--batangas.pdf"), makePdf(nov));
+  await run(ws, "2026-11-01");
+  let L = latest(ws), E = evidence(ws);
+  assert.strictEqual(L.records.length, first.records.length - 2, "today's list still drops what was sold");
+  assert.strictEqual(E.records.length, first.records.length, "the evidence keeps the two that left");
+  const left = E.records.filter(r => !r.listed);
+  assert.ok(left.length === 2 && left.every(r => /Calaca|Lemery/.test(r.address) && r.observedOn === "2026-10-10"), JSON.stringify(left.map(r => [r.address, r.observedOn])));
+  assert.deepStrictEqual(E.summary, { records: first.records.length, listedNow: L.records.length, noLongerListed: 2 });
+  assert.deepStrictEqual(L.summary.evidence, E.summary, "today's list says how much evidence stands behind it");
+  assert.strictEqual(new Set(E.records.map(EV.propertyKey)).size, E.records.length, "no property twice");
+  /* the checks read the kept prices; a file from another run is ignored */
+  assert.strictEqual(EV.readEvidence(ws.out).records.length, first.records.length);
+  fs.writeFileSync(path.join(ws.out, "evidence.json"), JSON.stringify(Object.assign({}, E, { generatedOn: "2026-10-15" })));
+  assert.strictEqual(EV.readEvidence(ws.out).records.length, L.records.length, "an evidence file from another day never stands in for today's list");
+  fs.writeFileSync(path.join(ws.out, "evidence.json"), JSON.stringify(E));
+  /* a property listed again counts once, at today's price */
+  const again = EV.mergeEvidence([Object.assign({}, left[0], { id: "bdo:old-code", price: 1 })].concat(left), [Object.assign({}, left[0], { id: "bdo:new-code", price: 999, observedOn: "2026-12-01" })], "2026-12-01");
+  assert.ok(again.length === 2 && again.filter(r => r.address === left[0].address).length === 1 && again.find(r => r.address === left[0].address).price === 999);
+  /* 183 days after it was last seen (10 Oct 2026) a price is still kept; the day after, it is gone */
+  assert.strictEqual(EV.mergeEvidence(left, [], "2027-04-11").length, 2);
+  assert.strictEqual(EV.mergeEvidence(left, [], "2027-04-12").length, 0);
+  assert.strictEqual(EV.EVIDENCE_DAYS, 183);
+});
+
 test("build: a failed source is carried over once, flagged, then dropped", async () => {
   const ws = workspace();
   fs.writeFileSync(path.join(ws.raw, "bdo--batangas.pdf"), makePdf(ITEMS));

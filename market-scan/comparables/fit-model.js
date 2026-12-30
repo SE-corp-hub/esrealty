@@ -99,7 +99,7 @@ async function fitModel(opts) {
   const root = opts.root || ROOT;
   const dir = opts.dir || path.join(root, "data/comparables");
   const calFile = opts.calibrationFile || path.join(root, "data/calibration.json");
-  const snap = JSON.parse(fs.readFileSync(path.join(dir, "batangas-latest.json"), "utf8"));
+  const snap = require("./evidence.js").readEvidence(dir);   /* today's list plus the prices kept from earlier lists */
   const current = fs.existsSync(calFile) ? JSON.parse(fs.readFileSync(calFile, "utf8")) : {};
   const EST = loadEstimator(root);
   const D = await EST.loadData();

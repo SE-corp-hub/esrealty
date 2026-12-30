@@ -2,8 +2,9 @@ name: Comparables - monthly refresh
 
 # Once a month: download the bank listings (BDO, BPI), rebuild
 # data/comparables/batangas-latest.json from scratch (properties no longer listed
-# disappear), add one summary line to data/comparables/history.json, test, and
-# commit. Any problem - a source that failed, a sharp drop in rows, a low
+# disappear from it; their prices stay in data/comparables/evidence.json for 183
+# days, which is what the accuracy check and the proposals read), add one
+# summary line to data/comparables/history.json, test, and commit. Any problem - a source that failed, a sharp drop in rows, a low
 # barangay match rate - opens (or updates) one issue so a site redesign is
 # noticed instead of silently shrinking the data.
 #
@@ -84,6 +85,11 @@ jobs:
         run: |
           node tests/comparables_pipeline_node.js
           node tests/value_guide_market_accuracy_node.js
+          # the suites that read the files this run has just rewritten: a refresh
+          # that would turn main red is not committed, and the issue below says so
+          node tests/value_guide_phase1_node.js
+          node tests/value_guide_phase2_node.js
+          node tests/value_guide_places_node.js
 
       - name: Commit
         run: |

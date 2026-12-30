@@ -512,8 +512,8 @@
     }
    ],
    "accuracy": {
-    "house_lot": 0.094,
-    "vacant_lot": 0.05
+    "house_lot": 0.101,
+    "vacant_lot": 0.125
    },
    "accuracyCalculationVersion": "2026.12.1"
   }

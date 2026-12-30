@@ -64,7 +64,12 @@
   "carriedOver": 0,
   "matchedToBarangay": 299,
   "matchRate": 0.946,
-  "rejected": 6
+  "rejected": 6,
+  "evidence": {
+   "records": 673,
+   "listedNow": 316,
+   "noLongerListed": 357
+  }
  },
  "records": [
   {

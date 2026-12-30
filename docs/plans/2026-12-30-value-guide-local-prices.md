@@ -77,3 +77,34 @@ most).
   factor (0.959) was dropped. The monthly run may propose one again.
 
 This answers issues #49, #50, #54 and #62.
+
+## After going live (30 Dec 2026, evening): prices that leave the lists are kept
+
+Putting the change on the site pushed `inbox/bdo.rows.json` to main, which set off
+the monthly refresh. It fetched Pag-IBIG's list of 30 Dec: 215 properties, only 24
+of them on the list of 1 Dec (a new auction list, not a parser fault). Today's
+list alone therefore held 316 prices in place of 487, the monthly proposal reset
+ten barangay corrections to 1 because their properties were no longer listed, and
+one test on main failed (houses inside the range 59%, below its 60% floor).
+
+Fix: `data/comparables/evidence.json` keeps every price seen in the last 183 days
+(`market-scan/comparables/evidence.js`); the accuracy check and the proposals read
+it. It now holds 673 prices: 316 listed today and 357 from the list of 1 Dec. No
+figure on the site changed (`data/calibration.json` is untouched).
+
+The new list is also the first real exam: 184 houses the fit had never seen.
+
+| 184 houses first listed on 30 Dec | before 2026.12.1 | live (2026.12.1) |
+|---|---|---|
+| within 20% of bank price x 1.10 | 62.0% | 68.5% |
+| middle miss | 17.6% | 11.3% |
+| in barangays with prices nearby (144) | - | 77.1% within 20%, middle miss 8.9% |
+| in barangays with none (40) | - | 37.5% within 20%, middle miss 25.0% |
+
+Against all 673 kept prices: houses within 20% 72.4% (594 prices, 114 developments),
+inside the range 65% price by price and 57% development by development; lots
+unchanged (82% within 20%, 79 prices). A refit on the 673 prices was tried and
+not applied: no gain in accuracy (72.1% within 20%, the twelve RCBC exam houses
+20.2% against 19.8%), only a wider range (houses 0.87-1.35, nearby 0.88-1.25,
+which would bring the share inside back to 70%). It stays a proposal for the
+monthly review.

@@ -110,7 +110,8 @@ test("the monthly check quoted beside a figure is the one that fits it, one esta
   /* The exam: houses the fit has never seen. The bound is loose on purpose (twelve
      houses, half of them one subdivision); it is here to catch a fit that drifts. */
   const exam = read("tests/fixtures/comparables/exam-2026-09.json"), bir = MATCH.loadBir(ROOT);
-  const seen = new Set(read("data/comparables/batangas-latest.json").records.map(r => r.address));
+  /* the kept prices (today's list plus the ones that left it in the last 183 days) are what the fit reads */
+  const seen = new Set(read("data/comparables/evidence.json").records.concat(read("data/comparables/batangas-latest.json").records).map(r => r.address));
   assert.ok(exam.rows.every(x => !seen.has(x.address)), "an exam row has entered the monthly evidence");
   const LIVE = require("../market-scan/comparables/accuracy.js").loadEstimator(ROOT), miss = [];
   for (const x of exam.rows.filter(x => x.floorArea > 0)) {

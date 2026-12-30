@@ -25,6 +25,16 @@ Runs by itself on the 1st of every month (`.github/workflows/comparables-monthly
   simply disappears. Exception: a source that *failed* this month keeps its
   previous records for one more month, marked `carriedOver: true`, so an outage
   is not mistaken for everything selling at once. A second missed month drops them.
+- `data/comparables/evidence.json` - **every price seen in the last 183 days**:
+  today's list (`listed: true`) plus the properties that have left it
+  (`listed: false`, `observedOn` = the day last seen). Pag-IBIG puts up a new
+  auction list every few weeks (on 30 Dec 2026 only 24 of 215 properties were
+  on the list of 1 Dec), so today's list alone forgets most of what was known a
+  month ago. `accuracy.js`, `calibrate.js` and `fit-model.js` read this file
+  (`evidence.js`), so a new list adds to the evidence instead of replacing it,
+  and a barangay's correction does not vanish when its properties are sold. A
+  property listed again counts once, at today's price. Older addresses are
+  matched again with today's rules on every run. The website does not load it.
 - `data/comparables/history.json` - one small summary per month (counts, median
   price per sqm by town and vacant/built). No individual listings.
 
