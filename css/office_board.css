@@ -61,7 +61,7 @@ body {
 
 .deck-vitals { grid-column: 1 / -1; min-width: 0; margin-top: 10px; }
 .deck-vitals .office-figures { grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr)); margin-top: 12px; }
-.deck-map { min-width: 0; align-self: center; }
+.deck-map { min-width: 0; }
 .deck-map > .bd-switch { justify-content: flex-end; }
 .deck-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 22px; }
 .deck-foot .ch-table { margin: 0; }
@@ -76,6 +76,7 @@ body {
 .bd-switch button:focus-visible, .ch button:focus-visible, .ch summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .bd-filters { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; margin: 0 0 18px; }
 .bd-switch.is-tabs button { font-size: 16px; }
+.office-results .bd-cards + .office-fold { margin-top: 24px; }
 .bd-more { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 /* Commission: one bar over the list, its parts side by side. */
 .office-pay { margin: 0 0 18px; }
@@ -141,7 +142,8 @@ body {
 /* A short list of things to do runs across, with the charts two by two under it. */
 .bd-main.is-few { grid-template-columns: minmax(0, 1fr); gap: 0; }
 .is-few .bd-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.is-few .bd-cards > .ch:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.is-few .bd-cards > .ch:last-of-type:nth-of-type(odd) { grid-column: 1 / -1; }
+.bd-cards > .office-more { grid-column: 1 / -1; justify-self: start; margin: 0; }
 .bd-tasks { min-width: 0; }
 .bd-tasks .office-group { scroll-margin-top: 130px; }
 .bd-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
@@ -258,6 +260,10 @@ body {
 @keyframes bd-draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
 
 /* ---------- smaller windows: what to do first, then the map and the charts ---------- */
+@media (max-width: 1360px) {
+  .deck .office-figure { padding: 14px 12px; }
+  .deck .office-figure b { font-size: 21px; }
+}
 @media (max-width: 1180px) {
   .deck { grid-template-columns: minmax(0, 1fr); gap: 22px; }
   .deck-vitals { order: 1; margin: 0; }

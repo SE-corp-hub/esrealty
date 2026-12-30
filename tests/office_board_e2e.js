@@ -58,7 +58,7 @@ function fits() {
     /* ---- Today ---- */
     const sale = m => S.transactions.find(t => t.id === "b-t" + m).price;
     check("this month: leads, what was sold, rent", tile("New leads") === "1" && tile("closed") === pesos(sale(0)) && tile("Rent") === "₱28,000", text(".deck-vitals"));
-    check("homes that are listed, without the sold one", tile("Homes and lots") === "5", tile("Homes and lots"));
+    check("homes that are listed, without the sold one", tile("Listed now") === "5", tile("Listed now"));
     q('[data-board-span="quarter"]').click(); await wait(200);
     check("three months: the figures follow the switch", tile("New leads") === "6" && tile("closed") === pesos(sale(0) + sale(1) + sale(2)) && q('[data-board-span="quarter"]').getAttribute("aria-pressed") === "true", text(".deck-vitals"));
     q('[data-board-span="month"]').click(); await wait(200);
@@ -83,7 +83,7 @@ function fits() {
     const jump = q('[data-board-jump="today"]'); if (jump) { jump.click(); await wait(700); const top = q('.office-group[data-level="today"]').getBoundingClientRect().top; check("a part of the bar goes to its list", top > 0 && top < innerHeight - 40, top); }
 
     /* ---- Results ---- */
-    await go("people", "results");
+    q('.bd-cards [data-office-open="page|results"]').click(); await wait(400);
     check("Results opens on Sales", q(".bd-cards").dataset.sheet === "sales" && /4 sales closed, 1 more on the way/.test(text("[data-result]")) && /1 sale on the way, worth ₱5,000,000/.test(text('[data-ch="road"]')), text(".office-results").slice(0, 300));
     check("commission still to go out", new RegExp(pesos((sale(0) + sale(1)) * 0.03).replace(/[₱,]/g, ".") + " of commission is still to go out").test(text('[data-ch="payouts"]')), text('[data-ch="payouts"]'));
     bad = fits(); check("Sales fits", !bad.length, bad.slice(0, 4).join(" | "));
@@ -106,7 +106,7 @@ function fits() {
 
     /* ---- the other users, and an office with nothing in it ---- */
     await role("broker"); await go("today");
-    check("a broker has the same board", !!q(".deck .hm") && !!tile("Commission earned"));
+    check("a broker has the same board", !!q(".deck .hm") && !!tile("Commission"));
     await role("agent"); await go("today");
     check("an agent sees no commission and no rent", !!q(".deck") && !/ommission|Rent collected|Rentals/.test(text(".office-today")), text(".deck-vitals"));
     S.leads = []; S.transactions = []; S.listings = []; S.portalInquiries = []; S.compliance = []; await go("leads"); await go("today");

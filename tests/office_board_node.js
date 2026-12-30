@@ -22,7 +22,7 @@ const o = () => ({ title: "Today", date: "Wednesday, December 30", words: "3 thi
 
 /* the figures */
 const v = P.vitals(d());
-check("five figures for the office", v.map(f => f.label).join() === "New leads,1 sale closed,Commission earned,Rent collected,Homes and lots listed", v.map(f => f.label).join());
+check("five figures for the office", v.map(f => f.label).join() === "New leads,1 sale closed,Commission,Rent collected,Listed now", v.map(f => f.label).join());
 check("a sale counts as sold from the Deed of Sale, in the month it closed", v[1].value === "₱4,000,000" && v[1].line.length === 12 && v[1].line[11] === 4000000 && v[1].line[10] === 2000000, JSON.stringify(v[1]));
 check("commission says what is not paid out, without an arrow", v[2].value === "₱120,000" && /₱120,000 not paid out yet/.test(v[2].note) && !v[2].trend, JSON.stringify(v[2]));
 check("rent says what is owed", v[3].late === true && /₱8,000 still owed/.test(v[3].note), v[3].note);
@@ -36,8 +36,8 @@ check("one main button on the board, for the first thing to do", (deck.match(/bt
 check("the bar has a part for each kind of task that exists", (deck.match(/data-board-jump/g) || []).length === 2 && /data-board-jump="late"/.test(deck) && !/data-board-jump="soon"/.test(deck), "");
 check("the look can be changed, and the button names the other one", /data-look="night"/.test(deck) && /data-board-look="bright"/.test(deck) && /Bright look/.test(deck), "");
 check("no look button where the theme decides", !/data-board-look/.test(P.deck(d(), Object.assign(o(), { lookSwitch: false }))), "");
-const bare = P.deck(null, Object.assign(o(), { next: null, levels: [0, 0, 0] }));
-check("while records are on their way there is no figure and no map", !/office-figure|class="hm"|deck-bar|btn-primary/.test(bare) && /<h1>Today/.test(bare), words(bare));
+const bare = P.deck(null, Object.assign(o(), { next: null, levels: [0, 0, 0], gap: "Wait for it" }));
+check("while records are on their way there is no figure and no light on the map", !/office-figure|class="hm-beam"|deck-bar|btn-primary/.test(bare) && /class="hm"/.test(bare) && /Wait for it/.test(bare) && /<h1>Today/.test(bare), words(bare));
 
 const calm = P.deck(Object.assign(d(), { listings: [] }), Object.assign(o(), { next: null, levels: [0, 0, 0], adds: [["lead", "Lead"], ["listing", "Listing"], ["person", "Person"]] }));
 check("with nothing to do, the board offers what to add, the first listing first", /Add your first listing/.test(calm) && /btn-primary" data-office-add="listing">Add a listing</.test(calm) && /btn-ghost" data-office-add="lead">Add a lead</.test(calm) && !/person/.test(calm), words(calm).slice(0, 300));

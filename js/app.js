@@ -3617,11 +3617,11 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     const date = new Date().toLocaleDateString("en-PH", { weekday: "long", month: "long", day: "numeric" });
     // While the lists are on their way, or one never came, a zero would not be true.
     const mine = recordsReal() && records.of === currentUser.id, waiting = recordsReal() && (!mine || (records.busy && !records.at)), gone = mine && !records.busy ? records.failed.filter(j => ["leads", "sales", "commission", "rentals", "listings"].indexOf(j) >= 0) : [];
-    const B = boardPaint(), d = waiting || gone.length ? null : boardData(), who = String((currentUser && (currentUser.id || currentUser.email)) || "demo"), arriving = !!d && boardArrived !== who;
+    const B = boardPaint(), d = waiting || gone.length ? null : boardData(), charts = d ? B.todayCards(d) : "", who = String((currentUser && (currentUser.id || currentUser.email)) || "demo"), arriving = !!d && boardArrived !== who;
     // The board arrives once after signing in, not each time the page is drawn.
     if (arriving) { boardArrived = who; setTimeout(() => { const el = $(".office-today.is-arriving"); if (el) el.classList.remove("is-arriving"); }, 2200); }
     return officePaint().today(officeTasks(), [], { date: date, note: officeOrdersNote, waiting: waiting, arriving: arriving, adds: officeAddItems(), missing: gone.length ? SYNC.trouble(gone) + " Press Try again on top." : "",
-      board: { deck: o => B.deck(d, Object.assign(o, { look: boardLook(), lookSwitch: state.theme !== "dark" })), cards: d ? B.todayCards(d) : "" } });
+      board: { deck: o => B.deck(d, Object.assign(o, { look: boardLook(), lookSwitch: state.theme !== "dark" })), cards: charts && charts + (OFFICE.pageById(OFFICE.menuFor(officeMay, userRole()), "results") ? '<button type="button" class="office-more" data-office-open="page|results">See all reports</button>' : "") } });
   }
   /* The lists that live on the server: accounts, inquiries and report orders. Fetched when Today
    * opens, at most every two minutes, and the page is redrawn only when something changed. */

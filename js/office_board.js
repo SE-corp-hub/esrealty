@@ -53,7 +53,7 @@
         if (d.fees) {
           f = S.figure(fees(d), sp, peso);
           var left = S.sum(closed(d).filter(function (s) { return s.unpaid; }).map(function (s) { return { value: s.fee }; }));
-          out.push({ label: "Commission earned", value: money(f.now), trend: left ? "" : f.trend, note: left ? money(left) + " not paid out yet" : f.words, line: S.monthly(fees(d), cols), open: ["page", "commission"], c: "c2" });
+          out.push({ label: "Commission", value: money(f.now), trend: left ? "" : f.trend, note: left ? money(left) + " not paid out yet" : f.words, line: S.monthly(fees(d), cols), open: ["page", "commission"], c: "c2" });
         }
       }
       if (d.rent) {
@@ -62,7 +62,7 @@
       }
       if (d.listings) {
         var live = d.listings.filter(function (l) { return l.status !== "sold"; }), held = live.filter(function (l) { return l.status === "reserved"; }).length;
-        out.push({ label: "Homes and lots listed", value: count(live.length), parts: live.length ? [["Open", live.length - held, "c1"], ["Reserved", held, "c2"]] : null, note: d.inquiries ? plural(d.inquiries, "inquiry", "inquiries") + " to answer" : live.length ? money(S.sum(live)) + " in all" : "Nothing is listed yet", open: ["page", "listings"] });
+        out.push({ label: "Listed now", value: count(live.length), parts: live.length ? [["Open", live.length - held, "c1"], ["Reserved", held, "c2"]] : null, note: d.inquiries ? plural(d.inquiries, "inquiry", "inquiries") + " to answer" : live.length ? money(S.sum(live)) + " in all" : "Nothing is listed yet", open: ["page", "listings"] });
       }
       return out;
     }
@@ -214,14 +214,15 @@
       return '<div class="deck-next"><span>Nothing is late</span><b>' + (bare ? "Add your first listing" : "Add what came in today") + "</b><em>The figures and the map grow with every record.</em>" + '<div class="office-buttons">' +
         may.map(function (x, i) { return '<button type="button" class="btn ' + (i ? "btn-ghost" : "btn-primary") + '" data-office-add="' + esc(x[0]) + '">Add a ' + esc(x[1].toLowerCase()) + "</button>"; }).join("") + "</div></div>";
     }
-    /* o: {title, date, words, next: {title, detail, when, late, open, phone}, levels: [late, today, soon], look, lookSwitch, adds: [[id, name]]} */
+    /* o: {title, date, words, next: {title, detail, when, late, open, phone}, levels: [late, today, soon], look, lookSwitch, adds: [[id, name]],
+       gap: what the dark map says while d is null (records on their way, or not read)} */
     function deck(d, o) {
       var lv = o.levels || [0, 0, 0], names = [["late", "Late"], ["today", "Do today"], ["soon", "Coming up"]], tel = o.next && o.next.phone ? String(o.next.phone).replace(/[^\d+]/g, "") : "";
       var bar = lv[0] + lv[1] + lv[2] ? '<div class="deck-bar">' + names.map(function (x, i) { return lv[i] ? '<button type="button" class="l-' + x[0] + '" data-board-jump="' + x[0] + '" style="flex:' + lv[i] + ' 1 auto"><i></i><b>' + lv[i] + "</b> " + x[1] + "</button>" : ""; }).join("") + "</div>" : "";
       var next = o.next ? '<div class="deck-next"><span>Start with</span><b>' + esc(o.next.title) + "</b><em>" + esc([o.next.detail, o.next.when].filter(Boolean).join(". ")) + '</em><div class="office-buttons"><button type="button" class="btn btn-primary" data-office-open="' + esc(o.next.open.join("|")) + '">Open it</button>' +
         (tel.length >= 7 ? '<a class="btn btn-ghost" href="tel:' + esc(tel) + '">' + icon("phone", 16) + " Call</a>" : "") + "</div></div>" : adds(d, o.adds);
       return '<section class="deck" data-look="' + (o.look === "bright" ? "bright" : "night") + '"><div class="deck-head hero office-hero"><div class="deck-day"><h1>' + esc(o.title) + "</h1>" + (o.lookSwitch ? '<button type="button" class="deck-look" data-board-look="' + (o.look === "bright" ? "night" : "bright") + '">' + icon(o.look === "bright" ? "moon" : "sun", 17) + "<span>" + (o.look === "bright" ? "Night look" : "Bright look") + "</span></button>" : "") + "</div>" +
-        "<p>" + esc([o.date ? o.date + "." : "", o.words].filter(Boolean).join(" ")) + "</p>" + bar + next + (o.after || "") + "</div>" + (d ? map(d) + '<div class="deck-vitals">' + spans(d.span) + tiles(vitals(d)) + "</div>" : "") + "</section>";
+        "<p>" + esc([o.date ? o.date + "." : "", o.words].filter(Boolean).join(" ")) + "</p>" + bar + next + (o.after || "") + "</div>" + (d ? map(d) + '<div class="deck-vitals">' + spans(d.span) + tiles(vitals(d)) + "</div>" : '<div class="deck-map">' + P.hologram({ at: {}, unit: function () { return "yet"; } }) + '<div class="deck-foot"><p class="deck-say">' + esc(o.gap || "") + "</p></div></div>") + "</section>";
     }
     function todayCards(d) { return cards(d, d.rent || d.fees ? ["money", "road", "steps", "units"] : ["sold", "road", "steps", "sources"]); }
 
