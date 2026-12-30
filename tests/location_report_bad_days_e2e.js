@@ -131,7 +131,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     chk("a late report: the page says sorry, keeps no old promise and offers the money back", /Your report is late/.test(text(".lr-late")) && !/ready by/.test(text("[data-lr]")), text(".lr-late"));
     q("[data-lr-refund]").click(); await until(() => /We got your request/.test(text(".lr-late")));
     chk("one tap asks for it, with the private code", sent.some(s => /\/refund$/.test(s.path) && s.headers["x-report-code"] === CODE) && !q("[data-lr-refund]"));
-    chk("who asked for the money back is not asked for more details", !q("[data-lr-facts]"));
+    chk("who asked for the money back is not asked for more details, nor promised a report", !q("[data-lr-facts]") && !/A person prepares your report/.test(text("[data-lr]")), text("[data-lr]"));
     chk("the page shows where the link went, half hidden, and lets the customer put it right", /an\*\*\*@example\.com/.test(text(".lr-reach summary")) && q(".lr-reach").open === false, text(".lr-reach summary"));
     q(".lr-reach").open = true; q('[data-lr-contact] [name="email"]').value = "right@example.com"; q("[data-lr-contact]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await until(() => /ri\*\*\*/.test(text(".lr-reach summary")));

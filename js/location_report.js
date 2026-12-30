@@ -2226,7 +2226,7 @@
     // Where it is, what is happening now, then when the checked one comes.
     return '<section class="lr-step lr-waiting">' + spotMap(o.lat, o.lon, { h: 190 }) + '<h1>' + E("We are preparing your report") + '</h1>' +
       '<p class="lr-where">' + ico("pin") + '<span>' + esc(placeLabel(o.place || {}) || (o.place || {}).label || "") + '<small>' + E("Your order {no}", { no: o.order_no }) + '</small></span></p>' + lateBox(o) +
-      (o.quick_coming ? '<div class="lr-quickwait" role="status"><span class="lr-pulse" aria-hidden="true"></span><p><b>' + E("Your quick report is being made.") + '</b> ' + E("It usually takes about 5 minutes. This page shows it by itself.") + '</p></div>' : o.quick_missed ? '<p class="lr-note">' + E("The quick report could not be made by itself for this spot. A person prepares your report.") + '</p>' : "") + statusLine(o) +
+      (o.quick_coming ? '<div class="lr-quickwait" role="status"><span class="lr-pulse" aria-hidden="true"></span><p><b>' + E("Your quick report is being made.") + '</b> ' + E("It usually takes about 5 minutes. This page shows it by itself.") + '</p></div>' : o.quick_missed && !o.refund_asked ? '<p class="lr-note">' + E("The quick report could not be made by itself for this spot. A person prepares your report.") + '</p>' : "") + statusLine(o) +
       (o.ready_by && !o.late ? '<p class="lr-eta">' + ico("clock") + '<span>' + E(o.quick_coming ? "The report checked by a person will be ready by {time}." : "Your report will be ready by {time}.", { time: manilaTime(o.ready_by) }) + '</span></p>' : "") +
       linkBox(o) + (o.can_add_facts && !o.refund_asked ? waitForm(o) : "") + '</section>';
   }
