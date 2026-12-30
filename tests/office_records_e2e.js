@@ -59,7 +59,7 @@ async function openRow(sel, where) {
     /* ---- Commission ---- */
     const t = S().transactions[0]; Object.assign(t, { stage: "doas", doasDate: iso(0), price: 5000000, agentName: "Ana Agent" }); delete t.commission;
     await page("sales", "commission");
-    check("the three sums say what is to approve, to pay and paid", qa(".office-sums-row dt").map(d => d.textContent).join() === "To approve,Approved, to pay,Paid", text(".office-sums-row"));
+    check("the three sums say what is to approve, to pay and paid", qa(".office-pay .ch-parts span").map(d => d.textContent).join() === "To approve,Approved, to pay,Paid", text(".office-pay"));
     await openRow('[data-com-open="' + t.id + '"]', "Commission");
     q('[data-payout="' + t.id + '"][data-payout-status="approved"]').click(); await wait(400);
     check("Approve moves it to To pay", /Pay each person/.test(text("[data-next]")) && !!q('[data-payout-status="paid"]'), text("[data-next]"));

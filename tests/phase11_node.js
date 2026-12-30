@@ -38,6 +38,17 @@ const st = K.statement(deals, { withholdingPct: 10 }, "Ana", "2026-10");
 c("statement: only that month's closed deals, matched by name", st.rows.map(x => x.transactionId).join() === "1,2", JSON.stringify(st.rows));
 c("statement totals: share, withholding, net", st.amount === 105000 && st.withheld === 10500 && st.net === 94500, JSON.stringify(st));
 c("people paid in a month, each once whatever the spelling", K.peopleIn(deals, {}, "2026-10").join() === "Ana,Ben", K.peopleIn(deals, {}, "2026-10").join());
+// one shared record (migration 0027): an approved commission keeps the numbers it was approved on
+const sale = { id: "7", stage: "doas", doasDate: "2026-10-09", price: 1000000, agentName: "Ana", commission: { agentShare: 60, brokerShare: 40, referralShare: 0 } }, usual = { grossPct: 5, withholdingPct: 10 };
+const terms = K.termsOf(sale, usual), edited = Object.assign({}, sale, { price: 9000000, agentName: "Carla", commission: undefined }), kept = K.asApproved(edited, terms);
+c("the terms give the same split as the sale had", JSON.stringify(K.splitFor(kept.sale, kept.settings).parts) === JSON.stringify(K.splitFor(sale, usual).parts), JSON.stringify(terms));
+c("a later change is seen", K.sameTerms(terms, K.termsOf(sale, usual)) && !K.sameTerms(terms, K.termsOf(edited, usual)) && !K.sameTerms(terms, K.termsOf(sale, { grossPct: 4 })));
+const partner = { price: 1000000, agentName: "Ana", commission: { cobrokeName: "XYZ", cobrokePct: 50 } }, pk = K.asApproved(partner, K.termsOf(partner, {}));
+c("the other broker's share is kept too", K.splitFor(pk.sale, pk.settings).cobroke === 15000 && K.splitFor(pk.sale, pk.settings).parts[0].name === "XYZ");
+c("a statement can look at each sale in its own way", K.statement([edited], () => kept, "Ana", "2026-10").amount === 30000 && K.peopleIn([edited], () => kept, "2026-10").join() === "Ana");
+const row = K.fromRow({ transaction_id: "7", status: "paid", terms: terms, approved_by_name: "Bea", approved_at: "2026-10-10T00:00:00Z", paid_by_name: "Office", paid_at: "2026-10-12T00:00:00Z", history: [{}] });
+c("a row from the server in the app's words", row.transactionId === "7" && row.approvedBy === "Bea" && row.paidBy === "Office" && row.terms.price === 1000000 && row.history.length === 1);
+c("a waiting one says nothing about an approval", !("approvedBy" in K.fromRow({ transaction_id: "7", status: "pending", approved_by_name: "", terms: {} })) && !K.fromRow({ transaction_id: "7", status: "pending", terms: {} }).terms);
 // J5 documents
 const D = require("../js/doc_templates.js");
 c("three starter documents", D.TEMPLATES.map(t => t.id).join() === "offer,reservation,authority");

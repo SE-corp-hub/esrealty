@@ -878,6 +878,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     const jobs = { listings: loadCloudListings };
     if (navAllowed("leads")) { jobs.team = loadBrokerTeam; jobs.leads = loadCloudLeads; }
     if (navAllowed("transactions")) jobs.sales = loadCloudTransactions;
+    if (can("payout.approve")) jobs.commission = loadCommissions;
     if (navAllowed("pms")) jobs.rentals = loadRentals;
     if (navAllowed("admin") || navAllowed("listings")) jobs.ads = loadCloudAds;
     if (navAllowed("playbook")) jobs.scripts = loadCloudPlaybooks;
@@ -944,8 +945,9 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
   // The page's own list never arrived: what to show instead of an empty list.
   function recordsMissing() {
     if (!recordsReal() || records.of !== currentUser.id) return "";
-    const job = recordsJobHere();
-    if (!job || records.ok[job] || !recordsJobs()[job]) return "";
+    // A commission needs its sale too.
+    const job = [recordsJobHere()].concat(recordsJobHere() === "commission" ? ["sales"] : []).find(j => j && !records.ok[j] && recordsJobs()[j]);
+    if (!job) return "";
     if (records.busy) return '<div class="office-clients"><div class="office-empty" role="status"><h2>Getting your ' + esc(SYNC.names([job])) + "…</h2></div></div>";
     return records.failed.indexOf(job) >= 0 ? '<div class="office-clients"><div class="office-empty" role="alert"><h2>' + esc(SYNC.trouble([job])) + "</h2><p>Nothing is lost. Check your connection, then try again.</p>" + '<button type="button" class="btn btn-primary" data-records-again>' + icon("refresh", 15) + " Try again</button></div></div>" : "";
   }
@@ -3546,30 +3548,79 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     return OFFICE.tasks(input);
   }
   function officeOrderPlace(o) { const p = o.place || {}; return typeof p === "string" ? p : [p.barangay, p.town, p.province].filter((x, i, all) => x && all.indexOf(x) === i).join(", "); }
-  function officeFigures() {
-    const month = calendarDateKey(new Date()).slice(0, 7), inMonth = v => v && !isNaN(new Date(v)) && calendarDateKey(new Date(v)).slice(0, 7) === month;
-    const out = [], n = (x, one, many) => x + " " + (x === 1 ? one : many);
-    if (navAllowed("leads")) {
-      const leads = leadScope(), open = leads.filter(l => l.status !== "closed" && l.status !== "lost").length;
-      out.push({ label: "New leads this month", value: String(leads.filter(l => inMonth(l.createdAt)).length), note: n(open, "open lead", "open leads") + " in all", open: ["page", "leads"] });
-    }
+  /* What the board on Today and the Results page draw from (js/office_board.js): plain rows, only what this
+   * person may see. Dates are local days. */
+  const BOARD = window.ESREALTY_BOARD, STATS = window.ESREALTY_STATS;
+  let boardArrived = "", boardTips = false;
+  function boardPaint() { if (!boardTips) { boardTips = true; window.ESREALTY_CHARTS.bindTips(document); } return BOARD.painter({ esc: esc, icon: icon, money: n => C.money(n) }); }
+  function boardDay(v) { const d = v ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? v + "T00:00:00" : v) : null; return d && !isNaN(d) ? calendarDateKey(d) : ""; }
+  function boardTown(city, province, text) { const m = window.ESREALTY_MAP_DATA; return m ? STATS.townOf({ city: city, province: province, text: text }, m.towns) : null; }
+  function boardData() {
+    const d = { today: calendarDateKey(new Date()), span: state.boardSpan || "month", map: state.boardMap || "" }, homes = {};
+    (state.listings || []).forEach(l => { homes[l.id] = l; });
+    const at = (id, text) => { const l = homes[id]; return l ? boardTown(l.city, l.province, [l.barangay, l.address].join(" ")) : boardTown("", "", text); };
+    if (navAllowed("leads")) d.leads = leadScope().map(l => ({ on: boardDay(l.createdAt), status: l.status || "new", source: (LEAD_SOURCES.find(x => x[0] === l.source) || [0, l.source || "Not written"])[1], lost: l.status === "lost" ? leadLostLabel(l.lostReason) : "", town: at(l.listingId, [l.preferredLocation, l.propertyInterest].filter(Boolean).join(" ")) }));
     if (navAllowed("transactions")) {
-      const live = transactionScope().filter(t => !t.voided && t.stage !== "done");
-      out.push({ label: "Sales in progress", value: String(live.length), note: C.money(live.reduce((s, t) => s + C.num(t.price, 0), 0)) + " in all", open: ["page", "sales"] });
+      d.fees = adminTabAllowed("commission");
+      d.pay = { pending: 0, approved: 0, paid: 0 };
+      d.sales = transactionScope().filter(t => !t.voided).map(t => {
+        const shut = t.stage === "doas" || t.stage === "done", fee = shut && d.fees ? commissionFor(t).gross : 0, st = comPayout(t).status || "pending";
+        if (fee) d.pay[st] = (d.pay[st] || 0) + fee;
+        return { on: shut ? boardDay(COMX().closedOn(t)) : "", stage: t.stage || "reservation", value: C.num(t.price, 0), fee: fee, unpaid: st !== "paid", town: at(t.listingId, t.title || "") };
+      });
     }
     if (officeRentals()) {
-      const owed = pmsArrearsFor(pmsActiveLeases());
-      out.push({ label: "Rent collected this month", value: C.money(pmsPaySum(pmsActivePayments().filter(p => String(p.date || "").slice(0, 7) === month), ["paid"])), note: owed > 0 ? C.money(owed) + " still owed" : "Nobody is behind", open: ["page", "rentals"] });
+      const leases = pmsActiveLeases(), props = {};
+      pmsActiveProperties().forEach(p => { props[p.id] = p; });
+      d.rent = pmsActivePayments().filter(p => p.status === "paid").map(p => ({ on: boardDay(p.date), value: PL().credited(p) }));
+      d.spent = pmsActiveExpenses().map(e => ({ on: boardDay(e.date), value: C.num(e.amount, 0) })).concat(pmsActiveMaintenance().filter(m => m.status === "completed" && C.num(m.cost, 0) > 0).map(m => ({ on: boardDay(m.completedAt || m.date), value: C.num(m.cost, 0) })));
+      d.owed = pmsArrearsFor(leases); d.late = pmsRentRows().filter(r => r.late).length; d.ages = pmsAgeing(leases);
+      d.units = pmsActiveUnits().map(u => {
+        const p = props[u.property_id] || {}, mine = leases.filter(l => l.unit_id === u.id && pmsLeaseLive(l));
+        return { name: officePlace({ property_id: u.property_id, unit_id: u.id }), state: !mine.length ? "empty" : mine.some(l => pmsLeaseArrears(l) > 0) ? "late" : "full", note: pmsUnitTenants(u.id).join(", "), town: boardTown(p.city, p.province, [p.address, p.location].filter(Boolean).join(" ")) };
+      });
     }
-    if (navAllowed("listings")) out.push({ label: "Homes and lots listed", value: String((state.listings || []).filter(lsLive).length), note: officeInquiries().length ? n(officeInquiries().length, "inquiry", "inquiries") + " to answer" : "No inquiry waiting", open: ["page", "listings"] });
-    return out;
+    if (navAllowed("listings")) {
+      const seen = state.listingStats || {};
+      d.listings = (state.listings || []).map(l => ({ on: boardDay(l.createdAt), status: l.status || "available", kind: l.propertyType ? listTypeLabel(l.propertyType) : "Not written", value: l.dealType === "rent" ? 0 : C.num(l.price, 0), town: boardTown(l.city, l.province, [l.barangay, l.address].join(" ")) }));
+      d.inquiries = officeInquiries().length;
+      d.looks = (state.listings || []).map(l => ({ id: l.id, title: l.title || "No name yet", seen: (seen[l.id] || {}).views || 0, asked: (seen[l.id] || {}).inquiries || 0 })).filter(h => h.seen || h.asked).sort((a, b) => b.seen - a.seen || b.asked - a.asked);
+    }
+    return d;
+  }
+  // The board has a night and a bright look; the app's dark theme always takes the night one.
+  function boardLook() { return state.theme === "dark" ? "night" : state.boardLook || "night"; }
+  function boardClick(t) {
+    const pick = (attr, key) => { const b = t.closest("[" + attr + "]"); if (!b) return false; state[key] = b.getAttribute(attr); save(); render({ keepScroll: true }); const again = document.querySelector("[" + attr + '="' + state[key] + '"]'); if (again) again.focus({ preventScroll: true }); return true; };
+    if (pick("data-board-span", "boardSpan") || pick("data-board-map", "boardMap") || pick("data-board-sheet", "boardSheet")) return true;
+    if (t.closest("[data-board-look]")) { state.boardLook = t.closest("[data-board-look]").getAttribute("data-board-look"); save(); render({ keepScroll: true }); return true; }
+    const jump = t.closest("[data-board-jump]"), to = jump && document.querySelector('.office-group[data-level="' + jump.getAttribute("data-board-jump") + '"]');
+    if (to) { to.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); return true; }
+    if (t.closest("[data-board-print]")) { boardPrint(t.closest("[data-board-print]").getAttribute("data-board-print")); return true; }
+    return false;
+  }
+  // The charts of one page on paper: the same cards with their numbers open, under a title and the date.
+  function boardPrint(title) {
+    const cards = $$("#content .bd-cards .ch"); if (!cards.length) return;
+    const old = $("#board-print"); if (old) old.remove();
+    const el = document.createElement("div");
+    el.className = "print-root bd-print"; el.id = "board-print"; el.setAttribute("aria-hidden", "true");
+    el.innerHTML = "<h1>" + esc(title) + "</h1><p>SEA ESTATES. " + esc(new Date().toLocaleDateString("en-PH", { month: "long", day: "numeric", year: "numeric" })) + '.</p><div class="bd-cards">' + cards.map(c => c.outerHTML).join("") + "</div>";
+    el.querySelectorAll("details").forEach(x => { x.open = true; });
+    document.body.appendChild(el);
+    window.addEventListener("afterprint", () => el.remove(), { once: true });
+    window.print();
   }
   function renderOfficeToday() {
     officeLoad();
     const date = new Date().toLocaleDateString("en-PH", { weekday: "long", month: "long", day: "numeric" });
     // While the lists are on their way, or one never came, a zero would not be true.
-    const mine = recordsReal() && records.of === currentUser.id, waiting = recordsReal() && (!mine || (records.busy && !records.at)), gone = mine && !records.busy ? records.failed.filter(j => ["leads", "sales", "rentals", "listings"].indexOf(j) >= 0) : [];
-    return officePaint().today(officeTasks(), waiting || gone.length ? [] : officeFigures(), { date: date, note: officeOrdersNote, waiting: waiting, missing: gone.length ? SYNC.trouble(gone) + " Press Try again on top." : "" });
+    const mine = recordsReal() && records.of === currentUser.id, waiting = recordsReal() && (!mine || (records.busy && !records.at)), gone = mine && !records.busy ? records.failed.filter(j => ["leads", "sales", "commission", "rentals", "listings"].indexOf(j) >= 0) : [];
+    const B = boardPaint(), d = waiting || gone.length ? null : boardData(), charts = d ? B.todayCards(d) : "", who = String((currentUser && (currentUser.id || currentUser.email)) || "demo"), arriving = !!d && boardArrived !== who;
+    // The board arrives once after signing in, not each time the page is drawn.
+    if (arriving) { boardArrived = who; setTimeout(() => { const el = $(".office-today.is-arriving"); if (el) el.classList.remove("is-arriving"); }, 2200); }
+    return officePaint().today(officeTasks(), [], { date: date, note: officeOrdersNote, waiting: waiting, arriving: arriving, adds: officeAddItems(), missing: gone.length ? SYNC.trouble(gone) + " Press Try again on top." : "",
+      board: { deck: o => B.deck(d, Object.assign(o, { look: boardLook(), lookSwitch: state.theme !== "dark" })), cards: charts && charts + (OFFICE.pageById(OFFICE.menuFor(officeMay, userRole()), "results") ? '<button type="button" class="office-more" data-office-open="page|results">See all reports</button>' : "") } });
   }
   /* The lists that live on the server: accounts, inquiries and report orders. Fetched when Today
    * opens, at most every two minutes, and the page is redrawn only when something changed. */
@@ -3746,6 +3797,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       if (t.closest("[data-tperf-refresh]")) { teamPerfLoadedAt = 0; loadTeamPerformance().then(() => render()); return; }
       const go = t.closest("[data-office-go]");
       if (go) { officeGo(go.getAttribute("data-office-go")); return; }
+      if (boardClick(t)) return;
       const open = t.closest("[data-office-open]");
       if (open) { closeOfficeFind(); officeOpen(open.getAttribute("data-office-open")); return; }
       const more = t.closest("[data-office-more]");
@@ -4101,6 +4153,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     Object.keys(pmsWaiting).forEach(k => { delete pmsWaiting[k]; });
     cloudSeen.crm_leads = {}; cloudSeen.broker_transactions = {}; cloudLeadsReady = null;
     Object.assign(records, { of: "", busy: false, at: 0, ok: {}, failed: [] });
+    Object.assign(comShared, { of: "", payouts: {}, shares: {} });
     portalLoadedKey = ""; psLoadedKey = ""; officeLoadedFor = ""; cobrokeLoadedFor = ""; teamPerfLoadedFor = "";
   }
   async function bindAuthState() {
@@ -9030,11 +9083,11 @@ premise: "Fee Simple / As Improved",
   function pmsReports() {
     const props = pmsActiveProperties(), units = pmsActiveUnits(), leases = pmsActiveLeases(),
       payments = pmsActivePayments();
-    const occupied = units.filter(u => pmsUnitTenantCount(u.id) > 0).length, arrears = pmsArrearsFor(leases), late = pmsRentRows().filter(r => r.late).length;
-    const money = pmsMoneyFor(props.map(p => p.id)), R = recordsPaint(), none = '<span class="dim">none</span>';
+    const arrears = pmsArrearsFor(leases), none = '<span class="dim">none</span>';
     const table = (cls, heads, rows) => '<div class="table-wrap"><table class="data' + cls + '"><tr>' + heads.map((h, i) => "<th" + (i ? ' class="num"' : "") + ">" + h + "</th>").join("") + "</tr>" + rows.map(r => "<tr>" + r.map((c, i) => "<td" + (i ? ' class="num"' : "") + ">" + c + "</td>").join("") + "</tr>").join("") + "</table></div>";
-    let html = R.figures([["Units with a tenant", occupied + " of " + units.length, units.length > occupied ? RECORDS.plural(units.length - occupied, "empty unit") : units.length ? "All full" : ""],
-      ["Late rent", C.money(arrears), late ? "From " + RECORDS.plural(late, "tenant") : "Nobody is late", arrears > 0], ["Rent received", C.money(pmsPaySum(payments, ["paid"])), "Since the start"], ["Spent", C.money(money.spent), "Expenses and finished repairs"]]);
+    const B = boardPaint(), d = Object.assign(boardData(), { at: "rentals" });
+    if (!units.length && !payments.length) return clientsPaint().empty("Nothing to add up yet", "Add a unit and its tenant, and the rent shows here.", "");
+    let html = '<div class="bd-filters">' + B.spans(d.span) + '<button type="button" class="btn btn-ghost" data-board-print="Rentals">' + icon("print", 15) + ' Print the charts</button></div><div class="bd-cards mb-24" data-sheet="rentals">' + B.cards(d, ["units", "rent", "left", "ages"]) + "</div>";
     // I11: how late the unpaid rent is, and what each property earned on its price in the last year.
     html += '<section class="card card-pad mb-24"><h2>Each property</h2>' + table("", ["Property", "Units with a tenant", "Rent a month", "Received", "Late", "Spent", "Left after costs"], props.map(p => {
       const u = units.filter(x => x.property_id === p.id), mine = leases.filter(l => l.property_id === p.id), m = pmsMoneyFor([p.id]), late1 = pmsArrearsFor(mine);
@@ -18209,7 +18262,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       reservation_fee: C.num(t.reservationFee, 0) ? C.money(C.num(t.reservationFee, 0)) : "", reservation_date: t.reservationDate || "",
       payment_terms: dp ? dp + "% down payment" + (dpm ? " in " + dpm + " monthly payments" : "") + "; the balance as agreed" : "",
       offer_valid_days: "7", authority_days: "90",
-      commission_pct: cs && cs.split ? String(cs.split.grossPct) : String(commissionSettings().grossPct),
+      commission_pct: cs && cs.split ? String(cs.split.grossPct) : String(commissionSettings(t).grossPct),
       broker_name: (currentUser && currentUser.name) || "", broker_prc: (currentUser && currentUser.prc) || "", agency: (currentUser && currentUser.agency) || "SEA ESTATES",
       agent_name: t.agentName || ""
     };
@@ -18483,6 +18536,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     if (state.commission && state.commission.payouts) {
       state.commission.payouts = state.commission.payouts.filter(p => p.transactionId !== id);
     }
+    delete comShared.payouts[id];
     save(); render(); toast("Transaction deleted", "err");
     deleteTransactionFromCloud(id);
   }
@@ -18572,47 +18626,80 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   function brokerageListings() {
     return state.listings || [];
   }
-  function brokeragePayouts() {
-    const ids = brokerageTransactions().map(t => t.id);
-    return (state.commission.payouts || []).filter(p => ids.indexOf(p.transactionId) >= 0);
+  /* Commissions are one record for the whole office (migration 0027): the approvals, the payments and the
+   * usual shares come from the server and are changed there. On the demo, and until the migration is
+   * applied, they stay in state.commission as before. */
+  const comShared = { of: "", payouts: {}, shares: {} };
+  function comOn() { return recordsReal() && comShared.of === currentUser.id; }
+  function comMissing(e) { return /does not exist|schema cache|querying schema|could not find/i.test(String(e && e.message || "")) || /^(PGRST20[25]|42P01|42883)$/.test(String(e && e.code || "")); }
+  async function loadCommissions() {
+    if (!recordsReal()) return;
+    const who = currentUser.id;
+    const [p, s] = await Promise.all([selectAllPages(() => SB.from("commission_payouts").select("*").order("transaction_id")), SB.from("commission_shares").select("*")]);
+    const bad = p.error || s.error;
+    if (!currentUser || currentUser.id !== who) return;
+    if (bad) { if (!comMissing(bad)) return false; comShared.of = ""; return true; }
+    const payouts = {}, shares = {};
+    (p.data || []).forEach(r => { payouts[r.transaction_id] = COMX().fromRow(r); });
+    (s.data || []).forEach(r => { shares[r.scope] = COMX().sharesFromRow(r); });
+    Object.assign(comShared, { of: who, payouts: payouts, shares: shares });
+    return true;
   }
-  function commissionSettings() { return state.commission.settings || { grossPct: 3, brokerShare: 40, agentShare: 50, referralShare: 10, withholdingPct: 0 }; }
+  // The usual shares of a sale: its broker's own, else the office's. With no sale: the ones this person sets.
+  function commissionSettings(t) {
+    if (!comOn()) return state.commission.settings || { grossPct: 3, brokerShare: 40, agentShare: 50, referralShare: 10, withholdingPct: 0 };
+    return comShared.shares[t ? t.brokerId || t.createdBy : roleIs("super-admin") ? "office" : currentUser.id] || comShared.shares.office || COMX().DEFAULTS;
+  }
   /* Commission engine (J1): js/commission.js. A deal can carry its own rate and split
    * (t.commission); otherwise the settings apply. A co-broke partner's share comes off the top;
    * with no referrer, the referral share goes to the broker; withholding tax is taken from what is
-   * paid to people at the rate in the settings. */
+   * paid to people at the rate in the settings. Approved or paid: the numbers it was approved on. */
   const COMX = () => window.ESREALTY_COMMISSION;
+  function comSeen(t) { const p = comPayout(t); return p.status !== "pending" && p.terms && COMX() ? COMX().asApproved(t, p.terms) : { sale: t, settings: commissionSettings(t) }; }
   function commissionFor(t) {
-    const s = commissionSettings();
+    const v = comSeen(t), s = v.settings;
     if (!COMX()) {
       const gross = C.num(t.price, 0) * s.grossPct / 100;
       return { gross: gross, brokerAmt: gross * s.brokerShare / 100, agentAmt: gross * s.agentShare / 100, referralAmt: t.referralName ? gross * s.referralShare / 100 : 0, settings: s, split: null };
     }
-    const sp = COMX().splitFor(t, s);
+    const sp = COMX().splitFor(v.sale, s);
     return { gross: sp.gross, brokerAmt: sp.broker, agentAmt: sp.agent, referralAmt: sp.referral, cobrokeAmt: sp.cobroke, settings: s, split: sp };
   }
   function closedTransactions() { return brokerageTransactions().filter(t => t.stage === "doas" || t.stage === "done"); }
   /* Payouts (J2): pending -> approved -> paid, with who and when for each step. */
-  function payoutMark(id, status) {
+  function comPayout(t) { return (comOn() ? comShared.payouts[t.id] : (state.commission.payouts || []).find(x => x.transactionId === t.id)) || { transactionId: t.id, status: "pending" }; }
+  let comMoving = "";
+  async function payoutMark(id, status) {
     if (!can("payout.approve")) { toast("You don't have permission to approve payouts", "err"); return; }
-    const deal = brokerageTransactions().find(t => t.id === id);
-    if (deal) ensurePayout(deal); // a sale that closed gets its record on the first tap
-    const list = state.commission.payouts || [];
-    const i = list.findIndex(x => x.transactionId === id);
-    if (i < 0 || !brokeragePayouts().some(x => x.transactionId === id)) return;
-    const who = (currentUser && (currentUser.name || currentUser.email)) || "";
-    try {
-      list[i] = COMX() ? COMX().moveTo(list[i], status, who) : Object.assign(list[i], { status: status });
-    } catch (e) { toast(e.message, "err"); return; }
-    save(); render();
-    toast({ approved: "Commission approved", paid: "Commission marked as paid", pending: "The approval was taken back" }[status] || "Saved");
-  }
-  function ensurePayout(t) {
-    if (t.stage !== "doas" && t.stage !== "done") return;
-    if (!state.commission.payouts) state.commission.payouts = [];
-    if (!state.commission.payouts.find(x => x.transactionId === t.id)) {
-      state.commission.payouts.push({ transactionId: t.id, status: "pending", createdAt: new Date().toISOString() });
+    const deal = closedTransactions().find(t => t.id === id);
+    if (!deal || comMoving) return;
+    state.comPick = id; // the page stays on this sale when it moves to the next group
+    const was = comPayout(deal), terms = COMX().termsOf(deal, commissionSettings(deal)), done = { approved: was.status === "paid" ? "Marked as not paid yet" : "Commission approved", paid: "Commission marked as paid", pending: "The approval was taken back" }[status] || "Saved";
+    if (comOn()) {
+      comMoving = id;
+      let res;
+      try { res = await SB.rpc("commission_move", { p_sale: id, p_from: was.status || "pending", p_to: status, p_terms: terms }); } catch (e) { res = { error: e }; }
+      comMoving = "";
+      if (res.error) {
+        const msg = String(res.error.message || res.error);
+        if (isNetworkError(res.error)) { toast("No connection, so nothing was changed. Please try again.", "err"); return; }
+        if (await loadCommissions().catch(() => false)) render({ keepScroll: true });
+        toast(friendlyErr(msg), "err");
+        return;
+      }
+      const row = Array.isArray(res.data) ? res.data[0] : res.data;
+      if (row && row.transaction_id) comShared.payouts[id] = COMX().fromRow(row);
+      render(); toast(done);
+      return;
     }
+    const list = state.commission.payouts = state.commission.payouts || [], who = (currentUser && (currentUser.name || currentUser.email)) || "";
+    let next;
+    try { next = COMX().moveTo(was, status, who); } catch (e) { toast(e.message, "err"); return; }
+    if (status === "approved" && was.status !== "paid") next.terms = terms;
+    if (status === "pending") delete next.terms;
+    const i = list.findIndex(x => x.transactionId === id);
+    if (i >= 0) list[i] = next; else list.push(Object.assign({ createdAt: new Date().toISOString() }, next));
+    save(); render(); toast(done);
   }
   function adminTabAllowed(tab) {
     const capability = { overview: "brokerage.view", commission: "commission.manage", payouts: "payout.approve", analytics: "brokerage.view", cobroke: "brokerage.view", inventory: "inventory.view", compliance: "brokerage.view", ads: "brokerage.view", "value-guide": "brokerage.view", "report-orders": "brokerage.view" };
@@ -18868,51 +18955,57 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   }
   /* Commission: every closed sale, who gets what, and whether it is approved or paid. One page for
    * what used to be Commission and Payouts; the usual shares and the statement are folded below. */
-  function comPayout(t) { return brokeragePayouts().find(x => x.transactionId === t.id) || { transactionId: t.id, status: "pending" }; }
   function comRowsHTML() {
     const P = clientsPaint(), R = recordsPaint();
     const deals = closedTransactions().slice().sort((a, b) => String(COMX().closedOn(b)).localeCompare(String(COMX().closedOn(a)))), pick = deals.find(t => t.id === state.comPick) || null;
     if (!deals.length) return P.empty("No commission yet", "When a sale reaches the Deed of Sale, its commission shows here.", navAllowed("transactions") ? '<button type="button" class="btn btn-ghost" data-office-open="page|sales">Open Sales</button>' : "");
     const rows = deals.map(t => { const c = commissionFor(t), p = comPayout(t), bad = c.split && !c.split.ok; return { id: t.id, status: p.status || "pending", title: t.title || t.ref || "Sale", side: C.money(c.gross), sub: "Closed " + officeWhen(COMX().closedOn(t) + "T00:00:00") + (t.agentName ? ", " + t.agentName : ""), flag: bad ? "The shares do not add up" : p.status === "paid" ? (p.paidAt ? "Paid " + officeWhen(p.paidAt) : "Paid") : "", late: bad }; });
     const groups = RECORDS.payGroups(rows), here = pick || deals.find(t => t.id === groups[0].rows[0].id);
-    const sum = st => C.money(rows.filter(r => r.status === st).reduce((x, r) => x + commissionFor(deals.find(t => t.id === r.id)).gross, 0));
-    return '<div class="office-sums-row">' + R.figures([["To approve", sum("pending"), RECORDS.plural(rows.filter(r => r.status === "pending").length, "sale")], ["Approved, to pay", sum("approved"), RECORDS.plural(rows.filter(r => r.status === "approved").length, "sale")], ["Paid", sum("paid"), RECORDS.plural(rows.filter(r => r.status === "paid").length, "sale")]]) + "</div>" +
+    const part = (st, name, c) => { const mine = rows.filter(r => r.status === st); return { name: name, value: mine.reduce((x, r) => x + commissionFor(deals.find(t => t.id === r.id)).gross, 0), note: RECORDS.plural(mine.length, "sale"), c: c }; };
+    return '<div class="ch office-pay">' + window.ESREALTY_CHARTS.painter({ esc: esc }).split([part("pending", "To approve", "o1"), part("approved", "Approved, to pay", "o2"), part("paid", "Paid", "o4")], n => C.money(n)) + "</div>" +
       P.split(R.rowList(groups, { open: "data-com-open", here: here.id, more: "data-rows-more", all: rowsShown }), comItemHTML(here), !!pick, here.title || "Commission");
   }
   function comItemHTML(t) {
     const P = clientsPaint(), R = recordsPaint(), c = commissionFor(t), sp = c.split, p = comPayout(t), id = esc(t.id), st = p.status || "pending", next = RECORDS.payNext(st, can("payout.approve"));
     const btn = (to, label, cls) => '<button type="button" class="btn ' + cls + '" data-payout="' + id + '" data-payout-status="' + to + '">' + esc(label) + "</button>";
-    const when = [p.approvedBy ? "Approved by " + p.approvedBy + (p.approvedAt ? ", " + officeWhen(p.approvedAt) : "") : "", p.paidAt ? "Paid " + officeWhen(p.paidAt) : ""].filter(Boolean).join(". ");
+    const when = [p.approvedBy ? "Approved by " + p.approvedBy + (p.approvedAt ? ", " + officeWhen(p.approvedAt).replace(/^T/, "t").replace(/^Y/, "y") : "") : "", p.status === "paid" ? "Paid " + [p.paidAt ? officeWhen(p.paidAt).replace(/^T/, "t").replace(/^Y/, "y") : "", p.paidBy ? "marked by " + p.paidBy : ""].filter(Boolean).join(", ") : ""].filter(Boolean).join(". ");
+    // The sale changed after it was approved: say so, the approved numbers stay.
+    const moved = st === "approved" && p.terms && !COMX().sameTerms(p.terms, COMX().termsOf(t, commissionSettings(t))) ? COMX().splitFor(t, commissionSettings(t)) : null;
     if (sp && !sp.ok) { next.title = "Fix the shares first"; next.text = sp.problems.join(". ") + "."; next.to = ""; }
     else if (st !== "pending" && when) next.text = when + "." + (st === "approved" ? " " + next.text : "");
     const as = { agent: "Agent", referral: "Referred the buyer", cobroke: "Other broker", broker: "The brokerage" };
     const parts = (sp ? sp.parts : []).map(x => ({ name: x.role === "broker" ? "The brokerage" : x.name, value: x.amount, amount: C.money(x.net), note: (x.role === "broker" ? "" : as[x.role] + ", ") + C.numFmt(x.pct) + (x.ofGross ? "% off the top" : "%") + (x.withheld > 0 ? ". " + C.money(x.amount) + " less " + C.money(x.withheld) + " tax" : "") }));
     return '<button type="button" class="btn btn-ghost office-back" data-com-back>' + icon("back", 16) + " Back to commissions</button>" +
-      '<div class="office-item-head"><div><h2>' + esc(t.title || t.ref || "Sale") + "</h2><p>" + esc(C.money(c.gross) + ", " + (sp ? C.numFmt(sp.grossPct) : c.settings.grossPct) + "% of " + C.money(t.price)) + "</p></div></div>" +
-      '<div class="office-tags">' + (t.ref ? "<span>" + esc(t.ref) + "</span>" : "") + "<span>Closed " + esc(officeWhen(COMX().closedOn(t) + "T00:00:00")) + "</span>" + (sp && sp.custom ? "<span>Has its own shares</span>" : "") + "</div>" +
+      '<div class="office-item-head"><div><h2>' + esc(t.title || t.ref || "Sale") + "</h2><p>" + esc(C.money(c.gross) + ", " + (sp ? C.numFmt(sp.grossPct) : c.settings.grossPct) + "% of " + C.money(sp ? sp.price : t.price)) + "</p></div></div>" +
+      '<div class="office-tags">' + (t.ref ? "<span>" + esc(t.ref) + "</span>" : "") + "<span>Closed " + esc(officeWhen(COMX().closedOn(t) + "T00:00:00")) + "</span>" + (t.commission && Object.keys(t.commission).length ? "<span>Has its own shares</span>" : "") + (t.stage === "done" ? "<span>" + (t.feePaid ? "The commission is in" : "The commission is not in yet") + "</span>" : "") + "</div>" +
       R.next(next, (next.to && can("payout.approve") ? btn(next.to, next.label, "btn-primary") : "") + (next.undo && can("payout.approve") ? btn(next.undo, next.undoLabel, "btn-ghost") : "")) +
-      '<section class="office-who"><h3>Who gets what</h3>' + R.shares(parts) + '<div class="office-buttons">' + (can("commission.manage") ? '<button type="button" class="btn btn-ghost" data-com-split="' + id + '">' + icon("edit", 15) + " Change the shares</button>" : "") +
+      (moved ? '<p class="office-note" data-com-moved>' + esc("The sale or its shares were changed after this was approved. With today's numbers it would be " + C.money(moved.gross) + ". To use them, take back the approval and approve again.") + "</p>" : "") +
+      '<section class="office-who"><h3>Who gets what</h3>' + R.shares(parts) + '<div class="office-buttons">' + (can("commission.manage") && st === "pending" ? '<button type="button" class="btn btn-ghost" data-com-split="' + id + '">' + icon("edit", 15) + " Change the shares</button>" : "") +
       (navAllowed("transactions") ? '<button type="button" class="btn btn-ghost" data-office-open="sale|' + id + '">Open the sale</button>' : "") + "</div></section>";
   }
   function adminCommission() {
     const P = clientsPaint(), s = commissionSettings(), box = (id, label, v, hint) => '<div class="field"><label for="' + id + '">' + label + '</label><input class="input input-num" id="' + id + '" type="text" inputmode="decimal" value="' + v + '">' + (hint ? '<div class="field-hint">' + hint + "</div>" : "") + "</div>";
     const fold = (key, title, html) => P.fold(title, html, !!leadFolds[key], 'data-fold="' + key + '"');
-    return '<div class="office-clients"><div id="com-results">' + comRowsHTML() + '</div><div class="office-below">' +
+    const office = roleIs("super-admin"), own = comOn() && !office && !!comShared.shares[currentUser.id];
+    const whose = !comOn() ? "Used for every sale that has no shares of its own." : office ? "The office's shares. They count for every sale that has no shares of its own and whose broker set none." : own ? "Your own shares. They count for your sales that have no shares of their own." : "These are the office's shares. Change and save them to have your own.";
+    const months = closedTransactions().length ? boardPaint().cards(boardData(), ["earned"]) : "";
+    return '<div class="office-clients"><div id="com-results">' + comRowsHTML() + '</div><div class="office-below">' + (months ? fold("com-months", "Commission by month", months) : "") +
       fold("com-statement", "Statement for one person", commissionStatementCard()) +
-      (can("commission.manage") ? fold("com-usual", "The usual shares", '<p class="dim">Used for every sale that has no shares of its own. The three shares must add up to 100%. When nobody referred the buyer, that share goes to the brokerage.</p><div class="grid grid-3">' +
+      (can("commission.manage") ? fold("com-usual", "The usual shares", '<p class="dim">' + whose + ' The three shares must add up to 100%. A commission that is approved or paid keeps its numbers. When nobody referred the buyer, that share goes to the brokerage.</p><div class="grid grid-3">' +
         box("com-gross", "Commission on the price (%)", s.grossPct) + box("com-broker", "Brokerage share (%)", s.brokerShare) + box("com-agent", "Agent share (%)", s.agentShare) + box("com-referral", "Referral share (%)", s.referralShare) +
-        box("com-wht", "Tax kept from what people are paid (%)", C.num(s.withholdingPct, 0), "Ask your accountant which rate applies. 0 means none.") + '</div><button type="button" class="btn btn-ghost" data-com-save>' + icon("check", 15) + " Save the shares</button>") : "") + "</div></div>";
+        box("com-wht", "Tax kept from what people are paid (%)", C.num(s.withholdingPct, 0), "Ask your accountant which rate applies. 0 means none.") + '</div><button type="button" class="btn btn-ghost" data-com-save>' + icon("check", 15) + " Save the shares</button>" + (own ? ' <button type="button" class="btn btn-ghost" data-com-office>Use the office\'s shares</button>' : "")) : "") + "</div></div>";
   }
   /* Commission statement (J2): one person's deals closed in a month, with their share, withholding
    * and net, ready to print or send. */
   function commissionStatementCard() {
     if (!COMX()) return "";
-    const months = []; const d = new Date();
-    for (let i = 0; i < 12; i++) { const k = new Date(d.getFullYear(), d.getMonth() - i, 1); months.push([k.getFullYear() + "-" + String(k.getMonth() + 1).padStart(2, "0"), k.toLocaleDateString("en-US", { month: "long", year: "numeric" })]); }
-    const month = state.comStMonth || months[0][0];
-    const people = COMX().peopleIn(brokerageTransactions(), commissionSettings(), month);
-    return '<div data-com-statement-card><p class="dim">One person\'s sales that closed in a month: their share, the tax and what they receive.</p>' +
-      '<div class="office-asks"><div class="field"><label for="com-st-month">Month</label><select class="input" id="com-st-month">' + months.map(m => '<option value="' + m[0] + '"' + (m[0] === month ? " selected" : "") + ">" + esc(m[1]) + "</option>").join("") + "</select></div>" +
+    const words = k => new Date(k + "-01T00:00:00").toLocaleDateString("en-US", { month: "long", year: "numeric" }), now = calendarDateKey(new Date()).slice(0, 7);
+    const months = closedTransactions().map(t => COMX().closedOn(t).slice(0, 7)).filter(k => /^\d{4}-\d{2}$/.test(k)).concat(now).filter((k, i, all) => all.indexOf(k) === i).sort().reverse();
+    // The latest month that has a closed sale, unless one was picked.
+    const month = months.indexOf(state.comStMonth) >= 0 ? state.comStMonth : months.find(k => COMX().peopleIn(brokerageTransactions(), comSeen, k).length) || now;
+    const people = COMX().peopleIn(brokerageTransactions(), comSeen, month);
+    return '<div data-com-statement-card><p class="dim">One person\'s sales that closed in a month: their share, the tax, what they receive and whether it was paid.</p>' +
+      '<div class="office-asks"><div class="field"><label for="com-st-month">Month</label><select class="input" id="com-st-month">' + months.map(k => '<option value="' + k + '"' + (k === month ? " selected" : "") + ">" + esc(words(k)) + "</option>").join("") + "</select></div>" +
       '<div class="field"><label for="com-st-person">Person</label><select class="input" id="com-st-person">' + (people.length ? people.map(n => '<option value="' + esc(n) + '">' + esc(n) + "</option>").join("") : '<option value="">Nobody this month</option>') + "</select></div>" +
       '<button type="button" class="btn btn-ghost" data-com-statement' + (people.length ? "" : " disabled") + ">" + icon("print", 14) + " Open the statement</button></div></div>";
   }
@@ -18938,14 +19031,18 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   function openCommissionStatement() {
     const month = ($("#com-st-month") || {}).value, person = ($("#com-st-person") || {}).value;
     if (!month || !person) return;
-    const st = COMX().statement(brokerageTransactions(), commissionSettings(), person, month);
+    const st = COMX().statement(brokerageTransactions(), comSeen, person, month);
+    const payOf = {}; st.rows.forEach(r => { payOf[r.transactionId] = comPayout({ id: r.transactionId }); });
+    const paidOut = st.rows.reduce((a, r) => a + (payOf[r.transactionId].status === "paid" ? r.net : 0), 0);
+    const say = p => p.status === "paid" ? "Paid" + (p.paidAt ? " " + new Date(p.paidAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "") : p.status === "approved" ? "Approved" : "Not approved yet";
     const label = new Date(month + "-01T00:00:00").toLocaleDateString("en-US", { month: "long", year: "numeric" });
     const roleName = { agent: "Agent", referral: "Referral", cobroke: "Co-broke" };
     const body = '<div class="print-root com-st" id="com-print-root"><div class="print-brand"><h1>Commission statement</h1><div class="dim tiny">' + esc(label) + "</div></div>" +
       '<p><b>Paid to:</b> ' + esc(person) + "<br><b>Period:</b> " + esc(label) + "</p>" +
-      '<table class="data"><tr><th>Closed</th><th>Deal</th><th>As</th><th class="num">Price</th><th class="num">Gross</th><th class="num">Share</th><th class="num">Withholding</th><th class="num">Net</th></tr>' +
-      st.rows.map(r => "<tr><td>" + esc(r.closed) + "</td><td>" + esc(r.title) + "</td><td>" + esc(roleName[r.role] || r.role) + '</td><td class="num">' + C.money(r.price) + '</td><td class="num">' + C.money(r.gross) + '</td><td class="num">' + C.money(r.amount) + '</td><td class="num">' + C.money(r.withheld) + '</td><td class="num"><b>' + C.money(r.net) + "</b></td></tr>").join("") +
-      '<tr><td colspan="5"><b>Total</b></td><td class="num"><b>' + C.money(st.amount) + '</b></td><td class="num"><b>' + C.money(st.withheld) + '</b></td><td class="num"><b>' + C.money(st.net) + "</b></td></tr></table>" +
+      '<table class="data"><tr><th>Closed</th><th>Deal</th><th>As</th><th class="num">Price</th><th class="num">Gross</th><th class="num">Share</th><th class="num">Withholding</th><th class="num">Net</th><th>Status</th></tr>' +
+      st.rows.map(r => "<tr><td>" + esc(r.closed) + "</td><td>" + esc(r.title) + "</td><td>" + esc(roleName[r.role] || r.role) + '</td><td class="num">' + C.money(r.price) + '</td><td class="num">' + C.money(r.gross) + '</td><td class="num">' + C.money(r.amount) + '</td><td class="num">' + C.money(r.withheld) + '</td><td class="num"><b>' + C.money(r.net) + "</b></td><td>" + esc(say(payOf[r.transactionId])) + "</td></tr>").join("") +
+      '<tr><td colspan="5"><b>Total</b></td><td class="num"><b>' + C.money(st.amount) + '</b></td><td class="num"><b>' + C.money(st.withheld) + '</b></td><td class="num"><b>' + C.money(st.net) + "</b></td><td></td></tr></table>" +
+      "<p><b>Paid:</b> " + C.money(paidOut) + "<br><b>Still to pay:</b> " + C.money(Math.round((st.net - paidOut) * 100) / 100) + "</p>" +
       (st.withheld > 0 ? '<p class="dim tiny">Withholding tax is paid to the BIR for the payee; ask for the certificate (BIR Form 2307).</p>' : "") +
       '<div class="print-foot"><span>Prepared by SEA ESTATES</span></div></div>';
     comModal("Commission statement", body, '<button class="btn btn-primary" data-com-print>' + icon("print", 15) + " Print / Save as PDF</button>");
@@ -18953,8 +19050,8 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   function openDealSplit(id) {
     if (!can("commission.manage")) return;
     const t = brokerageTransactions().find(x => x.id === id);
-    if (!t) return;
-    const o = t.commission || {}, s = commissionSettings();
+    if (!t || comPayout(t).status !== "pending") return;
+    const o = t.commission || {}, s = commissionSettings(t);
     const fld = (id2, label, v, ph, hint) => '<div class="field"><label for="' + id2 + '">' + label + '</label><input class="input input-num" id="' + id2 + '" type="text" inputmode="decimal" value="' + esc(v == null ? "" : String(v)) + '" placeholder="' + esc(ph) + '">' + (hint ? '<div class="field-hint">' + hint + "</div>" : "") + "</div>";
     const body = '<p class="dim col-full">' + esc(t.title || t.ref || "") + " · " + C.money(t.price) + '. Leave a box empty to use the default (shown in grey).</p>' +
       fld("cs-gross", "Gross commission (%)", o.grossPct, s.grossPct) + fld("cs-broker", "Broker share (%)", o.brokerShare, s.brokerShare) +
@@ -18986,7 +19083,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     if (!t || !can("commission.manage")) return;
     const o = reset ? {} : readDealSplit();
     if (Object.keys(o).length) {
-      const sp = COMX().splitFor(Object.assign({}, t, { commission: o }), commissionSettings());
+      const sp = COMX().splitFor(Object.assign({}, t, { commission: o }), commissionSettings(t));
       if (!sp.ok) { toast(sp.problems[0], "err"); return; }
       t.commission = o;
     } else delete t.commission;
@@ -19025,18 +19122,11 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   }
   function adminResults() {
     loadTeamPerformance();
-    const P = clientsPaint(), R = recordsPaint(), sum = list => list.reduce((s, t) => s + C.num(t.price, 0), 0), closed = closedTransactions(), all = brokerageTransactions(), going = all.filter(t => t.stage !== "done" && !t.voided);
-    const leads = brokerageLeads().filter(l => l.status !== "lost" && l.status !== "closed").length, earned = closed.reduce((s, t) => s + commissionFor(t).gross, 0);
-    const unpaid = brokeragePayouts().filter(p => p.status !== "paid").reduce((s, p) => { const t = all.find(x => x.id === p.transactionId); return s + (t ? commissionFor(t).gross : 0); }, 0);
-    const stats = state.listingStats || {}, homes = brokerageListings().map(l => ({ id: l.id, title: l.title || "No name yet", seen: (stats[l.id] || {}).views || 0, asked: (stats[l.id] || {}).inquiries || 0 })).filter(h => h.seen || h.asked).sort((a, b) => b.seen - a.seen || b.asked - a.asked);
-    const steps = TX_STAGES.map((s, i) => { const list = all.filter(t => t.stage === s.value && !t.voided); return { name: RECORDS.STEPS[i] ? RECORDS.STEPS[i][1] : s.label, n: list.length, worth: sum(list) }; }), most = Math.max.apply(null, steps.map(s => s.worth).concat(1)), people = resultPeople();
-    return '<div class="office-clients office-results"><p class="office-lead-in" data-result>' + esc(DESK.resultWords({ closed: closed.length, active: going.length, leads: leads })) + ".</p>" +
-      R.figures([["Sold", C.money(sum(closed)), DESK.plural(closed.length, "sale")], ["On the way", C.money(sum(going)), DESK.plural(going.length, "sale")], ["Commission earned", C.money(earned), unpaid > 0 ? C.money(unpaid) + " not paid out yet" : ""], ["Open leads", String(leads), ""]]) +
-      '<div class="office-two"><section><h2>Where each sale is</h2>' + (all.length ? '<ul class="office-bars">' + steps.map(s => "<li><span>" + esc(s.name) + "</span><b>" + (s.n ? C.money(s.worth) : "None") + "</b>" + (s.n ? "<em>" + DESK.plural(s.n, "sale") + "</em>" : "") + '<i style="width:' + Math.round(s.worth / most * 100) + '%"></i></li>').join("") + "</ul>" : "<p>No sale is written yet.</p>") + "</section>" +
-      "<section><h2>Who sold what</h2>" + (people.length ? '<ol class="office-ranks">' + people.slice(0, 10).map(p => "<li><div><b>" + esc(p.name) + "</b><span>" + esc([DESK.plural(p.sales, "sale"), p.leads ? p.won + " of " + DESK.plural(p.leads, "lead") + " won" : "", p.homes ? DESK.plural(p.homes, "listing") : ""].filter(Boolean).join(", ")) + "</span></div><b>" + C.money(p.worth) + "</b></li>").join("") + "</ol>" : "<p>Names show here after the first closed sale.</p>") +
-        '<button type="button" class="office-more" data-tperf-refresh>Read again</button></section></div>' +
-      "<section><h2>Homes people look at most</h2>" + (homes.length ? '<ul class="office-bills">' + homes.slice(0, 5).map(h => "<li><div><b>" + esc(h.title) + "</b><span>Opened " + DESK.plural(h.seen, "time") + ", " + DESK.plural(h.asked, "person asked", "people asked") + '</span></div><button type="button" class="btn btn-ghost" data-office-open="listing|' + esc(h.id) + '">Open</button></li>').join("") + "</ul>" : "<p>No listing was opened on the website yet.</p>") + "</section>" +
-      pmsFold("result-from", "Where your leads come from", leadSourcesHTML()) + "</div>";
+    const d = boardData(), closed = closedTransactions().length, open = brokerageLeads().filter(l => l.status !== "lost" && l.status !== "closed").length;
+    d.people = resultPeople();
+    const paint = boardPaint(), sheet = paint.sheetOf(d, state.boardSheet);
+    return '<div class="office-clients office-results"><p class="office-lead-in" data-result>' + esc(DESK.resultWords({ closed: closed, active: brokerageTransactions().length - closed, leads: open })) + ".</p>" + paint.sheet(d, sheet) +
+      (sheet === "leads" ? pmsFold("result-from", "What each ad brought", leadSourcesHTML()) : "") + "</div>";
   }
   /* ---------- By developer: each developer, or agent when there is none, and what is still open ---------- */
   function devGroups() {
@@ -19084,6 +19174,14 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       render();
     }
   }
+  async function comSharesSend(next) {
+    let res;
+    try { res = await SB.rpc("commission_shares_save", next ? { p_gross: next.grossPct, p_broker: next.brokerShare, p_agent: next.agentShare, p_referral: next.referralShare, p_tax: next.withholdingPct } : { p_gross: null, p_broker: null, p_agent: null, p_referral: null, p_tax: null }); } catch (e) { res = { error: e }; }
+    if (res.error) { toast(isNetworkError(res.error) ? "No connection, so nothing was changed. Please try again." : friendlyErr(String(res.error.message || res.error)), "err"); return; }
+    const key = roleIs("super-admin") ? "office" : currentUser.id;
+    if (next) comShared.shares[key] = next; else delete comShared.shares[key];
+    render({ keepScroll: true }); toast(next ? "Commission settings saved" : "Your sales use the office's shares now");
+  }
   function adminComSave() {
     if (!can("commission.manage")) { toast("You don't have permission to edit commission settings", "err"); return; }
     const s = commissionSettings();
@@ -19091,6 +19189,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const next = { grossPct: $n("com-gross") || 3, brokerShare: $n("com-broker") || 0, agentShare: $n("com-agent") || 0, referralShare: $n("com-referral") || 0, withholdingPct: $n("com-wht") || 0 };
     const problems = COMX() ? COMX().checkShares(next) : [];
     if (problems.length) { toast(problems[0], "err"); return; }
+    if (comOn()) { comSharesSend(next); return; }
     Object.assign(s, next);
     state.commission.settings = s;
     save(); render(); toast("Commission settings saved");
@@ -19136,6 +19235,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         }
         const invr = e.target.closest("[data-inv-refresh]");
         if (invr) { e.preventDefault(); refreshAdminInventory(); return; }
+        if (e.target.closest("[data-com-office]")) { e.preventDefault(); comSharesSend(null); return; }
         const cs = e.target.closest("[data-com-save]");
         if (cs) { adminComSave(); return; }
         const vg = e.target.closest("[data-vg-save]");

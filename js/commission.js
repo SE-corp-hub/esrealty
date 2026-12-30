@@ -98,15 +98,45 @@
     return out;
   }
 
+  /* What an approval is given on: the price, the names and the shares as they were. A commission that was
+   * approved or paid keeps these, so a later change to the sale or to the usual shares never moves it. */
+  function termsOf(t, settings) {
+    t = t || {};
+    var own = t.commission || {}, sp = splitFor(t, settings), base = settingsOf(settings), pick = function (k) { return own[k] !== undefined && own[k] !== "" ? num(own[k]) : base[k]; };
+    var out = { price: sp.price, agentName: String(t.agentName || ""), referralName: String(t.referralName || ""), grossPct: sp.grossPct, brokerShare: pick("brokerShare"), agentShare: pick("agentShare"), referralShare: pick("referralShare"), withholdingPct: sp.withholdingPct };
+    if (own.cobrokeName || num(own.cobrokePct)) { out.cobrokeName = String(own.cobrokeName || ""); out.cobrokePct = num(own.cobrokePct); }
+    return out;
+  }
+  function asApproved(t, terms) {
+    var own = { grossPct: terms.grossPct, brokerShare: terms.brokerShare, agentShare: terms.agentShare, referralShare: terms.referralShare };
+    if (terms.cobrokeName || terms.cobrokePct) { own.cobrokeName = terms.cobrokeName || ""; own.cobrokePct = terms.cobrokePct || 0; }
+    return { sale: Object.assign({}, t, { price: terms.price, agentName: terms.agentName, referralName: terms.referralName, commission: own }), settings: { withholdingPct: terms.withholdingPct } };
+  }
+  function sameTerms(a, b) {
+    var k = Object.keys(termsOf({}, {})).concat("cobrokeName", "cobrokePct");
+    return k.every(function (x) { return String((a || {})[x] || "") === String((b || {})[x] || ""); });
+  }
+  // A row of commission_payouts and of commission_shares (migration 0027), in the app's own words.
+  function fromRow(r) {
+    var out = { transactionId: r.transaction_id, status: r.status || "pending", history: Array.isArray(r.history) ? r.history : [] };
+    if (r.terms && r.terms.price !== undefined) out.terms = r.terms;
+    if (r.status !== "pending") { out.approvedBy = r.approved_by_name || ""; out.approvedAt = r.approved_at || ""; }
+    if (r.status === "paid") { out.paidBy = r.paid_by_name || ""; out.paidAt = r.paid_at || ""; }
+    return out;
+  }
+  function sharesFromRow(r) { return { grossPct: num(r.gross_pct), brokerShare: num(r.broker_share), agentShare: num(r.agent_share), referralShare: num(r.referral_share), withholdingPct: num(r.withholding_pct) }; }
+
   /* A person's commission statement for one month: the deals closed that month where they have
    * a part, with gross, their share, withholding and net. month "YYYY-MM"; closed date is the
    * deal's doasDate, completedDate or updatedAt. */
   function closedOn(t) { return String(t.doasDate || t.completedDate || t.closedAt || t.updatedAt || "").slice(0, 10); }
+  /* settings: one set of shares for every sale, or a function that gives { sale, settings } for one. */
+  function viewOf(t, settings) { return typeof settings === "function" ? settings(t) : { sale: t, settings: settings }; }
   function statement(transactions, settings, person, month) {
     var rows = [];
     (transactions || []).forEach(function (t) {
       if (!t || (t.stage !== "doas" && t.stage !== "done") || closedOn(t).slice(0, 7) !== month) return;
-      var sp = splitFor(t, settings);
+      var v = viewOf(t, settings), sp = splitFor(v.sale, v.settings);
       sp.parts.forEach(function (p) {
         if (p.role !== "broker" && String(p.name).trim().toLowerCase() === String(person || "").trim().toLowerCase()) {
           rows.push({ transactionId: t.id, title: t.title || t.ref || "", closed: closedOn(t), role: p.role, price: sp.price, gross: sp.gross, amount: p.amount, withheld: p.withheld, net: p.net });
@@ -122,7 +152,8 @@
     var seen = {};
     (transactions || []).forEach(function (t) {
       if (!t || (t.stage !== "doas" && t.stage !== "done") || closedOn(t).slice(0, 7) !== month) return;
-      splitFor(t, settings).parts.forEach(function (p) {
+      var v = viewOf(t, settings);
+      splitFor(v.sale, v.settings).parts.forEach(function (p) {
         var nm = String(p.name || "").trim();
         if (p.role !== "broker" && nm && !seen[nm.toLowerCase()]) seen[nm.toLowerCase()] = nm;
       });
@@ -130,5 +161,5 @@
     return Object.keys(seen).map(function (k) { return seen[k]; }).sort(function (a, b) { return a.localeCompare(b); });
   }
 
-  return { DEFAULTS: DEFAULTS, settingsOf: settingsOf, checkShares: checkShares, splitFor: splitFor, moveTo: moveTo, statement: statement, peopleIn: peopleIn, closedOn: closedOn };
+  return { DEFAULTS: DEFAULTS, settingsOf: settingsOf, checkShares: checkShares, splitFor: splitFor, termsOf: termsOf, asApproved: asApproved, sameTerms: sameTerms, fromRow: fromRow, sharesFromRow: sharesFromRow, moveTo: moveTo, statement: statement, peopleIn: peopleIn, closedOn: closedOn };
 });
