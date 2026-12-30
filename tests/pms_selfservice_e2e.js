@@ -127,7 +127,7 @@ const setVal = (sel, v) => { const el = q(sel); el.value = v; el.dispatchEvent(n
     const cbtn = q('[data-pms-confirm="' + sent.id + '"]');
     check("manager: the sent payment can be confirmed or not accepted", !!cbtn && !!q('[data-pms-reject="' + sent.id + '"]') && !q('#pms-list [data-pms-edit="payment:' + sent.id + '"]'));
     cbtn.click(); await wait(400);
-    check("manager: confirming opens the form set to Paid", /Confirm Payment/.test((q("#pms-modal h3") || {}).textContent || "") && q("#pms-pay-status").value === "paid" && !!q(".pms-sent-note"));
+    check("manager: confirming opens the form set to Paid", /Confirm the payment/.test((q("#pms-modal h3") || {}).textContent || "") && q("#pms-pay-status").value === "paid" && !!q(".pms-sent-note"));
     q('[data-pms-save="payment"]').click(); await wait(500);
     check("manager: a confirmed payment is paid, numbered and dated", sent.status === "paid" && /^AR-/.test(sent.receipt_no || "") && !!sent.confirmed_at && sent.sent_by, sent.status + " " + sent.receipt_no);
     // Not accepted, with a reason

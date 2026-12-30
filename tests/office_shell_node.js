@@ -70,6 +70,7 @@ same("days are said in words", list.filter(t => t.level === "late").map(t => t.w
 same("the sentence on top", O.summary(list), "13 things need you today, 5 are late.");
 same("one late thing", O.summary([{ level: "late" }]), "1 thing needs you today, and it is late.");
 same("only later things", O.summary([{ level: "soon" }]), "Nothing is due today. 1 thing is coming up.");
+same("only later things while records are missing: no promise that today is empty", O.summary([{ level: "soon" }], true), "1 thing is coming up.");
 same("nothing at all", O.summary(O.tasks({})), "Nothing is waiting for you.");
 
 /* ---- search ---- */

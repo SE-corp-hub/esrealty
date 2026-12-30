@@ -54,6 +54,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     chk("an occupied unit does not", !q('[data-pms-list-unit="u-seed-1"]'));
     lb.click(); await wait(800);
     chk("the listing form opens filled from the unit", !!q("#ls-modal") && q("#ls-deal").value === "rent" && Number(q("#ls-rent").value.replace(/,/g, "")) === 15000 && /2 bedrooms, 45 sqm unit for rent/i.test(q("#ls-title").value) && q("#ls-published").checked === false, q("#ls-title") ? [q("#ls-title").value, q("#ls-deal").value, q("#ls-rent").value, q("#ls-published").checked].join(" | ") : "no form");
+    if (!q("#ls-m-city").value) q("#ls-m-city").value = "Lipa";
     q("[data-ls-save]").click(); await wait(1500);
     const made = (S.listings || []).find(x => x.pmsUnitId === "u-test-vac");
     chk("the saved listing remembers its unit and stays a draft", !!made && made.isPublished === false && made.dealType === "rent", made ? JSON.stringify({ id: made.id, pub: made.isPublished }) : "none");

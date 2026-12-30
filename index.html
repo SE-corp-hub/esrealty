@@ -76,6 +76,7 @@
 <script src="js/office_clients.js" defer></script>
 <script src="js/office_records.js" defer></script>
 <script src="js/office_home.js" defer></script>
+<script src="js/records_sync.js" defer></script>
 <script src="js/office_desk.js" defer></script>
 <script src="js/office_invest.js" defer></script>
 <script src="js/office_guide.js" defer></script>
@@ -245,7 +246,8 @@
       </div>
     </header>
 
-    <div class="offline-banner hidden" id="offline-banner" role="status">You are offline. Changes you make now may not be saved until your connection is back.</div>
+    <div class="offline-banner hidden" id="offline-banner" role="status">You are offline.</div>
+    <div class="records-note hidden" id="records-note" role="status"></div>
     <div class="office-tabs hidden" id="office-tabs"></div>
     <div class="content" id="content" data-module="view" data-testid="content"></div>
     <!-- Bottom tab bar on phones: built per role by renderTabbar() in js/app.js. -->

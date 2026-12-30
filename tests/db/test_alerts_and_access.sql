@@ -105,7 +105,7 @@ set local role authenticated;
 select pg_temp.as_user('22222222-2222-2222-2222-222222222222', 'buyer@x.ph');
 insert into results select 'buyer: sees the schedule of their own unit only', (select count(*) from public.presell_payments) = 1
   and (select count(*) from public.presell_payments where unit_id = '00000000-0000-0000-0000-0000000000b1') = 1, '';
-insert into results select 'buyer: still browses the unit list', (select count(*) from public.presell_units) = 2, '';
+insert into results select 'buyer: still browses the unit list (presell_unit_board since 0025)', (select count(*) from public.presell_unit_board()) = 2, '';
 select pg_temp.as_user('55555555-5555-5555-5555-555555555555', 'owner@x.ph');
 insert into results select 'owner account: sees no payment schedules', (select count(*) from public.presell_payments) = 0, '';
 select pg_temp.as_user('33333333-3333-3333-3333-333333333333', 'pending@x.ph');

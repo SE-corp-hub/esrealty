@@ -184,6 +184,10 @@ jobs:
         run: pwsh -NoProfile -File tests/run_all.ps1 -Test office_home_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test office_home_e2e
       - name: e2e office_home_e2e (mobile)
         run: pwsh -NoProfile -File tests/run_all.ps1 -Test office_home_e2e -Mobile || pwsh -NoProfile -File tests/run_all.ps1 -Test office_home_e2e -Mobile
+      - name: e2e records_signin_e2e
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test records_signin_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test records_signin_e2e
+      - name: e2e records_signin_e2e (mobile)
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test records_signin_e2e -Mobile || pwsh -NoProfile -File tests/run_all.ps1 -Test records_signin_e2e -Mobile
       - name: e2e office_tools_e2e
         run: pwsh -NoProfile -File tests/run_all.ps1 -Test office_tools_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test office_tools_e2e
       - name: e2e office_tools_e2e (mobile)

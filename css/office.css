@@ -210,7 +210,7 @@ body .office-clients .actions-more-btn { display: inline-flex; align-items: cent
 .office-clients .actions-more-menu { display: none; position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; min-width: 260px; flex-direction: column; gap: 2px; padding: 6px; border: 1px solid var(--stroke); border-radius: 14px; background: var(--surface); box-shadow: 0 16px 40px rgba(16, 24, 40, .18); }
 .office-clients .actions-more.open .actions-more-menu { display: flex; }
 .office-clients .actions-more-menu .btn { width: 100%; justify-content: flex-start; min-height: 44px; border: 0; box-shadow: none; }
-[data-theme="dark"] .office-clients input[type="date"] { color-scheme: dark; }
+[data-theme="dark"] :is(input[type="date"], input[type="time"], input[type="month"], input[type="datetime-local"]) { color-scheme: dark; }
 /* Calendar */
 .office-month { padding: 16px; border: 1px solid var(--stroke); border-radius: 14px; background: var(--surface); }
 .office-cal .cal-head { min-width: 0; margin-bottom: 12px; }
@@ -785,4 +785,50 @@ body.office-new #content .office-switch-row, body.office-new #content .office-sw
   .office-clients .adj-grid em { display: block; margin: 2px 0 0; }
   .invest .appr-top > div:not(.actions-more) { order: 0; flex: 1 1 0; }
   .fz-slide { grid-template-columns: minmax(0, 1fr) 124px; gap: 12px; }
+}
+
+/* Records still coming, or some that never came */
+.records-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 14px; padding: 8px 16px; font-size: 14px; line-height: 1.45; background: var(--surface-2, #F1F5F9); color: var(--text); border-bottom: 1px solid var(--border); }
+.records-note.hidden { display: none; }
+.records-note.is-trouble { background: #FEF3C7; color: #713F12; border-color: #F5D58A; font-weight: 600; }
+.records-note .btn { min-height: 44px; font-size: 14px; color: inherit; border: 1px solid currentColor; }
+[data-theme="dark"] .records-note.is-trouble { background: #3A2A0B; color: #FDE9B8; border-color: #6B4E16; }
+
+/* Pop-up forms: text people can read, Save always in view, long forms in folded parts */
+body .modal-overlay .modal-head h3 { font-size: 18px; line-height: 1.3; }
+body .modal-overlay .modal-body :is(.field > label, .field > span, label.field > span, legend, .field-label) { font-size: 14px !important; line-height: 1.4; font-weight: 600; color: var(--text); letter-spacing: 0; text-transform: none; }
+body .modal-overlay :is(.field-hint, .tiny, small, .dim.tiny) { font-size: 14px !important; line-height: 1.45; }
+body .modal-overlay :is(.ms-chk, .site-check, .pms-check, .check-row) { font-size: 15px !important; font-weight: 400; min-height: 44px; display: flex; align-items: center; gap: 10px; }
+body .modal-overlay :is(input[type="checkbox"], input[type="radio"]) { width: 20px; height: 20px; flex: none; }
+body .modal-overlay :is(.input, select, textarea) { font-size: 16px; min-height: 44px; }
+body .modal-overlay :is(.modal-foot, .modal-body) .btn { font-size: 15px; min-height: 44px; }
+body .modal-overlay .field-err { font-size: 14px; font-weight: 600; margin-top: 6px; }
+body .modal-overlay .hidden { display: none !important; }
+.form-fold { width: 100%; grid-column: 1 / -1; border: 1px solid var(--stroke); border-radius: 12px; }
+.form-fold > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 12px 40px 12px 14px; min-height: 44px; cursor: pointer; list-style: none; position: relative; font-size: 15px; }
+.form-fold > summary::-webkit-details-marker { display: none; }
+.form-fold > summary::after { content: ""; position: absolute; right: 18px; top: 18px; width: 8px; height: 8px; border-right: 2px solid var(--text-dim); border-bottom: 2px solid var(--text-dim); transform: rotate(45deg); }
+.form-fold[open] > summary::after { top: 22px; transform: rotate(225deg); }
+.form-fold > summary > span { color: var(--text-dim); font-size: 14px; }
+.form-fold-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; padding: 4px 14px 14px; }
+.form-fold-in > .field { width: auto !important; margin: 0 !important; min-width: 0; }
+.form-fold-in > :is(.col-full, fieldset, .tx-consent) { grid-column: 1 / -1 !important; }
+@media (max-width: 760px) { .form-fold-in { grid-template-columns: minmax(0, 1fr); } }
+@media screen and (min-width: 761px) {
+  body .modal-overlay .modal-card:has(> .modal-foot) { display: flex; flex-direction: column; max-height: calc(100vh - 80px); max-height: calc(100dvh - 80px); margin-bottom: 0; }
+  body .modal-overlay .modal-card:has(> .modal-foot) > .modal-body { flex: 0 1 auto; min-height: 0; max-height: none !important; overflow-y: auto; }
+  body .modal-overlay .modal-card > :is(.modal-head, .modal-foot) { flex: none; }
+}
+body .modal-overlay .modal-body .field:has(> textarea) { width: 100%; grid-column: 1 / -1; }
+body .modal-overlay .modal-body { align-content: flex-start; }
+@media screen and (min-width: 761px) {
+  body #com-modal .modal-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+  body #com-modal .modal-body > .field { width: auto; margin: 0; }
+  body #com-modal .modal-body > :not(.field) { grid-column: 1 / -1; margin: 0; }
+}
+@media (max-width: 760px) {
+  body .modal-overlay .modal-foot { flex-wrap: wrap; gap: 8px; }
+  body .modal-overlay .modal-foot > .grow { display: none; }
+  body .modal-overlay .modal-foot > .btn { flex: 1 1 30%; min-width: 0; padding-inline: 10px; }
+  body .modal-overlay .modal-foot > .btn-primary { flex: 2 1 45%; }
 }

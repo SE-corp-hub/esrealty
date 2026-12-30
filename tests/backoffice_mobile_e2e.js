@@ -125,7 +125,7 @@ async function go(view) {
     const dlg = q("#ld-name").closest(".modal-card");
     check("pop-up is a modal dialog", dlg && dlg.getAttribute("role") === "dialog" && dlg.getAttribute("aria-modal") === "true");
     const title = dlg && document.getElementById(dlg.getAttribute("aria-labelledby") || "");
-    check("pop-up is named by its heading", !!title && /Add Lead/i.test(title.textContent), title ? title.textContent : "none");
+    check("pop-up is named by its heading", !!title && /Add a lead/i.test(title.textContent), title ? title.textContent : "none");
     check("focus moved into the pop-up", dlg && dlg.contains(document.activeElement));
     check("page behind the pop-up is locked", document.documentElement.classList.contains("modal-open"));
     const ctls = Array.prototype.filter.call(dlg.querySelectorAll("input:not([type=hidden]), select, textarea"), shown);
