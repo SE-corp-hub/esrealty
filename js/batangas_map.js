@@ -78,7 +78,7 @@
       more: link ? function (t) { return '<a href="#/prices?town=' + t.slug + '">Compare with other towns</a>'; } : null,
       read: function (t) {
         var b = of(t);
-        return b ? '<strong>' + peso(b.median) + '</strong><span>per sqm of lot, middle of ' + b.n + ' bank and Pag-IBIG prices for ' + (kind === "built" ? "a house and lot" : "a vacant lot") + '</span>'
+        return b ? '<strong>' + peso(b.median) + '</strong><span>per sqm of lot, middle of ' + b.n + ' bank prices for ' + (kind === "built" ? "a house and lot" : "a vacant lot") + '</span>'
           : '<span>Fewer than ' + MIN_PRICES + ' bank prices this month, too few to say.</span>';
       },
       legend: layerKey("Each layer is ₱5,000 per sqm") + swatches(kind, "too few prices")

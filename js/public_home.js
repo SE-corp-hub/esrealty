@@ -83,16 +83,14 @@
       '<g class="st-homes" data-stage="homes">' + homes + '</g></svg>';
   }
 
-  /* Where the picture is when step number p has reached the reading line: 0 is the first step, 4 the last. */
+  /* The picture when step number p has reached the reading line: 0 is the first step, 4 the last. The pieces follow the
+   * scroll, the figure does not count along: wherever the visitor stops, what is written is true. */
   function moment(r, p) {
-    var s = { label: "", figure: "", bar: out((p - 2.35) / 0.55), homes: clamp((p - 3.15) / 0.3, 0, 1), filled: Math.round(clamp((p - 3.35) / 0.6, 0, 1) * r.inBand), land: clamp(p * 2, 0, 1), house: clamp((p - 1.5) * 3, 0, 1) };
-    var laid = clamp((p + 0.8) / 0.8, 0, 1), lifted = clamp((p - 0.3) / 0.6, 0, 1), built = clamp((p - 1.3) / 0.6, 0, 1);
-    s.laid = laid; s.lifted = lifted; s.built = built;
-    if (p < 0.25) { s.label = "BIR zonal value"; s.figure = peso(laid < 1 ? near(r.bir * laid) : r.bir); }
-    else if (p < 1.25) { s.label = "Land at its market level"; s.figure = peso(lifted < 1 ? near(r.bir + (r.land - r.bir) * lifted) : r.land); }
-    else if (p < 2.35) { s.label = "Land and house together"; s.figure = peso(built < 1 ? near(r.land + (r.total - r.land) * built) : r.total); }
-    else if (p < 3.25 || !r.records) { s.label = "Planning range"; s.figure = short(r.low) + " to " + short(r.high); }
-    else { s.label = "Priced inside the guide’s range"; s.figure = s.filled + " of every 100 homes"; }
+    var s = { laid: clamp((p + 0.8) / 0.8, 0, 1), lifted: clamp((p - 0.3) / 0.6, 0, 1), built: clamp((p - 1.3) / 0.6, 0, 1), bar: out((p - 2.35) / 0.55),
+      homes: clamp((p - 3.15) / 0.3, 0, 1), filled: Math.round(clamp((p - 3.35) / 0.6, 0, 1) * r.inBand), land: clamp(p * 2, 0, 1), house: clamp((p - 1.5) * 3, 0, 1) };
+    var say = p < 0.25 ? ["BIR zonal value", peso(r.bir)] : p < 1.25 ? ["Land at its market level", peso(r.land)] : p < 2.35 ? ["Land and house together", peso(r.total)]
+      : p < 3.25 || !r.records ? ["Planning range", short(r.low) + " to " + short(r.high)] : ["Priced inside the guide’s range", r.inBand + " of every 100 homes"];
+    s.label = say[0]; s.figure = say[1];
     return s;
   }
 

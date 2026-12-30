@@ -180,11 +180,13 @@
 .sf-site .bm-names .is-over { opacity: 1; paint-order: stroke; stroke: var(--sf-paper-warm); stroke-width: 6px; stroke-linejoin: round; fill: var(--sf-ink); }
 .sf-site .bm-names .is-on { opacity: 1; fill: #fff; paint-order: stroke; stroke: var(--sf-ink); stroke-width: 6px; stroke-linejoin: round; }
 .sf-site .bm-water text { font: italic 400 16px var(--sf-font); text-anchor: middle; fill: #5E6B70; pointer-events: none; }
-.sf-site .bm-read { position: absolute; left: 0; bottom: 0; width: 37%; min-height: 7.5rem; display: flex; flex-direction: column; justify-content: flex-end; gap: .1rem; pointer-events: none; }
+.sf-site .bm-read { position: absolute; left: 0; bottom: -4.5rem; width: 33%; min-height: 7.5rem; display: flex; flex-direction: column; justify-content: flex-end; gap: .1rem; pointer-events: none; }
 .sf-site .bm-read b { font: 600 1.0625rem/1.3 var(--sf-font); }
 .sf-site .bm-read strong { font: 700 clamp(1.6rem, 1.2rem + 1.2vw, 2.25rem)/1.1 var(--sf-font); letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
 .sf-site .bm-read span { font-size: .9375rem; line-height: 1.45; color: var(--sf-ink-soft); }
 .sf-site .bm-legend { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; margin-top: 1.25rem; font-size: .9375rem; color: var(--sf-ink-soft); font-variant-numeric: tabular-nums; }
+/* The words sit in the bay under Calatagan and run on below the map, so they never cover land */
+@media (min-width: 701px) { .sf-site :is(.sf-hero-map, .sf-prices-map) .bm-legend { margin-top: 5.75rem; } }
 .sf-site .bm-legend span { display: inline-flex; align-items: center; gap: .4rem; }
 .sf-site .bm-legend i { width: 16px; height: 16px; border-radius: 4px; }
 .sf-site .bm-legend .bm-key { font-weight: 600; color: var(--sf-ink); }
@@ -194,7 +196,7 @@
 .sf-site .sf-map-switch button, .sf-site .sf-price-sort button { min-height: 44px; padding: 0 1.1rem; border: 0; border-radius: 9px; background: none; color: var(--sf-ink-soft); font: 500 1rem/1.2 var(--sf-font); cursor: pointer; transition: background-color .16s ease, color .16s ease, transform .14s var(--sf-out); }
 .sf-site .sf-map-switch button[aria-pressed="true"] { background: #fff; color: var(--sf-ink); font-weight: 600; box-shadow: 0 1px 4px rgba(48, 30, 18, .14); }
 .sf-site :is(.sf-map-switch, .sf-price-sort) button:active { transform: scale(.97); }
-.sf-site .bm-read a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; color: var(--sf-accent-hover); text-decoration: underline; pointer-events: auto; }
+.sf-site .bm-read a { white-space: nowrap; display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; color: var(--sf-accent-hover); text-decoration: underline; pointer-events: auto; }
 /* Motion: towns change height when the question changes; on arrival the flat map tips back and they grow, west to east. */
 @media (prefers-reduced-motion: no-preference) {
   .sf-site .bm-layer, .sf-site .bm-town { transition: transform .55s var(--sf-move), fill .2s ease; }
