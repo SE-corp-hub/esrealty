@@ -121,7 +121,7 @@ const INDUSTRIAL = { purpose: "Selling", type: "vacant_lot", municipality: "BATA
 
   /* ---- the public report prints them ---- */
   ok("the result summary prints the evidence line, the trend and the validity", /evidenceLinesHtml\(r\)/.test(ESTSRC) && /data-est-evidence="' \+ esc\(e\.level\)/.test(ESTSRC) && /data-est-trend>/.test(ESTSRC) && /data-est-valid>/.test(ESTSRC));
-  ok("a low-evidence result is badged and boxed", /r\.evidence\.level === "low" \? "Low evidence · "/.test(ESTSRC) && /sf-est-result-lowev/.test(ESTSRC));
+  ok("a low-evidence result is badged and boxed", /r\.evidence\.level === "low" \? '<span class="sf-est-result-evidence">Low evidence/.test(ESTSRC) && /sf-est-result-lowev/.test(ESTSRC));
   ok("the data strip shows the bank data month and the review date", /<b>Bank data as of<\/b><small>' \+ esc\(monthLabel\(r\.validity\.dataMonth\)\) \+ ' · review after ' \+ esc\(r\.validity\.reviewAfter\)/.test(ESTSRC));
   ok("the full report repeats validity, the check and the hazard line", /data-est-valid-note/.test(ESTSRC) && /data-est-check-note/.test(ESTSRC) && /data-est-low-evidence-note/.test(ESTSRC) && /hazardHtml\(r\) \}\);/.test(ESTSRC));
   ok("the Surroundings questions carry the HazardHunterPH note", /"roadAccess"\),\n\s+hazardNoteHtml\(\)\n\s+\]\) \+/.test(ESTSRC) && /data-est-hazard-note/.test(ESTSRC));

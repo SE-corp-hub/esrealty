@@ -168,6 +168,10 @@ jobs:
       # both attempts.
       - name: e2e estimator_e2e
         run: pwsh -NoProfile -File tests/run_all.ps1 -Test estimator_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test estimator_e2e
+      - name: e2e office_shell_e2e
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test office_shell_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test office_shell_e2e
+      - name: e2e office_shell_e2e (mobile)
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test office_shell_e2e -Mobile || pwsh -NoProfile -File tests/run_all.ps1 -Test office_shell_e2e -Mobile
       - name: e2e backoffice_mobile_e2e
         run: pwsh -NoProfile -File tests/run_all.ps1 -Test backoffice_mobile_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test backoffice_mobile_e2e
       - name: e2e backoffice_mobile_e2e (mobile)
@@ -476,6 +480,14 @@ jobs:
         run: pwsh -NoProfile -File tests/run_all.ps1 -Test ui_theme_logout_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test ui_theme_logout_e2e
       - name: e2e value_guide_simplify_e2e
         run: pwsh -NoProfile -File tests/run_all.ps1 -Test value_guide_simplify_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test value_guide_simplify_e2e
+      - name: e2e value_guide_studio_e2e
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test value_guide_studio_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test value_guide_studio_e2e
+      - name: e2e value_guide_studio_e2e (mobile)
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test value_guide_studio_e2e -Mobile || pwsh -NoProfile -File tests/run_all.ps1 -Test value_guide_studio_e2e -Mobile
+      - name: e2e value_guide_lists_e2e
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test value_guide_lists_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test value_guide_lists_e2e
+      - name: e2e value_guide_lists_e2e (touch phone)
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test value_guide_lists_e2e -Mobile -Touch || pwsh -NoProfile -File tests/run_all.ps1 -Test value_guide_lists_e2e -Mobile -Touch
 
       - name: e2e services_funnel_e2e
         run: pwsh -NoProfile -File tests/run_all.ps1 -Test services_funnel_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test services_funnel_e2e

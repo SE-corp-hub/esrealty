@@ -176,7 +176,7 @@
 .sf-est-hero #sf-estimator.sf-est { padding: 0; background: transparent; text-align: left; }
 /* The value-guide card is the one surface on the page, so it shares the hero's
    centre axis with the eyebrow, headline, lede, proof strip and buttons. */
-.sf-est-hero #sf-estimator.sf-est .sf-est-card { max-width: 940px; margin: 0 auto; }
+.sf-est-hero #sf-estimator.sf-est .sf-est-card { max-width: 1160px; margin: 0 auto; }
 
 /* save / account block */
 .sf-est-save { margin-top: 24px; padding: 18px; border: 1px dashed rgba(30, 42, 58, .28); border-radius: 8px; background: #f4f2eb; }
@@ -308,16 +308,12 @@
 .sf-est-step-subtitle { margin: 6px 0 0; color: #52616c; font-size: 14px; line-height: 1.5; }
 .sf-est-street-input-wrap { position: relative; }
 .sf-est-street-input-wrap input { padding-right: 14px; }
-.sf-est-street-selected { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; color: #236c43; font-size: 12px; font-weight: 750; }
-.sf-est-street-selected i { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #dcefe2; font-style: normal; }
 .sf-est-street-list:empty { display: none; }
 .sf-est-street-list { display: grid; gap: 6px; max-height: 220px; overflow: auto; padding: 10px; border: 1px solid #d8dbdc; border-radius: 8px; background: #fff; }
 .sf-est-street-opt { width: 100%; text-align: left; border: 0; background: transparent; border-radius: 5px; padding: 8px 10px; color: #1b2027; font-size: 12px; cursor: pointer; }
 .sf-est-street-opt:hover { background: #f4f2eb; }
 .sf-est-street-opt:focus-visible, .sf-est-street-opt.keyboard-focus { background: #e8eef2; color: #1e2a3a; outline: 3px solid rgba(44, 60, 80, .3); outline-offset: -2px; }
 .sf-est-street-opt.active { background: #1e2a3a; color: #fff; }
-.sf-est-street-all { border-top: 1px dashed #d8c39a; border-radius: 0; margin-top: 4px; padding-top: 10px; color: #7d531d; font-weight: 750; }
-.sf-est-street-all::before { content: "↳"; display: inline-block; margin-right: 7px; color: #a35d16; }
 .sf-est-street-empty { margin: 0; padding: 8px 2px; color: #5f6771; font-size: 12px; }
 
 .sf-est-feat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }

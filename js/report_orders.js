@@ -431,6 +431,8 @@
 
   var hooked = false;
   return Object.assign({
+    /* The orders for the Today list: the same list, without drawing it. */
+    peek: function () { return call("GET", "/admin/orders"); },
     html: function () { return '<div data-ro-root><div class="card card-pad" role="status">Loading the report orders\u2026</div></div>'; },
     bind: function (host, options) {
       var next = host && host.querySelector("[data-ro-root]");

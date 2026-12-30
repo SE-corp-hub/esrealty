@@ -1954,7 +1954,7 @@ body.sf-menu-open .sf-sticky { display: none; }
    statically, and no audited element leaves its box. */
 
 /* --- Hero: aurora, headline sweep, staggered copy, proof chips --------- */
-.sf-est-hero { position: relative; overflow: hidden; }
+.sf-est-hero { position: relative; overflow: clip; }
 .sf-est-hero::before {
   content: "";
   position: absolute;

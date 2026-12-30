@@ -94,6 +94,7 @@ storefront with property listings and two-property comparison.
 │   ├── storefront.css      # Public storefront
 │   ├── storefront-legacy.css
 │   ├── estimator.css       # Value Guide
+│   ├── value_guide.css     # Value Guide screens; place list: node tools/vg_places.js
 │   └── reboot-shim.css     # Base typography (formerly supplied by Bootstrap)
 ├── js/
 │   ├── app.js              # Admin app source: views, bindings, role access
@@ -101,6 +102,9 @@ storefront with property listings and two-property comparison.
 │   ├── core.js             # Financial and valuation engine
 │   ├── data.js             # PH geography, cost and amenity constants
 │   ├── estimator.js        # Public Value Guide calculator
+│   ├── value_guide_studio.js # Its screens: live figure, place finder, What if, saved guides
+│   ├── value_guide_tools.js  # The small sums behind them (never the price itself)
+│   ├── value_guide_draw.js   # The drawing of the lot and house
 │   ├── storefront.js       # Public storefront pages, map, listings, comparison
 │   ├── value_guide_finance.js    # Shared buyer/seller/developer cost arithmetic
 │   ├── value_guide_tax.js        # CGT, DST, estate and transfer reference math

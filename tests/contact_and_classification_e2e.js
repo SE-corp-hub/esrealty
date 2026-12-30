@@ -2,7 +2,7 @@
 /* Public site feedback (2026-10-18):
    - home "Message our team" lands on the request form itself (top of the
      screen), not the introduction above it;
-   - Value Guide step 1: Classification sits right below Street, outside
+   - Value Guide step 1: the kind of land (classification) sits right below the street, outside
      "More options", so a commercial or agricultural value isn't a surprise. */
 window.__msChecks = [];
 window.__msDone = false;
@@ -32,11 +32,11 @@ const q = s => document.querySelector(s);
     await until(() => q('[data-est-screen="1"] [data-est-class]'));
     const step = q('[data-est-screen="1"]');
     const order = Array.from(step.querySelectorAll(".sf-est-label")).filter(el => !el.closest(".sf-est-more")).map(el => el.textContent.trim().replace(/\s*\(.*$/, ""));
-    const iStreet = order.indexOf("Street"), iClass = order.indexOf("Classification"), iArea = order.indexOf("Lot area");
-    check("Value Guide: Classification comes right after Street, before Lot area", iStreet >= 0 && iClass === iStreet + 1 && (iArea === -1 || iArea === iClass + 1), JSON.stringify(order));
+    const iStreet = order.indexOf("Which street?"), iClass = order.indexOf("What kind of land is it?"), iArea = order.indexOf("How many sqm is the lot?");
+    check("Value Guide: the kind of land is asked right after the street, before the lot size", iStreet >= 0 && iClass === iStreet + 1 && (iArea === -1 || iArea === iClass + 1), JSON.stringify(order));
     check("... and is no longer inside More options", !q(".sf-est-more [data-est-class]") && !/classification/i.test((q(".sf-est-more-sub") || {}).textContent || ""));
     check("it says the classification changes the value", /own BIR rates/.test(q("[data-est-class]").closest(".sf-est-field").textContent));
-    check("Residential is still the default", q("[data-est-class]").value === "RR", q("[data-est-class]").value);
+    check("Residential is still the default", q("[data-est-class]:checked").value === "RR", q("[data-est-class]:checked").value);
     check("no sideways scroll", document.documentElement.scrollWidth <= window.innerWidth + 2, document.documentElement.scrollWidth);
   } catch (e) {
     check("runner", false, e && e.stack ? e.stack : String(e));

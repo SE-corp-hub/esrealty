@@ -2882,6 +2882,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       const main = document.querySelector(".main");
       if (main) main.classList.add("public-main");
       renderTabbar();
+      drawOffice();
       lastScreenKey = "";
       if (window.ESREALTY_STOREFRONT) {
         window.ESREALTY_STOREFRONT.mount({
@@ -2901,7 +2902,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     const main = document.querySelector(".main");
     if (main) main.classList.remove("public-main");
     hideAuth();
-    const title = { dashboard: "Dashboard", wizard: "New Investment", deal: "Deal Analysis", portfolio: "Portfolio", pms: "Property Management", assistant: "AI Assistant", reports: "Reports", appraisal: "Appraisal", "value-guide": "Value Guide", market: "Market Scan", listings: "Listings", leads: "CRM / Leads", transactions: "Transactions", financing: "Financing", presell: "Pre-Selling", portal: "Buyer Portal", playbook: "Sales Playbook", users: "Users & Access", admin: "Brokerage", website: "My website", settings: "Settings" };
+    const title = { dashboard: "Dashboard", wizard: "New Investment", deal: "Deal Analysis", portfolio: "Portfolio", pms: "Property Management", assistant: "AI Assistant", reports: "Reports", appraisal: "Appraisal", "value-guide": "Value Guide", market: "Market Scan", listings: "Listings", leads: "CRM / Leads", transactions: "Transactions", financing: "Financing", presell: "Pre-Selling", portal: "Buyer Portal", playbook: "Sales Playbook", users: "Users & Access", admin: "Brokerage", website: "My website", settings: "Settings", inquiries: "Inquiries", "site-contact": "Website" };
     $("#topbar-title").textContent = (lang === "fil" ? (FIL_TITLES[state.view] || title[state.view]) : title[state.view]) || "SEA ESTATES";
     $$("#nav .nav-item").forEach(b => b.classList.toggle("active", b.getAttribute("data-view") === state.view));
     $$("#nav .nav-dropdown-item").forEach(b => {
@@ -2966,6 +2967,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       });
       if (current) hide(current);
     })();
+    drawOffice();
     const languageToggle = $("#language-toggle");
     if (languageToggle) { languageToggle.textContent = lang === "fil" ? "FIL" : "EN"; languageToggle.title = lang === "fil" ? "Switch to English" : "Lumipat sa Filipino"; }
     const content = $("#content");
@@ -2974,7 +2976,11 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     const prevFocus = opts.keepFocus && document.activeElement ? document.activeElement : null;
     const prevFocusId = prevFocus && prevFocus.id ? prevFocus.id : null;
     const map = { dashboard: renderDashboard, wizard: renderWizard, deal: renderDeal, portfolio: renderPortfolio, pms: renderPMS, assistant: renderAssistant, reports: renderReports, appraisal: renderAppraisal, "value-guide": renderValueGuide, market: renderMarketScan, listings: renderListings, leads: renderLeads, transactions: renderTransactions, financing: renderFinancing, presell: renderPresell, portal: renderBuyerPortal, playbook: renderPlaybook, users: renderUsers, admin: renderAdmin, website: renderWebsite, settings: renderSettings };
+    map.inquiries = renderInquiriesPage;
+    map["site-contact"] = renderSiteContactPage;
     content.innerHTML = map[state.view] ? map[state.view]() : "";
+    officeHeading();
+    showOfficeGroups();
     updateDealPicker();
     fillIcons();
     linkFieldLabels(content);
@@ -3303,6 +3309,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       state.leadDetail = st.leadDetail || null;
       state.listingDetail = st.listingDetail || null;
       state.txDetail = st.txDetail || null;
+      if (Array.isArray(st.tab) && /^(leadMode|lsTab|adminTab|usersTab)$/.test(st.tab[0])) state[st.tab[0]] = st.tab[1];
       $("#sidebar").classList.remove("open");
       screenRestoring = true;
       render();
@@ -3332,6 +3339,18 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
   function renderTabbar() {
     const bar = $("#tabbar");
     if (!bar) return;
+    if (officeOn()) {
+      /* The new menu: the first four areas, then More (the drawer with all six). */
+      const paint = officePaint(), areas = officeMenu.slice(0, 4), open = !!($("#sidebar") && $("#sidebar").classList.contains("open"));
+      const inAreas = !!officeHere && areas.some(a => a.id === officeHere.area.id);
+      document.body.classList.add("has-tabbar");
+      bar.classList.remove("hidden");
+      bar.innerHTML = areas.map(a => {
+        const on = !!officeHere && a.id === officeHere.area.id;
+        return '<button type="button" class="tabbar-item' + (on ? " active" : "") + '" data-office-go="' + a.pages[0].id + '"' + (on ? ' aria-current="page"' : "") + ">" + icon(a.icon, 22) + "<span>" + esc(paint.name(a)) + "</span></button>";
+      }).join("") + '<button type="button" class="tabbar-item' + (inAreas ? "" : " active") + '" data-tab-more aria-controls="sidebar" aria-expanded="' + open + '">' + icon("menu", 22) + "<span>" + (lang === "fil" ? "Iba pa" : "More") + "</span></button>";
+      return;
+    }
     const items = currentUser && !showPublicLink() ? (TABBAR[userRole()] || []).filter(t => navAllowed(t[0])) : [];
     const show = items.length >= 2;
     document.body.classList.toggle("has-tabbar", show);
@@ -3451,7 +3470,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
    * previous screen instead of leaving the back office. */
   let screenRestoring = false, lastScreenKey = "";
   function screenKey() {
-    return [state.view, state.view === "leads" ? state.leadDetail || "" : "", state.view === "listings" ? state.listingDetail || "" : "", state.view === "transactions" ? state.txDetail || "" : ""].join("|");
+    return [state.view, state.view === "leads" ? state.leadDetail || "" : "", state.view === "listings" ? state.listingDetail || "" : "", state.view === "transactions" ? state.txDetail || "" : ""].concat(officeHere ? [officeHere.page.id, officeHere.index] : []).join("|");
   }
   function trackScreen() {
     if (!currentUser || typeof history === "undefined" || !history.pushState) return;
@@ -3459,6 +3478,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     if (screenRestoring) { screenRestoring = false; lastScreenKey = key; return; }
     if (key === lastScreenKey) return;
     const entry = { esScreen: key, view: state.view, leadDetail: state.leadDetail || null, listingDetail: state.listingDetail || null, txDetail: state.txDetail || null };
+    if (officeHere && officeHere.part.key) entry.tab = [officeHere.part.key, state[officeHere.part.key] || officeHere.part.tabs[0]];
     try {
       if (!lastScreenKey) history.replaceState(Object.assign({}, history.state || {}, entry), "");
       else history.pushState(entry, "");
@@ -3514,6 +3534,292 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     const newDeal = $("#tb-new-deal");
     if (picker) picker.classList.toggle("hidden", !roleIs("super-admin"));
     if (newDeal) newDeal.classList.toggle("hidden", !roleIs("super-admin"));
+  }
+
+  /* ================= OFFICE SHELL (redesign step 1, 2026-12-29) =================
+   * The six-item menu, page row, Today list, search and Add for Super Admin, broker and agent.
+   * js/office_shell.js decides what exists and in which order; this block feeds it the records
+   * and does what a tap asks. The old menu (#nav) stays in the page, hidden, and comes back with
+   * "Use the old menu" (kept per device). Other roles never see any of this. */
+  const OFFICE = window.ESREALTY_OFFICE || null;
+  const OFFICE_KEY = "esrealty_office_menu";
+  let officeHere = null, officeMenu = [], officeOrders = null, officeOrdersNote = "", officeLoadedAt = 0, officeLoadedFor = "", officeOpenGroups = {}, officeFold = false;
+  function officeRole() { return !!OFFICE && !!currentUser && OFFICE.ROLES.indexOf(userRole()) >= 0; }
+  function officeOn() {
+    if (!officeRole() || showPublicLink()) return false;
+    try { return localStorage.getItem(OFFICE_KEY) !== "old"; } catch (e) { return true; }
+  }
+  function officeMay(part) { return navAllowed(part.view) && (part.view !== "admin" || adminTabAllowed(part.tabs[0])); }
+  function officePaint() { return OFFICE.painter({ esc: esc, icon: icon, lang: lang }); }
+  function officeDaysTo(day) { const n = followUpDays(String(day || "").slice(0, 10)); return n == null ? 0 : n; }
+  function officeAge(iso) { const t = new Date(iso || Date.now()); t.setHours(0, 0, 0, 0); const n = new Date(); n.setHours(0, 0, 0, 0); return Math.max(0, Math.round((n - t) / 86400000)) || 0; }
+  function officeRentals() { return navAllowed("pms") && !pmsBrokerWaiting(); }
+  function officePlace(x) { const u = x.unit_id ? pmsUnitName(x.unit_id) : ""; return pmsPropertyTitle(x.property_id) + (u && u !== "—" ? ", " + u : ""); }
+  function officeInquiries() { return listingCanManage() ? (state.portalInquiries || []).filter(x => { const m = inquiryMeta(x.id); return !m.leadRef && !x.crmLeadId && (m.status || x.status || "new") !== "converted"; }) : []; }
+  function officeLeadDetail(l) {
+    const money = String(leadBudget(l)).replace(/<[^>]*>/g, "");
+    const mine = !l.assignedTo || (currentUser && (l.assignedToId ? String(l.assignedToId) === String(currentUser.id) : l.assignedTo === currentUser.name));
+    return [leadTypeLabel(l.type), l.propertyInterest || l.preferredLocation || "", money === "—" ? "" : money, mine ? "" : "with " + l.assignedTo].filter(Boolean).join(", ");
+  }
+
+  /* What js/office_shell.js needs to say what is waiting. */
+  function officeTasks() {
+    const input = {}, name = l => l.name || "a client with no name";
+    if (adminTabAllowed("report-orders") && officeOrders) input.orders = officeOrders.filter(o => ["paid", "preparing"].indexOf(o.status) >= 0).map(o => {
+      const mins = o.ready_by ? Math.round((new Date(o.ready_by).getTime() - Date.now()) / 60000) : 0, m = Math.abs(mins);
+      const words = m >= 120 ? Math.round(m / 60) + " hours" : m >= 60 ? "1 hour" : m + " min";
+      return { no: o.order_no, place: officeOrderPlace(o), late: mins < 0, left: !o.ready_by ? "" : mins < 0 ? "Late by " + words : words + " left", due: mins };
+    });
+    if (officeRentals()) {
+      const leases = pmsActiveLeases();
+      input.rent = leases.filter(l => pmsLeaseArrears(l) > 0).map(l => ({ name: pmsTenantName(l.tenant_id), owed: C.money(pmsLeaseArrears(l)), where: officePlace(l), days: -officeDaysTo(pmsLeaseLedger(l).current.nextDue) }));
+      input.leases = leases.filter(l => pmsAutoStatus(l) === "expiring").map(l => ({ name: pmsTenantName(l.tenant_id), where: officePlace(l), days: Math.max(0, officeDaysTo(l.end_date)) }));
+      input.payments = pmsActivePayments().filter(p => p.status === "submitted").map(p => { const l = pms().leases.find(x => x.id === p.lease_id); return { name: l ? pmsTenantName(l.tenant_id) : "a tenant", amount: C.money(p.amount), forWhat: pmsPaymentFor(p) ? "for " + pmsPaymentFor(p) : "" }; });
+      input.repairs = pmsActiveMaintenance().filter(m => m.status === "open" || m.status === "in progress").map(m => ({ title: m.title || "no title", where: officePlace(m), fromTenant: m.source === "tenant" && m.status === "open" }));
+    }
+    if (adminTabAllowed("compliance")) input.permits = complianceDue().filter(r => (currentUser && currentUser.demo) || !/^cmp-seed-/.test(String(r.id))).map(r => ({ name: r.name || complianceTypeLabel(r.type), holder: r.holder || "", days: complianceStatusOf(r).days }));
+    if (navAllowed("leads")) {
+      const leads = leadScope(), today = calendarDateKey(new Date());
+      input.follow = leads.filter(l => { const s = leadFollowupState(l); return s && s.due; }).map(l => ({ id: l.id, name: name(l), detail: officeLeadDetail(l), days: officeDaysTo(l.nextFollowUp), phone: l.phone ? phNormalizeMobile(l.phone) : "" }));
+      input.fresh = leads.filter(l => l.status === "new").map(l => ({ id: l.id, name: name(l), detail: officeLeadDetail(l), age: officeAge(l.createdAt), phone: l.phone ? phNormalizeMobile(l.phone) : "", unassigned: !roleIs("agent") && !l.assignedTo && !l.assignedToId }));
+      input.viewings = leadCalendarEvents().filter(ev => ev.date === today && (!ev.status || ev.status === "scheduled")).map(ev => ({ title: calendarType(ev.type)[1], name: ev.leadName, place: ev.location || "", time: ev.time ? new Date(ev.date + "T" + ev.time).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" }) : "", sort: parseInt(String(ev.time || "").replace(":", ""), 10) || 0, leadId: ev.leadId }));
+    }
+    input.inquiries = officeInquiries().map(x => ({ name: x.full_name || "a visitor", about: x.title || "", age: officeAge(x.created_at), phone: x.phone ? phNormalizeMobile(x.phone) : "" }));
+    if (canManageUsers()) input.accounts = remoteProfiles.filter(p => p.registration_status === "pending").map(p => ({ name: p.full_name || p.email, role: p.requested_role ? roleLabel(p.requested_role).replace(/\s*\(.*\)/, "").toLowerCase() : "" }));
+    if (can("payout.approve")) input.payouts = brokeragePayouts().filter(p => (p.status || "pending") !== "paid").map(p => { const t = brokerageTransactions().find(x => x.id === p.transactionId) || {}; return { title: t.title || t.ref || "a sale", approved: p.status === "approved" }; });
+    return OFFICE.tasks(input);
+  }
+  function officeOrderPlace(o) { const p = o.place || {}; return typeof p === "string" ? p : [p.barangay, p.town, p.province].filter((x, i, all) => x && all.indexOf(x) === i).join(", "); }
+  function officeFigures() {
+    const month = calendarDateKey(new Date()).slice(0, 7), inMonth = v => v && !isNaN(new Date(v)) && calendarDateKey(new Date(v)).slice(0, 7) === month;
+    const out = [], n = (x, one, many) => x + " " + (x === 1 ? one : many);
+    if (navAllowed("leads")) {
+      const leads = leadScope(), open = leads.filter(l => l.status !== "closed" && l.status !== "lost").length;
+      out.push({ label: "New leads this month", value: String(leads.filter(l => inMonth(l.createdAt)).length), note: n(open, "open lead", "open leads") + " in all", open: ["page", "leads"] });
+    }
+    if (navAllowed("transactions")) {
+      const live = transactionScope().filter(t => !t.voided && t.stage !== "done");
+      out.push({ label: "Sales in progress", value: String(live.length), note: C.money(live.reduce((s, t) => s + C.num(t.price, 0), 0)) + " in all", open: ["page", "sales"] });
+    }
+    if (officeRentals()) {
+      const owed = pmsArrearsFor(pmsActiveLeases());
+      out.push({ label: "Rent collected this month", value: C.money(pmsPaySum(pmsActivePayments().filter(p => String(p.date || "").slice(0, 7) === month), ["paid"])), note: owed > 0 ? C.money(owed) + " still owed" : "Nobody is behind", open: ["page", "rentals"] });
+    }
+    if (navAllowed("listings")) out.push({ label: "Homes and lots listed", value: String((state.listings || []).filter(lsLive).length), note: officeInquiries().length ? n(officeInquiries().length, "inquiry", "inquiries") + " to answer" : "No inquiry waiting", open: ["page", "listings"] });
+    return out;
+  }
+  function renderOfficeToday() {
+    officeLoad();
+    const date = new Date().toLocaleDateString("en-PH", { weekday: "long", month: "long", day: "numeric" });
+    return officePaint().today(officeTasks(), officeFigures(), { date: date, note: officeOrdersNote }) +
+      '<details class="office-fold" id="office-fold"' + (officeFold ? " open" : "") + '><summary><span>' + (roleIs("super-admin") ? "Saved properties, listings and investments" : "Saved properties and my listings") + "</span></summary>" +
+      renderListingAccountDashboard() + (roleIs("super-admin") ? renderInvestmentOverview() : "") + "</details>";
+  }
+  /* The lists that live on the server: accounts, inquiries and report orders. Fetched when Today
+   * opens, at most every two minutes, and the page is redrawn only when something changed. */
+  function officeLoad() {
+    const who = String((currentUser && (currentUser.id || currentUser.email)) || "") + userRole();
+    if (officeLoadedFor === who && Date.now() - officeLoadedAt < 120000) return;
+    if (officeLoadedFor !== who) { officeOrders = null; officeOrdersNote = ""; }
+    officeLoadedFor = who; officeLoadedAt = Date.now();
+    const seen = () => JSON.stringify([officeInquiries().map(x => x.id), officeOrders, officeOrdersNote, remoteProfiles.length]);
+    const before = seen(), jobs = [];
+    if (canManageUsers()) jobs.push(loadCloudProfiles());
+    if (SB && currentUser && currentUser.id && !currentUser.demo) {
+      if (listingCanManage()) jobs.push(loadListingInquiries());
+      if (adminTabAllowed("report-orders")) jobs.push(window.ESREALTY_UTIL.loadScriptOnce("js/report_orders.js?v=5", "ESREALTY_REPORT_ORDERS")
+        .then(() => window.ESREALTY_REPORT_ORDERS.peek())
+        .then(d => { if (officeLoadedFor === who) { officeOrders = (d && d.orders) || []; officeOrdersNote = ""; } },
+          () => { if (officeLoadedFor === who) officeOrdersNote = "Report orders could not be checked just now. Open Clients, then Report orders, to see them."; }));
+    }
+    Promise.all(jobs).then(() => { if (officeLoadedFor === who && officeOn() && seen() !== before) { if (state.view === "dashboard") render(); else drawOffice(); } }).catch(() => {});
+  }
+
+  /* Draws the menu, the page row and the top bar for the screen that is open. */
+  function drawOffice() {
+    const on = officeOn();
+    document.body.classList.toggle("office-new", on);
+    const sw = $("#office-switch");
+    if (sw) { sw.classList.toggle("hidden", !officeRole()); sw.textContent = on ? "Use the old menu" : "Use the new menu"; }
+    ["#office-nav", "#office-tabs", "#office-tools"].forEach(s => { const el = $(s); if (el) el.classList.toggle("hidden", !on); });
+    if (!on) { officeHere = null; officeMenu = []; delete document.body.dataset.officePage; return; }
+    officeMenu = OFFICE.menuFor(officeMay);
+    officeHere = OFFICE.locate(officeMenu, state);
+    const paint = officePaint();
+    document.body.dataset.officePage = officeHere ? officeHere.page.id : "";
+    let waiting = 0;
+    try { waiting = officeTasks().filter(t => t.level !== "soon").length; } catch (e) { console.warn("[office]", e); }
+    $("#office-nav").innerHTML = paint.nav(officeMenu, officeHere, waiting);
+    const rows = $("#office-tabs"), html = paint.rows(officeHere);
+    rows.innerHTML = html;
+    rows.classList.toggle("hidden", !html);
+    rows.querySelectorAll(".active").forEach(b => { const box = b.parentElement; if (box.scrollWidth > box.clientWidth) box.scrollLeft = b.offsetLeft - (box.clientWidth - b.offsetWidth) / 2; });
+    if (officeHere) $("#topbar-title").textContent = paint.name(officeHere.area);
+    const add = $("#office-add-menu"), items = officeAddItems();
+    if (add) add.innerHTML = paint.addMenu(items);
+    const addBtn = $("#office-add");
+    if (addBtn) addBtn.classList.toggle("hidden", !items.length);
+  }
+  /* The old screens name themselves after the old menu. Give the heading the page's own name. */
+  const OFFICE_OLD_TITLES = ["Brokerage", "CRM / Leads", "Users & Access", "Transactions", "Property Management", "Portfolio", "Listings", "Sales Playbook", "Settings", "Financing", "Market Scan", "Pre-Selling Projects", "AI Assistant", "Report Generator", "Appraisal Module", "My website", "Aking website", "My Buyer Portal"];
+  function officeHeading() {
+    const h1 = officeHere && $("#content .hero h1, #content .pb-hero h1");
+    if (!h1 || OFFICE_OLD_TITLES.indexOf(h1.textContent.trim()) < 0) return;
+    h1.textContent = officePaint().name(officeHere.page);
+    const p = h1.parentElement.querySelector("p");
+    if (p && officeHere.page.about) p.textContent = officeHere.page.about;
+  }
+
+  /* then: what else to set before the screen is drawn, so Back needs one step, not two. */
+  function officeGo(spec, then) {
+    const bits = String(spec).split(":"), page = OFFICE.pageById(OFFICE.menuFor(officeMay), bits[0]);
+    if (!page) return;
+    const part = page.parts[Number(bits[1]) || 0] || page.parts[0];
+    if (part.key) state[part.key] = part.tabs[0];
+    if (page.id === "people" && remoteProfilesLoaded && !remoteProfiles.some(p => p.registration_status === "pending")) state.usersTab = "approved";
+    if (part.view === "wizard" && !state.current) state.current = freshDeal();
+    state.leadDetail = null; state.listingDetail = null; state.txDetail = null;
+    if (then) then();
+    $("#sidebar").classList.remove("open");
+    navigate(part.view);
+    window.scrollTo(0, 0);
+    if (part.view === "admin" && part.tabs[0] === "inventory") refreshAdminInventory();
+  }
+  /* Opens one record or page: "lead|id", "listing|id", "sale|id", "rentals|tab|filter",
+   * "rentalfind|tab|words", "people|tab|words", "page|id". */
+  function officeOpen(spec) {
+    const b = String(spec).split("|"), kind = b[0], id = b[1];
+    const rentals = (tab, status, words) => { state.pmsTab = tab; state.pmsStatusFilter = status; state.pmsQuery = words; state.pmsPropertyFilter = ""; state.pmsExtraFilter = ""; state.pmsLeaseFilter = ""; };
+    if (kind === "page") officeGo(id);
+    else if (kind === "lead") officeGo("leads", () => { state.leadDetail = id; });
+    else if (kind === "listing") officeGo("listings", () => { state.listingDetail = id; });
+    else if (kind === "sale") officeGo("sales", () => { state.txDetail = id; });
+    else if (kind === "rentals") officeGo("rentals", () => rentals(id, b[2] || "", ""));
+    else if (kind === "rentalfind") officeGo("rentals", () => rentals(id, "", b.slice(2).join("|")));
+    else if (kind === "people") officeGo("people", () => { userFiltQ = b.slice(2).join("|").toLowerCase(); userFiltRole = ""; state.usersTab = id; });
+  }
+  function officeAddItems() {
+    const out = [];
+    if (leadCanManage()) out.push(["lead", "Lead", "users"]);
+    if (listingCanManage()) out.push(["listing", "Listing", "home"]);
+    if (txCanManage()) out.push(["sale", "Sale", "file"]);
+    if (leadCanManage()) out.push(["viewing", "Viewing or meeting", "calendar"]);
+    if (officeRentals() && pmsCan("manage")) out.push(["rent", "Rent payment", "dollar"]);
+    if (canManageUsers()) out.push(["person", "Person", "key"]);
+    return out;
+  }
+  function officeAdd(what) {
+    if (what === "lead") { officeGo("leads"); openLeadEditor(); }
+    else if (what === "listing") { officeGo("listings"); openListingEditor(); }
+    else if (what === "sale") { officeGo("sales"); openTxEditor(); }
+    else if (what === "viewing") { officeGo("calendar"); openCalendarEventEditor(); }
+    else if (what === "rent") { officeOpen("rentals|payments|"); openPmsEditor("payment"); }
+    else if (what === "person") { officeGo("people"); openCloudUserEditor(); }
+  }
+
+  function officeSearchRows() {
+    const rows = [], put = (type, title, sub, more, phone, open) => rows.push({ type: type, title: title || "No name", sub: sub || "", more: more || "", phone: phone || "", open: open });
+    const paint = officePaint();
+    officeMenu.forEach(a => a.pages.forEach(p => {
+      put("page", paint.name(p), a.pages.length > 1 ? paint.name(a) : "", [p.label, p.about].join(" "), "", ["page", p.id]);
+      if (p.parts.length > 1) p.parts.forEach((x, i) => put("page", paint.name(x), paint.name(a) + ", " + paint.name(p), x.label, "", ["page", p.id + ":" + i]));
+    }));
+    if (navAllowed("leads")) leadScope().forEach(l => put("lead", l.name, [leadTypeLabel(l.type), (leadStatusCfg(l.status) || [])[1], l.phone].filter(Boolean).join(", "), [l.ref, l.email, l.propertyInterest, l.preferredLocation, l.assignedTo].join(" "), l.phone, ["lead", l.id]));
+    if (navAllowed("listings")) (state.listings || []).forEach(l => put("listing", l.title, [[l.barangay, l.city].filter(Boolean).join(", "), l.price ? C.money(l.price) : ""].filter(Boolean).join(", "), [l.ref, l.address, l.province, l.developer].join(" "), "", ["listing", l.id]));
+    if (navAllowed("transactions")) transactionScope().filter(t => !t.voided).forEach(t => put("sale", t.title, [t.buyerName, txStageCfg(t.stage).label].filter(Boolean).join(", "), [t.ref, t.sellerName].join(" "), "", ["sale", t.id]));
+    if (officeRentals()) {
+      pmsActiveTenants().forEach(t => put("tenant", t.name, t.phone || t.email || "", t.email, t.phone, ["rentalfind", "tenants", t.name]));
+      pmsActiveProperties().forEach(p => put("rental", p.title, p.address || p.city || "", p.city, "", ["rentalfind", "properties", p.title]));
+    }
+    (officeOrders || []).forEach(o => put("order", o.order_no, officeOrderPlace(o), "", "", ["page", "report-orders"]));
+    if (canManageUsers()) remoteProfiles.forEach(p => put("person", p.full_name || p.email, [roleLabel(p.role), p.email].filter(Boolean).join(", "), p.agency, p.phone, ["people", "all", p.full_name || p.email]));
+    return rows;
+  }
+  let officeFindBack = null;
+  function closeOfficeFind() {
+    const ov = $("#office-find");
+    if (!ov) return;
+    ov.remove();
+    document.documentElement.classList.remove("modal-open");
+    if (officeFindBack && document.contains(officeFindBack)) officeFindBack.focus({ preventScroll: true });
+  }
+  function openOfficeFind() {
+    if (!officeOn() || $("#office-find")) return;
+    officeFindBack = document.activeElement;
+    const ov = document.createElement("div");
+    ov.id = "office-find"; ov.className = "office-find";
+    ov.innerHTML = '<div class="office-find-box" role="dialog" aria-modal="true" aria-label="Search the back office"><div class="office-find-bar">' + icon("search", 20) +
+      '<input id="office-find-q" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Search clients, properties, sales and pages" placeholder="Name, phone, address or page">' +
+      '<button type="button" class="office-find-close" data-office-find-close>Close</button></div><div class="office-find-list" id="office-find-list" aria-live="polite">' + officePaint().results("", []) + "</div></div>";
+    document.body.appendChild(ov);
+    document.documentElement.classList.add("modal-open");
+    const input = $("#office-find-q"), list = $("#office-find-list"), rows = officeSearchRows();
+    input.addEventListener("input", () => { list.innerHTML = officePaint().results(input.value, OFFICE.find(input.value, rows, 5)); list.scrollTop = 0; });
+    ov.addEventListener("click", e => { if (e.target === ov || e.target.closest("[data-office-find-close]")) closeOfficeFind(); });
+    ov.addEventListener("keydown", e => {
+      if (e.key === "Escape") { e.stopPropagation(); closeOfficeFind(); return; }
+      const hits = Array.prototype.slice.call(list.querySelectorAll(".office-hit")), at = hits.indexOf(document.activeElement);
+      if (e.key === "Enter" && e.target === input) { e.preventDefault(); if (hits[0]) hits[0].click(); }
+      else if (e.key === "ArrowDown" && hits.length) { e.preventDefault(); hits[Math.min(hits.length - 1, at + 1)].focus(); }
+      else if (e.key === "ArrowUp" && at >= 0) { e.preventDefault(); (at ? hits[at - 1] : input).focus(); }
+      else if (e.key === "Tab") {
+        const stops = [input, ov.querySelector("[data-office-find-close]")].concat(hits), last = stops[stops.length - 1];
+        if (e.shiftKey && document.activeElement === input) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); input.focus(); }
+      }
+    });
+    input.focus();
+  }
+  function setOfficeAdd(open) {
+    const menu = $("#office-add-menu"), btn = $("#office-add");
+    if (!menu || !btn) return;
+    menu.classList.toggle("hidden", !open);
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+  function bindOffice() {
+    if (!OFFICE) return;
+    const sw = $("#office-switch");
+    if (sw) sw.addEventListener("click", () => {
+      try { localStorage.setItem(OFFICE_KEY, officeOn() ? "old" : "new"); } catch (e) { toast("This browser does not keep settings, so the menu could not be changed.", "err"); }
+      $("#sidebar").classList.remove("open");
+      render(); window.scrollTo(0, 0);
+    });
+    document.addEventListener("click", e => {
+      const t = e.target;
+      if (!t || !t.closest) return;
+      if (t.closest("#office-add")) { e.stopPropagation(); setOfficeAdd($("#office-add-menu").classList.contains("hidden")); return; }
+      const add = t.closest("[data-office-add]");
+      setOfficeAdd(false);
+      if (add) { officeAdd(add.getAttribute("data-office-add")); return; }
+      if (t.closest("#office-search")) { openOfficeFind(); return; }
+      const go = t.closest("[data-office-go]");
+      if (go) { officeGo(go.getAttribute("data-office-go")); return; }
+      const open = t.closest("[data-office-open]");
+      if (open) { closeOfficeFind(); officeOpen(open.getAttribute("data-office-open")); return; }
+      const more = t.closest("[data-office-more]");
+      if (more) { const g = more.closest(".office-group"); officeOpenGroups[g.dataset.level] = true; showOfficeGroups(); const first = g.querySelector(".office-task-extra button"); if (first) first.focus({ preventScroll: true }); }
+    });
+    document.addEventListener("toggle", e => { if (e.target && e.target.id === "office-fold") officeFold = e.target.open; }, true);
+    document.addEventListener("keydown", e => {
+      if (!officeOn()) return;
+      if (e.key === "Escape") { const menu = $("#office-add-menu"); if (menu && !menu.classList.contains("hidden")) { setOfficeAdd(false); $("#office-add").focus(); } return; }
+      const typing = e.target && e.target.closest && e.target.closest("input, textarea, select, [contenteditable]");
+      if (((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === "k") || (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey)) {
+        if (document.querySelector(".modal-overlay:not(.hidden)") && dialogState.open.length) return;
+        e.preventDefault(); openOfficeFind();
+      }
+    });
+  }
+  function showOfficeGroups() { $$(".office-group[data-level]").forEach(g => g.classList.toggle("open", !!officeOpenGroups[g.dataset.level])); }
+
+  /* Two pages the old menu kept inside others: inquiries (a pop-up of Listings) and the public
+   * site's contact details (a card on the old Dashboard). */
+  function renderInquiriesPage() {
+    if (!listingCanManage()) return "";
+    return '<div class="hero"><div><h1>Inquiries</h1><p>Questions people sent from a listing. Make each one a lead so nobody is forgotten.</p></div></div><div class="card card-pad"><div class="table-wrap">' + listingInquiriesTable() + "</div></div>";
+  }
+  function renderSiteContactPage() {
+    return '<div class="hero"><div><h1>Website</h1><p>The phone, email and address visitors see in Contact Us.</p></div></div>' + renderSiteContactAdmin();
   }
 
   /* ================= DEAL STATUS ================= */
@@ -4095,6 +4401,7 @@ document.addEventListener("click", e=>{
       if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); }
     });
     bindPhoneShell();
+    bindOffice();
     const languageToggle = $("#language-toggle");
     if (languageToggle) languageToggle.addEventListener("click", toggleLang);
     $("#tb-new-deal").addEventListener("click", () => {
@@ -4231,12 +4538,12 @@ function bindPerView() {
     if (state.view === "value-guide") bindValueGuide();
     if (state.view === "market") bindMarketScan();
     if (state.view === "pms") bindPMS();
-    if (state.view === "listings" || state.view === "dashboard") bindListings();
+    if (state.view === "listings" || state.view === "dashboard" || state.view === "inquiries") bindListings();
     if (state.view === "leads") bindLeads();
     if (state.view === "transactions") bindTransactions();
     if (state.view === "financing") bindFinancing();
     if (state.view === "playbook") bindPlaybook();
-    if (state.view === "dashboard" && roleIs("super-admin")) bindSiteContact();
+    if ((state.view === "dashboard" || state.view === "site-contact") && roleIs("super-admin")) bindSiteContact();
     if (state.view === "users") bindUsers();
     if (state.view === "admin") bindAdmin();
     if (state.view === "settings") bindSettings();
@@ -5654,11 +5961,15 @@ function bindPerView() {
     return html;
   }
   function renderDashboard() {
+    if (officeOn()) return renderOfficeToday();
     const listingDashboard = renderListingAccountDashboard();
     if (roleIs("agent")) return agentTodayHTML() + listingDashboard;
     if (!roleIs("super-admin")) return listingDashboard;
+    return listingDashboard + renderSiteContactAdmin() + renderInvestmentOverview();
+  }
+  function renderInvestmentOverview() {
     const ps = portfolioStats();
-    let html = listingDashboard + renderSiteContactAdmin() + '<div class="hero mt-24"><div><h1>Investment overview</h1><p>Portfolio performance and analysis tools.</p></div><div class="actions"><button class="btn btn-primary" data-view="wizard">' + icon("plus", 15) + " New Investment</button></div></div>";
+    let html = '<div class="hero mt-24"><div><h1>Investment overview</h1><p>Portfolio performance and analysis tools.</p></div><div class="actions"><button class="btn btn-primary" data-view="wizard">' + icon("plus", 15) + " New Investment</button></div></div>";
     html += '<div class="grid grid-4 mb-24">' +
       kpi("Portfolio Value", C.money(ps.value), ps.count + " properties", "green", "briefcase") +
       kpi("Net Worth", C.money(ps.netWorth), "value − loans", "blue", "trending") +
@@ -14670,10 +14981,7 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     state.inquiryMeta = state.inquiryMeta || {};
     return state.inquiryMeta[id] || {};
   }
-  function openListingInquiries() {
-    closeListingInquiries();
-    const ov = document.createElement("div");
-    ov.className = "modal-overlay"; ov.id = "inq-modal";
+  function listingInquiriesTable() {
     const inqs = (state.portalInquiries || []).slice().sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
     let body;
     if (!inqs.length) {
@@ -14699,6 +15007,13 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
       });
       body += "</table>";
     }
+    return body;
+  }
+  function openListingInquiries() {
+    closeListingInquiries();
+    const ov = document.createElement("div");
+    ov.className = "modal-overlay"; ov.id = "inq-modal";
+    const body = listingInquiriesTable();
     ov.innerHTML = '<div class="modal-card modal-card-wide"><div class="modal-head"><h3>' + icon("chat", 16) + ' Listing Inquiries</h3>' +
       '<button class="icon-btn btn-sm" data-inq-close>' + icon("trash", 14) + "</button></div>" + body + "</div>";
     document.body.appendChild(ov);
@@ -18026,7 +18341,7 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
  * capability. It is the same professional tool: the same BIR dataset, the same
  * estimator, the same audience. A separate capability would have been one more
  * place to grant by accident in a role list. */
-const VIEW_CAPABILITY = { dashboard: "dashboard.view", wizard: "investments.manage", deal: "investments.manage", appraisal: "appraisal.view", "value-guide": "appraisal.view", market: "market.view", leads: "leads.view", listings: "listings.view", transactions: "transactions.view", financing: "financing.view", portfolio: "portfolio.view", presell: "presell.view", portal: "buyer.portal.view", pms: "pms.view", assistant: "assistant.view", reports: "reports.view", playbook: "playbook.manage", users: "users.manage", admin: "brokerage.view", website: "website.manage", settings: "settings.view" };
+const VIEW_CAPABILITY = { dashboard: "dashboard.view", wizard: "investments.manage", deal: "investments.manage", appraisal: "appraisal.view", "value-guide": "appraisal.view", market: "market.view", leads: "leads.view", listings: "listings.view", transactions: "transactions.view", financing: "financing.view", portfolio: "portfolio.view", presell: "presell.view", portal: "buyer.portal.view", pms: "pms.view", assistant: "assistant.view", reports: "reports.view", playbook: "playbook.manage", users: "users.manage", admin: "brokerage.view", website: "website.manage", settings: "settings.view", inquiries: "listings.manage", "site-contact": "site.contact" };
   function can(capability) {
     const caps = ROLE_CAPABILITIES[userRole()] || [];
     return caps.indexOf("*") >= 0 || caps.indexOf(capability) >= 0;
@@ -20830,7 +21145,7 @@ const ccBtn = e.target.closest("[data-cc-calc]");
   function adminReportOrders() {
     const RO = window.ESREALTY_REPORT_ORDERS;
     if (RO) return RO.html();
-    window.ESREALTY_UTIL.loadScriptOnce("js/report_orders.js?v=4", "ESREALTY_REPORT_ORDERS").then(() => {
+    window.ESREALTY_UTIL.loadScriptOnce("js/report_orders.js?v=6", "ESREALTY_REPORT_ORDERS").then(() => {
       if (window.ESREALTY_REPORT_ORDERS && state.view === "admin" && state.adminTab === "report-orders") render();
     });
     return '<div class="card card-pad" role="status">Loading the report orders…</div>';

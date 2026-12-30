@@ -77,13 +77,13 @@ function setInput(sel, v) { const e = q(sel); e.value = v; e.dispatchEvent(new E
       const labels = Array.prototype.map.call(ol.querySelectorAll('span'), s => s.textContent.trim());
       return labels.length === 3 && labels[0] === "Location" && labels[1] === "Details" && labels[2] === "Report";
     })(), "progress=" + (q('.sf-est-progress') ? q('.sf-est-progress').textContent.replace(/\s+/g, " ").trim() : "none"));
-    chk("screen1-guides-inputs", /Tell us about your property/.test(q('[data-est-screen="1"]').textContent) && /match the right BIR reference/.test(q('[data-est-screen="1"]').textContent), "");
+    chk("screen1-guides-inputs", /Tell us about your property/.test(q('[data-est-screen="1"]').textContent) && /enough for a first estimate/.test(q('[data-est-screen="1"]').textContent), "");
     chk("region-fixed-batangas", !!q('.sf-est-loc-fixed') && /CALABARZON.*Batangas/.test(q('.sf-est-loc-fixed').textContent), "txt=" + (q('.sf-est-loc-fixed') && q('.sf-est-loc-fixed').textContent));
     chk("mn-options-gte34", pt >= 34, "mn=" + pt);
     chk("legacy-map-removed", !document.getElementById("est-map") && !q('[data-est-step]'), "");
     chk("street-search-input", !!q('[data-est-street-q]'), "");
-    chk("classification-starts-residential", !!q('[data-est-class]') && q('[data-est-class]').value === "RR",
-      "value=" + (q('[data-est-class]') && q('[data-est-class]').value) + " — Residential is the reference's default");
+    chk("classification-starts-residential", !!q('[data-est-class]') && q('[data-est-class]:checked').value === "RR",
+      "value=" + (q('[data-est-class]:checked') && q('[data-est-class]:checked').value) + " — Residential is the reference's default");
 
     q('[data-est-next]').click();
     await wait(60);
@@ -95,30 +95,40 @@ function setInput(sel, v) { const e = q(sel); e.value = v; e.dispatchEvent(new E
     setValue('[data-est-muni]', "BALAYAN");
     await waitFor(() => qa('[data-est-barangay] option').some(o => o.value === "BACLARAN"), 60, ESP);
     chk("barangay-options-loaded", qa('[data-est-barangay] option').length >= 2, "n=" + qa('[data-est-barangay] option').length);
-    setValue('[data-est-barangay]', "BACLARAN");
-    setInput('[data-est-street-q]', "all street");
-    await waitFor(() => qa('[data-est-street]').length > 0, 30, ESP);
-    chk("street-list-populated", qa('[data-est-street]').length > 0, "n=" + qa('[data-est-street]').length);
-    chk("street-not-listed-button", !!q('[data-est-screen="1"] [data-est-street-all]'), "");
+    /* the street has to be answered (owner's rule, 2026-12-29). Poblacion has 21 streets, so it gets a search box */
+    setValue('[data-est-barangay]', "POBLACION");
+    setInput('[data-est-area]', "200");
+    q('[data-est-next]').click();
+    await wait(80);
+    chk("street-is-required", !!q('[data-est-screen="1"]') && /Pick your street/.test(q('[data-est-next-hint]').textContent) && q('[data-vg-street]').classList.contains("sf-est-invalid") && q('.vgs-street-ask').checkVisibility(), "hint=" + (q('[data-est-next-hint]') || {}).textContent);
+    chk("street-not-listed-and-skip-buttons", !!q('[data-est-street-fallback]') && !!q('[data-est-street-skip]') && !q('[data-est-street-skip]').disabled, "");
     // Search-filtered street buttons are re-injected via innerHTML on each
     // keystroke; clicking them must still select the street (delegated handler).
-    setInput('[data-est-street-q]', "all street");
-    await wait(80);
-    const filtered = qa('[data-est-street]').filter(b => !b.hasAttribute('data-est-street-all'));
-    chk("street-search-filters-list", filtered.length > 0 && filtered.length <= 3 && filtered.some(b => /all street/i.test(b.textContent)), "n=" + filtered.length);
-    const streetKey = (filtered.find(b => /all street/i.test(b.textContent)) || qa('[data-est-street]')[0]).getAttribute("data-est-street");
-    (filtered.find(b => b.getAttribute("data-est-street") === streetKey) || qa('[data-est-street]')[0]).click();
+    setInput('[data-est-street-q]', "martinez");
+    await waitFor(() => qa('[data-est-street]').length > 0, 30, ESP);
+    const filtered = qa('[data-est-street]');
+    chk("street-search-filters-list", filtered.length === 2 && filtered.every(b => /martinez/i.test(b.textContent) && /per sqm|no residential rate/.test(b.textContent)), "n=" + filtered.length);
+    setInput('[data-est-street-q]', "f martinez street");
+    chk("street-search-forgives-dots-and-street", qa('[data-est-street]').map(b => b.getAttribute("data-est-street")).join() === "f martinez st", qa('[data-est-street]').map(b => b.textContent).join());
+    qa('[data-est-street]')[0].click();
     await wait(120);
-    chk("street-clicked-from-search-selects", !!q('[data-est-street-q]') && String(q('[data-est-street-q]').value).toLowerCase() === "all street" && !!estApi()._state().streetKey && !estApi()._state().allOther, "value=" + ((q('[data-est-street-q]') || {}).value || ""));
-    setInput('[data-est-street-q]', "all street");
+    chk("street-clicked-from-search-selects", /^f\.? martinez st$/i.test(q('[data-est-street-q]').value) && estApi()._state().streetKey === "f martinez st" && !estApi()._state().allOther && /F\.? Martinez St/.test(q('[data-vg-street-now]').textContent), "value=" + q('[data-est-street-q]').value + " key=" + estApi()._state().streetKey);
+    setInput('[data-est-street-q]', "zzzz");
+    chk("street-no-match-says-what-to-do", !estApi()._state().streetKey && /No street by that name/.test(q('[data-est-street-list]').textContent), q('[data-est-street-list]').textContent);
+    setInput('[data-est-street-q]', "martinez");
     chk("street-list-has-combobox-semantics", q('[data-est-street-q]').getAttribute("aria-controls") === "sf-est-street-options", "");
     q('[data-est-street-q]').dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
     chk("street-keyboard-highlight", !!q('.sf-est-street-opt.keyboard-focus') && !!q('[data-est-street-q]').getAttribute("aria-activedescendant"), "");
     q('[data-est-street-q]').dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     await wait(80);
-    chk("street-keyboard-selects", !!estApi()._state().streetKey && !estApi()._state().allOther, "");
-    setValue('[data-est-class]', "CR");
-    chk("class-select-offers-commercial", Array.from(q('[data-est-class]').options).some(o => o.value === "CR"), "opts=" + q('[data-est-class]').options.length);
+    chk("street-keyboard-selects", /martinez st$/.test(estApi()._state().streetKey) && !estApi()._state().allOther, estApi()._state().streetKey);
+    /* Baclaran has four, so they stand in view as buttons */
+    setValue('[data-est-barangay]', "BACLARAN");
+    chk("few-streets-are-buttons", !q('[data-est-street-q]') && qa('[data-est-street]').length === 4 && !estApi()._state().streetKey, "n=" + qa('[data-est-street]').length);
+    q('[data-est-street="all street"]').click();
+    chk("street-button-selects", estApi()._state().streetKey === "all street" && q('[data-est-street="all street"]').getAttribute("aria-pressed") === "true" && document.activeElement === q('[data-est-street="all street"]'), "key=" + estApi()._state().streetKey);
+    q('[data-est-class][value="CR"]').click();
+    chk("class-cards-offer-commercial", estApi()._state().classification === "CR" && qa('[data-est-class]').length === 4 && /₱/.test(q('[data-est-class][value="CR"]').closest("label").textContent), "class=" + estApi()._state().classification);
     setInput('[data-est-area]', "200");
     const corner = q('[data-est-corner]');
     if (corner && !corner.checked) { corner.checked = true; corner.dispatchEvent(new Event("change", { bubbles: true })); }
@@ -177,6 +187,9 @@ function setInput(sel, v) { const e = q(sel); e.value = v; e.dispatchEvent(new E
     chk("depth1-reconciles", estApi().core.integrityCheck(rD1).ok, "");
     const e1 = await estimateExpected(stateOpts());
     chk("total-matches-core", MONEY(rD1.total) === MONEY(e1.total), "dom=" + MONEY(rD1.total) + " core=" + MONEY(e1.total));
+    /* the long report waits in a fold at the foot of the page since 2026-12-29 */
+    chk("report-waits-in-a-closed-fold", !!q(".vgs-all") && !q(".vgs-all").open && /Every figure, source and limit/.test(q(".vgs-all > summary").textContent), "");
+    q(".vgs-all").open = true;
     chk("corner-note-shown", /corner lot \(\+2.5%\)/.test(document.body.innerText), "");
     chk("bir-reference-still-shown", !!q('.sf-est-bir-primary') && /Official BIR zonal reference/.test(q('.sf-est-bir-primary').textContent) && /\/sqm/.test(q('.sf-est-bir-primary').textContent), "txt=" + ((q('.sf-est-bir-primary') || { textContent: "" }).textContent));
     chk("hidden-values-absent-everywhere", !/Indicative guide range/.test(document.body.innerText) && !/Factor-based guide estimate/.test(document.body.innerText), "");
@@ -192,12 +205,11 @@ function setInput(sel, v) { const e = q(sel); e.value = v; e.dispatchEvent(new E
     chk("provenance-avoids-pvs-claim", !/PVS\s*105/.test(provTxt) && !/PVS[- ]compliant/i.test(provTxt), "");
     chk("per-sqm-shown", !!q('.sf-est-per') && /sqm/.test(q('.sf-est-per').textContent), "");
     chk("bir-value-shown-separately", !!q('.sf-est-bir-primary') && /Official BIR zonal reference/.test(q('.sf-est-bir-primary').textContent) && /tax reference/.test(q('.sf-est-bir-primary').textContent), "");
-chk("central-estimate-and-range-in-summary", !!q('.sf-est-result-summary') && !!q('.sf-est-result-value') && /Central planning estimate/.test(q('.sf-est-result-summary').textContent) && /Planning range/.test(q('.sf-est-result-summary').textContent), "");
+chk("central-estimate-and-range-in-summary", !!q('.sf-est-result-summary') && !!q('.sf-est-result-value') && /could sell for about|rough first idea/i.test(q('.sf-est-result-summary').textContent) && /Plan for anywhere from ₱[\d.,]+( million)? to ₱[\d.,]+/.test(q('.sf-est-result-summary').textContent) && /not an appraisal or an offer/.test(q('.sf-est-result-summary').textContent), q('.sf-est-result-summary').textContent.slice(0, 200));
     chk("central-estimate-amount-matches-core", q('.sf-est-result-value').textContent === MONEY(rD1.marketGuideEstimate), q('.sf-est-result-value').textContent);
     chk("estimate-result-is-large", !!q('.sf-est-result-value') && parseFloat(getComputedStyle(q('.sf-est-result-value')).fontSize) >= 40, "font=" + (q('.sf-est-result-value') && getComputedStyle(q('.sf-est-result-value')).fontSize));
     chk("asking-price-amount-is-large", !!q('.sf-est-result-value') && parseFloat(getComputedStyle(q('.sf-est-result-value')).fontSize) >= 32, "font=" + (q('.sf-est-result-value') && getComputedStyle(q('.sf-est-result-value')).fontSize));
     const reportText = (q('.sf-est-report') || { textContent: "" }).textContent;
-     chk("guide-section-label", /Full report/.test(document.body.innerText), "");
      chk("pricing-strategy-has-no-duplicate-asking-card", qa('[data-est-pricing-body] .sf-est-recommended-ask').length === 0 && qa('.sf-est-result-summary .sf-est-recommended-ask').length === 0, "pricing-body cards=" + qa('[data-est-pricing-body] .sf-est-recommended-ask').length);
       chk("computed-cards-open-without-contact", qa('.sf-est-price-lock').length === 0 && /Transaction taxes/.test(q('[data-est-pricing-body]').textContent) && /₱/.test(q('[data-est-pricing-body]').textContent), "");
     chk("taxes-fees-commissions-shown", /Taxes, fees & commissions/.test(reportText) && /Broker commission/.test(reportText), "");
@@ -255,9 +267,8 @@ chk("report-six-groups", qa('.sf-est-rsec').length === 6, "n=" + qa('.sf-est-rse
     await wait(150);
     q('[data-est-screen="1"] [data-est-street-fallback]').click();
     await wait(90);
-    const cs2 = q('[data-est-class]');
-    chk("class-select-offers-residential", Array.from(cs2.options).some(o => o.value === "RR"), "opts=" + Array.from(cs2.options).map(o => o.value).join(","));
-    setValue('[data-est-class]', "RR");
+    q('[data-est-class][value="RR"]').click();
+    chk("class-cards-offer-residential", estApi()._state().classification === "RR", "class=" + estApi()._state().classification);
     setInput('[data-est-area]', "100");
     q('[data-est-next]').click();
     await waitFor(() => q('[data-est-screen="2"]'), 30, ESP);
@@ -289,7 +300,7 @@ chk("report-six-groups", qa('.sf-est-rsec').length === 6, "n=" + qa('.sf-est-rse
     chk("house-available", rH && rH.available, "");
     chk("house-total-matches-core", MONEY(rH.total) === MONEY(eH.total), "dom=" + MONEY(rH.total) + " core=" + MONEY(eH.total));
     chk("house-improvement-included", rH && rH.improvement === eH.improvement && rH.improvement > 0, "imp=" + (rH && rH.improvement));
-    qa('.sf-est-rsec')[1].open = true;
+    q('.vgs-all').open = true; qa('.sf-est-rsec')[1].open = true;
     chk("house-report-shows-house-value", /House value/.test(document.body.innerText), "");
     chk("seller-net-proceeds-shown", /estimated net proceeds/.test((q('.sf-est-report') || { textContent: "" }).textContent), "");
 

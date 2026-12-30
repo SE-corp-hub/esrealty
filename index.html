@@ -24,7 +24,9 @@
   <link rel="stylesheet" href="css/reboot-shim.css">
   <link rel="stylesheet" href="css/storefront-legacy.css">
   <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/office.css">
   <link rel="stylesheet" href="css/estimator.css">
+  <link rel="stylesheet" href="css/value_guide.css">
   <link rel="stylesheet" href="css/storefront.css">
 
   <!-- Some browsers, for example inside another app or with all cookies blocked, refuse storage. The whole site stopped there: it now keeps things in memory until the page closes. -->
@@ -58,6 +60,9 @@
   <script src="js/value_guide_evidence.js" defer></script>
   <script src="js/value_guide_reference.js" defer></script>
   <script src="js/value_guide_ui.js" defer></script>
+  <script src="js/value_guide_draw.js" defer></script>
+  <script src="js/value_guide_tools.js" defer></script>
+  <script src="js/value_guide_studio.js" defer></script>
   <script src="js/estimator.js" defer></script>
 <script src="js/value_guide_tax.js" defer></script>
 <script src="js/value_guide_pdf.js" defer></script>
@@ -67,6 +72,7 @@
 <script src="js/lead_import.js" defer></script>
 <script src="js/xlsx_lite.js" defer></script>
   <script src="js/agent_next.js" defer></script>
+<script src="js/office_shell.js" defer></script>
 <script src="js/app.min.js" defer></script>
   <script>(function(){var t=0;var intv=setInterval(function(){t+=500;if(window.__ESREALTY_READY){clearInterval(intv);return;}if(t>12000){document.body.classList.remove("preload");clearInterval(intv);}},500);})();</script>
 </head>
@@ -248,8 +254,11 @@
         </div>
       </div>
     </nav>
+    <!-- The six-item menu (js/office_shell.js). When it is on, #nav above is hidden, not removed. -->
+    <nav class="office-nav hidden" id="office-nav" aria-label="Main menu"></nav>
 
     <div class="sidebar-footer">
+      <button class="link-btn office-switch hidden" id="office-switch" type="button">Use the old menu</button>
       <div class="loan-mini">
         <div class="loan-mini-head">Portfolio Value</div>
         <div class="loan-mini-val" id="side-portfolio-value">₱0</div>
@@ -283,6 +292,13 @@
       <button class="icon-btn menu-btn" id="menu-btn" type="button" title="Toggle menu" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false"><span data-ic="menu"></span></button>
       <div class="topbar-title" id="topbar-title" data-testid="topbar-title">Dashboard</div>
       <div class="topbar-actions">
+        <div class="office-tools hidden" id="office-tools">
+          <button class="office-search" id="office-search" type="button" aria-label="Search the back office"><span data-ic="search"></span><span class="office-search-text">Search name, phone or address</span></button>
+          <div class="office-add-wrap">
+            <button class="office-add" id="office-add" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="office-add-menu" aria-label="Add something new"><span data-ic="plus"></span><span class="office-add-text">Add</span></button>
+            <div class="office-add-menu hidden" id="office-add-menu" role="menu" aria-label="Add"></div>
+          </div>
+        </div>
               <div class="notif-wrap hidden" id="notif-wrap">
         <button class="icon-btn" id="notif-bell" title="Notifications"><span data-ic="bell"></span><span class="notif-badge hidden" id="notif-badge"></span></button>
         <div class="notif-panel hidden" id="notif-panel"></div>
@@ -301,6 +317,7 @@
     </header>
 
     <div class="offline-banner hidden" id="offline-banner" role="status">You are offline. Changes you make now may not be saved until your connection is back.</div>
+    <div class="office-tabs hidden" id="office-tabs"></div>
     <div class="content" id="content" data-module="view" data-testid="content"></div>
     <!-- Bottom tab bar on phones: built per role by renderTabbar() in js/app.js;
          buttons carry data-tab-view (not data-view) so the sidebar stays the
