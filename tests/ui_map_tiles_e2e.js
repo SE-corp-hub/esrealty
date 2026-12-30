@@ -11,7 +11,8 @@ async function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
     window.__msLog.push("loggedIn=" + (document.querySelector("#sidebar").classList.contains("hidden") === false));
     const navAppraisal = document.querySelector('#nav [data-view="appraisal"], [data-view="appraisal"].nav-item, .nav-dropdown-item[data-view="appraisal"]');
     window.__msLog.push("nav-appraisal=" + !!navAppraisal);
-    if (navAppraisal) { navAppraisal.click(); await wait(3000); }
+    if (navAppraisal) { navAppraisal.click(); await wait(2000); }
+    { const start = document.querySelector("#ap-reset"); if (start) { start.click(); await wait(400); } }
     const detailsTab = document.querySelector('[data-atab="details"]');
     if (detailsTab) { detailsTab.click(); await wait(3000); }
     const mapEl = document.querySelector("#ap-map");

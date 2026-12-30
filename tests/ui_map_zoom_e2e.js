@@ -15,7 +15,8 @@ async function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
     // go to appraisal details
     const nav2 = document.querySelector('#nav [data-view="appraisal"], [data-view="appraisal"].nav-item');
     if (nav2) nav2.click();
-    await wait(2500);
+    await wait(2000);
+    { const start = document.querySelector("#ap-reset"); if (start) { start.click(); await wait(400); } }
     const detailsTab = document.querySelector('[data-atab="details"]');
     if (detailsTab) detailsTab.click();
     await wait(3000);

@@ -12,8 +12,10 @@ async function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
     const nav = document.querySelector('#nav [data-view="appraisal"], [data-view="appraisal"].nav-item, .nav-dropdown-item[data-view="appraisal"]');
     window.__msLog.push("nav-appraisal=" + !!nav);
     if (nav) { nav.click(); await wait(2500); }
+    { const start = document.querySelector("#ap-reset"); if (start) { start.click(); await wait(400); } }
     const detailsTab = document.querySelector('[data-atab="details"]');
-    if (detailsTab) { detailsTab.click(); await wait(3000); }
+    if (detailsTab) { detailsTab.click(); await wait(2500); }
+    { const fold = document.querySelector("[data-appr-plot]"); if (fold && !fold.open) { fold.querySelector("summary").click(); await wait(500); } }
     const mapEl = document.querySelector("#ap-plot");
     chk("map-rendered", !!mapEl, "ap-plot=" + !!mapEl);
     chk("pin-map-rendered", !!document.querySelector("#ap-map"), "ap-map exists");
@@ -59,7 +61,7 @@ async function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
       const rows = table.querySelectorAll("tbody tr").length;
       chk("corner-table-row-count", rows >= 5, "rows=" + rows);
       const head = document.querySelector("#ap-plot-corners .plot-corner-head") || {};
-      chk("corner-table-head", /Corner table/.test(head.textContent || ""), "head present");
+      chk("corner-table-head", /The corners/.test(head.textContent || ""), "head present");
       const latInputs = table.querySelectorAll("tbody input.plot-clat").length;
       chk("editable-lat-input", latInputs >= 4, "lat inputs=" + latInputs);
       const copyBtn = document.querySelector("#ap-plot-ccopy");

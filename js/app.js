@@ -20,6 +20,8 @@
   const AUDIT = window.ESREALTY_AUDIT || null;
   /* The words and rules of the Tools and Office pages (js/office_desk.js). */
   const DESK = window.ESREALTY_OFFICE_DESK || null;
+  /* The Investment check (js/office_invest.js): its steps, its words and how its pages look. */
+  const INVEST = window.ESREALTY_OFFICE_INVEST || null;
   /* CRM Autopilot "What next" reasoning (js/agent_next.js) — falls back inline
    * so the raw harness and cold loads never depend on the script. */
   const NEXT = window.ESREALTY_NEXT || null;
@@ -1862,11 +1864,11 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
 
   function freshDeal() {
     return {
-      property: { name: "", region: "", province: "", city: "", barangay: "", address: "", lat: "", lng: "", landPolygon: [], plotArea: 0, lotArea: 200, frontage: 10, depth: 20, roadWidth: 8, roadType: "Barangay Road", landUse: "Residential", zoning: "Residential", floodRisk: "Low", propertyType: "Vacant Lot", titleKind: "", titleNo: "", lotNo: "", surveyNo: "", registryDeeds: "", structureType: "House", structures: [], yearBuilt: 0, floors: 1, existingFloorArea: 0, condition: "Good", improvementValue: 0, incomeGenerating: "No", monthlyIncome: 0, marketValuePerSqm: 0, birZonalPerSqm: 0, growthRate: 0.07, utilities: { Electricity: true, Water: true, Internet: true, Sewer: false } },
-      purchase: { price: 4000000, negotiatedPrice: 3800000, sellerType: "Owner", taxes: 0, transferFees: 60000, legalFees: 50000, surveyCost: 30000, miscCost: 25000 },
+      property: { name: "", region: "", province: "", city: "", barangay: "", address: "", lat: "", lng: "", landPolygon: [], plotArea: 0, lotArea: 0, frontage: 0, depth: 0, roadWidth: 0, roadType: "Barangay Road", landUse: "Residential", zoning: "Residential", floodRisk: "Low", propertyType: "Vacant Lot", titleKind: "", titleNo: "", lotNo: "", surveyNo: "", registryDeeds: "", structureType: "House", structures: [], yearBuilt: 0, floors: 1, existingFloorArea: 0, condition: "Good", improvementValue: 0, incomeGenerating: "No", monthlyIncome: 0, marketValuePerSqm: 0, birZonalPerSqm: 0, growthRate: 0.07, utilities: { Electricity: true, Water: true, Internet: true, Sewer: false } },
+      purchase: { price: 0, negotiatedPrice: 0, sellerType: "Owner", taxes: 0, transferFees: 60000, legalFees: 50000, surveyCost: 30000, miscCost: 25000 },
       financing: { type: "Bank Loan", loanPct: 60, interestRate: 7.5, years: 15 },
 development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far: 1.5, floorArea: 0, buildMonths: 14, siteDevPct: 8, profFeesPct: 6, permits: 150000, contingencyPct: 10, marketing: 0, amenities: 0, lots: 0, lotSqm: 0, roadPct: 20, openSpacePct: 10, lotDevCostPerSqm: 0, projectBudget: 0, units: 0, floors: 0, mixResPct: 0, carryingMonthly: 0, siteFront: 0, siteDepth: 0, siteSetF: 7, siteSetS: 2, unitWidth: 8, unitDepth: 15 },
-       sales: { saleMode: "sell", sellPricePerSqm: 115000, landSellPricePerSqm: 22000, rentalRatePerSqm: 450, units: 6, saleablePct: 82, leasablePct: 70, occupancyPct: 90, opCostPct: 25, capRate: 0, appreciationRate: 7, holdYears: 10, sellingCostPct: 5, cgtPct: 6, dstPct: 1.5, registrationFeePct: 0.25, notarialFeePct: 0.5, cgtAmount: 0, dstAmount: 0, transferTaxAmount: 0, registrationFeeAmount: 0, notarialFeeAmount: 0, brokerPct: 3, vatPct: 0, discountRate: 10, unitPrice: 0, reservationFee: 20000, downPct: 10, dpTermMo: 24, velocity: 5, cancelPct: 5 },
+       sales: { saleMode: "sell", sellPricePerSqm: 0, landSellPricePerSqm: 0, rentalRatePerSqm: 0, units: 0, saleablePct: 82, leasablePct: 70, occupancyPct: 90, opCostPct: 25, capRate: 0, appreciationRate: 7, holdYears: 10, sellingCostPct: 5, cgtPct: 6, dstPct: 1.5, registrationFeePct: 0.25, notarialFeePct: 0.5, cgtAmount: 0, dstAmount: 0, transferTaxAmount: 0, registrationFeeAmount: 0, notarialFeeAmount: 0, brokerPct: 3, vatPct: 0, discountRate: 10, unitPrice: 0, reservationFee: 20000, downPct: 10, dpTermMo: 24, velocity: 5, cancelPct: 5 },
       location: { nearby: {}, accessibilityScore: 60, trafficScore: 40, populationScore: 60, futureDevScore: 60, competitionScore: 40, commercialGrowthScore: 60 },
       building: { constructionType: "CHB / Masonry" },
       comparables: [],
@@ -1879,7 +1881,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     d.purchase = { price: 4500000, negotiatedPrice: 4200000, sellerType: "Owner", taxes: 0, transferFees: 67500, legalFees: 55000, surveyCost: 35000, miscCost: 30000 };
     d.financing = { type: "Bank Loan", loanPct: 60, interestRate: 7.5, years: 15 };
     d.development = Object.assign(d.development, { devType: "Townhouse", constCostPerSqm: 38000, far: 1.5, buildMonths: 14 });
-    d.sales = Object.assign(d.sales, { saleMode: "sell", sellPricePerSqm: 115000, units: 6, occupancyPct: 92 });
+    d.sales = Object.assign(d.sales, { saleMode: "sell", sellPricePerSqm: 115000, landSellPricePerSqm: 22000, rentalRatePerSqm: 450, units: 6, occupancyPct: 92 });
     d.location = Object.assign(d.location, { nearby: { "School": true, "Bank": true, "Market": true, "Church": true, "Restaurant": true, "Mall": true, "Transit": true }, accessibilityScore: 78, populationScore: 70, futureDevScore: 80, commercialGrowthScore: 75 });
     d.comparables = [
       { id: "wc-1", type: "Sale", address: "Brgy. San Juan, near Imus City Hall", city: "Imus", price: 4700000, floorArea: 0, lotArea: 240, date: "2026-01-15", source: "Broker" },
@@ -1889,42 +1891,17 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     return d;
   }
 
-  /* Per Development Type input sets — the wizard only shows the fields relevant to the selected type.
-   * Each entry: title (section header), note (AI banner), fields: [key, label, suffix] on development.*/
-  const DEV_FIELD_SETS = {
-    "Vacant Lot": { title: "Land — no construction", note: "Hold as raw land: development cost is limited to fees, contingency and marketing. No building inputs are needed.", fields: [] },
-    "Townhouse": { title: "Townhouse — residential units", note: "Compact attached units on individual lots; revenue comes from selling the units.", fields: [["units", "Number of Units", ""], ["floorArea", "Total Floor Area to Build", "sqm"], ["constCostPerSqm", "Construction Cost / sqm", "₱"], ["buildMonths", "Construction Months", "mos"], ["siteDevPct", "Site Development (%)", "%"], ["profFeesPct", "Professional Fees (%)", "%"]] },
-    "Apartment": { title: "Apartment — multi-unit rental", note: "Multi-unit rental building; revenue comes from monthly rent on the leasable units.", fields: [["units", "Number of Units", ""], ["floors", "Number of Floors", ""], ["floorArea", "Total Floor Area to Build", "sqm"], ["constCostPerSqm", "Construction Cost / sqm", "₱"], ["buildMonths", "Construction Months", "mos"], ["siteDevPct", "Site Development (%)", "%"], ["profFeesPct", "Professional Fees (%)", "%"]] },
-    "Shophouse": { title: "Shophouse — retail ground + residential above", note: "Commercial ground floor with residential floors above; revenue blends rents and unit sales.", fields: [["units", "Number of Units", ""], ["floors", "Number of Floors", ""], ["floorArea", "Total Floor Area to Build", "sqm"], ["constCostPerSqm", "Construction Cost / sqm", "₱"], ["buildMonths", "Construction Months", "mos"], ["siteDevPct", "Site Development (%)", "%"], ["profFeesPct", "Professional Fees (%)", "%"]] },
-    "Commercial": { title: "Commercial — rentable spaces", note: "Rentable commercial spaces; revenue comes from leases on the leasable floor area.", fields: [["floors", "Number of Floors", ""], ["floorArea", "Total Floor Area to Build", "sqm"], ["constCostPerSqm", "Construction Cost / sqm", "₱"], ["buildMonths", "Construction Months", "mos"], ["siteDevPct", "Site Development (%)", "%"], ["profFeesPct", "Professional Fees (%)", "%"]] },
-    "Warehouse": { title: "Warehouse — storage / logistics", note: "Industrial warehouse floor area; typically a lower construction cost per sqm.", fields: [["floors", "Number of Floors", ""], ["floorArea", "Total Floor Area to Build", "sqm"], ["constCostPerSqm", "Construction Cost / sqm", "₱"], ["buildMonths", "Construction Months", "mos"], ["siteDevPct", "Site Development (%)", "%"], ["profFeesPct", "Professional Fees (%)", "%"]] },
-    "Mixed Use": { title: "Mixed Use — residential + commercial", note: "Combines residential and commercial; revenue blends rentals and sales across both components.", fields: [["mixResPct", "Residential Share of Floor Area (%)", "%"], ["floorArea", "Total Floor Area to Build", "sqm"], ["constCostPerSqm", "Construction Cost / sqm", "₱"], ["buildMonths", "Construction Months", "mos"], ["siteDevPct", "Site Development (%)", "%"], ["profFeesPct", "Professional Fees (%)", "%"]] },
-    "Subdivision": { title: "Subdivision — lot development", note: "Costs are based on <b>lot development cost × gross lot area</b>; revenue comes from selling the <b>net saleable lots</b> after roads &amp; open space are set aside.", fields: [["lots", "Number of Residential Lots", ""], ["lotSqm", "Typical Lot Size", "sqm"], ["roadPct", "Roads & Right-of-Way (%)", "%"], ["openSpacePct", "Parks & Open Space (%)", "%"], ["lotDevCostPerSqm", "Lot Development Cost / sqm", "₱"], ["buildMonths", "Development Period", "mos"], ["profFeesPct", "Professional Fees (%)", "%"]] },
-    "Subdivision + Shophouse": { title: "Subdivision + Shophouse — lots and finished retail units", note: "Develop roads and open space, reserve selected lots for shophouses, then sell both the remaining lots and finished shophouse floor area.", fields: [["lots", "Planned Lots", ""], ["lotSqm", "Typical Lot Size", "sqm"], ["shophouseLots", "Lots Reserved for Shophouses", ""], ["floorArea", "Total Shophouse Floor Area", "sqm"], ["roadPct", "Roads & Right-of-Way (%)", "%"], ["openSpacePct", "Parks & Open Space (%)", "%"], ["lotDevCostPerSqm", "Lot Development Cost / sqm", "₱"], ["constCostPerSqm", "Shophouse Construction Cost / sqm", "₱"], ["buildMonths", "Development Period", "mos"]] }
-  };
-
   const DEVELOPMENT_GOALS = [["custom", "Custom plan"]].concat(Object.keys(C.SCENARIOS).map(k => [k, C.SCENARIOS[k].label]));
   function developmentSalesProfile(type, goal) {
     const goalModes = { buyhold: "rent", develop_sell: "sell", apartment: "rent", shophouse: "hybrid", subdivide: "sell", raw_land: "sell", commercial: "rent", mixed: "hybrid" };
     const typeModes = { "Vacant Lot": "sell", "Townhouse": "sell", "Apartment": "rent", "Shophouse": "hybrid", "Commercial": "rent", "Warehouse": "rent", "Mixed Use": "hybrid", "Subdivision": "sell", "Subdivision + Shophouse": "sell" };
-    const saleLabel = type === "Vacant Lot" ? "Land Selling Price / sqm" : type === "Subdivision" ? "Selling Price / Net Saleable sqm" : type === "Subdivision + Shophouse" ? "Shophouse Selling Price / sqm" : "Selling Price / sqm";
-    const unitLabel = type === "Subdivision" ? "Number of Saleable Lots" : type === "Subdivision + Shophouse" ? "Total Lots / Shophouses for Sale" : "Number of Units";
-    const rentLabel = type === "Apartment" ? "Apartment Rent / sqm/mo" : type === "Commercial" ? "Commercial Lease Rate / sqm/mo" : type === "Warehouse" ? "Warehouse Lease Rate / sqm/mo" : "Rental Rate / sqm/mo";
-    return { saleMode: goalModes[goal] || typeModes[type] || "sell", saleLabel, unitLabel, rentLabel };
+    return { saleMode: goalModes[goal] || typeModes[type] || "sell" };
   }
   function syncSalesToDevelopment(d) {
     const dev = d.development, profile = developmentSalesProfile(dev.devType, dev.goal);
     d.sales.saleMode = profile.saleMode;
     if (dev.devType === "Subdivision" || dev.devType === "Subdivision + Shophouse") d.sales.units = dev.lots;
     else if (dev.units > 0) d.sales.units = dev.units;
-  }
-  function developmentSalesSummary(d) {
-    const dev = d.development, type = dev.devType;
-    if (type === "Subdivision") return C.numFmt(dev.lots) + " saleable lots · " + C.numFmt(dev.lotSqm) + " sqm typical lot size";
-    if (type === "Subdivision + Shophouse") return C.numFmt(Math.max(0, dev.lots - dev.shophouseLots)) + " lot-sale allocation + " + C.numFmt(dev.shophouseLots) + " shophouse lot(s) · " + C.numFmt(dev.floorArea) + " sqm shophouse floor area";
-    if (dev.units > 0 && dev.floorArea > 0) return C.numFmt(dev.units) + " units · " + C.numFmt(Math.round(dev.floorArea / dev.units)) + " sqm average floor area per unit";
-    if (dev.floorArea > 0) return C.numFmt(dev.floorArea) + " sqm total floor area · " + C.numFmt(dev.floors || 1) + " floor" + (C.num(dev.floors, 1) === 1 ? "" : "s");
-    return C.numFmt(d.property.lotArea) + " sqm land area";
   }
   function applyDevelopmentPreset(d, goal, selectedType) {
     const scenario = goal && goal !== "custom" ? C.SCENARIOS[goal] : null;
@@ -1954,7 +1931,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     return '<div class="field col-12"><label>On the map</label>' +
       '<div class="map-search"><input class="input" id="' + id + '-q" type="text" placeholder="Search a town or street" aria-label="Search a town or street"><button class="btn btn-ghost btn-sm" id="' + id + '-btn" type="button">' + icon("pin", 13) + ' Find</button></div>' +
       '<div class="map-picker" id="' + id + '"></div>' +
-      '<div class="map-coords" id="' + id + '-coords">' + (hasPin ? 'Pin: Latitude <b>' + esc(lat) + '</b> &middot; Longitude <b>' + esc(lng) + '</b>' : 'Tap the map to drop a pin on the property.') + '</div></div>';
+      '<div class="map-coords" id="' + id + '-coords">' + (hasPin ? 'Pin: Latitude <b>' + esc(lat) + '</b>, Longitude <b>' + esc(lng) + '</b>' : 'Tap the map to drop a pin on the property.') + '</div></div>';
   }
   function plotMapHtml(id, polygon, area) {
     const pts = (polygon && polygon.length) ? polygon : [];
@@ -1962,7 +1939,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       '<div class="plot-syncbar"><button type="button" class="btn btn-ghost btn-sm" id="' + id + '-syncpin">' + icon("pin", 12) + ' Go to the pin</button></div>' +
       '<div class="map-picker" id="' + id + '"></div>' +
       '<div class="plot-status" id="' + id + '-plot">' + (pts.length >= 3
-        ? '<b>' + pts.length + ' corners</b> plotted &middot; area &asymp; <b>' + C.fmtNum(Math.round(polygonAreaM2(pts))) + ' sqm</b>'
+        ? '<b>' + pts.length + ' corners</b>, about <b>' + C.fmtNum(Math.round(polygonAreaM2(pts))) + ' sqm</b>'
         : '<span class="dim">No corners yet. Tap them on the map.</span>') + '</div>' +
       '<div class="plot-corners" id="' + id + '-corners"></div></div>';
   }
@@ -2165,7 +2142,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
   
   function fetchNearbyCounts(lat, lng, cb, errCb) {
     var statusEl = document.getElementById("wz-ai-loc-status");
-    if (statusEl) statusEl.textContent = "Scanning nearby establishments via Overpass…";
+    if (statusEl) statusEl.textContent = "Looking around. This can take a minute.";
     fetchNearbyDirect(lat, lng, cb, errCb, statusEl);
   }
     const OVERPASS_MIRRORS = [
@@ -2183,12 +2160,10 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     function tryMirror(mIdx) {
       if (mIdx >= OVERPASS_MIRRORS.length) {
         NEARBY_CATEGORY_QUERIES.forEach(function (c) { if (res.found[c[0]] > 0) res.present++; });
-        if (statusEl) statusEl.textContent = res.present > 0 ? "Scan complete — " + res.present + " nearby type(s) found." : "Scan complete — no nearby data found for this location.";
         if (res.present > 0) cb(res); else if (errCb) errCb(); else cb(res);
         return;
       }
-      var mirrorNames = ["Overpass", "Kumi", "LZ4"];
-      if (statusEl) statusEl.textContent = "Scanning nearby via " + (mirrorNames[mIdx] || "mirror " + mIdx) + "…";
+      if (statusEl && mIdx) statusEl.textContent = "Still looking. The first map service did not answer.";
       var ctl = new AbortController();
       var timer = setTimeout(function () { ctl.abort(); }, 35000);
       fetch(OVERPASS_MIRRORS[mIdx], {
@@ -2206,7 +2181,6 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
             res.found[NEARBY_CATEGORY_QUERIES[k][0]] = count;
           });
           NEARBY_CATEGORY_QUERIES.forEach(function (c) { if (res.found[c[0]] > 0) res.present++; });
-          if (statusEl) statusEl.textContent = "Scan complete — " + res.present + " nearby type(s) found.";
           cb(res);
         })
         .catch(function (e) {
@@ -2243,27 +2217,6 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       loc.futureDevScore = C.clamp(38 + n("Transit") * 11 + n("Mall") * 8 + n("Hospital") * 6 + n("Bank") * 5, 30, 92);
       loc.competitionScore = C.clamp(20 + n("Restaurant") * 8 + n("Mall") * 10 + n("Market") * 6 + n("Convenience Store") * 4, 20, 85);
       loc.commercialGrowthScore = C.clamp(30 + n("Transit") * 9 + n("Mall") * 9 + n("Bank") * 6 + n("Market") * 7 + n("Restaurant") * 4, 30, 95);
-      var tags = [];
-      if (nc["School"] >= 3) tags.push("University District"); else if (nc["School"] >= 1) tags.push("School Zone");
-      if (nc["Hospital"] >= 2) tags.push("Medical Hub"); else if (nc["Hospital"] >= 1) tags.push("Healthcare Access");
-      if (nc["Mall"] >= 1 || nc["Restaurant"] >= 5) tags.push("Commercial Center"); else if (nc["Restaurant"] >= 2) tags.push("Dining Hub");
-      if (nc["Transit"] >= 3) tags.push("Transit Hub"); else if (nc["Transit"] >= 1) tags.push("Commuter-Friendly");
-      if (nc["Convenience Store"] >= 2 && nc["Market"] >= 1) tags.push("Daily Essentials");
-      if (nc["Church"] >= 2) tags.push("Community Area");
-      if (tags.length === 0) tags.push("Developing Area");
-      loc.neighborhoodTags = tags;
-      var hl = [];
-      ["School","Hospital","Bank","Mall","Restaurant","Market","Transit","Gas Station","Convenience Store","Church"].forEach(function (k) {
-        if (nc[k] > 0) hl.push(nc[k] + " " + k + (nc[k] > 1 ? "s" : ""));
-      });
-      loc.highlights = hl;
-      var risks = [];
-      if (nc["Hospital"] === 0) risks.push("No hospital within 1 km");
-      if (nc["Transit"] === 0) risks.push("No public transit access");
-      if (nc["School"] === 0 && nc["Convenience Store"] === 0) risks.push("Limited daily amenities");
-      if (nc["Bank"] === 0) risks.push("No bank or ATM nearby");
-      if (nc["Restaurant"] === 0 && nc["Market"] === 0) risks.push("No dining or market options");
-      loc.riskFlags = risks;
     }
     if (!C.num(p.marketValuePerSqm, 0) && p.city) p.marketValuePerSqm = D.benchmarkFor(p.city);
     loc.analysis = {
@@ -2276,28 +2229,20 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
   function runWizardLocationAnalysis() {
     const d = gatherDeal();
     const lat = C.num(d.property.lat), lng = C.num(d.property.lng);
-    if (!isFinite(lat) || !isFinite(lng) || !lat || !lng) { toast("Drop a pin on the map first, then analyze", "err"); return; }
+    if (!isFinite(lat) || !isFinite(lng) || !lat || !lng) { toast("Drop a pin on the map first", "err"); return; }
     const btn = $("#wz-ai-loc"), status = $("#wz-ai-loc-status");
-    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Analyzing…'; }
-    if (status) status.innerHTML = "Scanning address + nearby establishments in parallel…";
-    var revResult = null, countsResult = null, countryChecked = false;
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Looking'; }
+    let revResult = null, countsResult = null;
     function tryFinish() {
       if (revResult === null || countsResult === null) return;
-      if (btn) { btn.disabled = false; btn.innerHTML = icon("spark", 14) + ' Analyze Location from Map'; }
-      var country = revResult && revResult.address ? String(revResult.address.country_code || "").toLowerCase() : "";
+      if (btn) { btn.disabled = false; btn.innerHTML = icon("search", 15) + " Look around this place"; }
+      const country = revResult && revResult.address ? String(revResult.address.country_code || "").toLowerCase() : "";
       if (country && country !== "ph") {
-        if (status) status.textContent = "The pin appears to be outside the Philippines. Move it to the property location and try again.";
-        toast("Move the pin to a Philippine property location before analyzing", "err");
+        if (status) status.textContent = "This pin is outside the Philippines. Move it to the property.";
         return;
       }
       applyWizardLocationAnalysis(d, revResult, countsResult);
       save(); render();
-      var found = countsResult.present || 0;
-      if (found > 0) {
-        toastHtml("Location analysis complete — <b>" + found + "</b> nearby type(s) found, scores updated", "ok");
-      } else {
-        toast("Address resolved — no nearby OpenStreetMap data found for this pin. Scores set to defaults.", "info");
-      }
     }
     reverseGeocodePin(lat, lng, rev => { revResult = rev || {}; tryFinish(); });
     fetchNearbyCounts(lat, lng, counts => { countsResult = counts; tryFinish(); }, () => { countsResult = { found: {}, present: 0 }; tryFinish(); });
@@ -2381,31 +2326,31 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     for (let i = 1; i < n; i++) if (haversineM(entry.points[i - 1], entry.points[i]) < 1.5) { dup = i; break; }
     const hasClosed = entry.plotClosed || n >= 3;
     let warning = "";
-    if (crossing) warning = '<span class="plot-warn">' + icon("alert", 12) + ' Edges ' + (crossing[0] + 1) + " &amp; " + (crossing[1] + 1) + ' cross each other — fix before finishing.</span>';
-    else if (dup >= 0) warning = '<span class="plot-warn">' + icon("alert", 12) + " Point " + (dup + 1) + ' is too close to point ' + dup + '.</span>';
+    if (crossing) warning = '<span class="plot-warn">' + icon("alert", 12) + ' Edges ' + (crossing[0] + 1) + " &amp; " + (crossing[1] + 1) + ' cross each other. Move a corner first.</span>';
+    else if (dup >= 0) warning = '<span class="plot-warn">' + icon("alert", 12) + " Corner " + (dup + 1) + ' is too close to corner ' + dup + '.</span>';
     let lotLine = "";
     const lotArea = (entry.lotArea != null) ? entry.lotArea : ((opts && opts.lotArea) || 0);
     if (lotArea > 0 && n >= 3) {
       const diffPct = Math.abs(area - lotArea) / lotArea;
-      lotLine = '<span class="' + (diffPct <= 0.15 ? "plot-ok" : "plot-warn") + '">Declared ' + C.fmtNum(Math.round(lotArea)) + " sqm &middot; plotted " + C.fmtNum(Math.round(area)) + " sqm" + (diffPct <= 0.15 ? " &middot; within 15% ✓" : " &middot; deviates " + C.pct(diffPct) + " — recheck") + ".</span>";
+      lotLine = '<span class="' + (diffPct <= 0.15 ? "plot-ok" : "plot-warn") + '">You typed ' + C.fmtNum(Math.round(lotArea)) + " sqm. The corners give " + C.fmtNum(Math.round(area)) + " sqm" + (diffPct <= 0.15 ? ", which fits." : ", " + C.pct(diffPct) + " apart. Check them.") + "</span>";
     }
     const btns = [];
     if (n > 0) btns.push('<button class="btn btn-ghost btn-sm" id="' + id + '-undo" type="button">' + icon("back", 12) + " Undo</button>");
     if (n > 0) btns.push('<button class="btn btn-ghost btn-sm" id="' + id + '-clear" type="button">' + icon("trash", 12) + " Clear</button>");
     if (n >= 3 && entry.plotClosed) {
-      btns.push('<span class="plot-finished-tag">' + icon("check", 12) + ' Plot finished</span>');
+      btns.push('<span class="plot-finished-tag">' + icon("check", 12) + ' Done</span>');
     } else if (n >= 3) {
-      btns.push('<button class="btn btn-sm btn-plot-finish' + (crossing ? " warn" : "") + '" id="' + id + '-finish" type="button"' + (crossing ? ' title="Edges cross — positions will not save until fixed"' : "") + '>' + icon("check", 12) + " Finish Plot</button>");
+      btns.push('<button class="btn btn-sm btn-plot-finish' + (crossing ? " warn" : "") + '" id="' + id + '-finish" type="button"' + (crossing ? ' title="The sides cross, so this cannot be saved yet"' : "") + '>' + icon("check", 12) + " Done with the corners</button>");
     }
     let html = "";
     if (n === 0) {
-      html = '<span class="dim">No land plot yet — switch to <b>Plot Land</b> and click the corners of the property on the map.</span>';
+      html = '<span class="dim">No corners yet. Tap them on the map.</span>';
     } else if (n < 3) {
-      html = '<b>' + n + ' point' + (n === 1 ? "" : "s") + '</b> plotted &middot; perimeter so far <b>' + C.fmtNum(Math.round(per)) + ' m</b> &middot; click the remaining corners' + (hasClosed ? "" : " (3+ to close the shape)") + '<br>' + (dup >= 0 ? warning : "");
+      html = '<b>' + n + ' corner' + (n === 1 ? "" : "s") + '</b>, <b>' + C.fmtNum(Math.round(per)) + ' m</b> so far. Tap the next corner. You need at least 3.' + '<br>' + (dup >= 0 ? warning : "");
     } else {
-      html = '<b>' + n + ' corners</b> &middot; area <b>' + C.fmtNum(Math.round(area)) + ' sqm</b>' +
+      html = '<b>' + n + ' corners</b>, about <b>' + C.fmtNum(Math.round(area)) + ' sqm</b>' +
         (area >= 10000 ? ' <b>(' + (Math.round(area / 100) / 100) + ' ha)</b>' : '') +
-        ' &middot; perimeter <b>' + C.fmtNum(Math.round(per)) + ' m</b> ' + warning + (lotLine ? "<br>" + lotLine : "");
+        ', <b>' + C.fmtNum(Math.round(per)) + ' m</b> around. ' + warning + (lotLine ? "<br>" + lotLine : "");
     }
     html += '<div class="plot-actions">' + btns.join(" ") + "</div>";
     statusEl.innerHTML = html;
@@ -2419,7 +2364,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     if (!box) return;
     const n = entry.points.length;
     if (n < 3) {
-      box.innerHTML = '<div class="dim tiny">Plot at least 3 corners to see the corner table. You can type exact <b>Latitude / Longitude</b> values from the land title below, or click the map.</div>';
+      box.innerHTML = '<div class="dim tiny">With 3 corners or more, you can type their exact latitude and longitude here.</div>';
       return;
     }
     let rows = "";
@@ -2434,13 +2379,13 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
         '<button type="button" class="btn btn-ghost btn-sm" data-del="' + i + '" title="Delete corner">' + icon("trash", 11) + '</button></td></tr>';
     }
     const area = polygonAreaM2(entry.points), per = plotPerimeter(entry.points);
-    box.innerHTML = '<div class="plot-corner-head">' + icon("grid", 13) + ' <b>Corner table</b> — type exact coordinates, or drag corners on the map. Both stay in sync.</div>' +
-      '<div class="plot-corner-table-wrap"><table class="plot-corner-table"><thead><tr><th>#</th><th>Latitude</th><th>Longitude</th><th>Side</th><th></th></tr></thead><tbody>' + rows +
-      '<tr class="plot-corner-total"><td></td><td colspan="2">Perimeter</td><td class="plot-per">' + C.fmtNum(Math.round(per)) + " m</td><td></td></tr>" +
+    box.innerHTML = '<div class="plot-corner-head">' + icon("grid", 13) + ' <b>The corners.</b> Type exact numbers, or drag a corner on the map.</div>' +
+      '<div class="plot-corner-table-wrap"><table class="plot-corner-table"><thead><tr><th>#</th><th>Latitude</th><th>Longitude</th><th>To the next</th><th></th></tr></thead><tbody>' + rows +
+      '<tr class="plot-corner-total"><td></td><td colspan="2">All around</td><td class="plot-per">' + C.fmtNum(Math.round(per)) + " m</td><td></td></tr>" +
       '<tr class="plot-corner-total"><td></td><td colspan="2">Area</td><td class="plot-area">' + C.fmtNum(Math.round(area)) + " sqm</td><td></td></tr></tbody></table></div>" +
-      '<div class="plot-corner-tools"><button type="button" class="btn btn-ghost btn-sm" id="' + id + '-cadd">' + icon("plus", 12) + ' Insert corner after last</button>' +
-      '<button type="button" class="btn btn-ghost btn-sm" id="' + id + '-ccopy">' + icon("copy", 12) + ' Copy for TD</button></div>' +
-      '<div class="dim tiny">Coordinates from OSM tiles are approximate — verify against an official survey / Geodetic control point before finalizing the report.</div>';
+      '<div class="plot-corner-tools"><button type="button" class="btn btn-ghost btn-sm" id="' + id + '-cadd">' + icon("plus", 12) + ' Add a corner</button>' +
+      '<button type="button" class="btn btn-ghost btn-sm" id="' + id + '-ccopy">' + icon("copy", 12) + ' Copy the corners</button></div>' +
+      '<div class="dim tiny">A map is not a survey. Have a geodetic engineer check the corners before you rely on them.</div>';
 
     const refreshCells = () => {
       const n2 = entry.points.length;
@@ -3624,7 +3569,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     const part = page.parts[Number(bits[1]) || 0] || page.parts[0];
     if (part.key) state[part.key] = part.tabs[0];
     if (page.id === "people" && remoteProfilesLoaded && !remoteProfiles.some(p => p.registration_status === "pending")) state.usersTab = "approved";
-    if (part.view === "wizard" && !state.current) state.current = freshDeal();
+    if (part.view === "wizard" && !state.current) { state.current = freshDeal(); state.wizardStep = 1; state.investSeen = 0; }
     state.leadDetail = null; state.listingDetail = null; state.txDetail = null; state.scriptPick = null;
     if (then) then();
     $("#sidebar").classList.remove("open");
@@ -4350,10 +4295,7 @@ document.addEventListener("click", e=>{
     const languageToggle = $("#language-toggle");
     if (languageToggle) languageToggle.addEventListener("click", toggleLang);
     $("#tb-new-deal").addEventListener("click", () => {
-      state.current = freshDeal();
-      state.wizardStep = 1;
-      save();
-      navigate("wizard");
+      investNew();
     });
     $("#sidebar").addEventListener("click", e => {
       if (e.target.closest("[data-view]")) $("#sidebar").classList.remove("open");
@@ -4445,14 +4387,13 @@ function bindPerView() {
     bindCobrokeOnce();
     bindPresellOnce();
     $$("#content [data-view]").forEach(b => b.addEventListener("click", () => navigate(b.getAttribute("data-view"))));
-    $$("#content [data-step]").forEach(b => b.addEventListener("click", () => { state.wizardStep = +b.getAttribute("data-step"); save(); render(); }));
     $$("#content [data-open-deal]").forEach(b => b.addEventListener("click", () => {
       const d = state.deals.find(x => x.id === b.getAttribute("data-open-deal"));
-      if (d) { state.current = JSON.parse(JSON.stringify(d.data)); save(); navigate("deal"); }
+      if (d) { investOpen(d); state.dealTab = "overview"; save(); navigate("deal"); }
     }));
     $$("#content [data-edit-deal]").forEach(b => b.addEventListener("click", () => {
       const d = state.deals.find(x => x.id === b.getAttribute("data-edit-deal"));
-      if (d) { state.current = JSON.parse(JSON.stringify(d.data)); state.wizardStep = 1; save(); navigate("wizard"); toastHtml("Editing <b>" + esc(d.data.property.name) + "</b> in the wizard"); }
+      if (d) { investOpen(d); state.wizardStep = 1; save(); navigate("wizard"); }
     }));
     $$("#content [data-delete-deal]").forEach(b => b.addEventListener("click", async () => {
       const id = b.getAttribute("data-delete-deal");
@@ -4495,34 +4436,21 @@ function bindPerView() {
     if (state.view === "website") bindWebsite();
   }
 
-  /* ================= WIZARD ================= */
-  const STEPS = ["Property", "Location", "Purchase", "Financing", "Development", "Sales", "Comparable Sales/rental"];
-
-  function wfield(label, inner, hint) {
-    return '<div class="field col-3"><label>' + label + '</label>' + inner + (hint ? '<div class="field-hint">' + hint + '</div>' : "") + '</div>';
-  }
-  function numInp(name, val, suffix) {
-    return '<div class="input-suffix"><input class="input input-num" data-g="' + name + '" value="' + C.fmtNum(val) + '" inputmode="decimal" autocomplete="off" placeholder="0">' + (suffix ? "<span>" + suffix + "</span>" : "") + '</div>';
-  }
-  function txtInp(name, val, ph) { return '<input class="input" data-g="' + name + '" value="' + esc(val == null ? "" : val) + '" placeholder="' + (ph || "") + '">'; }
-  function selInp(name, val, options) {
-    return '<select class="input" data-g="' + name + '">' + options.map(o => { const v = Array.isArray(o) ? o[0] : o, l = Array.isArray(o) ? o[1] : o; return '<option value="' + esc(v) + '"' + (v === val ? " selected" : "") + '>' + esc(l) + '</option>'; }).join("") + '</select>';
-  }
-
+  /* ================= INVESTMENT CHECK ================= */
   function regionSel(cur) {
-    return '<select class="input" id="wz-region" data-g="property.region"><option value="">Select region…</option>' +
+    return '<select class="input" id="wz-region" data-g="property.region"><option value="">Choose</option>' +
       D.PH_REGIONS.map(r => '<option value="' + esc(r[0]) + '"' + (r[0] === cur ? " selected" : "") + '>' + esc(r[0]) + '</option>').join("") + '</select>';
   }
   function provinceSel(region, cur) {
     const r = D.PH_REGIONS.find(x => x[0] === region);
     const provs = r ? r[1] : [];
-    return '<select class="input" id="wz-province" data-g="property.province"><option value="">Select province…</option>' +
+    return '<select class="input" id="wz-province" data-g="property.province"><option value="">' + (region ? "Choose" : "Choose the region first") + '</option>' +
       provs.map(p => '<option value="' + esc(p) + '"' + (p === cur ? " selected" : "") + '>' + esc(p) + '</option>').join("") + '</select>';
   }
   function citySel(region, province, cur) {
     let cities = (region && province) ? D.citiesFor(region, province).slice() : [];
     if (cur && cities.indexOf(cur) === -1) cities = [cur].concat(cities);
-    return '<select class="input" id="wz-city" data-g="property.city"><option value="">Select city / municipality…</option>' +
+    return '<select class="input" id="wz-city" data-g="property.city"><option value="">' + (province || cur ? "Choose" : "Choose the province first") + '</option>' +
       cities.map(c => '<option value="' + esc(c) + '"' + (c === cur ? " selected" : "") + '>' + esc(c) + '</option>').join("") + '</select>';
   }
 
@@ -4532,54 +4460,6 @@ function bindPerView() {
   const MIXED_USE_STRUCTURES = ["Residential", "Retail / Commercial", "Office", "Warehouse", "Parking", "Hotel / Lodging", "Storage", "Institutional"];
   function pHasImprovement(t) { return PROPERTY_IMPROVEMENT_TYPES.indexOf(t) !== -1; }
 
-  /* Per-step validation — returns a list of human-readable problems, empty = OK */
-  function wizardErrors(step, d) {
-    const p = d.property, errs = [];
-    if (step === 1) {
-      if (!String(p.name || "").trim()) errs.push("Property Name is required.");
-      if (!(C.num(p.lotArea, 0) > 0)) errs.push("Lot Area must be greater than 0 sqm.");
-    }
-    if (step === 2) {
-      const hasCity = String(p.city || "").trim();
-      const hasCoords = isFinite(C.num(p.lat, NaN)) && isFinite(C.num(p.lng, NaN));
-      if (!hasCity && !hasCoords) errs.push("Select a City / Municipality (or drop a map pin) so location benchmarks can be computed.");
-    }
-    if (step === 3) {
-      if (!(C.num(d.purchase.price, 0) > 0)) errs.push("Purchase Price must be greater than 0.");
-    }
-    if (step === 5) {
-      const dev = d.development;
-      if (dev.devType === "Subdivision") {
-        if (!(C.num(dev.lots, 0) > 0)) errs.push("Number of Residential Lots is required for a Subdivision.");
-      } else if (dev.devType !== "Vacant Lot") {
-        if (!(C.num(dev.floorArea, 0) > 0)) errs.push("Buildable Floor Area must be greater than 0 for " + esc(dev.devType) + ".");
-      }
-    }
-    if (step === 6) {
-      const s = d.sales;
-      const isSell = s.saleMode === "sell" || s.saleMode === "hybrid";
-      const isRent = s.saleMode === "rent" || s.saleMode === "hybrid";
-      if (isSell && !(C.num(s.sellPricePerSqm, 0) > 0)) errs.push("Selling Price / sqm must be greater than 0 for a Develop & Sell plan.");
-      if (isRent && !(C.num(s.rentalRatePerSqm, 0) > 0)) errs.push("Rental Rate / sqm must be greater than 0 for a Buy & Hold plan.");
-    }
-    return errs;
-  }
-  function syncWizardValidation(d) {
-    const errs = wizardErrors(state.wizardStep, d);
-    const next = $("#wz-next");
-    if (next) next.disabled = errs.length > 0;
-    const box = $("#wz-errs");
-    if (box) {
-      box.style.display = errs.length ? "" : "none";
-      box.innerHTML = errs.length ? '<b>' + icon("zap", 13) + ' Fix before continuing:</b><ul>' + errs.map(e => "<li>" + e + "</li>").join("") + "</ul>" : "";
-    }
-  }
-  /* What-if slider — drives a numeric wizard field and updates live */
-  function wSlider(label, dataG, min, max, step) {
-    const id = "wz-sl-" + dataG.replace(/\./g, "-");
-    return '<div class="field col-6"><label>' + label + ' <span class="dim" id="' + id + '-val"></span></label>' +
-      '<input class="wslider" type="range" min="' + min + '" max="' + max + '" step="' + step + '" id="' + id + '" data-sl="' + dataG + '"></div>';
-  }
   /* Candidate comparables pulled from saved portfolio deals + appraisals */
   function buildComparableSuggestions() {
     const out = [];
@@ -4588,317 +4468,135 @@ function bindPerView() {
       const m = C.model(data);
       const est = Math.round(m.estMarketValue);
       if (est > 0) {
-        out.push({ id: "sug-deal-" + dd.id, label: data.property.name + " — " + (data.property.city || "PH") + " (est. ₱" + C.numFmt(est) + ")", comp: { type: "Sale", address: data.property.address || data.property.name, city: data.property.city, price: est, floorArea: data.property.existingFloorArea || 0, lotArea: data.property.lotArea || 0, date: "", source: "Portfolio", propertyType: data.property.propertyType, improvement: data.property.structureType || "None" } });
+        out.push({ id: "sug-deal-" + dd.id, label: data.property.name + ", " + (data.property.city || "no town") + ", our own estimate of " + C.money(est), comp: { type: "Sale", address: data.property.address || data.property.name, city: data.property.city, price: est, floorArea: data.property.existingFloorArea || 0, lotArea: data.property.lotArea || 0, date: "", source: "Portfolio", propertyType: data.property.propertyType, improvement: data.property.structureType || "None" } });
       }
     });
     state.appraisals.forEach(a => {
       (a.comparables || []).forEach((c, i) => {
-        if (!c || !C.num(c.price, 0)) return;
-        out.push({ id: "sug-appr-" + a.id + "-" + i, label: (a.name || "Appraisal") + " · " + (c.address || "comp " + (i + 1)) + " — ₱" + C.numFmt(c.price), comp: { type: c.transactionType === "Rental" ? "Rental" : "Sale", address: c.address, city: c.city, price: c.price, floorArea: c.floorArea || 0, lotArea: c.lotArea || 0, date: c.saleDate || "", source: c.source || "Appraisal", propertyType: c.propertyType || "", improvement: "None" } });
+        if (!c || c.sample || !C.num(c.price, 0)) return;
+        out.push({ id: "sug-appr-" + a.id + "-" + i, label: (c.address || "Home " + (i + 1)) + ", " + C.money(c.price) + ", from " + (a.name || "an appraisal"), comp: { type: c.transactionType === "Rental" ? "Rental" : "Sale", address: c.address, city: c.city, price: c.price, floorArea: c.floorArea || 0, lotArea: c.lotArea || 0, date: c.saleDate || "", source: c.source || "Appraisal", propertyType: c.propertyType || "", improvement: "None" } });
       });
     });
     return out;
   }
 
+  /* Which home to compare stands open, and how far the person has got (state.investSeen). */
+  let _investComp = -1;
+  function investHero() { return '<div class="hero"><div><h1>Investment check</h1><p></p></div></div>'; }
+  function investMoney() { return { money: v => (v < 0 ? "−" : "") + C.money(Math.abs(v)), pct: v => C.pct(v) }; }
+  function investPaint() {
+    const P = clientsPaint(), W = investMoney();
+    return INVEST.painter({ esc, icon, money: W.money, pct: W.pct, n: v => C.fmtNum(v), D, fold: P.fold, facts: P.facts, empty: P.empty, more: moreActions, regionPick: regionSel, provincePick: provinceSel, cityPick: citySel, pinMap: pinMapHtml, plotMap: plotMapHtml,
+      hasBuilding: pHasImprovement, BUILDINGS: STRUCTURE_TYPES, CONDITIONS: STRUCTURE_CONDITIONS, MIXES: MIXED_USE_STRUCTURES, transferTax: p => p.region === "NCR" || p.province === "Metro Manila" ? 0.75 : 0.5 });
+  }
+  /* The one being worked on. Paying cash means there is no loan to count. */
+  function investNow() {
+    const d = state.current;
+    if (d && d.financing && d.financing.type === "Cash") d.financing.loanPct = 0;
+    return d;
+  }
+  function investFacts(d, m, rec) {
+    if (!d) return null;
+    m = m || C.model(d); rec = rec || C.recommend(d);
+    const r = m.returns, a = m.acquisition, loc = rec.loc;
+    return { missing: INVEST.missing(d), mode: d.sales.saleMode, profit: r.profit, roi: r.roi, irr: r.irr, spend: r.investment, rent: r.noi, sells: r.grossRevenue, cash: a.equity, loan: a.loanAmount, monthly: a.monthly, short: a.isLoan ? a.loanShortfall : 0, most_loan: a.loanEligible,
+      grade: rec.grade, total: rec.total, pass: rec.pass, place: loc.locationScore, demand: loc.demandScore, shops: loc.commercialScore, invest: loc.investmentScore, safe: rec.risk.score, risks: rec.risk.risks, high: rec.risk.risks.filter(x => x.level === "high").map(x => x.name),
+      fees: a.acquisitionCost > 0 ? a.totalFees / a.acquisitionCost : 0, rentRate: r.capRate, offer: rec.suggestedOffer, most: rec.maxPrice };
+  }
+  /* The other plans, best first. One price a sqm is typed: for land when the plan sells lots, for floor when it sells buildings. A plan that needs
+     the other kind gets the town's usual price, so lots are never counted at the price of a finished house. */
+  function investSellsLand(type) { return type === "Subdivision" || type === "Vacant Lot"; }
+  function investIdeas(d) {
+    const v = d.development, s = d.sales, typed = C.num(s.sellPricePerSqm, 0), forLand = investSellsLand(v.devType);
+    const land = (forLand && typed) || C.num(s.landSellPricePerSqm, 0) || Math.round(D.benchmarkFor(d.property.city) * 1.2), floor = forLand ? 0 : typed;
+    const lots = C.num(v.lots, 0) || Math.max(1, Math.floor(C.num(d.property.lotArea, 0) * 0.7 / 80));
+    return Object.keys(C.SCENARIOS).map(k => C.buildScenario(Object.assign({}, d, {
+      development: Object.assign({}, v, { lots: lots, lotSqm: C.num(v.lotSqm, 0) || 80, lotDevCostPerSqm: C.num(v.lotDevCostPerSqm, 0) || 3500 }),
+      sales: Object.assign({}, s, { sellPricePerSqm: k === "subdivide" ? land : floor, landSellPricePerSqm: land })
+    }), k)).filter(Boolean).sort((x, y) => (y.m.returns.roi * 100 + y.m.returns.irr * 60) - (x.m.returns.roi * 100 + x.m.returns.irr * 60));
+  }
+  /* Another plan. A price for land is no price for floor, so when that changes the old one is set aside and asked again. */
+  function investPlan(d, goal, type, was) {
+    const s = d.sales, land = investSellsLand(type);
+    applyDevelopmentPreset(d, goal, type);
+    if (land === investSellsLand(was)) return;
+    if (land) s.sellPricePerSqm = C.num(s.landSellPricePerSqm, 0);
+    else { s.landSellPricePerSqm = C.num(s.sellPricePerSqm, 0); s.sellPricePerSqm = 0; }
+  }
+  function investSaved(d) { return d && d.id ? state.deals.find(x => x.id === d.id) || null : null; }
+  function investDeals() {
+    return (state.deals || []).slice().reverse().map(d => { const p = d.data.property || {}, cfg = statusCfg(d.status); return { id: d.id, name: p.name || "No name yet", sub: [p.city, cfg ? cfg.label : ""].filter(Boolean).join(", ") }; });
+  }
+  function investOpen(deal) { state.current = Object.assign(JSON.parse(JSON.stringify(deal.data)), { id: deal.id }); state.investSeen = INVEST.STEPS.length; _investComp = -1; }
+  function investNew() {
+    state.current = freshDeal(); state.wizardStep = 1; state.investSeen = 0; state.dealTab = "overview"; _investComp = -1;
+    save(); navigate("wizard"); window.scrollTo(0, 0);
+  }
+  function investTyped(d) { return !!d && !!(String(d.property.name || "").trim() || C.num(d.property.lotArea, 0) || C.num(d.purchase.price, 0)); }
+  async function investAskNew() {
+    if (state.view === "wizard") gatherWizard();
+    if (investTyped(state.current) && !investSaved(state.current) && !(await confirmModal({ title: "Start a new one?", message: "This one is not saved. To keep it, open See the result and press Save it.", confirmLabel: "Start a new one" }))) return;
+    investNew();
+  }
+  /* What is wrong shows beside the field, and only after the person pressed Next. */
+  function investSay(errs) {
+    const spots = errs.map(e => {
+      const el = $('#content [data-g="' + e[0] + '"]'), f = el && el.closest(".field");
+      if (!f) return null;
+      if (!f.querySelector(".field-err")) f.insertAdjacentHTML("beforeend", '<div class="field-err show" role="alert"></div>');
+      const say = f.querySelector(".field-err");
+      if (!el.id) el.id = "fld-" + (++fieldSeq);
+      say.id = el.id + "-err"; say.textContent = e[1];
+      el.classList.add("input-err"); el.setAttribute("aria-invalid", "true"); el.setAttribute("aria-describedby", say.id);
+      const clear = () => { say.remove(); el.classList.remove("input-err"); el.removeAttribute("aria-invalid"); el.removeAttribute("aria-describedby"); };
+      el.addEventListener(el.tagName === "SELECT" ? "change" : "input", clear, { once: true });
+      return el;
+    }).filter(Boolean);
+    if (!spots.length) return;
+    spots[0].scrollIntoView({ block: "center" });
+    if (!touchScreen()) spots[0].focus({ preventScroll: true });
+  }
+  function investStep(n) {
+    const d = gatherWizard(), from = state.wizardStep, v = d.development, s = d.sales;
+    const units = v.devType === "Subdivision" || v.devType === "Subdivision + Shophouse" ? v.lots : v.units;
+    if (from === 5 && _investUnits !== null && units !== _investUnits && units > 0) s.units = units;
+    /* The first look at the plan is filled in with the usual size for the lot. */
+    if (n === 5 && C.num(d.property.lotArea, 0) > 0 && v.devType !== "Vacant Lot" && !C.num(v.floorArea, 0) && !C.num(v.lots, 0)) applyDevelopmentPreset(d, "custom", v.devType);
+    state.current = d; state.investSeen = Math.max(state.investSeen || 0, from, n - 1); state.wizardStep = Math.min(INVEST.STEPS.length, Math.max(1, n)); _investComp = -1;
+    save(); render(); window.scrollTo(0, 0);
+  }
+  let _investUnits = null;
+  function investResult() {
+    const d = state.current = gatherWizard(), stop = INVEST.stopsAt(d);
+    if (stop) {
+      if (stop !== state.wizardStep) { state.wizardStep = stop; save(); render(); }
+      investSay(INVEST.errors(stop, d));
+      return;
+    }
+    if (!d.property.marketValuePerSqm) d.property.marketValuePerSqm = D.benchmarkFor(d.property.city);
+    d.building.constructionType = d.development.devType === "Vacant Lot" ? "—" : "CHB / Masonry";
+    state.investSeen = INVEST.STEPS.length;
+    save(); navigate("deal"); window.scrollTo(0, 0);
+  }
+  /* From another page: open the step that still lacks something, and say what. */
+  function bindInvestGo() {
+    $$("#content [data-invest-step-go]").forEach(b => b.addEventListener("click", () => {
+      const n = +b.dataset.investStepGo;
+      state.wizardStep = n; save(); navigate("wizard"); window.scrollTo(0, 0);
+      investSay(INVEST.errors(n, state.current));
+    }));
+  }
   function renderWizard() {
-    const d = state.current || freshDeal();
-    const p = d.property;
-    const step = state.wizardStep;
-    let html = '<div class="wizard-steps">';
-    STEPS.forEach((s, i) => {
-      const n = i + 1;
-      html += '<button class="wstep ' + (n === step ? "active" : n < step ? "done" : "") + '" data-step="' + n + '"><span class="n">' + n + '</span>' + s + '</button>';
-    });
-    html += "</div>";
-    const pct = Math.round((step - 1) / STEPS.length * 100);
-    html += '<div class="wizard-status"><span class="dim tiny" id="wz-progress">Step ' + step + ' of ' + STEPS.length + ' · ' + pct + '% complete</span>' +
-      '<span class="dim tiny" id="wz-save-status">' + icon("check", 11) + ' Draft autosaved</span></div>';
-    html += '<div class="card card-pad"><div class="row spread mb-16"><h3 class="mb-16" style="margin:0">' + STEPS[step - 1] + ' Information</h3><button class="btn btn-ghost btn-sm" id="wz-cancel">' + icon("trash", 13) + ' Cancel Draft</button></div><div class="form-grid">';
-
-    if (step === 1) {
-      html += '<div class="field col-12"><label>Property Name</label>' + txtInp("property.name", p.name, "e.g. Acacia Heights Residential Lot") + '</div>';
-      html += wfield("Lot Area", numInp("property.lotArea", p.lotArea, "sqm")) +
-        wfield("Frontage", numInp("property.frontage", p.frontage, "m")) +
-        wfield("Depth", numInp("property.depth", p.depth, "m")) +
-        wfield("Road Width", numInp("property.roadWidth", p.roadWidth, "m")) +
-        wfield("Road Type", selInp("property.roadType", p.roadType, ["National Highway", "Provincial Road", "City / Municipal Road", "Barangay Road", "Private Road"])) +
-        wfield("Property Type", selInp("property.propertyType", p.propertyType, D.PROPERTY_TYPES)) +
-        wfield("Current Land Use", selInp("property.landUse", p.landUse, ["Residential", "Commercial", "Industrial", "Agricultural", "Mixed"])) +
-        wfield("Zoning", selInp("property.zoning", p.zoning, ["Residential", "Commercial", "Industrial", "Agricultural", "Mixed"])) +
-        wfield("Flood Risk", selInp("property.floodRisk", p.floodRisk, ["None", "Low", "Medium", "High"])) +
-        (pHasImprovement(p.propertyType) ?
-          '<div class="field col-12"><div class="section-label">' + icon("home", 12) + ' Improvement on the property — existing structure</div></div>' +
-          wfield("Structure Type", selInp("property.structureType", p.structureType, STRUCTURE_TYPES)) +
-          (p.structureType === "Mixed Use" ?
-            '<div class="field col-12"><label>Mixed-Use Components</label><div class="opt-row">' +
-            MIXED_USE_STRUCTURES.map(s => '<button type="button" class="opt' + ((p.structures || []).indexOf(s) !== -1 ? " on" : "") + '" data-struct="' + esc(s) + '">' + esc(s) + '</button>').join("") +
-            '</div><div class="field-hint">Select 2 or more structures that make up the property.</div></div>'
-            : "") +
-          wfield("Year Built", numInp("property.yearBuilt", p.yearBuilt, "")) +
-          wfield("Number of Floors", numInp("property.floors", p.floors)) +
-          wfield("Existing Floor Area", numInp("property.existingFloorArea", p.existingFloorArea, "sqm")) +
-          wfield("Condition", selInp("property.condition", p.condition, STRUCTURE_CONDITIONS)) +
-          wfield("Improvement Value", numInp("property.improvementValue", p.improvementValue, "₱")) +
-          wfield("Income-Generating", selInp("property.incomeGenerating", p.incomeGenerating, ["No", "Yes"])) +
-          (p.incomeGenerating === "Yes" ? wfield("Monthly Income", numInp("property.monthlyIncome", p.monthlyIncome, "₱/mo")) : "") +
-          '<div class="field col-12"><div class="ai-banner">' + icon("spark", 14) + ' <span>This property carries an existing <b>improvement</b> — the appraisal will value land and structure separately.</span></div></div>'
-          :
-          '<div class="field col-12"><div class="ai-banner">' + icon("spark", 14) + ' <span><b>' + esc(p.propertyType || "Vacant Lot") + '</b> — no building improvement on the property. Construction is handled in the <b>Development</b> step.</span></div></div>'
-        ) +
-        '<div class="field col-12"><label>Utilities Available</label><div class="opt-row">' +
-        D.UTILITIES.map(u => '<button class="opt' + (p.utilities[u] ? " on" : "") + '" data-util="' + u + '">' + u + '</button>').join("") + '</div></div>';
-    }
-
-    if (step === 2) {
-      html += wfield("Region", regionSel(p.region), "") +
-        wfield("Province", provinceSel(p.region, p.province), "") +
-        wfield("City / Municipality", citySel(p.region, p.province, p.city), "") +
-        wfield("Barangay", txtInp("property.barangay", p.barangay), "") +
-        '<div class="field col-12"><label>Complete Address</label>' + txtInp("property.address", p.address, "Street, Barangay, City, Province") + '</div>';
-      html += pinMapHtml("wz-map", p.lat, p.lng);
-      html += '<div class="field col-12"><div class="section-label">' + icon("doc", 12) + ' Land Title Reference</div></div>' +
-        '<div class="field col-6"><label>Title Type</label><select class="input" data-g="property.titleKind"><option value="">— Select —</option><option value="TCT"' + (p.titleKind === "TCT" ? " selected" : "") + '>TCT — Transfer Certificate of Title</option><option value="OCT"' + (p.titleKind === "OCT" ? " selected" : "") + '>OCT — Original Certificate of Title</option><option value="CCT"' + (p.titleKind === "CCT" ? " selected" : "") + '>CCT — Condominium Certificate of Title</option></select></div>' +
-        '<div class="field col-6"><label>Title Number</label>' + txtInp("property.titleNo", p.titleNo, "e.g. T-123456") + '</div>' +
-        '<div class="field col-4"><label>Lot No.</label>' + txtInp("property.lotNo", p.lotNo, "From technical description") + '</div>' +
-        '<div class="field col-4"><label>Survey No.</label>' + txtInp("property.surveyNo", p.surveyNo, "e.g. Pcs-07-002341") + '</div>' +
-        '<div class="field col-4"><label>Registry of Deeds</label>' + txtInp("property.registryDeeds", p.registryDeeds, "City / Province") + '</div>' +
-        '<div class="field col-12"><div class="ai-banner">' + icon("spark", 14) + ' <span>Title reference only — title numbers do not carry map coordinates. Plot the land boundary on the map, or type exact Latitude / Longitude per corner in the table.</span></div></div>' +
-        '<div class="field col-12"><div class="section-label">' + icon("grid", 12) + ' Land Plot Boundary</div></div>';
-      html += plotMapHtml("wz-plot", p.landPolygon, p.plotArea);
-      var anaStatus = d.location.analysis && d.location.analysis.analyzedAt
-        ? 'Last scan: ' + C.num(d.location.analysis.typesFound, 0) + ' nearby type(s) found · ' + esc(new Date(d.location.analysis.analyzedAt).toLocaleTimeString())
-        : 'Drop a pin, then analyze to validate the address and scan nearby establishments (OpenStreetMap).';
-      html += '<div class="field col-12"><div class="map-tools sticky-map-tools"><button type="button" class="btn btn-primary" id="wz-ai-loc">' + icon("spark", 16) + ' Analyze Location from Map</button>' +
-        '<span class="dim tiny" id="wz-ai-loc-status">' + anaStatus + '</span></div></div>' +
-        (d.location.analysis ? '<div class="field col-12"><div class="notice-banner"><span>' + icon("check", 14) + ' <b>Last analysis:</b> ' + esc(d.location.analysis.address || "Address resolved") + ' · ' + C.num(d.location.analysis.typesFound, 0) + ' type(s) found · ' + esc(new Date(d.location.analysis.analyzedAt).toLocaleString()) + '</span></div></div>' : "");
-      var scoreBar = function (val, max) { var pct = Math.min(100, Math.round((val / max) * 100)); var color = pct >= 60 ? "var(--green)" : pct >= 30 ? "var(--amber)" : "var(--text-faint)"; return '<div style="background:var(--surface-2);border-radius:4px;height:6px;width:100%"><div style="background:' + color + ';height:6px;border-radius:4px;width:' + pct + '%"></div></div>'; };
-      var nc = d.location.nearbyCounts || {};
-      var ncKeys = Object.keys(nc);
-      if (ncKeys.length > 0) {
-        var ncIcons = { School: "🎓", Hospital: "🏥", Bank: "🏦", "Convenience Store": "🏪", "Gas Station": "⛽", Market: "🛒", Church: "⛪", Restaurant: "🍽", Mall: "🏬", Transit: "🚌" };
-        html += '<div class="field col-12"><label>' + icon("pin", 14) + ' Nearby Establishments (within 1 km)</label>';
-        html += '<div class="wz-loc-grid">';
-        ncKeys.forEach(function (k) {
-          var c = nc[k] || 0;
-          var bg = c > 0 ? "var(--surface)" : "var(--surface-2)";
-          html += '<div class="nc-card" style="background:' + bg + ';border-color:' + (c > 0 ? "var(--green)" : "var(--border)") + '">';
-          html += '<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:13px">' + (ncIcons[k] || "📍") + ' ' + esc(k) + '</span><span style="font-weight:700;color:' + (c > 0 ? "var(--green)" : "var(--text-faint)") + '">' + c + '</span></div>';
-          html += scoreBar(c, 5);
-          html += '</div>';
-        });
-        html += '</div></div>';
-        if (d.location.neighborhoodTags && d.location.neighborhoodTags.length > 0) {
-          html += '<div class="field col-12"><div class="ai-banner mt-8">' + icon("spark", 14) + ' <span><b>Neighborhood:</b> ' + d.location.neighborhoodTags.map(function (t) { return '<span class="badge green" style="margin:2px">' + esc(t) + '</span>'; }).join(" ") + '</span></div></div>';
-        }
-        if (d.location.highlights && d.location.highlights.length > 0) {
-          html += '<div class="field col-12"><div class="notice-banner mt-8"><span>' + icon("check", 14) + ' <b>Nearby:</b> ' + esc(d.location.highlights.join(" · ")) + '</span></div></div>';
-        }
-        if (d.location.riskFlags && d.location.riskFlags.length > 0) {
-          html += '<div class="field col-12"><div class="notice-banner warn mt-8"><span>' + icon("zap", 14) + ' <b>Risks:</b> ' + d.location.riskFlags.map(function (r) { return esc(r); }).join(" · ") + '</span></div></div>';
-        }
-      } else {
-        html += '<div class="field col-12"><label>Nearby Establishments</label><div class="opt-row">' +
-          D.NEARBY_TYPES.map(n => '<button class="opt' + (d.location.nearby[n] ? " on" : "") + '" data-near="' + n + '">' + n + '</button>').join("") + '</div></div>';
-      }
-      html += '<div class="field col-12"><div class="field-hint">Analyze Location from Map auto-fills the address and scores. You can still refine any result manually below.</div></div>';
-      html += '<div class="field col-12"><label>' + icon("trending", 14) + ' Location Scores</label></div>';
-      html += '<div class="field col-12"><div class="wz-score-grid">';
-      var scoreData = [["Accessibility", "accessibilityScore", 95], ["Traffic Load", "trafficScore", 90], ["Population", "populationScore", 95], ["Future Development", "futureDevScore", 92], ["Competition", "competitionScore", 85], ["Commercial Growth", "commercialGrowthScore", 95]];
-      scoreData.forEach(function (sd) {
-        var val = d.location[sd[1]] || 0;
-        html += '<div class="wz-score-card">';
-        html += '<div style="display:flex;justify-content:space-between;margin-bottom:4px"><span style="font-size:12px;color:var(--text-secondary)">' + sd[0] + '</span><span style="font-weight:700;font-size:14px">' + val + '<span style="color:var(--text-faint);font-weight:400;font-size:11px">/' + sd[2] + '</span></span></div>';
-        html += scoreBar(val, sd[2]);
-        html += numInp("location." + sd[1], val);
-        html += '</div>';
-      });
-      html += '</div></div>';
-      html += '<div class="field col-12"><div class="ai-banner mt-8">' + icon("spark", 14) + ' <span><b>AI Location Analysis</b> — scores auto-computed from nearby establishments via OpenStreetMap. Press <b>Analyze Location from Map</b> to refresh.</span></div></div>';
-    }
-
-    if (step === 3) {
-      const b = d.purchase;
-      html += wfield("Purchase Price", numInp("purchase.price", b.price, "₱")) +
-        wfield("Negotiated Price", numInp("purchase.negotiatedPrice", b.negotiatedPrice, "₱")) +
-        wfield("Price per sqm (auto)", '<input class="input input-num" id="wz-pricepsm" readonly disabled value="">') +
-        wfield("Seller Type", selInp("purchase.sellerType", b.sellerType, ["Owner", "Broker", "Developer", "Bank Foreclosed", "Auction"])) +
-        wfield("Taxes", numInp("purchase.taxes", b.taxes, "₱")) +
-        wfield("Transfer Fees", numInp("purchase.transferFees", b.transferFees, "₱")) +
-        wfield("Legal Fees", numInp("purchase.legalFees", b.legalFees, "₱")) +
-        wfield("Survey Cost", numInp("purchase.surveyCost", b.surveyCost, "₱")) +
-        wfield("Misc Costs", numInp("purchase.miscCost", b.miscCost, "₱")) +
-        '<div class="field col-12"><div class="fin-preview"><div class="dim tiny">Total closing costs &amp; cash outlay</div><div class="mono" id="wz-fees" style="font-size:16px;font-weight:700;margin-top:4px">₱0</div></div></div>';
-    }
-
-    if (step === 4) {
-      const f = d.financing;
-      html += wfield("Financing Type", selInp("financing.type", f.type, ["Cash", "Bank Loan", "Pag-IBIG", "Private Investor", "Joint Venture", "Seller Financing"])) +
-        wfield("Loan % of Purchase Price", numInp("financing.loanPct", f.loanPct, "%")) +
-        wfield("Interest Rate", numInp("financing.interestRate", f.interestRate, "%/yr")) +
-        wfield("Term", numInp("financing.years", f.years, "yrs"));
-      html += '<div class="field col-12"><div class="fin-preview"><div class="dim tiny">Auto-calculated financing</div>' +
-        '<div class="grid grid-4 mt-8">' +
-        miniStat("Loan Amount", 'id="fin-loan"') +
-        miniStat("Monthly Amortization", 'id="fin-monthly"') +
-        miniStat("Total Interest", 'id="fin-interest"') +
-        miniStat("Equity Required", 'id="fin-equity"') +
-        '</div></div></div>';
-      html += '<div class="field col-12"><div class="fin-preview"><div class="dim tiny">Loan eligibility check (bank LTV caps · Pag-IBIG ₱6.0M ceiling)</div><div class="mono" id="wz-loan-elig" style="font-size:13px;font-weight:600;margin-top:4px">—</div></div></div>';
-    }
-
-    if (step === 5) {
-      const dd = d.development;
-      const set = DEV_FIELD_SETS[dd.devType] || DEV_FIELD_SETS.Townhouse;
-      html += wfield("Development Goal", selInp("development.goal", dd.goal || "custom", DEVELOPMENT_GOALS)) +
-        wfield("Development Type", selInp("development.devType", dd.devType, D.DEV_TYPES)) +
-        '<div class="field col-12"><div class="fin-preview"><div class="dim tiny">Lot Size from Location Information</div><div class="mono" id="wz-dev-lot" style="font-size:15px;font-weight:700;margin-top:4px">' + C.numFmt(C.num(d.property.lotArea, 0)) + ' sqm</div><div class="field-hint">Selecting a development type or goal automatically sizes the initial build plan from this lot area. You can refine the values below.</div></div></div>';
-      if (set.fields.length) {
-        html += '<div class="field col-12"><div class="section-label">' + icon("layers", 12) + ' ' + esc(set.title) + '</div></div>' +
-          set.fields.map(f => wfield(f[1], numInp("development." + f[0], dd[f[0]], f[2]))).join("");
-      }
-      if (dd.devType === "Townhouse") {
-        html += '<div class="field col-12"><div class="fin-preview"><div class="dim tiny">Townhouse construction cost per unit (auto)</div><div class="mono" id="wz-cost-unit" style="font-size:15px;font-weight:700;margin-top:4px">Enter unit count</div><div class="field-hint">Total construction cost divided by the number of townhouse units; excludes permits, contingency, marketing, and financing.</div></div></div>';
-      }
-      if (dd.devType !== "Vacant Lot" && dd.devType !== "Subdivision") {
-        html += '<div class="field col-12"><div class="fin-preview"><div class="dim tiny">Build size compared with your lot (auto)</div><div class="mono" id="wz-far" style="font-size:15px;font-weight:700;margin-top:4px">Enter total floor area</div><div class="field-hint">We calculate this automatically: total floor area to build ÷ lot area. Confirm the allowed building size with your architect and LGU.</div></div></div>';
-      }
-      html += '<div class="field col-12"><div class="ai-banner mt-8">' + icon("spark", 14) + ' <span>' + set.note + '</span></div></div>' +
-        '<div class="field col-12"><div class="section-label">' + icon("dollar", 12) + ' Other costs &amp; contingency</div></div>' +
-        wfield("Permit Fees", numInp("development.permits", dd.permits, "₱")) +
-        wfield("Contingency (%)", numInp("development.contingencyPct", dd.contingencyPct, "%")) +
-        wfield("Amenities Budget", numInp("development.amenities", dd.amenities, "₱")) +
-        wfield("Marketing Budget", numInp("development.marketing", dd.marketing, "₱")) +
-        wfield("Carrying Cost / month", numInp("development.carryingMonthly", dd.carryingMonthly, "₱/mo")) +
-        '<div class="field col-12"><p class="dim tiny">Carrying cost covers property tax (RPT), insurance, security and utilities while the project is being built — applied over ' + C.numFmt(dd.buildMonths || 0) + ' months.</p></div>' +
-        '<div class="field col-12"><div class="fin-preview"><div class="dim tiny">Development cost breakdown (auto)</div><div class="mono" id="wz-dev" style="font-size:15px;font-weight:700;margin-top:4px">₱0</div></div></div>' +
-        '<div class="field col-12"><div class="section-label">' + icon("target", 12) + ' Project Budget</div></div>' +
-        wfield("Planned Project Budget", numInp("development.projectBudget", dd.projectBudget, "₱")) +
-        '<div class="field col-12"><div class="fin-preview"><div class="dim tiny">Auto-computed estimate — land acquisition + development + financing</div>' +
-        '<div class="grid grid-2 mt-8">' +
-        miniStat("Estimated Project Budget", 'id="wz-budget"') +
-        miniStat("Variance (Budget − Estimate)", 'id="wz-budget-diff"') +
-        '</div></div></div>';
-    }
-
-    if (step === 6) {
-      const s = d.sales;
-      const salesProfile = developmentSalesProfile(d.development.devType, d.development.goal);
-      const goalLabel = (DEVELOPMENT_GOALS.find(x => x[0] === (d.development.goal || "custom")) || DEVELOPMENT_GOALS[0])[1];
-      const lguTransferTax = (d.property.region === "NCR" || d.property.province === "Metro Manila") ? 0.75 : 0.5;
-      const isSell = s.saleMode === "sell" || s.saleMode === "hybrid";
-      const isRent = s.saleMode === "rent" || s.saleMode === "hybrid";
-      html += '<div class="field col-12"><div class="fin-preview" id="wz-sales-plan"><div class="row spread"><div><div class="dim tiny">Sales plan from Development Information</div><div class="mono" style="font-size:15px;font-weight:700;margin-top:4px">' + esc(goalLabel) + ' · ' + esc(d.development.devType) + ' · ' + esc(salesProfile.saleMode === "sell" ? "Develop & Sell" : salesProfile.saleMode === "rent" ? "Buy & Hold / Rent" : "Hybrid") + '</div></div><button type="button" class="btn btn-ghost btn-sm" id="wz-sync-sales">Sync plan</button></div><div class="field-hint" id="wz-sales-basis">Development basis: ' + esc(developmentSalesSummary(d)) + '. Sync restores the recommended sale mode and unit count; assumptions below remain editable.</div></div></div>' +
-        wfield("Sale Mode", selInp("sales.saleMode", s.saleMode, [["sell", "Develop & Sell"], ["rent", "Buy & Hold / Rent"], ["hybrid", "Hybrid"]]));
-      if (isSell) {
-        html += '<div class="field col-12"><div class="section-label">' + icon("trending", 12) + ' Develop &amp; Sell — disposition assumptions</div></div>' +
-          wfield(salesProfile.saleLabel, numInp("sales.sellPricePerSqm", s.sellPricePerSqm, "₱")) +
-          (d.development.devType === "Subdivision + Shophouse" ? wfield("Lot Selling Price / Net Saleable sqm", numInp("sales.landSellPricePerSqm", s.landSellPricePerSqm, "₱")) : "") +
-          wfield(salesProfile.unitLabel, numInp("sales.units", s.units)) +
-          wfield("Saleable Area (%)", numInp("sales.saleablePct", s.saleablePct, "%")) +
-          '<div class="field col-12"><div class="section-label">' + icon("doc", 12) + ' Transfer Costs — percentage or fixed ₱ amount</div></div>' +
-          wfield("Capital Gains Tax (seller, %)", numInp("sales.cgtPct", s.cgtPct, "%")) +
-          wfield("Documentary Stamp Tax (buyer, %)", numInp("sales.dstPct", s.dstPct, "%")) +
-          wfield("LGU Transfer Tax (buyer, %)", numInp("sales.transferTaxPct", s.transferTaxPct == null ? lguTransferTax : s.transferTaxPct, "%")) +
-          wfield("Registry of Deeds Fees (buyer, est. %)", numInp("sales.registrationFeePct", s.registrationFeePct, "%")) +
-          wfield("Notarial Fees (negotiable, est. %)", numInp("sales.notarialFeePct", s.notarialFeePct, "%")) +
-          wfield("Capital Gains Tax (fixed ₱)", numInp("sales.cgtAmount", s.cgtAmount, "₱")) +
-          wfield("Documentary Stamp Tax (fixed ₱)", numInp("sales.dstAmount", s.dstAmount, "₱")) +
-          wfield("LGU Transfer Tax (fixed ₱)", numInp("sales.transferTaxAmount", s.transferTaxAmount, "₱")) +
-          wfield("Registry of Deeds Fees (fixed ₱)", numInp("sales.registrationFeeAmount", s.registrationFeeAmount, "₱")) +
-          wfield("Notarial Fees (fixed ₱)", numInp("sales.notarialFeeAmount", s.notarialFeeAmount, "₱")) +
-          '<div class="field col-12"><div class="section-label">' + icon("dollar", 12) + ' Other Selling Costs</div></div>' +
-          wfield("Broker Commission (%)", numInp("sales.brokerPct", s.brokerPct, "%")) +
-          wfield("VAT (%)", numInp("sales.vatPct", s.vatPct, "%")) +
-          wfield("Other Selling Costs (%)", numInp("sales.sellingCostPct", s.sellingCostPct, "%")) +
-          '<div class="field col-12"><p class="dim tiny">Philippine estimate: CGT is normally seller-paid; DST, LGU transfer tax, Registry of Deeds, and notarial fees are normally buyer-paid unless negotiated otherwise. Entering a fixed ₱ amount overrides that item’s percentage. The calculation uses the higher of gross selling price, estimated market value, or BIR zonal value. LGU transfer tax defaults to 0.75% in NCR and 0.5% elsewhere. Verify current BIR, LGU, Registry of Deeds, and notarial schedules before signing.</p></div>';
-      }
-      if (isRent) {
-        html += '<div class="field col-12"><div class="section-label">' + icon("home", 12) + ' Buy &amp; Hold / Rent — rental assumptions</div></div>' +
-          wfield(salesProfile.rentLabel, numInp("sales.rentalRatePerSqm", s.rentalRatePerSqm, "₱")) +
-          wfield("Leasable Area (%)", numInp("sales.leasablePct", s.leasablePct, "%")) +
-          wfield("Occupancy (%)", numInp("sales.occupancyPct", s.occupancyPct, "%")) +
-          wfield("Operating Expenses (%)", numInp("sales.opCostPct", s.opCostPct, "%"));
-      }
-      html += '<div class="field col-12"><div class="section-label">' + icon("chart", 12) + ' Common — hold period &amp; discounting</div></div>' +
-        wfield("Annual Appreciation (%)", numInp("sales.appreciationRate", s.appreciationRate, "%")) +
-        wfield("Holding Period", numInp("sales.holdYears", s.holdYears, "yrs")) +
-        wfield("Discount Rate (%)", numInp("sales.discountRate", s.discountRate, "%")) +
-        '<div class="field col-12"><div class="fin-preview"><div class="dim tiny">Projected returns (auto)</div>' +
-        '<div class="grid grid-4 mt-8">' +
-        miniStat("Gross Revenue", 'id="wz-gross"') +
-        miniStat("Profit", 'id="wz-profit"') +
-        miniStat("ROI", 'id="wz-roi"') +
-        miniStat("IRR", 'id="wz-irr"') +
-        '</div></div></div>' +
-        '<div class="field col-12"><div class="section-label">' + icon("trending", 12) + ' What-if sliders (live recompute)</div></div>' +
-        '<div class="form-grid">' +
-        (isSell ? wSlider("Selling Price / sqm", "sales.sellPricePerSqm", 10000, 300000, 1000) : "") +
-        (isRent ? wSlider("Rental Rate / sqm/mo", "sales.rentalRatePerSqm", 0, 1500, 10) + wSlider("Occupancy (%)", "sales.occupancyPct", 0, 100, 5) : "") +
-        wSlider("Annual Appreciation (%)", "sales.appreciationRate", 0, 15, 0.5) +
-        wSlider("Discount Rate (%)", "sales.discountRate", 0, 20, 0.5) +
-        wSlider("Holding Period (yrs)", "sales.holdYears", 1, 20, 1) +
-        '</div>';
-    }
-
-    if (step === 7) {
-      const comps = (d.comparables || []).length ? d.comparables : [blankComp(0)];
-      const sug = buildComparableSuggestions();
-      html += '<div class="field col-12"><label>Comparable Sales / Rentals</label>' +
-        '<p class="dim tiny mb-8">Recent similar transactions used to sanity-check the pricing and rental assumptions on this investment.</p></div>';
-      if (sug.length) {
-        html += '<div class="field col-12"><label>Suggest from your saved data</label><div class="row" style="gap:8px;flex-wrap:wrap">' +
-          '<select class="input grow" id="wz-comp-sug"><option value="">Choose a saved deal / appraisal comparable…</option>' +
-          sug.map(s => '<option value="' + s.id + '">' + esc(s.label) + '</option>').join("") + '</select>' +
-          '<button class="btn btn-ghost btn-sm" id="wz-add-sug">' + icon("plus", 13) + ' Add</button></div></div>';
-      }
-      comps.forEach((c, i) => { html += '<div class="field col-12">' + compRowHtml(c, i) + '</div>'; });
-      html += '<div class="field col-12"><button class="btn btn-ghost btn-sm" id="wz-add-comp">' + icon("plus", 13) + ' Add Comparable</button></div>';
-    }
-
-    html += '</div></div>';
-    const errs = wizardErrors(step, d);
-    if (errs.length) {
-      html += '<div class="wizard-err" id="wz-errs"><b>' + icon("zap", 13) + ' Fix before continuing:</b><ul>' + errs.map(e => "<li>" + e + "</li>").join("") + "</ul></div>";
-    } else {
-      html += '<div class="wizard-err" id="wz-errs" style="display:none"></div>';
-    }
-    html += '<div class="row mt-16" style="justify-content:space-between">' +
-      (step > 1 ? '<button class="btn btn-ghost" id="wz-prev">← Back</button>' : '<span></span>') +
-      (step < STEPS.length
-        ? '<button class="btn btn-primary" id="wz-next" ' + (errs.length ? "disabled" : "") + '>Next →</button>'
-        : '<button class="btn btn-primary" id="wz-analyze">' + icon("spark", 15) + ' Run AI Analysis</button>') +
-      '</div>';
-    return html;
+    if (!state.current) { state.current = freshDeal(); state.wizardStep = 1; state.investSeen = 0; }
+    const d = investNow(), m = C.model(d), step = Math.min(INVEST.STEPS.length, Math.max(1, state.wizardStep || 1)), v = d.development;
+    state.wizardStep = step;
+    _investUnits = step === 5 ? (v.devType === "Subdivision" || v.devType === "Subdivision + Shophouse" ? v.lots : v.units) : null;
+    return investHero() + '<div class="office-clients invest">' + investPaint().form(d, { step, seen: state.investSeen || 0, f: investFacts(d, m), m, saved: step === 7 ? buildComparableSuggestions() : [], openComp: _investComp, deals: investDeals(), isSaved: !!investSaved(d), blank: !investTyped(d) }) + "</div>";
   }
 
-  function miniStat(label, idAttr) {
-    return '<div class="kpi"><div class="k-label">' + label + '</div><div class="k-value" ' + idAttr + '>—</div></div>';
-  }
 
   function blankComp(i) {
     return { id: "wc-" + Date.now() + "-" + i, type: "Sale", propertyType: "", improvement: "None", note: "", address: "", city: "", price: "", floorArea: "", lotArea: "", date: "", source: "" };
-  }
-  function compRowHtml(c, i) {
-    const sel = v => '<select class="input" data-wc="type" data-wc-i="' + i + '"><option value="Sale"' + (c.type !== "Rental" ? " selected" : "") + '>Sale</option><option value="Rental"' + (c.type === "Rental" ? " selected" : "") + '>Rental</option></select>';
-    const propSel = '<select class="input" data-wc="propertyType" data-wc-i="' + i + '"><option value="">— select —</option>' +
-      D.PROPERTY_TYPES.map(t => '<option value="' + esc(t) + '"' + (t === c.propertyType ? " selected" : "") + '>' + esc(t) + '</option>').join("") + '</select>';
-    const impSel = '<select class="input" data-wc="improvement" data-wc-i="' + i + '">' +
-      ["None"].concat(STRUCTURE_TYPES).map(t => '<option value="' + esc(t) + '"' + (t === c.improvement ? " selected" : "") + '>' + esc(t) + '</option>').join("") + '</select>';
-    return '<div class="comp-card">' +
-      '<div class="row spread mb-8"><b>Comparable ' + (i + 1) + '</b><button class="btn btn-danger btn-sm" data-wc-rm="' + i + '" title="Remove">' + icon("trash", 12) + '</button></div>' +
-      '<div class="form-grid">' +
-      '<div class="field col-6"><label>Address / Description</label><input class="input" data-wc="address" data-wc-i="' + i + '" value="' + esc(c.address || "") + '" placeholder="e.g. Brgy. San Juan, near city hall"></div>' +
-      '<div class="field col-6"><label>City / Municipality</label><input class="input" data-wc="city" data-wc-i="' + i + '" value="' + esc(c.city || "") + '"></div>' +
-      '<div class="field col-3"><label>Type</label>' + sel(i) + '</div>' +
-      '<div class="field col-3"><label>Type of Property</label>' + propSel + '</div>' +
-      '<div class="field col-3"><label>Improvement on the Property</label>' + impSel + '</div>' +
-      '<div class="field col-3"><label>Price / Monthly Rent (₱)</label><input class="input input-num" inputmode="decimal" autocomplete="off" data-wc="price" data-wc-i="' + i + '" value="' + C.fmtNum(c.price) + '"></div>' +
-      '<div class="field col-3"><label>Floor Area (sqm)</label><input class="input input-num" inputmode="decimal" autocomplete="off" data-wc="floorArea" data-wc-i="' + i + '" value="' + C.fmtNum(c.floorArea) + '"></div>' +
-      '<div class="field col-3"><label>Lot Area (sqm)</label><input class="input input-num" inputmode="decimal" autocomplete="off" data-wc="lotArea" data-wc-i="' + i + '" value="' + C.fmtNum(c.lotArea) + '"></div>' +
-      '<div class="field col-3"><label>Date</label><input class="input" type="date" data-wc="date" data-wc-i="' + i + '" value="' + esc(c.date || "") + '"></div>' +
-      '<div class="field col-6"><label>Source</label><input class="input" data-wc="source" data-wc-i="' + i + '" value="' + esc(c.source || "") + '" placeholder="Broker, Listings, Zonal, Tenant survey"></div>' +
-      '<div class="field col-12"><label>Note</label><textarea class="input" data-wc="note" data-wc-i="' + i + '" rows="2" placeholder="Condition, transaction details, comparability notes…">' + esc(c.note || "") + '</textarea></div>' +
-      '</div></div>';
   }
   function gatherComparables() {
     const d = state.current || freshDeal();
@@ -4941,9 +4639,9 @@ function bindPerView() {
   }
 
   function bindWizard() {
-    $$("#content [data-util]").forEach(b => b.addEventListener("click", () => b.classList.toggle("on")));
-    $$("#content [data-near]").forEach(b => b.addEventListener("click", () => b.classList.toggle("on")));
-    $$("#content [data-struct]").forEach(b => b.addEventListener("click", () => b.classList.toggle("on")));
+    $$("#content [data-util], #content [data-near], #content [data-struct]").forEach(b => b.addEventListener("click", () => { b.setAttribute("aria-pressed", b.classList.toggle("on")); gatherDeal(); save(); }));
+    $$("#content [data-step]").forEach(b => b.addEventListener("click", () => investStep(+b.getAttribute("data-step"))));
+    const plot = $("[data-wz-plot]"); if (plot) plot.addEventListener("toggle", () => { const m = _mapRegistry["wz-plot"]; if (plot.open && m) m.map.invalidateSize(); });
 
     // cascading region → province → city
     const region = $("#wz-region");
@@ -4952,14 +4650,17 @@ function bindPerView() {
         state.current = gatherDeal();
         state.current.property.province = "";
         state.current.property.city = "";
+        delete state.current.property.marketValuePerSqm;
         save(); _forceMapSearch = true; render();
       });
     }
     const prov = $("#wz-province");
-    if (prov) prov.addEventListener("change", () => { state.current = gatherDeal(); state.current.property.city = ""; save(); _forceMapSearch = true; render(); });
+    if (prov) prov.addEventListener("change", () => { state.current = gatherDeal(); state.current.property.city = ""; delete state.current.property.marketValuePerSqm; save(); _forceMapSearch = true; render(); });
     const cityEl = $("#wz-city");
     if (cityEl) cityEl.addEventListener("change", () => {
       state.current = gatherDeal();
+      /* The land price we compare with is the town's, so a new town brings its own. */
+      delete state.current.property.marketValuePerSqm;
       save();
       searchMapOnPicker("wz-map", state.current.property.city);
     });
@@ -4971,20 +4672,16 @@ function bindPerView() {
     // Development type and goal reset the initial build plan from the recorded lot size.
     const devType = $('#content [data-g="development.devType"]');
     if (devType) devType.addEventListener("change", () => {
+      const was = state.current.development.devType;
       state.current = gatherDeal();
-      applyDevelopmentPreset(state.current, "custom", devType.value);
+      investPlan(state.current, "custom", devType.value, was);
       save(); render();
     });
-    const devGoal = $('#content [data-g="development.goal"]');
-    if (devGoal) devGoal.addEventListener("change", () => {
+    const finType = $('#content [data-g="financing.type"]');
+    if (finType) finType.addEventListener("change", () => {
       state.current = gatherDeal();
-      applyDevelopmentPreset(state.current, devGoal.value, state.current.development.devType);
-      save(); render();
-    });
-    const syncSales = $("#wz-sync-sales");
-    if (syncSales) syncSales.addEventListener("click", () => {
-      state.current = gatherDeal();
-      syncSalesToDevelopment(state.current);
+      const f = state.current.financing;
+      f.loanPct = f.type === "Cash" ? 0 : f.loanPct || 60;
       save(); render();
     });
 
@@ -5002,77 +4699,22 @@ function bindPerView() {
 
     // live recompute on inputs
     const recalc = () => {
-      const d = gatherDeal();
-      const m = C.model(d);
-      const bench = $("#wz-bench");
-      if (bench) {
-        bench.value = C.numFmt(m.marketValuePerSqm);
-        $("#wz-bench-hint").textContent = "Benchmark for " + (d.property.city || "—") + " (demo data)";
-      }
-      const psm = $("#wz-pricepsm");
-      if (psm) psm.value = d.property.lotArea > 0 ? C.numFmt(Math.round(d.purchase.price / d.property.lotArea)) : "0";
-      const fees = $("#wz-fees");
-      if (fees) fees.textContent = C.money(m.acquisition.totalFees) + " closing + ₱" + C.numFmt(d.purchase.negotiatedPrice) + " price → " + C.money(m.acquisition.acquisitionCost) + " total";
-      const loan = $("#fin-loan"); if (loan) loan.textContent = C.money(m.acquisition.loanAmount);
-      const monthly = $("#fin-monthly"); if (monthly) monthly.textContent = C.money(m.acquisition.monthly) + "/mo";
-      const interest = $("#fin-interest"); if (interest) interest.textContent = C.money(m.acquisition.totalInterest);
-      const equity = $("#fin-equity"); if (equity) equity.textContent = C.money(m.acquisition.equity);
-      const dev = $("#wz-dev");
-      if (dev) dev.textContent = (d.development.devType === "Subdivision" ? "Lot development " : "Construction ") + C.money(m.development.construction) + " · total " + C.money(m.development.total + m.financingCost);
-      const costUnit = $("#wz-cost-unit");
-      if (costUnit) {
-        const units = Math.floor(C.num(d.development.units, 0));
-        costUnit.textContent = units > 0 ? C.money(Math.round(m.development.construction / units)) : "Enter unit count";
-      }
-      const far = $("#wz-far");
-      if (far) {
-        const lotArea = C.num(d.property.lotArea, 0), floorArea = C.num(d.development.floorArea, 0);
-        far.textContent = lotArea > 0 && floorArea > 0 ? (floorArea / lotArea).toFixed(2) + "x" : "Enter total floor area";
-      }
-      const estBudget = m.acquisition.acquisitionCost + m.development.total + m.financingCost;
-      const budgetEl = $("#wz-budget");
-      if (budgetEl) budgetEl.textContent = C.money(estBudget);
-      const diffEl = $("#wz-budget-diff");
-      if (diffEl) {
-        const planned = C.num(d.development.projectBudget) || 0;
-        if (planned > 0) {
-          const v = planned - estBudget;
-          diffEl.textContent = (v >= 0 ? "+" : "−") + C.money(Math.abs(v)) + (v >= 0 ? " surplus" : " shortfall");
-        } else {
-          diffEl.textContent = "Enter a planned budget";
-        }
-      }
-      const gross = $("#wz-gross"); if (gross) gross.textContent = C.money(m.returns.grossRevenue);
-      const profit = $("#wz-profit"); if (profit) profit.textContent = C.money(m.returns.profit);
-      const roi = $("#wz-roi"); if (roi) roi.textContent = C.pct(m.returns.roi);
-      const irrEl = $("#wz-irr"); if (irrEl) irrEl.textContent = C.pct(m.returns.irr);
-      const elig = $("#wz-loan-elig");
-      if (elig) {
-        const a = m.acquisition;
-        if (a.isLoan) {
-          const capPct = Math.round(a.ltvCap * 100);
-          const pagIbig = a.finType === "Pag-IBIG" ? " · Pag-IBIG ₱6.0M ceiling" : "";
-          elig.textContent = a.loanAmount > a.loanEligible
-            ? "⚠ " + a.finType + " LTV cap " + capPct + "% → loanable max " + C.money(a.loanEligible) + pagIbig + " · requested " + C.money(a.loanAmount) + " (" + C.money(a.loanShortfall) + " shortfall — raise equity or lower the loan)"
-            : "✓ " + a.finType + " LTV cap " + capPct + "% → loanable up to " + C.money(a.loanEligible) + pagIbig + " · requested " + C.money(a.loanAmount) + " within cap";
-        } else {
-          elig.textContent = "Cash purchase — no loan required.";
-        }
-      }
+      const d = gatherDeal(), m = C.model(d), step = state.wizardStep, paint = investPaint();
+      const now = paint.box(investFacts(d, m)), put = (sel, html) => { const el = $("#content " + sel); if (el && el.innerHTML !== html) el.innerHTML = html; };
+      put("[data-answer]", now.top); put("[data-answer-more]", now.more);
+      put("[data-invest-note]", paint.note(step, d, m)); put("[data-invest-budget]", paint.budget(d, m));
       $$("#content [data-sl]").forEach(sl => {
-        const g = sl.getAttribute("data-sl");
-        const inp = $('#content [data-g="' + g + '"]');
+        const g = sl.getAttribute("data-sl"), inp = $('#content [data-g="' + g + '"]');
         if (!inp) return;
         const v = C.num(inp.value, 0);
         sl.value = Math.min(Math.max(v, parseFloat(sl.min) || 0), parseFloat(sl.max) || 100);
         const lb = $("#wz-sl-" + g.replace(/\./g, "-") + "-val");
-        if (lb) lb.textContent = g === "sales.sellPricePerSqm" || g === "sales.rentalRatePerSqm" ? C.money(Math.round(v)) : (g === "sales.holdYears" ? v + " yrs" : v + "%");
+        if (lb) lb.textContent = /PerSqm$/.test(g) ? C.money(Math.round(v)) : g === "sales.holdYears" ? DESK.plural(v, "year") : v + "%";
       });
-      const saveSt = $("#wz-save-status");
-      if (saveSt) saveSt.innerHTML = icon("check", 11) + " Draft autosaved · " + new Date().toLocaleTimeString();
       save();
-      syncWizardValidation(d);
     };
+    const more = $("#content [data-answer-more]");
+    if (more) more.addEventListener("click", e => { if (e.target.closest("[data-invest-result]")) investResult(); });
     $$("#content [data-g]").forEach(el => el.addEventListener("input", recalc));
     recalc();
 
@@ -5094,7 +4736,7 @@ function bindPerView() {
           if (next && next.classList && next.classList.contains("map-coords")) coordEl = next;
         }
       }
-      if (coordEl) coordEl.innerHTML = "Pin: Latitude <b>" + esc(String(lat).substring(0, 8)) + "</b> &middot; Longitude <b>" + esc(String(lng).substring(0, 8)) + "</b> — <span style='color:var(--primary)'>Resolving address…</span>";
+      if (coordEl) coordEl.innerHTML = "Pin: Latitude <b>" + esc(String(lat).substring(0, 8)) + "</b>, Longitude <b>" + esc(String(lng).substring(0, 8)) + "</b>. Finding the address.";
       clearTimeout(_geoTimer);
       var seq = ++_geoSeq;
       _geoTimer = setTimeout(() => {
@@ -5104,7 +4746,7 @@ function bindPerView() {
           _geoLast = Date.now();
           reverseGeocodePin(lat, lng, rev => {
             if (seq !== _geoSeq || !rev || !rev.address) {
-              if (coordEl && seq === _geoSeq && (!rev || !rev.address)) coordEl.innerHTML += " <span class='dim'>(address unavailable — try again)</span>";
+              if (coordEl && seq === _geoSeq && (!rev || !rev.address)) coordEl.innerHTML += " We could not find it, so please type it above.";
               return;
             }
           var dd = state.current || freshDeal();
@@ -5118,6 +4760,7 @@ function bindPerView() {
           var brgy = ad.barangay || ad.village || ad.suburb || ad.city_district || ad.neighbourhood;
           if (brgy) dd.property.barangay = brgy;
           if (rev.display_name) dd.property.address = rev.display_name;
+          delete dd.property.marketValuePerSqm;
           save();
           var regionEl = document.getElementById("wz-region");
           if (regionEl && dd.property.region) {
@@ -5125,7 +4768,7 @@ function bindPerView() {
           }
           var provEl = document.getElementById("wz-province");
           if (provEl && dd.property.region) {
-            provEl.innerHTML = '<option value="">Select province…</option>' + D.provincesFor(dd.property.region).map(p => '<option value="' + esc(p) + '"' + (p === dd.property.province ? ' selected' : '') + '>' + esc(p) + '</option>').join('');
+            provEl.innerHTML = '<option value="">Choose</option>' + D.provincesFor(dd.property.region).map(p => '<option value="' + esc(p) + '"' + (p === dd.property.province ? ' selected' : '') + '>' + esc(p) + '</option>').join('');
             if (dd.property.province && !D.provincesFor(dd.property.region).some(p => p === dd.property.province)) provEl.innerHTML += '<option value="' + esc(dd.property.province) + '" selected>' + esc(dd.property.province) + '</option>';
             if (dd.property.province) provEl.value = dd.property.province;
           } else if (provEl && dd.property.province) {
@@ -5133,7 +4776,7 @@ function bindPerView() {
           }
           var cityEl = document.getElementById("wz-city");
           if (cityEl && dd.property.region && dd.property.province) {
-            cityEl.innerHTML = '<option value="">Select city / municipality…</option>' + D.citiesFor(dd.property.region, dd.property.province).map(c => '<option value="' + esc(c) + '"' + (c === dd.property.city ? ' selected' : '') + '>' + esc(c) + '</option>').join('');
+            cityEl.innerHTML = '<option value="">Choose</option>' + D.citiesFor(dd.property.region, dd.property.province).map(c => '<option value="' + esc(c) + '"' + (c === dd.property.city ? ' selected' : '') + '>' + esc(c) + '</option>').join('');
             if (dd.property.city && !D.citiesFor(dd.property.region, dd.property.province).some(c => c === dd.property.city)) cityEl.innerHTML += '<option value="' + esc(dd.property.city) + '" selected>' + esc(dd.property.city) + '</option>';
             if (dd.property.city) cityEl.value = dd.property.city;
           } else if (cityEl && dd.property.city) {
@@ -5143,7 +4786,7 @@ function bindPerView() {
           if (brgyEl) brgyEl.value = dd.property.barangay || "";
           var addrEl = document.querySelector('[data-g="property.address"]');
           if (addrEl) addrEl.value = dd.property.address || "";
-          if (coordEl) coordEl.innerHTML = "Pin: Latitude <b>" + esc(String(lat).substring(0, 8)) + "</b> &middot; Longitude <b>" + esc(String(lng).substring(0, 8)) + "</b> — " + esc([dd.property.barangay, dd.property.city].filter(Boolean).join(", ") || "address resolved");
+          if (coordEl) coordEl.innerHTML = "Pin: Latitude <b>" + esc(String(lat).substring(0, 8)) + "</b>, Longitude <b>" + esc(String(lng).substring(0, 8)) + "</b>. " + esc([dd.property.barangay, dd.property.city].filter(Boolean).join(", "));
           });
         };
         if (gap < 1100) setTimeout(fire, 1100 - gap); else fire();
@@ -5161,7 +4804,7 @@ function bindPerView() {
         var coordEl = document.getElementById("wz-map-coords");
         if (!coordEl) { var m = document.getElementById("wz-map"); if (m && m.nextElementSibling && m.nextElementSibling.classList.contains("map-coords")) coordEl = m.nextElementSibling; }
         var ll = _mapEntry.marker ? _mapEntry.marker.getLatLng() : null;
-        if (coordEl && ll) coordEl.innerHTML = "Pin: Latitude <b>" + ll.lat.toFixed(6) + "</b> &middot; Longitude <b>" + ll.lng.toFixed(6) + "</b> — <span style='color:var(--primary)'>Resolving…</span>";
+        if (coordEl && ll) coordEl.innerHTML = "Pin: Latitude <b>" + ll.lat.toFixed(6) + "</b>, Longitude <b>" + ll.lng.toFixed(6) + "</b>. Finding the address.";
       };
     }
     _forceMapSearch = false;
@@ -5175,13 +4818,13 @@ function bindPerView() {
     if (addComp) addComp.addEventListener("click", () => {
       const d = gatherComparables();
       (d.comparables = d.comparables || []).push(blankComp(d.comparables.length));
+      _investComp = d.comparables.length - 1;
       save(); render();
     });
     $$("#content [data-wc-rm]").forEach(btn => btn.addEventListener("click", () => {
       const d = gatherComparables();
       const i = parseInt(btn.getAttribute("data-wc-rm"), 10);
       d.comparables.splice(i, 1);
-      if (!d.comparables.length) d.comparables.push(blankComp(0));
       save(); render();
     }));
 
@@ -5195,260 +4838,47 @@ function bindPerView() {
     const addSug = $("#wz-add-sug");
     if (addSug) addSug.addEventListener("click", () => {
       const sel = $("#wz-comp-sug");
-      if (!sel || !sel.value) { toast("Pick a comparable first", "err"); return; }
+      if (!sel || !sel.value) { toast("Choose one first", "err"); return; }
       const sug = buildComparableSuggestions().find(s => s.id === sel.value);
       if (!sug) return;
       const d = gatherComparables();
       (d.comparables = d.comparables || []).push(Object.assign(blankComp(d.comparables.length), sug.comp));
       save(); render();
-      toast("Comparable added from saved data");
+      toast("Added");
     });
 
     const cancel = $("#wz-cancel");
     if (cancel) cancel.addEventListener("click", async () => {
-      if (!(await confirmModal({ title: "Discard draft", message: "Discard this draft investment?", confirmLabel: "Discard" }))) return;
-      state.current = null;
-      state.wizardStep = 1;
-      save();
-      navigate("dashboard");
+      const kept = investSaved(state.current);
+      if (!(await confirmModal({ title: "Throw this away?", message: kept ? "Your changes go. The one saved in My investments stays." : "Everything you typed here goes.", danger: true, confirmLabel: "Throw it away" }))) return;
+      investNew();
     });
-
     const prev = $("#wz-prev"), next = $("#wz-next"), an = $("#wz-analyze");
-    if (prev) prev.addEventListener("click", () => { state.current = gatherWizard(); state.wizardStep--; save(); render(); });
+    if (prev) prev.addEventListener("click", () => investStep(state.wizardStep - 1));
     if (next) next.addEventListener("click", () => {
-      const d = gatherWizard();
-      const errs = wizardErrors(state.wizardStep, d);
-      if (errs.length) { toast("Complete the highlighted fields first", "err"); return; }
-      state.current = d;
-      state.wizardStep++;
-      save(); render();
+      const errs = INVEST.errors(state.wizardStep, gatherWizard());
+      if (errs.length) { investSay(errs); return; }
+      investStep(state.wizardStep + 1);
     });
-    if (an) an.addEventListener("click", () => {
-      state.current = gatherWizard();
-      if (!state.current.property.name) state.current.property.name = "Untitled Property (" + (state.current.property.city || "PH") + ")";
-      if (!state.current.property.marketValuePerSqm) state.current.property.marketValuePerSqm = D.benchmarkFor(state.current.property.city);
-      state.current.building.constructionType = state.current.development.devType === "Vacant Lot" ? "—" : "CHB / Masonry";
-      save();
-      navigate("deal");
-      toast("AI analysis complete — open the Deal Analysis tabs");
-    });
+    if (an) an.addEventListener("click", investResult);
+    $$("#content [data-invest-new]").forEach(x => x.addEventListener("click", investAskNew));
   }
-
-  /* ================= DEAL ANALYSIS ================= */
-  const TABS = [
-    ["overview", "Overview"], ["details", "Investment Details"], ["ai", "AI Analysis"], ["returns", "Returns"], ["development", "Development"],
-    ["financing", "Financing"], ["scenarios", "Scenarios"], ["location", "Location"], ["risk", "Risk"], ["feasibility", "Feasibility"]
-  ];
 
   function renderDeal() {
-    if (!state.current) {
-      return '<div class="card card-pad empty">' + icon("search", 50) + "<h3>No deal loaded</h3><p>Create a new investment or open one from your portfolio.</p><div class='row' style='justify-content:center'><button class='btn btn-primary' data-view='wizard'>" + icon("plus", 15) + " New Investment</button></div></div>";
-    }
-    const raw = state.current;
-    const m = C.model(raw);
-    const rec = C.recommend(raw);
-
-    let html = '<div class="tabs">';
-    TABS.forEach(t => html += '<button class="tab' + (state.dealTab === t[0] ? " active" : "") + '" data-dtab="' + t[0] + '">' + t[1] + '</button>');
-    html += '</div>';
-    html += '<div class="row spread mb-16" style="flex-wrap:wrap;gap:12px"><div><b style="font-size:18px">' + esc(raw.property.name || "Untitled") + '</b><div class="dim tiny mt-8">' + esc([raw.property.barangay, raw.property.city, raw.property.province].filter(Boolean).join(", ") || "No location") + '</div></div>' +
-      '<div class="row" style="gap:10px"><span class="badge ' + (rec.pass ? "green" : "red") + '" style="font-size:13px;padding:7px 14px">Grade ' + rec.grade + ' · ' + rec.verdict + '</span>' +
-      '<button class="btn btn-ghost btn-sm" id="make-appraisal">' + icon("scale", 14) + ' Create Appraisal</button>' +
-      '<button class="btn btn-ghost btn-sm" id="edit-deal">' + icon("edit", 14) + ' Edit in Wizard</button>' +
-      '<button class="btn btn-ghost btn-sm" id="ds-preview">' + icon("print", 14) + ' Print Deal Summary</button>' +
-      '<button class="btn btn-ghost btn-sm" id="save-deal">' + icon("check", 14) + ' Save to Portfolio</button></div></div>';
-
-    const tab = state.dealTab || "overview";
-    if (tab === "overview") html += dealOverview(m, rec, raw);
-    if (tab === "details") html += dealDetails(raw);
-    if (tab === "ai") html += dealAI(m, rec, raw);
-    if (tab === "returns") html += dealReturns(m, raw);
-    if (tab === "development") html += dealDevelopment(m, raw);
-    if (tab === "financing") html += dealFinancing(m, raw);
-    if (tab === "scenarios") html += dealScenarios(m, raw);
-    if (tab === "location") html += dealLocation(m, raw);
-    if (tab === "risk") html += dealRisk(m, rec, raw);
-    if (tab === "feasibility") html += dealFeasibility(m, raw);
-    return html;
-  }
-
-  function dealDetails(raw) {
-    const p = raw.property || {}, b = raw.purchase || {}, f = raw.financing || {};
-    const d = raw.development || {}, s = raw.sales || {}, loc = raw.location || {};
-    const escValue = v => v === null || v === undefined || v === "" ? "—" : esc(String(v));
-    const row = (label, value) => "<tr><td>" + esc(label) + "</td><td>" + escValue(value) + "</td></tr>";
-    const moneyRow = (label, value) => row(label, C.money(value));
-    const table = (title, rows) => '<div class="card card-pad"><h3 class="mb-16">' + esc(title) + '</h3><div class="table-wrap"><table class="data"><tbody>' + rows.join("") + "</tbody></table></div></div>";
-    const utilities = Object.keys(p.utilities || {}).filter(k => p.utilities[k]).join(", ");
-    const nearby = Object.keys(loc.nearby || {}).filter(k => loc.nearby[k]).join(", ");
-    const comps = (raw.comparables || []).filter(c => c && (c.address || c.city || C.num(c.price, 0) > 0));
-    let html = '<div class="ai-banner mb-24">' + icon("doc", 14) + '<span>These are the inputs captured in <b>New Investment</b>. Calculated returns and recommendations are shown in the other Deal Analysis tabs.</span></div>';
-    html += '<div class="grid grid-2 mb-24">';
-    html += table("Property & Existing Structure", [
-      row("Property Name", p.name), row("Property Type", p.propertyType), row("Current Land Use", p.landUse), row("Zoning", p.zoning),
-      row("Lot Area", p.lotArea ? C.numFmt(p.lotArea) + " sqm" : ""), row("Frontage", p.frontage ? C.numFmt(p.frontage) + " m" : ""), row("Depth", p.depth ? C.numFmt(p.depth) + " m" : ""),
-      row("Road Width / Type", (p.roadWidth ? C.numFmt(p.roadWidth) + " m · " : "") + (p.roadType || "")), row("Flood Risk", p.floodRisk), row("Utilities", utilities),
-      row("Structure", p.structureType), row("Year Built", p.yearBuilt || ""), row("Existing Floors", p.floors || ""), row("Existing Floor Area", p.existingFloorArea ? C.numFmt(p.existingFloorArea) + " sqm" : ""),
-      row("Condition", p.condition), moneyRow("Improvement Value", p.improvementValue), row("Income Generating", p.incomeGenerating), moneyRow("Monthly Income", p.monthlyIncome)
-    ]);
-    html += table("Location & Site", [
-      row("Region", p.region), row("Province", p.province), row("City / Municipality", p.city), row("Barangay", p.barangay), row("Complete Address", p.address),
-      row("Coordinates", p.lat && p.lng ? p.lat + ", " + p.lng : ""), row("Nearby Establishments", nearby), row("Accessibility Score", loc.accessibilityScore), row("Traffic Load", loc.trafficScore),
-      row("Population Score", loc.populationScore), row("Future Development", loc.futureDevScore), row("Competition", loc.competitionScore), row("Commercial Growth", loc.commercialGrowthScore)
-    ]);
-    html += '</div><div class="grid grid-2 mb-24">';
-    html += table("Acquisition", [
-      moneyRow("Purchase Price", b.price), moneyRow("Negotiated Price", b.negotiatedPrice), row("Seller Type", b.sellerType), moneyRow("Taxes", b.taxes),
-      moneyRow("Transfer Fees", b.transferFees), moneyRow("Legal Fees", b.legalFees), moneyRow("Survey Cost", b.surveyCost), moneyRow("Miscellaneous Costs", b.miscCost)
-    ]);
-    html += table("Financing", [
-      row("Financing Type", f.type), row("Loan % of Purchase Price", f.loanPct ? f.loanPct + "%" : ""), row("Interest Rate", f.interestRate ? f.interestRate + "% / year" : ""), row("Term", f.years ? f.years + " years" : "")
-    ]);
-    html += '</div><div class="grid grid-2 mb-24">';
-    html += table("Development Plan", [
-      row("Development Goal", d.goal), row("Development Type", d.devType), row("Units / Lots", d.units || d.lots || ""), row("Floors", d.floors || ""),
-      row("Total Floor Area", d.floorArea ? C.numFmt(d.floorArea) + " sqm" : ""), row("Typical Lot Size", d.lotSqm ? C.numFmt(d.lotSqm) + " sqm" : ""), row("Shophouse Lots", d.shophouseLots || ""),
-      row("Construction Months", d.buildMonths || ""), moneyRow("Construction Cost / sqm", d.constCostPerSqm), row("Site Development", d.siteDevPct ? d.siteDevPct + "%" : ""), row("Professional Fees", d.profFeesPct ? d.profFeesPct + "%" : ""),
-      moneyRow("Permit Fees", d.permits), row("Contingency", d.contingencyPct ? d.contingencyPct + "%" : ""), moneyRow("Amenities Budget", d.amenities), moneyRow("Marketing Budget", d.marketing), moneyRow("Carrying Cost / month", d.carryingMonthly), moneyRow("Planned Project Budget", d.projectBudget)
-    ]);
-    html += table("Sales & Holding", [
-      row("Sale Mode", s.saleMode === "sell" ? "Develop & Sell" : s.saleMode === "rent" ? "Buy & Hold / Rent" : s.saleMode === "hybrid" ? "Hybrid" : s.saleMode), moneyRow("Selling Price / sqm", s.sellPricePerSqm), moneyRow("Land Selling Price / sqm", s.landSellPricePerSqm), moneyRow("Rental Rate / sqm / month", s.rentalRatePerSqm),
-      row("Units / Lots for Sale", s.units || ""), row("Saleable Area", s.saleablePct ? s.saleablePct + "%" : ""), row("Leasable Area", s.leasablePct ? s.leasablePct + "%" : ""), row("Occupancy", s.occupancyPct ? s.occupancyPct + "%" : ""), row("Operating Expenses", s.opCostPct ? s.opCostPct + "%" : ""),
-      row("Annual Appreciation", s.appreciationRate ? s.appreciationRate + "%" : ""), row("Holding Period", s.holdYears ? s.holdYears + " years" : ""), row("Discount Rate", s.discountRate ? s.discountRate + "%" : ""), row("Broker Commission", s.brokerPct ? s.brokerPct + "%" : ""), row("VAT", s.vatPct ? s.vatPct + "%" : "")
-    ]);
-    html += '</div>';
-    html += '<div class="card card-pad"><h3 class="mb-16">Comparable Sales / Rentals</h3>' + (comps.length ? '<div class="table-wrap"><table class="data"><thead><tr><th>#</th><th>Address</th><th>City</th><th>Type</th><th class="num">Price</th><th class="num">Lot Area</th><th>Source</th></tr></thead><tbody>' + comps.map((c, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(c.address || "—") + '</td><td>' + esc(c.city || "—") + '</td><td>' + esc(c.type || "—") + '</td><td class="num">' + C.money(c.price) + '</td><td class="num">' + (c.lotArea ? C.numFmt(c.lotArea) + " sqm" : "—") + '</td><td>' + esc(c.source || "—") + '</td></tr>').join("") + '</tbody></table></div>' : '<p class="dim">No comparable sales or rentals recorded in New Investment.</p>') + '</div>';
-    return html;
+    const d = investNow(), hero = investHero();
+    if (!d || !investTyped(d)) return hero + '<div class="office-clients invest">' + investPaint().none(investDeals(), "The result shows here.") + "</div>";
+    const m = C.model(d), rec = C.recommend(d);
+    return hero + '<div class="office-clients invest">' + investPaint().result(d, { tab: state.dealTab, f: investFacts(d, m, rec), m, isSaved: !!investSaved(d), idea: rec.hbu.recommendation, units: () => dealFeasibility(m, d), ideas: () => investIdeas(d) }) + "</div>";
   }
 
   function kpi(label, value, sub, cls, icn) {
     return '<div class="card kpi ' + (cls || "") + '"><div class="k-label">' + (icn ? icon(icn, 12) + " " : "") + label + '</div><div class="k-value">' + value + '</div>' + (sub ? '<div class="k-sub">' + sub + '</div>' : "") + '</div>';
   }
 
-  function dealOverview(m, rec, raw) {
-    const r = m.returns, a = m.acquisition;
-    const dev = raw.development, sales = raw.sales;
-    const goalLabel = (DEVELOPMENT_GOALS.find(x => x[0] === (dev.goal || "custom")) || DEVELOPMENT_GOALS[0])[1];
-    const recommended = rec.hbu.recommendation;
-    const aligned = dev.devType === recommended.devType;
-    const saleModeLabel = sales.saleMode === "rent" ? "Buy & Hold / Rent" : sales.saleMode === "hybrid" ? "Hybrid" : "Develop & Sell";
-    const priceGap = m.marketValuePerSqm > 0 ? (C.num(sales.sellPricePerSqm, 0) / m.marketValuePerSqm) - 1 : 0;
-    const landPriceGap = m.marketValuePerSqm > 0 ? (C.num(sales.landSellPricePerSqm, 0) / m.marketValuePerSqm) - 1 : 0;
-    const purchaseGap = m.estMarketValue > 0 ? (a.negotiated / m.estMarketValue) - 1 : 0;
-    const saleBasis = dev.devType === "Subdivision + Shophouse"
-      ? C.money(sales.landSellPricePerSqm) + "/sqm lot target · " + C.money(sales.sellPricePerSqm) + "/sqm shophouse target"
-      : sales.saleMode === "rent"
-      ? C.money(sales.rentalRatePerSqm) + "/sqm/mo rental target"
-      : C.money(sales.sellPricePerSqm) + "/sqm exit target";
-    const marketComparison = dev.devType === "Subdivision + Shophouse"
-      ? "Projected lot sales " + C.money(r.lotRevenue) + " · shophouse sales " + C.money(r.shophouseRevenue) + " · lot target " + (landPriceGap >= 0 ? "+" : "") + C.pct(landPriceGap) + " vs land benchmark"
-      : sales.saleMode === "rent"
-      ? "Rental demand score " + rec.loc.demandScore + "/100 · commercial score " + rec.loc.commercialScore + "/100"
-      : "Exit target " + (priceGap >= 0 ? "+" : "") + C.pct(priceGap) + " vs land benchmark";
-    const assessment = aligned
-      ? "The selected development plan matches the market's recommended highest and best use."
-      : "The market recommends " + recommended.label + ", while the current plan is " + dev.devType + ". Review absorption, pricing, and build cost before committing.";
-    let html = '<div class="value-hero"><div><div class="v-k">Estimated Project Profit</div><div class="v-big">' + C.money(r.profit) + '</div><div class="mt-8" style="opacity:.9;font-size:12px">ROI ' + C.pct(r.roi) + ' · IRR ' + C.pct(r.irr) + ' · Grade ' + rec.grade + '</div></div><div><div class="row" style="gap:8px"><span class="badge" style="background:rgba(255,255,255,.2)">' + esc(m.property.city) + '</span><span class="badge" style="background:rgba(255,255,255,.2)">' + esc(m.property.propertyType) + '</span></div></div></div>';
-    html += '<div class="grid grid-4 mb-24">' +
-      kpi("Total Investment", C.money(r.investment), "acquisition + development", "green", "dollar") +
-      kpi("Gross Revenue", C.money(r.grossRevenue), C.numFmt(r.saleableArea) + " sqm saleable", "blue", "trending") +
-      kpi("Net Profit", C.money(r.profit), "after selling costs", "green", "check") +
-      kpi("Cash Required", C.money(a.equity), "equity + closing + financing", "gold", "briefcase") + '</div>';
-    html += '<div class="card card-pad mb-24" id="deal-plan-market"><div class="row spread mb-16" style="flex-wrap:wrap;gap:10px"><h3 style="margin:0">Development Plan vs Market</h3><span class="badge ' + (aligned ? "green" : "gold") + '" id="deal-plan-alignment">' + (aligned ? "Plan aligns with market" : "Market-plan review needed") + '</span></div>' +
-      '<div class="grid grid-3">' +
-      '<div><div class="dim tiny">Selected Development Goal</div><b id="deal-plan-goal">' + esc(goalLabel) + '</b><div class="dim tiny mt-8">' + esc(dev.devType) + ' · ' + esc(developmentSalesSummary(raw)) + '</div></div>' +
-      '<div><div class="dim tiny">Sales Strategy</div><b>' + esc(saleModeLabel) + '</b><div class="dim tiny mt-8">' + saleBasis + ' · ' + marketComparison + '</div></div>' +
-      '<div><div class="dim tiny">Market Recommended Goal</div><b>' + esc(recommended.label) + '</b><div class="dim tiny mt-8">' + esc(recommended.reasons.join(" · ")) + '</div></div>' +
-      '</div><div class="ai-banner mt-16">' + icon("target", 14) + '<span>' + esc(assessment) + ' Acquisition is ' + (purchaseGap >= 0 ? "at a " + C.pct(purchaseGap) + " premium" : "at a " + C.pct(Math.abs(purchaseGap)) + " discount") + ' to the estimated land market value. Finished-product sale targets and land benchmarks are not directly comparable; validate against product-specific comparables.</span></div></div>';
-    html += '<div class="grid grid-2 mb-24">' +
-      '<div class="card card-pad"><h3 class="mb-16">Key Returns</h3><div class="table-wrap"><table class="data"><tr><th>Metric</th><th class="num">Value</th></tr>' +
-      "<tr><td>ROI</td><td class='num'>" + C.pct(r.roi) + "</td></tr>" +
-      "<tr><td>IRR</td><td class='num'>" + C.pct(r.irr) + "</td></tr>" +
-      "<tr><td>NPV @ " + C.pct(m.property.growthRate) + " growth</td><td class='num'>" + C.money(r.npv) + "</td></tr>" +
-      "<tr><td>Payback Period</td><td class='num'>" + r.paybackYears + " yrs</td></tr>" +
-      "<tr><td>Profit Margin</td><td class='num'>" + C.pct(r.profitMargin) + "</td></tr>" +
-      "<tr><td>Cash-on-Cash</td><td class='num'>" + C.pct(r.cashOnCash) + "</td></tr>" +
-      "<tr><td>Cap Rate</td><td class='num'>" + C.pct(r.capRate) + "</td></tr>" +
-      "</table></div></div>" +
-      '<div class="card card-pad"><h3 class="mb-16">Market Snapshot</h3><div class="table-wrap"><table class="data"><tr><th>Metric</th><th class="num">Value</th></tr>' +
-      "<tr><td>Est. Market Value</td><td class='num'>" + C.money(m.estMarketValue) + "</td></tr>" +
-      "<tr><td>Market / sqm</td><td class='num'>" + C.money(m.marketValuePerSqm) + "</td></tr>" +
-      "<tr><td>Purchase Price / sqm</td><td class='num'>" + C.money(m.property.lotArea > 0 ? Math.round(a.negotiated / m.property.lotArea) : 0) + "</td></tr>" +
-      "<tr><td>Appreciation / yr</td><td class='num'>" + C.pct(m.property.growthRate) + "</td></tr>" +
-      "<tr><td>Recommended Offer</td><td class='num'>" + C.money(rec.suggestedOffer) + "</td></tr>" +
-      "<tr><td>Maximum Price</td><td class='num'>" + C.money(rec.maxPrice) + "</td></tr>" +
-      "</table></div></div></div>";
-    html += '<div class="card card-pad"><h3 class="mb-16">AI Recommendation</h3><div class="ai-banner">' + icon("spark", 14) + '<span>' + esc(rec.verdict) + " Best use: <b>" + esc(rec.hbu.recommendation.label) + "</b> (" + rec.total + "/100).</span></div></div>";
-    return html;
-  }
 
-  function dealAI(m, rec, raw) {
-    const loc = rec.loc;
-    let html = '<div class="ai-banner mb-24">' + icon("spark", 14) + ' <span><b>How these scores work:</b> They are calculated from the details you entered, using fixed formulas and local benchmarks. No AI model is involved. Treat them as estimates, not financial advice.</span></div>';
-    html += '<div class="card card-pad mb-24"><h3 class="mb-16">' + icon("target", 15) + ' Location &amp; Demand Scores <span class="badge ai">AI</span></h3><div class="ai-score-grid">' +
-      scoreRing("Location", loc.locationScore) + scoreRing("Demand", loc.demandScore) + scoreRing("Commercial", loc.commercialScore) + scoreRing("Investment", loc.investmentScore) +
-      '</div><div class="mt-16" style="display:flex;flex-direction:column;gap:10px">' +
-      Object.keys(loc.rationales).map(k => '<div style="font-size:12.5px;color:var(--text-dim)"><b>' + k.charAt(0).toUpperCase() + k.slice(1) + ':</b> ' + esc(loc.rationales[k]) + '</div>').join("") +
-      '</div></div>';
-    html += '<div class="card card-pad"><h3 class="mb-16">' + icon("spark", 15) + ' Highest &amp; Best Use <span class="badge ai">AI</span></h3><p style="font-size:14px"><b>' + esc(rec.hbu.recommendation.label) + '</b></p><ul class="deal-list">' +
-      rec.hbu.recommendation.reasons.map(x => "<li>" + x + "</li>").join("") + '</ul></div>';
-    return html;
-  }
 
-  function scoreRing(label, val) {
-    const color = val >= 65 ? "#F97316" : val >= 45 ? "#F5B940" : "#EF4444";
-    return '<div class="card" style="display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center"><div class="score-ring" style="--p:' + val + ';--c:' + color + '"><div class="inner" style="color:' + color + '">' + val + '</div></div><b style="font-size:12.5px">' + label + '</b></div>';
-  }
 
-  function dealReturns(m, raw) {
-    const r = m.returns;
-    let html = '<div class="grid grid-4 mb-24">' +
-      kpi("Gross Revenue", C.money(r.grossRevenue), C.numFmt(r.saleableArea) + " sqm", "blue") +
-      kpi("Net Revenue", C.money(r.netRevenue), C.pct(r.sellPct) + " selling cost (CGT + broker + VAT)", "green") +
-      kpi("Profit", C.money(r.profit), "after all costs", "green") +
-      kpi("Profit Margin", C.pct(r.profitMargin), "on gross revenue", "gold") + '</div>';
-    html += '<div class="grid grid-4 mb-24">' +
-      kpi("ROI", C.pct(r.roi), "on total invested", "green") +
-      kpi("IRR", C.pct(r.irr), "on " + r.holdYears + "yr cash flow", "green") +
-      kpi("NPV", C.money(r.npv), "@ " + C.pct(m.sales.discountRate) + " discount", "blue") +
-      kpi("Payback", r.paybackYears + " yrs", "cumulative CF ≥ 0", "gold") + '</div>';
-    html += '<div class="grid grid-4 mb-24">' +
-      kpi("Cap Rate", C.pct(r.capRate), "NOI / total dev cost", "cyan") +
-      kpi("Cash-on-Cash", C.pct(r.cashOnCash), "annual CF / equity", "purple") +
-      kpi("Gross Rent Multiplier", r.grossRentMultiplier.toFixed(1) + "×", "cost / NOI", "gold") +
-      kpi("Break-Even Units", r.breakEvenUnits, "units to cover cost", "blue") + '</div>';
-    html += '<div class="card card-pad"><h3 class="mb-16">Cash Flow Series (annual)</h3><div class="table-wrap"><table class="data"><tr><th>Year</th><th class="num">Cash Flow</th><th class="num">Cumulative</th></tr>';
-    let cum = 0;
-    r.cashflows.forEach((cf, t) => {
-      cum += cf;
-      html += "<tr><td>" + (t === 0 ? "Now" : "Y" + t) + "</td><td class='num'>" + C.money(cf) + "</td><td class='num'>" + C.money(cum) + "</td></tr>";
-    });
-    html += '</table></div></div>';
-    return html;
-  }
 
-  function dealDevelopment(m, raw) {
-    const dd = m.development;
-    const rows = [
-      ["Construction", dd.construction], ["Site Development (" + C.pct(dd.siteDevPct) + ")", dd.siteDev],
-      ["Professional Fees (" + C.pct(dd.profPct) + ")", dd.profFees], ["Permits", dd.permits],
-      ["Amenities", dd.amenities], ["Contingency (" + C.pct(dd.contingencyPct) + ")", dd.contingency],
-      ["Marketing", dd.marketing], ["Carrying during build", dd.carrying], ["Financing During Construction", m.financingCost],
-      ["TOTAL DEVELOPMENT COST", dd.total + m.financingCost]
-    ];
-    let html = '<div class="grid grid-4 mb-24">' +
-      kpi("Construction Cost", C.money(dd.construction), C.numFmt(dd.floorArea) + " sqm", "blue") +
-      kpi("Total Dev Cost", C.money(dd.total + m.financingCost), "incl. construction financing", "green") +
-      kpi("Cost / sqm", C.money(dd.constCostPerSqm), "construction", "gold") +
-      kpi("Build Size / Lot", dd.floorArea > 0 && m.property.lotArea > 0 ? (dd.floorArea / m.property.lotArea).toFixed(2) + "x" : "—", "auto: floor area ÷ lot", "purple") + '</div>';
-    html += '<div class="card card-pad"><h3 class="mb-16">Cost Breakdown</h3><div class="table-wrap"><table class="data"><tr><th>Line Item</th><th class="num">Amount</th><th class="num">% of Total</th></tr>';
-    rows.forEach((r, i) => {
-      const pctOf = r[1] > 0 ? (r[1] / (dd.total + m.financingCost)) : 0;
-      html += "<tr" + (i === rows.length - 1 ? ' style="font-weight:700"' : "") + "><td>" + r[0] + "</td><td class='num'>" + C.money(r[1]) + "</td><td class='num'>" + C.pct(pctOf) + "</td></tr>";
-    });
-    html += '</table></div></div>';
-    return html;
-  }
 
   /* ================= FEASIBILITY STUDIO (Site Planner -> Project P&L -> Sales Simulator) ================= */
   let _fzM = null;
@@ -5465,8 +4895,10 @@ function bindPerView() {
   }
   function feasibilityPlan(raw) {
     const d = raw.development || {}, p = raw.property || {};
-    const siteFront = C.num(d.siteFront, C.num(p.frontage, 50));
-    const siteDepth = C.num(d.siteDepth, C.num(p.depth, 25));
+    /* Width not typed: guess a lot twice as deep as it is wide, from its size. */
+    const area = C.num(p.lotArea, 0), front = C.num(p.frontage, 0) || (area > 0 ? Math.round(Math.sqrt(area / 2)) : 50);
+    const siteFront = C.num(d.siteFront, 0) || front;
+    const siteDepth = C.num(d.siteDepth, 0) || C.num(p.depth, 0) || (area > 0 ? Math.round(area / front) : 25);
     const setF = C.num(d.siteSetF, 7);
     const setS = C.num(d.siteSetS, 2);
     const unitW = C.num(d.unitWidth, 8);
@@ -5531,269 +4963,91 @@ function bindPerView() {
     return fz;
   }
   function fzSiteSvg(plan) {
-    const W = 320, H = 190;
-    const pad = 34;
-    const lotW = Math.max(1, plan.siteFront), lotD = Math.max(1, plan.siteDepth);
-    const bw = plan.buildW / lotW * (W - pad * 2), bh = plan.unitD / lotD * (H - pad * 2);
-    const ox = pad, oy = pad;
-    const draw = [];
-    draw.push('<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" style="max-width:100%" role="img" aria-label="Site plan">');
-    draw.push('<rect x="' + ox + '" y="' + oy + '" width="' + (W - pad * 2) + '" height="' + (H - pad * 2) + '" fill="#0d1117" stroke="#30363d" stroke-width="2"/>');
-    const cellW = plan.units > 0 ? (plan.buildW / lotW * (W - pad * 2)) / plan.units : 0;
-    const nShow = Math.min(plan.units, 24);
-    for (let i = 0; i < nShow; i++) {
-      const x = ox + (plan.setS / lotW * (W - pad * 2)) + i * cellW;
-      draw.push('<rect x="' + x.toFixed(1) + '" y="' + (oy + bh * 0.15).toFixed(1) + '" width="' + (cellW - 2).toFixed(1) + '" height="' + (bh * 0.7).toFixed(1) + '" rx="3" fill="rgba(15,157,88,.28)" stroke="#0F9D58" stroke-width="1.5"/>');
-    }
-    if (plan.units > nShow) draw.push('<text x="' + (ox + (W - pad * 2) / 2) + '" y="' + (H - 8) + '" fill="#8b949e" font-size="11" text-anchor="middle">' + plan.units + ' units — showing first ' + nShow + '</text>');
-    draw.push('<text x="' + ox + '" y="' + (H - 8) + '" fill="#8b949e" font-size="10">' + plan.siteFront + ' m</text>');
-    draw.push('</svg>');
-    return draw.join("");
+    const W = 360, H = 220, pad = 26, lotW = Math.max(1, plan.siteFront), lotD = Math.max(1, plan.siteDepth), k = Math.min((W - pad * 2) / lotW, (H - pad * 2) / lotD);
+    const w = lotW * k, d = lotD * k, x = (W - w) / 2, y = (H - pad - d) / 2 + 4, uw = plan.unitW * k, ud = Math.min(plan.unitD, lotD) * k, show = Math.min(plan.units, 30), top = y + d - Math.min(plan.setF, lotD) * k - ud;
+    let units = "";
+    for (let i = 0; i < show; i++) units += '<rect class="is-unit" x="' + (x + plan.setS * k + i * uw + 1).toFixed(1) + '" y="' + Math.max(y, top).toFixed(1) + '" width="' + Math.max(1, uw - 2).toFixed(1) + '" height="' + ud.toFixed(1) + '" rx="2"/>';
+    return '<svg class="fz-site" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + DESK.plural(plan.units, "unit") + " on a lot of " + plan.siteFront + " by " + plan.siteDepth + ' metres"><rect class="is-lot" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + d.toFixed(1) + '"/>' + units + '<text x="' + W / 2 + '" y="' + (y + d + 18).toFixed(1) + '" text-anchor="middle">The road, ' + plan.siteFront + " m</text></svg>";
   }
   function fzWarnHtml(plan, pnl, m) {
     let out = "";
-    if (!plan.fitsUnitDepth) out += '<div class="ai-banner mb-16">' + icon("alert", 14) + '<span>Unit depth <b>' + plan.unitD + ' m</b> exceeds the buildable depth of <b>' + Math.round(plan.buildD * 10) / 10 + ' m</b> (lot depth \u2212 front setback).</span></div>';
-    const priceBench = C.num(m && m.marketValuePerSqm, 0);
-    const effPsqm = plan.unitSize > 0 ? pnl.unitPrice / plan.unitSize : 0;
-    if (priceBench > 0 && effPsqm > priceBench * 1.15) {
-      const gap = Math.round((effPsqm / priceBench - 1) * 100);
-      out += '<div class="ai-banner mb-16">' + icon("alert", 14) + '<span>Selling price of <b>' + C.money(Math.round(effPsqm)) + '/sqm</b> is <b>+' + gap + '%</b> above the local benchmark of <b>' + C.money(Math.round(priceBench)) + '/sqm</b>. Validate against product-specific comparables.</span></div>';
-    }
+    const warn = (title, text) => '<div class="office-now is-late"><b>' + title + "</b><p>" + text + "</p></div>";
+    if (!plan.fitsUnitDepth) out += warn("The units are too deep for the lot", "One unit is " + plan.unitD + " metres deep. Behind the open space in front there are only " + Math.round(plan.buildD * 10) / 10 + " metres.");
+    const list = C.num(m && m.marketValuePerSqm, 0), per = plan.unitSize > 0 ? pnl.unitPrice / plan.unitSize : 0;
+    if (list > 0 && per > list * 1.15) out += '<p class="dim">A unit at this price is ' + C.money(Math.round(per)) + " a sqm of floor. Bare land in this town is about " + C.money(Math.round(list)) + " a sqm on our list, so check what finished units sell for near it.</p>";
     return out;
   }
   function fzCostRowsHtml(stack) {
-    const rows = [
-      ["Construction", stack.construction], ["Site Development (" + C.pct(stack.siteDev / Math.max(1, stack.construction)) + ")", stack.siteDev],
-      ["Professional Fees", stack.profFees], ["Permits", stack.permits], ["Amenities", stack.amenities],
-      ["Contingency", stack.contingency], ["Marketing", stack.marketing], ["Carrying during build", stack.carrying]
-    ];
-    const total = stack.total;
-    return rows.map((r, i) => "<tr" + (i === rows.length - 1 ? '' : '') + "><td>" + r[0] + "</td><td class='num'>" + C.money(r[1]) + "</td><td class='num'>" + C.pct(total > 0 ? r[1] / total : 0) + "</td></tr>").join("") +
-      "<tr style='font-weight:700'><td>TOTAL PROJECT COST</td><td class='num'>" + C.money(total) + "</td><td class='num'>100%</td></tr>";
+    const total = stack.total, share = v => C.pct(total > 0 ? v / total : 0);
+    return [["Building", stack.construction], ["Roads, drains and land work", stack.siteDev], ["Architect and engineer", stack.profFees], ["Permits", stack.permits], ["Pool, gate and the like", stack.amenities], ["Kept aside for surprises", stack.contingency], ["Ads and selling", stack.marketing], ["Monthly costs while you build", stack.carrying]]
+      .filter(r => r[1] > 0).map(r => "<tr><td>" + r[0] + '</td><td class="num">' + C.money(r[1]) + '</td><td class="num">' + share(r[1]) + "</td></tr>").join("") + '<tr class="is-sum"><td>All costs</td><td class="num">' + C.money(total) + '</td><td class="num">100%</td></tr>';
   }
   function fzSchedRowsHtml(sim) {
-    const rows = [];
-    rows.push("<tr><td>Month 0 \u00b7 Reservations</td><td class='num'>" + sim.sold + "</td><td class='num'>" + C.money(sim.resTotal) + "</td><td class='num'>\u2014</td></tr>");
-    let remaining = sim.sold;
-    const cap = 60;
+    const row = (a, b, c, d) => "<tr><td>" + a + '</td><td class="num">' + b + '</td><td class="num">' + c + '</td><td class="num">' + d + "</td></tr>", each = C.money(sim.monthlyDp * sim.sold);
+    const rows = [row("Start", sim.sold, C.money(sim.resTotal), "")];
+    let left = sim.sold;
     for (let m = 1; m <= sim.dpTerm; m++) {
-      const newly = Math.min(sim.velocity, remaining);
-      remaining = Math.max(0, remaining - newly);
-      rows.push("<tr><td>Month " + m + "</td><td class='num'>" + newly + "</td><td class='num'>\u2014</td><td class='num'>" + C.money(sim.monthlyDp * sim.sold) + "</td></tr>");
-      if (m >= cap && m < sim.dpTerm) { rows.push("<tr><td colspan='4' class='dim'>\u2026 schedule continues at " + C.money(sim.monthlyDp * sim.sold) + "/mo to month " + sim.dpTerm + "</td></tr>"); break; }
+      const now = Math.min(sim.velocity, left);
+      left = Math.max(0, left - now);
+      rows.push(row("Month " + m, now, "", each));
     }
     return rows.join("");
   }
   function fzSensRowsHtml(plan, dev, sales, stack, pnl) {
-    const out = [];
-    const m1 = delta => { const r = pnl.grossRevenue * (1 + delta); const p = r - stack.total; return r > 0 ? p / r : 0; };
-    const m2 = delta => { const t = stack.total * (1 + delta); const p = pnl.grossRevenue - t; return pnl.grossRevenue > 0 ? p / pnl.grossRevenue : 0; };
-    [-0.1, 0, 0.1].forEach(dd => out.push(["Unit Price " + (dd >= 0 ? "+" : "") + Math.round(dd * 100) + "%", m1(dd)]));
-    [-0.1, 0, 0.1].forEach(dd => out.push(["Project Cost " + (dd >= 0 ? "+" : "") + Math.round(dd * 100) + "%", m2(dd)]));
-    return out.map(r => "<tr><td>" + r[0] + "</td><td class='num'" + (r[1] < 0 ? ' style="color:#EF4444"' : '') + ">" + (Math.round(r[1] * 1000) / 10) + "%</td></tr>").join("");
-  }
-  function fzSliderHtml(id, label, unit, min, max, step, val, fzKey) {
-    const numId = id + "-num";
-    return '<div class="field col-6"><label>' + esc(label) + ' <span class="dim">(' + esc(unit) + ')</span></label><div class="row" style="gap:8px;align-items:center">' +
-      '<input type="range" class="input" id="' + id + '" data-fz="' + fzKey + '" data-fzmate="' + numId + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + val + '" style="flex:1;min-width:0">' +
-      '<input type="number" class="input" id="' + numId + '" data-fz="' + fzKey + '" data-fzmate="' + id + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + val + '" style="width:108px"></div></div>';
+    const price = k => { const r = pnl.grossRevenue * (1 + k); return r > 0 ? (r - stack.total) / r : 0; }, cost = k => pnl.grossRevenue > 0 ? (pnl.grossRevenue - stack.total * (1 + k)) / pnl.grossRevenue : 0;
+    return [["You sell for 10% less", price(-0.1)], ["You sell for 10% more", price(0.1)], ["It costs 10% more", cost(0.1)], ["It costs 10% less", cost(-0.1)]].map(r => "<tr><td>" + r[0] + '</td><td class="num"' + (r[1] < 0 ? ' style="color:var(--red)"' : "") + ">" + fzPct(r[1]) + "</td></tr>").join("");
   }
   function dealFeasibility(m, raw) {
     _fzM = m;
-    const fz = fzCompute(raw);
-    const plan = fz.plan, stack = fz.stack, pnl = fz.pnl, sim = fz.sim;
-    const marginPct = Math.round(pnl.margin * 1000) / 10;
-    const verdict = pnl.margin < 0 ? ["red", "Negative margin \u2014 review unit price or build cost"] : pnl.margin < 0.08 ? ["gold", "Thin margin \u2014 below 8%"] : ["green", "Passes feasibility check"];
-    const lotAreaR = plan.siteFront * plan.siteDepth;
-    let html = '<div class="ai-banner mb-24">' + icon("layers", 14) + '<span>Feasibility chains a <b>site plan</b> into a <b>project P&amp;L</b> and a <b>sales schedule</b>. Edits here update the deal\u2019s units and floor area used by the Returns and Pre-Selling modules.</span></div>';
-    html += '<div class="grid grid-4 mb-24">' +
-      kpi("Units Buildable", '<span id="fz-units">' + plan.units + '</span>', '<span id="fz-buildw">' + Math.round(plan.buildW * 10) / 10 + " m buildable width</span>", "blue", "layers") +
-      kpi("Total Floor Area", '<span id="fz-floorarea">' + C.numFmt(plan.floorArea) + '</span> sqm', C.numFmt(plan.unitSize) + " sqm / unit", "green", "grid") +
-      kpi("Gross Revenue", '<span id="fz-gross">' + C.money(pnl.grossRevenue) + '</span>', '<span id="fz-unitprice-lbl">' + C.money(pnl.unitPrice) + '</span> / unit', "green", "trending") +
-      kpi("Net Profit", '<span id="fz-profit">' + C.money(pnl.profit) + '</span>', '<span id="fz-margin" style="' + (pnl.margin < 0 ? "color:#EF4444" : "") + '">' + marginPct + '% margin</span>', pnl.margin < 0 ? "red" : "gold", "check") + '</div>';
-    html += '<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:20px">' +
-      '<span class="badge ' + verdict[0] + '" id="fz-verdict" style="font-size:13px;padding:8px 14px">' + verdict[1] + '</span>' +
-      '<span class="dim tiny">Break-even at <b id="fz-breakeven">' + pnl.breakEvenUnits + '</b> of ' + plan.units + ' units sold</span></div>';
-    html += '<div id="fz-warnbox">' + fzWarnHtml(plan, pnl, m) + '</div>';
-
-    /* Stage 1 — Site Planner */
-    html += '<div class="card card-pad mb-24"><div class="row spread mb-16" style="flex-wrap:wrap;gap:8px"><h3 style="margin:0">' + icon("grid", 15) + ' Stage 1 \u2014 Site Planner</h3><span class="badge blue">Feed-forward: units &amp; floor area drive Stages 2\u20133</span></div>' +
-      '<div class="grid grid-2">' +
-      fzSliderHtml("fz-lotW", "Lot Width", "m", 4, 150, 1, plan.siteFront, "siteFront") +
-      fzSliderHtml("fz-lotD", "Lot Depth", "m", 4, 150, 1, plan.siteDepth, "siteDepth") +
-      fzSliderHtml("fz-setF", "Front Setback", "m", 0, 20, 0.5, plan.setF, "siteSetF") +
-      fzSliderHtml("fz-setS", "Side Setback", "m", 0, 15, 0.5, plan.setS, "siteSetS") +
-      fzSliderHtml("fz-uw", "Unit Width", "m", 3, 15, 0.5, plan.unitW, "unitWidth") +
-      fzSliderHtml("fz-ud", "Unit Depth", "m", 4, 25, 0.5, plan.unitD, "unitDepth") +
-      '</div>' +
-      '<div class="grid grid-2 mt-16" style="align-items:center">' +
-      '<div id="fz-site-svg">' + fzSiteSvg(plan) + '</div>' +
-      '<div><div class="dim tiny">Buildable width</div><b>' + Math.round(plan.buildW * 10) / 10 + ' m</b>' +
-      '<div class="dim tiny mt-8">Lot area (simple)</div><b>' + C.numFmt(Math.round(lotAreaR)) + ' sqm</b>' +
-      '<div class="dim tiny mt-8">Buildable depth</div><b>' + Math.round(plan.buildD * 10) / 10 + ' m</b>' +
-      '<p class="dim tiny mt-8">Units = \u230a(' + plan.siteFront + ' \u2212 2 \u00d7 ' + plan.setS + ') \u00f7 ' + plan.unitW + '\u230b = ' + plan.units + '.</p></div>' +
-      '</div></div>';
-
-    /* Stage 2 — Project P&L */
-    html += '<div class="card card-pad mb-24"><div class="row spread mb-16" style="flex-wrap:wrap;gap:8px"><h3 style="margin:0">' + icon("chart", 15) + ' Stage 2 \u2014 Project P&amp;L</h3><span class="badge blue">Cost model mirrors Deal Analysis</span></div>' +
-      '<div class="grid grid-2">' +
-      fzSliderHtml("fz-unitPrice", "Unit Selling Price", "₱", 500000, 20000000, 50000, pnl.unitPrice, "unitPrice") +
-      fzSliderHtml("fz-const", "Construction Cost / sqm", "₱", 15000, 80000, 1000, stack.constCost, "constCost") +
-      fzSliderHtml("fz-market", "Marketing Budget", "₱", 0, 3000000, 50000, stack.marketing, "marketing") +
-      '</div>' +
-      '<div class="grid grid-4 mt-16">' +
-      kpi("Gross Revenue", '<span id="fz-gross2">' + C.money(pnl.grossRevenue) + '</span>', C.money(pnl.unitPrice) + " \u00d7 " + plan.units + " units", "green") +
-      kpi("Total Project Cost", '<span id="fz-total">' + C.money(stack.total) + '</span>', C.numFmt(stack.constCost) + " /sqm const", "gold") +
-      kpi("Net Profit", '<span id="fz-profit2">' + C.money(pnl.profit) + '</span>', "after all cost lines", pnl.margin < 0 ? "red" : "green") +
-      kpi("Margin", '<span id="fz-margin2">' + marginPct + '%</span>', '<span id="fz-breakeven2">' + pnl.breakEvenUnits + '</span> units to break even', "cyan") + '</div>' +
-      '<div class="table-wrap mt-16"><table class="data"><thead><tr><th>Line Item</th><th class="num">Amount</th><th class="num">% of Total</th></tr></thead><tbody id="fz-costbody">' + fzCostRowsHtml(stack) + '</tbody></table></div></div>';
-
-    /* Stage 3 — Sales Simulator */
-    html += '<div class="card card-pad mb-24"><div class="row spread mb-16" style="flex-wrap:wrap;gap:8px"><h3 style="margin:0">' + icon("dollar", 15) + ' Stage 3 \u2014 Sales Simulator</h3><button class="btn btn-primary btn-sm" id="fz-push">' + icon("layers", 14) + ' Push to Pre-Selling</button></div>' +
-      '<div class="grid grid-2">' +
-      fzSliderHtml("fz-resFee", "Reservation Fee / unit", "₱", 0, 200000, 5000, sim.resFee, "resFee") +
-      fzSliderHtml("fz-downPct", "Down Payment", "%", 0, 40, 1, Math.round(sim.downPct * 100), "downPct") +
-      fzSliderHtml("fz-dpTerm", "DP Term", "mo", 6, 60, 6, sim.dpTerm, "dpTerm") +
-      fzSliderHtml("fz-velocity", "Sales Velocity", "units/mo", 1, 30, 1, sim.velocity, "velocity") +
-      fzSliderHtml("fz-cancelPct", "Cancellation", "%", 0, 40, 1, Math.round(sim.cancel * 100), "cancelPct") +
-      '</div>' +
-      '<div class="grid grid-4 mt-16">' +
-      kpi("Units for Sale", '<span id="fz-netunits">' + sim.sold + '</span>', 'of ' + sim.toSell + ' buildable', "blue") +
-      kpi("Reservations", '<span id="fz-resfee">' + C.money(sim.resTotal) + '</span>', C.money(sim.resFee) + " / unit", "green") +
-      kpi("Down Payments", '<span id="fz-dptotal">' + C.money(sim.dpTotal) + '</span>', Math.round(sim.downPct * 100) + "% over " + sim.dpTerm + " mo", "cyan") +
-      kpi("Equity / month", '<span id="fz-dpmonth">' + C.money(sim.monthlyDp) + '</span>', "per unit \u00d7 " + sim.sold + " sold", "gold") + '</div>' +
-      '<div class="table-wrap mt-16"><table class="data"><thead><tr><th>Month</th><th class="num">New Units</th><th class="num">Reservations</th><th class="num">Equity Collections</th></tr></thead><tbody id="fz-schedbody">' + fzSchedRowsHtml(sim) + '</tbody></table></div>' +
-      '<p class="dim tiny mt-8">Assumes a level equity schedule: each sold unit pays ' + C.money(sim.monthlyDp) + '/mo for ' + sim.dpTerm + ' months after reserving at ' + sim.velocity + ' units/mo. For planning only \u2014 build a full cash ledger in Pre-Selling.</p></div>';
-
-    /* Sensitivity */
-    html += '<div class="card card-pad"><h3 class="mb-8">' + icon("activity", 15) + ' Sensitivity \u2014 margin at \u00b110%</h3><div class="dim tiny mb-16">Holding everything else equal.</div>' +
-      '<div class="table-wrap"><table class="data"><thead><tr><th>Shock</th><th class="num">Margin</th></tr></thead><tbody id="fz-sensbody">' + fzSensRowsHtml(plan, raw.development, raw.sales, stack, pnl) + '</tbody></table></div></div>';
-    return html;
+    const fz = fzCompute(raw), plan = fz.plan, stack = fz.stack, pnl = fz.pnl, sim = fz.sim, P = clientsPaint(), say = fzVerdict(pnl);
+    const slide = (id, label, min, max, step, val, key) => '<div class="field"><label for="' + id + '-num">' + label + '</label><div class="fz-slide"><input type="range" class="wslider" id="' + id + '" aria-label="' + esc(label) + '" data-fz="' + key + '" data-fzmate="' + id + '-num" min="' + min + '" max="' + max + '" step="' + step + '" value="' + val + '"><input type="number" inputmode="decimal" class="input" id="' + id + '-num" data-fz="' + key + '" data-fzmate="' + id + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + val + '"></div></div>';
+    const cell = (label, id, value) => "<div><dt>" + label + '</dt><dd id="' + id + '">' + value + "</dd></div>";
+    const table = (id, heads, rows) => '<div class="table-wrap"><table class="data"><thead><tr>' + heads.map((x, i) => "<th" + (i ? ' class="num"' : "") + ">" + x + "</th>").join("") + '</tr></thead><tbody id="' + id + '">' + rows + "</tbody></table></div>";
+    const guess = !C.num(raw.property.frontage, 0) && !C.num(raw.development.siteFront, 0);
+    return "<p>How many units fit side by side along the road, and what they would earn." + (guess ? " You have not typed the width at the road, so we guessed it from the lot size." : "") + "</p>" +
+      '<div class="office-now fz-top" data-fz-top><b id="fz-verdict" class="' + say[0] + '">' + say[1] + '</b><p><b id="fz-units">' + plan.units + "</b> <span id=\"fz-unitword\">" + (plan.units === 1 ? "unit" : "units") + "</span>, <span id=\"fz-floorarea\">" + C.numFmt(plan.floorArea) + '</span> sqm in all. Sell <span id="fz-breakeven">' + pnl.breakEvenUnits + '</span> to cover the cost.</p><dl class="office-facts">' + cell("All sales", "fz-gross", C.money(pnl.grossRevenue)) + cell("All costs, without the land", "fz-total", C.money(stack.total)) + cell("What is left", "fz-profit", investMoney().money(pnl.profit)) + cell("Of each peso of sales", "fz-margin", fzPct(pnl.margin)) + "</dl></div>" +
+      '<div id="fz-warnbox">' + fzWarnHtml(plan, pnl, m) + "</div>" +
+      '<div class="office-two"><section><h2>The lot and the units</h2>' + slide("fz-lotW", "Width of the lot, metres", 4, 150, 1, plan.siteFront, "siteFront") + slide("fz-lotD", "Depth of the lot, metres", 4, 150, 1, plan.siteDepth, "siteDepth") + slide("fz-uw", "Width of one unit, metres", 3, 15, 0.5, plan.unitW, "unitWidth") + slide("fz-ud", "Depth of one unit, metres", 4, 25, 0.5, plan.unitD, "unitDepth") + slide("fz-setF", "Kept open in front, metres", 0, 20, 0.5, plan.setF, "siteSetF") + slide("fz-setS", "Kept open at each side, metres", 0, 15, 0.5, plan.setS, "siteSetS") + "</section>" +
+      '<section><h2>How it looks from above</h2><div id="fz-site-svg">' + fzSiteSvg(plan) + '</div><p id="fz-buildw">' + fzFitWords(plan) + "</p><h2>Price and cost</h2>" + slide("fz-unitPrice", "Price of one unit, pesos", 500000, 20000000, 50000, pnl.unitPrice, "unitPrice") + slide("fz-const", "Cost to build, pesos a sqm", 15000, 80000, 1000, stack.constCost, "constCost") + slide("fz-market", "Ads and selling, pesos", 0, 3000000, 50000, stack.marketing, "marketing") + "</section></div>" +
+      '<div class="office-buttons"><button type="button" class="btn btn-ghost" id="fz-push">' + icon("layers", 15) + " Put these units up for pre-selling</button></div>" +
+      P.fold("What it costs", table("fz-costbody", ["Cost", "Pesos", "Share"], fzCostRowsHtml(stack))) +
+      P.fold("How the money comes in", '<div class="office-pair">' + slide("fz-resFee", "Reservation fee, pesos", 0, 200000, 5000, sim.resFee, "resFee") + slide("fz-downPct", "Down payment, %", 0, 40, 1, Math.round(sim.downPct * 100), "downPct") + slide("fz-dpTerm", "Months to pay it", 6, 60, 6, sim.dpTerm, "dpTerm") + slide("fz-velocity", "Units sold a month", 1, 30, 1, sim.velocity, "velocity") + slide("fz-cancelPct", "Buyers who back out, %", 0, 40, 1, Math.round(sim.cancel * 100), "cancelPct") + "</div>" +
+        '<dl class="office-facts">' + cell("Units that stay sold", "fz-netunits", sim.sold) + cell("Reservation fees", "fz-resfee", C.money(sim.resTotal)) + cell("Down payments", "fz-dptotal", C.money(sim.dpTotal)) + cell("Each buyer pays a month", "fz-dpmonth", C.money(sim.monthlyDp)) + "</dl>" + table("fz-schedbody", ["Month", "New buyers", "Reservations", "Down payments"], fzSchedRowsHtml(sim))) +
+      P.fold("If prices or costs change", "<p>What is left of each peso of sales, when one thing changes and the rest stays.</p>" + table("fz-sensbody", ["If", "Left"], fzSensRowsHtml(plan, raw.development, raw.sales, stack, pnl)));
   }
+  function fzPct(v) { return (Math.round(v * 1000) / 10) + "%"; }
+  function fzVerdict(pnl) { return pnl.margin < 0 || !(pnl.grossRevenue > 0) ? ["red", "This would lose money"] : pnl.margin < 0.08 ? ["gold", "This would earn very little"] : ["green", "This would earn"]; }
+  function fzFitWords(plan) { return "Room to build is " + (Math.round(plan.buildW * 10) / 10) + " by " + (Math.round(plan.buildD * 10) / 10) + " metres. One unit is " + C.numFmt(plan.unitSize) + " sqm."; }
   function fzRefreshDom() {
     const raw = state.current;
     if (!raw) return;
-    const fz = fzCompute(raw);
-    const plan = fz.plan, stack = fz.stack, pnl = fz.pnl, sim = fz.sim;
-    const marginPct = Math.round(pnl.margin * 1000) / 10;
+    const fz = fzCompute(raw), plan = fz.plan, stack = fz.stack, pnl = fz.pnl, sim = fz.sim, say = fzVerdict(pnl);
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.innerHTML = v; };
-    set("fz-units", plan.units);
-    set("fz-buildw", Math.round(plan.buildW * 10) / 10 + " m buildable width");
-    set("fz-floorarea", C.numFmt(plan.floorArea));
-    set("fz-gross", C.money(pnl.grossRevenue));
-    set("fz-unitprice-lbl", C.money(pnl.unitPrice));
-    set("fz-profit", C.money(pnl.profit));
-    set("fz-margin", marginPct + "% margin");
-    const mEl = document.getElementById("fz-margin");
-    if (mEl) mEl.style.color = (pnl.margin < 0 ? "#EF4444" : "");
-    const verdict = pnl.margin < 0 ? "Negative margin — review unit price or build cost" : pnl.margin < 0.08 ? "Thin margin — below 8%" : "Passes feasibility check";
-    const vEl = document.getElementById("fz-verdict");
-    if (vEl) { vEl.textContent = verdict; vEl.className = "badge " + (pnl.margin < 0 ? "red" : pnl.margin < 0.08 ? "gold" : "green") + ""; }
-    set("fz-breakeven", pnl.breakEvenUnits);
-    set("fz-warnbox", fzWarnHtml(plan, pnl, _fzM));
-    set("fz-site-svg", fzSiteSvg(plan));
-    set("fz-gross2", C.money(pnl.grossRevenue));
-    set("fz-total", C.money(stack.total));
-    set("fz-profit2", C.money(pnl.profit));
-    set("fz-margin2", marginPct + "%");
-    set("fz-breakeven2", pnl.breakEvenUnits);
-    set("fz-costbody", fzCostRowsHtml(stack));
-    set("fz-netunits", sim.sold);
-    set("fz-resfee", C.money(sim.resTotal));
-    set("fz-dptotal", C.money(sim.dpTotal));
-    set("fz-dpmonth", C.money(sim.monthlyDp));
-    set("fz-schedbody", fzSchedRowsHtml(sim));
-    set("fz-sensbody", fzSensRowsHtml(plan, raw.development, raw.sales, stack, pnl));
+    const top = document.getElementById("fz-verdict"); if (top) { top.className = say[0]; top.textContent = say[1]; }
+    set("fz-units", plan.units); set("fz-unitword", plan.units === 1 ? "unit" : "units"); set("fz-floorarea", C.numFmt(plan.floorArea)); set("fz-breakeven", pnl.breakEvenUnits);
+    set("fz-gross", C.money(pnl.grossRevenue)); set("fz-total", C.money(stack.total)); set("fz-profit", investMoney().money(pnl.profit)); set("fz-margin", fzPct(pnl.margin));
+    set("fz-warnbox", fzWarnHtml(plan, pnl, _fzM)); set("fz-site-svg", fzSiteSvg(plan)); set("fz-buildw", fzFitWords(plan)); set("fz-costbody", fzCostRowsHtml(stack));
+    set("fz-netunits", sim.sold); set("fz-resfee", C.money(sim.resTotal)); set("fz-dptotal", C.money(sim.dpTotal)); set("fz-dpmonth", C.money(sim.monthlyDp));
+    set("fz-schedbody", fzSchedRowsHtml(sim)); set("fz-sensbody", fzSensRowsHtml(plan, raw.development, raw.sales, stack, pnl));
   }
   function fzPushToPresell(raw) {
     const fz = fzCompute(raw);
-    if (!fz.plan.units) { toast("No buildable units on the site plan", "err"); return; }
+    if (!fz.plan.units) { toast("No unit fits the lot yet", "err"); return; }
     psEnsure();
     const pid = "psp-fz-" + Date.now();
     const loc = [raw.property.city, raw.property.province].filter(Boolean).join(", ") || "Philippines";
     const to = new Date();
     to.setMonth(to.getMonth() + (C.num(raw.development.buildMonths, 14) || 14) + 12);
-    state.presellProjects.push({ id: pid, name: (raw.property.name || "Townhouse") + " — Feasibility", developer: "SEA ESTATES Development", location: loc, lts_no: "", turnover_date: to.toISOString().slice(0, 10), description: "Imported from Feasibility Studio: " + fz.plan.units + " units, " + C.numFmt(fz.plan.floorArea) + " sqm, " + C.money(fz.pnl.unitPrice) + "/unit.", status: "active" });
+    state.presellProjects.push({ id: pid, name: raw.property.name || "Townhouses", developer: "SEA ESTATES Development", location: loc, lts_no: "", turnover_date: to.toISOString().slice(0, 10), description: "From the investment check: " + fz.plan.units + " units, " + C.numFmt(fz.plan.floorArea) + " sqm in all, " + C.money(fz.pnl.unitPrice) + " each.", status: "active" });
     for (let i = 1; i <= fz.plan.units; i++) state.presellUnits.push({ id: "psu-" + pid + "-" + i, project_id: pid, unit_no: "TH-" + String(i).padStart(2, "0"), tower: "", floor: 1, unit_type: "Townhouse", price: fz.pnl.unitPrice, status: "available", reserved_for: "", reserved_at: null, notes: "" });
     save();
-    toastHtml("Created <b>" + fz.plan.units + "</b> townhouse units in Pre-Selling");
+    toast(DESK.plural(fz.plan.units, "unit") + " made. Add the License to Sell before you publish them");
     navigate("presell");
   }
 
-  function dealFinancing(m, raw) {
-    const a = m.acquisition;
-    let html = '<div class="grid grid-4 mb-24">' +
-      kpi("Loan Amount", C.money(a.loanAmount), C.pct(a.loanPct) + " of negotiated", "blue") +
-      kpi("Monthly Amortization", C.money(a.monthly) + "/mo", a.finType, "green") +
-      kpi("Total Interest", C.money(a.totalInterest), "over term", "gold") +
-      kpi("Equity Required", C.money(a.equity), "down + closing + financing", "purple") + '</div>';
-    html += '<div class="card card-pad"><h3 class="mb-16">Acquisition Breakdown</h3><div class="table-wrap"><table class="data"><tr><th>Item</th><th class="num">Amount</th></tr>' +
-      "<tr><td>Purchase Price</td><td class='num'>" + C.money(a.price) + "</td></tr>" +
-      "<tr><td>Negotiated Price</td><td class='num'>" + C.money(a.negotiated) + "</td></tr>" +
-      "<tr><td>Taxes</td><td class='num'>" + C.money(a.taxes) + "</td></tr>" +
-      "<tr><td>Transfer Fees</td><td class='num'>" + C.money(a.transferFees) + "</td></tr>" +
-      "<tr><td>Legal Fees</td><td class='num'>" + C.money(a.legalFees) + "</td></tr>" +
-      "<tr><td>Survey Cost</td><td class='num'>" + C.money(a.surveyCost) + "</td></tr>" +
-      "<tr><td>Misc Costs</td><td class='num'>" + C.money(a.miscCost) + "</td></tr>" +
-      "<tr style='font-weight:700'><td>Total Acquisition</td><td class='num'>" + C.money(a.acquisitionCost) + "</td></tr>" +
-      '</table></div></div>';
-    return html;
-  }
 
-  function dealScenarios(m, raw) {
-    const scs = C.buildAllScenarios(raw).sort((x, y) => (y.m.returns.roi * 100 + y.m.returns.irr * 60) - (x.m.returns.roi * 100 + x.m.returns.irr * 60));
-    let html = '<div class="grid grid-3 mb-24">';
-    scs.forEach((s, i) => {
-      html += '<div class="card scenario" data-scenario="' + s.key + '"><div class="sc-name">' + icon("layers", 15) + ' ' + s.label + '</div><div class="sc-sub">' + s.desc + '</div>' +
-        '<div class="sc-rank">' + (i === 0 ? "★ Top pick — " : "Rank " + (i + 1) + " — ") + C.pct(s.m.returns.roi) + " ROI · " + C.pct(s.m.returns.irr) + " IRR</div>" +
-        '<div class="dim tiny mt-8">Profit ' + C.money(s.m.returns.profit) + ' · ' + C.money(s.m.returns.investment) + ' invested</div></div>';
-    });
-    html += '</div><div class="card card-pad"><h3 class="mb-16">Scenario Comparison</h3><div class="table-wrap"><table class="data"><tr><th>Scenario</th><th class="num">Investment</th><th class="num">Loan</th><th class="num">ROI</th><th class="num">IRR</th><th class="num">Cash Flow</th><th class="num">Profit</th><th class="num">Timeline</th></tr>';
-    scs.forEach(s => {
-      html += "<tr><td>" + s.label + (s.key === scs[0].key ? ' <span class="badge green">Best</span>' : "") + "</td><td class='num'>" + C.money(s.m.returns.investment) + "</td><td class='num'>" + C.money(s.m.acquisition.loanAmount) + "</td><td class='num'>" + C.pct(s.m.returns.roi) + "</td><td class='num'>" + C.pct(s.m.returns.irr) + "</td><td class='num'>" + C.money(s.m.returns.noi) + "</td><td class='num'>" + C.money(s.m.returns.profit) + "</td><td class='num'>" + s.m.returns.holdYears + " yrs</td></tr>";
-    });
-    html += '</table></div><p class="dim tiny mt-8">AI recommendation: <b>' + scs[0].label + '</b> offers the best return profile for this property.</p></div>';
-    return html;
-  }
 
-  function dealLocation(m, raw) {
-    const loc = C.locationAnalysis(raw);
-    const p = raw.property;
-    const coords = D.coordsFor(p.city);
-    let html = '<div class="grid grid-4 mb-24">' +
-      kpi("Location Score", loc.locationScore + "/100", loc.rationales.location, "green") +
-      kpi("Demand Score", loc.demandScore + "/100", loc.rationales.demand, "blue") +
-      kpi("Commercial Score", loc.commercialScore + "/100", loc.rationales.commercial, "purple") +
-      kpi("Investment Score", loc.investmentScore + "/100", "blend of all three", "cyan") + '</div>';
-    html += '<div class="grid grid-2 mb-24"><div class="card card-pad"><h3 class="mb-16">Nearby Establishments</h3><div class="table-wrap"><table class="data"><tr><th>Type</th><th>Status</th></tr>' +
-      D.NEARBY_TYPES.map(n => "<tr><td>" + n + "</td><td>" + (raw.location.nearby[n] ? '<span class="badge green">Nearby</span>' : '<span class="badge" style="background:var(--surface-2);color:var(--text-faint)">Not flagged</span>') + "</td></tr>").join("") +
-      '</table></div></div>' +
-      '<div class="card card-pad"><h3 class="mb-16">Map Preview</h3><div style="height:240px;border-radius:12px;overflow:hidden;border:1px solid var(--stroke)">' +
-      '<iframe class="map-frame" style="width:100%;height:100%;border:0;filter:grayscale(.2)" loading="lazy" src="https://www.openstreetmap.org/export/embed.html?bbox=' + (coords[1] - 0.02) + '%2C' + (coords[0] - 0.02) + '%2C' + (coords[1] + 0.02) + '%2C' + (coords[0] + 0.02) + '&layer=mapnik&marker=' + coords[0] + '%2C' + coords[1] + '"></iframe></div>' +
-      '<div class="dim tiny mt-8">' + (p.lat ? "GPS: " + p.lat + ", " + p.lng : "Approximate location for " + (p.city || "—")) + '</div></div></div>';
-    return html;
-  }
 
-  function dealRisk(m, rec, raw) {
-    const risk = rec.risk;
-    let html = '<div class="grid grid-3 mb-24">' +
-      kpi("Risk Score", risk.score + "/100", "higher = safer", risk.score >= 70 ? "green" : risk.score >= 50 ? "gold" : "red", "shield") +
-      kpi("Investment Score", rec.loc.investmentScore + "/100", "AI blend", "blue", "target") +
-      kpi("Overall Grade", rec.grade, rec.total + "/100", rec.pass ? "green" : "red", "check") + '</div>';
-    html += '<div class="card card-pad"><h3 class="mb-16">Risk Register <span class="badge ai">AI</span></h3>';
-    risk.risks.forEach(r => {
-      /* Each row already carries an uppercase LOW/MEDIUM/HIGH text badge, so the
-       * level is never colour-only. The dot colours were previously --accent
-       * (orange) for "low" and --gold for "medium" — two near-identical hues for
-       * adjacent severities. Now green / amber / red, plus an inner ring so they
-       * stay distinguishable without relying on hue at all. */
-      html += '<div class="risk-item"><span class="risk-dot ' + r.level + '" aria-hidden="true"></span><div class="grow"><div style="display:flex;justify-content:space-between;gap:10px"><b>' + esc(r.name) + '</b><span class="badge ' + (r.level === "high" ? "red" : r.level === "medium" ? "gold" : "green") + '">' + r.level.toUpperCase() + '</span></div><div class="dim tiny mt-8">' + esc(r.mitigation) + '</div><div class="faint tiny mt-8">Basis: ' + esc(r.basis) + '</div></div></div>';
-    });
-    html += '</div>';
-    html += '<div class="card card-pad mt-24"><h3 class="mb-16">AI Recommendation Summary</h3><div class="ai-banner">' + icon("spark", 14) + '<span>' + esc(rec.verdict) + ' Strengths: ' + esc(rec.strengths.join(" · ") || "—") + '. Weaknesses: ' + esc(rec.weaknesses.join(" · ") || "—") + '. Hidden risks: ' + esc(rec.hiddenRisks.join(" · ") || "None identified.") + '</span></div>' +
-      '<p class="dim tiny mt-16">This is an automated analysis for informational purposes only and does not constitute licensed financial, legal, or investment advice.</p></div>';
-    return html;
-  }
 
   /* ================= DASHBOARD ================= */
   function siteContactDefaults() {
@@ -5938,7 +5192,7 @@ function bindPerView() {
   /* ================= PORTFOLIO — Investor control center (Scenario A) ================= */
   function pfOverviewHTML(L, accBalance, readOnly) {
     const P = clientsPaint(), R = recordsPaint(), accounts = state.portfolioAccounts || [];
-    const deals = (state.deals || []).map(d => {
+    const deals = (state.deals || []).filter(d => statusKey(d.status) !== "negotiating").map(d => {
       try {
         const m = C.model(d.data), sold = statusKey(d.status) === "sold";
         return { marketValue: dealValue(d), acquisition: m.acquisition.acquisitionCost || 0, invested: (m.acquisition.acquisitionCost || 0) + (m.returns.totalDevCost || 0), loan: m.acquisition.loanAmount || 0, realizedProfit: sold ? (m.returns.profit || 0) : 0, projectedProfit: sold ? 0 : (m.returns.profit || 0) };
@@ -7567,33 +6821,18 @@ if(editId){
 
   /* ================= ASSISTANT ================= */
   function renderAssistant() {
-    let html = '<div class="hero"><div><h1>AI Assistant</h1><p>Ask about the loaded property. Answers are worked out from your saved numbers with fixed rules, not by a live AI model.</p></div></div>';
-    html += '<div class="two-col"><div class="card card-pad"><h3 class="mb-16">' + icon("chat", 15) + ' Chat</h3><div class="chat-log" id="chat-log">' +
-      '<div class="msg bot">Hi! I can analyze the loaded property. Ask me about ROI, cash required, risk, location, negotiation price, or the overall grade.</div></div>' +
-      '<div class="row mt-16"><input class="input grow" id="chat-in" placeholder="e.g. What is the projected ROI?" style="font-family:var(--font-sans)"><button class="btn btn-primary" id="chat-send">Send</button></div>' +
-      '<div class="chip-row mt-16" id="chat-sugs">' +
-      ["What is the projected ROI?", "How much cash do I need?", "What are the top risks?", "Should I negotiate the price?"].map(s => '<span class="chat-sug">' + s + '</span>').join("") +
-      '</div></div>' +
-      '<div class="card card-pad"><h3 class="mb-16">Loaded Property</h3>' +
-      (state.current
-        ? '<p style="font-size:14px"><b>' + esc(state.current.property.name || "Untitled") + '</b></p><p class="dim tiny">' + esc([state.current.property.barangay, state.current.property.city, state.current.property.province].filter(Boolean).join(", ") || "No location") + '</p>'
-        : '<p class="dim">No property loaded. Use New Investment or open a portfolio deal first.</p>') +
-      '</div></div>';
-    return html;
+    const d = investNow(), hero = investHero();
+    if (!d || INVEST.stopsAt(d) === 1) return hero + '<div class="office-clients">' + investPaint().none(investDeals(), "Then ask anything about it here.") + "</div>";
+    return hero + '<div class="office-clients invest">' + investPaint().ask(d) + "</div>";
   }
 
   function bindAssistant() {
-    const log = $("#chat-log"), inp = $("#chat-in"), send = $("#chat-send");
-    const reply = q => {
-      const msg = document.createElement("div"); msg.className = "msg user"; msg.textContent = q; log.appendChild(msg);
-      const bot = document.createElement("div"); bot.className = "msg bot";
-      const a = state.current ? C.assistantAnswer(q, state.current) : "Load a property first so I can analyze it.";
-      bot.innerHTML = esc(a) + '<div class="dim tiny mt-8">Automated analysis for informational purposes only — not financial, legal, or investment advice.</div>';
-      log.appendChild(bot); log.scrollTop = log.scrollHeight;
-    };
-    if (send) send.addEventListener("click", () => { const q = inp.value.trim(); if (!q) return; inp.value = ""; reply(q); });
-    if (inp) inp.addEventListener("keydown", e => { if (e.key === "Enter" && send) send.click(); });
-    $$("#chat-sugs .chat-sug").forEach(b => b.addEventListener("click", () => reply(b.textContent)));
+    const log = $("#chat-log"), inp = $("#chat-in"), form = $("#content [data-invest-form]");
+    $$("#content [data-invest-new]").forEach(x => x.addEventListener("click", investAskNew));
+    if (!log) return;
+    const say = q => { log.insertAdjacentHTML("beforeend", investPaint().said(q, INVEST.reply(q, investFacts(state.current), investMoney()))); log.lastElementChild.scrollIntoView({ block: "nearest" }); };
+    form.addEventListener("submit", e => { e.preventDefault(); const q = inp.value.trim(); if (!q) return; inp.value = ""; say(q); });
+    $$("#chat-sugs [data-invest-ask]").forEach(b => b.addEventListener("click", () => say(b.textContent)));
   }
 
   /* ================= REPORTS ================= */
@@ -7601,28 +6840,10 @@ if(editId){
     return state.current || ((state.deals || []).length ? state.deals[state.deals.length - 1].data : null);
   }
   function renderReports() {
-    const raw = reportRaw();
-    if (!raw) {
-      return '<div class="card card-pad empty">' + icon("file", 50) + "<h3>Nothing to report yet</h3><p>Analyze a deal first, then generate deliverables.</p></div>";
-    }
-    const name = raw.property.name;
-    const meta = [["Property", name], ["Location", [raw.property.barangay, raw.property.city, raw.property.province].filter(Boolean).join(", ")], ["Generated", new Date().toLocaleString()]];
-
-    let html = '<div class="hero"><div><h1>Report Generator</h1><p>Deliverables for: <b>' + esc(name) + '</b></p></div></div>';
-    html += '<div class="grid grid-3">' +
-      '<div class="card scenario" data-report="exec">' + icon("file", 16) + '<div class="sc-name" style="margin-top:6px">Executive Summary</div><div class="sc-sub">One-page verdict with grade and key metrics. Opens a print dialog — choose "Save as PDF" there.</div><span class="badge blue mt-8">Print</span></div>' +
-      '<div class="card scenario" data-report="summary">' + icon("doc", 16) + '<div class="sc-name" style="margin-top:6px">Deal Summary</div><div class="sc-sub">Complete investment details, costs, returns, risks, and comparables. Opens a print dialog — choose "Save as PDF" there.</div><span class="badge blue mt-8">Print</span></div>' +
-      '<div class="card scenario" data-report="bank">' + icon("dollar", 16) + '<div class="sc-name" style="margin-top:6px">Bank Loan Report</div><div class="sc-sub">Loan terms and amortization schedule. Downloads an Excel-compatible .xls workbook.</div><span class="badge gold mt-8">Excel (.xls)</span></div>' +
-      '<div class="card scenario" data-report="feas">' + icon("layers", 16) + '<div class="sc-name" style="margin-top:6px">Feasibility Study</div><div class="sc-sub">Full cost, revenue, returns and scenarios. Opens a print dialog — choose "Save as PDF" there.</div><span class="badge blue mt-8">Print</span></div>' +
-      '<div class="card scenario" data-report="budget">' + icon("briefcase", 16) + '<div class="sc-name" style="margin-top:6px">Construction Budget</div><div class="sc-sub">Line-item development cost breakdown.</div><span class="badge green mt-8">CSV</span></div>' +
-      '<div class="card scenario" data-report="fin">' + icon("trending", 16) + '<div class="sc-name" style="margin-top:6px">Financial Statements</div><div class="sc-sub">Summary, costs, cash flow, amortization. Downloads an Excel-compatible .xls workbook.</div><span class="badge gold mt-8">Excel (.xls)</span></div>' +
-      '<div class="card scenario" data-report="amort">' + icon("chart", 16) + '<div class="sc-name" style="margin-top:6px">Amortization Schedule</div><div class="sc-sub">Monthly repayment schedule export.</div><span class="badge green mt-8">CSV</span></div>' +
-      '</div>';
-    html += '<div class="card card-pad mt-24"><h3 class="mb-16">Report Preview</h3><div class="ai-banner">' + icon("spark", 14) + ' <span>Reports pull live data from the loaded property record. On-screen previews and print PDFs use the browser print dialog; Excel reports download as Excel-compatible .xls workbooks.</span></div><div class="row mt-16" style="gap:10px">' +
-      '<button class="btn btn-ghost btn-sm" id="preview-exec">Preview Executive Summary</button>' +
-      '<button class="btn btn-ghost btn-sm" id="preview-feas">Preview Feasibility</button>' +
-      '<button class="btn btn-ghost btn-sm" id="preview-summary">Preview Deal Summary</button></div></div>';
-    return html;
+    const raw = investNow() || reportRaw(), hero = investHero();
+    if (!raw || INVEST.stopsAt(raw) === 1) return hero + '<div class="office-clients">' + investPaint().none(investDeals(), "Then print it or save it here.") + "</div>";
+    if (INVEST.stopsAt(raw)) return hero + '<div class="office-clients invest">' + clientsPaint().empty("Not ready to print", "Still to type: " + INVEST.missing(raw).join(", ") + ".", '<button type="button" class="btn btn-primary" data-invest-step-go="' + INVEST.stopsAt(raw) + '">Finish the numbers</button>') + "</div>";
+    return hero + '<div class="office-clients invest">' + investPaint().papers(raw) + "</div>";
   }
 
   function reportHTML(title, meta, sections, accent) {
@@ -7644,7 +6865,7 @@ if(editId){
   }
 
   function genReport(type, raw) {
-    if (!raw) { toast("Load an investment before generating a report", "err"); return; }
+    if (!raw) { toast("Put in the numbers first", "err"); return; }
     const m = C.model(raw), rec = C.recommend(raw);
     const name = raw.property.name;
     const meta = [["Property", name], ["Location", [raw.property.barangay, raw.property.city, raw.property.province].filter(Boolean).join(", ") || "—"], ["Grade", rec.grade + " (" + rec.total + "/100)"], ["Verdict", rec.verdict], ["Generated", new Date().toLocaleString()]];
@@ -7657,7 +6878,7 @@ if(editId){
       const s2 = "<h3>Recommendation</h3><p>" + rec.verdict + "</p><h3>Strengths</h3><ul>" + rec.strengths.map(x => "<li>" + x + "</li>").join("") + "</ul><h3>Weaknesses</h3><ul>" + rec.weaknesses.map(x => "<li>" + x + "</li>").join("") + "</ul>";
       printHTML(reportHTML("Executive Investment Summary", meta, [{ title: "Key Metrics", html: s1 }, { title: "AI Recommendation", html: s2 }], "#EA580C"));
     } else if (type === "feas") {
-      const scs = C.buildAllScenarios(raw).sort((x, y) => (y.m.returns.roi * 100 + y.m.returns.irr * 60) - (x.m.returns.roi * 100 + x.m.returns.irr * 60));
+      const scs = investIdeas(raw);
       const scHtml = "<table><tr><th>Scenario</th><th>Investment</th><th>Profit</th><th>ROI</th><th>IRR</th><th>Timeline</th></tr>" + scs.map(s => "<tr><td>" + s.label + "</td><td>" + C.money(s.m.returns.investment) + "</td><td>" + C.money(s.m.returns.profit) + "</td><td>" + C.pct(s.m.returns.roi) + "</td><td>" + C.pct(s.m.returns.irr) + "</td><td>" + s.m.returns.holdYears + " yrs</td></tr>").join("") + "</table>";
       const dd = m.development;
       const dev = '<table><tr><th>Line Item</th><th>Amount</th></tr>' + [
@@ -7676,19 +6897,19 @@ if(editId){
         sched.push([i, monthly, principal, interest, bal]);
       }
       exportXLS(name.replace(/\W+/g, "_") + "_bank_loan.xls", [{ name: "Loan Terms", headers: ["Term", "Value"], rows: rows }, { name: "Amortization", headers: ["Month", "Payment", "Principal", "Interest", "Balance"], rows: sched }]);
-      toast("Bank loan report downloaded (Excel)");
+      toast("Downloaded");
     } else if (type === "budget") {
       const dd = m.development;
       const rows = [["Land acquisition", m.acquisition.acquisitionCost], ["Construction", dd.construction], ["Site development", dd.siteDev], ["Professional fees", dd.profFees], ["Permits", dd.permits], ["Contingency", dd.contingency], ["Carrying during build", dd.carrying], ["Financing cost", m.financingCost], ["Marketing", dd.marketing], ["TOTAL", dd.total + m.financingCost]];
       exportCSV(name.replace(/\W+/g, "_") + "_budget.csv", [["Line Item", "Amount"], ...rows.map(r => [r[0], String(r[1])])]);
-      toast("Construction budget downloaded (CSV)");
+      toast("Downloaded");
     } else if (type === "fin") {
       exportXLS(name.replace(/\W+/g, "_") + "_financials.xls", [
         { name: "Summary", headers: ["Metric", "Value"], rows: [["Total Cost", m.returns.investment], ["Gross Revenue", m.returns.grossRevenue], ["Net Revenue", m.returns.netRevenue], ["Annual NOI", m.returns.noi], ["Profit", m.returns.profit], ["ROI", C.pct(m.returns.roi)], ["IRR", C.pct(m.returns.irr)], ["NPV", C.money(m.returns.npv)], ["Cap Rate", C.pct(m.returns.capRate)]] },
         { name: "Development Cost", headers: ["Line", "Amount"], rows: [["Construction", m.development.construction], ["Site Dev", m.development.siteDev], ["Prof Fees", m.development.profFees], ["Permits", m.development.permits], ["Contingency", m.development.contingency], ["Carrying during build", m.development.carrying], ["Total", m.development.total]] },
         { name: "Cash Flow", headers: ["Period", "Cash Flow"], rows: m.returns.cashflows.map((cf, i) => [(i === 0 ? "Now" : "Year " + i), String(cf)]) }
       ]);
-      toast("Financial statements downloaded (Excel)");
+      toast("Downloaded");
     } else if (type === "amort") {
       let bal = m.acquisition.loanAmount, monthly = m.acquisition.monthly;
       const n = Math.ceil(m.acquisition.loanAmount / Math.max(1, monthly));
@@ -7700,7 +6921,7 @@ if(editId){
         sched.push([i, monthly, principal, interest, bal]);
       }
       exportCSV(name.replace(/\W+/g, "_") + "_amortization.csv", [["Month", "Payment", "Principal", "Interest", "Balance"], ...sched]);
-      toast("Amortization schedule downloaded (CSV)");
+      toast("Downloaded");
     }
   }
 
@@ -7739,48 +6960,11 @@ if(editId){
   }
 
   function bindReports() {
-    $$("#content [data-report]").forEach(b => b.addEventListener("click", () => {
-      genReport(b.getAttribute("data-report"), reportRaw());
-    }));
-    const pe = $("#preview-exec"), pf = $("#preview-feas");
-    const ps = $("#preview-summary");
-    if (pe) pe.addEventListener("click", () => { genReportToScreen("exec", reportRaw()); });
-    if (pf) pf.addEventListener("click", () => { genReportToScreen("feas", reportRaw()); });
-    if (ps) ps.addEventListener("click", () => { genReportToScreen("summary", reportRaw()); });
+    $$("#content [data-report]").forEach(b => b.addEventListener("click", () => genReport(b.getAttribute("data-report"), reportRaw())));
+    $$("#content [data-invest-new]").forEach(x => x.addEventListener("click", investAskNew));
+    bindInvestGo();
   }
 
-  function genReportToScreen(type, raw) {
-    if (!raw) { toast("Load an investment before previewing a report", "err"); return; }
-    if (type === "summary") {
-      const root = $("#print-root");
-      root.innerHTML = dealSummaryReportHTML(raw);
-      root.style.display = "block";
-      root.scrollIntoView({ behavior: "smooth" });
-      toast("Preview ready — press Ctrl+P to save as PDF");
-      return;
-    }
-    const m = C.model(raw), rec = C.recommend(raw);
-    const name = raw.property.name;
-    const meta = [["Property", name], ["Location", [raw.property.barangay, raw.property.city, raw.property.province].filter(Boolean).join(", ") || "—"], ["Grade", rec.grade + " (" + rec.total + "/100)"], ["Verdict", rec.verdict], ["Generated", new Date().toLocaleString()]];
-    if (type === "exec") {
-      const t2 = (k, v) => "<tr><td><b>" + k + "</b></td><td>" + v + "</td></tr>";
-      const s1 = '<table>' + t2("Total Investment", C.money(m.returns.investment)) + t2("Net Profit", C.money(m.returns.profit)) + t2("ROI", C.pct(m.returns.roi)) + t2("IRR", C.pct(m.returns.irr)) + t2("Equity Required", C.money(m.acquisition.equity)) + t2("Best Use", rec.hbu.recommendation.label) + "</table>";
-      const s2 = "<h3>Recommendation</h3><p>" + rec.verdict + "</p><h3>Strengths</h3><ul>" + rec.strengths.map(x => "<li>" + x + "</li>").join("") + "</ul><h3>Weaknesses</h3><ul>" + rec.weaknesses.map(x => "<li>" + x + "</li>").join("") + "</ul>";
-      const root = $("#print-root");
-      root.innerHTML = reportHTML("Executive Investment Summary", meta, [{ title: "Key Metrics", html: s1 }, { title: "AI Recommendation", html: s2 }], "#EA580C");
-      root.style.display = "block";
-      root.scrollIntoView({ behavior: "smooth" });
-      toast("Preview ready — press Ctrl+P to save as PDF");
-    } else if (type === "feas") {
-      const scs = C.buildAllScenarios(raw).sort((x, y) => (y.m.returns.roi * 100 + y.m.returns.irr * 60) - (x.m.returns.roi * 100 + x.m.returns.irr * 60));
-      const scHtml = "<table><tr><th>Scenario</th><th>Investment</th><th>Profit</th><th>ROI</th><th>IRR</th></tr>" + scs.map(s => "<tr><td>" + s.label + "</td><td>" + C.money(s.m.returns.investment) + "</td><td>" + C.money(s.m.returns.profit) + "</td><td>" + C.pct(s.m.returns.roi) + "</td><td>" + C.pct(s.m.returns.irr) + "</td></tr>").join("") + "</table>";
-      const root = $("#print-root");
-      root.innerHTML = reportHTML("Development Feasibility Study", meta, [{ title: "Scenario Analysis", html: scHtml }], "#EA580C");
-      root.style.display = "block";
-      root.scrollIntoView({ behavior: "smooth" });
-      toast("Preview ready — press Ctrl+P to save as PDF");
-    }
-  }
 
   /* ================= DEAL TAB BINDINGS ================= */
   function bindDealContent() {
@@ -7800,17 +6984,23 @@ if(editId){
     }));
     const fzPush = $("#fz-push");
     if (fzPush) fzPush.addEventListener("click", () => fzPushToPresell(state.current));
-    $$("#content [data-scenario]").forEach(b => b.addEventListener("click", () => {
-      toastHtml("Scenario selected: <b>" + esc(b.getAttribute("data-scenario")) + "</b> — view in Scenarios tab");
-    }));
     const saveDeal = $("#save-deal");
     if (saveDeal) saveDeal.addEventListener("click", () => saveCurrentDeal());
     const makeAppr = $("#make-appraisal");
     if (makeAppr) makeAppr.addEventListener("click", createAppraisalFromDeal);
     const editDeal = $("#edit-deal");
-    if (editDeal) editDeal.addEventListener("click", () => { state.wizardStep = 1; save(); navigate("wizard"); toast("Editing this deal in the New Investment wizard"); });
+    if (editDeal) editDeal.addEventListener("click", () => { state.wizardStep = 1; save(); navigate("wizard"); });
     const dsPreview = $("#ds-preview");
     if (dsPreview) dsPreview.addEventListener("click", () => printDealSummary());
+    $$("#content [data-invest-new]").forEach(x => x.addEventListener("click", investAskNew));
+    $$("#content [data-invest-try]").forEach(x => x.addEventListener("click", async () => {
+      const key = x.dataset.investTry, words = (INVEST.IDEAS[key] || [key])[0];
+      if (!(await confirmModal({ title: words + "?", message: "Your building numbers are replaced by the usual ones for this lot. The price and the fees stay.", confirmLabel: "Try it" }))) return;
+      investPlan(state.current, key, C.SCENARIOS[key].devType, state.current.development.devType);
+      state.wizardStep = 5; save(); navigate("wizard"); window.scrollTo(0, 0);
+      toast("The plan is changed. Check these numbers");
+    }));
+    bindInvestGo();
   }
 
   /* #8 — hand the current deal's property + comparables into a fresh appraisal */
@@ -7853,13 +7043,12 @@ if(editId){
     try { html = dealSummaryReportHTML(state.current); }
     catch (e) {
       root.innerHTML = "";
-      toast("Could not build the deal summary: " + esc(e.message || String(e)), "err");
+      toast("The summary could not be made. Check the numbers and try again", "err");
       return;
     }
     root.innerHTML = html;
     window.print();
     setTimeout(() => { root.innerHTML = ""; }, 800);
-    toast("Print dialog opened — choose 'Save as PDF' as the destination");
   }
   function dealSummaryReportHTML(raw) {
     if (!raw) return "";
@@ -8009,17 +7198,17 @@ if(editId){
 
   function saveCurrentDeal() {
     if (!state.current) return;
-    const existing = state.deals.find(d => d.id === state.current.id);
-    if (existing) {
-      existing.data = JSON.parse(JSON.stringify(state.current));
-      toast("Deal updated in portfolio");
-    } else {
-      const rec = C.recommend(state.current);
-      state.deals.push({ id: "d" + Date.now(), createdAt: Date.now(), status: "acquired", grade: rec.grade, data: JSON.parse(JSON.stringify(state.current)) });
-      toastHtml("Deal saved to portfolio — Grade <b>" + rec.grade + "</b>");
+    const kept = investSaved(state.current), grade = C.recommend(state.current).grade;
+    if (kept) { kept.data = JSON.parse(JSON.stringify(state.current)); kept.grade = grade; }
+    else {
+      /* A check comes before buying, so it is saved as still being talked about. */
+      const id = "d" + Date.now();
+      state.current.id = id;
+      state.deals.push({ id: id, createdAt: Date.now(), status: "negotiating", grade: grade, data: JSON.parse(JSON.stringify(state.current)) });
     }
     save();
     render();
+    toast(kept ? "Changes saved" : "Saved. Find it in Money, My investments");
   }
 
   /* ================= APPRAISAL MODULE (PVS 3rd Ed. aligned) ================= */
@@ -8513,6 +7702,28 @@ premise: "Fee Simple / As Improved",
     });
     const max = Math.max.apply(null, items.map(i => i.value)) * 1.15;
     return chartBars(items, max, "#F97316", v => C.money(v));
+  }
+
+  function chartDep(res) {
+    const c = res.cost;
+    const total = c.rcn || 1;
+    const segs = [
+      { label: "Physical " + C.pct(c.depP / 100), v: c.depAmt * (c.depP || 0) / Math.max(1, c.depP + c.depF + c.depE), color: "#EF4444" },
+      { label: "Functional " + C.pct(c.depF / 100), v: c.depAmt * (c.depF || 0) / Math.max(1, c.depP + c.depF + c.depE), color: "#F59E0B" },
+      { label: "Economic " + C.pct(c.depE / 100), v: c.depAmt * (c.depE || 0) / Math.max(1, c.depP + c.depF + c.depE), color: "#94A3B8" }
+    ];
+    const w = 460, h = 240;
+    const bw = 90, x0 = 70, y0 = 70;
+    let svg = '<text x="20" y="40" fill="#16202E" font-size="11">Replacement cost new: ' + C.money(c.rcn) + '</text><text x="20" y="56" fill="#16202E" font-size="11">Total depreciation: ' + C.money(c.depAmt) + ' (' + C.pct((c.depP + c.depF + c.depE) / 100) + ')</text>';
+    const plotW = w - x0 - 40;
+    segs.forEach((s, i) => {
+      const sw = c.rcn > 0 ? (s.v / c.rcn) * plotW : 0;
+      const swc = sw > 0 ? sw.toFixed(1) : "0";
+      svg += '<rect x="' + x0 + '" y="' + (y0 + i * 44) + '" width="' + swc + '" height="26" fill="' + s.color + '" rx="3"><title>' + esc(s.label) + ': ' + C.money(s.v) + '</title></rect>';
+      svg += '<text x="' + (x0 + sw + 6) + '" y="' + (y0 + i * 44 + 18) + '" fill="#16202E">' + C.money(s.v) + '</text>';
+      svg += '<text x="20" y="' + (y0 + i * 44 + 18) + '" fill="#98A5B8" text-anchor="start">' + esc(s.label.split(" ")[0]) + '</text>';
+    });
+    return chartWrap(svg);
   }
 
   /* ---------- PVS report ---------- */
@@ -17922,7 +17133,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         data2.purchase = { price: 3600000, negotiatedPrice: 3400000, sellerType: "Owner", taxes: 0, transferFees: 52000, legalFees: 45000, surveyCost: 25000, miscCost: 20000 };
         data2.financing = { type: "Bank Loan", loanPct: 65, interestRate: 7.0, years: 15 };
         data2.development = Object.assign(data2.development, { devType: "Subdivision", lots: 4, lotSqm: 180, roadPct: 18, openSpacePct: 8, lotDevCostPerSqm: 6200, buildMonths: 12 });
-        data2.sales = Object.assign(data2.sales, { saleMode: "sell", lots: 4, occupancyPct: 100 });
+        data2.sales = Object.assign(data2.sales, { saleMode: "sell", lots: 4, sellPricePerSqm: 22000, landSellPricePerSqm: 22000, rentalRatePerSqm: 450, units: 6, occupancyPct: 100 });
         data2.location = Object.assign(data2.location, { nearby: { "School": true, "Market": true, "Restaurant": true, "Transit": true }, accessibilityScore: 72, populationScore: 65, futureDevScore: 78, commercialGrowthScore: 68 });
         data2.comparables = [
           { id: "tl-1", type: "Sale", address: "Mahogany Ave., Tagaytay", city: "Tagaytay", price: 3800000, floorArea: 0, lotArea: 170, date: "2026-02-10", source: "Broker" },
