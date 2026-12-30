@@ -54,7 +54,7 @@
     var vt = v ? v.textContent : "";
     var vc = v ? v.className : "";
     log.push("verdict=" + vt + " class=" + vc);
-    checks.push({ name: "negative margin flags red verdict", ok: !!v && /negative/i.test(vt) && vc.indexOf("red") !== -1, detail: vt });
+    checks.push({ name: "negative margin flags red verdict", ok: !!v && /lose money/i.test(vt) && vc.indexOf("red") !== -1, detail: vt });
 
     /* Push to Pre-Selling writes projects + unit rows and navigates */
     var saved0 = JSON.parse(localStorage.getItem("esrealty_v1") || "{}");

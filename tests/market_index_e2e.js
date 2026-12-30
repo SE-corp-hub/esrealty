@@ -31,12 +31,14 @@
     document.querySelector("#auth-role").value="super-admin";
     document.querySelector("#auth-test").click(); await wait(500);
     document.querySelector('[data-view="market"]').click(); await wait(400);
-    for(var i=0;i<10;i++){ await wait(300); if(document.querySelector("#ms-idx-city")) break; }
+    document.querySelector('[data-market-show="prices"]').click();
+    for(var i=0;i<10;i++){ await wait(300); if(document.querySelector("[data-idx-city]")) break; }
     html=document.querySelector("#content").innerHTML;
-    checks.push({name:"index card renders", ok:/City Price Index/.test(html), detail:""});
-    checks.push({name:"city dropdown has data", ok:(document.querySelectorAll("#ms-idx-city option").length>=3), detail:String(document.querySelectorAll("#ms-idx-city option").length)});
-    checks.push({name:"latest median shown", ok:/Latest median/.test(html)&&/\/sqm/.test(html), detail:(html.match(/Latest median[\s\S]{0,120}/)||["?"])[0].replace(/<[^>]+>/g," ").slice(0,60)});
-    checks.push({name:"snapshot date shown", ok:/updated 2026-/.test(html), detail:(html.match(/updated [\d-]+/)||["?"])[0]});
+    checks.push({name:"index card renders", ok:/Middle price a square metre/.test(html), detail:""});
+    checks.push({name:"the list has cities", ok:(document.querySelectorAll("[data-idx-city]").length>=3), detail:String(document.querySelectorAll("[data-idx-city]").length)});
+    var words=document.querySelector(".office-item").textContent.replace(/\s+/g," ");
+    checks.push({name:"the price of the open city is shown", ok:/₱[\d,]+/.test(words), detail:words.slice(0,120)});
+    checks.push({name:"with its day and the number of homes", ok:/\d+ homes? on [A-Z][a-z]{2} \d+, 20\d\d/.test(words), detail:words.slice(0,160)});
     ok = checks.every(c=>c.ok)&&checks.length>0;
   } catch(e){ log.push("ERR:"+e.message); ok=false; }
   window.__msChecks=checks; window.__msOk=ok; window.__msDone=true;

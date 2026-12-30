@@ -62,20 +62,22 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     q("#auth-role").value = "super-admin";
     q("#auth-test").click(); await wait(800);
     q('#nav [data-view="users"]').click(); await wait(900);
+    const openPerson = async id => { const row = q('[data-person-open="' + id + '"]'); if (row) row.click(); await wait(400); };
     const approvedTab = q('[data-users-tab="approved"]'); if (approvedTab) { approvedTab.click(); await wait(700); }
+    await openPerson("demo-approved-1");
     const btn = q('[data-licence-check="demo-approved-1"]');
-    chk("agents and brokers have a licence check button; the card says none is recorded", !!btn && /No licence check yet/.test(btn.closest(".user-card").textContent) && !q('[data-licence-check="demo-pending-1"]'));
+    chk("agents and brokers have a licence check button; their page says none is done", !!btn && /Not done yet/.test(q("[data-licence-chip]").textContent) && !q('[data-licence-check="demo-pending-1"]'));
     btn.click(); await wait(300);
     const modal = q("#lc-modal");
     chk("the licence check asks for the number, the PRC name and the date", !!modal && !!q("#lc-no") && !!q("#lc-name") && q("#lc-until").type === "date");
     q("#lc-no").value = "0012345"; q("#lc-name").value = "Ana M. Lopez"; q("#lc-until").value = "";
     q("[data-lc-save]").click(); await wait(200);
-    chk("a missing date is explained", /valid until/.test(q("[data-lc-error]").textContent));
+    chk("a missing date is explained", /date it is good until/.test(q("[data-lc-error]").textContent));
     q("#lc-no").value = "0012345"; q("#lc-name").value = "Ana M. Lopez"; q("#lc-until").value = "2027-08-31";
     const bk = q("#lc-broker"); if (bk) bk.checked = true;
     q("[data-lc-save]").click(); await wait(700);
-    chk("saving closes the box and the card shows the check", !q("#lc-modal") && /Licence checked, valid until 2027-08-31/.test((q('[data-licence-check="demo-approved-1"]') || document.body).closest(".user-card").textContent));
-    chk("the button now updates the check", /Update licence check/.test((q('[data-licence-check="demo-approved-1"]') || {}).textContent || ""));
+    chk("saving closes the box and their page shows the check", !q("#lc-modal") && /Good until .*2027/.test(q("[data-licence-chip]").textContent), (q("[data-licence-chip]") || {}).textContent);
+    chk("the button now updates the check", /Update the licence check/.test((q('[data-licence-check="demo-approved-1"]') || {}).textContent || ""));
   } catch (e) {
     chk("test ran without error", false, String(e && e.stack || e));
   } finally {

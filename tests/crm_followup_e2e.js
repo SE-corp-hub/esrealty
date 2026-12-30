@@ -54,14 +54,16 @@
     html = document.querySelector("#content").innerHTML;
     add("clearing the date removes the reminder", !/Follow-up 3 days late/.test(html), (html.match(/Follow-up \d+ days? late/) || ["none"])[0]);
 
-    // Assistant: honest wording, instant answer.
+    // Investment check, Ask about it: honest wording, instant answer.
+    document.querySelector('.office-nav-item[data-office-go="today"]').click(); await wait(700);
+    document.querySelector("[data-open-deal]").click(); await wait(900);
     document.querySelector('[data-view="assistant"]').click(); await wait(500);
-    var hero = (document.querySelector("#content .hero") || {}).textContent || "";
-    add("assistant says it is not a live AI model", /not by a live AI model/.test(hero), hero.slice(0, 120));
-    var before = document.querySelectorAll("#chat-log .msg.bot").length;
-    var sug = document.querySelector("#chat-sugs .chat-sug");
+    var words = document.querySelector("#content").textContent;
+    add("the page says the answers are not from AI", /from your numbers and fixed rules, not from AI/.test(words), words.slice(0, 120));
+    var before = document.querySelectorAll("#chat-log .is-a").length;
+    var sug = document.querySelector("#chat-sugs [data-invest-ask]");
     sug.click(); await wait(60);
-    var bots = document.querySelectorAll("#chat-log .msg.bot");
+    var bots = document.querySelectorAll("#chat-log .is-a");
     var last = bots[bots.length - 1];
     add("the answer is there at once", bots.length === before + 1 && last && !/Thinking/.test(last.textContent), last ? last.textContent.slice(0, 80) : "none");
 

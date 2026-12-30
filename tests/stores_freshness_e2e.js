@@ -8,17 +8,12 @@
     el.value=val;
     el.dispatchEvent(new Event("change",{bubbles:true}));
   }
-  function chipMeta(){
-    var r=document.querySelector("#ms-stores-results");
-    if(!r) return "";
-    var m=r.textContent.match(/(Fresh scan|Refreshed|Cached|Stale) \u00B7 observed ([0-9\- :TZ]+)/);
-    return m ? (m[1]+"|"+m[2]) : "";
-  }
-  function statusText(){ var s=document.querySelector("#ms-stores-status"); return s ? s.textContent : ""; }
+  /* How the list was read: now, again (Look again), saved (a list from before) or stale. */
+  function chipMeta(){ var r=document.querySelector("#ms-stores-results [data-store-read]"); return r ? r.getAttribute("data-store-read") : ""; }
   function resultsDone(){
     var r=document.querySelector("#ms-stores-results");
     if(!r) return false;
-    return !!r.querySelector("[data-sc-chain]") || /notice-banner/.test(r.innerHTML) && /\bchain\b/.test(r.textContent);
+    return !document.querySelector("[data-stores-busy]") && !!r.querySelector("[data-store-read],[data-stores-failed]");
   }
   function waitResults(timeoutMs){
     return new Promise(function(resolve){
@@ -35,6 +30,7 @@
     document.querySelector("#auth-role").value="super-admin";
     document.querySelector("#auth-test").click(); await wait(500);
     document.querySelector('[data-view="market"]').click(); await wait(700);
+    document.querySelector('[data-market-show="stores"]').click(); await wait(500);
     var card=document.querySelector("#ms-stores-card");
     checks.push({name:"store locator card present", ok:!!card, detail:card?"yes":"missing"});
     setSel("#ms-stores-region","NCR"); await wait(250);
@@ -53,19 +49,19 @@
     refBtn.click();
     log.push("refresh clicked");
     var sawRefreshing=false;
-    for(var i=0;i<60 && !sawRefreshing;i++){ await wait(200); if(/Refreshing/.test(statusText())) sawRefreshing=true; }
+    for(var i=0;i<60 && !sawRefreshing;i++){ await wait(200); if(document.querySelector('[data-stores-busy="again"]')) sawRefreshing=true; }
     var got2=await waitResults(85000);
     await wait(500);
     var chip2=chipMeta();
     log.push("chip2="+chip2);
-    checks.push({name:"refresh ticks status and ends fresh", ok:sawRefreshing&&got2&&/^(Refreshed|Fresh scan)/.test(chip2), detail:"statusRefreshing="+sawRefreshing+" chip="+chip2});
+    checks.push({name:"refresh ticks status and ends fresh", ok:sawRefreshing&&got2&&/^(again|now)$/.test(chip2), detail:"statusRefreshing="+sawRefreshing+" chip="+chip2});
     log.push("find 2 (cache)");
     clickFind();
     var got3=await waitResults(85000);
     await wait(400);
     var chip3=chipMeta();
     log.push("chip3="+chip3);
-    checks.push({name:"re-find serves cached data", ok:got3&&/^Cached/.test(chip3), detail:chip3});
+    checks.push({name:"re-find serves cached data", ok:got3&&chip3==="saved", detail:chip3});
     ok=checks.every(c=>c.ok)&&checks.length>0;
   } catch(e){ log.push("ERR:"+e.message); ok=false; }
   window.__msChecks=checks; window.__msOk=ok; window.__msDone=true;

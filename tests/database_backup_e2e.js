@@ -50,7 +50,7 @@
     var btnCsvLeads = document.querySelector("[data-backup-leads-csv]");
     var btnCsvListings = document.querySelector("[data-backup-listings-csv]");
     check("backup card renders for super admin", !!btnJson && !!btnCsvLeads && !!btnCsvListings, "json=" + !!btnJson + " leads=" + !!btnCsvLeads + " listings=" + !!btnCsvListings);
-    check("backup card copy mentions JSON + storage note", /Database backup/.test(document.body.textContent) && /Supabase Storage/.test(document.body.textContent), "card");
+    check("it says what is saved and what is not", /Saves your leads, people, listings/.test(document.body.textContent) && /The files themselves stay on the server/.test(document.body.textContent), "card");
 
     // Inject a sentinel into the local users store to prove secrets are stripped
     var users = [];

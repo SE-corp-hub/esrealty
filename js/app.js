@@ -14017,7 +14017,7 @@ function vgMigrateLegacy(f) {
       if (res.merged) applyMerged(state.transactions, rec.id, res.merged, ["documents", "activity"]);
       if (error && isNetworkError(error)) { cloudWaiting.transactions[rec.id] = rec; showNetState(); return false; }
       if (error) {
-        if (String(error.message || "").match(/does not exist|schema cache|querying schema|relation "public.broker_transactions"/i)) toast("Transaction sharing needs the broker_transactions table — run supabase/archive/broker_transactions.sql in the SQL Editor.", "err");
+        if (String(error.message || "").match(/does not exist|schema cache|querying schema|relation "public.broker_transactions"/i)) toast(notReady("Sharing sales with your team", "broker_transactions"), "err");
         else toast("Could not sync transaction: " + esc(friendlyErr(error.message)), "err");
         return false;
       }
@@ -14319,7 +14319,7 @@ function vgMigrateLegacy(f) {
     const members = brokerTeamMembers();
     let body = "";
     if (brokerTeamStatus === "loading") body = '<div class="dim">Loading linked agents...</div>';
-    else if (brokerTeamStatus === "error") body = '<div class="notice-banner err">' + icon("alert", 14) + '<span>Could not load linked agents. Run <b>supabase/archive/crm_leads.sql</b> in the Supabase SQL Editor.</span></div>';
+    else if (brokerTeamStatus === "error") body = '<div class="notice-banner err">' + icon("alert", 14) + '<span>Your agents could not load. Check your internet, then open this page again.</span></div>';
     else if (!members.length) body = '<div class="empty"><div class="dim">No agents are linked to this broker account.</div></div>';
     const leads = state.leads || [];
     const rows = members.map(m => {
@@ -14892,7 +14892,7 @@ function vgMigrateLegacy(f) {
         rows.map(r => "<tr><td>" + esc(r.name || "—") + "</td>" + TARGET_LABELS.map(t => cell(r, t[0])).join("") + "</tr>").join("") + "</table></div>"
       : '<p class="dim mt-8">Nothing yet this month.</p>') +
       (!any ? '<p class="dim tiny mt-8">' + (roleIs("super-admin") ? "No targets set. Set them to see progress bars." : "No targets set yet.") + "</p>" : "") +
-      (targetsState === "error" ? '<p class="dim tiny mt-8">Targets could not be loaded (apply database update 0012).</p>' : "");
+      (targetsState === "error" ? '<p class="dim tiny mt-8">The targets did not load. Open this page again.</p>' : "");
   }
   function teamTargetsCard() {
     if (!(roleIs("super-admin") || roleIs("broker") || roleIs("agent"))) return "";
@@ -16342,7 +16342,7 @@ function vgMigrateLegacy(f) {
       if (btn) btn.disabled = false;
       const msg = String(error.message || error || "");
       if (/23514|check constraint/i.test(msg)) {
-        toast("Your database still has legacy playbook rules. Run supabase/archive/fix_playbook_constraints.sql once in the Supabase SQL Editor, then click Load starter playbooks again.", "err");
+        toast(notReady("Saving the starter steps", "fix_playbook_constraints"), "err");
       } else {
         toast("Could not load starter playbooks: " + esc(friendlyErr(error.message)), "err");
       }
@@ -16467,7 +16467,7 @@ function vgMigrateLegacy(f) {
     const all = (state.salesPlaybooks || []).map(normalizePlaybook);
     const filtered = playbookFiltered();
     const f = playbookFilters();
-    const migration = cloudPlaybooksReady === "missing" ? '<div class="notice-banner pb-migration">' + icon("shield", 15) + '<span><b>Database setup required.</b> Run <code>supabase/archive/sales_playbooks.sql</code> in the Supabase SQL Editor before creating cloud playbooks.</span></div>' : "";
+    const migration = cloudPlaybooksReady === "missing" ? '<div class="notice-banner pb-migration">' + icon("shield", 15) + '<span>' + notReady("Steps to follow", "sales_playbooks") + '</span></div>' : "";
     const loadError = cloudPlaybooksReady === "error" ? '<div class="notice-banner">Could not load Sales Playbooks. Refresh and try again.</div>' : "";
     const starters = PLAYBOOK_SEED_ITEMS.length > 0 && all.length === 0, write = playbookWritable(), P = clientsPaint();
     const rows = filtered.map(r => ({ id: r.id, title: r.title, stage: r.salesStage, type: r.propertyType, who: r.targetCustomer, status: r.status }));
@@ -16923,22 +16923,22 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const old = $("#lc-modal"); if (old) old.remove();
     const ov = document.createElement("div");
     ov.className = "modal-overlay"; ov.id = "lc-modal";
-    ov.innerHTML = '<div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="lc-title"><div class="modal-head"><h3 id="lc-title">' + icon("shield", 15) + " Licence check: " + esc(u.full_name || u.email || "") + '</h3><button class="icon-btn" data-lc-cancel aria-label="Close">&times;</button></div>' +
-      '<div class="modal-body"><p class="dim">Compare these with the PRC record before saving. Saving records your name and the time. ' + (agent ? "A salesperson" : "A broker") + "'s public page needs a current licence check.</p>" +
-      '<div class="field"><label>Licence type</label><input class="input" value="' + (agent ? "Real estate salesperson (accreditation)" : "Real estate broker (licence)") + '" readonly></div>' +
+    ov.innerHTML = '<div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="lc-title"><div class="modal-head"><h3 id="lc-title">' + icon("shield", 15) + " Licence check for " + esc(u.full_name || u.email || "") + '</h3><button class="icon-btn" data-lc-cancel aria-label="Close">&times;</button></div>' +
+      '<div class="modal-body"><p>Look them up on the PRC website and compare. Their public page needs this. We write down that you checked, and when.</p>' +
+      '<div class="field"><label>Licence type</label><input class="input" value="' + (agent ? "Real estate salesperson, accreditation" : "Real estate broker, licence") + '" readonly></div>' +
       '<div class="field"><label for="lc-no">Licence or accreditation number</label><input class="input" id="lc-no" maxlength="40" value="' + esc(v.licence_no || u.prc || u.requested_prc || "") + '"></div>' +
-      '<div class="field"><label for="lc-name">Name exactly as on the PRC record</label><input class="input" id="lc-name" maxlength="120" value="' + esc(v.prc_name || u.full_name || "") + '"><span class="field-hint">This name shows on their public page.</span></div>' +
-      '<div class="field"><label for="lc-until">Valid until</label><input class="input" id="lc-until" type="date" value="' + esc(v.valid_until || "") + '"></div>' +
-      (agent ? (u.broker ? '<label class="site-check"><input type="checkbox" id="lc-broker"' + (v.broker_accepted ? " checked" : "") + "> Their supervising broker, " + esc(brokerName) + ", has accepted them</label>"
-                         : '<div class="notice-banner">' + icon("alert", 14) + " <span>Set their supervising broker on the account first.</span></div>") : "") +
+      '<div class="field"><label for="lc-name">Name, exactly as the PRC has it</label><input class="input" id="lc-name" maxlength="120" value="' + esc(v.prc_name || u.full_name || "") + '"><span class="field-hint">This name shows on their public page.</span></div>' +
+      '<div class="field"><label for="lc-until">Good until</label><input class="input" id="lc-until" type="date" value="' + esc(v.valid_until || "") + '"></div>' +
+      (agent ? (u.broker ? '<label class="site-check"><input type="checkbox" id="lc-broker"' + (v.broker_accepted ? " checked" : "") + "> Their broker, " + esc(brokerName) + ", says they work together</label>"
+                         : '<div class="notice-banner">' + icon("alert", 14) + " <span>Choose the broker they work under first.</span></div>") : "") +
       // Phase 3: the Verified badge shows while both checks are on record and the licence holds.
-      '<fieldset class="lc-verify"><legend>Verified badge (needs both)</legend>' +
+      '<fieldset class="lc-verify"><legend>To show Verified on their page, tick both</legend>' +
       '<label class="site-check"><input type="checkbox" id="lc-id"' + (v.id_seen ? " checked" : "") + "> I saw their government ID on a video call" + (v.id_seen_at ? ' <span class="dim tiny">(' + esc(String(v.id_seen_at).slice(0, 10)) + ")</span>" : "") + "</label>" +
       '<label class="site-check"><input type="checkbox" id="lc-phone"' + (v.phone_confirmed ? " checked" : "") + "> I called their phone and they read back our code" + (v.phone_confirmed_at ? ' <span class="dim tiny">(' + esc(String(v.phone_confirmed_at).slice(0, 10)) + ")</span>" : "") + "</label>" +
-      '<p class="field-hint">Only that you checked, and when, is saved. Do not keep a copy of the ID. A new licence number or PRC name starts these checks again.</p></fieldset>' +
-      (v.checked_at ? '<label class="site-check"><input type="checkbox" id="lc-recheck"> I checked the PRC record again today (updates the date on their page)</label>' : "") +
+      '<p class="field-hint">We save only that you checked, and when. Do not keep a copy of the ID. A new licence number or name starts these over.</p></fieldset>' +
+      (v.checked_at ? '<label class="site-check"><input type="checkbox" id="lc-recheck"> I checked the PRC again today. This updates the date on their page</label>' : "") +
       '<p class="lc-error" role="alert" data-lc-error></p></div>' +
-      '<div class="modal-foot"><button class="btn btn-ghost" data-lc-cancel>Cancel</button><button class="btn btn-primary" data-lc-save>' + icon("check", 15) + " Save licence check</button></div></div>";
+      '<div class="modal-foot"><button class="btn btn-ghost" data-lc-cancel>Cancel</button><button class="btn btn-primary" data-lc-save>' + icon("check", 15) + " Save the check</button></div></div>";
     document.body.appendChild(ov);
     const close = () => ov.remove();
     ov.addEventListener("click", async e => {
@@ -16955,7 +16955,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       if (idBox.checked || v.id_seen) row.id_seen = idBox.checked;
       if (phoneBox.checked || v.phone_confirmed) row.phone_confirmed = phoneBox.checked;
       const recheck = !!(ov.querySelector("#lc-recheck") || {}).checked;
-      const problem = row.licence_no.length < 3 ? "Enter the licence or accreditation number." : row.prc_name.length < 3 ? "Enter the name as it appears on the PRC record." : !row.valid_until ? "Enter the date the licence is valid until." : "";
+      const problem = row.licence_no.length < 3 ? "Type the licence or accreditation number." : row.prc_name.length < 3 ? "Type the name as the PRC has it." : !row.valid_until ? "Choose the date it is good until." : "";
       if (problem) { err.textContent = problem; return; }
       try {
         // One call, one transaction: the database applies the date and re-check rules (migration 0018).
@@ -16963,7 +16963,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         close(); toast("Licence check saved"); render({ keepScroll: true });
       } catch (x) {
         const msg = String((x && x.message) || x || "");
-        err.textContent = /licence_check_save|does not exist|schema cache/i.test(msg) ? "Licence checks need database migration 0018 first." : friendlyErr(msg);
+        err.textContent = /licence_check_save|does not exist|schema cache/i.test(msg) ? notReady("Licence checks", "migration 0018") : friendlyErr(msg);
       }
     });
   }
@@ -17020,31 +17020,31 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     if (p.status === "rejected") html += '<div class="office-buttons"><button type="button" class="btn btn-ghost danger" data-cloud-del="' + id + '">' + icon("trash", 15) + " Delete the account</button></div>";
     return html;
   }
+  /* A server part that was never switched on: plain words for staff, and the name the web person needs. */
+  function notReady(what, part) { return what + " is not switched on yet. Tell whoever looks after the website: " + part + "."; }
   function openCloudUserEditor() {
     if (!canManageUsers()) { toast("You don't have permission to manage users", "err"); return; }
     const m = $("#cu-modal");
     if (m) m.remove();
     const roleOpts = ROLES.map(r => '<option value="' + esc(r.value) + '"' + (r.value === "buyer" ? " selected" : "") + ">" + esc(r.label) + "</option>").join("");
     const brokers = remoteProfiles.filter(u => u.role === "broker" && u.registration_status === "approved");
-    const brokerOpts = '<option value="">No broker</option>' + brokers.map(b => '<option value="' + esc(b.id) + '">' + esc(b.full_name || b.email) + (b.prc ? " · PRC " + esc(b.prc) : "") + "</option>").join("");
+    const brokerOpts = '<option value="">Choose</option>' + brokers.map(b => '<option value="' + esc(b.id) + '">' + esc(b.full_name || b.email) + "</option>").join("");
     const generatedPassword = currentUser.demo ? "" : temporaryPassword();
-    const body =
-      '<div class="notice-banner mt-8">' + icon("shield", 14) + ' ' + (currentUser.demo ? "Demo mode: the account is added to this sample queue (not sent to Supabase)." : "The account is created server-side as a pending registration — it appears in the Pending tab and cannot sign in until a Super Admin approves it. Give the temporary password to the new user.") + '</div>' +
-      '<div class="grid grid-2">' +
-      '<div class="field"><label>Full name *</label><input class="input" id="cu-name" type="text" placeholder="e.g. Marco Villanueva"></div>' +
-      '<div class="field"><label>Email *</label><input class="input" id="cu-email" type="email" placeholder="user@esrealty.ph"></div>' +
-      '<div class="field"><label>Role *</label><select class="input" id="cu-role">' + roleOpts + "</select></div>" +
-      '<div class="field" id="cu-pass-field" style="display:none"><label>Temporary password *</label><input class="input" id="cu-pass" type="text" value="' + esc(generatedPassword) + '" readonly><div class="field-hint">Unique temporary password — give it securely to the new user; they must change it after signing in.</div></div>' +
-      '<div class="field" id="cu-agency-field" style="display:none"><label>Agency / company</label><input class="input" id="cu-agency" type="text" placeholder="e.g. Villanueva & Co."></div>' +
-      '<div class="field" id="cu-prc-field" style="display:none"><label>PRC license no. (brokers)</label><input class="input" id="cu-prc" type="text" placeholder="12-digit PRC license"><div class="field-hint">Required for brokers per RA 9646.</div></div>' +
-      '<div class="field" id="cu-resa-field" style="display:none"><label>RESA accreditation no. (brokers)</label><input class="input" id="cu-resa" type="text" placeholder="e.g. RESA-2024-0881"></div>' +
-      '<div class="field" id="cu-broker-field" style="display:none"><label>Supervising broker (agents)</label><select class="input" id="cu-broker">' + brokerOpts + '</select><div class="field-hint">Required for agents — they operate under a licensed broker.</div></div>' +
-      "</div>";
+    const f = (id, label, inner, hint, wrap) => '<div class="field"' + (wrap ? ' id="' + wrap + '" style="display:none"' : "") + '><label for="' + id + '">' + label + "</label>" + inner + (hint ? '<div class="field-hint">' + hint + "</div>" : "") + "</div>";
+    const box = (id, type, more) => '<input class="input" id="' + id + '" type="' + type + '" autocomplete="off"' + (more || "") + ">";
+    const body = "<p>They show under Waiting until you let them in.</p>" + '<div class="grid grid-2">' +
+      f("cu-name", "Full name", box("cu-name", "text")) + f("cu-email", "Email", box("cu-email", "email")) +
+      f("cu-role", "What they may do here", '<select class="input" id="cu-role">' + roleOpts + "</select>") +
+      f("cu-pass", "Their first password", box("cu-pass", "text", ' value="' + esc(generatedPassword) + '" readonly'), "Give it to them yourself. They choose their own when they first sign in.", "cu-pass-field") +
+      f("cu-agency", "Company", box("cu-agency", "text"), "", "cu-agency-field") +
+      f("cu-prc", "PRC licence number", box("cu-prc", "text"), "A broker must have one by law.", "cu-prc-field") +
+      f("cu-resa", "Accreditation number, if any", box("cu-resa", "text"), "", "cu-resa-field") +
+      f("cu-broker", "The broker they work under", '<select class="input" id="cu-broker">' + brokerOpts + "</select>", brokers.length ? "An agent must work under a licensed broker." : "No broker can sign in yet. Add the broker first.", "cu-broker-field") + "</div>";
     const ov = document.createElement("div");
     ov.className = "modal-overlay"; ov.id = "cu-modal";
-    ov.innerHTML = '<div class="modal-card modal-card-wide"><div class="modal-head"><h3>' + icon("users", 15) + ' Add Account</h3><button class="icon-btn" data-cloud-user-cancel title="Close">&times;</button></div>' +
+    ov.innerHTML = '<div class="modal-card modal-card-wide" role="dialog" aria-modal="true" aria-labelledby="cu-title"><div class="modal-head"><h3 id="cu-title">Add a person</h3><button class="icon-btn" data-cloud-user-cancel aria-label="Close">&times;</button></div>' +
       '<div class="modal-body" style="max-height:70vh;overflow:auto">' + body + "</div>" +
-      '<div class="modal-foot"><button class="btn btn-ghost" data-cloud-user-cancel>Cancel</button><button class="btn btn-primary" data-cloud-user-save>' + icon("check", 15) + " Create Account</button></div></div>";
+      '<div class="modal-foot"><button class="btn btn-ghost" data-cloud-user-cancel>Cancel</button><button class="btn btn-primary" data-cloud-user-save>' + icon("check", 15) + " Add</button></div></div>";
     document.body.appendChild(ov);
     ov.addEventListener("click", e => { if (e.target === ov) closeCloudUserModal(); });
     const syncRole = () => {
@@ -17093,25 +17093,25 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     if (cloudAccountSaving) return;
     const $v = id => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
     const name = $v("cu-name"), email = $v("cu-email"), role = $v("cu-role") || "buyer";
-    if (!name) { fieldInErr("cu-name", "Full name is required"); return; }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { fieldInErr("cu-email", "Enter a valid email address"); return; }
+    if (!name) { fieldInErr("cu-name", "Type their full name"); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { fieldInErr("cu-email", "Check the email, for example ana@gmail.com"); return; }
     const pass = $v("cu-pass"), prc = $v("cu-prc"), resa = $v("cu-resa"), agency = $v("cu-agency"), broker = $v("cu-broker");
     if (!currentUser.demo && !pass) { fieldInErr("cu-pass", "Temporary password is required"); return; }
-    if (role === "broker" && !prcValid(prc)) { fieldInErr("cu-prc", "A valid PRC license is required for brokers"); return; }
-    if (role === "agent" && !broker) { fieldInErr("cu-broker", "Agents must be linked to a supervising broker"); return; }
+    if (role === "broker" && !prcValid(prc)) { fieldInErr("cu-prc", "Type the number on their PRC licence"); return; }
+    if (role === "agent" && !broker) { fieldInErr("cu-broker", "Choose the broker they work under"); return; }
     if (currentUser.demo) {
       closeCloudUserModal();
       remoteProfiles.unshift({ id: "demo-add-" + Date.now().toString(36), email: email, full_name: name, role: role, registration_status: "pending", requested_role: role, prc: prc || "", resa: resa || "", agency: agency || "", broker: broker || "" });
       remoteProfilesLoaded = true;
       state.usersTab = "pending";
-      popupNotify("Account added — " + esc(name) + " (" + esc(roleLabel(role)) + "), pending approval");
+      popupNotify(esc(name) + " is added. Let them in when you are ready.");
       render();
       return;
     }
     (async () => {
       cloudAccountSaving = true;
       const saveButton = $("[data-cloud-user-save]");
-      if (saveButton) { saveButton.disabled = true; saveButton.textContent = "Creating..."; }
+      if (saveButton) { saveButton.disabled = true; saveButton.textContent = "Adding"; }
       let error = null;
       try {
         await adminCreateAccount({
@@ -17123,15 +17123,15 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       }
       cloudAccountSaving = false;
       if (error) {
-        if (saveButton) { saveButton.disabled = false; saveButton.innerHTML = icon("check", 15) + " Create Account"; }
+        if (saveButton) { saveButton.disabled = false; saveButton.innerHTML = icon("check", 15) + " Add"; }
         const msg = String((error && error.message) || error || "");
         const low = msg.toLowerCase();
         if (low.indexOf("super admin access required") >= 0) {
-          popupNotify("Only the Super Admin can add accounts.", "err");
+          popupNotify("Only a Super Admin can add people.", "err");
           return;
         }
         if (low.indexOf("not deployed") >= 0) {
-          popupNotifyHtml("Add Account is blocked because the <b>admin-create-account</b> service is not deployed. Deploy it with: <code>supabase functions deploy admin-create-account</code>, then retry.", "err");
+          popupNotify(notReady("Adding people", "admin-create-account"), "err");
           return;
         }
         popupNotify("Could not create account: " + esc(friendlyErr(error.message)), "err");
@@ -17140,7 +17140,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       closeCloudUserModal();
       remoteProfilesLoaded = false;
       state.usersTab = "pending";
-      popupNotify("Account created — " + esc(name) + " (" + esc(roleLabel(role)) + "), pending approval");
+      popupNotify(esc(name) + " is added. Let them in when you are ready.");
       loadCloudProfiles(true);
     })();
   }
@@ -17206,7 +17206,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       }
     } catch (e) {
       const msg = String((e && e.message) || e);
-      personErr = /admin_person_find/.test(msg) && /not find|does not exist|schema cache/i.test(msg) ? "Apply database update 0013 first." : friendlyErr(msg);
+      personErr = /admin_person_find/.test(msg) && /not find|does not exist|schema cache/i.test(msg) ? notReady("This search", "migration 0013") : friendlyErr(msg);
       personRows = null;
     }
     personBusy = false; render();
@@ -17259,21 +17259,21 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   async function sendAnnouncement(btn) {
     const title = String(($("#an-title") || {}).value || "").trim(), body = String(($("#an-body") || {}).value || "").trim();
     const roles = $$("[data-an-role]").filter(c => c.checked).map(c => c.value);
-    if (!title) { fieldInErr("an-title", "Add a title"); return; }
-    if (!roles.length) { toast("Tick at least one role to send to", "err"); return; }
-    if (!(await confirmModal({ title: "Send announcement", message: "Send \u201c" + title + "\u201d to every approved " + roles.map(r => roleLabel(r)).join(", ") + " account?", confirmLabel: "Send" }))) return;
-    if (currentUser && currentUser.demo) { toast("Demo: the announcement would be sent to " + roles.length + " role" + (roles.length === 1 ? "" : "s")); return; }
-    if (!SB) { toast("Connect to the internet to send announcements", "err"); return; }
+    if (!title) { fieldInErr("an-title", "Type a title first"); return; }
+    if (!roles.length) { toast("Tick who should get it first", "err"); return; }
+    if (!(await confirmModal({ title: "Send it now?", message: "\u201c" + title + "\u201d goes to everyone who is one of these: " + roles.map(r => roleLabel(r).replace(/ \(.*/, "")).join(", ") + ". It cannot be taken back.", confirmLabel: "Send" }))) return;
+    if (currentUser && currentUser.demo) { toast("On a real account this would be sent now"); return; }
+    if (!SB) { toast("Connect to the internet first", "err"); return; }
     if (btn) btn.disabled = true;
     try {
       const r = await SB.rpc("admin_announce", { p_title: title, p_body: body, p_roles: roles });
       if (r.error) throw r.error;
       $("#an-title").value = ""; $("#an-body").value = "";
-      toast("Announcement sent to " + r.data + " account" + (r.data === 1 ? "" : "s"));
+      toast("Sent to " + DESK.plural(+r.data || 0, "person", "people"));
       if (typeof refreshNotifications === "function") refreshNotifications();
     } catch (e) {
       const msg = String((e && e.message) || e);
-      toast(/admin_announce|function/i.test(msg) && /not find|does not exist|schema cache/i.test(msg) ? "Announcements need database update 0007 first." : "Could not send: " + esc(friendlyErr(msg)), "err");
+      toast(/admin_announce|function/i.test(msg) && /not find|does not exist|schema cache/i.test(msg) ? notReady("Sending a notice", "migration 0007") : "Could not send: " + esc(friendlyErr(msg)), "err");
     } finally { if (btn) btn.disabled = false; }
   }
 
@@ -17337,15 +17337,15 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const brokers = $$("[data-rt-broker]").filter(c => c.checked).map(c => c.value);
     const towns = {};
     Object.keys(routingTowns || (routingCfg && routingCfg.towns) || {}).forEach(t => { const ids = ((routingTowns || routingCfg.towns)[t] || []).filter(Boolean); if (ids.length) towns[t] = ids; });
-    if (enabled && !brokers.length && !Object.keys(towns).length) { toast("Tick at least one broker or set a town rule, or turn routing off", "err"); return; }
+    if (enabled && !brokers.length && !Object.keys(towns).length) { toast("Tick a broker or set a town first, or switch sharing off", "err"); return; }
     const value = { enabled, brokers, next: 0, towns, townNext: (routingCfg && routingCfg.townNext) || {} };
-    if (currentUser && currentUser.demo) { routingCfg = value; routingTowns = null; toast("Demo: lead routing " + (enabled ? "on for " + brokers.length + " broker" + (brokers.length === 1 ? "" : "s") : "off")); render(); return; }
+    if (currentUser && currentUser.demo) { routingCfg = value; routingTowns = null; toast(enabled ? "New leads are shared from now on" : "New leads are not shared"); render(); return; }
     if (btn) btn.disabled = true;
     try {
       const r = await SB.from("site_settings").upsert({ key: "leadRouting", value, is_public: false }, { onConflict: "key" });
       if (r.error) throw r.error;
       routingCfg = value; routingTowns = null;
-      toast(enabled ? "Lead routing on: " + brokers.length + " broker" + (brokers.length === 1 ? "" : "s") + " take turns" + (Object.keys(towns).length ? ", " + Object.keys(towns).length + " town rule" + (Object.keys(towns).length === 1 ? "" : "s") : "") : "Lead routing off");
+      toast(enabled ? "New leads are shared from now on" : "New leads are not shared");
       render();
     } catch (e) { toast("Could not save: " + esc(friendlyErr(String((e && e.message) || e))), "err"); }
     finally { if (btn) btn.disabled = false; }
@@ -17364,7 +17364,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       reviewsLoaded = true;
     } catch (e) {
       const msg = String((e && e.message) || e || "");
-      reviewsError = /agent_reviews_admin|does not exist|schema cache/i.test(msg) ? "Reviews need database migration 0019 first." : friendlyErr(msg);
+      reviewsError = /agent_reviews_admin|does not exist|schema cache/i.test(msg) ? notReady("Reviews", "migration 0019") : friendlyErr(msg);
     }
     reviewsLoading = false;
     if (state.view === "users" && state.usersTab === "reviews") render({ keepScroll: true });
@@ -17513,7 +17513,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     }
     const role = $v("us-role") || "buyer", prc = $v("us-prc"), broker = $v("us-broker");
     if (role === "broker" && !prcValid(prc)) { fieldInErr("us-prc", "A valid 6–7 digit or 12-digit PRC license is required for brokers"); return; }
-    if (role === "agent" && !broker) { fieldInErr("us-broker", "Agents must be linked to a supervising broker"); return; }
+    if (role === "agent" && !broker) { fieldInErr("us-broker", "Choose the broker they work under"); return; }
     const m = $("#us-modal");
     const editId = m ? (m.getAttribute("data-edit-id") || "") : "";
     const rec = editId ? ((state.users || []).find(x => x.id === editId) || {}) : {};
@@ -17646,7 +17646,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     if (error) {
       const low = String((error && error.message) || error || "").toLowerCase();
       if (low.indexOf("could not find the function") >= 0 || low.indexOf("schema cache") >= 0 || (low.indexOf("function") >= 0 && low.indexOf("admin_assign_broker") >= 0)) {
-        popupNotifyHtml("Assigning a supervising broker is blocked by a missing database function. In the Supabase SQL Editor run <b>patch_admin_create_account.sql</b> (now re-runnable — it adds the <b>admin_assign_broker</b> function and reloads the schema cache), then retry.", "err");
+        popupNotify(notReady("Choosing their broker", "admin_assign_broker"), "err");
       } else {
         toast("Could not assign broker: " + esc(friendlyErr(error.message)), "err");
       }
@@ -17747,7 +17747,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     } catch (err) {
       const low = String(err && err.message || "").toLowerCase();
       if (low.indexOf("could not find the function") >= 0 || low.indexOf("schema cache") >= 0 || low.indexOf("not found") >= 0 && low.indexOf("admin_cancel_password_reset") >= 0) {
-        popupNotifyHtml("Cancelling a reset request is blocked by a missing database function. In the Supabase SQL Editor run <b>admin_cancel_password_reset.sql</b> (this single file adds the <b>admin_cancel_password_reset</b> function and reloads the schema cache), then press Retry.", "err");
+        popupNotify(notReady("Clearing this request", "admin_cancel_password_reset"), "err");
       } else {
         toast("Could not cancel request: " + esc(friendlyErr(err.message || err)), "err");
       }
@@ -17766,7 +17766,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     } catch (e) {
       const msg = String((e && e.message) || e);
       toast(/admin_records_owned/.test(msg) && /not find|does not exist|schema cache/i.test(msg)
-        ? "Apply database update 0010 first. Deleting now would also delete this person's leads, listings and deals."
+        ? notReady("Deleting an account safely", "migration 0010") + " Deleting now would also delete their leads, listings and deals."
         : "Could not check what " + name + " still owns: " + friendlyErr(msg), "err");
       return false;
     }
@@ -17839,7 +17839,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     } catch (err) {
       const low = String(err && err.message || "").toLowerCase();
       if (low.indexOf("could not find the function") >= 0 || low.indexOf("schema cache") >= 0 || low.indexOf("not found") >= 0 && low.indexOf("admin_delete_account") >= 0) {
-        popupNotifyHtml("Delete account is blocked by a missing database function. In the Supabase SQL Editor run <b>admin_delete_account.sql</b> (this single file adds just the <b>admin_delete_account</b> function and reloads the schema cache), then press Retry.", "err");
+        popupNotify(notReady("Deleting an account", "admin_delete_account"), "err");
       } else {
         toast("Could not delete account: " + esc(friendlyErr(err.message || err)), "err");
       }
@@ -18734,7 +18734,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       token = String((await agentCall("review_invite", { p_deal: dealId, p_agent: agentId })) || "");
     } catch (x) {
       const msg = String((x && x.message) || x || "");
-      toast(/review_invite|schema cache|does not exist/i.test(msg) ? "Review links need database migration 0016 first." : esc(friendlyErr(msg)), "err");
+      toast(/review_invite|schema cache|does not exist/i.test(msg) ? notReady("Review links", "migration 0016") : esc(friendlyErr(msg)), "err");
       return;
     }
     const link = location.origin + location.pathname + "#/review/" + token;
@@ -19719,7 +19719,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       await loadSiteReviews();
     } catch (e) {
       const msg = String((e && e.message) || e || "");
-      siteError = /agent_site_open|schema cache|does not exist/i.test(msg) ? "My website needs database migration 0015 first. Ask a Super Admin to apply it." : friendlyErr(msg);
+      siteError = /agent_site_open|schema cache|does not exist/i.test(msg) ? notReady("My page", "migration 0015") : friendlyErr(msg);
     }
     siteLoading = false;
     if (state.view === "website") render();
@@ -20196,7 +20196,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
             currentUser.name = data.name;
             currentUser.phone = data.phone;
             save();
-            toastHtml("Profile saved. PRC/RESA/agency/phone need column grants — run <b>patch_profile_self_edit.sql</b> in the Supabase SQL Editor once.");
+            toast(notReady("Saving your phone and licence", "patch_profile_self_edit"), "err");
             render();
             return;
           }
@@ -20206,7 +20206,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         currentUser.name = data.name;
         currentUser.agency = data.agency; currentUser.prc = data.prc; currentUser.resa = data.resa; currentUser.phone = data.phone;
         save();
-        doFinish("Profile saved to Supabase");
+        doFinish("Saved");
       };
       updateProfile();
       return;

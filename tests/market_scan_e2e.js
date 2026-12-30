@@ -15,31 +15,29 @@
     var c=document.querySelector("#ms-city"); c.value="Manila"; c.dispatchEvent(new Event("change",{bubbles:true})); await wait(150);
     document.querySelector("#ms-run").click();
     await wait(300); log.push("started");
-    // Poll: wait until status no longer shows Scanning (max 75s)
+    // Poll until the page stops saying it is looking (max 75s)
     var scanning=true, polls=0;
     while(scanning && polls<95){ await wait(800); polls++;
-      var s=document.querySelector("#market-status");
-      scanning = !!(s && /Scanning sources/.test(s.textContent));
+      scanning = !!document.querySelector("#market-status [data-ms-busy]");
     }
     log.push("scanning finished after "+polls+" polls ("+(polls*0.8)+"s)");
-    var html=document.querySelector("#content").innerHTML;
-    var greens=Array.from(document.querySelectorAll("#market-results .badge.green")).length;
-    var golds=Array.from(document.querySelectorAll("#market-results .badge.gold")).length;
-    log.push("greens="+greens+" golds="+golds);
+    var sites=document.querySelectorAll("#market-results [data-ms-site]").length, found=document.querySelector("#market-results [data-ms-found]");
+    var shown=found?+found.getAttribute("data-ms-found"):0;
+    log.push("sites="+sites+" shown="+shown);
     checks.push({name:"scan finishes", ok:!scanning, detail:(polls*0.8)+"s"});
-    checks.push({name:"sources reported", ok:greens+golds>=2, detail:"g"+greens+"/y"+golds});
-    checks.push({name:"results shown", ok:/showing [1-9]/.test(html), detail:(html.match(/showing \d+/)||["none"])[0]});
-    checks.push({name:"total matched", ok:/\d+ matched/.test(html), detail:(html.match(/\d+ matched/)||["none"])[0]});
+    checks.push({name:"it says which websites answered", ok:sites>=2, detail:String(sites)});
+    checks.push({name:"results shown", ok:shown>0&&document.querySelectorAll("#market-results .ms-card").length===shown, detail:String(shown)});
+    checks.push({name:"the count is written in words", ok:!!found&&/\d/.test(found.textContent), detail:found?found.textContent.slice(0,80):"none"});
     // Use-as-comp handoff into active appraisal
     var btn=document.querySelector("[data-ms-comp]");
     checks.push({name:"use-as-comp button", ok:!!btn, detail:""});
     if(btn){
+      var firstTitle=(document.querySelector("#market-results .ms-card .ms-title").textContent||"").trim().slice(0,15).replace(/&/g,"&amp;");
       btn.click(); await wait(500);
       var nav=document.querySelector('[data-view="appraisal"]');
       var onAppr = document.querySelector("#content").innerHTML;
-      checks.push({name:"jumps to appraisal comps", ok:/Comparable Sales|comp-card/.test(onAppr), detail:onAppr.length+" chars"});
-      var firstTitle=((document.querySelector("#market-results [data-ms-comp]")||{}).textContent||"").trim().slice(0,15);
-      checks.push({name:"comp added", ok: onAppr.indexOf(firstTitle)!==-1 || /comp-card/.test(onAppr), detail:"t="+firstTitle});
+      checks.push({name:"jumps to appraisal comps", ok:!!document.querySelector(".comp-card")||/Homes sold near it/.test(onAppr), detail:onAppr.length+" chars"});
+      checks.push({name:"comp added", ok: firstTitle.length>3 && onAppr.indexOf(firstTitle)!==-1, detail:"t="+firstTitle});
     }
     ok = checks.every(c=>c.ok)&&checks.length>0;
   } catch(e){ log.push("ERR:"+e.message); ok=false; }

@@ -62,10 +62,11 @@
     { id: "office", label: "Office", fil: "Opisina", icon: "briefcase", pages: [
       { id: "people", label: "People", fil: "Mga tao", words: "users accounts roles team approve password", about: "Who can sign in, and what each person may do.", parts: [users(["pending", "approved", "rejected", "all", "person", "roles"])] },
       { id: "sharing", label: "Lead sharing", fil: "Hatian ng lead", about: "Which agent gets the next new lead.", parts: [users(["routing"])] },
+      { id: "notice", label: "Send a notice", fil: "Magpadala ng abiso", words: "announcement announce alert staff", about: "An alert for the people you choose.", parts: [users(["announce"])] },
       { id: "permits", label: "Licences and permits", fil: "Mga lisensya at permit", words: "compliance prc", about: "What must be renewed, and when.", parts: [admin("compliance")] },
       { id: "results", label: "Results", fil: "Mga resulta", words: "analytics reports", about: "What was sold, what is on the way and who sold it.", firstOnly: true, parts: [admin("overview"), admin("analytics")] },
       { id: "website", label: "Website", fil: "Website", soloLabel: true, about: "What visitors see on the public site.", parts: [
-        users(["announce"], "Announcement", "Anunsyo"), users(["reviews"], "Reviews", "Mga review"),
+        users(["reviews"], "Reviews", "Mga review"),
         { view: "site-contact", label: "Contact details", fil: "Mga contact" }, admin("value-guide", "Value Guide numbers", "Mga numero ng Value Guide"),
         { view: "website", label: "My page", fil: "Aking pahina" }] },
       { id: "log", label: "Change log", fil: "Talaan ng pagbabago", about: "Who changed what, and when.", parts: [users(["log"])] },
