@@ -6,15 +6,42 @@
  *   node tools/batangas_map.js --check  says whether the file still matches (tests/batangas_map_node.js does this too)
  *
  * For each town: its shape, where its label goes, and the middle BIR zonal value for residential (RR) land, one value per
- * street. That is a tax reference, never an estimate of what a property sells for. */
+ * street. That is a tax reference, never an estimate of what a property sells for.
+ * z is the drawing order for the raised map: a town in front (south) comes after the ones it can hide.
+ * typ is the town's typical barangay as the Value Guide picks it (js/estimator.js typicalBarangay): its name, its rate for
+ * streets not on the BIR list, and the middle of its listed streets. The guide needs nothing else to give the town's
+ * starting figure, so the budget map can work all 34 out without loading 4.5 MB of town files. */
 const fs = require("fs"), path = require("path");
 const root = path.join(__dirname, ".."), dir = path.join(root, "data/bir-batangas/municipalities");
 const source = path.join(__dirname, "map-source/batangas-towns.topo.json"), out = path.join(root, "js/batangas_map_data.js");
-const WIDTH = 1000;
+const WIDTH = 1000, ISLET = 260;
+const guide = require("../js/estimator.js").core;
 
 const plain = (s) => String(s).toLowerCase().normalize("NFD").replace(/[^a-z ]/g, "").replace(/\bcity of\b|\bcity\b/g, "")
   .replace(/\bsanto\b/g, "sto").replace(/\bsanta\b/g, "sta").replace(/^mataas na ?kahoy$/, "mataasnakahoy").replace(/\s+/g, " ").trim();
 const median = (list) => { const s = list.slice().sort((a, b) => a - b), m = s.length >> 1; return !s.length ? 0 : s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2); };
+
+/* Which town stands in front of which: look down columns 8 units apart, and in each one the town further south is in
+ * front of its neighbour. Then number them so that every town comes after the ones behind it. */
+function drawingOrder(towns, rings) {
+  const n = towns.length, votes = towns.map(() => new Array(n).fill(0));
+  for (let x = 4; x < WIDTH; x += 8) {
+    const spans = [];
+    rings.forEach((list, i) => {
+      const ys = [];
+      list.forEach((r) => r.forEach((p, k) => { const q = r[(k + 1) % r.length]; if ((p[0] > x) !== (q[0] > x)) ys.push(p[1] + (x - p[0]) * (q[1] - p[1]) / (q[0] - p[0])); }));
+      if (ys.length) spans.push([i, ys.reduce((a, b) => a + b, 0) / ys.length]);
+    });
+    spans.sort((a, b) => a[1] - b[1]);
+    for (let k = 1; k < spans.length; k++) { votes[spans[k - 1][0]][spans[k][0]]++; votes[spans[k][0]][spans[k - 1][0]]--; }
+  }
+  const left = new Set(towns.map((_, i) => i)); let z = 0;
+  while (left.size) {
+    const free = [...left].filter((i) => ![...left].some((j) => votes[j][i] > 0));
+    const next = (free.length ? free : [...left]).sort((a, b) => towns[a].at[1] - towns[b].at[1])[0];
+    towns[next].z = z++; left.delete(next);
+  }
+}
 
 function build() {
   const topo = JSON.parse(fs.readFileSync(source, "utf8"));
@@ -40,10 +67,12 @@ function build() {
   };
   const shapes = {};
   Object.values(topo.objects)[0].geometries.forEach((g) => {
-    const rings = (g.type === "Polygon" ? [g.arcs] : g.arcs).reduce((a, poly) => a.concat(poly.map(ringOf)), []).filter((r) => r.length > 3);
-    const main = rings.slice().sort((a, b) => Math.abs(area(b)) - Math.abs(area(a)))[0];
+    const pieces = (g.type === "Polygon" ? [g.arcs] : g.arcs).reduce((a, poly) => a.concat(poly.map(ringOf)), []).filter((r) => r.length > 3);
+    const main = pieces.slice().sort((a, b) => Math.abs(area(b)) - Math.abs(area(a)))[0];
+    // Rocks and islets under about 0.6 sq km are left out: raised, they turn into sticks.
+    const rings = pieces.filter((r) => r === main || Math.abs(area(r)) >= ISLET);
     shapes[plain(g.properties.adm3_en).replace(/^mataasnakahoy$/, "mataasnakahoy")] = {
-      d: rings.map((r) => "M" + r.slice(0, -1).map((p) => p.join(" ")).join("L") + "Z").join(""), at: roomiest(main)
+      rings, d: rings.map((r) => "M" + r.slice(0, -1).map((p) => p.join(" ")).join("L") + "Z").join(""), at: roomiest(main)
     };
   });
   const towns = fs.readdirSync(dir).filter((f) => f.endsWith(".json")).sort().map((f) => {
@@ -51,8 +80,12 @@ function build() {
     if (!shape) throw new Error("No border for " + d.name + " in " + source);
     const rates = [];
     Object.values(d.barangays).forEach((b) => Object.values(b.streets || {}).forEach((s) => { const v = s.classes && s.classes.RR && Number(s.classes.RR.value); if (v > 0) rates.push(v); }));
-    return { name: d.name, slug: d.slug, bir: median(rates), streets: rates.length, at: shape.at, d: shape.d };
+    const typical = guide.typicalBarangay(d, "RR"), listed = Object.entries((typical && d.barangays[typical.name].streets) || {})
+      .filter(([key]) => key.toUpperCase() !== "ALL STREETS").map(([, st]) => Number(st.classes && st.classes.RR && st.classes.RR.value)).filter((v) => v > 0).sort((a, b) => a - b);
+    const mid = listed.length >> 1, middle = !listed.length ? 0 : listed.length % 2 ? listed[mid] : (listed[mid - 1] + listed[mid]) / 2;
+    return { name: d.name, slug: d.slug, bir: median(rates), streets: rates.length, at: shape.at, typ: typical ? [typical.name, typical.rate, middle] : null, z: 0, d: shape.d };
   });
+  drawingOrder(towns, towns.map((t) => shapes[plain(t.name)].rings));
   if (Object.keys(shapes).length !== towns.length) throw new Error("The borders and the BIR town files do not list the same towns");
   return "/* Made by tools/batangas_map.js: do not edit by hand. Borders: faeldon/philippines-json-maps, MIT licence. */\n" +
     "(function (root, data) { if (typeof module === \"object\" && module.exports) module.exports = data; else root.ESREALTY_MAP_DATA = data; })(typeof window !== \"undefined\" ? window : this, {\n" +

@@ -28,7 +28,9 @@
    * defaults are what actually renders - so the closed shophouse campaign was
    * still the homepage's call to action. The shophouse and Project B.T pages are
    * parked and must not leak their copy into the live site. */
-  var MAP = window.ESREALTY_MAP; // js/batangas_map.js, loaded before this file
+  /* js/batangas_map.js, js/public_home.js and js/public_motion.js, loaded before this file */
+  var MAP = window.ESREALTY_MAP, HOME = window.ESREALTY_HOME, MOTION = window.ESREALTY_MOTION;
+  var MIN_SURE = MAP ? MAP.MIN_PRICES : 3; // a town with fewer bank prices than this is not ranked with the others
   var AGENT_DIR = window.SEA_AGENT_DIRECTORY; // js/agent_directory.js, loaded before this file
 
   /* The paid Location Business Report (js/location_report.js). The page code is fetched only when
@@ -131,7 +133,7 @@
    * bottom too. Links that aim at a spot (?section=..., ?go=form) and in-page
    * anchors (#sf-...) keep their own scrolling; search filter changes don't
    * count as a new page. */
-  var lastPageKey = "";
+  var lastPageKey = "", openedCard = null; // openedCard: the photo of the card just pressed, which grows into the gallery
   function pageKey(r) {
     if (r.path === "property-value") return r.path + "?" + (r.params.get("service") || "");
     if (r.path === "location-report") return r.path + "?" + (r.params.get("step") || "1"); // each step opens at its top
@@ -1011,7 +1013,14 @@
       (multi ? '<button type="button" class="sf-car-btn prev" data-sf-car-prev aria-label="Previous photo"></button>' : "") +
       (multi ? '<button type="button" class="sf-car-btn next" data-sf-car-next aria-label="Next photo"></button>' : "") +
       (multi ? '<div class="sf-car-dots">' + dots + '</div>' : "") +
-      '</div></div>' + thumbs + '</div>';
+      '</div>' + (MOTION ? '<button type="button" class="sf-photos-btn" data-sf-photos>' + (multi ? 'View all ' + images.length + ' photos' : 'View photo') + '</button>' : "") + '</div>' + thumbs + '</div>';
+  }
+
+  /* The gallery's photos, full screen; the page's own gallery follows to the photo last seen. */
+  function openPhotos(gallery) {
+    var car = gallery.querySelector("[data-sf-carousel]"), title = host.querySelector(".sf-detail-copy h1");
+    var photos = Array.prototype.map.call(car.querySelectorAll(".sf-slide img"), function (img) { return img.src; });
+    MOTION.viewer(gallery.closest(".sf-site") || host, photos, title ? title.textContent : "Property", Number(car.getAttribute("data-index") || 0), function (index) { setCarousel(car, index); });
   }
 
   function locationText(listing) {
@@ -1410,7 +1419,7 @@
       '<h1>What could your property be worth?</h1>' +
       '<p class="sf-est-hero-lede">Pick your town for an instant starting figure. The free full guide adds your street’s BIR zonal value, a planning range and nearby bank listings.</p>' +
       '</div>' +
-      (MAP ? '<div class="sf-hero-map">' + MAP.html("bir") + '</div>' : '') +
+      (MAP ? '<div class="sf-hero-map"><div class="sf-map-switch" role="group" aria-label="What the map shows"><button type="button" data-hero-view="bir" aria-pressed="true">BIR tax value</button><button type="button" data-hero-view="bank" aria-pressed="false">Bank prices</button></div>' + MAP.html(MAP.birView()) + '</div>' : '') +
       quick +
       '<div class="sf-est-hero-proof">' +
       '<ul class="sf-est-proof" aria-label="What the guide is built on">' + stats + '</ul>' +
@@ -1420,50 +1429,10 @@
       '</div>' + calculator + '</section>';
   }
 
-  /* What the visitor gets, shown rather than listed: an example report built
-   * by the same estimator (filled in by js/estimator.js once the data loads),
-   * beside the three parts of every guide. Replaces the old three-card summary
-   * and the separate "How it works" steps, which said the same thing twice. */
-  function guideSummarySection() {
-    var points = [
-      ["BIR tax reference", "The published zonal rate for your street and classification, shown separately from the estimate."],
-      ["Planning estimate", "A central figure with a planning range and the land and house split. Bank listings are context, never inputs."],
-      ["A practical next step", "Ask our team a question, compare nearby listings or request a formal appraisal."]
-    ];
-    var sample =
-      '<figure class="sf-guide-sample" aria-labelledby="sf-sample-cap">' +
-      '<div class="sf-sample-card" aria-hidden="true">' +
-      '<div class="sf-sample-top"><span class="sf-sample-tag">Example report</span><span class="sf-sample-for" data-sample="for">150 sqm house &amp; lot · Lipa City</span></div>' +
-      '<span class="sf-sample-label">Estimated property value</span>' +
-      '<strong class="sf-sample-value" data-sample="value">₱ —</strong>' +
-      '<div class="sf-quick-range"><span data-sample="pos" style="left:30%"></span></div>' +
-      '<div class="sf-sample-range"><span data-sample="low">—</span><span>Planning range</span><span data-sample="high">—</span></div>' +
-      '<div class="sf-sample-split"><div><span>Land</span><b data-sample="land">—</b></div><div><span>House</span><b data-sample="house">—</b></div></div>' +
-      '<div class="sf-sample-rows">' +
-      '<div><span>BIR zonal reference</span><b data-sample="bir">—</b></div>' +
-      '<div><span>Bank &amp; Pag-IBIG listings in town</span><b data-sample="listings">—</b></div>' +
-      '</div></div>' +
-      '<figcaption id="sf-sample-cap">Example only, for a 150 sqm house and lot in Lipa City using the town-wide BIR reference. Your street and house change the figures.</figcaption>' +
-      '</figure>';
-    return '<section class="sf-section sf-guide-summary" id="sf-guide-summary"><div class="sf-guide-split">' +
-      '<div class="sf-guide-copy">' +
-      '<h2>What your guide includes.</h2>' +
-      '<p class="sf-guide-lede">One clear page, every number explained. Three short steps: location, house details, report.</p>' +
-      '</div>' +
-      sample +
-      '<div class="sf-guide-body">' +
-      '<ul class="sf-guide-points">' + points.map(function (p) {
-        return '<li><h3>' + p[0] + '</h3><p>' + p[1] + '</p></li>';
-      }).join("") + '</ul>' +
-      '<div class="sf-guide-cta"><a class="sf-hero-btn" href="#sf-estimator" data-est-services>Start My Value Guide</a><span>Free · about 2 minutes</span></div>' +
-      '</div>' +
-      '</div></section>';
-  }
-
   function home() {
     return shell(
       homeHero() +
-      guideSummarySection() +
+      (HOME ? HOME.storyHtml() + HOME.budgetHtml() : "") +
       featuredSection() +
       servicesSection() +
 
@@ -1488,7 +1457,8 @@
     return '<div class="sf-empty"><div class="sf-empty-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5h4v5"/></svg></div><h3>No properties published yet</h3>' +
       '<p>There are no live listings on the site at the moment. Tell us what you are looking for and we will come back to you, or check your own property with the free Value Guide.</p>' +
       '<div class="sf-empty-actions"><a class="sf-primary-btn" href="#/property-value?service=broker&go=form">Tell us what you need</a>' +
-      '<a class="sf-outline-btn" href="#/home" data-est-services>Start my Value Guide</a></div></div>';
+      '<a class="sf-outline-btn" href="#/home" data-est-services>Start my Value Guide</a></div>' +
+      (HOME ? '<p class="sf-empty-more">Not sure where to look? <a href="#/home?section=budget">See where your budget reaches</a></p>' : "") + '</div>';
   }
 
   function searchPage(params) {
@@ -1808,6 +1778,10 @@
 
   /* Batangas price trends (#/prices): monthly medians from bank and Pag-IBIG listings in
    * data/comparables/history.json, written by the monthly comparables job. */
+  function monthName(ym) { // "2026-12" as December 2026
+    var m = /^(\d{4})-(\d{2})$/.exec(ym || "");
+    return m ? new Date(Number(m[1]), Number(m[2]) - 1, 1).toLocaleDateString(X && X.lang() === "fil" ? "fil-PH" : "en-PH", { month: "long", year: "numeric" }) : String(ym || "");
+  }
   function pricesPage() {
     var fil = X && X.lang() === "fil";
     var data = viewState.result && viewState.result.prices;
@@ -1818,17 +1792,13 @@
     var shut = '</div></div>';
     if (viewState.loading) return shell(intro + shut + '<p role="status">Loading prices…</p></section>');
     if (!data || !data.rows.length) return shell(intro + shut + '<p>' + esc(viewState.error || "Prices are not available right now.") + '</p></section>');
-    var pct = function (c) { return c == null ? '<span class="sf-muted">—</span>' : '<span class="' + (c < 0 ? "down" : c > 0 ? "up" : "") + '">' + (c > 0 ? "+" : "") + Math.round(c * 1000) / 10 + '%</span>'; };
-    var cell = function (k) { return k ? '<b>' + esc(money(k.median)) + '</b><small>' + esc(k.n) + (fil ? " presyo" : k.n === 1 ? " price" : " prices") + '</small>' : '<span class="sf-muted">—</span>'; };
-    var rows = data.rows.map(function (r) {
-      var town = X.titleTown(r.town), city = town.replace(/ City$/, "").replace(/^Sto\. /, "");
-      return '<tr data-town="' + esc(r.town) + '"><th scope="row">' + esc(town) + '</th><td>' + cell(r.built) + '</td><td>' + pct(r.built && r.built.change) + '</td><td>' + cell(r.vacant) + '</td><td>' + pct(r.vacant && r.vacant.change) + '</td>' +
-        '<td><a href="#/search?city=' + encodeURIComponent(city) + '">' + (fil ? "Tingnan" : "Listings") + '</a></td></tr>';
-    }).join("");
-    return shell(intro + '<p class="sf-prices-asof">' + (fil ? "Buwan: " : "Month: ") + esc(data.month) + (data.previous ? (fil ? " · ikinumpara sa " : " · change compared with ") + esc(data.previous) : "") + '</p></div>' +
-      (MAP ? '<div class="sf-prices-map">' + MAP.html("bank", data.rows) + '</div>' : '') + '</div>' +
-      '<div class="sf-prices-wrap"><table class="sf-prices-table"><thead><tr><th scope="col">' + (fil ? "Bayan" : "Town") + '</th><th scope="col">' + (fil ? "Bahay at lupa, ₱/sqm ng lote" : "House & lot, ₱ per sqm of lot") + '</th><th scope="col">' + (fil ? "Pagbabago" : "Change") + '</th><th scope="col">' + (fil ? "Bakanteng lote, ₱/sqm" : "Vacant lot, ₱ per sqm") + '</th><th scope="col">' + (fil ? "Pagbabago" : "Change") + '</th><th scope="col"><span class="sf-visually-hidden">Listings</span></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
-      '<p class="sf-prices-note">' + (fil ? "Ipinapakita lang ang pagbabago kapag may 10 o higit pang presyo sa parehong buwan." : "A change shows only when both months have 10 or more prices; with fewer, one or two properties can swing the median.") + '</p>' +
+    var press = function (attr, value, on, label) { return '<button type="button" ' + attr + '="' + value + '" aria-pressed="' + (on === value) + '">' + label + '</button>'; };
+    return shell(intro + '<p class="sf-prices-asof">' + (fil ? "Buwan: " : "Month: ") + esc(monthName(data.month)) + (data.previous ? (fil ? ", ikinumpara sa " : ", change compared with ") + esc(monthName(data.previous)) : "") + '</p>' +
+      '<div class="sf-map-switch" role="group" aria-label="' + (fil ? "Uri ng property" : "Property") + '">' + press("data-price-kind", "built", priceView.kind, fil ? "Bahay at lupa" : "House &amp; lot") + press("data-price-kind", "vacant", priceView.kind, fil ? "Bakanteng lote" : "Vacant lot") + '</div></div>' +
+      (MAP ? '<div class="sf-prices-map">' + MAP.html(MAP.bankView(data.rows, priceView.kind)) + '</div>' : '') + '</div>' +
+      '<div class="sf-price-sort" role="group" aria-label="' + (fil ? "Ayusin ayon sa" : "Sort the towns by") + '"><span>' + (fil ? "Ayusin ayon sa" : "Sort by") + '</span>' + press("data-price-sort", "price", priceView.sort, fil ? "Presyo" : "Price") + press("data-price-sort", "name", priceView.sort, fil ? "Pangalan" : "Name") + press("data-price-sort", "count", priceView.sort, fil ? "Dami ng presyo" : "Most prices") + '</div>' +
+      '<div class="sf-prices-wrap"><table class="sf-prices-table"><thead><tr><th scope="col">' + (fil ? "Bayan" : "Town") + '</th><th scope="col">' + (fil ? "₱ bawat sqm ng lote" : "₱ per sqm of lot") + '</th><th scope="col">' + (fil ? "Pagbabago" : "Change") + '</th><th scope="col">' + (fil ? "Bilang ng presyo" : "Prices behind it") + '</th><th scope="col"><span class="sf-visually-hidden">Listings</span></th></tr></thead><tbody>' + priceRowsHtml(data.rows) + '</tbody></table></div>' +
+      '<p class="sf-prices-note">' + (fil ? "Ipinapakita lang ang pagbabago kapag may 10 o higit pang presyo sa parehong buwan. Ang mga bayang mas mababa sa 3 ang presyo ay nasa hulihan: isang property lang ang makapagpapabago rito." : "A change shows only when both months have 10 or more prices. Towns with fewer than 3 prices go last, and stay grey on the map: one property can swing them.") + '</p>' +
       '<div class="sf-empty-actions"><a class="sf-primary-btn" href="#/home" data-est-services>' + (fil ? "Alamin ang halaga ng property mo" : "Check your own property's value") + '</a><a class="sf-outline-btn" href="#/search">' + esc(T("Search properties")) + '</a></div></section>');
   }
 
@@ -1967,30 +1937,90 @@
     } catch (e) { /* noop */ }
   }
 
+  /* The monthly price file behind Town prices and the bank view of the hero map: fetched when first asked for. */
+  var priceFile = null;
+  function loadPrices() {
+    if (!priceFile) {
+      priceFile = fetch("data/comparables/history.json", { headers: { Accept: "application/json" } })
+        .then(function (r) { if (!r.ok) throw new Error("Prices are not available right now."); return r.json(); })
+        .then(function (history) { return X ? X.trends(history, 10) : null; });
+      priceFile.catch(function () { priceFile = null; });
+    }
+    return priceFile;
+  }
+
   /* The hero map and the town list pick the same town: a tap on the map sets the list, which runs the quick figure
-   * (js/estimator.js), and a choice in the list marks the map. */
+   * (js/estimator.js), and a choice in the list marks the map. The switch above the map trades the BIR tax value for
+   * what banks ask, and the towns move to their new heights. */
   function bindHomeMap() {
     var figure = host.querySelector(".sf-hero-map .bm");
     if (!figure) return;
     var list = function () { return host.querySelector("[data-quick-muni]"); };
-    var map = MAP.bind(figure, null, function (town) {
+    var map = MAP.bind(figure, MAP.birView(), function (town) {
       var el = list();
       if (!el) return;
       el.value = town.name;
       el.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    }, { rise: true });
     if (list() && list().value) map.select(list().value);
     host.querySelector(".sf-est-hero-grid").addEventListener("change", function (event) {
       if (event.target.matches("[data-quick-muni]")) map.select(event.target.value);
     });
+    var views = host.querySelectorAll("[data-hero-view]"), asked = "bir";
+    Array.prototype.forEach.call(views, function (button) {
+      button.addEventListener("click", function () {
+        asked = button.getAttribute("data-hero-view");
+        var press = function (id) { Array.prototype.forEach.call(views, function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-hero-view") === id)); }); };
+        press(asked);
+        if (asked === "bir") { map.show(MAP.birView()); return; }
+        loadPrices().then(function (prices) { if (asked === "bank" && prices) map.show(MAP.bankView(prices.rows, "built", true)); })
+          .catch(function () { asked = "bir"; press("bir"); });
+      });
+    });
   }
 
-  /* Tapping a town on the price map shows its row in the table. */
-  function bindPriceMap() {
-    var rows = viewState.result && viewState.result.prices && viewState.result.prices.rows;
-    MAP.bind(host.querySelector(".sf-prices-map .bm"), rows, function (town) {
-      Array.prototype.forEach.call(host.querySelectorAll(".sf-prices-table tr[data-town]"), function (tr) { tr.classList.toggle("is-on", tr.getAttribute("data-town") === town.name); });
+  /* Town prices: the table and the map are two views of the same rows. The kind (house and lot, or vacant lot) and the
+   * order are buttons, a town picked in one is marked in the other, and rows glide to their new place. */
+  var priceView = { kind: "built", sort: "price" };
+  function priceRowsHtml(rows) {
+    var fil = X && X.lang() === "fil", kind = priceView.kind;
+    var by = { price: function (a, b) { return b[kind].median - a[kind].median; }, name: function (a, b) { return a.town.localeCompare(b.town); }, count: function (a, b) { return b[kind].n - a[kind].n; } }[priceView.sort];
+    var enough = function (r) { return !!(r[kind] && r[kind].n >= MIN_SURE); };
+    var top = Math.max.apply(null, rows.filter(enough).map(function (r) { return r[kind].median; }).concat(1));
+    return rows.filter(function (r) { return r[kind]; }).sort(function (a, b) { // figures from one or two prices go last: they can be far off
+      return priceView.sort === "price" && enough(a) !== enough(b) ? (enough(a) ? -1 : 1) : by(a, b) || a.town.localeCompare(b.town);
+    }).map(function (r) {
+      var k = r[kind], town = X.titleTown(r.town).replace(/ Na /, " na "), c = k.change;
+      var change = c == null ? '<span class="sf-muted">—</span>' : '<span class="' + (c < 0 ? "down" : c > 0 ? "up" : "") + '">' + (c > 0 ? "+" : "") + Math.round(c * 1000) / 10 + '%</span>';
+      return '<tr data-town="' + esc(r.town) + '"' + (enough(r) ? '' : ' class="is-thin"') + '><th scope="row"><button type="button" data-price-town="' + esc(r.town) + '">' + esc(town) + '</button></th>' +
+        '<td class="sf-price-cell"><b>' + esc(money(k.median)) + '</b>' + (enough(r) ? '<i class="sf-price-bar" aria-hidden="true"><i style="transform:scaleX(' + (k.median / top).toFixed(4) + ')"></i></i>' : '<span class="sf-price-thin">' + (fil ? "kulang ang presyo para iranggo" : "too few prices to rank") + '</span>') + '</td>' +
+        '<td data-label="' + (fil ? "Pagbabago" : "Change") + '">' + change + '</td><td data-label="' + (fil ? "Bilang ng presyo" : "Prices behind it") + '">' + esc(k.n) + '</td>' +
+        '<td><a href="#/search?city=' + encodeURIComponent(town.replace(/ City$/, "").replace(/^Sto\. /, "")) + '">' + (fil ? "Tingnan" : "Listings") + '</a></td></tr>';
+    }).join("");
+  }
+  function bindPriceMap(town) {
+    var rows = viewState.result && viewState.result.prices && viewState.result.prices.rows, body = host.querySelector(".sf-prices-table tbody");
+    if (!rows || !body) return;
+    var mark = function (name) { Array.prototype.forEach.call(body.rows, function (tr) { tr.classList.toggle("is-on", tr.getAttribute("data-town") === name); }); };
+    var picked = "", row = function (name) { return Array.prototype.filter.call(body.rows, function (tr) { return tr.getAttribute("data-town") === name; })[0]; };
+    var map = MAP.bind(host.querySelector(".sf-prices-map .bm"), MAP.bankView(rows, priceView.kind), function (t) { picked = t.name; mark(picked); });
+    host.querySelector(".sf-prices").addEventListener("click", function (event) {
+      var kind = event.target.closest("[data-price-kind]"), sort = event.target.closest("[data-price-sort]"), name = event.target.closest("[data-price-town]");
+      if (name) { picked = name.getAttribute("data-price-town"); mark(picked); map.select(picked); return; }
+      if (!kind && !sort) return;
+      if (kind) priceView.kind = kind.getAttribute("data-price-kind"); else priceView.sort = sort.getAttribute("data-price-sort");
+      Array.prototype.forEach.call(host.querySelectorAll("[data-price-kind], [data-price-sort]"), function (b) {
+        b.setAttribute("aria-pressed", String((b.getAttribute("data-price-kind") || b.getAttribute("data-price-sort")) === (b.hasAttribute("data-price-kind") ? priceView.kind : priceView.sort)));
+      });
+      var draw = function () { body.innerHTML = priceRowsHtml(rows); mark(picked); };
+      if (MOTION) MOTION.glide(body, "data-town", draw); else draw();
+      if (kind) map.show(MAP.bankView(rows, priceView.kind));
     });
+    var start = town && MAP.find(town);
+    if (start) {
+      picked = start.name; mark(picked); map.select(picked);
+      if (row(picked)) setTimeout(function () { row(picked).scrollIntoView({ block: "center" }); }, 60);
+    }
   }
 
   function patchFeatured() {
@@ -2000,7 +2030,7 @@
     if (old) {
       if (html) old.outerHTML = html; else old.remove();
     } else if (html) {
-      var after = host.querySelector(".sf-guide-summary");
+      var after = host.querySelector(".sf-budget") || host.querySelector(".sf-guide-summary");
       if (!after) return false;
       after.insertAdjacentHTML("afterend", html);
     }
@@ -2032,7 +2062,8 @@
     else if (isReportRoute(current.path)) host.innerHTML = shell(LR ? LR.html(current) : '<div class="sf-section" role="status"><p>' + esc(T("Loading…")) + '</p></div>');
     else host.innerHTML = home();
     setTitle(current.path, current.params);
-    if (MAP) { bindHomeMap(); if (current.path === "prices") bindPriceMap(); }
+    if (MAP) { bindHomeMap(); if (current.path === "prices") bindPriceMap(current.params.get("town")); }
+    if (HOME) HOME.bind(host);
     if (isReportRoute(current.path)) { if (LR) LR.bind(host.querySelector("[data-lr]"), current); else ensureReportModule(); }
     if (current.path.indexOf("agents/") === 0) bindAgentPage();
     if (current.path === "agents") loadAgentFont();
@@ -2126,14 +2157,14 @@
     if (current.path === "prices") {
       var pricesRequest = ++requestId;
       viewState.loading = true; viewState.error = ""; viewState.result = null; renderCurrent();
-      fetch("data/comparables/history.json", { headers: { Accept: "application/json" } })
-        .then(function (r) { if (!r.ok) throw new Error("Prices are not available right now."); return r.json(); })
-        .then(function (history) { if (pricesRequest !== requestId) return; viewState.loading = false; viewState.result = { prices: X ? X.trends(history, 10) : null }; renderCurrent(); })
+      loadPrices().then(function (prices) { if (pricesRequest !== requestId) return; viewState.loading = false; viewState.result = { prices: prices }; renderCurrent(); })
         .catch(function (error) { if (pricesRequest !== requestId) return; viewState.loading = false; viewState.error = error.message; renderCurrent(); });
       return;
     }
     var id = ++requestId;
-    viewState.loading = true; viewState.error = ""; viewState.result = null;
+    /* A property opened from a card shows at once with what the card already knew; the full record follows. */
+    var known = current.path.indexOf("listing/") === 0 ? compareRecords[decodeURIComponent(current.path.slice(8))] : null;
+    viewState.loading = !known; viewState.error = ""; viewState.result = known ? { data: known } : null;
     renderCurrent();
     var pending;
     if (current.path.indexOf("listing/") === 0) pending = API.get(current.path.slice(8));
@@ -2154,9 +2185,11 @@
       filters.per_page = filters.per_page || (viewState.mode === "map" ? 50 : 12);
       pending = API.list(filters);
     } else pending = API.list({ featured: true, per_page: 6, sort: "date_desc" });
+    if (known && MOTION) pending = pending.then(function (result) { return MOTION.settled().then(function () { return result; }); });
     pending.then(function (result) {
       if (id !== requestId) return;
       viewState.loading = false; viewState.result = result;
+      if (known && result && result.data && JSON.stringify(result.data) === JSON.stringify(known)) return;
       /* Home: swap only the listings block. Re-rendering the whole page made
          the hero animate in a second time, dropped focus from the calculator
          and moved the page under the visitor's finger. */
@@ -2164,7 +2197,9 @@
       renderCurrent();
     }).catch(function (error) {
       if (id !== requestId) return;
-      viewState.loading = false; viewState.error = error.message || "Could not load properties."; viewState.result = null; renderCurrent();
+      viewState.loading = false; viewState.error = error.message || "Could not load properties."; viewState.result = null;
+      if ((current.path === "home" || current.path === "") && patchFeatured()) return; // the rest of Home does not need the listings
+      renderCurrent();
     });
   }
 
@@ -2246,7 +2281,12 @@
       else if (filterMedia.addListener) filterMedia.addListener(updateFilters);
     }
     lastPageKey = pageKey(route());
-    window.addEventListener("hashchange", function () { if (active) { toggleMenu(false); closeDrops(null); scrollTopOnNewPage(); loadCurrent(); } });
+    window.addEventListener("hashchange", function () {
+      if (!active) return;
+      var draw = function () { toggleMenu(false); closeDrops(null); scrollTopOnNewPage(); loadCurrent(); }, card = openedCard;
+      openedCard = null;
+      if (MOTION && pageKey(route()) !== lastPageKey) MOTION.turn(draw, card); else draw();
+    });
     /* On a page served from a path (/listing/<id>), <base href="/"> makes "#content" mean
      * "/#content" and "#/search" mean "/#/search", which would reload the site. Keep both on
      * this page: a #/ link changes the route in place, and a #id link moves to that spot. */
@@ -2346,7 +2386,13 @@
       }
       if (event.target.closest("[data-sf-compare-open]") && compareIds.length === 2) { compareFocused = false; go("compare"); return; }
       if (event.target.closest("[data-sf-compare-retry]")) { loadCurrent(true); return; }
-      if (listing) { go("listing/" + encodeURIComponent(listing.getAttribute("data-sf-listing"))); return; }
+      if (listing) {
+        var pressed = listing.closest(".sf-property-card");
+        openedCard = pressed && pressed.querySelector(".sf-card-media");
+        go("listing/" + encodeURIComponent(listing.getAttribute("data-sf-listing"))); return;
+      }
+      var photos = event.target.closest("[data-sf-photos], .sf-gallery-stage .sf-slide");
+      if (photos && MOTION) { openPhotos(photos.closest(".sf-gallery")); return; }
       var langBtn = event.target.closest("[data-sf-lang]");
       if (langBtn && X) { X.setLang(X.lang() === "fil" ? "en" : "fil"); renderCurrent(); return; }
       var saveSearchBtn = event.target.closest("[data-sf-save-search]");
