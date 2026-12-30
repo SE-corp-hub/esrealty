@@ -9,7 +9,9 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 async function until(fn, tries = 60) { for (let i = 0; i < tries; i++) { if (fn()) return true; await wait(100); } return !!fn(); }
 const q = s => document.querySelector(s);
 const qa = s => Array.from(document.querySelectorAll(s));
-const seen = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+// What is inside a closed fold has a place on the page in some browsers, but nobody sees it.
+const folded = el => { const d = el.closest("details:not([open])"); return !!d && !(el.closest("summary") && el.closest("summary").parentElement === d && !(d.parentElement && d.parentElement.closest("details:not([open])"))); };
+const seen = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden" && !folded(el);
 const text = s => { const e = q(s); return e ? e.textContent.replace(/\s+/g, " ").trim() : ""; };
 const errors = [];
 window.addEventListener("error", e => { if (e && e.error) errors.push(String(e.error.stack || e.message).slice(0, 300)); });
@@ -36,7 +38,7 @@ function yearOfRecords() {
 // Nothing on the page may run past its card, be under 14 px, or be a target under 44 px.
 function fits() {
   const bad = [], wide = document.documentElement.scrollWidth - innerWidth; if (wide > 1) bad.push("page " + wide);
-  qa("#content .deck, #content .ch").forEach(card => { const c = card.getBoundingClientRect(); card.querySelectorAll("*").forEach(e => { if (e.closest("svg") || !seen(e) || e.closest(".table-wrap")) return; const r = e.getBoundingClientRect(); if (r.right > c.right + 1 || r.left < c.left - 1) bad.push(e.className + " " + e.textContent.slice(0, 20)); if ([...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 14) bad.push("small " + e.textContent.slice(0, 20)); }); });
+  qa("#content .deck, #content .ch").filter(seen).forEach(card => { const c = card.getBoundingClientRect(); card.querySelectorAll("*").forEach(e => { if (e.closest("svg") || !seen(e) || e.closest(".table-wrap")) return; const r = e.getBoundingClientRect(); if (r.right > c.right + 1 || r.left < c.left - 1) bad.push(e.className + " " + e.textContent.slice(0, 20)); if ([...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 14) bad.push("small " + e.textContent.slice(0, 20)); }); });
   qa("#content .deck button, #content .deck a, #content .deck summary, #content .ch button, #content .ch summary, #content .bd-filters button").filter(seen).forEach(b => { if (b.getBoundingClientRect().height < 43.5) bad.push("low " + b.textContent.slice(0, 20)); });
   return bad;
 }
@@ -100,7 +102,8 @@ function fits() {
     await go("sales", "commission");
     check("Commission: to approve, to pay and paid in one bar", qa(".office-pay .ch-split i").length === 3 && new RegExp(pesos(sale(0) * 0.03) + "1 sale").test(text(".office-pay")), text(".office-pay"));
     check("Commission by month", /of commission in 12 months/.test(text('[data-ch="earned"]')), text('[data-ch="earned"]').slice(0, 100));
-    bad = fits(); check("Commission fits", !bad.length, bad.slice(0, 4).join(" | "));
+    q('[data-ch="earned"]').closest("details").open = true; await wait(100);
+    bad = fits(); check("Commission fits, with its months open", !bad.length, bad.slice(0, 4).join(" | "));
     await go("listings", "rentals"); q('[data-pmtab="reports"]').click(); await wait(300);
     check("Rentals, Reports: the units, the rent, what is left", /Your unit has a tenant/.test(text('[data-ch="units"]')) && !!q('[data-ch="rent"]') && !!q('[data-ch="left"]') && /How late the rent is/.test(text("#pms-list")) && !/Open Rentals/.test(text("#pms-list")), text("#pms-list").slice(0, 200));
     bad = fits(); check("the rental reports fit", !bad.length, bad.slice(0, 4).join(" | "));
