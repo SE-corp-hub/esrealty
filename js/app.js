@@ -17094,7 +17094,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const $v = id => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
     const name = $v("cu-name"), email = $v("cu-email"), role = $v("cu-role") || "buyer";
     if (!name) { fieldInErr("cu-name", "Type their full name"); return; }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { fieldInErr("cu-email", "Check the email, for example ana@gmail.com"); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { fieldInErr("cu-email", "Check the email, for example ana@example.com"); return; }
     const pass = $v("cu-pass"), prc = $v("cu-prc"), resa = $v("cu-resa"), agency = $v("cu-agency"), broker = $v("cu-broker");
     if (!currentUser.demo && !pass) { fieldInErr("cu-pass", "Temporary password is required"); return; }
     if (role === "broker" && !prcValid(prc)) { fieldInErr("cu-prc", "Type the number on their PRC licence"); return; }

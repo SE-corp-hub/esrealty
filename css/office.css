@@ -80,8 +80,8 @@ body.office-new .content > .hero p, body.office-new .content section > .hero p, 
 .office-task-call:hover { background: var(--surface-2); }
 .office-more { min-height: 44px; margin-top: 6px; padding: 0 4px; border: 0; background: none; color: var(--accent); font: 600 15px/1 var(--font-sans); cursor: pointer; }
 .office-clear { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-bottom: 30px; padding: 36px 20px; border: 1px solid var(--stroke); border-radius: 14px; background: var(--surface); text-align: center; }
-.office-clear svg { color: #1F7A4D; }
-[data-theme="dark"] .office-clear svg { color: #5BD69A; }
+.office-clear > svg { color: #1F7A4D; }
+[data-theme="dark"] .office-clear > svg { color: #5BD69A; }
 .office-clear b { font-size: 18px; }
 .office-clear span, .office-note { color: var(--text-dim); font-size: 16px; }
 .office-note { margin: -14px 0 28px; }
