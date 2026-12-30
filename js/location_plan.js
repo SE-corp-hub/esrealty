@@ -14,13 +14,15 @@
 })(typeof self !== "undefined" ? self : this, function (MONEY, PLACE, LAND, WAY) {
   "use strict";
 
-  // What a buyer usually pays on top of the price: documentary stamp tax 1.5%, transfer tax up to 0.75%.
-  var BUY_TAX = [0.015, 0.0075];
+  // What a buyer usually pays on top of the price: the transfer tax, up to 0.75%, and the registration fees.
+  // The 1.5% documentary stamp tax is the seller's on every page of this site (the owner's choice, 2026-12-30);
+  // buyer and seller can agree otherwise, and the text says so.
+  var BUY_TAX = 0.0075, STAMP_TAX = 0.015;
   var SRC = {
     build: MONEY.RATE_SRC,
     law: "National Building Code (PD 1096), sections 301 and 309; Joint Memorandum Circular 2018-01 on building permits",
     lease: "Civil Code, Article 1678",
-    buy: "BIR documentary stamp tax; Local Government Code, transfer tax",
+    buy: "Local Government Code, transfer tax; BIR documentary stamp tax, usually paid by the seller",
   };
   function nf(v) { return String(Math.round(Number(v) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
   function peso(v) { v = MONEY.near(v); return "\u20b1" + (v >= 1e6 ? Math.round(v / 1e4) / 100 + " million" : nf(v)); }
@@ -50,7 +52,7 @@
   function steps(b, lot, i) {
     var p = PLACE.of(lot), out = [], add = function (id, name, text, cost, time) { out.push({ id: id, name: name, text: text, cost: cost || "", time: time || "" }); };
     var price = MONEY.amount((lot || {}).price), o = ((b || {}).start || [])[i ? i.option : -1], k = b && MONEY.build(b.name, lot, o), rent = i ? Number(i.rent) || 0 : 0;
-    if (p.tenure === "buy") add("buy", "Check the papers, then buy", "See the title, the tax declaration and the zoning before you pay anything. The buyer usually pays about 2.25% in taxes on top of the price.", price ? peso(price) + ", and about " + peso(price * (BUY_TAX[0] + BUY_TAX[1])) + " in taxes" : "", "");
+    if (p.tenure === "buy") add("buy", "Check the papers, then buy", "See the title, the tax declaration and the zoning before you pay anything. The buyer usually pays the transfer tax, up to 0.75% of the price, and the registration fees. The seller usually pays the 1.5% documentary stamp tax. Buyer and seller can agree otherwise.", price ? peso(price) + ", and up to " + peso(price * BUY_TAX) + " in transfer tax, plus registration fees" : "", "");
     else if (p.tenure === "rent" && !p.signed) add("lease", "Sign a written lease", "Get the years, the rent, its yearly rise" + (p.changes ? " and the owner\u2019s consent to build" : "") + " in writing, signed before a notary.", rent ? "About " + peso(3 * rent) + ", three months of rent" : "Usually three months of rent", "");
     else if (p.signed && p.changes) add("consent", "Ask the owner for a written yes", "You need consent before you " + (p.work === "renovate" ? "change the space" : "build") + ". Settle who keeps the work when the lease ends.", "", "");
     else if (!p.tenure) add("choose", "Choose the place", "Compare two or three places like this one. Ask each owner for the price or the rent, and the years.", "", "");
@@ -108,5 +110,5 @@
       [{ land: "land", farm: "leaf", house: "home", building: "building", unit: "shop" }[p.on], L[1] || "", size ? (p.inside ? size + " of floor" : size) : p.inside && lot.area ? "on " + lot.area : ""],
       [{ "new": "hammer", rebuild: "hammer", renovate: "brush", asis: "check", open: "cart" }[p.work] || "search", { "new": "Build new", rebuild: "Tear down, build new", renovate: "Renovate", asis: "Use as it is", open: "Keep it open" }[p.work] || "Build or not: to decide", ""]];
   }
-  return { ways: ways, steps: steps, watch: watch, head: head, facts: facts, noSay: noSay, peso: peso, span: span, SRC: SRC, BUY_TAX: BUY_TAX };
+  return { ways: ways, steps: steps, watch: watch, head: head, facts: facts, noSay: noSay, peso: peso, span: span, SRC: SRC, BUY_TAX: BUY_TAX, STAMP_TAX: STAMP_TAX };
 });

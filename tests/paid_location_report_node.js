@@ -50,6 +50,9 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == 
   const form = (o) => (k) => o[k];
   c("settings: pesos become centavos", RO.settingsFromForm(form({ enabled: true, price: "1299", cap: "5", cutoff: "14", sellerName: " SEA ESTATES " })).value.priceCentavos === 129900 && RO.settingsFromForm(form({ enabled: true, price: "1299", cap: "5", cutoff: "14", sellerName: " SEA ESTATES " })).value.sellerName === "SEA ESTATES");
   c("settings: a silly price, cap or hour is refused", RO.settingsFromForm(form({ price: "5", cap: "500", cutoff: "23" })).problems.length === 3);
+  // The owner's choice of 2026-12-30 for every page of the site: the seller pays the documentary stamp tax.
+  const planSrc = L("js/location_plan.js"), briefSrc = L("js/location_brief.js");
+  c("a buyer is told of the transfer tax only, and that the seller usually pays the stamp tax unless they agree otherwise", /var BUY_TAX = 0\.0075, STAMP_TAX = 0\.015;/.test(planSrc) && /The seller usually pays the 1\.5% documentary stamp tax\. Buyer and seller can agree otherwise\./.test(planSrc) && /The seller usually pays the 1\.5% documentary stamp tax, unless you agree otherwise\./.test(briefSrc) && !/2\.25%/.test(planSrc + briefSrc));
   c("settings: the switch is on only when the box is ticked", RO.settingsFromForm(form({ enabled: "on", price: "999", cap: "5", cutoff: "14" })).value.enabled === false);
 
   /* ---- the late-order check ---- */
