@@ -88,6 +88,18 @@
     "Bills for the first six months": "Bayarin sa unang anim na buwan",
     "Bills for the first {n} months": "Bayarin sa unang {n} buwan",
     "Building work": "Pagpapagawa ng gusali",
+    "To open": "Para magbukas",
+    "Left a month": "Tira sa buwan",
+    "Short a month": "Kulang sa buwan",
+    "One month at these sales": "Isang buwan sa ganitong benta",
+    "These sales pay the bills": "Bayad ang gastos sa ganitong benta",
+    "These sales do not pay the bills yet": "Hindi pa bayad ang gastos sa ganitong benta",
+    "The money is complete": "Kumpleto na ang pera",
+    "{n}% of the money is ready": "{n}% ng pera ay handa na",
+    "Next: what you pay every month": "Sunod: ang bayarin buwan-buwan",
+    "Next: what you sell": "Sunod: ang ibinebenta mo",
+    "Next: the money you have": "Sunod: ang perang hawak mo",
+    "See the result": "Tingnan ang resulta",
     "The payment for the loan is not in it yet.": "Wala pa rito ang hulog sa utang.",
     "Slow month": "Mahinang buwan",
     "As planned": "Ayon sa plano",
@@ -103,6 +115,7 @@
     "Drag to try more or fewer sales": "I-drag para subukan ang mas marami o mas kaunting benta",
     "Pays the bills": "Bayad na ang gastos",
     "This price does not cover what each one costs you.": "Hindi sapat ang presyong ito sa puhunan mo sa bawat isa.",
+    "{units} {per} pays the bills": "{units} {per} ang bubuo sa gastos",
     "{units} {per} pay the bills": "{units} {per} ang bubuo sa gastos",
     "a day": "kada araw",
     "a month": "kada buwan",
@@ -1601,7 +1614,7 @@
   var scenePage = null;
   function scenes() {
     var S = window.ESREALTY_LR_SCENE;
-    if (!scenePage && S) scenePage = S.page({ esc: esc, ico: ico, bar: bar, nice: nice, E: E, T: T, kind: function (key) { return key === "other" ? T("Something else") : kindName(key); } });
+    if (!scenePage && S) scenePage = S.page({ esc: esc, ico: ico, bar: bar, nice: nice, E: E, T: T, mark: function (key, name) { return ICONS[name || bizIcon(key)] || ""; }, kind: function (key) { return key === "other" ? T("Something else") : kindName(key); } });
     return scenePage;
   }
   /* The live Google Maps list of a paid report (js/location_google.js). The sample and the staff preview have none. */
@@ -1619,6 +1632,8 @@
   }
   /* The calculator on a page of its own: every business we have figures for, and no place. */
   var soloWas = null;
+  /* The shop of the calculator lights up what the box being typed in pays for. */
+  function onBox(ev) { if (!ev.target.closest || !ev.target.closest(".lr-cin")) return; var sc = scenes(), o = sc && openReport(); if (o) sc.focus(ev.type === "focusin" ? ev.target : null, o); }
   function soloNow() { return !!routeNow && routeNow.path === "location-report" && routeNow.params.get("step") === "calculator"; }
   function soloReport() {
     var M = window.ESREALTY_LR_MONEY, area = (form.place || {}).region || "Calabarzon";
@@ -2358,7 +2373,7 @@
   }
   /* Motion. Each screen plays once: marked blocks start in their "before" state only when motion is
    * allowed, and settle when they are first seen. A late redraw of the same screen shows them settled. */
-  var seen = null, animKey = "", kept = null, lastAt = "";
+  var seen = null, shopAt = null, animKey = "", kept = null, lastAt = "";
   function at(route) { return route ? route.path + "|" + (route.params.get("step") || "") : ""; }
   function calm() { return !window.IntersectionObserver || !window.requestAnimationFrame || !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); }
   function countUp(el) {
@@ -2376,13 +2391,18 @@
     el.classList.remove("lr-pre");
     if (el.hasAttribute("data-lr-count")) countUp(el);
     el.querySelectorAll("[data-lr-count]").forEach(countUp);
+    if (el.hasAttribute("data-lrc-scene") && scenes()) { shopAt = Date.now(); scenes().open(el); }
   }
   function animate() {
     if (seen) { seen.disconnect(); seen = null; }
     var marks = root.querySelectorAll("[data-lr-in]");
     if (!marks.length) return;
     var key = routeNow.path + "|" + (routeNow.params.get("step") || "") + "|" + (order ? order.status + (order.quick ? "q" : "") : "");
-    if (key === animKey || calm()) { animKey = key; return; }
+    // The shop of the calculator goes up in about a second and a half. A redraw in that time starts it once more, or it would stand there at once.
+    var shop = root.querySelector("[data-lrc-scene]");
+    if (key === animKey && shop && !calm() && (shopAt == null || Date.now() - shopAt < 1500)) { marks = [shop]; }
+    else if (key === animKey || calm()) { animKey = key; return; }
+    else shopAt = null;
     animKey = key;
     seen = new window.IntersectionObserver(function (entries) {
       entries.forEach(function (en) { if (en.isIntersecting) { seen.unobserve(en.target); play(en.target); } });
@@ -2409,7 +2429,7 @@
     paintChosen();
     animate();
     var sc = scenes(), open = sc && (r.path.indexOf("report/") === 0 || soloNow()) && openReport();
-    if (open) sc.bind(open);
+    if (open) { sc.bind(open); sc.watch(root); }
     if (googleList() && r.path.indexOf("report/") === 0) googleList().bind(root, (order && (order.report || order.quick)) || {}, order && order.google_key);
     var first = root.querySelector("h1");
     if (first && flash.focusNext) { first.setAttribute("tabindex", "-1"); try { first.focus({ preventScroll: true }); } catch (e) {} flash.focusNext = false; }
@@ -2647,7 +2667,7 @@
   var cssAdded = false;
   function ensureCss() {
     if (cssAdded) return; cssAdded = true;
-    var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/location_report.css?v=22"; document.head.appendChild(l);
+    var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/location_report.css?v=23"; document.head.appendChild(l);
   }
 
   window.ESREALTY_LOCATION_REPORT = {
@@ -2674,7 +2694,7 @@
       routeNow = route; root = el; clearTimeout(pollTimer);
       var shell = el.querySelector("[data-lr]") || el;
       if (arrived && !calm()) { shell.classList.add("lr-enter"); setTimeout(function () { shell.classList.remove("lr-enter"); }, 400); }
-      if (!el._lrBound) { el._lrBound = true; el.addEventListener("submit", onSubmit); el.addEventListener("pointerdown", function () { tapped = Date.now(); }); el.addEventListener("click", onClick); el.addEventListener("change", onChange); el.addEventListener("input", onInput); el.addEventListener("keydown", onKey); el.addEventListener("focusout", function () { setTimeout(function () { if (lateDraw && !typingName() && !listInUse()) redraw(); }, 400); }); el.addEventListener("focusin", function (ev) { if (ev.target.matches("[data-lr-findin]")) loadNames(); }); }
+      if (!el._lrBound) { el._lrBound = true; el.addEventListener("submit", onSubmit); el.addEventListener("focusin", onBox); el.addEventListener("focusout", onBox); el.addEventListener("pointerdown", function () { tapped = Date.now(); }); el.addEventListener("click", onClick); el.addEventListener("change", onChange); el.addEventListener("input", onInput); el.addEventListener("keydown", onKey); el.addEventListener("focusout", function () { setTimeout(function () { if (lateDraw && !typingName() && !listInUse()) redraw(); }, 400); }); el.addEventListener("focusin", function (ev) { if (ev.target.matches("[data-lr-findin]")) loadNames(); }); }
       // From a listing: the pin and the listing come in the address.
       if (route.path === "location-report" && route.params.get("lat") && route.params.get("listing")) {
         var la = Number(route.params.get("lat")), lo = Number(route.params.get("lon"));

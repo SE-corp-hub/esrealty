@@ -776,6 +776,13 @@ to eight lines of their own in each cost group. It answers with the money to ope
 that pay the bills, and what a month leaves. The same figures go into the PDF and the spreadsheet. It also stands
 on a page of its own, `#/location-report?step=calculator`, free and without an order, in English and Filipino.
 
+- **A shop goes up from the figures** (`js/location_shop.js`). Every cost puts one piece in the picture, the sales walk
+  in from the street (four people stand for the sales that pay the bills, eight at twice that), and the lights go on
+  exactly when the bills are paid. Rentals are drawn as a house whose windows light up. It is built piece by piece the
+  first time it is seen and for another business; after that only what a figure changed moves. The box being typed in
+  lights up its own piece. Motion is on transform and opacity only and is off when the visitor asks for less.
+- The picture and the bar with the two sums are hidden from a screen reader: the same facts stand in words beside them.
+- On a phone that bar stays at the top while the boxes pass under it, with the shop in small.
 - The first figures are examples and say so. A cost with no published figure starts at nothing, never at a guess.
 - Money borrowed is not counted as their own money to win back, because its payment is already in the bills. When
   money is borrowed and no payment is typed, the page says that it is missing.

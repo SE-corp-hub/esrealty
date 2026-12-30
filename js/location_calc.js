@@ -1,7 +1,8 @@
 /* Paid Location Business Report: the start-up calculator as the customer sees it.
  *
- * Four short groups to fill in (paid once, paid every month, what is sold, the money in hand) and beside
- * them the answer: what it takes to open, the sales that pay the bills, and what a month leaves.
+ * Four short groups to fill in (paid once, paid every month, what is sold, the money in hand). Beside them a shop
+ * goes up from the figures (js/location_shop.js) over the two sums that matter, with a slider for the sales; below
+ * them the answer: what the money to open is for, and what a month leaves.
  * The sums are in js/location_money.js, which the PDF and the spreadsheet use too. js/location_scene.js keeps
  * what is typed and calls the parts below again. The same calculator stands on a page of its own
  * (#/location-report?step=calculator), where a customer can try any business before ordering a report.
@@ -11,9 +12,9 @@
  *   - Nothing is added in silence: a cost we have no figure for starts at nothing.
  *   - It never says what a business will earn. It answers "with these figures". */
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("./location_money.js"));
-  else root.ESREALTY_LR_CALC = factory(root.ESREALTY_LR_MONEY);
-})(typeof self !== "undefined" ? self : this, function (MONEY) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./location_money.js"), require("./location_shop.js"));
+  else root.ESREALTY_LR_CALC = factory(root.ESREALTY_LR_MONEY, root.ESREALTY_LR_SHOP);
+})(typeof self !== "undefined" ? self : this, function (MONEY, SHOP) {
   "use strict";
   function n(v) { v = Number(v); return isFinite(v) ? v : 0; }
   function nf(v) { return String(Math.round(n(v))).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
@@ -27,6 +28,7 @@
   var ONCE = [["setup", "Setup and equipment", "", "peso"], ["build", "Building or renovation", "", "peso"], ["stock", "First stock", "If it is not in the cost above", "peso"], ["permits", "Permits and registration", "DTI, barangay, mayor\u2019s permit, BIR", "peso"], ["signs", "Signs and opening day", "", "peso"], ["deposit", "Months of rent paid ahead", "Deposit and advance", "num"], ["reserve", "Months of bills kept in cash", "For the slow first months", "num"]];
   var MONTH = [["rent", "Rent", "", "peso"], ["staff", "Workers you pay", "", "num"], ["wage", "Pay a day for each worker", "13th month and benefits are added", "peso"], ["other", "Electricity, water and other bills", "", "peso"], ["net", "Internet and phone", "", "peso"], ["supplies", "Repairs and supplies", "", "peso"], ["ads", "Ads and promos", "", "peso"], ["loan", "Loan payment", "", "peso"], ["own", "Your own pay", "", "peso"]];
   var HAVE = [["have", "Your own money", "", "peso"], ["borrow", "Money you will borrow", "Type its payment under \u201cPay every month\u201d", "peso"]];
+  var NEXT = { once: "Next: what you pay every month", month: "Next: what you sell", sell: "Next: the money you have", have: "See the result" };
   var MOST = 8; // rows of their own in each group
 
   /* The highest number on the slider: past the sales that pay the bills and past the plan, on a round number. */
@@ -59,7 +61,7 @@
       return { once: esc(peso(onceSum(i))), month: E("{sum} a month", { sum: peso(MONEY.fixed(i)) }), sell: E("{price} each", { price: "\u20b1" + (show(i.sale) || "0") }), have: have ? esc(peso(have)) : E("Not typed yet") };
     }
     function group(id, icon, name, sum, html, open) {
-      return '<details class="lr-cg" data-lrc-group="' + id + '"' + (open ? " open" : "") + '><summary><i>' + ico(icon) + '</i><span><b>' + E(name) + '</b><small data-lrc-sum="' + id + '">' + sum + '</small></span></summary><div class="lr-cbody">' + html + '</div></details>';
+      return '<details class="lr-cg" data-lrc-group="' + id + '"' + (open ? " open" : "") + '><summary><i>' + ico(icon) + '</i><span><b>' + E(name) + '</b><small data-lrc-sum="' + id + '">' + sum + '</small></span></summary><div class="lr-cbody">' + html + '<button type="button" class="lr-btn lr-btn-quiet lr-cnextg" data-lrc-next="' + id + '">' + E(NEXT[id]) + '</button></div></details>';
     }
     function groups(i, open, notes) {
       var s = sums(i), one = T(i.unit), g = function (list, extra) { return '<div class="lr-cfs">' + list.map(function (f) { return box(i, f); }).join("") + '</div>' + (extra || ""); };
@@ -100,7 +102,7 @@
     function tick(i, even) { var t = top(i, even); return isFinite(even) ? ' style="--at:' + Math.min(1, even / t).toFixed(4) + '"' : " hidden"; }
     function evenSays(i, even) {
       if (!isFinite(even)) return E("This price does not cover what each one costs you.");
-      var q = Math.ceil(even); return '<b>' + nf(q) + '</b> ' + E("{units} {per} pay the bills", { units: unit(i, q !== 1), per: per(i) });
+      var q = Math.ceil(even); return '<b>' + nf(q) + '</b> ' + E(q === 1 ? "{units} {per} pays the bills" : "{units} {per} pay the bills", { units: unit(i, q !== 1), per: per(i) });
     }
     function trySays(i) { return E("If you sell") + ' <b>' + nf(i.qty) + '</b> ' + esc(unit(i, n(i.qty) !== 1)) + ' ' + esc(per(i)); }
     /* Part 3: one month at those sales, as a bar and as a sum. */
@@ -118,11 +120,30 @@
       return '<ul class="lr-cases">' + c.cases.map(function (x) { var q = Math.ceil(x.qty); return '<li class="lr-case-' + x.id + (x.left < 0 ? " lr-case-short" : "") + '"><h4>' + E(x.label) + '</h4><small>' + nf(q) + " " + esc(unit(i, q !== 1) + " " + per(i)) + '</small>' + left(x) + '</li>'; }).join("") + '</ul>' +
         '<ul class="lr-cases lr-cifs">' + c.whatif.filter(function (x) { return x.id !== "rival"; }).map(function (x) { return '<li' + (x.left < 0 ? ' class="lr-case-short"' : "") + '><h4>' + E(x.label) + '</h4>' + left(x) + '</li>'; }).join("") + '</ul>';
     }
-    /* The whole calculator. `o.pick` is the list of businesses, `o.start` the published costs to begin from. */
-    function whole(o) {
-      return '<div class="lr-cpick">' + o.pick + '</div><div class="lr-c2"><div class="lr-cin" data-lr-calc>' + o.form + '</div><div class="lr-cout"><div class="lr-ccard" data-lrc-need aria-live="polite">' + need(o.i, o.b) + '</div><div class="lr-ccard"><div data-lrc-trial>' + trial(o.i, o.b) + '</div><div data-lrc-month aria-live="polite">' + month(o.i, o.b) + '</div></div></div></div>';
+    /* What the shop is drawn from. */
+    function shop(i, b) {
+      var name = b.name || "";
+      return SHOP ? SHOP.parts(i, { even: MONEY.targets(i).even, name: ui.kind ? ui.kind(name) : name, icon: ui.mark ? ui.mark(name) : "", key: ui.mark ? ui.mark("", "key") : "", rooms: /dorm|hotel|rental/.test(name) }) : [];
     }
-    return { whole: whole, groups: groups, rows: rows, sums: sums, need: need, trial: trial, month: month, ways: ways, evenSays: evenSays, trySays: trySays };
+    /* What the shop shows, in words: are the bills paid, and how much of the money is ready. */
+    function state(i, b) {
+      var c = MONEY.calc(i, b), good = c.cases[1].left >= 0, share = c.have > 0 && c.total > 0 ? Math.floor(100 * c.have / c.total) : 0;
+      return '<span class="' + (good ? "lr-cyes" : "lr-cno") + '">' + ico(good ? "check" : "flag") + E(good ? "These sales pay the bills" : "These sales do not pay the bills yet") + '</span>' +
+        (c.have > 0 && !c.partial ? '<span class="' + (share >= 100 ? "lr-cyes" : "") + '">' + ico("wallet") + (share >= 100 ? E("The money is complete") : E("{n}% of the money is ready", { n: share })) + '</span>' : "");
+    }
+    function stage(i, b) {
+      if (!SHOP) return "";
+      var c = MONEY.calc(i, b), left = c.cases[1].left;
+      return '<div class="lr-cscene" data-lr-in data-lrc-scene><div class="lr-cstate2" data-lrc-state>' + state(i, b) + '</div>' + SHOP.draw(shop(i, b)) + '</div>' +
+        '<div class="lr-cstrip" aria-hidden="true"><svg class="lr-cthumb" viewBox="118 28 296 186" focusable="false"><use href="#lr-sh-all"/></svg><p><span>' + E("To open") + '</span><b data-lrc-roll="' + c.total + '" data-lrc-r="open">' + esc(peso(c.total)) + '</b></p><p data-lrc-leftbox class="' + (left < 0 ? "lr-cshort" : "") + '"><span data-lrc-leftsays>' + leftSays(left) + '</span><b data-lrc-roll="' + left + '" data-lrc-r="left">' + esc(peso(Math.abs(left))) + '</b></p></div>';
+    }
+    function leftSays(left) { return E(left < 0 ? "Short a month" : "Left a month"); }
+    /* The whole calculator. `o.pick` is the list of businesses. */
+    function whole(o) {
+      return '<div class="lr-cpick">' + o.pick + '</div><div class="lr-c2"><div class="lr-cstick">' + stage(o.i, o.b) + '<div class="lr-ctrial" data-lrc-trial>' + trial(o.i, o.b) + '</div></div><div class="lr-cin" data-lr-calc>' + o.form + '</div></div>' +
+        '<div class="lr-cres" data-lrc-result><div class="lr-ccard" data-lrc-need aria-live="polite">' + need(o.i, o.b) + '</div><div class="lr-ccard"><h3>' + E("One month at these sales") + '</h3><div data-lrc-month aria-live="polite">' + month(o.i, o.b) + '</div></div></div>';
+    }
+    return { shop: shop, state: state, leftSays: leftSays, whole: whole, groups: groups, rows: rows, sums: sums, need: need, trial: trial, month: month, ways: ways, evenSays: evenSays, trySays: trySays };
   }
-  return { page: page, read: read, show: show, top: top, peso: peso, ONCE: ONCE, MONTH: MONTH, HAVE: HAVE, MOST: MOST };
+  return { page: page, read: read, show: show, top: top, peso: peso, ONCE: ONCE, MONTH: MONTH, HAVE: HAVE, MOST: MOST, NEXT: NEXT };
 });

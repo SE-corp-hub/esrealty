@@ -94,6 +94,7 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == 
   const calc = L("js/location_calc.js"), sceneCalc = L("js/location_scene.js"), MONEYJS = require("../js/location_money.js"), CALCJS = require("../js/location_calc.js");
   for (const m of (calc + sceneCalc).matchAll(/\b(?:ui\.)?[ET]\((?:[a-z][^";]*\? )?"((?:[^"\\]|\\.){4,})"(?: : "((?:[^"\\]|\\.){4,})")?/g)) [m[1], m[2]].filter(Boolean).forEach((s) => used.add(JSON.parse('"' + s + '"')));
   CALCJS.ONCE.concat(CALCJS.MONTH, CALCJS.HAVE).forEach((f) => [f[1], f[2]].filter(Boolean).forEach((s) => used.add(s)));
+  Object.values(CALCJS.NEXT).forEach((x) => used.add(x));
   { const w = MONEYJS.calc({ setup: 1000, rent: 1000, staff: 1, wage: 500, other: 100, qty: 5, sale: 10, goods: 20 }, {}); w.cases.concat(w.whatif).filter((x) => x.id !== "rival").forEach((x) => used.add(x.label)); }
   [["new", 1], ["renovate", 2], ["rebuild", 3], ["", 4], ["", 5], ["", 6]].forEach(([work, reserve]) => MONEYJS.money({ setup: 1000, build: 1000, stock: 1000, signs: 1000, rent: 1000, staff: 1, wage: 500, other: 100, once: [{ name: "", pesos: 1000 }], work, reserve }).lines.forEach((x) => used.add(x.label)));
   Object.values(MONEYJS.RUN).forEach((r) => { used.add(r[0]); used.add(r[0] + "s"); });

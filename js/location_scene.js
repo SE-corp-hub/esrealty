@@ -15,9 +15,9 @@
  * in js/location_money.js, the rules of demand in js/location_demand.js. What the customer types, counts or photographs stays on their own phone:
  * the calculator and the count in its storage, the photos only while the page is open. */
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("./location_money.js"), null, require("./location_demand.js"), require("./location_brief.js"), require("./location_way.js"), require("./location_land.js"), require("./location_place.js"), require("./location_plan.js"), require("./location_info.js"), require("./location_calc.js"));
-  else root.ESREALTY_LR_SCENE = factory(root.ESREALTY_LR_MONEY, root, root.ESREALTY_LR_DEMAND, root.ESREALTY_LR_BRIEF, root.ESREALTY_LR_WAY, root.ESREALTY_LR_LAND, root.ESREALTY_LR_PLACE, root.ESREALTY_LR_PLAN, root.ESREALTY_LR_INFO, root.ESREALTY_LR_CALC);
-})(typeof self !== "undefined" ? self : this, function (MONEY, win, DEMAND, BRIEF, WAY, LAND, PLACE, PLAN, INFO, CALC) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./location_money.js"), null, require("./location_demand.js"), require("./location_brief.js"), require("./location_way.js"), require("./location_land.js"), require("./location_place.js"), require("./location_plan.js"), require("./location_info.js"), require("./location_calc.js"), require("./location_shop.js"));
+  else root.ESREALTY_LR_SCENE = factory(root.ESREALTY_LR_MONEY, root, root.ESREALTY_LR_DEMAND, root.ESREALTY_LR_BRIEF, root.ESREALTY_LR_WAY, root.ESREALTY_LR_LAND, root.ESREALTY_LR_PLACE, root.ESREALTY_LR_PLAN, root.ESREALTY_LR_INFO, root.ESREALTY_LR_CALC, root.ESREALTY_LR_SHOP);
+})(typeof self !== "undefined" ? self : this, function (MONEY, win, DEMAND, BRIEF, WAY, LAND, PLACE, PLAN, INFO, CALC, SHOP) {
   "use strict";
 
   /* ---------------- shared by the page and the PDF ---------------- */
@@ -342,7 +342,14 @@
     function planAgain(o, light) {
       var b = bizOf(o.r, o.no), i = inputsOf(o.r, o.no, o.lot, b), v = (mine(o.no).calc || {})[b.name] || {}, sums = calcPage.sums(i), now = o.root.ownerDocument.activeElement, q = function (sel) { return o.root.querySelector(sel); };
       Object.keys(sums).forEach(function (k) { put(o, '[data-lrc-sum="' + k + '"]', sums[k]); });
-      put(o, "[data-lrc-need]", calcPage.need(i, b)); put(o, "[data-lrc-month]", calcPage.month(i, b));
+      var bars = function () { put(o, "[data-lrc-need]", calcPage.need(i, b)); put(o, "[data-lrc-month]", calcPage.month(i, b)); };
+      if (SHOP) SHOP.glide(o.root, ".lr-stack i, .lr-cbar i", bars); else bars();
+      if (SHOP && q("[data-lrc-scene]")) {
+        var c = MONEY.calc(i, b), left = c.cases[1].left, box = q("[data-lrc-leftbox]"), rolls = shopRolls(o.root), st = calcPage.state(i, b);
+        SHOP.grow(q("[data-lrc-scene]"), calcPage.shop(i, b)); SHOP.rollTo(rolls[0], c.total); SHOP.rollTo(rolls[1], left);
+        box.classList.toggle("lr-cshort", left < 0); put(o, "[data-lrc-leftsays]", calcPage.leftSays(left));
+        if (q("[data-lrc-state]").innerHTML !== st) put(o, "[data-lrc-state]", st);
+      }
       [["qty", i.qty, v.qty], ["cost", i.sale * i.goods / 100, v.cost]].forEach(function (x) { var el = q('[name="lrc-' + x[0] + '"]'); if (el && el !== now) el.value = CALC.show(x[1]); });
       var fresh = o.root.ownerDocument.createElement("div"); fresh.innerHTML = calcPage.trial(i, b);
       var slide = q('[name="lrc-slide"]'), next = fresh.querySelector("input"), tick = q("[data-lrc-tick]"), tock = fresh.querySelector("[data-lrc-tick]");
@@ -353,6 +360,16 @@
       if (tick) { tick.hidden = tock.hidden; var even = MONEY.targets(i).even; if (isFinite(even)) tick.setAttribute("style", "--at:" + Math.min(1, even / Number(slide.max)).toFixed(4)); }
       if (!light) { put(o, "[data-lrc-mine]", mineSays(o.no, b)); sure = false; }
     }
+    /* The two numbers under the shop, each with the way it is written. */
+    function shopRolls(root) { return ["open", "left"].map(function (k) { var el = root.querySelector('[data-lrc-r="' + k + '"]'); if (el && !el.lrSay) el.lrSay = function (v) { return CALC.peso(Math.abs(v)); }; return el; }); }
+    /* The shop is seen for the first time: it goes up. The small one in the bar stands in while the big one is off the screen. */
+    function open(el) { if (SHOP && el.hasAttribute("data-lrc-scene")) { var all = el.closest(".lr-cstick"); shopRolls(all); SHOP.build(all); } }
+    function watch(root) {
+      var el = root.querySelector("[data-lrc-scene]"), strip = el && root.querySelector(".lr-cstrip"); if (!strip || !win.IntersectionObserver) return;
+      new win.IntersectionObserver(function (e) { strip.classList.toggle("lr-cstuck", !e[0].isIntersecting && e[0].boundingClientRect.top < 0); }, { threshold: 0.12 }).observe(el);
+    }
+    /* Which box is being typed in, so that the shop can light up what it pays for. */
+    function focus(t, o) { if (!SHOP) return; var m = /^lrc-(\w+)$/.exec((t && t.name) || ""), own = /^lrc[np]-(once|month)-/.exec((t && t.name) || ""); SHOP.spot(o.root, m ? m[1] : own ? "own-" + own[1] : ""); }
     function formAgain(o) {
       var open = {}, had = o.root.querySelectorAll("[data-lrc-group]"); had.forEach(function (d) { open[d.getAttribute("data-lrc-group")] = d.open; });
       put(o, "[data-lr-calc]", form(o.r, o.no, o.lot, bizOf(o.r, o.no), had.length ? open : null)); planAgain(o);
@@ -580,7 +597,7 @@
     }
     function answerAgain(o) { if (o.solo) { put(o, "[data-lr-answer]", calcPage.ways(inputsOf(o.r, o.no, o.lot, bizOf(o.r, o.no)), bizOf(o.r, o.no))); return; } yoursAgain(o); put(o, "[data-lr-answer]", answer(o.r, o.no, o.lot, bizOf(o.r, o.no))); }
     function click(t, o) {
-      t = t.closest("[data-lr-use],[data-lr-view],[data-lr-way],[data-lr-biz],[data-lr-count-go],[data-lr-tap],[data-lr-photo-off],[data-lr-calc-reset],[data-lrc-add],[data-lrc-off]"); if (!t) return false;
+      t = t.closest("[data-lr-use],[data-lr-view],[data-lr-way],[data-lr-biz],[data-lr-count-go],[data-lr-tap],[data-lr-photo-off],[data-lr-calc-reset],[data-lrc-add],[data-lrc-off],[data-lrc-next]"); if (!t) return false;
       var my = mine(o.no);
       if (t.hasAttribute("data-lr-use")) {
         var id = t.getAttribute("data-lr-use"), l = my.land = my.land || {}, on = LAND.plan(o.r, lotNow(o.no, o.lot), l).on.slice(), at = on.indexOf(id);
@@ -598,6 +615,12 @@
         if (!sure) { sure = true; t.textContent = ui.T("Tap again to clear your figures"); return true; }
         delete (my.calc || {})[bizOf(o.r, o.no).name]; keep(o.no); formAgain(o); settled(o); toList(o, "lrcBiz");
       }
+      else if (t.hasAttribute("data-lrc-next")) {
+        // On to the next group; after the last one, to the result.
+        var here = t.closest("[data-lrc-group]"), then = here.nextElementSibling, to = then ? then.querySelector("summary") : o.root.querySelector("[data-lrc-result]"); here.open = false; if (then) then.open = true;
+        if (!then) to.setAttribute("tabindex", "-1");
+        to.focus({ preventScroll: true }); to.scrollIntoView({ block: "start", behavior: win.matchMedia && win.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      }
       else if (t.hasAttribute("data-lrc-add")) { var g = t.getAttribute("data-lrc-add"), had = own(o, g); if (had.length < CALC.MOST) had.push({ name: "", pesos: 0 }); keep(o.no); rowsAgain(o, g); var box = o.root.querySelector('[name="lrcn-' + g + '-' + (had.length - 1) + '"]'); if (box) box.focus({ preventScroll: true }); }
       else if (t.hasAttribute("data-lrc-off")) { var at2 = t.getAttribute("data-lrc-off").split("-"); own(o, at2[0]).splice(Number(at2[1]), 1); keep(o.no); rowsAgain(o, at2[0]); planAgain(o); settled(o); var add = o.root.querySelector('[data-lrc-add="' + at2[0] + '"]'); if (add) add.focus({ preventScroll: true }); }
       return true;
@@ -608,6 +631,7 @@
       mine(o.no).biz = name; keep(o.no);
       var sel = o.root.querySelector('[name="lrcBiz"]'); if (sel) sel.value = name;
       if (calcPage) formAgain(o);
+      var stands = SHOP && o.root.querySelector("[data-lrc-scene]"); if (stands) SHOP.build(stands, true); // another business, another shop
       if (o.solo) { answerAgain(o); return; }
       press(o, "[data-lr-biz]", function (n) { return n.getAttribute("data-lr-biz") === name; });
       put(o, "[data-lr-rivalmap]", rivalMap(o.r, o.no)); if (DEMAND && MONEY) put(o, "[data-lr-demand]", demandOf(o.r, o.no, o.lot)); if (MONEY) answerAgain(o);
@@ -691,7 +715,7 @@
     /* The chosen button of a sliding row is brought into sight. */
     function show(o) { o.root.querySelectorAll(".lr-tabs").forEach(function (row) { var on = row.querySelector('[aria-pressed="true"]'); if (on && row.scrollWidth > row.clientWidth) row.scrollLeft = on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2; }); }
     function bind(o) { show(o); var c = mine(o.no).count; if (c && c.started && !ticking) { if (Date.now() - c.started >= 900000) { finish(o); put(o, "[data-lr-count-box]", counter(o.no)); } else run(o); } }
-    return { cover: cover, see: see, way: way, yours: yours, land: land, map: map, demand: demand, traffic: traffic, money: money, whatIf: whatIf, brief: brief, drivers: drivers, economy: economy, papers: papers, click: click, typed: typed, picked: picked, bind: bind, plan: plan, solo: solo, changed: changed };
+    return { cover: cover, see: see, way: way, yours: yours, land: land, map: map, demand: demand, traffic: traffic, money: money, whatIf: whatIf, brief: brief, drivers: drivers, economy: economy, papers: papers, open: open, watch: watch, focus: focus, click: click, typed: typed, picked: picked, bind: bind, plan: plan, solo: solo, changed: changed };
   }
 
   return { page: page, safe: safe, spot: spot, photoOf: photoOf, mapsOf: mapsOf, frame: frame, rivalsOn: rivalsOn, wayMap: wayMap, wayViews: wayViews, labelsOn: labelsOn, peopleCells: peopleCells, trafficRows: trafficRows, trafficHead: trafficHead, countSays: countSays, moneyLines: moneyLines, peso: peso, months: months, sold: sold, range: range, dist: dist, demandRows: demandRows, sideBySide: sideBySide, tens: tens, firstBiz: firstBiz, mine: mine, lotNow: lotNow, photosOf: photosOf, bizOf: bizOf, inputsOf: inputsOf };

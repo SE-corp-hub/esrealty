@@ -60,10 +60,34 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
 
     q(".lr-csolo summary").click();
     chk("slow and busy months, and costs that go up, wait behind one tap", qa(".lr-csolo .lr-cases li").filter(shown).length === 6 && /84 jugs a day/.test(text(".lr-case-slow")) && !/competitor/.test(text(".lr-csolo")), text(".lr-csolo"));
+    /* ---- the shop that goes up ---- */
+    const has = k => !!q('.lr-cscene [data-k="' + k + '"]:not([data-gone])'), buyers = () => qa('.lr-cscene [data-k^="buyer"]:not([data-gone])').length, says = () => text("[data-lrc-state]"), roll = k => q('[data-lrc-r="' + k + '"]').getAttribute("data-lrc-roll");
+    chk("what was typed stands in the shop, and what was not does not", ["walls", "bricks", "roof", "counter", "machine", "item5", "permits", "worker0", "owner", "crate0", "key"].every(has) && !["flags", "wifi", "ads", "plant"].some(has), qa(".lr-cscene [data-k]").map(n => n.getAttribute("data-k")).join());
+    const wall = q('.lr-cscene [data-k="walls"]'); type(box("signs"), "15000"); type(box("net"), "1500");
+    chk("a new cost adds its own piece and leaves the rest standing", has("flags") && has("wifi") && q('.lr-cscene [data-k="walls"]') === wall);
+    type(box("signs"), ""); type(box("net"), ""); await wait(300); chk("a cost taken out takes its piece away", !q('.lr-cscene [data-k="flags"]') && !q('.lr-cscene [data-k="wifi"]'));
+    const many = buyers(); type(box("qty"), "20"); await wait(60);
+    chk("fewer sales, fewer people, and the lights go out in words too", buyers() < many && !has("glow") && /do not pay the bills yet/.test(says()), buyers() + " of " + many + " " + says());
+    type(box("qty"), "120"); chk("enough sales put the lights on", has("glow") && /These sales pay the bills/.test(says()) && buyers() === many, says());
+    chk("the bar under the shop ends on the same sums", (await until(() => text('[data-lrc-r="open"]') === need() && need() === "\u20b1522,000")) && Number(roll("left")) > 0 && /% of the money is ready/.test(says()), text('[data-lrc-r="open"]') + " " + says());
+    box("stock").focus({ preventScroll: true }); await wait(50);
+    chk("the box being typed in lights up what it pays for", q('.lr-cscene [data-k="item5"]').classList.contains("lr-sh-on") && !q('.lr-cscene [data-k="roof"]').classList.contains("lr-sh-on") && q(".lr-cscene .lr-sh").classList.contains("lr-sh-spot"));
+    document.activeElement.blur(); await wait(50); chk("and lets go when the box is left", !q(".lr-sh-spot"));
+    chk("the picture is hidden from a screen reader, and what it shows is said beside it", q(".lr-cscene .lr-sh").getAttribute("aria-hidden") === "true" && q(".lr-cstrip").getAttribute("aria-hidden") === "true" && says().length > 10);
+    q('[data-lrc-next="once"]').click(); await wait(60);
+    chk("Next closes the group and opens the one after it", !q('[data-lrc-group="once"]').open && q('[data-lrc-group="month"]').open && document.activeElement === q('[data-lrc-group="month"] summary'));
+    q('[data-lrc-next="have"]').click(); await wait(60); chk("the last one goes to the result", document.activeElement === q("[data-lrc-result]")); openAll();
+    if (innerWidth < 1000) {
+      q('[data-lrc-group="sell"]').scrollIntoView(); await until(() => q(".lr-cstuck")); const bar = q(".lr-cstrip").getBoundingClientRect(), top = parseFloat(getComputedStyle(q(".lr")).getPropertyValue("--lr-head"));
+      chk("on a phone the two sums stay in view with a small shop, on one line each", q(".lr-cstuck") && Math.abs(bar.top - top) < 2 && bar.height < 90 && q(".lr-cthumb").getBoundingClientRect().width > 50 && qa(".lr-cstrip b, .lr-cstrip span").every(n => n.getBoundingClientRect().height < 34 && n.scrollWidth <= n.clientWidth + 1 && n.getBoundingClientRect().right <= innerWidth), bar.top + " " + bar.height);
+    }
+
     /* ---- the page ---- */
-    chk("nothing runs over the side", document.documentElement.scrollWidth <= innerWidth + 1 && qa(".lr-ccard, .lr-cg, .lr-cown").every(n => n.scrollWidth <= n.clientWidth + 1), document.documentElement.scrollWidth);
+    chk("nothing runs over the side", document.documentElement.scrollWidth <= innerWidth + 1 && qa(".lr-ccard, .lr-ctrial, .lr-cstrip, .lr-cg, .lr-cown").every(n => n.scrollWidth <= n.clientWidth + 1), document.documentElement.scrollWidth);
     await go("#/location-report?step=1"); await until(() => q(".lr-calclink")); await go("#/location-report?step=calculator"); await until(() => shown(q("[data-lrc-need]")));
     chk("what was typed is still there after leaving the page", need() === "\u20b1522,000" && q('[name="lrcBiz"]').value === "water refilling" && q('[name="lrcn-once-0"]').value === "Delivery bike", need());
+    list("lrcBiz", "dorm/apartment"); await wait(400);
+    chk("rooms for rent are drawn as a house whose windows light up", has("door") && !has("counter") && qa('.lr-cscene [data-k^="room"][data-k$=" on"]:not([data-gone])').length >= 1, qa(".lr-cscene [data-k]").map(n => n.getAttribute("data-k")).join());
     list("lrcBiz", "other"); await wait(100); openAll();
     chk("another business keeps figures of its own", need() !== "\u20b1522,000" && box("setup").value !== "200,000", need());
     type(box("sale"), "10"); type(box("cost"), "12");
@@ -71,7 +95,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     list("lrcBiz", "water refilling"); await wait(100);
 
     /* ---- Filipino ---- */
-    const lang = () => q("[data-sf-lang]"), english = /You need, to open|Pay once, before|Pay every month|What you sell|The money you have|Add your own cost|left each month|Worked out from|Building|Setup and|Months of rent|Workers you|Slow month|goes? up/;
+    const lang = () => q("[data-sf-lang]"), english = /You need, to open|Pay once, before|Pay every month|What you sell|The money you have|Add your own cost|left each month|Worked out from|Building|Setup and|Months of rent|Workers you|Slow month|goes? up|To open|Left a month|These sales|Next: |See the result|is ready/;
     if (lang()) {
       lang().click(); await wait(250); await until(() => shown(q("[data-lrc-need]"))); openAll();
       chk("the calculator can be read in Filipino, with the same sums", need() === "\u20b1522,000" && !english.test(text("[data-lr]")), text("[data-lr]").match(english) + " " + text("[data-lrc-need]"));
@@ -81,7 +105,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     /* ---- starting over ---- */
     q("[data-lr-calc-reset]").click();
     chk("Start over asks once more", need() === "\u20b1522,000" && /Tap again/.test(text("[data-lr-calc-reset]")), text("[data-lr-calc-reset]"));
-    q("[data-lr-calc-reset]").click(); await wait(100);
+    q("[data-lr-calc-reset]").click(); await wait(400);
     chk("then the example figures are back", need() !== "\u20b1522,000" && !q('[name="lrcn-once-0"]'), need());
   } catch (e) {
     chk("test ran without error", false, String(e && e.stack || e));

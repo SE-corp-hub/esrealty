@@ -1333,8 +1333,80 @@ ul.lr-chips li { padding: .3rem .7rem; border: 1px solid var(--sf-line); border-
 .lr-cpick { display: grid; gap: .5rem 1.5rem; margin-bottom: 1.25rem; }
 .lr .lr-cmine { margin: 0; color: var(--sf-ink-soft); }
 @media (min-width: 640px) { .lr-cpick { grid-template-columns: minmax(0, 24rem) minmax(0, 1fr); align-items: end; } .lr .lr-cmine { padding-bottom: .7rem; } }
-.lr-c2 { display: grid; gap: 1.25rem; }
-@media (min-width: 1000px) { .lr-c2 { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 2rem; align-items: start; } .lr-cout { position: sticky; top: calc(var(--lr-head) + 1rem); } }
+/* The shop on the left, the boxes on the right. On a phone everything stands in one column, and the bar with the two
+   sums stays in view, with the shop in small, while the boxes pass under it. */
+.lr-c2 { display: flex; flex-direction: column; }
+.lr-cstick { display: contents; }
+.lr-cin { margin-top: 1.25rem; }
+.lr-cres { display: grid; gap: 1.25rem; margin-top: 1.25rem; scroll-margin-top: calc(var(--lr-head) + 1rem); }
+.lr-cres:focus { outline: none; }
+@media (min-width: 1000px) {
+  .lr-c2 { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 2rem; align-items: start; }
+  .lr-cstick { display: block; position: sticky; top: calc(var(--lr-head) + 1rem); }
+  .lr-cin { margin-top: 0; }
+  .lr-cres { grid-template-columns: 1fr 1fr; gap: 2rem; margin-top: 2rem; }
+}
+.lr-cscene { position: relative; overflow: hidden; border-radius: var(--sf-r-lg) var(--sf-r-lg) 0 0; background: linear-gradient(#D3E5EC, var(--sf-paper-warm) 82%); }
+.lr-sh { display: block; width: 100%; height: auto; }
+.lr-cstate2 { display: flex; flex-wrap: wrap; gap: .4rem; min-height: 2.9rem; padding: .7rem .7rem 0; }
+.lr-cstate2 span { display: inline-flex; align-items: center; gap: .4rem; padding: .3rem .7rem; border-radius: var(--sf-r); background: var(--sf-paper); color: var(--c, var(--sf-ink-soft)); font-weight: 700; font-size: .9375rem; line-height: 1.35; box-shadow: var(--sf-shadow-sm); }
+.lr-cstate2 .lr-ico { width: 1.05rem; height: 1.05rem; stroke-width: 2.5; }
+.lr-cstrip { display: flex; align-items: center; gap: .9rem; min-height: 72px; padding: .6rem 1.1rem; background: var(--sf-ink); color: #fff; }
+.lr .lr-cstrip p { flex: 1; min-width: 0; margin: 0; line-height: 1.2; }
+.lr .lr-cstuck { gap: .7rem; padding-inline: .8rem; }
+.lr-cstrip p + p { padding-left: .8rem; border-left: 1px solid var(--sf-ink-soft); }
+.lr-cstrip span { display: block; color: var(--sf-line); font-size: .9375rem; }
+.lr-cstrip b { display: block; font-size: clamp(1.25rem, .9rem + 1.6vw, 1.875rem); font-weight: 800; letter-spacing: -.025em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lr-cshort b { color: var(--sf-accent-line); }
+.lr-cthumb { display: none; flex: none; width: 70px; height: 46px; border-radius: 6px; background: #D3E5EC; }
+.lr-ctrial { padding: 1.1rem 1.1rem .4rem; border: 1px solid var(--sf-line); border-top: 0; border-radius: 0 0 var(--sf-r-lg) var(--sf-r-lg); background: var(--sf-paper); }
+.lr .lr-ctrial h3 { margin: 0; font-size: 1.0625rem; }
+.lr .lr-ctrial h3 b { margin-right: .1em; font-size: 1.75rem; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.lr .lr-cnextg { justify-self: start; }
+@media (max-width: 999px) {
+  .lr-cstrip { position: sticky; top: var(--lr-head); z-index: 5; }
+  .lr-cstuck .lr-cthumb { display: block; }
+  .lr .lr-cstuck p { flex: 1 1 auto; } .lr-cstuck span { font-size: .875rem; white-space: nowrap; } .lr-cstuck b { font-size: 1.125rem; }
+  .lr-cin :is(input, select, summary, button) { scroll-margin-top: 11rem; }
+}
+/* The shop itself (js/location_shop.js) */
+.lr-sh-sun { fill: var(--sf-accent-line); }
+.lr-sh-cloud { fill: #fff; opacity: .8; }
+.lr-sh-far { fill: var(--sf-ink-mute); opacity: .13; }
+.lr-sh-walk { fill: var(--sf-line); }
+.lr-sh-road { fill: #A39A92; }
+.lr-sh-plan { fill: rgba(180, 82, 31, .07); stroke: var(--sf-accent); stroke-width: 1.6; stroke-dasharray: 6 5; }
+.lr-sh-wall { fill: var(--sf-paper); stroke: var(--sf-ink-mute); stroke-width: 1; }
+.lr-sh-in { fill: var(--sf-ink-mute); opacity: .55; }
+.lr-sh-door { fill: var(--sf-accent-hover); } .lr-sh-knob { fill: #fff; }
+.lr-sh-glow { fill: var(--sf-accent-soft); }
+.lr-sh-beam { fill: var(--sf-accent-soft); opacity: .75; }
+.lr-sh-brick { fill: var(--sf-accent-line); }
+.lr-sh-roof { fill: var(--sf-accent-hover); }
+.lr-sh-red { fill: var(--sf-accent); } .lr-sh-white { fill: #fff; stroke: var(--sf-line); stroke-width: .6; } .lr-sh-green { fill: var(--sf-ok); }
+.lr-sh-line { fill: none; stroke: var(--sf-ink-mute); stroke-width: 1; }
+.lr-sh-post { stroke: var(--sf-ink-soft); stroke-width: 2.4; stroke-linecap: round; }
+.lr-sh-board { fill: var(--sf-ink-soft); }
+.lr-sh-item { fill: var(--sf-accent); } .lr-sh-item-1 { fill: var(--sf-ok); } .lr-sh-item-2 { fill: #A39A92; } .lr-sh-item-3 { fill: var(--sf-accent-line); }
+.lr-sh-counter { fill: var(--sf-accent-hover); } .lr-sh-top { fill: var(--sf-ink); }
+.lr-sh-machine, .lr-sh-tag, .lr-sh-bright { fill: var(--sf-ink); }
+.lr-sh-sign { fill: #fff; stroke: var(--sf-ink-mute); stroke-width: 1; } .lr-sh-sign.lr-sh-bright { fill: var(--sf-ink); stroke: var(--sf-ink); }
+.lr-sh-icon { fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.lr-sh-icon.lr-sh-dark { stroke: var(--sf-ink-soft); }
+.lr-sh-name { fill: #fff; font-family: var(--sf-font); font-weight: 800; letter-spacing: -.01em; } .lr-sh-name.lr-sh-dark { fill: var(--sf-ink); }
+.lr-sh-paper { fill: #fff; stroke: var(--sf-ink-soft); stroke-width: 1.2; } .lr-sh-tick { fill: none; stroke: var(--sf-ok); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.lr-sh-bulb { fill: var(--sf-ink-mute); } .lr-sh-bulb.lr-sh-lit { fill: #fff; stroke: var(--sf-accent); stroke-width: 1.6; }
+.lr-sh-window { fill: var(--sf-ink-soft); } .lr-sh-window.lr-sh-lit { fill: var(--sf-accent-line); }
+.lr-sh-curtain { fill: #fff; opacity: .85; }
+.lr-sh-wave { fill: none; stroke: var(--sf-accent); stroke-width: 2; stroke-linecap: round; }
+.lr-sh-leaf { fill: var(--sf-ok); } .lr-sh-pot { fill: var(--sf-accent-hover); }
+.lr-sh-crate { fill: var(--sf-accent-line); stroke: var(--sf-ink-mute); stroke-width: 1; }
+.lr-sh-head { fill: var(--sf-ink-mute); } .lr-sh-legs { fill: none; stroke: var(--sf-ink); stroke-width: 4; stroke-linecap: round; }
+.lr-sh-staff { fill: var(--sf-paper-warm); stroke: var(--sf-ink-mute); stroke-width: .6; } .lr-sh-apron { fill: var(--sf-accent); } .lr-sh-owner { fill: var(--sf-ink); }
+.lr-sh-buyer { fill: var(--sf-ok); } .lr-sh-buyer-1 { fill: var(--sf-accent); } .lr-sh-buyer-2 { fill: var(--sf-ink-soft); }
+/* The box being typed in lights up what it pays for. */
+.lr-sh-g { transition: opacity .2s ease; }
+.lr-sh-spot .lr-sh-g { opacity: .28; } .lr-sh-spot .lr-sh-g.lr-sh-on { opacity: 1; }
 .lr-cin { border: 1px solid var(--sf-line); border-radius: var(--sf-r-lg); background: var(--sf-paper); overflow: hidden; }
 .lr .lr-cg { padding: 0; border: 0; }
 .lr-cg + .lr-cg { border-top: 1px solid var(--sf-line) !important; }
@@ -1360,7 +1432,6 @@ ul.lr-chips li { padding: .3rem .7rem; border: 1px solid var(--sf-line); border-
 .lr-cown button .lr-ico { width: 1.25rem; height: 1.25rem; }
 .lr .lr-cadd { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding: 0; }
 .lr-cadd .lr-ico { width: 1.2rem; height: 1.2rem; stroke-width: 2.5; }
-.lr-cout { display: grid; gap: 1.25rem; min-width: 0; }
 .lr-ccard { min-width: 0; padding: 1.25rem; border: 1px solid var(--sf-line); border-radius: var(--sf-r-lg); background: var(--sf-paper); box-shadow: var(--sf-shadow-sm); }
 .lr .lr-ccard h3 { margin: 0; font-size: 1.0625rem; }
 .lr .lr-ccard h3 b { margin-right: .1em; font-size: 1.75rem; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
@@ -1392,3 +1463,18 @@ ul.lr-chips li { padding: .3rem .7rem; border: 1px solid var(--sf-line); border-
 .lr .lr-calclink { display: flex; align-items: center; gap: .9rem; min-height: 64px; margin-top: 1.5rem; padding: .7rem 1rem; border: 1px solid var(--sf-line); border-radius: var(--sf-r-lg); background: var(--sf-paper); color: var(--sf-ink); text-decoration: none; line-height: 1.35; }
 .lr-calclink .lr-ico { color: var(--sf-accent-hover); } .lr-calclink b { display: block; } .lr .lr-calclink small { color: var(--sf-ink-soft); }
 @media (hover: hover) and (pointer: fine) { .lr .lr-calclink:hover { background: var(--sf-paper-sunk); } }
+
+/* The shop goes up piece by piece; later only what a figure has just added moves. */
+.lr-pre .lr-sh-g { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .lr-sh-new { transform-box: fill-box; transform-origin: 50% 100%; animation: lr-sh-fade .4s var(--lr-out) calc(var(--d, 0) * 85ms) backwards; }
+  .lr-sh-new[data-how="rise"] { animation-name: lr-sh-rise; animation-duration: .5s; }
+  .lr-sh-new[data-how="drop"] { animation-name: lr-sh-drop; animation-duration: .5s; }
+  .lr-sh-new[data-how="walk"] { animation-name: lr-sh-walk; animation-duration: .7s; }
+  .lr-cg[open] > .lr-cbody { animation: lr-enter .28s var(--lr-out) backwards; }
+  .lr-cstuck .lr-cthumb { animation: lr-sh-fade .2s ease backwards; }
+}
+@keyframes lr-sh-fade { from { opacity: 0; } }
+@keyframes lr-sh-rise { from { opacity: 0; transform: scaleY(.2); } 65% { transform: scaleY(1.04); } }
+@keyframes lr-sh-drop { from { opacity: 0; transform: translateY(-34px); } 65% { transform: translateY(2px); } }
+@keyframes lr-sh-walk { from { opacity: 0; transform: translateX(64px); } }

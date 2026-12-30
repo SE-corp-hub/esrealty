@@ -51,6 +51,18 @@ c("money borrowed without a payment for it is said, never hidden", /loan is not 
 c("a business paid by the month asks for units a month and no days open", (() => { const g = P.groups(Object.assign(M.defaults({ name: "dorm/apartment" }, "Calabarzon", {})), null, ""); return /How many rooms a month/.test(g) && !/lrc-days/.test(g); })());
 c("it says it is no forecast, and nothing in it promises", /not a forecast or a promise of income/.test(P.month(d(), {})) && !/you will earn|guaranteed|sure profit|will succeed/i.test(L("js/location_calc.js")));
 
+/* ---- the shop that goes up from the figures (js/location_shop.js) ---- */
+const SH = require("../js/location_shop.js"), keys = (i, o) => SH.parts(i, Object.assign({ even: 50, name: "Water" }, o)).map((x) => x.k), shop0 = { setup: 1000, qty: 50 };
+const pairs = [["build", "roof"], ["stock", "item5"], ["signs", "flags"], ["permits", "permits"], ["rent", "key"], ["other", "bulbs"], ["net", "wifi"], ["supplies", "plant"], ["ads", "ads"], ["own", "owner"]];
+c("each cost puts its own piece in the shop, and only when it is typed", pairs.every(([f, k]) => keys(shop0).indexOf(k) === -1 && keys(Object.assign({}, shop0, { [f]: 40000 })).indexOf(k) !== -1), pairs.filter(([f, k]) => keys(shop0).indexOf(k) !== -1 || keys(Object.assign({}, shop0, { [f]: 40000 })).indexOf(k) === -1).join());
+c("with nothing typed there is only a plan on the ground, and nobody comes", keys({ qty: 90 }).join() === "plan");
+const lights = (q, even) => keys({ setup: 1, qty: q }, { even }).indexOf("glow") !== -1, crowd = (q) => keys({ setup: 1, qty: q }).filter((k) => /^buyer/.test(k)).length;
+c("the lights go on exactly when the sales pay the bills", !lights(49, 50) && lights(50, 50) && !lights(90, Infinity) && !lights(0, 0));
+c("more sales, more people, never more than eight", crowd(10) < crowd(50) && crowd(50) === 4 && crowd(100) === 8 && crowd(1e6) === 8);
+c("a piece never comes twice, whatever is typed", [full, base, { setup: 5e9, staff: 99, stock: 9e9, qty: 9e9, once: Array(9).fill({ name: "x", pesos: 5 }) }].every((i) => [false, true].every((rooms) => { const k = keys(i, { rooms }); return new Set(k).size === k.length && k.length < 60; })));
+c("a name is shown as text, and the drawing holds no colours of its own", !/<b>/.test(SH.draw(SH.parts(shop0, { even: 5, name: "<b>x</b>" }))) && !/#[0-9a-f]{3,6}\b/i.test(L("js/location_shop.js").replace(/url\(#[^)]+\)/g, "")));
+c("the state in words says the same as the lights", (() => { const i = d(), on = (q) => { const j = Object.assign({}, i, { qty: q }); return [/These sales pay the bills/.test(P.state(j, {})), P.shop(j, { name: "water refilling" }).some((x) => x.k === "glow")]; }; return [1, 40, 48, 49, 50, 60, 500].every((q) => { const r = on(q); return r[0] === r[1]; }); })());
+
 /* ---- the spreadsheet ---- */
 const w = { ESREALTY_UTIL: { loadScriptOnce: () => Promise.resolve(X) }, ESREALTY_LR_SCENE: S, ESREALTY_LR_MONEY: M, ESREALTY_LR_IDEA: require("../js/location_idea.js") };
 new Function("window", L("js/location_report_pdf.js"))(w);
