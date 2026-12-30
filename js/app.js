@@ -476,8 +476,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     if (!banner) return;
     const n = cloudWaitingCount(), off = typeof navigator !== "undefined" && navigator.onLine === false;
     banner.classList.toggle("hidden", !off && !n);
-    const txt = banner.querySelector("[data-net-text]") || banner;
-    if (off || n) txt.textContent = off ? "You are offline." + (n ? " " + n + (n === 1 ? " change is" : " changes are") + " waiting to be sent." : " Changes will be sent when you're back online.") : n + (n === 1 ? " change is" : " changes are") + " waiting to be sent.";
+    if (off || n) banner.textContent = off ? "You are offline." + (n ? " " + n + (n === 1 ? " change is" : " changes are") + " waiting to be sent." : " Changes will be sent when you're back online.") : n + (n === 1 ? " change is" : " changes are") + " waiting to be sent.";
   }
 
   function paginateRows(arr, view) {
@@ -517,8 +516,6 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     return 0;
   }
   function userFilterTotal() {
-    const cloudMode = (SB && currentUser && currentUser.id) || (currentUser && currentUser.demo);
-    if (!cloudMode) return (state.users || []).length;
     const q = userFiltQ, role = userFiltRole;
     const pool = state.usersTab === "all" ? remoteProfiles : remoteProfiles.filter(u => u.registration_status === state.usersTab);
     return pool.filter(u => (!q || [u.full_name, u.email, u.agency].join(" ").toLowerCase().indexOf(q) >= 0) && (!role || u.role === role)).length;
@@ -1043,20 +1040,27 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       }
     }
   }
-  async function psLoadFromCloud(force) {
-    if (!psCloud()) return;
+  /* The office's projects and units, read once per sign-in when the page is opened.
+   * Only the Super Admin is sent buyers' names and notes, and a buyer only the payments of their own units. */
+  let psLoadedKey = "", psLoading = false;
+  async function psLoadFromCloud() {
+    const key = currentUser && currentUser.id;
+    if (!psCloud() || psLoadedKey === key) return;
+    psLoadedKey = key; psLoading = true;
     try {
       const pr = await SB.from("presell_projects").select("*").order("created_at", { ascending: false });
       if (pr.error) throw pr.error;
-      const un = await SB.from("presell_units").select("*").order("unit_no");
+      const un = await SB.from("presell_units").select(psCanManage() ? "*" : "id,project_id,unit_no,tower,floor,unit_type,price,total_contract_price,status,reserved_by,reserved_at").order("unit_no");
       if (un.error) throw un.error;
-      state.presellProjects = pr.data || [];
-      // Ticked papers have no column on the server: keep the ones ticked on this device.
-      const ticks = {}; (state.presellUnits || []).forEach(u => { if (u.doc_checklist || u.tx_ref) ticks[u.id] = { doc_checklist: u.doc_checklist, tx_ref: u.tx_ref }; });
-      state.presellUnits = (un.data || []).map(u => Object.assign({}, ticks[u.id], u));
-      try { const py = await SB.from("presell_payments").select("*").order("due_date"); if (!py.error) state.presellPayments = py.data || []; } catch (pyErr) {}
+      const own = (un.data || []).filter(u => u.reserved_by === key).map(u => u.id), staff = officeStaff();
+      const py = staff || own.length ? await (staff ? SB.from("presell_payments").select("*") : SB.from("presell_payments").select("*").in("unit_id", own)).order("due_date") : { data: [] };
+      if (!currentUser || currentUser.id !== key) { psLoadedKey = ""; return; }
+      state.presellProjects = RECORDS.fromServer(state.presellProjects, pr.data);
+      state.presellUnits = RECORDS.fromServer(state.presellUnits, un.data);
+      if (!py.error) state.presellPayments = RECORDS.fromServer(state.presellPayments, py.data);
       save();
-    } catch (e) { toast("Could not load pre-selling inventory: " + esc(friendlyErr(e.message)), "err"); }
+    } catch (e) { toast("The pre-selling projects could not be loaded: " + esc(friendlyErr(e.message)), "err"); }
+    finally { psLoading = false; if (state.view === "presell") render({ keepScroll: true }); }
   }
   function psProject(id) { return (state.presellProjects || []).find(p => p.id === id); }
   const PS_UNIT_TYPES = [["Studio", "Studio"], ["1BR", "1-Bedroom"], ["2BR", "2-Bedroom"], ["3BR", "3-Bedroom"], ["Penthouse", "Penthouse"], ["Commercial", "Commercial / Shophouse"]];
@@ -1124,6 +1128,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
   function renderPresell() {
     psEnsure();
     if (!state.presellProjects.length && !state.presellUnits.length && !psCloud()) seedPresellSample();
+    psLoadFromCloud();
     if (state.psProjectId && !psProject(state.psProjectId)) state.psProjectId = "";
     const can = psCanManage(), any = psLiveProjects().length > 0;
     return '<div class="office-clients"><div class="hero"><div><h1>Pre-Selling Projects</h1><p>Units sold while they are still being built.</p></div>' +
@@ -1133,6 +1138,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
   function psLiveProjects() { return (state.presellProjects || []).filter(p => p.status !== "archived"); }
   function psResultsHTML() {
     const list = psLiveProjects(), P = clientsPaint(), R = recordsPaint(), can = psCanManage(), counts = psUnitCountsAll().byProject;
+    if (!list.length && psLoading) return '<p class="office-hint">Loading the projects.</p>';
     if (!list.length) return P.empty("No pre-selling project yet", can ? "Add a project, then its units. Each unit keeps its buyer, payments and papers." : "Please look again soon.", can ? '<button type="button" class="btn btn-primary" data-ps-new-project>' + icon("plus", 15) + " Add a project</button>" : "");
     const picked = list.find(p => p.id === state.psProjectId) || null, here = picked || list[0];
     const rows = list.map(p => {
@@ -1215,7 +1221,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     } else {
       const rec = Object.assign({ id: "psp-" + Date.now(), created_at: new Date().toISOString() }, payload);
       state.presellProjects.unshift(rec);
-      if (psCloud()) { delete rec.id; const r = await SB.from("presell_projects").insert(payload).select("*").single(); if (r.error) { toast("Cloud save failed: " + esc(friendlyErr(r.error.message)), "err"); } else { Object.assign(rec, r.data); rec._localId = undefined; } }
+      if (psCloud()) { const r = await SB.from("presell_projects").insert(payload).select("*").single(); if (r.error) { toast("Cloud save failed: " + esc(friendlyErr(r.error.message)), "err"); } else { Object.assign(rec, r.data); rec._localId = undefined; } }
       toast("Project created");
     }
     save(); render();
@@ -1289,10 +1295,6 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     }
     return u.doc_checklist;
   }
-  function psAllPaymentsPaid(unitId) {
-    const rows = psScheduleRows(unitId);
-    return rows.length > 0 && rows.every(r => r.status === "paid" || r.status === "waived");
-  }
   function psConvertToTransaction(unitId) {
     if (!txCanManage()) { toast("You don't have permission to create transactions", "err"); return; }
     const u = (state.presellUnits || []).find(x => x.id === unitId);
@@ -1358,11 +1360,10 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       if (doReserve) {
         const nm = document.getElementById("psf-res-name");
         if (!nm || !nm.value.trim()) { toast("Client name is required", "err"); return; }
-        const ct = document.getElementById("psf-res-contact");
         const uid2 = doReserve.getAttribute("data-ps-reserve");
         closePsModal();
         const em2 = document.getElementById("psf-res-email");
-        await psSetUnitStatus(uid2, "reserved", nm.value.trim(), ct ? ct.value.trim() : "", em2 ? em2.value.trim().toLowerCase() : "");
+        await psSetUnitStatus(uid2, "reserved", nm.value.trim(), "", em2 ? em2.value.trim().toLowerCase() : "");
         return;
       }
       const newProj = q("[data-ps-new-project]");
@@ -1484,6 +1485,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     myListLoading = true;
     try {
       psEnsure();
+      await psLoadFromCloud();
       const units = await SB.from("presell_units").select("*").eq("reserved_by", currentUser.id).order("reserved_at", { ascending: false });
       if (!units.error && Array.isArray(units.data)) state.presellUnits = (state.presellUnits || []).filter(x => x.reserved_by !== currentUser.id).concat(units.data);
       const emailMatch = await SB.from("presell_units").select("*").ilike("client_email", String(currentUser.email || "#").toLowerCase());
@@ -1727,7 +1729,6 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
   }
 
   const toastHtml = (msg, type) => toast(msg, type, true);
-  const popupNotifyHtml = (msg, type) => popupNotify(msg, type, true);
 
   function confirmModal(opts) {
     opts = opts || {};
@@ -2107,7 +2108,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     }
     return null;
   }
-  
+
   function fetchNearbyCounts(lat, lng, cb, errCb) {
     var statusEl = document.getElementById("wz-ai-loc-status");
     if (statusEl) statusEl.textContent = "Looking around. This can take a minute.";
@@ -2292,7 +2293,6 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     const crossing = plotSelfCrosses(entry.points);
     let dup = -1;
     for (let i = 1; i < n; i++) if (haversineM(entry.points[i - 1], entry.points[i]) < 1.5) { dup = i; break; }
-    const hasClosed = entry.plotClosed || n >= 3;
     let warning = "";
     if (crossing) warning = '<span class="plot-warn">' + icon("alert", 12) + ' Edges ' + (crossing[0] + 1) + " &amp; " + (crossing[1] + 1) + ' cross each other. Move a corner first.</span>';
     else if (dup >= 0) warning = '<span class="plot-warn">' + icon("alert", 12) + " Corner " + (dup + 1) + ' is too close to corner ' + dup + '.</span>';
@@ -3652,27 +3652,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       promise,
       new Promise((_, reject) => setTimeout(() => reject(new Error("Timed out — check your internet connection and try again.")), ms))
     ]);
-    const sendEmailLink = async kind => {
-      clearAllErrs();
-      hideFormMsg();
-      const email = $("#auth-email").value.trim();
-      if (!email) { fieldErr("auth-err-email", "Enter your email address first."); $("#auth-email").focus(); return; }
-      if (!EMAIL_RE.test(email)) { fieldErr("auth-err-email", "Enter a valid email address."); $("#auth-email").focus(); return; }
-      try {
-        if (!SB) throw new Error("Supabase client could not load");
-        const { error } = await withTimeout(SB.auth.resend({ type: "signup", email }), 20000);
-        if (error) throw error;
-        showFormMsg("Confirmation link resent to <b>" + esc(email) + "</b> — check your inbox (and spam).", "ok");
-      } catch (err) {
-        const low = String(err.message || "").toLowerCase();
-        if (/rate limit|too many/i.test(low)) showFormMsg("Too many requests — wait a while, then try again.", "err");
-        else if (/not found|no user|no account|unconfirmed|invalid/i.test(low)) showFormMsg("No pending account found for that email. Make sure you registered first.", "err");
-        else if (/querying schema|failed to fetch schema|database error/i.test(low)) showFormMsg("Please contact the administrator.", "err");
-        else showFormMsg(esc(err.message || "Something went wrong. Please try again."), "err");
-      }
-    };
     $("#auth-forgot").addEventListener("click", () => setMode("forgot"));
-    $("#auth-resend") && $("#auth-resend").addEventListener("click", () => sendEmailLink("resend"));
     $("#auth-form").addEventListener("submit", async e => {
       e.preventDefault();
       clearAllErrs();
@@ -3849,7 +3829,6 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       }
       currentUser = null;
       pmsViewBook = null; pmsBookList = []; pmsBooks = false; pmsStore = null;
-      brokerTeamCache = null;
       brokerTeamList = [];
       brokerTeamStatus = "idle";
       linkedBroker = null;
@@ -3867,7 +3846,6 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       if (!IS_LOCAL_DEV) return;
       if (!currentUser) return;
       currentUser.role = roleSelect.value;
-      brokerTeamCache = null;
       saveUser(currentUser);
       toastHtml("Role → <b>" + esc(roleLabel(roleSelect.value)) + "</b>");
       render();
@@ -3884,7 +3862,6 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       currentUser = null;
       cloudSavedListings = [];
       cloudMyListings = [];
-      brokerTeamCache = null;
       brokerTeamList = [];
       localStorage.removeItem(AUTH_KEY);
       notifReset();
@@ -4027,7 +4004,6 @@ document.addEventListener("click", e=>{
       const editVendor=e.target.closest("[data-pf-edit-vendor]"); if(editVendor){ pfOpenVendorModal(null, editVendor.getAttribute("data-pf-edit-vendor")); return; }
       const delVendor=e.target.closest("[data-pf-del-vendor]"); if(delVendor){ pfDelVendor(delVendor.getAttribute("data-pf-del-vendor")); return; }
       const addInvoice=e.target.closest("[data-pf-new-invoice]"); if(addInvoice){ pfOpenInvoiceModal(addInvoice.getAttribute("data-pf-new-invoice"), null); return; }
-      const editInvoice=e.target.closest("[data-pf-edit-invoice]"); if(editInvoice){ pfOpenInvoiceModal(null, editInvoice.getAttribute("data-pf-edit-invoice")); return; }
       const delInvoice=e.target.closest("[data-pf-del-invoice]"); if(delInvoice){ pfDelInvoice(delInvoice.getAttribute("data-pf-del-invoice")); return; }
       const payInvoice=e.target.closest("[data-pf-pay-invoice]"); if(payInvoice){ pfPayInvoice(payInvoice.getAttribute("data-pf-pay-invoice")); return; }
       const addChange=e.target.closest("[data-pf-new-change]"); if(addChange){ pfOpenChangeModal(addChange.getAttribute("data-pf-new-change"), null); return; }
@@ -4182,16 +4158,6 @@ function bindPerView() {
           state.deals = state.deals.filter(x => x.id !== id);
           save(); render(); toast("Deal deleted", "err");
         }
-      }
-    }));
-    $$("#content [data-status-deal]").forEach(sel => sel.addEventListener("change", () => {
-      const d = state.deals.find(x => x.id === sel.getAttribute("data-status-deal"));
-      if (d && statusKey(sel.value) !== statusKey(d.status)) {
-        const prev = d.status;
-        d.status = sel.value;
-        save(); render();
-        const cfg = statusCfg(d.status);
-        toastHtml("Status → <b>" + esc(cfg ? cfg.label : d.status) + "</b>" + (cfg ? '<div class="dim tiny">' + esc(cfg.note) + "</div>" : ""));
       }
     }));
     if (state.view === "wizard") bindWizard();
@@ -4649,9 +4615,6 @@ function bindPerView() {
     return hero + '<div class="office-clients invest">' + investPaint().result(d, { tab: state.dealTab, f: investFacts(d, m, rec), m, isSaved: !!investSaved(d), idea: rec.hbu.recommendation, units: () => dealFeasibility(m, d), ideas: () => investIdeas(d) }) + "</div>";
   }
 
-  function kpi(label, value, sub, cls, icn) {
-    return '<div class="card kpi ' + (cls || "") + '"><div class="k-label">' + (icn ? icon(icn, 12) + " " : "") + label + '</div><div class="k-value">' + value + '</div>' + (sub ? '<div class="k-sub">' + sub + '</div>' : "") + '</div>';
-  }
 
 
 
@@ -4948,7 +4911,6 @@ function bindPerView() {
       return '<div class="pf-perm-denied card card-pad" role="alert"><div class="row" style="gap:12px;align-items:flex-start"><div>' + icon("shield", 22) + '</div><div><h3>Access denied</h3><p class="mt-8">The Investor Portfolio is restricted to the finance owner (admin / super-admin).</p><p class="dim tiny mt-8">Your role: <b>' + esc(roleLabel(userRole())) + '</b> (' + esc(userRole() || "none") + ').' + (userRole() === "admin" ? ' <b>admin</b> is a legacy role — read-only until it is normalized to <b>super-admin</b> at startup (ensureBrokerage).' : ' Contact the finance owner for view access.') + '</p></div></div></div>';
     }
     const pfRO = !pfCanWrite();
-    const ps = portfolioStats();
     const L = window.ESPOR || (typeof require !== "undefined" ? require("./portfolio_ledger.js") : null);
     // helpers
     const accBalance = (acc) => {
@@ -4973,7 +4935,7 @@ function bindPerView() {
       else {
         html += '<div class="table-wrap"><table class="data"><tr><th>Property</th><th>Location</th><th>Status</th><th class="num">Put in</th><th class="num">Profit</th><th>Also has</th><th>Actions</th></tr>';
         state.deals.forEach(d=>{
-          const m=C.model(d.data), rec=C.recommend(d.data);
+          const m=C.model(d.data);
           const linkedCash=(state.cashEntries||[]).filter(e=> e.linked_asset_id===d.id && e.status==="posted").length;
           const linkedProj=(state.constructionProjects||[]).filter(p=> p.asset_id===d.id).length;
           html += '<tr><td style="cursor:pointer" data-open-deal="'+d.id+'">'+esc(d.data.property.name)+'</td><td>'+esc(d.data.property.city)+'</td><td>'+statusBadge(d.status)+'</td><td class="num">'+C.money(m.returns.investment)+'</td><td class="num">'+C.money(m.returns.profit)+'</td><td><span class="dim tiny">'+[linkedCash? RECORDS.plural(linkedCash,'cash record') : '', linkedProj? RECORDS.plural(linkedProj,'building project') : ''].filter(Boolean).join(', ')+'</span></td><td><div class="row" style="gap:6px"><button class="btn btn-ghost btn-sm" data-pf-asset-cf="'+d.id+'">Its cash</button><button class="btn btn-ghost btn-sm" data-edit-deal="'+d.id+'">Edit</button><button class="btn btn-ghost btn-sm" data-delete-deal="'+d.id+'" aria-label="Delete">'+icon("trash",15)+'</button></div></td></tr>';
@@ -5240,8 +5202,6 @@ html+='</div></div>';
         aEntries=aEntries.filter(e=> String(e.linked_presell_project_id||"")===CF.presellProjectId || (e.linked_presell_payment_id && aPayments.some(p=>String(p.id)===String(e.linked_presell_payment_id))));
       }
       const cc = L && L.commandCenter ? L.commandCenter({ accounts:aAccounts, entries:aEntries, projects:aProjects, phases:aPhases, invoices:aInvoices, changeOrders:aChanges, presellUnits:aUnits, presellPayments:aPayments, deals:aDeals, today:todayISO, from:String(CF.from||""), to:String(CF.to||"") }) : null;
-      const badges={ "Posted":"green", "Committed":"blue", "Receivable":"gold", "Payable":"red", "Projected":"purple", "Forecast":"blue", "Estimated":"gray" };
-      const basisBadge=(b)=> '<span class="badge '+(badges[b]||"gray")+'" style="font-weight:600">'+esc(b)+'</span>';
       const goLedgerBtn=(dir,txt,cls)=> '<button type="button" class="'+(cls||"pf-cf-link")+'" data-pf-go-ledger="'+esc(dir||"")+'">'+txt+'</button>';
       html += '<div class="card card-pad"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap"><div><h3>Cash plan</h3><p class="dim">What you have now, what is agreed, and what is still to come.</p></div></div>'+'<details class="office-fold" data-fold="cash-plan-find"'+(leadFolds["cash-plan-find"]!=null? (leadFolds["cash-plan-find"]? " open":"") : (["from","to","accountId","assetId","projectId","presellProjectId"].some(k=>CF[k])? " open":""))+'><summary><span>Choose dates, an account or a property</span></summary>'+'<div class="pf-ledger-filters" aria-label="Choose dates, an account or a property"><label class="field"><span>From</span><input class="input" id="pf-cf-from" type="date" value="'+esc(CF.from||"")+'"></label><label class="field"><span>To</span><input class="input" id="pf-cf-to" type="date" value="'+esc(CF.to||"")+'"></label><label class="field"><span>Account</span><select class="input" id="pf-cf-account"><option value="">All accounts</option>'+(state.portfolioAccounts||[]).map(a=>'<option value="'+esc(a.id)+'"'+(String(CF.accountId||"")===a.id?' selected':'')+'>'+esc(a.label)+'</option>').join("")+'</select></label><label class="field"><span>Asset</span><select class="input" id="pf-cf-asset"><option value="">All assets</option>'+(state.deals||[]).map(d=>'<option value="'+esc(d.id)+'"'+(String(CF.assetId||"")===d.id?' selected':'')+'>'+esc(d.data.property.name)+'</option>').join("")+'</select></label><label class="field"><span>Project</span><select class="input" id="pf-cf-project"><option value="">All projects</option>'+(state.constructionProjects||[]).map(p=>'<option value="'+esc(p.id)+'"'+(String(CF.projectId||"")===p.id?' selected':'')+'>'+esc(p.name||p.id)+'</option>').join("")+'</select></label><label class="field"><span>Pre-selling</span><select class="input" id="pf-cf-presell"><option value="">All pre-selling</option>'+(state.presellProjects||[]).map(p=>'<option value="'+esc(p.id)+'"'+(String(CF.presellProjectId||"")===p.id?' selected':'')+'>'+esc(p.name||p.id)+'</option>').join("")+'</select></label><button class="btn btn-ghost" type="button" data-pf-cf-clear>Clear</button></div></details>';
       if(!cc) html += '<p class="dim mt-8">Cash-flow rules are not loaded.</p>';
@@ -5443,7 +5403,6 @@ html+='</div></div>';
   //   so the nav entry is hidden and renderPortfolio() shows an Access Denied
   //   panel instead of any financial data.
   function pfCanView(){ return can("portfolio.view"); }
-  function pfGuard(what){ if(!pfCanWrite()){ toast("Admin only — "+(what||"this action")+".","err"); return false; } return true; }
   // ---- Supabase cloud persistence for the normalized Portfolio tables ----
   // Mirrors the pre-selling cloud pattern (psCloud/psLoadFromCloud). Portfolio
   // rows live in their own tables (supabase/archive/portfolio_a_investor.sql) and are
@@ -6161,10 +6120,8 @@ document.getElementById("pf-proj-name").value = existing? existing.name : "";
     }
     if(refSel){
       refSel.innerHTML='<option value="">— None —</option>';
-      const linked=(state.presellProjects||[]).find(p=>p.presell_link? false : p.id===presellSel.value || (existing&&existing.presell_project_id===p.id));
       if(scopeSel && scopeSel.value && existing && existing.presell_link){
         let opts=[];
-        const pp=(state.presellProjects||[]).find(x=>x.id===existing.presell_project_id);
         const units=(state.presellUnits||[]).filter(u=> u.project_id===existing.presell_project_id);
         if(scopeSel.value==="tower") opts=[...new Set(units.map(u=>u.tower).filter(Boolean))];
         else if(scopeSel.value==="unit_type") opts=[...new Set(units.map(u=>u.unit_type).filter(Boolean))];
@@ -6939,7 +6896,6 @@ if(editId){
   /* ================= APPRAISAL MODULE (PVS 3rd Ed. aligned) ================= */
   function freshAppraisal() {
     const raw = state.current;
-    const prop = raw ? raw.property : {};
     const bldgType = raw ? (raw.building || {}).constructionType || "CHB / Masonry" : "CHB / Masonry";
     return {
       id: "appr-" + Date.now(),
@@ -7431,14 +7387,13 @@ premise: "Fee Simple / As Improved",
 
   function chartDep(res) {
     const c = res.cost;
-    const total = c.rcn || 1;
     const segs = [
       { label: "Physical " + C.pct(c.depP / 100), v: c.depAmt * (c.depP || 0) / Math.max(1, c.depP + c.depF + c.depE), color: "#EF4444" },
       { label: "Functional " + C.pct(c.depF / 100), v: c.depAmt * (c.depF || 0) / Math.max(1, c.depP + c.depF + c.depE), color: "#F59E0B" },
       { label: "Economic " + C.pct(c.depE / 100), v: c.depAmt * (c.depE || 0) / Math.max(1, c.depP + c.depF + c.depE), color: "#94A3B8" }
     ];
-    const w = 460, h = 240;
-    const bw = 90, x0 = 70, y0 = 70;
+    const w = 460;
+    const x0 = 70, y0 = 70;
     let svg = '<text x="20" y="40" fill="#16202E" font-size="11">Replacement cost new: ' + C.money(c.rcn) + '</text><text x="20" y="56" fill="#16202E" font-size="11">Total depreciation: ' + C.money(c.depAmt) + ' (' + C.pct((c.depP + c.depF + c.depE) / 100) + ')</text>';
     const plotW = w - x0 - 40;
     segs.forEach((s, i) => {
@@ -8157,7 +8112,6 @@ premise: "Fee Simple / As Improved",
   function pmsArrearsFor(list) { return (list || []).reduce((s, l) => s + pmsLeaseArrears(l), 0); }
   // Running now: started, not ended, not terminated (an expiring lease still counts).
   function pmsLeaseLive(l) { return PL().coversDate(l, pmsToday()); }
-  function pmsMonthLabel(d) { return d.toLocaleString("en-US", { month: "long", year: "numeric" }); }
   function pmsMonthText(v) { const k = PL().monthKey(v); return k ? PL().monthLabel(k) : String(v || ""); }
   // Months for the payment form: the whole lease term when a lease is known.
   function pmsMonthOptions(extra, lease) {
@@ -8823,7 +8777,7 @@ premise: "Fee Simple / As Improved",
 
   function pmsReports() {
     const props = pmsActiveProperties(), units = pmsActiveUnits(), leases = pmsActiveLeases(),
-      payments = pmsActivePayments(), expenses = pmsActiveExpenses();
+      payments = pmsActivePayments();
     const occupied = units.filter(u => pmsUnitTenantCount(u.id) > 0).length, arrears = pmsArrearsFor(leases), late = pmsRentRows().filter(r => r.late).length;
     const money = pmsMoneyFor(props.map(p => p.id)), R = recordsPaint(), none = '<span class="dim">none</span>';
     const table = (cls, heads, rows) => '<div class="table-wrap"><table class="data' + cls + '"><tr>' + heads.map((h, i) => "<th" + (i ? ' class="num"' : "") + ">" + h + "</th>").join("") + "</tr>" + rows.map(r => "<tr>" + r.map((c, i) => "<td" + (i ? ' class="num"' : "") + ">" + c + "</td>").join("") + "</tr>").join("") + "</table></div>";
@@ -11318,7 +11272,6 @@ function vgMigrateLegacy(f) {
   }
 
   const STORE_CATS = [["", "All stores"], ["convenience", "Convenience stores"], ["grocery", "Groceries"], ["mini", "Mini groceries"]];
-  const STORE_CAT_LABEL = { convenience: "Convenience store", grocery: "Grocery", mini: "Mini grocery" };
   function marketStoreLocText(q) { return q.city || q.province || q.region || "the whole country"; }
   function marketStoresCardHtml() {
     const st = (state.market || {}).stores || {}, sq = st.q || {}, q = sq.region !== undefined || sq.city !== undefined ? sq : (state.market || {}).query || {};
@@ -11695,10 +11648,9 @@ function vgMigrateLegacy(f) {
 
   function bindMarketScan() {
     $$("#content [data-market-show]").forEach(b => b.addEventListener("click", () => { state.marketPart = b.getAttribute("data-market-show"); save(); render(); }));
-    const form = $("[data-ms-form]"), storesForm = $("[data-ms-stores-form]"), more = $("[data-ms-more]");
+    const form = $("[data-ms-form]"), storesForm = $("[data-ms-stores-form]");
     if (form) form.addEventListener("submit", e => { e.preventDefault(); marketRun(); });
     if (storesForm) storesForm.addEventListener("submit", e => { e.preventDefault(); marketStoresRun(); });
-    if (more) more.addEventListener("toggle", () => { state.marketMore = more.open; });
     const clearBtn = $("#ms-clear");
     if (clearBtn) clearBtn.addEventListener("click", () => {
       clearMarketResults({ live: true });
@@ -11888,14 +11840,6 @@ function vgMigrateLegacy(f) {
         else { const m = pms().maintenance.find(x => x.id === b[0]); if (m && pmsCan("manage")) { m.status = "in progress"; m.completedAt = ""; m.updatedAt = Date.now(); state.pmsPick = Object.assign({}, state.pmsPick, { repairs: m.id }); save(); render({ keepScroll: true }); toast(m.source === "tenant" ? "Saved. The tenant sees that it is being fixed." : "Saved"); } }
         return;
       }
-      const go = e.target.closest("[data-pms-goto]");
-      if (go) {
-        const parts = go.getAttribute("data-pms-goto").split(":");
-        pmsGoTab(parts[0], parts[1] || "");
-        const list = $("#pms-list");
-        if (list && list.scrollIntoView) list.scrollIntoView({ block: "start" });
-        return;
-      }
       const bk = e.target.closest("[data-pms-book]");
       if (bk) { pmsSwitchBook(bk.getAttribute("data-pms-book")); return; }
       if (e.target.closest("[data-pms-transfer]")) { pmsTransferDialog(); return; }
@@ -11978,7 +11922,6 @@ function vgMigrateLegacy(f) {
     });
     document.addEventListener("change", e => {
       const t = e.target;
-      if (t && t.id === "pms-section") { pmsGoTab(t.value); return; }
       if (t && t.id === "pms-book") { pmsSwitchBook(t.value); return; }
       // A filter change redraws the screen so the Filters count and chips match.
       if (t && t.id === "pms-filter-status") { state.pmsStatusFilter = t.value; render(); }
@@ -12009,18 +11952,6 @@ function vgMigrateLegacy(f) {
       "Inquiries: " + p.inquiries + (p.rate != null ? " (" + p.rate + "% of views)" : ""),
       "", "Views and inquiries are counted on our website only; calls and walk-ins are not included."];
     return lines.join("\n");
-  }
-  function listingOwnerReportHtml(l) {
-    const p = listingPerformance(l);
-    const text = listingOwnerSummary(l, p);
-    return '<div class="card card-pad mb-24" data-ls-perf="' + esc(l.id) + '"><h3>Listing performance</h3>' +
-      '<p class="dim tiny mt-8">Counted on the public website. Only you and Super Admins see this.</p>' +
-      '<div class="ls-stats mt-8">' + lsStat("Page views", p.views) + lsStat("Inquiries", p.inquiries) +
-      lsStat("Inquiry rate", p.rate == null ? "—" : p.rate + "%") + lsStat("Days on market", p.days == null ? "—" : p.days) + "</div>" +
-      (p.dropped ? '<p class="mt-8">Price reduced from ' + esc(C.money(p.previousPrice)) + (l.priceDroppedAt ? " on " + esc(new Date(l.priceDroppedAt).toLocaleDateString()) : "") + ".</p>" : "") +
-      (p.views >= 50 && p.inquiries === 0 ? '<p class="mt-8 dim">Many views but no inquiries yet: the price, photos or description may need another look.</p>' : "") +
-      '<div class="row mt-16" style="gap:8px;flex-wrap:wrap">' + gmailLink("", "Listing update: " + (l.title || ""), text + emailSignature(), "Email the owner via Gmail") +
-      '<button class="btn btn-ghost btn-sm" data-ls-perf-copy="' + esc(l.id) + '">' + icon("doc", 13) + " Copy summary</button></div></div>";
   }
   function listingCanEdit(l) {
     if (!listingCanManage()) return false;
@@ -12097,22 +12028,22 @@ function vgMigrateLegacy(f) {
      * so a listing edited yesterday could still be marked stale. */
     const idleDays = Math.floor((Date.now() - new Date(l.updatedAt || l.createdAt || Date.now()).getTime()) / 86400000);
     const isStale = (l.isPublished !== false || !!l.autoUnpublishedAt) && ["available", "rfo"].indexOf(l.status) >= 0 && idleDays >= 75;
-    const area = (C.num(l.lotArea, 0) > 0 ? C.num(l.lotArea, 0).toLocaleString() + " sqm" : "") + (C.num(l.floorArea, 0) > 0 ? (C.num(l.lotArea, 0) > 0 ? " · " : "") + C.num(l.floorArea, 0).toLocaleString() + " sqm floor" : "");
+    const area = (C.num(l.lotArea, 0) > 0 ? C.num(l.lotArea, 0).toLocaleString() + " sqm lot" : "") + (C.num(l.floorArea, 0) > 0 ? (C.num(l.lotArea, 0) > 0 ? ", " : "") + C.num(l.floorArea, 0).toLocaleString() + " sqm floor" : "");
     return '<div class="ls-card card card-pad" data-ls-open="' + esc(l.id) + '">' +
       '<div class="ls-photo">' +
         '<div class="ls-photo-ph">' + icon("home", 30) + "<span>" + esc(listTypeLabel(l.propertyType)) + "</span></div>" +
         (img ? '<img class="ls-photo-img" ' + thumbAttrs(img, "this.remove()") + ' alt="" loading="lazy">' : "") +
         '<div class="ls-photo-top">' + (canBulk ? '<label style="margin-right:6px;background:#fff;border:1px solid #cbd4df;border-radius:5px;padding:2px 5px;cursor:pointer" title="Select for bulk actions"><input type="checkbox" data-ls-bulk="' + esc(l.id) + '"' + ((window._lsBulkSel || []).indexOf(l.id) >= 0 ? " checked" : "") + '></label>' : "") + listStatusBadge(l.status) + (l.isPublished === false ? '<span class="badge gold">Draft</span>' : "") + (dropAmt > 0 ? '<span class="badge green" title="Price reduced">▼ ' + esc(C.money(dropAmt)) + '</span>' : "") + (isStale ? '<span class="badge red" title="' + (l.autoUnpublishedAt ? "Auto-drafted after 90 days — refresh to republish" : "Not updated for " + idleDays + " days — open it and save, or mark it sold or rented") + '">' + idleDays + 'd' + (l.autoUnpublishedAt ? " auto-drafted" : " stale") + '</span>' : (ageDays >= 30 ? '<span class="badge gold">' + ageDays + 'd listed</span>' : "")) + (l.furnishing ? '<span class="badge blue" title="Furnishing">' + esc(({ bare: "Bare", semi: "Semi-Furn", full: "Fully Furn." })[l.furnishing] || l.furnishing) + '</span>' : "") + (l.petFriendly === "yes" ? '<span class="badge purple" title="Pet-friendly">Pets OK</span>' : "") + (l.balcony === "yes" ? '<span class="badge cyan">Balcony</span>' : "") + "</div>" +
         (l.featured ? '<div class="ls-feat">' + icon("star", 12) + " Featured</div>" : "") +
-        '<button class="ls-fav' + (lsFav(l.id) ? " on" : "") + '" data-ls-fav="' + esc(l.id) + '" title="Save to favorites">' + icon("star", 17) + "</button>" +
+        '<button class="ls-fav' + (lsFav(l.id) ? " on" : "") + '" data-ls-fav="' + esc(l.id) + '" aria-pressed="' + lsFav(l.id) + '" aria-label="Save to my list" title="Save to my list">' + icon("star", 17) + "</button>" +
       "</div>" +
       '<div class="ls-body">' +
         '<div class="ls-title">' + esc(l.title || "Untitled listing") + "</div>" +
         '<div class="ls-loc dim">' + icon("pin", 12) + " " + esc([l.city, l.province].filter(Boolean).join(", ") || "Philippines") + "</div>" +
         '<div class="ls-price">' + listingDisplayPrice(l) + (ppsm > 0 ? '<span class="ls-ppsqm">' + C.money(Math.round(ppsm)) + "/sqm</span>" : "") + "</div>" +
         '<div class="ls-meta">' +
-          (C.num(l.bedrooms, 0) > 0 ? "<span>" + icon("home", 13) + " " + l.bedrooms + " BR</span>" : "") +
-          (C.num(l.bathrooms, 0) > 0 ? "<span>" + icon("target", 13) + " " + l.bathrooms + " BA</span>" : "") +
+          (C.num(l.bedrooms, 0) > 0 ? "<span>" + icon("home", 13) + " " + esc(RECORDS.plural(C.num(l.bedrooms, 0), "bedroom")) + "</span>" : "") +
+          (C.num(l.bathrooms, 0) > 0 ? "<span>" + icon("target", 13) + " " + esc(RECORDS.plural(C.num(l.bathrooms, 0), "bathroom")) + "</span>" : "") +
           (area ? "<span>" + esc(area) + "</span>" : "") +
         "</div>" +
         '<div class="ls-foot"><span class="chip">' + esc(listTypeLabel(l.propertyType)) + "</span><span class='dim tiny'>" + esc(l.ref || "") + "</span>" +
@@ -12211,10 +12142,8 @@ function vgMigrateLegacy(f) {
     if (!LISTINGS_API || !LISTINGS_API.savedSearches || !currentUser) return "";
     if (mySavedSearches === null) { loadSavedSearches(); return '<div id="ls-saved-searches"></div>'; }
     if (!mySavedSearches.length) return '<div id="ls-saved-searches"></div>';
-    return '<div class="card card-pad mb-24" id="ls-saved-searches"><h3 class="mb-8">' + icon("bell", 15) + " Your saved searches</h3>" +
-      '<p class="text-muted mb-8">You get a notification here (and on your phone if alerts are on) when a new listing matches. Save more from the website: Properties &gt; Save this search.</p>' +
-      mySavedSearches.map(x => '<div class="row" style="justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--border)"><span>' + esc(x.label || "Saved search") + "</span>" +
-        '<button class="btn btn-ghost btn-sm" data-ls-search-del="' + esc(x.id) + '">Remove</button></div>').join("") + "</div>";
+    return '<section class="office-rows" id="ls-saved-searches"><h2>Homes you asked us to watch for</h2><ul>' + mySavedSearches.map(x => '<li class="office-row office-row-read"><span class="office-row-text"><span class="office-row-top"><b>' + esc(x.label || "Saved search") + "</b></span></span>" +
+      '<button class="btn btn-ghost" data-ls-search-del="' + esc(x.id) + '">Stop</button></li>').join("") + '</ul><p class="office-help">We tell you here when a new home or lot matches. Add another on the website: open Properties, then Save this search.</p></section>';
   }
   async function loadSavedSearches() {
     if (mySavedSearchesLoading) return;
@@ -12266,8 +12195,6 @@ function vgMigrateLegacy(f) {
     html += ads ? renderAds() : '<div id="ls-results">' + lsResultsHTML() + "</div>";
     return '<div class="office-clients' + (ads ? " office-money" : "") + '">' + html + "</div>";
   }
-  function lsStat(label, val) { return '<div class="ls-stat"><div class="ls-stat-v">' + esc(String(val == null || val === "" ? "—" : val)) + '</div><div class="ls-stat-l dim">' + esc(label) + "</div></div>"; }
-  function lsDetailRow(k, v) { return "<tr><td>" + esc(k) + "</td><td>" + (v ? esc(String(v)) : "—") + "</td></tr>"; }
   function lsCarouselHTML(l) {
     const photos = (l.photos || []).filter(Boolean);
     const presell = listingIsPresell(l);
@@ -12785,12 +12712,6 @@ function vgMigrateLegacy(f) {
         if (nw) { openListingEditor(); return; }
         const ex = e.target.closest("[data-ls-export]");
         if (ex) { lsExportCsv(); return; }
-        const inqB = e.target.closest("[data-ls-inquiries]");
-        if (inqB) { loadListingInquiries().then(openListingInquiries); return; }
-        const inqC = e.target.closest("[data-inq-close]");
-        if (inqC) { closeListingInquiries(); return; }
-        const inqConv = e.target.closest("[data-inq-convert]");
-        if (inqConv) { convertInquiryToLead(inqConv.getAttribute("data-inq-convert")); return; }
         const ed = e.target.closest("[data-ls-edit]");
         if (ed) { openListingEditor(ed.getAttribute("data-ls-edit")); return; }
         const del = e.target.closest("[data-ls-del]");
@@ -12802,13 +12723,8 @@ function vgMigrateLegacy(f) {
         const inquire = e.target.closest("[data-ls-inquire]");
         if (inquire) { submitListingInquiry(inquire.getAttribute("data-ls-inquire")); return; }
         const copy = e.target.closest("[data-ls-copylink]");
-        if (copy) { copyListingText(location.href, "Listing link copied"); return; }
-        const marketCopy = e.target.closest("[data-ls-mktcopy]");
-        if (marketCopy) {
-          const l = (state.listings || []).find(x => x.id === (marketCopy.getAttribute("data-ls-mktcopy") || state.listingDetail));
-          if (l) copyListingText(listingMarketCopy(l), "Marketplace post copied");
-          return;
-        }
+        if (copy) { copyListingText(copy.getAttribute("data-ls-copylink") || location.href, "Link copied"); return; }
+        if (e.target.closest("[data-ls-ask]")) { const f = $("#ls-inq"); if (f) f.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); return; }
         const adCopy = e.target.closest("[data-ls-ad-copy]");
         if (adCopy) { copyListingAd(adCopy.getAttribute("data-ls-ad-copy")); return; }
         const perfCopy = e.target.closest("[data-ls-perf-copy]");
@@ -12826,13 +12742,6 @@ function vgMigrateLegacy(f) {
             const ad = (state.ads || []).find(a => a.listingId === lid && a.status !== "draft");
             if (ad) { ad.perfInquiries = Number(ad.perfInquiries || 0) + 1; save(); persistAdToCloud(ad); }
           }
-          return;
-        }
-        const lsTab = e.target.closest("[data-ls-tab]");
-        if (lsTab) {
-          state.lsTab = lsTab.getAttribute("data-ls-tab");
-          state.listingDetail = null;
-          save(); render();
           return;
         }
       });
@@ -12905,76 +12814,6 @@ function vgMigrateLegacy(f) {
     state.inquiryMeta = state.inquiryMeta || {};
     return state.inquiryMeta[id] || {};
   }
-  function listingInquiriesTable() {
-    const inqs = (state.portalInquiries || []).slice().sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
-    let body;
-    if (!inqs.length) {
-      body = '<p class="dim tiny">No inquiries yet. Buyer questions from your published listings land here.</p>';
-    } else {
-      body = "<table class='data'><tr><th>When</th><th>Listing</th><th>Inquirer</th><th>Contact</th><th>Status</th><th></th></tr>";
-      inqs.forEach(x => {
-        const meta = inquiryMeta(x.id);
-        const st = meta.status || x.status || "new";
-        /* The website already saved a lead for an inquiry that came in through it
-           (crm_lead_id), so only inquiries without one can be converted by hand. */
-        const webLead = x.crmLeadId ? (state.leads || []).find(y => y.id === x.crmLeadId) : null;
-        const conv = st === "converted" || meta.leadRef || x.crmLeadId;
-        const l = (state.listings || []).find(y => y.id === x.listingId);
-        body += "<tr>" +
-          "<td class='dim tiny'>" + esc(new Date(x.created_at || Date.now()).toLocaleDateString()) + "</td>" +
-          "<td><b>" + esc(x.title || (l ? l.title : "—")) + "</b>" + (x.message ? "<div class='dim tiny'>" + esc(String(x.message).slice(0, 60)) + "</div>" : "") + "</td>" +
-          "<td>" + esc(x.full_name || "—") + "</td>" +
-          "<td>" + (x.phone ? "<a href='tel:" + esc(phNormalizeMobile(x.phone)) + "'>" + esc(phNormalizeMobile(x.phone)) + "</a>" : "—") + (x.email ? "<div class='dim tiny'>" + esc(x.email) + "</div>" : "") + "</td>" +
-          "<td>" + (conv ? '<span class="badge green">' + (x.crmLeadId && !meta.leadRef ? "In Leads " + esc(webLead ? (webLead.ref || "") : "") : "Converted " + esc(meta.leadRef || "")) + '</span>' : '<span class="badge blue">' + esc(st) + '</span>') + "</td>" +
-          "<td>" + (conv ? "" : '<button class="btn btn-primary btn-sm" data-inq-convert="' + esc(x.id) + '">Convert to Lead</button>') + "</td>" +
-          "</tr>";
-      });
-      body += "</table>";
-    }
-    return body;
-  }
-  function openListingInquiries() {
-    closeListingInquiries();
-    const ov = document.createElement("div");
-    ov.className = "modal-overlay"; ov.id = "inq-modal";
-    const body = listingInquiriesTable();
-    ov.innerHTML = '<div class="modal-card modal-card-wide"><div class="modal-head"><h3>' + icon("chat", 16) + ' Listing Inquiries</h3>' +
-      '<button class="icon-btn btn-sm" data-inq-close>' + icon("trash", 14) + "</button></div>" + body + "</div>";
-    document.body.appendChild(ov);
-  }
-  function closeListingInquiries() { const m = $("#inq-modal"); if (m) m.remove(); }
-  function convertInquiryToLead(id) {
-    const x = (state.portalInquiries || []).find(y => y.id === id);
-    if (!x || inquiryMeta(id).leadRef) return;
-    if (x.crmLeadId) { toast("This inquiry is already in Leads", "ok"); return; }
-    const l = (state.listings || []).find(y => y.id === x.listingId);
-    const name = x.full_name || "Portal Inquirer";
-    const lead = {
-      id: "lead-" + Date.now() + "-" + Math.floor(Math.random() * 1000),
-      ref: "LD-" + String((state.leads || []).length + 1).padStart(4, "0"),
-      name: name, type: "buyer", status: "new", source: "listing",
-      email: x.email || "", phone: phNormalizeMobile(x.phone),
-      propertyInterest: x.title || (l ? l.title : ""),
-      listingId: x.listingId || "", listingTitle: x.title || "",
-      budget: C.num(l ? l.price : 0, 0), note: "Converted from listing inquiry.",
-      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-      activity: [{ date: new Date().toISOString(), text: "Lead created from listing inquiry" }]
-    };
-    if (l && l.createdBy) {
-      const owner = (state.users || []).find(u => u.id === l.createdBy);
-      lead.assignedTo = owner ? (owner.name || owner.email || "") : "";
-    }
-    const inquiryAd = (state.ads || []).find(a => a.listingId === x.listingId && a.status !== "draft");
-    if (inquiryAd) { lead.adId = inquiryAd.id; inquiryAd.perfInquiries = Number(inquiryAd.perfInquiries || 0) + 1; }
-    if (!state.leads) state.leads = [];
-    state.leads.unshift(lead);
-    state.inquiryMeta = state.inquiryMeta || {};
-    state.inquiryMeta[id] = { status: "converted", leadRef: lead.ref };
-    save(); syncLead(lead);
-    if (inquiryAd) persistAdToCloud(inquiryAd);
-    toastHtml("Lead <b>" + esc(lead.ref + " " + name) + "</b> created", "ok");
-    closeListingInquiries(); render();
-  }
   function lsExportCsv() {
     const rows = lsFiltered();
     if (!rows.length) { toast("No listings match the current filters", "err"); return; }
@@ -13029,8 +12868,6 @@ function vgMigrateLegacy(f) {
   const BIZ_BROKER_NAME = "";
   const BIZ_BROKER_LICENSE = "";
   const BIZ_FIRM = "";
-  const BIZ_WHATSAPP = "";
-  const BIZ_PHONE = "";
   const LEAD_PIPELINE = ["new", "contacted", "site-visit", "offer", "negotiation", "closed"];
   function leadStatusCfg(v) { return LEAD_STATUSES.find(x => x[0] === v); }
   /* Stage rules (F5). A lead marked lost says why, so the reasons can be counted; a lead moved
@@ -13103,7 +12940,6 @@ function vgMigrateLegacy(f) {
     const days = Math.floor((Date.now() - d.getTime()) / 86400000);
     return days <= 0 ? "today" : (days === 1 ? "1d ago" : days + "d ago");
   }
-  let brokerTeamCache = null;
   let brokerTeamList = [];
   let brokerTeamStatus = "idle";
   let linkedBroker = null;
@@ -13135,14 +12971,14 @@ function vgMigrateLegacy(f) {
   }
   async function loadBrokerTeam() {
     if (!currentUser || currentUser.demo) {
-      brokerTeamCache = null; brokerTeamList = [];
+      brokerTeamList = [];
       brokerTeamStatus = currentUser && userRole() === "broker" ? "ready" : "idle";
       linkedBroker = null;
       linkedBrokerStatus = currentUser && userRole() === "agent" ? "ready" : "idle";
       return;
     }
     if (userRole() === "agent") {
-      brokerTeamCache = null; brokerTeamList = []; brokerTeamStatus = "idle";
+      brokerTeamList = []; brokerTeamStatus = "idle";
       if (!SB || !currentUser.id) { linkedBrokerStatus = "error"; return; }
       linkedBrokerStatus = "loading";
       try {
@@ -13160,23 +12996,20 @@ function vgMigrateLegacy(f) {
     }
     linkedBroker = null;
     linkedBrokerStatus = "idle";
-    if (userRole() !== "broker") { brokerTeamCache = null; brokerTeamList = []; brokerTeamStatus = "idle"; return; }
+    if (userRole() !== "broker") { brokerTeamList = []; brokerTeamStatus = "idle"; return; }
     if (!SB || !currentUser.id) { brokerTeamStatus = "error"; return; }
     brokerTeamStatus = "loading";
     try {
       const res = await SB.rpc("broker_team");
       if (res.error) throw res.error;
       brokerTeamList = (Array.isArray(res.data) ? res.data : []).map(r => ({ id: r.id, name: String(r.full_name || r.name || "").trim(), email: r.email || "" })).filter(m => m.name);
-      brokerTeamCache = brokerTeamList.map(m => m.name);
       brokerTeamStatus = "ready";
     } catch (e) {
-      brokerTeamCache = [];
       brokerTeamList = [];
       brokerTeamStatus = "error";
     }
     if (state.view === "leads") render();
   }
-  let cloudListingsReady = null;
   let cloudSavedListings = [];
   let cloudMyListings = [];
   function listingFromApi(row) {
@@ -13283,7 +13116,6 @@ function vgMigrateLegacy(f) {
       const tasks = [loadAllListingPages(LISTINGS_API.list, { sort: "date_desc" }), LISTINGS_API.favorites()];
       if (listingCanManage()) tasks.push(loadAllListingPages(LISTINGS_API.mine, {}));
       const results = await Promise.all(tasks);
-      cloudListingsReady = "ok";
       const publicListings = (results[0] || []).map(listingFromApi);
       cloudSavedListings = (results[1].data || []).map(listingFromApi);
       cloudMyListings = results[2] ? (results[2] || []).map(listingFromApi) : [];
@@ -13301,7 +13133,6 @@ function vgMigrateLegacy(f) {
       state.listings.forEach(item => { state.listingStats[item.id] = { views: item.views || 0, inquiries: item.inquiries || 0 }; });
       syncTransactionsToListings();
     } catch (e) {
-      cloudListingsReady = "error";
       toast("Could not load listings: " + esc(friendlyErr(e.message)), "err");
     }
   }
@@ -13502,24 +13333,13 @@ function vgMigrateLegacy(f) {
       }
     } catch (e) {}
   }
-  let cloudAdsReady = null;
   async function loadCloudAds() {
     if (!SB || !currentUser || !currentUser.id) return;
     try {
       const { data, error } = await SB.from("ad_posts").select("id,payload").order("updated_at", { ascending: false });
-      if (error) {
-        if (String(error.message || "").match(/does not exist|schema cache|querying schema|relation "public.ad_posts"/i)) {
-          cloudAdsReady = "missing";
-        } else {
-          throw error;
-        }
-        return;
-      }
-      cloudAdsReady = "ok";
+      if (error) return; // the ads kept on this device stay
       state.ads = Array.isArray(data) ? data.map(r => Object.assign({}, r.payload, { id: r.id })) : [];
-    } catch (e) {
-      cloudAdsReady = "error";
-    }
+    } catch (e) {}
   }
   async function persistAdToCloud(rec) {
     if (!SB || !currentUser || !currentUser.id) return;
@@ -13554,17 +13374,11 @@ function vgMigrateLegacy(f) {
       }
     } catch (e) {}
   }
-  let cloudTransactionsReady = null;
   async function loadCloudTransactions() {
     if (!SB || !currentUser || !currentUser.id) return;
     try {
       const { data, error } = await SB.from("broker_transactions").select("id,payload,broker_id,created_by,updated_at").order("updated_at", { ascending: false });
-      if (error) {
-        if (String(error.message || "").match(/does not exist|schema cache|querying schema|relation "public.broker_transactions"/i)) cloudTransactionsReady = "missing";
-        else throw error;
-        return;
-      }
-      cloudTransactionsReady = "ok";
+      if (error) return; // the sales kept on this device stay
       rememberSeen("broker_transactions", data);
       state.transactions = Array.isArray(data) ? data.map(r => Object.assign({}, r.payload, {
         brokerId: r.broker_id || (r.payload && r.payload.brokerId) || "",
@@ -13581,9 +13395,7 @@ function vgMigrateLegacy(f) {
         } catch (e) { /* before migration 0017: team deals only */ }
       }
       syncTransactionsToListings();
-    } catch (e) {
-      cloudTransactionsReady = "error";
-    }
+    } catch (e) {}
   }
   async function persistTransactionToCloud(rec) {
     if (!SB || !currentUser || !currentUser.id || !rec) return;
@@ -15578,7 +15390,7 @@ function vgMigrateLegacy(f) {
       const ev = (r.evidence || []).slice();
       ev.unshift({ id: "cev-" + Date.now() + "-" + Math.floor(Math.random() * 99999), field: "renewal", value: String((step.detail && step.detail.suggestion) || step.summary || "").slice(0, 120), src: "observed", confidence: 0.8, by: "renewer:" + ((currentUser && currentUser.name) || "agent"), ts: new Date().toISOString() });
       r.evidence = ev.slice(0, 60);
-      const enq = await complianceScheduleRenewals();
+      await complianceScheduleRenewals();
       toast("Noted: you are renewing it", "ok");
     } else {
       toast("Noted: not needed", "ok");
@@ -15647,15 +15459,6 @@ function vgMigrateLegacy(f) {
     if (style === "hook") return "Looking for " + beds + type + " in " + (loc || "the Philippines") + "? " + price + " — " + head + ". Message us on WhatsApp for a virtual tour.";
     if (style === "taglish") return "Baka ito na nga! " + head + " — " + beds + type + " in " + (loc || "") + " for " + price + ". DM niyo kami or send a WhatsApp message.";
     return head + " — " + beds + type + " in " + (loc || "Philippines") + " for " + price + ".";
-  }
-  function listingContactHtml(l) {
-    const wa = l.businessWhatsApp || BIZ_WHATSAPP || state.businessWhatsApp || (IS_LOCAL_DEV ? "639171234567" : "") || "";
-    const tel = l.businessPhone || BIZ_PHONE || state.businessPhone || siteContactData().phone || "";
-    const prefill = encodeURIComponent("Hi! I'm interested in " + (l.title || "this listing") + " (" + (l.ref || "") + "). Please send me details.");
-    return '<div class="mt-16" style="display:flex;gap:8px;flex-wrap:wrap">' +
-      (wa ? '<a class="btn btn-primary btn-sm" target="_blank" rel="noopener" href="https://wa.me/' + esc(String(wa).replace(/\D/g, "")) + '?text=' + prefill + '" data-listing-contact="whatsapp" data-listing-id="' + esc(l.id) + '">' + icon("chat", 13) + " WhatsApp</a>" : "") +
-      (tel ? '<a class="btn btn-ghost btn-sm" href="tel:' + esc(String(tel).replace(/[^\d+]/g, "")) + '" data-listing-contact="call" data-listing-id="' + esc(l.id) + '">' + icon("phone", 13) + " Call " + esc(tel) + "</a>" : "") +
-      '<button class="btn btn-ghost btn-sm" data-ls-ad-copy="' + esc(l.id) + '" title="Copy a caption plus the legally required disclosure">' + icon("doc", 13) + " Copy ad</button></div>"
   }
   function copyListingAd(id) {
     const l = (state.listings || []).find(x => x.id === id);
@@ -16037,7 +15840,6 @@ function vgMigrateLegacy(f) {
   function playbookOptionList(values, selected, allLabel) {
     return (allLabel ? '<option value="">' + esc(allLabel) + "</option>" : "") + values.map(value => '<option value="' + esc(value) + '"' + (value === selected ? " selected" : "") + ">" + esc(value) + "</option>").join("");
   }
-  function playbookStatusLabel(status) { return status === "active" ? "Active" : status === "archived" ? "Archived" : "Draft"; }
   function playbookFilters() {
     if (!state.playbookFilters) state.playbookFilters = { q: "", stage: "", category: "", propertyType: "", status: "" };
     return state.playbookFilters;
@@ -16228,7 +16030,6 @@ const VIEW_CAPABILITY = { dashboard: "dashboard.view", wizard: "investments.mana
     return can(VIEW_CAPABILITY[view] || "dashboard.view");
   }
   function listingCanManage() { return can("listings.manage"); }
-  function canSeePortfolioValue() { return roleIs("super-admin"); }
 
   function ensureBrokerage() {
     lang = (state && state.lang) || "en";
@@ -16466,27 +16267,6 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     ];
   }
   function prcValid(num) { return /^\d{12}$/.test(String(num || "").trim()) || /^\d{6,7}$/.test(String(num || "").trim()); }
-  function userName(id) { const u = (state.users || []).find(x => x.id === id); return u ? u.name : ""; }
-  function agentUsers() { return (state.users || []).filter(u => u.role === "agent" && u.active !== false); }
-  function brokerUsers() { return (state.users || []).filter(u => (u.role === "broker" || u.role === "super-admin") && u.active !== false); }
-  function userBadge(role) {
-    const map = { "super-admin": "gold", broker: "purple", agent: "blue", buyer: "green", seller: "cyan", owner: "blue", tenant: "gray" };
-    return '<span class="badge ' + (map[role] || "blue") + '">' + esc(roleLabel(role)) + "</span>";
-  }
-  function userCard(u) {
-    const mgr = canManageUsers();
-    return '<div class="user-card card card-pad">' +
-      '<div class="row" style="gap:12px;align-items:flex-start">' + leadAvatar(u.name) +
-      '<div class="grow"><div class="lead-card-name">' + esc(u.name) + (u.active === false ? ' <span class="dim tiny">(inactive)</span>' : "") + "</div>" +
-      '<div class="dim tiny">' + esc(u.email || "") + (u.agency ? " · " + esc(u.agency) : "") + "</div>" +
-      '<div class="row mt-8" style="gap:6px;flex-wrap:wrap">' + userBadge(u.role) +
-      (u.prc ? '<span class="chip">PRC ' + esc(u.prc) + (u.prcVerified ? ' <span style="color:#34C77B">verified</span>' : "") + "</span>" : "") +
-      (u.resa ? '<span class="chip">' + esc(u.resa) + "</span>" : "") +
-      (u.broker ? '<span class="chip">Under ' + esc(userName(u.broker) || "Broker") + "</span>" : "") + "</div></div>" +
-      (mgr ? '<button class="icon-btn btn-sm" data-user-edit="' + esc(u.id) + '" title="Edit">' + icon("edit", 14) + "</button>" : "") +
-      (mgr ? '<button class="icon-btn btn-sm danger" data-user-del="' + esc(u.id) + '" title="Delete">' + icon("trash", 14) + "</button>" : "") +
-      "</div></div>";
-  }
   /* Licence checks (agent websites, migration 0015): a Super Admin records what they checked on the
    * PRC record. An agent's or broker's public page needs a current one. */
   let licenceChecks = {};
@@ -17032,117 +16812,18 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   let peopleTabBack = "";
   function renderUsers() {
     if (!canManageUsers()) return '<section class="users-access"><div class="hero"><div><h1>Users & Access</h1></div></div><div class="card card-pad empty">' + icon("shield", 40) + "<h3>Super Admin only</h3><p>Only a Super Admin may see and change who can sign in.</p></div></section>";
-    const cloudMode = (SB && currentUser && currentUser.id) || (currentUser && currentUser.demo);
-    if (cloudMode) {
-      const other = { log: ["audit-log", auditLogCard], roles: ["role-matrix", roleMatrixCard, "What each role may do"], announce: ["announce", announceCard], routing: ["routing", routingCard], person: ["person-find", personCard, "What we keep about a person"], reviews: ["reviews", reviewsCard] }[state.usersTab];
-      const hero = (words, actions) => '<section class="users-access office-clients' + (other ? " office-narrow" : "") + '"><div class="hero"><div><h1>' + words + "</h1><p></p></div>" + (actions ? '<div class="actions">' + actions + "</div>" : "") + "</div>";
-      if (other) return (other[2] ? hero(other[2], '<button type="button" class="btn btn-ghost" data-users-tab="' + (peopleTabBack || "approved") + '">' + icon("back", 16) + " Back to people</button>") : hero("Users &amp; Access", "")) + '<div id="' + other[0] + '">' + other[1]() + "</div></section>";
-      if (["pending", "approved", "rejected", "all"].indexOf(state.usersTab) < 0) state.usersTab = "pending";
-      const tab = peopleTabBack = state.usersTab, n = s => remoteProfiles.filter(u => s === "all" || u.registration_status === s).length;
-      const asked = passwordResetRequests.filter(r => r.user_id);
-      return hero("Users &amp; Access", '<button type="button" class="btn btn-ghost" data-cloud-user-new>' + icon("plus", 15) + " Add a person</button>" +
-        moreActions('<button type="button" class="btn btn-ghost" data-users-tab="roles">' + icon("key", 15) + ' What each role may do</button>' + (roleIs("super-admin") ? '<button type="button" class="btn btn-ghost" data-users-tab="person">' + icon("search", 15) + " What we keep about a person</button>" : ""))) +
-        (asked.length ? '<section class="office-rows" id="users-resets"><h2>Forgot their password <span>' + asked.length + "</span></h2><ul>" + asked.map(r => '<li class="office-ask"><div class="office-row-top"><b>' + esc(r.full_name || r.email) + '</b></div><p class="office-row-sub">' + esc(r.email) + '</p><div class="office-buttons"><button type="button" class="btn btn-ghost" data-reset-request="' + esc(r.user_id) + '">' + icon("key", 15) + ' Make a new password</button><button type="button" class="btn btn-ghost" data-cancel-reset-request="' + esc(r.user_id) + '">Not needed</button></div></li>').join("") + "</ul></section>" : "") +
-        (remoteProfiles.length ? recordsPaint().shows("Which people to show", "data-users-tab", tab, DESK.PEOPLE_SHOWS.map(s => [s[0], s[1], n(s[0])])) : "") +
-        (remoteProfiles.length > 6 || userFiltQ || userFiltRole ? '<div class="office-look"><label class="field"><span>Search</span><input class="input" id="users-search" type="search" placeholder="Name, email or company" autocomplete="off" value="' + esc(userFiltQ) + '"></label><label class="field"><span>Role</span><select class="input" id="users-role-filter"><option value="">Every role</option>' + ROLES.map(r => '<option value="' + esc(r.value) + '"' + (r.value === userFiltRole ? " selected" : "") + ">" + esc(r.label) + "</option>").join("") + "</select></label></div>" : "") +
-        '<div id="people-results">' + peopleResultsHTML() + "</div></section>";
-    }
-    const users = state.users || [];
-    const brokers = brokerUsers();
-    const agents = agentUsers();
-    let html = '<section class="users-access"><div class="hero"><div><h1>Users &amp; Access</h1><p>Manage platform roles, PRC licenses (RA 9646), RESA accreditation, and broker&ndash;agent supervision.</p></div>' +
-      '<div class="actions"><button class="btn btn-primary" data-user-new>' + icon("plus", 15) + " Add User</button></div></div>";
-    html += '<div class="ls-stat-row">' +
-      lsStat("Total users", users.length) + lsStat("Brokers", brokers.length) + lsStat("Agents", agents.length) +
-      lsStat("Owners", users.filter(u => u.role === "owner").length) + lsStat("Buyers/Clients", users.filter(u => u.role === "buyer").length) + lsStat("Sellers/Developers", users.filter(u => u.role === "seller").length) + "</div>";
-    html += '<div class="user-grid mt-16">' + (users.length ? paginateRows(users, "users").map(userCard).join("") : '<div class="card card-pad empty">No users yet.</div>') + "</div>" + paginationBar("users");
-    html += '<div class="notice-banner mt-16">' + icon("shield", 14) + ' <span>Per RA 9646 (Real Estate Service Act), real estate <b>agents</b> must operate under a licensed <b>broker</b>. Broker PRC license numbers and RESA accreditation are shown on listings and agent profiles for DHSUD/PRC advertising compliance.</span></div>';
-    return html + '</section>';
-  }
-  function openUserEditor(id) {
-    if (!canManageUsers()) { toast("You don't have permission to manage users", "err"); return; }
-    closeUserModal();
-    const u = id ? (state.users || []).find(x => x.id === id) || {} : {};
-    const roleOpts = ROLES.map(r => '<option value="' + r.value + '"' + (u.role === r.value ? " selected" : "") + ">" + esc(r.label) + "</option>").join("");
-    const brokerOpts = '<option value="">No broker</option>' + brokerUsers().filter(b => b.id !== id).map(b => '<option value="' + esc(b.id) + '"' + (u.broker === b.id ? " selected" : "") + ">" + esc(b.name) + (b.prc ? " · PRC " + esc(b.prc) : "") + "</option>").join("");
-    const body =
-      '<div class="grid grid-2">' +
-      '<div class="field"><label>Full name *</label><input class="input" id="us-name" type="text" value="' + esc(u.name || "") + '" placeholder="e.g. Marco Villanueva"></div>' +
-      '<div class="field"><label>Email *</label><input class="input" id="us-email" type="email" value="' + esc(u.email || "") + '" placeholder="user@esrealty.ph"></div>' +
-      '<div class="field"><label>Role</label><select class="input" id="us-role">' + roleOpts + "</select></div>" +
-      '<div class="field"><label>Agency / company</label><input class="input" id="us-agency" type="text" value="' + esc(u.agency || "") + '" placeholder="e.g. Villanueva & Co."></div>' +
-      '<div class="field"><label>PRC license no. (brokers)</label><input class="input" id="us-prc" type="text" value="' + esc(u.prc || "") + '" placeholder="12-digit PRC license"><div class="field-hint">Required for brokers per RA 9646. Format: 12-digit PRC number.</div></div>' +
-      '<div class="field"><label>RESA accreditation no.</label><input class="input" id="us-resa" type="text" value="' + esc(u.resa || "") + '" placeholder="e.g. RESA-2024-0881"></div>' +
-      '<div class="field"><label>Supervising broker (agents)</label><select class="input" id="us-broker">' + brokerOpts + "</select></div>" +
-      '<div class="field"><label>Status</label><label class="ms-chk"><input type="checkbox" id="us-active"' + (u.active !== false ? " checked" : "") + "> Account active</label></div>" +
-      "</div>" +
-      (id && u.role === "broker" && !prcValid(u.prc) ? '<div class="notice-banner err mt-8">' + icon("shield", 14) + " This broker has no valid PRC license on file — required for compliance.</div>" : "") +
-      '<div class="notice-banner mt-8">' + icon("shield", 14) + " Demo note: data is stored locally in your browser. PRC numbers are self-entered; PH has no public verification API.</div>";
-    const ov = document.createElement("div");
-    ov.className = "modal-overlay"; ov.id = "us-modal";
-    ov.setAttribute("data-edit-id", id || "");
-    ov.innerHTML = '<div class="modal-card modal-card-wide"><div class="modal-head"><h3>' + (id ? "Edit User" : "Add User") + '</h3><button class="icon-btn" data-user-cancel title="Close">&times;</button></div>' +
-      '<div class="modal-body" style="max-height:70vh;overflow:auto">' + body + "</div>" +
-      '<div class="modal-foot"><button class="btn btn-ghost" data-user-cancel>Cancel</button><button class="btn btn-primary" data-user-save>' + icon("check", 15) + " Save User</button></div></div>";
-    document.body.appendChild(ov);
-    ov.addEventListener("click", e => { if (e.target === ov) closeUserModal(); });
-  }
-  function closeUserModal() { const m = $("#us-modal"); if (m) m.remove(); }
-  function userSaveForm() {
-    const $v = id => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
-    const name = $v("us-name"), email = $v("us-email");
-    if (!name || !email) {
-      if (!name) fieldInErr("us-name", "Full name is required");
-      if (!email) fieldInErr("us-email", "Email is required");
-      return;
-    }
-    const role = $v("us-role") || "buyer", prc = $v("us-prc"), broker = $v("us-broker");
-    if (role === "broker" && !prcValid(prc)) { fieldInErr("us-prc", "A valid 6–7 digit or 12-digit PRC license is required for brokers"); return; }
-    if (role === "agent" && !broker) { fieldInErr("us-broker", "Choose the broker they work under"); return; }
-    const m = $("#us-modal");
-    const editId = m ? (m.getAttribute("data-edit-id") || "") : "";
-    const rec = editId ? ((state.users || []).find(x => x.id === editId) || {}) : {};
-    rec.id = rec.id || ("u-" + Date.now().toString(36));
-    rec.name = name; rec.email = email;
-    rec.role = role;
-    rec.agency = $v("us-agency");
-    rec.prc = prc;
-    rec.prcVerified = rec.prc ? prcValid(rec.prc) : false;
-    rec.resa = $v("us-resa");
-    rec.broker = broker;
-    rec.active = $("#us-active") ? $("#us-active").checked : true;
-    rec.updatedAt = new Date().toISOString();
-    if (!rec.createdAt) rec.createdAt = rec.updatedAt;
-    if (!state.users) state.users = [];
-    const idx = state.users.findIndex(x => x.id === rec.id);
-    if (idx >= 0) state.users[idx] = rec; else state.users.push(rec);
-    closeUserModal();
-    save(); render();
-    toast(editId ? "User updated" : "User added");
-  }
-  async function userDeleteForm(id) {
-    if (!canManageUsers()) { toast("You don't have permission to manage users", "err"); return; }
-    const u = (state.users || []).find(x => x.id === id);
-    if (!u) { toast("User not found", "err"); return; }
-    const me = currentUser ? String(currentUser.email || "").toLowerCase() : "";
-    if (me && String(u.email || "").toLowerCase() === me) { toast("You can't delete your own account", "err"); return; }
-    const linkedOwner = u.pmsOwnerId ? (pms().owners || []).find(o => o.id === u.pmsOwnerId) : null;
-    if (linkedOwner && !allowPmsOwnerDeletion(linkedOwner)) return;
-    const linked = u.pmsOwnerId || u.pmsTenantId;
-    const note = u.pmsOwnerId ? " The linked Property Management owner will also be deleted." : (linked ? " This user is linked to a PMS record." : "");
-    if (!(await confirmModal({ title: "Delete user", message: "Delete " + (u.name || u.email) + "? Their login and access will be removed." + note, danger: true, confirmLabel: "Delete" }))) return;
-    state.users = (state.users || []).filter(x => x.id !== id);
-    let auth = [];
-    try { auth = JSON.parse(localStorage.getItem("esrealty_users") || "[]"); } catch (e) {}
-    const em = String(u.email || "").toLowerCase();
-    auth = auth.filter(x => String(x.email || "").toLowerCase() !== em);
-    localStorage.setItem("esrealty_users", JSON.stringify(auth));
-    if (u.pmsOwnerId) {
-      const owner = (pms().owners || []).find(o => o.id === u.pmsOwnerId);
-      if (owner) { owner.archived = true; owner.accountStatus = "deleted"; owner.updatedAt = Date.now(); }
-    }
-    save(); render();
-    toast("User deleted");
+    const other = { log: ["audit-log", auditLogCard], roles: ["role-matrix", roleMatrixCard, "What each role may do"], announce: ["announce", announceCard], routing: ["routing", routingCard], person: ["person-find", personCard, "What we keep about a person"], reviews: ["reviews", reviewsCard] }[state.usersTab];
+    const hero = (words, actions) => '<section class="users-access office-clients' + (other ? " office-narrow" : "") + '"><div class="hero"><div><h1>' + words + "</h1><p></p></div>" + (actions ? '<div class="actions">' + actions + "</div>" : "") + "</div>";
+    if (other) return (other[2] ? hero(other[2], '<button type="button" class="btn btn-ghost" data-users-tab="' + (peopleTabBack || "approved") + '">' + icon("back", 16) + " Back to people</button>") : hero("Users &amp; Access", "")) + '<div id="' + other[0] + '">' + other[1]() + "</div></section>";
+    if (["pending", "approved", "rejected", "all"].indexOf(state.usersTab) < 0) state.usersTab = "pending";
+    const tab = peopleTabBack = state.usersTab, n = s => remoteProfiles.filter(u => s === "all" || u.registration_status === s).length;
+    const asked = passwordResetRequests.filter(r => r.user_id);
+    return hero("Users &amp; Access", '<button type="button" class="btn btn-ghost" data-cloud-user-new>' + icon("plus", 15) + " Add a person</button>" +
+      moreActions('<button type="button" class="btn btn-ghost" data-users-tab="roles">' + icon("key", 15) + ' What each role may do</button>' + (roleIs("super-admin") ? '<button type="button" class="btn btn-ghost" data-users-tab="person">' + icon("search", 15) + " What we keep about a person</button>" : ""))) +
+      (asked.length ? '<section class="office-rows" id="users-resets"><h2>Forgot their password <span>' + asked.length + "</span></h2><ul>" + asked.map(r => '<li class="office-ask"><div class="office-row-top"><b>' + esc(r.full_name || r.email) + '</b></div><p class="office-row-sub">' + esc(r.email) + '</p><div class="office-buttons"><button type="button" class="btn btn-ghost" data-reset-request="' + esc(r.user_id) + '">' + icon("key", 15) + ' Make a new password</button><button type="button" class="btn btn-ghost" data-cancel-reset-request="' + esc(r.user_id) + '">Not needed</button></div></li>').join("") + "</ul></section>" : "") +
+      (remoteProfiles.length ? recordsPaint().shows("Which people to show", "data-users-tab", tab, DESK.PEOPLE_SHOWS.map(s => [s[0], s[1], n(s[0])])) : "") +
+      (remoteProfiles.length > 6 || userFiltQ || userFiltRole ? '<div class="office-look"><label class="field"><span>Search</span><input class="input" id="users-search" type="search" placeholder="Name, email or company" autocomplete="off" value="' + esc(userFiltQ) + '"></label><label class="field"><span>Role</span><select class="input" id="users-role-filter"><option value="">Every role</option>' + ROLES.map(r => '<option value="' + esc(r.value) + '"' + (r.value === userFiltRole ? " selected" : "") + ">" + esc(r.label) + "</option>").join("") + "</select></label></div>" : "") +
+      '<div id="people-results">' + peopleResultsHTML() + "</div></section>";
   }
   let usersHooked = false;
   function demoCloudProfiles() {
@@ -17453,16 +17134,6 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         $$("[data-rt-town-person]").forEach(c => { c.checked = ids.indexOf(c.value) >= 0; });
       });
       document.addEventListener("click", e => {
-        const nw = e.target.closest("[data-user-new]");
-        if (nw) { openUserEditor(); return; }
-        const ed = e.target.closest("[data-user-edit]");
-        if (ed) { openUserEditor(ed.getAttribute("data-user-edit")); return; }
-        const sv = e.target.closest("[data-user-save]");
-        if (sv) { userSaveForm(); return; }
-        const cc = e.target.closest("[data-user-cancel]");
-        if (cc) { closeUserModal(); return; }
-        const dl = e.target.closest("[data-user-del]");
-        if (dl) { userDeleteForm(dl.getAttribute("data-user-del")); return; }
         const access = e.target.closest("[data-profile-action]");
         if (access) { setCloudProfileAccess(access.getAttribute("data-profile-id"), access.getAttribute("data-profile-action")); return; }
         if (e.target.closest("[data-person-export]")) { personExport(); return; }
@@ -17979,7 +17650,6 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   ];
   const TX_STAGE_ORDER = ["reservation", "cts", "doas", "done"];
   function txStageCfg(s) { return TX_STAGES.find(x => x.value === s) || TX_STAGES[0]; }
-  function txStatusBadge(s) { const c = txStageCfg(s); return '<span class="badge ' + c.color + '">' + c.label + "</span>"; }
   function txDocChecklist() {
     return [
       { k: "id", label: "Valid government-issued ID (buyer & seller)" },
@@ -19150,8 +18820,6 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         if (e.target.closest("[data-com-back]")) { state.comPick = null; save(); render(); return; }
         const more = e.target.closest("#com-results [data-rows-more]");
         if (more) { rowsShown[more.getAttribute("data-rows-more")] = true; splitRedraw("#com-results", "commission", comRowsHTML()); return; }
-        const tl = e.target.closest("[data-tl-toggle]");
-        if (tl) { toggleLang(); return; }
         const dv = e.target.closest("[data-dev-open]");
         if (dv) { state.devPick = dv.getAttribute("data-dev-open"); splitPick("#dev-results", "developers", devResultsHTML); return; }
         if (e.target.closest("[data-dev-back]")) { state.devPick = null; save(); render(); return; }
@@ -19180,8 +18848,6 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         if (cc) { const m = $("#cmp-modal"); if (m) m.remove(); return; }
         const ccs = e.target.closest("[data-comp-save]");
         if (ccs) { saveComplianceRecord(); return; }
-        const crarn = e.target.closest("[data-comp-run-all]");
-        if (crarn) { complianceRunAll(false); return; }
         const capr = e.target.closest("[data-comp-approve]");
         if (capr) { const hit = complianceStepAt(capr.getAttribute("data-comp-approve")); if (hit) complianceResolveStep(hit.r, hit.step, "approved"); return; }
         const crej = e.target.closest("[data-comp-reject]");
@@ -20045,11 +19711,6 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       portalLoadedKey = "";
       render();
     } catch (e) { toast("Your question was not sent: " + esc(friendlyErr(e.message)), "err"); }
-  }
-  function listingMarketCopy(l) {
-    const d = l.description || "";
-    const ppsm = listingPriceSqm(l);
-    return (l.title || "") + "\n" + listingDisplayPrice(l) + (ppsm ? " (" + C.money(Math.round(ppsm)) + "/sqm)" : "") + "\n" + [l.barangay, l.city, l.province].filter(Boolean).join(", ") + "\n" + (l.lotArea ? "Lot: " + l.lotArea + " sqm" : "") + (l.floorArea ? " Floor: " + l.floorArea + " sqm" : "") + "\n" + (d ? d + "\n" : "") + "More: " + location.origin + "/listing/" + encodeURIComponent(l.id) + "\n#RealEstatePH #ForSale";
   }
 
   /* ================= TEST HELPERS ================= */

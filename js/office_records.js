@@ -232,7 +232,16 @@
     return { row: row, rowList: rowList, shows: shows, steps: steps, figures: figures, next: next, shares: shares };
   }
 
-  return { STEPS: STEPS, stepAt: stepAt, saleNext: saleNext, saleFlag: saleFlag, SALE_SHOWS: SALE_SHOWS, saleShow: saleShow, saleGroups: saleGroups,
+  /* What the server holds wins. A field only this device knows stays, and so does a row that never reached the server;
+   * a row the server once gave out (its id is a server id) and no longer has is gone. */
+  function fromServer(here, there) {
+    var mine = {}, has = {};
+    (here || []).forEach(function (r) { if (r && r.id) mine[r.id] = r; });
+    var out = (there || []).map(function (r) { has[r.id] = 1; return Object.assign({}, mine[r.id], r); });
+    return out.concat((here || []).filter(function (r) { return r && r.id && !has[r.id] && !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(r.id); }));
+  }
+
+  return { fromServer: fromServer, STEPS: STEPS, stepAt: stepAt, saleNext: saleNext, saleFlag: saleFlag, SALE_SHOWS: SALE_SHOWS, saleShow: saleShow, saleGroups: saleGroups,
     payGroups: payGroups, payNext: payNext, LISTING_SHOWS: LISTING_SHOWS, listingLook: listingLook, listingIn: listingIn, listingCounts: listingCounts, listingNext: listingNext,
     RENT_GROUPS: RENT_GROUPS, rentIn: rentIn, rentFlag: rentFlag, rentNext: rentNext, homeFlag: homeFlag, homeNext: homeNext, REPAIR_GROUPS: REPAIR_GROUPS, repairIn: repairIn, repairNext: repairNext, grouped: grouped, AD_GROUPS: AD_GROUPS, adIn: adIn, adFlag: adFlag, adNext: adNext, stockWords: stockWords,
     UNIT_SHOWS: UNIT_SHOWS, unitState: unitState, unitNext: unitNext, unitFlag: unitFlag, minutes: minutes, plural: plural, painter: painter };
