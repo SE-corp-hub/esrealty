@@ -353,14 +353,14 @@
   },
   {
    "month": "2026-12",
-   "generatedOn": "2026-12-01",
-   "records": 490,
-   "matchRate": 0.927,
+   "generatedOn": "2026-12-18",
+   "records": 487,
+   "matchRate": 0.926,
    "bySource": {
     "bdo": {
      "status": "ok",
-     "observedOn": "2026-10-10",
-     "kept": 95
+     "observedOn": "2026-12-18",
+     "kept": 93
     },
     "bpi": {
      "status": "ok",
@@ -370,7 +370,7 @@
     "pagibig": {
      "status": "ok",
      "observedOn": "2026-12-01",
-     "kept": 382
+     "kept": 381
     },
     "securitybank": {
      "status": "skipped",
@@ -387,8 +387,8 @@
     {
      "town": "BATANGAS CITY",
      "kind": "built",
-     "n": 21,
-     "medianPricePerSqm": 22604
+     "n": 20,
+     "medianPricePerSqm": 22564
     },
     {
      "town": "BATANGAS CITY",
@@ -409,12 +409,6 @@
      "medianPricePerSqm": 13563
     },
     {
-     "town": "CALACA",
-     "kind": "vacant",
-     "n": 1,
-     "medianPricePerSqm": 10000
-    },
-    {
      "town": "LAUREL",
      "kind": "vacant",
      "n": 11,
@@ -423,19 +417,19 @@
     {
      "town": "LEMERY",
      "kind": "built",
-     "n": 2,
-     "medianPricePerSqm": 12285
+     "n": 1,
+     "medianPricePerSqm": 20014
     },
     {
      "town": "LIPA CITY",
      "kind": "built",
-     "n": 117,
-     "medianPricePerSqm": 23203
+     "n": 116,
+     "medianPricePerSqm": 23934
     },
     {
      "town": "LIPA CITY",
      "kind": "vacant",
-     "n": 49,
+     "n": 48,
      "medianPricePerSqm": 5750
     },
     {
@@ -471,8 +465,8 @@
     {
      "town": "ROSARIO",
      "kind": "built",
-     "n": 7,
-     "medianPricePerSqm": 15813
+     "n": 6,
+     "medianPricePerSqm": 16747
     },
     {
      "town": "SAN JOSE",
@@ -513,8 +507,8 @@
     {
      "town": "STO. TOMAS CITY",
      "kind": "built",
-     "n": 138,
-     "medianPricePerSqm": 29824
+     "n": 139,
+     "medianPricePerSqm": 29718
     },
     {
      "town": "STO. TOMAS CITY",
@@ -525,7 +519,7 @@
     {
      "town": "TAAL",
      "kind": "built",
-     "n": 5,
+     "n": 7,
      "medianPricePerSqm": 30577
     },
     {
@@ -542,10 +536,10 @@
     }
    ],
    "accuracy": {
-    "house_lot": 0.067,
-    "vacant_lot": 0.375
+    "house_lot": 0.084,
+    "vacant_lot": 0.125
    },
-   "accuracyCalculationVersion": "2026.11.2"
+   "accuracyCalculationVersion": "2026.12.1"
   }
  ]
 }

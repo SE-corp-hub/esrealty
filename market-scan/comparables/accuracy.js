@@ -17,12 +17,19 @@
  * error - because one subdivision can supply half the records (47 Plantacion
  * Meridienne lots in Oct 2026) and would otherwise decide the answer alone.
  *
+ * Fair test. The guide corrects its land from bank prices in the same barangay
+ * (places.js), so each price is LEFT OUT of its own correction before the guide
+ * is compared with it. "nearby" is the result where other prices were found
+ * nearby; "elsewhere" is the guide with no such help, on every price, which is
+ * what to expect in a barangay where no bank is selling.
+ *
  * Nothing here changes a price. Problems go to the run report, and the monthly
  * workflow raises them in its issue for a person to review (plan stage F). */
 
 const fs = require("fs"), path = require("path");
 const ROOT = path.resolve(__dirname, "../..");
 const { projectKey, distinctive } = require("./match.js");
+const places = require("./places.js");
 const args = process.argv.slice(2);
 const arg = (k, d) => { const i = args.indexOf("--" + k); return i >= 0 ? args[i + 1] : d; };
 
@@ -56,12 +63,16 @@ function summarise(rows) {
   rows.forEach(x => { (clusters[x.cluster] = clusters[x.cluster] || []).push(x.err); });
   const cm = Object.values(clusters).map(median);
   /* likelySale: error against price x (1 + BANK_GAP), the figure the guide aims
-     at; inBand: share of bank prices inside the guide's own range; within20:
+     at; inBand: share of likely sale prices inside the guide's own range, which is
+     drawn around that same figure; within20:
      share of records within 20% of the likely sale price */
   const ls = rows.map(x => x.model / (x.r.price * (1 + BANK_GAP)) - 1);
+  const inside = x => x.low != null && x.r.price * (1 + BANK_GAP) >= x.low && x.r.price * (1 + BANK_GAP) <= x.high;
+  /* the same share with every development counted once, so 45 lots of one estate cannot carry it */
+  const shares = Object.values(rows.reduce((m, x) => { (m[x.cluster] = m[x.cluster] || []).push(inside(x) ? 1 : 0); return m; }, {})).map(v => v.reduce((a, b) => a + b, 0) / v.length);
   return { n: rows.length, projects: cm.length, projectWeightedMedian: r3(median(cm)), median: r3(median(rows.map(x => x.err))), medianAbs: r3(median(rows.map(x => Math.abs(x.err)))),
     likelySale: { median: r3(median(ls)), medianAbs: r3(median(ls.map(Math.abs))), within20: r3(ls.filter(v => Math.abs(v) <= 0.20).length / (ls.length || 1)) },
-    inBand: r3(rows.filter(x => x.low != null && x.r.price >= x.low && x.r.price <= x.high).length / (rows.length || 1)) };
+    inBand: r3(rows.filter(inside).length / (rows.length || 1)), inBandByProject: r3(shares.reduce((a, b) => a + b, 0) / (shares.length || 1)) };
 }
 
 async function accuracy(opts) {
@@ -75,14 +86,35 @@ async function accuracy(opts) {
     if (["vacant_lot", "house_lot", "townhouse"].indexOf(r.kind) < 0) continue;
     const type = r.kind === "vacant_lot" ? "vacant_lot" : "house_lot";
     const e = await EST.estimate({
-      purpose: "selling", type, municipality: r.municipality, barangay: r.barangay,
+      skipPlaceCheck: true, purpose: "selling", type, municipality: r.municipality, barangay: r.barangay,
       streetKey: r.streetKey || "", allOther: !r.streetKey, classification: "RR", area: r.lotArea,
       saleContext: "private-resale", landMethod: "factor", features: [],
       floorArea: r.floorArea || 0, construction: "mixed_chb", floors: "1", ageBand: "6-10"
     });
     if (!e || e.available === false || !(e.total > 0)) { skipped.push({ id: r.id, reason: (e && e.reason) || "no estimate" }); continue; }
-    rows.push({ r, kind: type, err: e.total / r.price - 1, model: e.total, low: e.low, high: e.high, cluster: type + "|" + r.municipality + "|" + projectKey(r, known) });
+    rows.push({ r, e, kind: type, cluster: type + "|" + r.municipality + "|" + projectKey(r, known) });
   }
+  const cfg = (await EST.loadData()).config, refFile = path.join(dir, "land-references.json"), refRows = [];
+  const today = opts.today || new Date().toISOString().slice(0, 10);
+  if (fs.existsSync(refFile)) for (const r of places.referenceRecords(JSON.parse(fs.readFileSync(refFile, "utf8")), today)) {
+    const e = await EST.estimate({ skipPlaceCheck: true, purpose: "selling", type: "vacant_lot", municipality: r.municipality, barangay: r.barangay, streetKey: r.streetKey || "", classification: "RR", area: r.lotArea, saleContext: "private-resale", landMethod: "factor", features: [] });
+    if (e && e.total > 0) refRows.push({ r, e, kind: "vacant_lot", cluster: "vacant_lot|" + r.municipality + "|" + projectKey(r, known) });
+  }
+  /* opts.skipNearby: the guide without the nearby check, for tests of the arithmetic */
+  const used = !opts.skipNearby && !!(cfg.townCalibration && cfg.townCalibration.places);
+  /* the correction is measured on land before the town factor, which it replaces */
+  const landOf = x => x.e.landValue / (x.e.townCalibration ? x.e.townCalibration.factor : 1);
+  const evidence = rows.concat(refRows).filter(x => x.e.source.depth <= 2 && (x.r.matchLevel === "street" || x.r.matchLevel === "barangay")).map(x => ({ x, kind: x.kind, place: places.placeKey(x.r), street: x.r.streetKey || "", project: x.cluster, n: x.r.n || 1, res: places.residual(x.r.price, landOf(x), x.e.improvement) }));
+  const mine = new Map(evidence.map(v => [v.x, v]));
+  rows.forEach(x => {
+    const me = mine.get(x), near = used && me ? places.factorFrom(evidence.filter(o => o !== me && o.kind === me.kind && o.place === me.place), me.street) : null;
+    x.plain = { r: x.r, cluster: x.cluster, model: x.e.total, low: x.e.low, high: x.e.high, err: x.e.total / x.r.price - 1 };
+    x.nearby = !!near;
+    x.model = near ? Math.round(landOf(x) * near.factor) + x.e.improvement : x.e.total;
+    const rng = EST.core.rangeFactors(cfg, x.kind, "residential", x.e.source.depth, x.nearby);
+    x.low = Math.round(x.model * rng.lowFactor); x.high = Math.round(x.model * rng.highFactor);
+    x.err = x.model / x.r.price - 1;
+  });
 
   const byKind = {}, byTown = {}, bySource = {}, clusters = {};
   rows.forEach(x => {
@@ -94,11 +126,11 @@ async function accuracy(opts) {
   const bySize = {};
   (byKind.house_lot || []).forEach(x => { const k = sizeBand(x.r.floorArea || 0); (bySize[k] = bySize[k] || []).push(x); });
   const report = {
-    note: "Value Guide vs this month's bank listings (market-scan/comparables/accuracy.js). error = guide / bank price - 1. Bank 'as is' prices usually sit below resale, so +0% to +25% is expected; the guide aims at a likely sale price, taken as the bank price x 1.10 (likelySale). Headline = project-weighted median. inBand = share of bank prices inside the guide's own range. Report only: nothing here changes a price.",
-    generatedOn: opts.today || new Date().toISOString().slice(0, 10),
+    note: "Value Guide vs this month's bank listings (market-scan/comparables/accuracy.js). error = guide / bank price - 1. Bank 'as is' prices usually sit below resale, so +0% to +25% is expected; the guide aims at a likely sale price, taken as the bank price x 1.10 (likelySale). Headline = project-weighted median. inBand = share of likely sale prices (bank price x 1.10) inside the guide's own range. Every price is left out of its own check against prices nearby; nearby = places where other prices were found, elsewhere = the guide without that check. Report only: nothing here changes a price.",
+    generatedOn: today,
     snapshotMonth: snap.month,
     calculationVersion: null,
-    overall: Object.fromEntries(Object.keys(byKind).sort().map(k => [k, summarise(byKind[k])])),
+    overall: Object.fromEntries(Object.keys(byKind).sort().map(k => [k, Object.assign(summarise(byKind[k]), used ? { nearby: summarise(byKind[k].filter(x => x.nearby)), elsewhere: summarise(byKind[k].map(x => x.plain)) } : {})])),
     byTown: Object.keys(byTown).sort().map(k => { const [town, kind] = k.split("|"); return Object.assign({ town, kind }, summarise(byTown[k])); }),
     bySource: Object.fromEntries(Object.keys(bySource).sort().map(k => [k, summarise(bySource[k])])),
     bySize: SIZE_BANDS.map(b => b[1]).filter(k => bySize[k]).map(k => Object.assign({ band: k }, summarise(bySize[k]))),
@@ -144,7 +176,8 @@ if (require.main === module) {
     const pct = v => v == null ? "-" : (v >= 0 ? "+" : "") + (v * 100).toFixed(1) + "%";
     Object.keys(report.overall).forEach(k => {
       const o = report.overall[k];
-      console.log(k.padEnd(11) + " n=" + o.n + " projects=" + o.projects + "  project-weighted " + pct(o.projectWeightedMedian) + "  plain median " + pct(o.median) + "  median |error| " + pct(o.medianAbs));
+      console.log(k.padEnd(11) + " n=" + o.n + " projects=" + o.projects + "  project-weighted " + pct(o.projectWeightedMedian) + "  plain median " + pct(o.median) + "  median |error| " + pct(o.medianAbs) + "  within 20% of likely sale " + pct(o.likelySale.within20) + "  in range " + pct(o.inBand));
+      ["nearby", "elsewhere"].forEach(w => { const q = o[w]; if (q && q.n) console.log("  " + w.padEnd(9) + " n=" + q.n + " projects=" + q.projects + "  project-weighted " + pct(q.projectWeightedMedian) + "  median |error| " + pct(q.medianAbs) + "  likely-sale |error| " + pct(q.likelySale.medianAbs) + "  within 20% " + pct(q.likelySale.within20) + "  in range " + pct(q.inBand)); });
     });
     problems.forEach(p => console.log("PROBLEM " + p));
     const reportFile = arg("report");

@@ -12,7 +12,7 @@ const q = selector => document.querySelector(selector), wait = ms => new Promise
     const selling = await result({});
     check("seller guidance and net proceeds", /You would keep about ₱2\.69 million/.test(q("[data-est-decision] h4").textContent) && /2,685,000/.test(q("[data-est-decision]").textContent));
     const buying = await result({ purpose: "Buying" });
-    check("buyer shares underlying valuation", buying.total === selling.total && q(".sf-est-result-value").textContent === "₱2,352,500");
+    check("buyer shares underlying valuation", buying.total === selling.total && q(".sf-est-result-value").textContent === "₱1,610,000");
     /* 3,000,000 + transfer 15,000 + LRA registration 14,646 (the
        fee schedule since 2026-11, not the old flat 0.1%). */
     check("buyer acquisition budget is distinct", /You would pay about ₱3\.03 million in all/.test(q("[data-est-decision] h4").textContent) && /3,029,646/.test(q("[data-est-decision]").textContent));

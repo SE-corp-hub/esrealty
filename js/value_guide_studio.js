@@ -123,7 +123,7 @@
     function street() {
       var s = host.streets(), town = titleCase(est.municipality), barangay = titleCase(est.barangay), base = est.barangay && est.muniData ? host.rateFor(est.classification || "RR") : null;
       var open = '<div class="sf-est-field sf-est-span2 sf-est-street-field" data-vg-street role="group" aria-labelledby="vgs-street-label"><span class="sf-est-label" id="vgs-street-label">Which street?</span>';
-      var usual = base && base.depth === 2 ? "the usual rate in " + barangay : base && base.depth === 4 ? "the middle rate of the province" : "the middle rate of " + (town || "the town");
+      var usual = base && base.depth === 2 ? "the usual rate in " + barangay : base && base.depth === 4 ? "the middle rate of the province" : base && s.kind === "many" && s.list.some(function (x) { return x.rate > 0; }) ? "the middle rate of the streets in " + barangay : "the middle rate of " + (town || "the town");
       if (s.kind === "one") return open + '<p class="vgs-street-now"><i aria-hidden="true">✓</i><span>One rate covers every street in ' + esc(barangay) + ", so there is nothing to pick.</span></p></div>";
       if (s.kind === "none") return open + '<p class="vgs-street-now"><i aria-hidden="true">✓</i><span>The tax list names no street in ' + esc(barangay) + ", so there is nothing to pick. We use " + esc(usual) + ".</span></p></div>";
       function pick(attr, on, name, small, quiet) { return '<button type="button" class="vgs-pick' + (quiet ? " quiet" : "") + '" ' + attr + ' aria-pressed="' + !!on + '"' + (est.barangay ? "" : " disabled") + "><b>" + esc(name) + "</b>" + (small ? "<small>" + small + "</small>" : "") + "</button>"; }
@@ -546,7 +546,7 @@
     function range(r) {
       var e = r.evidence || {}, what = r.type === "vacant_lot" ? "lots" : "homes";
       return '<p class="sf-est-scenario-range">Plan for anywhere from <b>' + T.short(r.low) + "</b> to <b>" + T.short(r.high) + "</b>.</p>" +
-        '<p class="vgs-hero-note">' + (e.level === "checked" && e.inBand > 0 ? "About " + Math.round(e.inBand * 10) + " in 10 bank and Pag-IBIG " + what + " we checked were priced inside this range. " : "") + "This is a planning guide, not an appraisal or an offer.</p>";
+        '<p class="vgs-hero-note">' + (e.level === "checked" && e.inBand > 0 ? "About " + Math.min(9, Math.round(e.inBand * 10)) + " in 10 bank and Pag-IBIG " + what + " we checked were priced inside this range. " : "") + "This is a planning guide, not an appraisal or an offer.</p>";
     }
     /* Three prices to remember, on one line and in words. What each is called depends on what the reader is doing. */
     function three(r) {

@@ -46,13 +46,18 @@ async function calibrate(opts) {
   const current = fs.existsSync(calFile) ? JSON.parse(fs.readFileSync(calFile, "utf8")) : { towns: {} };
   current.towns = current.towns || {};
   const EST = loadEstimator(root);
+  const nearby = (current.places && current.places.vacant_lot) || {};
 
   const byTown = {};
   const known = [...new Set(snap.records.map(r => distinctive(r.project || "").join(" ")).filter(Boolean))];
   for (const r of snap.records) {
     if (r.kind !== "vacant_lot" || r.carriedOver || !(r.matchLevel === "barangay" || r.matchLevel === "street")) continue;
+    /* a barangay with its own check against prices nearby is already corrected by
+       it, and the town factor is never applied there: its lots stay out, so one
+       estate cannot set the factor for the rest of its town */
+    if (nearby[r.municipality + "|" + r.barangay]) continue;
     const e = await EST.estimate({
-      purpose: "selling", type: "vacant_lot", municipality: r.municipality, barangay: r.barangay,
+      skipPlaceCheck: true, purpose: "selling", type: "vacant_lot", municipality: r.municipality, barangay: r.barangay,
       streetKey: r.streetKey || "", allOther: !r.streetKey, classification: "RR", area: r.lotArea,
       saleContext: "private-resale", landMethod: "factor", features: []
     });

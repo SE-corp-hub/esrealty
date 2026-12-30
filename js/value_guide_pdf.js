@@ -719,6 +719,7 @@
         !r.factors && rm ? ["Applied land net", fmtNum(rm.net * 100, 2) + "%  (additive)"] : null,
         ["Effective land rate", fmtMoney(r.landPerSqm) + "/sqm"],
         ["Lot area", fmtArea(r.area)],
+        r.placeCalibration ? ["Check against prices nearby", "x " + fmtNum(r.placeCalibration.factor, 3) + "  (" + r.placeCalibration.records + " bank and Pag-IBIG prices " + (r.placeCalibration.level === "street" ? "on this street or subdivision" : "in this barangay") + ", " + r.placeCalibration.month + ")"] : null,
         ["Land value", fmtMoney(r.landValue)],
         multipleDisclosure ? [multipleDisclosure.multipleLabel, "x " + multipleDisclosure.multiple] : null
       ];

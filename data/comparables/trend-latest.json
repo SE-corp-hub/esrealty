@@ -1,6 +1,6 @@
 {
  "note": "Town price trend proposals from the monthly bank and Pag-IBIG medians in history.json (market-scan/comparables/trend.js). A row is shown on the site only with status \"reviewed\"; nothing here indexes a price.",
- "generatedOn": "2026-12-01",
+ "generatedOn": "2026-12-30",
  "latestMonth": "2026-12",
  "monthsOfHistory": 3,
  "rules": {
@@ -20,9 +20,9 @@
    "from": "2026-10",
    "to": "2026-12",
    "first": 22523,
-   "last": 22604,
-   "changePct": 0.004,
-   "annualizedPct": 0.022,
+   "last": 22564,
+   "changePct": 0.002,
+   "annualizedPct": 0.011,
    "status": "proposed",
    "reviewedBy": "",
    "reviewedOn": "",
@@ -39,8 +39,8 @@
     },
     {
      "month": "2026-12",
-     "n": 21,
-     "median": 22604
+     "n": 20,
+     "median": 22564
     }
    ]
   },
@@ -116,9 +116,9 @@
    "from": "2026-10",
    "to": "2026-12",
    "first": 22367,
-   "last": 23203,
-   "changePct": 0.037,
-   "annualizedPct": 0.246,
+   "last": 23934,
+   "changePct": 0.07,
+   "annualizedPct": 0.501,
    "status": "proposed",
    "reviewedBy": "",
    "reviewedOn": "",
@@ -135,8 +135,8 @@
     },
     {
      "month": "2026-12",
-     "n": 117,
-     "median": 23203
+     "n": 116,
+     "median": 23934
     }
    ]
   },
@@ -167,7 +167,7 @@
     },
     {
      "month": "2026-12",
-     "n": 49,
+     "n": 48,
      "median": 5750
     }
    ]
@@ -212,9 +212,9 @@
    "from": "2026-10",
    "to": "2026-12",
    "first": 25813,
-   "last": 29824,
-   "changePct": 0.155,
-   "annualizedPct": 1.379,
+   "last": 29718,
+   "changePct": 0.151,
+   "annualizedPct": 1.329,
    "status": "proposed",
    "reviewedBy": "",
    "reviewedOn": "",
@@ -231,8 +231,8 @@
     },
     {
      "month": "2026-12",
-     "n": 138,
-     "median": 29824
+     "n": 139,
+     "median": 29718
     }
    ]
   },
@@ -263,7 +263,7 @@
     },
     {
      "month": "2026-12",
-     "n": 5,
+     "n": 7,
      "median": 30577
     }
    ]
