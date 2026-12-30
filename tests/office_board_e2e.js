@@ -23,7 +23,7 @@ function yearOfRecords() {
   // The first of each month, so that no day is still to come.
   const at = m => new Date(now.getFullYear(), now.getMonth() - m, 1, 0, 30), day = m => { const d = at(m); return d.getFullYear() + "-" + two(d.getMonth() + 1) + "-01"; };
   const towns = ["Lipa City", "Bauan", "Nasugbu", "Batangas City"];
-  S.listings = [0, 1, 2, 3, 4, 5].map(i => ({ id: "b-l" + i, ref: "SEA-" + i, title: "House " + i, type: i % 2 ? "lot-only" : "house-and-lot", dealType: "sale", status: i === 5 ? "sold" : i === 4 ? "reserved" : "available", isPublished: true, city: i === 3 ? "Calamba" : towns[i % 3], province: i === 3 ? "Laguna" : "Batangas", price: 1000000 * (i + 1), photos: [], createdAt: at(i).toISOString(), updatedAt: at(0).toISOString() }));
+  S.listings = [0, 1, 2, 3, 4, 5].map(i => ({ id: "b-l" + i, ref: "SEA-" + i, title: "House " + i, propertyType: i % 2 ? "lot-only" : "house-and-lot", dealType: "sale", status: i === 5 ? "sold" : i === 4 ? "reserved" : "available", isPublished: true, city: i === 3 ? "Calamba" : towns[i % 3], province: i === 3 ? "Laguna" : "Batangas", price: 1000000 * (i + 1), photos: [], createdAt: at(i).toISOString(), updatedAt: at(0).toISOString() }));
   S.listingStats = { "b-l0": { views: 40, inquiries: 2 }, "b-l1": { views: 10, inquiries: 0 } };
   S.leads = []; S.transactions = []; S.portalInquiries = [];
   for (let m = 0; m < 12; m++) for (let j = 0; j <= m % 3; j++) S.leads.push({ id: "b-x" + m + j, ref: "LD-" + m + j, name: "Lead " + m + j, createdAt: at(m).toISOString(), updatedAt: at(m).toISOString(), type: "buyer", status: m > 2 ? (j ? "lost" : "closed") : "contacted", lostReason: "price", source: j ? "facebook" : "referral", listingId: "b-l" + j, phone: "09171234567", activity: [] });
@@ -90,6 +90,7 @@ function fits() {
     for (const [id, has] of [["leads", "newLeads,steps,sources,lost"], ["listings", "where,kinds,looks"], ["rentals", "units,rent"]]) {
       q('[data-board-sheet="' + id + '"]').click(); await wait(250);
       const got = qa(".bd-cards .ch").map(c => c.dataset.ch).join(); bad = fits();
+      if (id === "listings") check("homes by kind, in the words of the listing form", /House & Lot3₱9,000,000 in all/.test(text('[data-ch="kinds"]')) && /Lot Only2/.test(text('[data-ch="kinds"]')), text('[data-ch="kinds"]'));
       check("Results, " + id + ": its charts, and they fit", got.indexOf(has) === 0 && !bad.length, got + " " + bad.slice(0, 4).join(" | "));
     }
     q('[data-board-sheet="sales"]').click(); await wait(200); q("[data-board-print]").click();

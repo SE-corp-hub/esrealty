@@ -3552,21 +3552,21 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
    * person may see. Dates are local days. */
   const BOARD = window.ESREALTY_BOARD, STATS = window.ESREALTY_STATS;
   let boardArrived = "", boardTips = false;
-  function boardPaint() { return BOARD.painter({ esc: esc, icon: icon, money: n => C.money(n) }); }
+  function boardPaint() { if (!boardTips) { boardTips = true; window.ESREALTY_CHARTS.bindTips(document); } return BOARD.painter({ esc: esc, icon: icon, money: n => C.money(n) }); }
   function boardDay(v) { const d = v ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? v + "T00:00:00" : v) : null; return d && !isNaN(d) ? calendarDateKey(d) : ""; }
   function boardTown(city, province, text) { const m = window.ESREALTY_MAP_DATA; return m ? STATS.townOf({ city: city, province: province, text: text }, m.towns) : null; }
   function boardData() {
     const d = { today: calendarDateKey(new Date()), span: state.boardSpan || "month", map: state.boardMap || "" }, homes = {};
     (state.listings || []).forEach(l => { homes[l.id] = l; });
     const at = (id, text) => { const l = homes[id]; return l ? boardTown(l.city, l.province, [l.barangay, l.address].join(" ")) : boardTown("", "", text); };
-    if (navAllowed("leads")) d.leads = leadScope().map(l => ({ on: boardDay(l.createdAt), status: l.status || "new", source: (LEAD_SOURCES.find(x => x[0] === l.source) || [0, l.source || "Not written"])[1], lost: l.status === "lost" ? leadLostLabel(l.lostReason) : "", town: at(l.listingId, [l.preferredLocation, l.propertyInterest, l.propertyLocation].filter(Boolean).join(" ")) }));
+    if (navAllowed("leads")) d.leads = leadScope().map(l => ({ on: boardDay(l.createdAt), status: l.status || "new", source: (LEAD_SOURCES.find(x => x[0] === l.source) || [0, l.source || "Not written"])[1], lost: l.status === "lost" ? leadLostLabel(l.lostReason) : "", town: at(l.listingId, [l.preferredLocation, l.propertyInterest].filter(Boolean).join(" ")) }));
     if (navAllowed("transactions")) {
       d.fees = adminTabAllowed("commission");
       d.pay = { pending: 0, approved: 0, paid: 0 };
       d.sales = transactionScope().filter(t => !t.voided).map(t => {
         const shut = t.stage === "doas" || t.stage === "done", fee = shut && d.fees ? commissionFor(t).gross : 0, st = comPayout(t).status || "pending";
-        if (fee) d.pay[st] += fee;
-        return { on: shut ? boardDay(COMX().closedOn(t)) : "", stage: t.stage || "reservation", value: C.num(t.price, 0), fee: fee, unpaid: st !== "paid", town: at(t.listingId, [t.title, t.propertyAddress].filter(Boolean).join(" ")) };
+        if (fee) d.pay[st] = (d.pay[st] || 0) + fee;
+        return { on: shut ? boardDay(COMX().closedOn(t)) : "", stage: t.stage || "reservation", value: C.num(t.price, 0), fee: fee, unpaid: st !== "paid", town: at(t.listingId, t.title || "") };
       });
     }
     if (officeRentals()) {
@@ -3582,7 +3582,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     }
     if (navAllowed("listings")) {
       const seen = state.listingStats || {};
-      d.listings = (state.listings || []).map(l => ({ on: boardDay(l.createdAt), status: l.status || "available", kind: (LISTING_TYPES.find(x => x[0] === l.type) || [0, l.type || "Not written"])[1], value: l.dealType === "rent" ? 0 : C.num(l.price, 0), town: boardTown(l.city, l.province, [l.barangay, l.address].join(" ")) }));
+      d.listings = (state.listings || []).map(l => ({ on: boardDay(l.createdAt), status: l.status || "available", kind: l.propertyType ? listTypeLabel(l.propertyType) : "Not written", value: l.dealType === "rent" ? 0 : C.num(l.price, 0), town: boardTown(l.city, l.province, [l.barangay, l.address].join(" ")) }));
       d.inquiries = officeInquiries().length;
       d.looks = (state.listings || []).map(l => ({ id: l.id, title: l.title || "No name yet", seen: (seen[l.id] || {}).views || 0, asked: (seen[l.id] || {}).inquiries || 0 })).filter(h => h.seen || h.asked).sort((a, b) => b.seen - a.seen || b.asked - a.asked);
     }
@@ -3613,7 +3613,6 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
   }
   function renderOfficeToday() {
     officeLoad();
-    if (!boardTips) { boardTips = true; window.ESREALTY_CHARTS.bindTips(document); }
     const date = new Date().toLocaleDateString("en-PH", { weekday: "long", month: "long", day: "numeric" });
     // While the lists are on their way, or one never came, a zero would not be true.
     const mine = recordsReal() && records.of === currentUser.id, waiting = recordsReal() && (!mine || (records.busy && !records.at)), gone = mine && !records.busy ? records.failed.filter(j => ["leads", "sales", "commission", "rentals", "listings"].indexOf(j) >= 0) : [];
@@ -19125,7 +19124,6 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     loadTeamPerformance();
     const d = boardData(), closed = closedTransactions().length, open = brokerageLeads().filter(l => l.status !== "lost" && l.status !== "closed").length;
     d.people = resultPeople();
-    if (!boardTips) { boardTips = true; window.ESREALTY_CHARTS.bindTips(document); }
     const paint = boardPaint(), sheet = paint.sheetOf(d, state.boardSheet);
     return '<div class="office-clients office-results"><p class="office-lead-in" data-result>' + esc(DESK.resultWords({ closed: closed, active: brokerageTransactions().length - closed, leads: open })) + ".</p>" + paint.sheet(d, sheet) +
       (sheet === "leads" ? pmsFold("result-from", "What each ad brought", leadSourcesHTML()) : "") + "</div>";
