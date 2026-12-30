@@ -241,6 +241,8 @@
    Home
    ===================================================================== */
 .sf-site .sf-est-hero { background: none; padding: 0 0 var(--pb-gap); }
+/* its own side space: the card must never touch or pass the edge of the window */
+.sf-site .sf-est-hero #sf-estimator.sf-est { padding-inline: var(--sf-gutter); }
 .sf-site .sf-est-hero-grid { max-width: calc(var(--pb-w) + 2 * var(--sf-gutter)); margin: 0 auto; padding: clamp(1.75rem, 1.2rem + 2.4vw, 3.5rem) var(--sf-gutter) clamp(3rem, 2rem + 3vw, 5rem); display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
 .sf-site .sf-est-hero-copy h1 { font-size: clamp(2.25rem, 1.5rem + 3vw, 3.25rem); }
 .sf-site .sf-est-hero #sf-estimator.sf-est .sf-est-card { max-width: var(--pb-w); }
