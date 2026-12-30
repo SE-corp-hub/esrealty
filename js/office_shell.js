@@ -190,12 +190,13 @@
     var lv = { late: 0, today: 1, soon: 2 };
     return out.sort(function (a, b) { return lv[a.level] - lv[b.level] || RANK[a.kind] - RANK[b.kind] || a.order - b.order || a.title.localeCompare(b.title); });
   }
-  function summary(list) {
+  /* part: some records are not here (yet), so an empty day is not a promise. */
+  function summary(list, part) {
     var n = { late: 0, today: 0, soon: 0 };
     list.forEach(function (t) { n[t.level]++; });
     if (!list.length) return "Nothing is waiting for you.";
     var now = n.late + n.today;
-    if (!now) return "Nothing is due today. " + plural(n.soon, "thing is", "things are") + " coming up.";
+    if (!now) return (part ? "" : "Nothing is due today. ") + plural(n.soon, "thing is", "things are") + " coming up.";
     return plural(now, "thing needs", "things need") + " you today" + (n.late ? ", " + (n.late === now ? (now === 1 ? "and it is late" : "all late") : n.late === 1 ? "1 is late" : n.late + " are late") : "") + ".";
   }
 
@@ -276,8 +277,10 @@
     /* figures: {label, value, note, open}. loading: a list that is still being fetched. */
     function today(list, figures, opts) {
       opts = opts || {};
-      return '<div class="office-today"><div class="hero office-hero"><div><h1>' + (fil ? "Ngayon" : "Today") + "</h1><p>" + esc(opts.date || "") + (opts.date ? ". " : "") + esc(summary(list)) + "</p></div></div>" +
-        (list.length ? group("late", "Late", list) + group("today", "Do today", list) + group("soon", "Coming up", list)
+      return '<div class="office-today"><div class="hero office-hero"><div><h1>' + (fil ? "Ngayon" : "Today") + "</h1><p>" + esc(opts.date || "") + (opts.date ? ". " : "") + esc(opts.waiting && !list.length ? (fil ? "Kinukuha ang mga tala mo." : "Getting your records.") : opts.missing && !list.length ? "" : summary(list, opts.waiting || opts.missing)) + "</p></div></div>" +
+        (!list.length && opts.waiting ? '<div class="office-clear" role="status"><b>Getting your records…</b><span>What needs you today shows here in a moment.</span></div>'
+          : !list.length && opts.missing ? '<div class="office-clear"><b>We cannot tell yet what needs you.</b><span>' + esc(opts.missing) + "</span></div>"
+          : list.length ? group("late", "Late", list) + group("today", "Do today", list) + group("soon", "Coming up", list)
           : '<div class="office-clear">' + icon("check", 28) + "<b>You are all caught up.</b><span>New leads, late rent, follow-ups and renewals show here as they come.</span></div>") +
         (opts.note ? '<p class="office-note">' + esc(opts.note) + "</p>" : "") +
         (figures.length ? '<section class="office-group"><h2>' + esc(opts.figuresTitle || "The numbers") + '</h2><div class="office-figures">' + figures.map(function (f) {

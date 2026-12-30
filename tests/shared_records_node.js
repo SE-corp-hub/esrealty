@@ -17,7 +17,7 @@ ok("migration: ad_posts is skipped where it doesn't exist", /if to_regclass\('pu
 ok("app: a save only applies to the version this phone saw", /\.update\(row\)\.eq\("id", row\.id\)\.eq\("updated_at", known\)/.test(app));
 ok("app: leads save through the guard, merging activity", /guardedSave\("crm_leads", row, mergeLeadPayload\)/.test(app) && /merged\.activity = mergeList\(theirs && theirs\.activity, mine && mine\.activity, actKey\)/.test(app));
 ok("app: deals save through the guard, merging documents", /guardedSave\("broker_transactions", \{/.test(app) && /merged\.documents = mergeList\(theirs && theirs\.documents/.test(app));
-ok("app: loads remember the version of each row", /rememberSeen\("crm_leads", data\)/.test(app) && /rememberSeen\("broker_transactions", data\)/.test(app));
+ok("app: loads remember the version of each row", /rememberSeen\("crm_leads", \(data \|\| \[\]\)\.filter/.test(app) && /rememberSeen\("broker_transactions", \(data \|\| \[\]\)\.filter/.test(app));
 ok("app: no plain upsert left for leads or deals", !/SB\.from\("crm_leads"\)\.upsert\(row/.test(app) && !/SB\.from\("broker_transactions"\)\.upsert\(\{/.test(app));
 
 console.log("\nshared_records_node: " + passed + " checks passed");

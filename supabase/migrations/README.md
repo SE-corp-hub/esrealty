@@ -89,6 +89,10 @@ Apply it **before** deploying the `listing-api` function that reads the two new 
 `listing_inquiries` and `push_subscriptions`, temporary passwords from `gen_random_bytes`,
 `listing_previous_price` for published listings only, at most 30 forgot-password requests an hour,
 and the empty table `"es realty"` dropped) follows `0022`. No function deploy depends on it.
+`0025_partner_brokers_presell_buyers.sql` (back-office check, 2026-12-30: partner emails in the
+shared-deals list, a Super Admin may share a listing, the buyer's email on a pre-selling unit, and
+buyers' names on units for Super Admins and the buyer only; everyone else reads
+`presell_unit_board()`) follows `0024`. Apply it **after** the app version with sw.js v105 is live.
 
 ## What the tests run on
 `tests/db/00_supabase_stub.sql` stands in for the Supabase parts the schema uses
