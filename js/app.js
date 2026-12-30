@@ -27,6 +27,8 @@
   /* CRM Autopilot "What next" reasoning (js/agent_next.js) — falls back inline
    * so the raw harness and cold loads never depend on the script. */
   const NEXT = window.ESREALTY_NEXT || null;
+  /* Keeping a signed-in person's records right (js/records_sync.js): samples, two devices, unsent changes. */
+  const SYNC = window.ESREALTY_RECORDS_SYNC;
   /* Days from today to a lead's follow-up date (negative = overdue), or null when
    * it is not a date. The shared reader lives in js/agent_next.js. */
   function followUpDays(value) {
@@ -391,35 +393,66 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     }
     if (!SB || !currentUser || !currentUser.id) return;
     const ownerId = currentUser.id;
+    // Until the saved copy was read there is nothing here worth keeping: a save now would wipe it.
+    if (accountStateOf !== ownerId) return;
+    const payload = accountPayload();
+    clearTimeout(remoteSaveTimer);
+    remoteSaveNow = () => { clearTimeout(remoteSaveTimer); remoteSaveTimer = null; remoteSaveNow = null; return sendAccountState(ownerId, payload); };
+    remoteSaveTimer = setTimeout(remoteSaveNow, 500);
+    schedulePmsCloudSave();
+  }
+  /* The account's own record (app_state): investment checks, appraisals, commission approvals, choices.
+   * accountStateOf says whose copy was read from the server, base is that copy and seen its version.
+   * When another device saved in between, the two copies are merged (js/records_sync.js). */
+  let remoteSaveNow = null; // sends the save that is still waiting its half second
+  let accountStateOf = "", accountStateBase = {}, accountStateSeen = "", appStatePending = false;
+  function accountPayload() {
     const payload = stripHeavyBlobs(state);
     delete payload.salesPlaybooks;
     // Leads live in crm_leads only; the blob keeps them just when that table is unavailable.
-    if (cloudLeadsReady === "ok") delete payload.leads;
+    if (cloudLeadsReady === "ok" || (state.leadsMovedToCloud && cloudLeadsReady !== "missing")) delete payload.leads;
     // The PMS lives in its own tables. Owners and tenants never keep a copy;
     // staff keep one only while the old single-record store is still in use.
-    if (pmsStore === "tables" || currentUser.role !== "super-admin") { delete payload.pms; delete payload.pmsInsights; delete payload.pmsInsightsLoaded; }
-    clearTimeout(remoteSaveTimer);
-    remoteSaveTimer = setTimeout(async () => {
-      if (!currentUser || currentUser.id !== ownerId) return;
-      // Most taps change nothing in the settings record: don't send the same data again.
-      const body = JSON.stringify(payload);
-      if (body === appStateSent[ownerId]) { appStatePending = false; return; }
-      const { error } = await SB.from("app_state").upsert({ owner_id: ownerId, payload: payload }, { onConflict: "owner_id" });
-      if (error) {
-        appStatePending = true;
-        if (!isNetworkError(error)) toast("Cloud save failed: " + esc(error.message), "err");
-        return;
-      }
-      appStateSent[ownerId] = body;
-      appStatePending = false;
-    }, 500);
-    schedulePmsCloudSave();
+    if (pmsStore !== "legacy" || currentUser.role !== "super-admin") { delete payload.pms; delete payload.pmsInsights; delete payload.pmsInsightsLoaded; }
+    return payload;
   }
-  /* Weak signal (Phase 5): what couldn't be sent waits in this phone's memory
-   * and goes out when the connection is back. It is not kept if the app is
-   * closed while offline. */
-  const appStateSent = {};
-  let appStatePending = false;
+  function accountStateTake(theirs, version) {
+    const mine = accountPayload(), merged = SYNC.mergeState(accountStateBase, mine, theirs);
+    Object.keys(merged).forEach(k => { if (!SYNC.same(mine[k], merged[k])) state[k] = merged[k]; });
+    accountStateBase = theirs; accountStateSeen = version;
+    return merged;
+  }
+  let accountSending = Promise.resolve(); // one at a time, so this device never competes with itself
+  function sendAccountState(ownerId, payload) {
+    accountSending = accountSending.then(() => putAccountState(ownerId, payload)).catch(() => {});
+    return accountSending;
+  }
+  async function putAccountState(ownerId, payload, again) {
+    if (!currentUser || currentUser.id !== ownerId || accountStateOf !== ownerId) return;
+    // Most taps change nothing in the settings record: don't send the same data again.
+    if (SYNC.same(payload, accountStateBase)) { appStatePending = false; keepWaiting(); return; }
+    const body = JSON.parse(JSON.stringify(payload));
+    let res;
+    try {
+      const q = SB.from("app_state");
+      res = await (accountStateSeen ? q.update({ payload: body }).eq("owner_id", ownerId).eq("updated_at", accountStateSeen).select("updated_at") : q.insert({ owner_id: ownerId, payload: body }).select("updated_at"));
+      // Another device saved first: put both together and send that.
+      if (!again && ((!res.error && !(res.data || []).length) || (res.error && /duplicate|23505/i.test(String(res.error.message || res.error.code))))) {
+        const cur = await SB.from("app_state").select("payload,updated_at").eq("owner_id", ownerId).maybeSingle();
+        if (!cur.error && cur.data && accountStateOf === ownerId) return putAccountState(ownerId, accountStateTake(cur.data.payload || {}, cur.data.updated_at), true);
+        res = cur.error ? cur : res;
+      }
+    } catch (e) { res = { error: e }; }
+    if (res.error || !(res.data || []).length) {
+      appStatePending = true; keepWaiting();
+      if (res.error && !isNetworkError(res.error)) toast("Your last change was not saved: " + friendlyErr(String(res.error.message || res.error)), "err");
+      return;
+    }
+    accountStateBase = body; accountStateSeen = res.data[0].updated_at;
+    appStatePending = false; keepWaiting();
+  }
+  /* Weak signal: what could not be sent waits here and goes out when the connection is back. A copy stays
+   * on this device under the person's own account, so closing the app does not lose it. */
   const cloudWaiting = { leads: {}, transactions: {} };
   function isNetworkError(err) {
     if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
@@ -458,6 +491,41 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     if (res.retried && res.error && !(opts && opts.upsert) && /already exists|duplicate/i.test(msg)) return { data: { path }, error: null, retried: true };
     return res;
   }
+  const WAITING_KEY = "esrealty_waiting_";
+  function keepWaiting() {
+    if (!currentUser || !currentUser.id || currentUser.demo) return;
+    const key = WAITING_KEY + currentUser.id;
+    try {
+      if (!cloudWaitingCount() && !appStatePending) { localStorage.removeItem(key); return; }
+      const pmsKept = Object.keys(pmsWaiting).map(k => { const at = k.indexOf(":"), kind = k.slice(0, at), id = k.slice(at + 1); return { kind: kind, rec: (pms()[kind] || []).find(x => x.id === id), v: ((pmsSynced[kind] || {})[id] || {}).v || "" }; }).filter(x => x.rec);
+      const seen = table => Object.keys(cloudWaiting[table === "crm_leads" ? "leads" : "transactions"]).reduce((o, id) => { if (cloudSeen[table][id]) o[id] = cloudSeen[table][id]; return o; }, {});
+      localStorage.setItem(key, JSON.stringify(stripHeavyBlobs({ leads: cloudWaiting.leads, transactions: cloudWaiting.transactions, seen: { crm_leads: seen("crm_leads"), broker_transactions: seen("broker_transactions") }, pms: pmsKept, state: appStatePending ? { base: accountStateBase, mine: accountPayload() } : null })));
+    } catch (e) { /* storage full or blocked: it still waits in memory */ }
+  }
+  function keptWaiting() { try { return JSON.parse(localStorage.getItem(WAITING_KEY + currentUser.id) || "null"); } catch (e) { return null; } }
+  // After the lists arrived: put back what this device could not send last time, then send it.
+  function takeBackWaiting() {
+    const kept = keptWaiting();
+    if (!kept) return;
+    [["leads", "crm_leads"], ["transactions", "broker_transactions"]].forEach(([name, table]) => {
+      Object.values(kept[name] || {}).forEach(rec => {
+        if (!rec || !rec.id || cloudWaiting[name][rec.id]) return;
+        cloudWaiting[name][rec.id] = rec;
+        const seen = kept.seen && kept.seen[table] && kept.seen[table][rec.id];
+        if (seen) cloudSeen[table][rec.id] = seen;
+        const list = state[name] = state[name] || [], i = list.findIndex(x => x && x.id === rec.id);
+        if (i >= 0) list[i] = rec; else list.unshift(rec);
+      });
+    });
+    if (pmsStore === "tables" && pmsCanWrite()) (kept.pms || []).forEach(x => {
+      const list = pms()[x.kind]; if (!Array.isArray(list) || !x.rec || pmsWaiting[x.kind + ":" + x.rec.id]) return;
+      const i = list.findIndex(y => y.id === x.rec.id);
+      if (i >= 0) list[i] = x.rec; else list.unshift(x.rec);
+      pmsSynced[x.kind] = pmsSynced[x.kind] || {}; pmsSynced[x.kind][x.rec.id] = { fp: null, v: x.v || undefined };
+      pmsWaiting[x.kind + ":" + x.rec.id] = true;
+    });
+    sendWaiting();
+  }
   function cloudWaitingCount() { return Object.keys(cloudWaiting.leads).length + Object.keys(cloudWaiting.transactions).length + Object.keys(pmsWaiting).length; }
   async function sendWaiting() {
     const leads = Object.values(cloudWaiting.leads), txs = Object.values(cloudWaiting.transactions);
@@ -476,6 +544,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     if (!banner) return;
     const n = cloudWaitingCount(), off = typeof navigator !== "undefined" && navigator.onLine === false;
     banner.classList.toggle("hidden", !off && !n);
+    keepWaiting();
     if (off || n) banner.textContent = off ? "You are offline." + (n ? " " + n + (n === 1 ? " change is" : " changes are") + " waiting to be sent." : " Changes will be sent when you're back online.") : n + (n === 1 ? " change is" : " changes are") + " waiting to be sent.";
   }
 
@@ -647,7 +716,11 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     synced[rec.id] = { fp: nextFp, v: res.data && res.data[0] ? res.data[0].updated_at : known };
   }
   // A phone going to the background or being locked: save now, not in half a second.
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && pmsSaveTimer) pmsFlush(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "hidden") return;
+    if (pmsSaveTimer) pmsFlush();
+    if (remoteSaveTimer && remoteSaveNow) remoteSaveNow();
+  });
   async function loadCloudPms() {
     if (!SB || !currentUser || !currentUser.id) return false;
     pmsStore = await detectPmsStore();
@@ -772,16 +845,139 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
 
   async function loadCurrentUserCloudState() {
     if (!SB || !currentUser || !currentUser.id) return;
-    const { data: cloudState, error } = await SB.from("app_state").select("payload").eq("owner_id", currentUser.id).maybeSingle();
+    accountStateOf = "";
+    const { data: cloudState, error } = await SB.from("app_state").select("payload,updated_at").eq("owner_id", currentUser.id).maybeSingle();
     if (error) throw error;
-    if (cloudState && cloudState.payload && typeof cloudState.payload === "object") state = Object.assign(defaultState(), cloudState.payload);
-    else state = defaultState();
+    const saved = cloudState && cloudState.payload && typeof cloudState.payload === "object" ? cloudState.payload : null;
+    state = Object.assign(defaultState(), saved || {});
+    accountStateBase = saved || {}; accountStateSeen = (cloudState && cloudState.updated_at) || "";
+    accountStateOf = currentUser.id;
+    // A change this device could not send last time goes on top of what the server has now.
+    const kept = keptWaiting();
+    if (kept && kept.state && kept.state.mine) {
+      Object.assign(state, SYNC.mergeState(kept.state.base || {}, kept.state.mine, saved || {}));
+      appStatePending = true;
+    }
+    SYNC.dropSamples(state);
+    delete state.cobrokeLoadedFor; delete state.teamPerformanceLoaded;
+    ensureBrokerage(); ensureListings(); ensureLeads();
     state.listingFilters = {};
     state.listingDetail = null;
-    await loadCloudPms();
     if (roleIs("super-admin")) syncSiteSettings();
     syncComplianceRecords();
   }
+
+  /* ---- A person's records ----
+   * One way to fetch them: after signing in, when the app is opened again, and when they come back to it
+   * after a while. What can be fetched side by side is. What fails is named, with a Try again button, and
+   * a page whose list never arrived says so instead of looking empty. */
+  const records = { of: "", busy: false, at: 0, ok: {}, failed: [] };
+  const RECORDS_STALE = 120000;
+  function recordsReal() { return !!(SB && currentUser && currentUser.id && !currentUser.demo); }
+  function recordsJobs() {
+    const jobs = { listings: loadCloudListings };
+    if (navAllowed("leads")) { jobs.team = loadBrokerTeam; jobs.leads = loadCloudLeads; }
+    if (navAllowed("transactions")) jobs.sales = loadCloudTransactions;
+    if (navAllowed("pms")) jobs.rentals = loadRentals;
+    if (navAllowed("admin") || navAllowed("listings")) jobs.ads = loadCloudAds;
+    if (navAllowed("playbook")) jobs.scripts = loadCloudPlaybooks;
+    if (navAllowed("portfolio")) jobs.investments = pfLoadFromCloud;
+    return jobs;
+  }
+  async function loadRentals() {
+    // Send what is still waiting first: the lists that arrive replace the ones on screen.
+    if (pmsStore) { await pmsFlush(); if (Object.keys(pmsWaiting).length) return true; }
+    await loadCloudPms();
+    return true;
+  }
+  async function loadMyRecords(only) {
+    if (!recordsReal() || records.busy) return;
+    const who = currentUser.id, first = records.of !== who;
+    if (first) Object.assign(records, { of: who, at: 0, ok: {}, failed: [] });
+    records.busy = true;
+    if (first) render();
+    showRecordsNote();
+    const jobs = recordsJobs(), failed = [];
+    await Promise.all(Object.keys(jobs).filter(k => !only || only.indexOf(k) >= 0).map(async k => {
+      let ok = false;
+      try { ok = (await jobs[k]()) !== false; } catch (e) { ok = false; }
+      if (ok) records.ok[k] = true; else failed.push(k);
+    }).concat(first || !only ? [refreshNotifications()] : []));
+    records.busy = false;
+    if (!currentUser || currentUser.id !== who) return;
+    records.failed = failed; records.at = Date.now();
+    syncTransactionsToListings();
+    if (first) {
+      notifSubscribeRealtime();
+      await completePostAuthIntent();
+      takeBackWaiting();
+    }
+    redrawQuietly(first);
+    showRecordsNote();
+    if (first) {
+      if (appStatePending) save();
+      try { await migrateVaultToCloud(); } catch (e) { /* tried again next time */ }
+      try { await moveTxDocsToSharedFolder(); } catch (e) { /* tried again next time */ }
+    }
+  }
+  // Someone is typing or has a pop-up open: do not pull the page from under them.
+  function pageInUse() {
+    if (document.querySelector(".modal-overlay:not(.hidden)") && dialogState.open.length) return true;
+    const el = document.activeElement, content = $("#content");
+    if (el && content && content.contains(el) && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return true;
+    return !!content && Array.from(content.querySelectorAll("textarea,input")).some(x => /^(text|search|tel|email|number|)$/.test(x.type === "textarea" ? "" : x.type) && x.getClientRects().length && x.value !== x.defaultValue);
+  }
+  function redrawQuietly(always) { if (always ? !dialogState.open.length : !pageInUse()) render({ keepScroll: true }); else drawOffice(); }
+  // Back on the app after a while, or on Today: get what others changed in the meantime.
+  async function freshenRecords() {
+    if (!recordsReal() || records.of !== currentUser.id || !records.at || records.busy || Date.now() - records.at < RECORDS_STALE) return;
+    if (document.visibilityState === "hidden" || pageInUse() || (typeof navigator !== "undefined" && navigator.onLine === false)) return;
+    const who = currentUser.id;
+    records.at = Date.now();
+    try {
+      const cur = await SB.from("app_state").select("payload,updated_at").eq("owner_id", who).maybeSingle();
+      if (!cur.error && cur.data && accountStateOf === who && currentUser && currentUser.id === who && !remoteSaveTimer && !appStatePending && cur.data.updated_at !== accountStateSeen) accountStateTake(cur.data.payload || {}, cur.data.updated_at);
+    } catch (e) { /* the next time */ }
+    await loadMyRecords();
+  }
+  function recordsJobHere() { return SYNC.jobOf(state.view, state.adminTab); }
+  // The page's own list never arrived: what to show instead of an empty list.
+  function recordsMissing() {
+    if (!recordsReal() || records.of !== currentUser.id) return "";
+    const job = recordsJobHere();
+    if (!job || records.ok[job] || !recordsJobs()[job]) return "";
+    if (records.busy) return '<div class="office-clients"><div class="office-empty" role="status"><h2>Getting your ' + esc(SYNC.names([job])) + "…</h2></div></div>";
+    return records.failed.indexOf(job) >= 0 ? '<div class="office-clients"><div class="office-empty" role="alert"><h2>' + esc(SYNC.trouble([job])) + "</h2><p>Nothing is lost. Check your connection, then try again.</p>" + '<button type="button" class="btn btn-primary" data-records-again>' + icon("refresh", 15) + " Try again</button></div></div>" : "";
+  }
+  function showRecordsNote() {
+    const el = $("#records-note");
+    if (!el) return;
+    const mine = recordsReal() && records.of === currentUser.id, first = mine && records.busy && !records.at, failed = mine && !records.busy ? records.failed : [];
+    el.classList.toggle("hidden", !(first || failed.length || reopenTrouble));
+    el.classList.toggle("is-trouble", !first);
+    const again = ' <button type="button" class="btn btn-ghost" data-records-again>Try again</button>';
+    el.innerHTML = reopenTrouble && !currentUser ? "<span>You are still signed in, but we could not open your records. Check your connection.</span>" + again
+      : first ? "<span>Getting your latest records…</span>" : failed.length ? "<span>" + esc(SYNC.trouble(failed)) + " What you see may be missing some.</span>" + again : "";
+  }
+  // The person is signed in on this device but their account could not be read: show the website, keep nothing, try again.
+  let reopenTrouble = false, reopening = false, reopenTries = 0;
+  // Tries again by itself too: after 10 seconds, 20, 40, then every minute.
+  function reopenSoon() { setTimeout(() => { if (reopenTrouble && !currentUser) reopenAccount(); }, Math.min(60000, 10000 * Math.pow(2, reopenTries++))); }
+  async function reopenAccount() {
+    if (reopening || currentUser) return;
+    reopening = true;
+    try { await restoreSupabaseSession(); reopenTrouble = false; if (currentUser) { render(); loadMyRecords(); } }
+    catch (e) { currentUser = null; reopenTrouble = true; reopenSoon(); }
+    reopening = false;
+    showRecordsNote();
+  }
+  document.addEventListener("click", e => {
+    if (!e.target.closest || !e.target.closest("[data-records-again]")) return;
+    if (!currentUser) { reopenAccount(); return; }
+    loadMyRecords(records.failed.slice()).then(() => { if (recordsMissing() || !pageInUse()) render({ keepScroll: true }); });
+    if (recordsMissing()) render({ keepScroll: true });
+  });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { if (reopenTrouble) reopenAccount(); else freshenRecords(); } });
 
   function loadUser() {
     if (!IS_LOCAL_DEV) return null;
@@ -827,6 +1023,15 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     if (currentUser && currentUser.mustChangePassword && navAllowed("settings")) state.view = "settings";
     else if (open && /^[a-z-]{2,30}$/.test(open) && navAllowed(open)) state.view = open;
     else if (!navAllowed(state.view)) state.view = firstAllowedView();
+  }
+  // Signing in opens the first page, not the one that happened to be open last time.
+  function openAfterSignIn() {
+    records.of = "";
+    state.view = firstAllowedView();
+    state.leadDetail = state.txDetail = state.listingDetail = null;
+    applyPostLoginView();
+    toastHtml("Welcome, <b>" + esc(currentUser.name || currentUser.email) + "</b>");
+    loadMyRecords();
   }
   async function completePostAuthIntent() {
     // A search saved from the website before signing in (Properties > Save this search).
@@ -1050,7 +1255,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     try {
       const pr = await SB.from("presell_projects").select("*").order("created_at", { ascending: false });
       if (pr.error) throw pr.error;
-      const un = await SB.from("presell_units").select(psCanManage() ? "*" : "id,project_id,unit_no,tower,floor,unit_type,price,total_contract_price,status,reserved_by,reserved_at").order("unit_no");
+      const un = await psReadUnits();
       if (un.error) throw un.error;
       const own = (un.data || []).filter(u => u.reserved_by === key).map(u => u.id), staff = officeStaff();
       const py = staff || own.length ? await (staff ? SB.from("presell_payments").select("*") : SB.from("presell_payments").select("*").in("unit_id", own)).order("due_date") : { data: [] };
@@ -1061,6 +1266,28 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       save();
     } catch (e) { toast("The pre-selling projects could not be loaded: " + esc(friendlyErr(e.message)), "err"); }
     finally { psLoading = false; if (state.view === "presell") render({ keepScroll: true }); }
+  }
+  // The Super Admin reads the units with their buyers, everyone else the board without them (migration 0025;
+  // before it is applied, the same columns come from the table).
+  async function psReadUnits() {
+    if (!psCanManage()) {
+      const board = await SB.rpc("presell_unit_board");
+      if (!board.error) return board;
+      if (!psMissing(board.error)) return board;
+    }
+    return SB.from("presell_units").select(psCanManage() ? "*" : "id,project_id,unit_no,tower,floor,unit_type,price,total_contract_price,status,reserved_by,reserved_at").order("unit_no");
+  }
+  function psMissing(err) { return /PGRST20[0-9]|42703|42883|could not find|does not exist/i.test(String(err && err.code) + " " + String(err && err.message)); }
+  // The buyer's email has a place of its own since migration 0025; without it the rest is still saved.
+  async function psUpdateUnit(id, patch) {
+    let r = await SB.from("presell_units").update(patch).eq("id", id).select("id");
+    if (r.error && "client_email" in patch && psMissing(r.error)) {
+      const rest = Object.assign({}, patch); delete rest.client_email;
+      r = await SB.from("presell_units").update(rest).eq("id", id).select("id");
+      r.noEmail = true;
+    }
+    if (!r.error && !(r.data || []).length) r.error = { message: "Only the office can change this unit." };
+    return r;
   }
   function psProject(id) { return (state.presellProjects || []).find(p => p.id === id); }
   const PS_UNIT_TYPES = [["Studio", "Studio"], ["1BR", "1-Bedroom"], ["2BR", "2-Bedroom"], ["3BR", "3-Bedroom"], ["Penthouse", "Penthouse"], ["Commercial", "Commercial / Shophouse"]];
@@ -1085,7 +1312,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
   }
   function psOpenProjectEditor(id) {
     const rec = id ? psProject(id) : null;
-    psModal(rec ? "Edit Project" : "New Pre-Selling Project",
+    psModal(rec ? "Edit the project" : "Add a project",
       '<div class="grid grid-2">' +
       psField("Project name *", psText("psf-name", rec ? rec.name : "", "e.g. Solstice Residences")) +
       psField("Developer", psText("psf-dev", rec ? rec.developer : "")) +
@@ -1095,29 +1322,29 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       psField("Status", psSelect("psf-status", [["active", "Pre-selling"], ["ready_for_occupancy", "Ready for Occupancy"], ["sold_out", "Sold Out"], ["archived", "Archived"]], rec ? rec.status : "active")) +
       "</div>" +
       psField("Description", '<textarea class="input" id="psf-desc" rows="2">' + esc(rec ? rec.description : "") + "</textarea>") ,
-      rec ? "Save Changes" : "Create Project");
+      "Save");
     const saveBtn = document.querySelector("#ps-modal [data-ps-save]");
     if (saveBtn) saveBtn.setAttribute("data-ps-save-project", id || "");
   }
   function psOpenUnitEditor(projectId, id) {
     const rec = id ? (state.presellUnits || []).find(u => u.id === id) : null;
-    psModal(rec ? "Edit Unit" : "Add Unit",
+    psModal(rec ? "Edit the unit" : "Add a unit",
       '<div class="grid grid-2">' +
       psField("Unit no. *", psText("psf-unit-no", rec ? rec.unit_no : "", "e.g. 1205")) +
       psField("Tower / Building", psText("psf-unit-tower", rec ? rec.tower : "", "e.g. A")) +
       psField("Floor", psText("psf-unit-floor", rec ? rec.floor : "", "", "number")) +
       psField("Unit type", psSelect("psf-unit-type", PS_UNIT_TYPES, rec ? rec.unit_type : "")) +
-      psField("Price (PHP)", psText("psf-unit-price", rec ? rec.price : "", "", "number")) +
+      psField("Price (₱)", psText("psf-unit-price", rec ? rec.price : "", "", "number")) +
       psField("Notes", psText("psf-unit-notes", rec ? rec.notes : "")) +
       "</div>",
-      rec ? "Save Changes" : "Add Unit");
+      "Save");
     const saveBtn = document.querySelector("#ps-modal [data-ps-save]");
     if (saveBtn) saveBtn.setAttribute("data-ps-save-unit", (rec ? rec.id : "") + "|" + projectId);
   }
   function psOpenReserve(unitId) {
     const u = (state.presellUnits || []).find(x => x.id === unitId);
     if (!u) return;
-    psModal("Reserve Unit " + u.unit_no,
+    psModal("Reserve unit " + u.unit_no,
       psField("Client name *", psText("psf-res-name", u.reserved_for || "")) +
       psField("Email of their account, if they have one. They then see the unit in their list.", psText("psf-res-email", "", "buyer@email.com", "email")),
       "Reserve Unit");
@@ -1216,38 +1443,33 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
   async function psSaveProject(editId) {
     const g = id => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
     const name = g("psf-name");
-    if (!name) { toast("Project name is required", "err"); return; }
+    if (!name) { fieldInErr("psf-name", "Type the project's name"); return; }
     const payload = { name: name, developer: g("psf-dev"), location: g("psf-loc"), lts_no: g("psf-lts"), turnover_date: g("psf-turnover") || null, status: g("psf-status") || "active", description: g("psf-desc") };
-    closePsModal();
-    if (editId) {
-      Object.assign(psProject(editId) || {}, payload);
-      if (psCloud()) { const r = await SB.from("presell_projects").update(payload).eq("id", editId); if (r.error) toast("Cloud update failed: " + esc(friendlyErr(r.error.message)), "err"); }
-      toast("Project updated");
-    } else {
-      const rec = Object.assign({ id: "psp-" + Date.now(), created_at: new Date().toISOString() }, payload);
-      state.presellProjects.unshift(rec);
-      if (psCloud()) { const r = await SB.from("presell_projects").insert(payload).select("*").single(); if (r.error) { toast("Cloud save failed: " + esc(friendlyErr(r.error.message)), "err"); } else { Object.assign(rec, r.data); rec._localId = undefined; } }
-      toast("Project created");
+    let rec = Object.assign({ id: "psp-" + Date.now(), created_at: new Date().toISOString() }, payload);
+    if (psCloud()) {
+      const r = editId ? await SB.from("presell_projects").update(payload).eq("id", editId).select("*").single() : await SB.from("presell_projects").insert(payload).select("*").single();
+      if (r.error) { toast("The project was not saved: " + esc(friendlyErr(r.error.message)), "err"); return; }
+      rec = r.data;
     }
+    closePsModal();
+    if (editId) Object.assign(psProject(editId) || {}, payload); else state.presellProjects.unshift(rec);
+    toast(editId ? "Project saved" : "Project added");
     save(); render();
   }
   async function psSaveUnit(editId, projectId) {
     const g = id => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
     const unitNo = g("psf-unit-no");
-    if (!unitNo) { toast("Unit number is required", "err"); return; }
+    if (!unitNo) { fieldInErr("psf-unit-no", "Type the unit number"); return; }
     const payload = { unit_no: unitNo, tower: g("psf-unit-tower"), floor: g("psf-unit-floor") ? Number(g("psf-unit-floor")) : null, unit_type: g("psf-unit-type"), price: Number(g("psf-unit-price")) || 0, notes: g("psf-unit-notes") };
-    closePsModal();
-    if (editId) {
-      const u = (state.presellUnits || []).find(x => x.id === editId);
-      if (u) Object.assign(u, payload);
-      if (psCloud()) { const r = await SB.from("presell_units").update(payload).eq("id", editId); if (r.error) toast("Cloud update failed: " + esc(friendlyErr(r.error.message)), "err"); }
-      toast("Unit updated");
-    } else {
-      const rec = Object.assign({ id: "psu-" + Date.now(), project_id: projectId, status: "available", reserved_for: "", reserved_at: null }, payload);
-      state.presellUnits.push(rec);
-      if (psCloud()) { const baseId = rec.id; delete rec.id; const r = await SB.from("presell_units").insert(Object.assign({ project_id: projectId }, payload)).select("*").single(); if (r.error) { toast("Cloud save failed: " + esc(friendlyErr(r.error.message)), "err"); rec.id = baseId; } else { Object.assign(rec, r.data); } }
-      toast("Unit added");
+    let rec = Object.assign({ id: "psu-" + Date.now(), project_id: projectId, status: "available", reserved_for: "", reserved_at: null }, payload);
+    if (psCloud()) {
+      const r = editId ? await psUpdateUnit(editId, payload) : await SB.from("presell_units").insert(Object.assign({ project_id: projectId }, payload)).select("*").single();
+      if (r.error) { toast("The unit was not saved: " + esc(friendlyErr(r.error.message)), "err"); return; }
+      if (!editId) rec = r.data;
     }
+    closePsModal();
+    if (editId) Object.assign((state.presellUnits || []).find(x => x.id === editId) || {}, payload); else state.presellUnits.push(rec);
+    toast(editId ? "Unit saved" : "Unit added");
     save(); render();
   }
   async function psSetUnitStatusForBuyer(unitId) {
@@ -1270,16 +1492,16 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     if (status === "reserved") {
       // The buyer's own account is what opens the unit in their portal; the email only helps to find it.
       const account = email ? (remoteProfiles || []).find(x => String(x.email || "").toLowerCase() === email) : null;
-      Object.assign(patch, { reserved_for: resName || "", reserved_at: new Date().toISOString(), reserved_by: account ? account.id : null });
-      if (email && !account && psCloud()) toast("No account uses " + esc(email) + " yet, so the buyer cannot see the unit online", "info");
+      Object.assign(patch, { reserved_for: resName || "", reserved_at: new Date().toISOString(), reserved_by: account ? account.id : null, client_email: email });
     }
-    if (status === "available") Object.assign(patch, { reserved_for: "", reserved_at: null, reserved_by: null });
+    if (status === "available") Object.assign(patch, { reserved_for: "", reserved_at: null, reserved_by: null, client_email: "" });
     if (status === "sold" && !u.reserved_for && resName) patch.reserved_for = resName;
-    Object.assign(u, patch, status === "reserved" ? { client_email: email } : status === "available" ? { client_email: "" } : {});
+    Object.assign(u, patch);
     save(); render({ keepScroll: true });
     if (psCloud()) {
-      const r = await SB.from("presell_units").update(patch).eq("id", unitId);
+      const r = await psUpdateUnit(unitId, patch);
       if (r.error) { Object.assign(u, before); save(); render({ keepScroll: true }); toast("Could not save the unit: " + esc(friendlyErr(r.error.message)), "err"); return; }
+      if (status === "reserved" && email && !patch.reserved_by) toast(r.noEmail ? "No account uses " + esc(email) + " yet, so the buyer cannot see the unit online" : "The buyer sees this unit in My list after signing up with " + esc(email), "info");
     }
     toast({ reserved: "Unit reserved", sold: "Marked as sold", available: "The unit is free again", blocked: "The unit is held back" }[status] || "Unit saved");
   }
@@ -1364,7 +1586,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       const doReserve = q("[data-ps-reserve]");
       if (doReserve) {
         const nm = document.getElementById("psf-res-name");
-        if (!nm || !nm.value.trim()) { toast("Client name is required", "err"); return; }
+        if (!nm || !nm.value.trim()) { fieldInErr("psf-res-name", "Type the buyer's name"); return; }
         const uid2 = doReserve.getAttribute("data-ps-reserve");
         closePsModal();
         const em2 = document.getElementById("psf-res-email");
@@ -1491,22 +1713,16 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     try {
       psEnsure();
       await psLoadFromCloud();
-      const units = await SB.from("presell_units").select("*").eq("reserved_by", currentUser.id).order("reserved_at", { ascending: false });
-      if (!units.error && Array.isArray(units.data)) state.presellUnits = (state.presellUnits || []).filter(x => x.reserved_by !== currentUser.id).concat(units.data);
-      const emailMatch = await SB.from("presell_units").select("*").ilike("client_email", String(currentUser.email || "#").toLowerCase());
-      if (!emailMatch.error && Array.isArray(emailMatch.data)) {
-        emailMatch.data.forEach(u => { if (!(state.presellUnits || []).some(x => x.id === u.id)) (state.presellUnits = state.presellUnits || []).push(u); });
-      }
       const inq = await SB.from("listing_inquiries").select("id,listing_id,full_name,status,created_at").eq("user_id", currentUser.id).order("created_at", { ascending: false }).limit(10);
       const inqTitles = {};
       if (!inq.error && (inq.data || []).length) {
         const lt = await SB.from("shared_listings").select("id,title").in("id", Array.from(new Set(inq.data.map(r => r.listing_id))));
         if (!lt.error) (lt.data || []).forEach(r => { inqTitles[r.id] = r.title; });
       }
-      state.portalInquiries = inq.error ? [] : (inq.data || []).map(r => ({ id: r.id, listingId: r.listing_id, status: r.status, created_at: r.created_at, title: inqTitles[r.listing_id] || r.listing_id }));
+      state.portalInquiries = inq.error ? [] : (inq.data || []).map(r => ({ id: r.id, listingId: r.listing_id, status: r.status, created_at: r.created_at, title: inqTitles[r.listing_id] || "" }));
       const saved = await SB.from("saved_listings").select("listing_id, created_at, shared_listings(title, price, city)").eq("user_id", currentUser.id).order("created_at", { ascending: false }).limit(12);
-      state.portalSaved = saved.error ? [] : (saved.data || []).map(r => ({ id: r.listing_id, listingId: r.listing_id, title: r.shared_listings ? r.shared_listings.title : r.listing_id, price: r.shared_listings ? r.shared_listings.price : null, city: r.shared_listings ? r.shared_listings.city : "" }));
-    } catch (e) { toast("Your list could not be loaded: " + esc(friendlyErr(e.message)), "err"); }
+      state.portalSaved = saved.error ? [] : (saved.data || []).map(r => ({ id: r.listing_id, listingId: r.listing_id, title: r.shared_listings ? r.shared_listings.title : "A listing that is no longer here", price: r.shared_listings ? r.shared_listings.price : null, city: r.shared_listings ? r.shared_listings.city : "" }));
+    } catch (e) { portalLoadedKey = ""; toast("Your list could not be loaded: " + esc(friendlyErr(e.message)), "err"); }
     myListLoading = false;
     if (state.view === "portal" || (state.view === "dashboard" && roleIs("seller"))) render();
   }
@@ -1676,22 +1892,17 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     if (!(await sbUp())) return;
     if (!SB) return;
     const { data: sessionData, error: sessionError } = await SB.auth.getSession();
+    // The sign-in is still kept, only its renewal could not get through.
+    if (sessionError && (/Retryable/i.test(String(sessionError.name)) || isNetworkError(sessionError))) throw sessionError;
     if (sessionError || !sessionData.session) return;
-    currentUser = await loadSupabaseProfile(sessionData.session.user);
-    await requireApprovedProfile(currentUser);
-    await loadCurrentUserCloudState();
+    // Nobody is signed in on screen until the whole account was read: half an account would look empty and save over the rest.
+    const profile = await loadSupabaseProfile(sessionData.session.user);
+    currentUser = profile;
+    try {
+      await requireApprovedProfile(profile);
+      await loadCurrentUserCloudState();
+    } catch (e) { currentUser = null; accountStateOf = ""; throw e; }
     applyPostLoginView();
-    await loadBrokerTeam();
-    await loadCloudListings();
-    await completePostAuthIntent();
-    await loadCloudLeads();
-    await loadCloudAds();
-    await loadCloudTransactions();
-    await loadCloudPlaybooks();
-    try { await migrateVaultToCloud(); } catch (vaultMigrateErr) {}
-    try { await moveTxDocsToSharedFolder(); } catch (txDocMoveErr) {}
-    await refreshNotifications();
-    notifSubscribeRealtime();
   }
 
   /* ================= HELPERS ================= */
@@ -1706,10 +1917,12 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
    * The HTML variants exist because ~40 call sites intentionally bold part of
    * the message. They all escape their interpolations. Anything new should use
    * toast() so untrusted text can never become markup by accident. */
+  // Many callers escape names for HTML first; shown as plain text, "Reyes &amp; Co" must read "Reyes & Co".
+  function plainText(msg) { return String(msg == null ? "" : msg).replace(/&(lt|gt|quot|#39|#x27|amp);/g, (m, c) => ({ lt: "<", gt: ">", quot: '"', amp: "&" })[c] || "'"); }
   function toast(msg, type, allowHtml) {
     const t = document.createElement("div");
     t.className = "toast " + (type || "ok");
-    if (allowHtml) t.innerHTML = msg; else t.textContent = String(msg == null ? "" : msg);
+    if (allowHtml) t.innerHTML = msg; else t.textContent = plainText(msg);
     $("#toasts").appendChild(t);
     setTimeout(() => { t.style.opacity = "0"; t.style.transition = "opacity .4s"; }, 2800);
     setTimeout(() => t.remove(), 3300);
@@ -1807,25 +2020,30 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
   }
 
   function fieldInErr(inputId, msg) {
-    const input = document.getElementById(inputId);
-    if (!input) return;
-    const wrap = (input.closest && input.closest(".field")) || input.parentElement;
-    if (!wrap) return;
+    const input = document.getElementById(inputId), wrap = input && ((input.closest && input.closest(".field")) || input.parentElement);
+    if (!wrap) { toast(msg, "err"); return; }
     let err = wrap.querySelector(".field-err");
     if (!err) {
       err = document.createElement("div");
       err.className = "field-err";
+      err.id = inputId + "-err";
+      err.setAttribute("role", "alert");
       wrap.appendChild(err);
     }
     err.textContent = msg;
     err.classList.add("show");
     input.classList.add("input-err");
+    input.setAttribute("aria-invalid", "true");
+    if (err.id) input.setAttribute("aria-describedby", err.id);
     if (!input.hasAttribute("data-err-bound") && input.addEventListener) {
       input.setAttribute("data-err-bound", "1");
-      input.addEventListener("input", () => fieldInErrClear(inputId));
-      if (input.tagName === "SELECT") input.addEventListener("change", () => fieldInErrClear(inputId));
+      ["input", "change"].forEach(ev => input.addEventListener(ev, () => fieldInErrClear(inputId)));
     }
-    try { input.focus(); } catch (e) {}
+    // It may sit in a folded part of the form.
+    for (let d = input.closest("details"); d; d = d.parentElement && d.parentElement.closest("details")) d.open = true;
+    // On a touch screen focusing a list opens it by itself: show the field, leave the opening to the person.
+    if (!(input.tagName === "SELECT" && window.matchMedia && window.matchMedia("(pointer: coarse)").matches)) { try { input.focus({ preventScroll: true }); } catch (e) {} }
+    try { wrap.scrollIntoView({ block: "center" }); } catch (e) {}
   }
   function fieldInErrClear(inputId) {
     const input = document.getElementById(inputId);
@@ -1834,6 +2052,28 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     const err = wrap && wrap.querySelector(".field-err");
     if (err) { err.textContent = ""; err.classList.remove("show"); }
     input.classList.remove("input-err");
+    input.removeAttribute("aria-invalid");
+  }
+
+  /* Long forms ask first for what every record needs. The rest is moved into folded parts that say what
+   * they hold. groups: [title, what is inside, [field ids]]; the parts go in front of `before`, or last. */
+  function foldFields(ov, groups, before) {
+    const host = ov.querySelector(".modal-body");
+    groups.forEach(g => {
+      const wraps = g[2].map(id => { const el = ov.querySelector("#" + id); return el && el.closest(".field"); }).filter((w, i, all) => w && all.indexOf(w) === i);
+      if (!wraps.length) return;
+      const box = document.createElement("details");
+      box.className = "form-fold col-full";
+      box.innerHTML = "<summary><b>" + esc(g[0]) + "</b><span>" + esc(g[1]) + '</span></summary><div class="form-fold-in"></div>';
+      wraps.forEach(w => box.lastChild.appendChild(w));
+      const at = before && ov.querySelector(before);
+      if (at) (at.closest(".field") || at).before(box); else host.appendChild(box);
+    });
+  }
+  // A field that does not fit the choice above it is out of the way, unless it already holds something.
+  function showFieldFor(id, wanted) {
+    const el = document.getElementById(id), wrap = el && el.closest(".field");
+    if (wrap) wrap.classList.toggle("hidden", !wanted && !String(el.value || "").trim());
   }
 
   function freshDeal() {
@@ -2776,7 +3016,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     const map = { dashboard: renderDashboard, wizard: renderWizard, deal: renderDeal, portfolio: renderPortfolio, pms: renderPMS, assistant: renderAssistant, reports: renderReports, appraisal: renderAppraisal, "value-guide": renderValueGuide, market: renderMarketScan, listings: renderListings, leads: renderLeads, transactions: renderTransactions, financing: renderFinancing, presell: renderPresell, portal: renderMyList, playbook: renderPlaybook, users: renderUsers, admin: renderAdmin, website: renderWebsite, settings: renderSettings };
     map.inquiries = renderInquiriesPage;
     map["site-contact"] = renderSiteContactPage;
-    content.innerHTML = map[state.view] ? map[state.view]() : "";
+    content.innerHTML = recordsMissing() || (map[state.view] ? map[state.view]() : "");
     officeHeading();
     showOfficeGroups();
     fillIcons();
@@ -3098,8 +3338,13 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     });
 
     /* Phase 6: say plainly when the phone has no connection */
-    window.addEventListener("offline", () => { showNetState(); toast("You are offline. Changes made now are sent when your connection is back, as long as the app stays open.", "err"); });
-    window.addEventListener("online", () => { showNetState(); toast("Back online.", "ok"); sendWaiting(); });
+    window.addEventListener("offline", () => { showNetState(); toast("You are offline. Changes you make now stay on this device and are sent when you are back online.", "err"); });
+    window.addEventListener("online", () => {
+      showNetState(); toast("Back online.", "ok");
+      if (reopenTrouble) { reopenAccount(); return; }
+      sendWaiting();
+      if (records.failed.length) loadMyRecords(records.failed.slice()).then(() => { if (!pageInUse()) render({ keepScroll: true }); });
+    });
     showNetState();
   }
 
@@ -3295,7 +3540,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       input.fresh = leads.filter(l => l.status === "new").map(l => ({ id: l.id, name: name(l), detail: officeLeadDetail(l), age: officeAge(l.createdAt), phone: l.phone ? phNormalizeMobile(l.phone) : "", unassigned: !roleIs("agent") && !l.assignedTo && !l.assignedToId }));
       input.viewings = leadCalendarEvents().filter(ev => ev.date === today && (!ev.status || ev.status === "scheduled")).map(ev => ({ title: calendarType(ev.type)[1], name: ev.leadName, place: ev.location || "", time: ev.time ? new Date(ev.date + "T" + ev.time).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" }) : "", sort: parseInt(String(ev.time || "").replace(":", ""), 10) || 0, leadId: ev.leadId }));
     }
-    input.inquiries = officeInquiries().map(x => ({ name: x.full_name || "a visitor", about: x.title || "", age: officeAge(x.created_at), phone: x.phone ? phNormalizeMobile(x.phone) : "" }));
+    input.inquiries = officeInquiries().map(x => ({ name: x.full_name || "a visitor", about: inquiryTitle(x), age: officeAge(x.created_at), phone: x.phone ? phNormalizeMobile(x.phone) : "" }));
     if (canManageUsers()) input.accounts = remoteProfiles.filter(p => p.registration_status === "pending").map(p => ({ name: p.full_name || p.email, role: p.requested_role ? roleLabel(p.requested_role).replace(/\s*\(.*\)/, "").toLowerCase() : "" }));
     if (can("payout.approve")) input.payouts = closedTransactions().map(t => ({ t: t, p: comPayout(t) })).filter(x => x.p.status !== "paid").map(x => ({ title: x.t.title || x.t.ref || "a sale", approved: x.p.status === "approved" }));
     return OFFICE.tasks(input);
@@ -3322,7 +3567,9 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
   function renderOfficeToday() {
     officeLoad();
     const date = new Date().toLocaleDateString("en-PH", { weekday: "long", month: "long", day: "numeric" });
-    return officePaint().today(officeTasks(), officeFigures(), { date: date, note: officeOrdersNote });
+    // While the lists are on their way, or one never came, a zero would not be true.
+    const mine = recordsReal() && records.of === currentUser.id, waiting = recordsReal() && (!mine || (records.busy && !records.at)), gone = mine && !records.busy ? records.failed.filter(j => ["leads", "sales", "rentals", "listings"].indexOf(j) >= 0) : [];
+    return officePaint().today(officeTasks(), waiting || gone.length ? [] : officeFigures(), { date: date, note: officeOrdersNote, waiting: waiting, missing: gone.length ? SYNC.trouble(gone) + " Press Try again on top." : "" });
   }
   /* The lists that live on the server: accounts, inquiries and report orders. Fetched when Today
    * opens, at most every two minutes, and the page is redrawn only when something changed. */
@@ -3331,12 +3578,13 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     if (officeLoadedFor === who && Date.now() - officeLoadedAt < 120000) return;
     if (officeLoadedFor !== who) { officeOrders = null; officeOrdersNote = ""; }
     officeLoadedFor = who; officeLoadedAt = Date.now();
+    setTimeout(freshenRecords, 0);
     const seen = () => JSON.stringify([officeInquiries().map(x => x.id), officeOrders, officeOrdersNote, remoteProfiles.length]);
     const before = seen(), jobs = [];
     if (canManageUsers()) jobs.push(loadCloudProfiles());
     if (SB && currentUser && currentUser.id && !currentUser.demo) {
       if (listingCanManage()) jobs.push(loadListingInquiries());
-      if (adminTabAllowed("report-orders")) jobs.push(window.ESREALTY_UTIL.loadScriptOnce("js/report_orders.js?v=8", "ESREALTY_REPORT_ORDERS")
+      if (adminTabAllowed("report-orders")) jobs.push(window.ESREALTY_UTIL.loadScriptOnce("js/report_orders.js?v=9", "ESREALTY_REPORT_ORDERS")
         .then(() => window.ESREALTY_REPORT_ORDERS.peek())
         .then(d => { if (officeLoadedFor === who) { officeOrders = (d && d.orders) || []; officeOrdersNote = ""; } },
           () => { if (officeLoadedFor === who) officeOrdersNote = "Report orders could not be checked just now. Open Clients, then Report orders, to see them."; }));
@@ -3495,7 +3743,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       setOfficeAdd(false);
       if (add) { officeAdd(add.getAttribute("data-office-add")); return; }
       if (t.closest("#office-search")) { openOfficeFind(); return; }
-      if (t.closest("[data-tperf-refresh]")) { state.teamPerformanceLoaded = false; loadTeamPerformance().then(() => render()); return; }
+      if (t.closest("[data-tperf-refresh]")) { teamPerfLoadedAt = 0; loadTeamPerformance().then(() => render()); return; }
       const go = t.closest("[data-office-go]");
       if (go) { officeGo(go.getAttribute("data-office-go")); return; }
       const open = t.closest("[data-office-open]");
@@ -3523,7 +3771,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       const meta = inquiryMeta(x.id), listing = (state.listings || []).find(y => y.id === x.listingId);
       const lead = (state.leads || []).find(y => y.id === x.crmLeadId || (meta.leadRef && y.ref === meta.leadRef));
       const done = (meta.status || x.status) === "converted" || meta.leadRef || x.crmLeadId;
-      return { id: x.id, name: x.full_name || "No name left", when: officeWhen(x.created_at), about: "About " + (x.title || (listing && listing.title) || "a listing"), message: x.message || "", phone: phNormalizeMobile(x.phone), tel: leadTel(x), email: x.email || "", done: done ? "In Leads" + (lead && lead.ref ? ", " + lead.ref : "") : "", leadId: lead && leadScope().indexOf(lead) >= 0 ? lead.id : "" };
+      return { id: x.id, name: x.full_name || "No name left", when: officeWhen(x.created_at), about: "About " + (inquiryTitle(x) || "a listing"), message: x.message || "", phone: phNormalizeMobile(x.phone), tel: leadTel(x), email: x.email || "", done: done ? "In Leads" + (lead && lead.ref ? ", " + lead.ref : "") : "", leadId: lead && leadScope().indexOf(lead) >= 0 ? lead.id : "" };
     });
     return '<div class="hero"><div><h1>Inquiries</h1><p>Questions people sent from a listing. Make each one a lead so nobody is forgotten.</p></div></div><div class="office-clients office-narrow">' + clientsPaint().inquiries(rows) + "</div>";
   }
@@ -3721,17 +3969,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
             currentUser = await withTimeout(loadSupabaseProfile(supAuth.data.user), 20000);
             await requireApprovedProfile(currentUser);
             await withTimeout(loadCurrentUserCloudState(), 20000);
-            applyPostLoginView();
-            toastHtml("Welcome, <b>" + esc(currentUser.name || currentUser.email) + "</b>");
-            await loadBrokerTeam();
-            await loadCloudListings();
-            await completePostAuthIntent();
-            await loadCloudLeads();
-            await loadCloudAds();
-            await loadCloudTransactions();
-            await loadCloudPlaybooks();
-            pfLoadFromCloud();
-            render();
+            openAfterSignIn();
             return;
           }
           let local = null;
@@ -3759,19 +3997,14 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
         currentUser = await withTimeout(loadSupabaseProfile(auth.data.user), 20000);
         await requireApprovedProfile(currentUser);
         await withTimeout(loadCurrentUserCloudState(), 20000);
-        applyPostLoginView();
-        toastHtml("Welcome, <b>" + esc(currentUser.name || currentUser.email) + "</b>");
-        await loadBrokerTeam();
-        await loadCloudListings();
-        await completePostAuthIntent();
-        await loadCloudLeads();
-        await loadCloudTransactions();
-        await loadCloudPlaybooks();
-        pfLoadFromCloud();
-        render();
+        openAfterSignIn();
       } catch (e) {
+        // Not all of the account could be read: stay signed out on screen, never half open.
+        currentUser = null; accountStateOf = "";
         const low = String(e.message || "").toLowerCase();
-        if (/email not confirmed/.test(low)) {
+        if (isNetworkError(e) || /timed out/.test(low)) {
+          showFormMsg("We could not reach the office's records. Check your signal, then try again.", "err");
+        } else if (/email not confirmed/.test(low)) {
           fieldErr("auth-err-email", "This email is not confirmed yet.");
           showFormMsg("Check your inbox (and spam) for the confirmation link, then log in.", "err");
         } else if (/invalid login credentials/.test(low)) {
@@ -3822,11 +4055,13 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       render();
     });
     $("#btn-signout").addEventListener("click", async () => {
-      clearTimeout(remoteSaveTimer);
+      try { if (remoteSaveTimer && remoteSaveNow) await remoteSaveNow(); } catch (e) {}
       try { await pmsFlush(); } catch (e) {}
       clearTimeout(pmsSaveTimer);
-      remoteSaveTimer = null;
       pmsSaveTimer = null;
+      const unsent = cloudWaitingCount();
+      keepWaiting();
+      forgetAccount();
       let signOutError = null;
       try { if (SB && currentUser && currentUser.id) { const result = await SB.auth.signOut(); signOutError = result.error; } } catch (e) { signOutError = e; }
       if (signOutError && SB && SB.auth) {
@@ -3842,7 +4077,8 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       cloudMyListings = [];
       localStorage.removeItem(AUTH_KEY);
       render();
-      if (signOutError) toast("Signed out locally. The remote session could not be closed.", "err");
+      if (unsent) toast((unsent === 1 ? "1 change was" : unsent + " changes were") + " not sent yet. It stays on this device and is sent when you sign in here again.", "info");
+      else if (signOutError) toast("Signed out on this device.", "info");
     });
     const roleSelect = $("#user-role-select");
     roleSelect.disabled = !IS_LOCAL_DEV;
@@ -3857,6 +4093,16 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     });
   }
   let authStateBound = false;
+  // Nothing of one person's account may be left for the next one.
+  function forgetAccount() {
+    clearTimeout(remoteSaveTimer); remoteSaveTimer = null; remoteSaveNow = null;
+    accountStateOf = ""; accountStateBase = {}; accountStateSeen = ""; appStatePending = false;
+    cloudWaiting.leads = {}; cloudWaiting.transactions = {};
+    Object.keys(pmsWaiting).forEach(k => { delete pmsWaiting[k]; });
+    cloudSeen.crm_leads = {}; cloudSeen.broker_transactions = {}; cloudLeadsReady = null;
+    Object.assign(records, { of: "", busy: false, at: 0, ok: {}, failed: [] });
+    portalLoadedKey = ""; psLoadedKey = ""; officeLoadedFor = ""; cobrokeLoadedFor = ""; teamPerfLoadedFor = "";
+  }
   async function bindAuthState() {
     if (authStateBound) return;
     if (!(await sbUp()) || !SB || !SB.auth || !SB.auth.onAuthStateChange) return;
@@ -3864,6 +4110,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     authStateBound = true;
     SB.auth.onAuthStateChange(event => {
       if (event !== "SIGNED_OUT" || !currentUser) return;
+      forgetAccount();
       currentUser = null;
       cloudSavedListings = [];
       cloudMyListings = [];
@@ -4129,7 +4376,7 @@ if (e.target && e.target.id === "pf-ledger-link-type") updateLedgerLinkOptions(e
     document.addEventListener("click", async e => {
       const q = s => e.target.closest(s);
       if (q("[data-cb-new]")) { openCobrokeModal(); return; }
-      if (q("[data-cb-cancel]")) { closeCbModal(); return; }
+      if (q("[data-cb-close]")) { closeCbModal(); return; }
       if (q("[data-cb-propose]")) { await proposeCobroke(); return; }
       const acc = q("[data-cb-accept]");
       if (acc) { await setCobrokeStatus(acc.getAttribute("data-cb-accept"), "accepted"); return; }
@@ -4138,7 +4385,7 @@ if (e.target && e.target.id === "pf-ledger-link-type") updateLedgerLinkOptions(e
       const comp = q("[data-cb-complete]");
       if (comp) { await setCobrokeStatus(comp.getAttribute("data-cb-complete"), "completed"); return; }
       const can = q("[data-cb-cancel]");
-      if (can) { if (await confirmModal({ title: "Cancel proposal", message: "Cancel this proposal?", confirmLabel: "Cancel proposal" })) await setCobrokeStatus(can.getAttribute("data-cb-cancel"), "cancelled"); return; }
+      if (can) { if (await confirmModal({ title: "Take it back?", message: "The other broker can no longer accept it. You can share the listing again later.", confirmLabel: "Take it back" })) await setCobrokeStatus(can.getAttribute("data-cb-cancel"), "cancelled"); return; }
     });
   }
 
@@ -5616,9 +5863,9 @@ html+='</div></div>';
     const modal=document.getElementById("pf-account-modal");
     const editId=modal? modal.dataset.editId : "";
     const name=(document.getElementById("pf-acc-name").value||"").trim();
-    if(!name) return toast("Account name required","err");
+    if(!name) return fieldInErr("pf-acc-name", "Type a name for the account");
     const opening = Number(String(document.getElementById("pf-acc-opening").value||"").replace(/,/g,""))||0;
-    if(opening<0) return toast("Opening balance must be zero or greater","err");
+    if(opening<0) return fieldInErr("pf-acc-opening", "The opening balance cannot be below zero");
     const bank = document.getElementById("pf-acc-bank").value||"";
     const type = document.getElementById("pf-acc-type").value;
     const as_of = document.getElementById("pf-acc-date").value || new Date().toISOString().slice(0,10);
@@ -5771,18 +6018,18 @@ function pfAudit(action, refId, refLabel, detail){
     if(!modal) return;
     const editId=modal.dataset.editId;
     const accountId=document.getElementById("pf-ledger-account").value;
-    if(!accountId) return toast("Choose the account the money went into","err");
+    if(!accountId) return fieldInErr("pf-ledger-account", "Choose the account the money went into");
     const entry_date=document.getElementById("pf-ledger-date").value;
-    if(!entry_date) return toast("Date required","err");
+    if(!entry_date) return fieldInErr("pf-ledger-date", "Choose the date");
     const direction=document.getElementById("pf-ledger-direction").value;
     const amt=Number(String(document.getElementById("pf-ledger-amount").value||"").replace(/,/g,""))||0;
-    if(!(amt>0)) return toast("Amount must be positive","err");
+    if(!(amt>0)) return fieldInErr("pf-ledger-amount","Type the amount");
     const description=(document.getElementById("pf-ledger-description").value||"").trim();
-    if(!description) return toast("Description required","err");
+    if(!description) return fieldInErr("pf-ledger-description", "Say what the money was for");
     const purpose=direction==="out"? document.getElementById("pf-ledger-purpose").value : "";
-    if(direction==="out" && !purpose) return toast("Purpose required for Cash Out","err");
+    if(direction==="out" && !purpose) return fieldInErr("pf-ledger-purpose", "Choose what the money was spent on");
     const subcat=direction==="out" && purpose==="others"? document.getElementById("pf-ledger-subcategory").value : "";
-    if(direction==="out" && purpose==="others" && !subcat) return toast("Subcategory required for Others","err");
+    if(direction==="out" && purpose==="others" && !subcat) return fieldInErr("pf-ledger-subcategory", "Say what kind of cost this is");
     const counterparty=document.getElementById("pf-ledger-counterparty").value||"";
     const ref=document.getElementById("pf-ledger-ref").value||"";
     const linkType=document.getElementById("pf-ledger-link-type").value;
@@ -5802,7 +6049,7 @@ function pfAudit(action, refId, refLabel, detail){
       if(wantStatus==="posted" && direction==="out"){
         const others = allEntries.filter(e=> e!==existing && e.accountId===accountId);
         const bal = L? L.cashBalance((state.portfolioAccounts.find(a=>a.id===accountId)||{}).opening_balance||0, others) : 0;
-        if(bal<amt) return toast("Cash out exceeds current balance","err");
+        if(bal<amt) return fieldInErr("pf-ledger-amount", "This is more than the account holds");
       }
       const prevStatus=existing.status;
       existing.accountId=accountId; existing.entry_date=entry_date; existing.direction=direction; existing.amount=amt;
@@ -6008,17 +6255,17 @@ function pfGoLedgerFromCashflow(dir){
   function pfCollectPost(){
     if(!pfCanWrite()) return toast("Admin only","err");
     const accountId=(document.getElementById("pf-collect-account")||{}).value||"";
-    if(!accountId) return toast("Choose the account first","err");
+    if(!accountId) return fieldInErr("pf-collect-account", "Choose the account first");
     const projId=(document.getElementById("pf-collect-project")||{}).value||"";
     const unitId=(document.getElementById("pf-collect-unit")||{}).value||"";
     const payId=(document.getElementById("pf-collect-payment")||{}).value||"";
-    if(!projId||!unitId||!payId) return toast("Choose the project, the unit and the payment","err");
+    if(!projId||!unitId||!payId) return fieldInErr(!projId?"pf-collect-project":!unitId?"pf-collect-unit":"pf-collect-payment", !projId?"Choose the project":!unitId?"Choose the unit":"Choose the payment");
     const pay=(state.presellPayments||[]).find(p=>String(p.id)===payId);
     if(!pay) return toast("That payment is not on the plan any more. Choose it again.","err");
     if(pay.status!=="pending") return toast("This payment is already marked "+pay.status+", so it was not saved twice","err");
     if((state.cashEntries||[]).some(e=> e.status==="posted" && String(e.linked_presell_payment_id||"")===payId)) return toast("This payment is already in the cash book, so it was not saved twice","err");
     const amt=Number(String((document.getElementById("pf-collect-amount")||{}).value||"").replace(/,/g,""))||0;
-    if(!(amt>0)) return toast("Amount must be positive","err");
+    if(!(amt>0)) return fieldInErr("pf-collect-amount","Type the amount");
     const entry_date=(document.getElementById("pf-collect-date")||{}).value||new Date().toISOString().slice(0,10);
     const method=(document.getElementById("pf-collect-method")||{}).value||"Bank Transfer";
     const counterparty=(document.getElementById("pf-collect-party")||{}).value||"";
@@ -6177,7 +6424,7 @@ function pfSavePhase(){
     const projectId=modal && modal.dataset.projectId;
     const editId=modal? modal.dataset.editId : "";
     const name=(document.getElementById("pf-phase-name").value||"").trim();
-    if(!projectId || !name) return toast("Phase name required","err");
+    if(!projectId || !name) return fieldInErr("pf-phase-name", "Type a name for this part of the work");
     const money=id=>Number(String(document.getElementById(id).value||"").replace(/,/g,""))||0;
     const progress=Math.max(0,Math.min(100,Number(document.getElementById("pf-phase-progress").value)||0));
     const allocation=document.getElementById("pf-phase-allocation").value||"equal";
@@ -6225,17 +6472,17 @@ function pfSavePhase(){
     const modal=document.getElementById("pf-construction-modal");
     const editId=modal? modal.dataset.editId : "";
     const name=(document.getElementById("pf-proj-name").value||"").trim();
-    if(!name) return toast("Name required","err");
+    if(!name) return fieldInErr("pf-proj-name", "Type the project's name");
     const site=(document.getElementById("pf-proj-site").value||"").trim();
     const contractor=(document.getElementById("pf-proj-contractor").value||"").trim();
     const val=Number(String(document.getElementById("pf-proj-value").value||"").replace(/,/g,""))||0;
     const cont=Number(String(document.getElementById("pf-proj-cont").value||"").replace(/,/g,""))||0;
-    if(val<0 || cont<0) return toast("Amounts must be zero or greater","err");
+    if(val<0 || cont<0) return fieldInErr("pf-proj-value","Amounts cannot be below zero");
     const assetId=document.getElementById("pf-proj-asset").value||"";
     const presellId=document.getElementById("pf-proj-presell").value||"";
     const status=document.getElementById("pf-proj-status").value||"planned";
     const retention_rate=Number(String(document.getElementById("pf-proj-retention").value||"").replace(/%/g,""))||0;
-    if(retention_rate<0 || retention_rate>100) return toast("Retention must be 0-100%","err");
+    if(retention_rate<0 || retention_rate>100) return fieldInErr("pf-proj-retention", "This must be between 0 and 100");
     const allocation=document.getElementById("pf-proj-allocation").value||"equal";
     const scope=document.getElementById("pf-proj-presell-scope").value||"";
     const scopeRef=document.getElementById("pf-proj-presell-scope-ref").value||"";
@@ -6312,7 +6559,7 @@ if(editId){
     const projectId=modal && modal.dataset.projectId;
     const editId=modal? modal.dataset.editId : "";
     const name=(document.getElementById("pf-vendor-name").value||"").trim();
-    if(!projectId || !name) return toast("Vendor name required","err");
+    if(!projectId || !name) return fieldInErr("pf-vendor-name", "Type the contractor's or supplier's name");
     const contact=(document.getElementById("pf-vendor-contact").value||"").trim();
     const tax_id=(document.getElementById("pf-vendor-tax").value||"").trim();
     if(editId){
@@ -6380,9 +6627,9 @@ if(editId){
     const projectId=modal && modal.dataset.projectId;
     const editId=modal? modal.dataset.editId : "";
     const invoice_no=(document.getElementById("pf-invoice-no").value||"").trim();
-    if(!projectId || !invoice_no) return toast("Invoice number required","err");
+    if(!projectId || !invoice_no) return fieldInErr("pf-invoice-no", "Type the invoice number");
     const amount=Number(String(document.getElementById("pf-invoice-amount").value||"").replace(/,/g,""))||0;
-    if(amount<=0) return toast("Amount must be greater than zero","err");
+    if(amount<=0) return fieldInErr("pf-invoice-amount","Type the amount");
     const payload={ invoice_no:invoice_no, phase_id:document.getElementById("pf-invoice-phase").value||"", vendor_id:document.getElementById("pf-invoice-vendor").value||"", date:document.getElementById("pf-invoice-date").value||new Date().toISOString().slice(0,10), amount:amount, status:document.getElementById("pf-invoice-status").value||"pending" };
     if(editId){
       const inv=(state.constructionInvoices||[]).find(i=>i.id===editId);
@@ -6473,9 +6720,9 @@ if(editId){
     const projectId=modal && modal.dataset.projectId;
     const editId=modal? modal.dataset.editId : "";
     const reason=(document.getElementById("pf-change-reason").value||"").trim();
-    if(!projectId || !reason) return toast("Change order reason required","err");
+    if(!projectId || !reason) return fieldInErr("pf-change-reason", "Say what changed and why");
     const amount=Number(String(document.getElementById("pf-change-amount").value||"").replace(/,/g,""))||0;
-    if(amount<=0) return toast("Amount must be greater than zero","err");
+    if(amount<=0) return fieldInErr("pf-change-amount","Type the amount");
     const payload={ amount:amount, reason:reason, approver:(document.getElementById("pf-change-approver").value||"").trim()||"Unassigned", date:document.getElementById("pf-change-date").value||new Date().toISOString().slice(0,10) };
     if(editId){
       const ch=(state.changeOrders||[]).find(x=>x.id===editId);
@@ -8948,12 +9195,12 @@ premise: "Fee Simple / As Improved",
     const ov = pmsTenantDialog("pms-tenant-pay", "Send proof of payment", body, "Send", async (box, btn) => {
       const amount = C.num($("#pms-tp-amount").value, 0);
       const date = $("#pms-tp-date").value;
-      if (amount <= 0) { toast("Enter the amount you paid", "err"); return false; }
-      if (!date) { toast("Enter the date you paid", "err"); return false; }
+      if (amount <= 0) { fieldInErr("pms-tp-amount", "Type the amount you paid"); return false; }
+      if (!date) { fieldInErr("pms-tp-date", "Choose the date you paid"); return false; }
       const monthEl = $("#pms-tp-month");
       const fileEl = $("#pms-tp-photo");
       const file = fileEl && fileEl.files && fileEl.files[0];
-      if (file && !/^image\//.test(file.type)) { toast("The photo must be an image", "err"); return false; }
+      if (file && !/^image\//.test(file.type)) { fieldInErr("pms-tp-photo", "Choose a photo or a screenshot"); return false; }
       const photo = file ? await new Promise(res => pmsReadProof(file, res)) : "";
       if (photo === null) return false;
       const rec = { lease_id: l.id, property_id: l.property_id, unit_id: l.unit_id, tenant_id: l.tenant_id, amount: amount, date: date,
@@ -8997,7 +9244,7 @@ premise: "Fee Simple / As Improved",
       pmsField("Details", '<textarea class="input" id="pms-tr-details" rows="4" maxlength="2000" placeholder="Where it is, since when, and when someone can come in"></textarea>', "", true);
     pmsTenantDialog("pms-tenant-fix", "Ask for a repair", body, "Send request", async () => {
       const title = $("#pms-tr-title").value.trim();
-      if (title.length < 3) { toast("Say in a few words what needs fixing", "err"); return false; }
+      if (title.length < 3) { fieldInErr("pms-tr-title", "Say in a few words what needs fixing"); return false; }
       const details = $("#pms-tr-details").value.trim();
       const cat = $("#pms-tr-cat").value;
       if (mode === "local") {
@@ -9209,8 +9456,8 @@ premise: "Fee Simple / As Improved",
     if (meter && !String(($("#pms-chg-note") || {}).value || "").trim()) $("#pms-chg-note").value = "meter " + meter.from + " \u2192 " + meter.to + ", " + meter.units + " units \u00D7 \u20B1" + meter.rate;
     const amount = C.num($("#pms-chg-amount").value, 0);
     const due = $("#pms-chg-due").value;
-    if (amount <= 0) { toast("Enter the amount of the charge", "err"); return; }
-    if (!due) { toast("Enter when the charge is due", "err"); return; }
+    if (amount <= 0) { fieldInErr("pms-chg-amount", "Type the amount"); return; }
+    if (!due) { fieldInErr("pms-chg-due", "Choose when it must be paid"); return; }
     l.charges = (l.charges || []).concat([Object.assign({ id: pmsNewId("c"), type: $("#pms-chg-type").value, label: $("#pms-chg-label").value.trim(), amount: amount, due: due, period: $("#pms-chg-period").value, note: $("#pms-chg-note").value.trim(), createdAt: Date.now() }, meter ? { meterFrom: meter.from, meterTo: meter.to, rate: meter.rate } : {})]);
     l.updatedAt = Date.now();
     save(); render();
@@ -9330,7 +9577,7 @@ premise: "Fee Simple / As Improved",
     const rec = pms().payments.find(x => x.id === id);
     if (!rec) { closePmsModal(); return; }
     const reason = $("#pms-reject-reason").value.trim();
-    if (!reason) { toast("Say why, so the tenant knows what to do", "err"); return; }
+    if (!reason) { fieldInErr("pms-reject-reason", "Say why, so the tenant knows what to do"); return; }
     rec.status = "rejected"; rec.reject_reason = reason.slice(0, 200); rec.rejected_at = new Date().toISOString(); rec.updatedAt = Date.now();
     save(); closePmsModal(); toast("Marked as not accepted"); render();
   }
@@ -9410,19 +9657,19 @@ premise: "Fee Simple / As Improved",
     const ownerSel = owners.length
       ? pmsSel("pms-prop-owner", [["", "— none —"]].concat(owners.map(o => [o.id, o.name])), d.owner_id || "")
       : pmsSel("pms-prop-owner", [["", "— add an owner first —"]], "");
-    let body = pmsField("Title *", pmsTxt("pms-prop-title", d.title, "e.g. Sunrise Residences Building A"), "", true) +
+    let body = pmsField("Name of the property *", pmsTxt("pms-prop-title", d.title, "e.g. Sunrise Residences Building A"), "", true) +
       pmsField("Type", pmsSel("pms-prop-type", PROPERTY_TYPES.map(t => [t.toLowerCase(), t]), d.type || "residential")) +
       pmsField("Status", pmsSel("pms-prop-status", PROPERTY_STATUSES.map(s => [s.value, s.label]), d.status || "for sale")) +
       pmsField("Owner", ownerSel) +
       pmsField("Price (\u20B1)", pmsNum("pms-prop-price", d.price)) +
-      pmsField("Monthly Rent (\u20B1)", pmsNum("pms-prop-rent", d.rent)) +
+      pmsField("Monthly rent (\u20B1)", pmsNum("pms-prop-rent", d.rent)) +
       pmsField("Address", pmsTxt("pms-prop-address", d.address, "Street / building"), "", true) +
       pmsField("Barangay", pmsTxt("pms-prop-brgy", d.barangay)) +
       pmsField("City", pmsTxt("pms-prop-city", d.city)) +
       pmsField("Province", pmsTxt("pms-prop-prov", d.province)) +
       pmsField("Amenities", pmsTxt("pms-prop-amen", (d.amenities || []).join(", "), "comma-separated"), "e.g. parking, pool, elevator.", true) +
       pmsField("Description", '<textarea class="input" id="pms-prop-desc" rows="3" placeholder="Notes about the property">' + esc(d.description || "") + '</textarea>', "", true);
-    pmsModal(id ? "Edit Property" : "New Property", body, "property", id);
+    pmsModal(id ? "Edit the property" : "Add a property", body, "property", id);
   }
 
   function openUnitEditor(id) {
@@ -9430,15 +9677,15 @@ premise: "Fee Simple / As Improved",
     const props = pmsActiveProperties();
     if (!props.length) { toast("Add a property first before creating units", "err"); return; }
     let body = pmsField("Property *", pmsSel("pms-unit-prop", props.map(p => [p.id, p.title]), d.property_id || props[0].id), "", true) +
-      pmsField("Unit Number *", pmsTxt("pms-unit-no", d.unit_number, "e.g. 2B")) +
+      pmsField("Unit number *", pmsTxt("pms-unit-no", d.unit_number, "e.g. 2B")) +
       pmsField("Status", pmsSel("pms-unit-status", UNIT_STATUSES.map(s => [s.value, s.label]), d.status || "vacant")) +
       pmsField("Bedrooms", pmsNum("pms-unit-beds", d.bedrooms)) +
       pmsField("Bathrooms", pmsNum("pms-unit-baths", d.bathrooms)) +
       pmsField("Tenants it takes", pmsNum("pms-unit-capacity", d.capacity || 1), "1 for a family or a single lease; more for a bedspace or boarding unit.") +
       pmsField("Size (sqm)", pmsNum("pms-unit-size", d.size)) +
-      pmsField("Monthly Rent (\u20B1)", pmsNum("pms-unit-rent", d.rent_amount)) +
+      pmsField("Monthly rent (\u20B1)", pmsNum("pms-unit-rent", d.rent_amount)) +
       pmsField("Notes", pmsTxt("pms-unit-notes", d.notes), "", true);
-    pmsModal(id ? "Edit Unit" : "New Unit", body, "unit", id);
+    pmsModal(id ? "Edit the unit" : "Add a unit", body, "unit", id);
   }
 
   function openOwnerEditor(id) {
@@ -9448,10 +9695,10 @@ premise: "Fee Simple / As Improved",
       pmsField("Phone", pmsTxt("pms-own-phone", d.phone, "+63 9xx xxx xxxx", "tel")) +
       pmsField("Company", pmsTxt("pms-own-company", d.company)) +
       pmsField("Bank", pmsTxt("pms-own-bank", d.bank)) +
-      pmsField("Account Number", pmsTxt("pms-own-acct", d.account_number)) +
-      pmsField("Account Name", pmsTxt("pms-own-acctname", d.account_name)) +
+      pmsField("Account number", pmsTxt("pms-own-acct", d.account_number)) +
+      pmsField("Account name", pmsTxt("pms-own-acctname", d.account_name)) +
       pmsField("Notes", '<textarea class="input" id="pms-own-notes" rows="3" placeholder="Payout notes">' + esc(d.notes || "") + '</textarea>', "", true);
-    pmsModal(id ? "Edit Owner" : "New Owner", body, "owner", id);
+    pmsModal(id ? "Edit the owner" : "Add an owner", body, "owner", id);
     const email = $("#pms-own-email");
     if (email && d.authUserId) email.disabled = true;
   }
@@ -9469,13 +9716,13 @@ premise: "Fee Simple / As Improved",
       pmsField("Email *", pmsTxt("pms-ten-email", d.email, "you@email.com", "email"), d.authUserId ? "This email is linked to the tenant's Users account and cannot be changed here." : "Creates a pending Users account with a one-time temporary password on the first lease.") +
       pmsField("Phone", pmsTxt("pms-ten-phone", d.phone, "+63 9xx xxx xxxx", "tel")) +
       pmsField("Employment", pmsTxt("pms-ten-emp", d.employment, "e.g. Accountant, Acme Corp")) +
-      pmsField("Monthly Income (\u20B1)", pmsNum("pms-ten-income", d.monthly_income)) +
+      pmsField("Monthly income (\u20B1)", pmsNum("pms-ten-income", d.monthly_income)) +
       pmsField("Owner", pmsSel("pms-ten-owner", ownerOpts, d.owner_id || ""), "The landlord this tenant rents from.") +
       pmsField("Withholding tax", '<label class="pms-check"><input type="checkbox" id="pms-ten-wht"' + (d.withholds ? " checked" : "") + '> Company tenant: withholds tax on the rent and gives a BIR Form 2307</label>', "", true) +
       '<div class="field" id="pms-ten-whtrate-wrap"' + (d.withholds ? "" : ' style="display:none"') + '><label for="pms-ten-whtrate">Tax withheld (% of rent)</label>' + pmsNum("pms-ten-whtrate", d.withholds && C.num(d.wht_rate, 0) > 0 ? d.wht_rate : 5) +
         '<div class="field-hint">Usually 5% on rent of land and buildings (expanded withholding tax). Each payment then records the cash received and the tax withheld; both count against the rent.</div></div>' +
       pmsField("Notes", '<textarea class="input" id="pms-ten-notes" rows="3" placeholder="Reference, ID, guarantor, etc.">' + esc(d.notes || "") + '</textarea>', "", true);
-    pmsModal(id ? "Edit Tenant" : "New Tenant", body, "tenant", id);
+    pmsModal(id ? "Edit the tenant" : "Add a tenant", body, "tenant", id);
     const whtEl = $("#pms-ten-wht");
     if (whtEl) whtEl.addEventListener("change", () => { const w = $("#pms-ten-whtrate-wrap"); if (w) w.style.display = whtEl.checked ? "" : "none"; });
     const email = $("#pms-ten-email");
@@ -9502,16 +9749,16 @@ premise: "Fee Simple / As Improved",
     const rt = d.rent_type === "lease" ? "lease" : "monthly";
     let body = pmsField("Unit *", unitSel, "How many tenants a unit takes is set on the unit.", true) +
       pmsField("Tenant *", pmsSel("pms-lease-tenant", tenants.map(t => [t.id, t.name]), d.tenant_id || "")) +
-      pmsField("Start Date", pmsDate("pms-lease-start", d.start)) +
-      pmsField("End Date", pmsDate("pms-lease-end", d.end)) +
-      pmsField("Payment Mode", pmsSel("pms-lease-rtype", [["monthly", "Monthly Rental"], ["lease", "Lease"]], rt)) +
-      pmsField("Rent Due (day of month)", pmsNum("pms-lease-due", pmsDueDay(d)), "Deadline each month for the rent payment (1\u201328).") +
-      '<div class="field col-full" id="pms-lease-rent-wrap"' + (rt === "lease" ? ' style="display:none"' : "") + '><label>Monthly Rent (\u20B1)</label>' + pmsNum("pms-lease-rent", defaultRent) + '<div class="field-hint">Collected every month.</div></div>' +
-      '<div class="field col-full" id="pms-lease-total-wrap"' + (rt === "lease" ? "" : ' style="display:none"') + '><label>Lease Amount / Total (\u20B1)</label>' + pmsNum("pms-lease-total", rt === "lease" ? d.rent : 0) + '<div class="field-hint">Total payable over the lease term.</div></div>' +
+      pmsField("Starts on", pmsDate("pms-lease-start", d.start)) +
+      pmsField("Ends on", pmsDate("pms-lease-end", d.end)) +
+      pmsField("Rent is paid", pmsSel("pms-lease-rtype", [["monthly", "Every month"], ["lease", "One amount for the whole lease"]], rt)) +
+      pmsField("Rent is due on day", pmsNum("pms-lease-due", pmsDueDay(d)), "From 1 to 28.") +
+      '<div class="field col-full" id="pms-lease-rent-wrap"' + (rt === "lease" ? ' style="display:none"' : "") + '><label>Monthly rent (\u20B1)</label>' + pmsNum("pms-lease-rent", defaultRent) + '<div class="field-hint">Collected every month.</div></div>' +
+      '<div class="field col-full" id="pms-lease-total-wrap"' + (rt === "lease" ? "" : ' style="display:none"') + '><label>Amount for the whole lease (\u20B1)</label>' + pmsNum("pms-lease-total", rt === "lease" ? d.rent : 0) + '<div class="field-hint">Total payable over the lease term.</div></div>' +
       pmsField("Late fee", pmsNum("pms-lease-late", C.num(d.late_fee, 0)), "0 means no late fee. When rent stays unpaid past the grace days, the fee is suggested under Charges; nothing is added until you press Add.") +
       pmsField("Late fee is", pmsSel("pms-lease-latetype", [["fixed", "A peso amount (\u20B1)"], ["percent", "A percent of the month's rent"]], d.late_fee_type === "percent" ? "percent" : "fixed")) +
       pmsField("Grace days", pmsNum("pms-lease-grace", PL().graceDays(d)), "Days after the due day before a late fee applies (0\u201360).") +
-      pmsField("Security Deposit (\u20B1)", pmsNum("pms-lease-dep", d.deposit), "For covered residential units the Rent Control Act (RA 9653) allows at most two months' deposit and one month's advance.") +
+      pmsField("Security deposit (\u20B1)", pmsNum("pms-lease-dep", d.deposit), "For covered residential units the Rent Control Act (RA 9653) allows at most two months' deposit and one month's advance.") +
       (id && C.num(d.deposit, 0) > 0 ? '<details class="col-full pms-dep-settle"' + (d.deposit_settled_on ? " open" : "") + '><summary>Deposit at move-out</summary><div class="pms-dep-grid">' +
         pmsField("Settled on", pmsDate("pms-lease-depdate", d.deposit_settled_on || "")) +
         pmsField("Returned to tenant (\u20B1)", pmsNum("pms-lease-depback", d.deposit_refund)) +
@@ -9522,7 +9769,10 @@ premise: "Fee Simple / As Improved",
       pmsField("Status", pmsSel("pms-lease-status", [["active", "Running (follows the dates)"], ["terminated", "Terminated early"]], d.status === "terminated" ? "terminated" : "active")) +
       '<div class="field" id="pms-lease-term-wrap"' + (d.status === "terminated" ? "" : ' style="display:none"') + '><label for="pms-lease-termdate">Termination date</label>' + pmsDate("pms-lease-termdate", d.terminated_on || pmsToday()) + '<div class="field-hint">Rent stops after this date.</div></div>' +
       pmsField("Notes", pmsTxt("pms-lease-notes", d.notes), "", true);
-    pmsModal(id ? "Edit Lease" : "New Lease", body, "lease", id);
+    pmsModal(id ? "Edit the lease" : "Add a lease", body, "lease", id);
+    foldFields($("#pms-modal"), [["Late fee" + (id ? " and early end" : ""), "Now: " + (C.num(d.late_fee, 0) > 0 ? (d.late_fee_type === "percent" ? C.num(d.late_fee, 0) + "% of the rent" : C.money(d.late_fee)) + " after " + PL().graceDays(d) + " days" : "no late fee"), ["pms-lease-late", "pms-lease-latetype", "pms-lease-grace"].concat(id ? ["pms-lease-status", "pms-lease-termdate"] : [])]], "#pms-lease-notes");
+    if (d.status === "terminated") $("#pms-lease-status").closest("details").open = true;
+    if (!id) $("#pms-lease-status").closest(".field").classList.add("hidden");
     const stSel = $("#pms-lease-status");
     if (stSel) stSel.addEventListener("change", () => { const w = $("#pms-lease-term-wrap"); if (w) w.style.display = stSel.value === "terminated" ? "" : "none"; });
     const rtSel = $("#pms-lease-rtype");
@@ -9561,14 +9811,14 @@ premise: "Fee Simple / As Improved",
       '<div class="field" id="pms-pay-wht-wrap"' + (whtRate > 0 || whtNow > 0 ? "" : ' style="display:none"') + '><label for="pms-pay-wht">Tax withheld (\u20B1)</label>' + pmsNum("pms-pay-wht", whtNow) +
         '<div class="field-hint" id="pms-pay-wht-hint">' + pmsWhtHint(whtRate) + '</div></div>' +
       '<div class="field" id="pms-pay-2307-wrap"' + (whtRate > 0 || whtNow > 0 ? "" : ' style="display:none"') + '><label>BIR Form 2307</label><label class="pms-check"><input type="checkbox" id="pms-pay-2307"' + (d.form2307 ? " checked" : "") + '> Received from the tenant</label></div>' +
-      pmsField("Payment Date", pmsDate("pms-pay-date", d.date || pmsToday())) +
+      pmsField("Date paid", pmsDate("pms-pay-date", d.date || pmsToday())) +
       pmsField("For", '<select class="input" id="pms-pay-for">' + pmsPayForOptions(lease, d.charge_id) + '</select>', "Rent, or one of the lease's charges (water, electricity, dues\u2026).") +
       pmsField("Period (month)", pmsSel("pms-pay-month", pmsMonthOptions(monthSel, lease), monthSel), "A payment bigger than one month pays the next unpaid months too.") +
       pmsField("Method", pmsSel("pms-pay-method", PAYMENT_METHODS.map(m => [m, m]), d.method || "Cash")) +
       pmsField("Status", pmsSel("pms-pay-status", statusOpts, statusNow), "Only Paid counts as money received. Use Not cleared yet for a check that hasn't cleared." + (d.receipt_no ? " Receipt " + esc(d.receipt_no) + "." : " A paid payment gets the next acknowledgement receipt number.")) +
       pmsField("Reference no.", pmsTxt("pms-pay-ref", d.reference, "GCash / bank reference")) +
       pmsField("Notes", pmsTxt("pms-pay-notes", d.notes), "", true) +
-      '<div class="field col-full"><label>Proof of Payment</label>' +
+      '<div class="field col-full"><label>Proof of payment</label>' +
       '<label class="btn btn-ghost btn-sm" style="margin:0">' + icon("upload", 14) +  (pmsReceiptsCloud() ? " Choose image or PDF" : " Choose image") + '<input type="file" id="pms-pay-proof" style="display:none" accept="' + (pmsReceiptsCloud() ? "image/*,application/pdf" : "image/*") + '"></label>' +
       (proof ? '<div class="mt-8"><img src="' + esc(proof) + '" alt="Current proof of payment" style="max-width:100%;max-height:160px;border-radius:8px;border:1px solid var(--stroke)"></div>'
         : d.proofPath ? '<div class="mt-8 row" style="gap:8px;align-items:center"><span class="dim">Receipt on file.</span><button type="button" class="btn btn-ghost btn-sm" data-pms-proof="' + esc(d.id) + '">' + icon("camera", 13) + ' View</button></div>' : "") +
@@ -9577,7 +9827,7 @@ premise: "Fee Simple / As Improved",
       body = '<div class="col-full pms-sent-note"><b>Sent by ' + esc(pmsTenantName(d.tenant_id)) + '</b>' + (d.sent_at ? " on " + esc(String(d.sent_at).slice(0, 10)) : "") +
         '. Check the amount and the photo against your GCash or bank record' + (confirming ? ', then save to confirm it.' : '.') + '</div>' + body;
     }
-    pmsModal(confirming ? "Confirm Payment" : id ? "Edit Payment" : "New Payment", body, "payment", id);
+    pmsModal(confirming ? "Confirm the payment" : id ? "Edit the payment" : "Record a payment", body, "payment", id);
     // Choosing another lease refreshes its months and suggests what it owes.
     const leaseEl = $("#pms-pay-lease");
     if (leaseEl) leaseEl.addEventListener("change", () => {
@@ -9812,14 +10062,14 @@ premise: "Fee Simple / As Improved",
     const d = id ? pms().maintenance.find(x => x.id === id) || {} : {};
     const units = pmsActiveUnits();
     let unitSel = pmsSel("pms-maint-unit", [["", "— none —"]].concat(units.map(u => [u.id, pmsPropertyTitle(u.property_id) + " \u00B7 " + pmsUnitName(u.id)])), d.unit_id || "");
-    let body = pmsField("Title *", pmsTxt("pms-maint-title", d.title, "e.g. Leaking faucet"), "", true) +
+    let body = pmsField("What needs fixing *", pmsTxt("pms-maint-title", d.title, "e.g. Leaking faucet"), "", true) +
       pmsField("Unit", unitSel) +
       pmsField("Category", pmsSel("pms-maint-cat", MAINT_CATEGORIES.map(c => [c, c]), d.category || "General Repair")) +
       pmsField("Priority", pmsSel("pms-maint-pri", MAINT_PRIORITIES, d.priority || "medium")) +
       pmsField("Status", pmsSel("pms-maint-status", MAINT_STATUSES.map(s => [s.value, s.label]), d.status || "open")) +
       pmsField("Quote (\u20B1)", pmsNum("pms-maint-quote", d.quote), "What the contractor quoted, to compare with the final cost.") +
       pmsField("Cost (\u20B1)", pmsNum("pms-maint-cost", d.cost)) +
-      pmsField("Vendor", '<input class="input" id="pms-maint-vendor" list="pms-vendor-list" value="' + esc(d.vendor || "") + '" placeholder="contractor / supplier" autocomplete="off"><datalist id="pms-vendor-list">' + pmsVendors().map(v => '<option value="' + esc(v.name) + '">').join("") + "</datalist>") +
+      pmsField("Who does it", '<input class="input" id="pms-maint-vendor" list="pms-vendor-list" value="' + esc(d.vendor || "") + '" placeholder="contractor / supplier" autocomplete="off"><datalist id="pms-vendor-list">' + pmsVendors().map(v => '<option value="' + esc(v.name) + '">').join("") + "</datalist>") +
       pmsField("Repeat", pmsSel("pms-maint-repeat", [["", "Does not repeat"], ["1", "Every month"], ["3", "Every 3 months"], ["6", "Every 6 months"], ["12", "Every year"]], d.repeatMonths ? String(d.repeatMonths) : ""), "When this job is completed, the next one is added for that date (e.g. aircon cleaning).") +
       pmsField("Date", pmsDate("pms-maint-date", d.date)) +
       pmsField("Notes", '<textarea class="input" id="pms-maint-notes" rows="3">' + esc(d.notes || "") + '</textarea>', "Staff only: the tenant sees the title and status, not these notes.", true);
@@ -9827,7 +10077,7 @@ premise: "Fee Simple / As Improved",
       body = '<div class="col-full pms-sent-note"><b>Request from ' + esc(pmsTenantName(d.tenant_id)) + '</b>' + (d.date ? " on " + esc(String(d.date).slice(0, 10)) : "") +
         (d.request ? ': \u201C' + esc(d.request) + '\u201D' : "") + '<div class="dim tiny">Set it to In Progress when someone is on it; the tenant sees "Being fixed".</div></div>' + body;
     }
-    pmsModal(id ? "Edit Work Order" : "New Work Order", body, "maintenance", id);
+    pmsModal(id ? "Edit the repair" : "Add a repair", body, "maintenance", id);
   }
 
   function openExpenseEditor(id) {
@@ -9841,7 +10091,7 @@ premise: "Fee Simple / As Improved",
       pmsField("Amount (\u20B1) *", pmsNum("pms-exp-amount", d.amount)) +
       pmsField("Date", pmsDate("pms-exp-date", d.date || new Date().toISOString().slice(0, 10))) +
       pmsField("Description", pmsTxt("pms-exp-desc", d.description, "e.g. Water bill"), "", true);
-    pmsModal(id ? "Edit Expense" : "New Expense", body, "expense", id);
+    pmsModal(id ? "Edit the expense" : "Add an expense", body, "expense", id);
   }
 
   function openDocumentEditor(id) {
@@ -9857,7 +10107,7 @@ premise: "Fee Simple / As Improved",
       pmsField("Unit", pmsSel("pms-doc-unit", [["", "— none —"]].concat(units.map(u => [u.id, pmsPropertyTitle(u.property_id) + " \u00B7 " + pmsUnitName(u.id)])), d.unit_id || "")) +
       pmsField("Date", pmsDate("pms-doc-date", d.date)) +
       pmsField("Notes", pmsTxt("pms-doc-notes", d.notes, "reference number, folder, etc."), "Keeps the document's details for the register; the file itself is not uploaded here.", true);
-    pmsModal(id ? "Edit Document" : "New Document", body, "document", id);
+    pmsModal(id ? "Edit the document" : "Add a document", body, "document", id);
   }
 
   function savePmsForm(kind) {
@@ -9877,7 +10127,7 @@ premise: "Fee Simple / As Improved",
 
   function savePropForm() {
     const title = $("#pms-prop-title").value.trim();
-    if (!title) { toast("Property title is required", "err"); return; }
+    if (!title) { fieldInErr("pms-prop-title", "Type a name for the property"); return; }
     const id = $("#pms-modal").getAttribute("data-edit-id") || null;
     const data = {
       title: title,
@@ -9905,7 +10155,7 @@ premise: "Fee Simple / As Improved",
 
   function saveUnitForm() {
     const no = $("#pms-unit-no").value.trim();
-    if (!no) { toast("Unit number is required", "err"); return; }
+    if (!no) { fieldInErr("pms-unit-no", "Type the unit number"); return; }
     const id = $("#pms-modal").getAttribute("data-edit-id") || null;
     const data = {
       property_id: $("#pms-unit-prop").value,
@@ -10100,10 +10350,10 @@ premise: "Fee Simple / As Improved",
 
   async function saveOwnerForm() {
     const name = $("#pms-own-name").value.trim();
-    if (!name) { toast("Owner name is required", "err"); return; }
+    if (!name) { fieldInErr("pms-own-name", "Type the owner's name"); return; }
     const email = $("#pms-own-email").value.trim();
     // Email is optional: without one the owner is a record only, with no portal login.
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { toast("Enter a valid owner email", "err"); return; }
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { fieldInErr("pms-own-email", "This email does not look complete"); return; }
     const id = $("#pms-modal").getAttribute("data-edit-id") || null;
     const data = {
       name: name,
@@ -10357,10 +10607,10 @@ premise: "Fee Simple / As Improved",
 
   async function saveTenantForm() {
     const name = $("#pms-ten-name").value.trim();
-    if (!name) { toast("Tenant name is required", "err"); return; }
+    if (!name) { fieldInErr("pms-ten-name", "Type the tenant's name"); return; }
     const email = $("#pms-ten-email").value.trim();
-    if (!email) { toast("Tenant email is required", "err"); return; }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { toast("Enter a valid tenant email", "err"); return; }
+    if (!email) { fieldInErr("pms-ten-email", "Type the tenant's email"); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { fieldInErr("pms-ten-email", "This email does not look complete"); return; }
     const id = $("#pms-modal").getAttribute("data-edit-id") || null;
     const em = String(email).toLowerCase();
     const duplicate = (pms().tenants || []).find(t => t.id !== id && !t.archived && String(t.email || "").trim().toLowerCase() === em);
@@ -10398,7 +10648,7 @@ premise: "Fee Simple / As Improved",
       data.wht_rate = C.num(($("#pms-ten-whtrate") || {}).value, 0);
       if (!(data.wht_rate > 0 && data.wht_rate < 100)) {
         if (saveButton) { saveButton.disabled = false; saveButton.innerHTML = icon("check", 15) + " Save"; }
-        toast("Enter the tax withheld as a percent of the rent, e.g. 5", "err"); return;
+        fieldInErr("pms-ten-whtrate", "Type it as a percent of the rent, for example 5"); return;
       }
     }
     const store = pms().tenants;
@@ -10427,17 +10677,17 @@ premise: "Fee Simple / As Improved",
   async function saveLeaseForm() {
     const unit_id = $("#pms-lease-unit").value;
     const tenant_id = $("#pms-lease-tenant").value;
-    if (!unit_id) { toast("Select a unit", "err"); return; }
-    if (!tenant_id) { toast("Select a tenant", "err"); return; }
+    if (!unit_id) { fieldInErr("pms-lease-unit", "Choose the unit"); return; }
+    if (!tenant_id) { fieldInErr("pms-lease-tenant", "Choose the tenant"); return; }
     const unit = pms().units.find(x => x.id === unit_id);
     const id = $("#pms-modal").getAttribute("data-edit-id") || null;
     const status = $("#pms-lease-status").value;
     const startVal = $("#pms-lease-start").value, endVal = $("#pms-lease-end").value;
     const rentType = $("#pms-lease-rtype").value === "lease" ? "lease" : "monthly";
     const rentAmount = rentType === "lease" ? C.num($("#pms-lease-total").value, 0) : C.num($("#pms-lease-rent").value, 0);
-    if (!startVal || !endVal) { toast("Lease start and end dates are required", "err"); return; }
-    if (new Date(endVal + "T00:00:00") < new Date(startVal + "T00:00:00")) { toast("Lease end date cannot be before the start date", "err"); return; }
-    if (rentAmount <= 0) { toast("Lease rent must be greater than zero", "err"); return; }
+    if (!startVal || !endVal) { fieldInErr(startVal ? "pms-lease-end" : "pms-lease-start", startVal ? "Choose when the lease ends" : "Choose when the lease starts"); return; }
+    if (new Date(endVal + "T00:00:00") < new Date(startVal + "T00:00:00")) { fieldInErr("pms-lease-end", "The lease cannot end before it starts"); return; }
+    if (rentAmount <= 0) { fieldInErr(rentType === "lease" ? "pms-lease-total" : "pms-lease-rent", rentType === "lease" ? "Type the amount for the whole lease" : "Type the monthly rent"); return; }
     const terminatedOn = status === "terminated" ? ($("#pms-lease-termdate").value || pmsToday()) : "";
     const finalStatus = status === "terminated" ? "terminated" : pmsAutoStatus({ start: startVal, end: endVal, status: "active" });
     if (finalStatus !== "terminated" && unit) {
@@ -10473,7 +10723,7 @@ premise: "Fee Simple / As Improved",
       terminated_on: terminatedOn,
       notes: $("#pms-lease-notes").value.trim()
     };
-    if (data.late_fee_type === "percent" && data.late_fee > 100) { toast("A late fee in percent can be at most 100", "err"); return; }
+    if (data.late_fee_type === "percent" && data.late_fee > 100) { fieldInErr("pms-lease-late", "A percent can be 100 at most"); return; }
     // Deposit settled at move-out (only shown when editing a lease with a deposit).
     if ($("#pms-lease-depdate")) {
       const back = C.num($("#pms-lease-depback").value, 0), kept = C.num($("#pms-lease-depkept").value, 0);
@@ -10574,12 +10824,12 @@ premise: "Fee Simple / As Improved",
 
   function savePaymentForm() {
     const lease_id = $("#pms-pay-lease").value;
-    if (!lease_id) { toast("Select a lease", "err"); return; }
+    if (!lease_id) { fieldInErr("pms-pay-lease", "Choose whose rent this is"); return; }
     const lease = pms().leases.find(x => x.id === lease_id);
     const id = $("#pms-modal").getAttribute("data-edit-id") || null;
     const existing = id ? (pms().payments.find(x => x.id === id) || {}) : {};
     const amount = C.num($("#pms-pay-amount").value, 0);
-    if (amount <= 0) { toast("Payment amount must be greater than zero", "err"); return; }
+    if (amount <= 0) { fieldInErr("pms-pay-amount", "Type the amount paid"); return; }
     const data = {
       lease_id: lease_id,
       property_id: lease ? lease.property_id : "",
@@ -10603,7 +10853,7 @@ premise: "Fee Simple / As Improved",
     // Tax a company tenant withheld on the rent (paid to the BIR for the landlord, BIR Form 2307).
     const whtWrap = $("#pms-pay-wht-wrap");
     data.withheld = !data.charge_id && whtWrap && whtWrap.style.display !== "none" ? C.num(($("#pms-pay-wht") || {}).value, 0) : 0;
-    if (data.withheld < 0) { toast("Tax withheld can't be negative", "err"); return; }
+    if (data.withheld < 0) { fieldInErr("pms-pay-wht", "This cannot be below zero"); return; }
     data.form2307 = data.withheld > 0 && !!($("#pms-pay-2307") && $("#pms-pay-2307").checked);
     if (data.status === "paid" && existing.status === "submitted") data.confirmed_at = new Date().toISOString();
     // Who the receipt says received the money: the company, or the broker for their own rentals.
@@ -10692,7 +10942,7 @@ premise: "Fee Simple / As Improved",
   }
   function saveMaintForm() {
     const title = $("#pms-maint-title").value.trim();
-    if (!title) { toast("Work order title is required", "err"); return; }
+    if (!title) { fieldInErr("pms-maint-title", "Say what needs fixing"); return; }
     const unit_id = $("#pms-maint-unit").value;
     const unit = pms().units.find(x => x.id === unit_id);
     const id = $("#pms-modal").getAttribute("data-edit-id") || null;
@@ -10735,7 +10985,7 @@ premise: "Fee Simple / As Improved",
 
   function saveExpenseForm() {
     const amount = C.num($("#pms-exp-amount").value, 0);
-    if (amount <= 0) { toast("Enter an expense amount", "err"); return; }
+    if (amount <= 0) { fieldInErr("pms-exp-amount", "Type the amount"); return; }
     const id = $("#pms-modal").getAttribute("data-edit-id") || null;
     const data = {
       property_id: $("#pms-exp-prop").value,
@@ -10756,7 +11006,7 @@ premise: "Fee Simple / As Improved",
 
   function saveDocumentForm() {
     const name = $("#pms-doc-name").value.trim();
-    if (!name) { toast("Document name is required", "err"); return; }
+    if (!name) { fieldInErr("pms-doc-name", "Type a name for the document"); return; }
     const id = $("#pms-modal").getAttribute("data-edit-id") || null;
     const data = {
       name: name,
@@ -12354,7 +12604,7 @@ function vgMigrateLegacy(f) {
     prov.innerHTML = lsGeoOpts(provinces, newProv);
     const cities = lsGeoCities(reg.value, newProv);
     const keepCity = keepProv && cities.indexOf(city.value) >= 0;
-    city.innerHTML = lsGeoOpts(cities, keepCity ? city.value : (cities[0] || ""));
+    city.innerHTML = (keepCity ? "" : '<option value="">Choose the town</option>') + lsGeoOpts(cities, keepCity ? city.value : "");
   }
   function lsTxt(id, v, ph) { return '<input class="input" id="' + id + '" type="text" value="' + esc(v == null ? "" : v) + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : "") + ">"; }
   function lsNum(id, v) { return '<input class="input input-num" id="' + id + '" type="text" inputmode="decimal" value="' + (C.num(v, 0) > 0 ? C.fmtNum(v) : "") + '" placeholder="0">'; }
@@ -12499,9 +12749,10 @@ function vgMigrateLegacy(f) {
     if (id && !listingCanEdit(l)) { toast("You can only edit listings owned by your account", "err"); return; }
     const fin = l.financing && l.financing.length ? l.financing : ["cash"];
     const finChk = LISTING_FINANCING.map(o => '<label class="ms-chk"><input type="checkbox" data-ls-fin value="' + o[0] + '"' + (fin.indexOf(o[0]) >= 0 ? " checked" : "") + "> " + esc(o[1]) + "</label>").join("");
-    const gReg = lsGeoNormRegion(l.region) || Object.keys(PH_GEO)[0];
-    const gProv = l.province || (lsGeoProvinces(gReg)[0] || "");
-    const gCity = l.city || (lsGeoCities(gReg, gProv)[0] || "");
+    // A new listing starts in the office's own province, and its town is always chosen on purpose.
+    const gReg = lsGeoNormRegion(l.region) || Object.keys(PH_GEO).find(r => PH_GEO[r].Batangas) || Object.keys(PH_GEO)[0];
+    const gProv = l.province || (PH_GEO[gReg] && PH_GEO[gReg].Batangas ? "Batangas" : lsGeoProvinces(gReg)[0] || "");
+    const gCity = l.city || "";
     const body =
       '<div class="grid grid-2">' +
         lsFld("Listing title *", lsTxt("ls-title", l.title, "e.g. 3BR House & Lot in Imus")) +
@@ -12523,7 +12774,7 @@ function vgMigrateLegacy(f) {
         lsFld("Access / Road RROW", lsTxt("ls-access", l.accessNote, "e.g. 12m asphalt road, titled RROW")) +
         lsFld("Region", '<select class="input" id="ls-m-region">' + lsGeoOpts(Object.keys(PH_GEO), gReg) + "</select>") +
         lsFld("Province", '<select class="input" id="ls-m-province">' + lsGeoOpts(lsGeoProvinces(gReg), gProv) + "</select>") +
-        lsFld("City / Municipality", '<select class="input" id="ls-m-city">' + lsGeoOpts(lsGeoCities(gReg, gProv), gCity) + "</select>") +
+        lsFld("City / Municipality", '<select class="input" id="ls-m-city">' + (gCity ? "" : '<option value="">Choose the town</option>') + lsGeoOpts(lsGeoCities(gReg, gProv), gCity) + "</select>") +
         lsFld("Barangay", lsTxt("ls-brgy", l.barangay)) +
         lsFld("Street address", lsTxt("ls-addr", l.address)) +
         lsFld("Title type", '<select class="input" id="ls-titletype">' + lsSelOpt(LISTING_TITLES, l.titleType || "tct") + "</select>") +
@@ -12556,7 +12807,7 @@ function vgMigrateLegacy(f) {
           ? '<label class="ms-chk ls-trust-chk"><input type="checkbox" id="ls-office-checked"' + (l.officeChecked ? " checked" : "") + "> Checked by SEA ESTATES: the office has seen the title and confirmed the seller" + (l.officeCheckedOn ? " (" + esc(l.officeCheckedOn) + ")" : "") + "</label>"
           : (l.officeChecked ? '<div class="field-hint">✓ Checked by SEA ESTATES' + (l.officeCheckedOn ? " on " + esc(l.officeCheckedOn) : "") + ". Only a broker or Super Admin can change this.</div>" : "")) +
         '<div class="field-hint">These show as badges on the public listing, with the PRC number from your profile. Tick only what is true.</div></div>' +
-      '<div class="field col-full mt-8"><label>Publication</label><label class="ms-chk"><input type="checkbox" id="ls-published"' + (l.isPublished ? " checked" : "") + '> Publish on the public property website</label><div class="field-hint">Leave unchecked to keep this listing as a private draft.</div></div>' +
+      '<div class="field col-full mt-8"><label>On the website</label><label class="ms-chk"><input type="checkbox" id="ls-published"' + (l.isPublished ? " checked" : "") + '> Show it on the website</label><div class="field-hint">Leave it unticked to keep it as a draft only the office sees.</div></div>' +
       '<div class="field col-full mt-8"><label>Pin on map</label>' +
         '<div class="row" style="align-items:center;gap:8px"><input class="input" id="ls-map-q" type="text" placeholder="Search address / place" style="flex:1"><button class="btn btn-ghost btn-sm" id="ls-map-btn" type="button">' + icon("search", 14) + " Find</button></div>" +
         '<div id="ls-map" class="ls-map ls-map-edit mt-8"></div>' +
@@ -12567,11 +12818,22 @@ function vgMigrateLegacy(f) {
     ov.className = "modal-overlay"; ov.id = "ls-modal";
     ov.setAttribute("data-edit-id", id || "");
     if (!id && l.pmsUnitId) ov.setAttribute("data-pms-unit", l.pmsUnitId);
-    ov.innerHTML = '<div class="modal-card modal-card-wide"><div class="modal-head"><h3>' + (id ? "Edit Listing" : "Add Listing") + '</h3><button class="icon-btn" data-ls-cancel title="Close">&times;</button></div>' +
+    ov.innerHTML = '<div class="modal-card modal-card-wide"><div class="modal-head"><h3>' + (id ? "Edit the listing" : "Add a listing") + '</h3><button class="icon-btn" data-ls-cancel title="Close">&times;</button></div>' +
       '<div class="modal-body" style="max-height:70vh;overflow:auto">' + body + "</div>" +
-      '<div class="modal-foot"><button class="btn btn-ghost" data-ls-cancel>Cancel</button><button class="btn btn-primary" data-ls-save>' + icon("check", 15) + " Save Listing</button></div></div>";
+      '<div class="modal-foot"><button class="btn btn-ghost" data-ls-cancel>Cancel</button><button class="btn btn-primary" data-ls-save>' + icon("check", 15) + " Save</button></div></div>";
     document.body.appendChild(ov);
     ov.addEventListener("click", e => { if (e.target === ov) closeLstModal(); });
+    foldFields(ov, [
+      ["More about the property", "Floors, facing, furnishing, pets, road", ["ls-floors", "ls-ed-balcony", "ls-facing", "ls-ed-furnishing", "ls-ed-pet", "ls-access"]],
+      ["Title, developer and dues", "Title and tax numbers, License to Sell, HOA and condo dues", ["ls-titletype", "ls-title-no", "ls-taxdec", "ls-zoning", "ls-turnover", "ls-developer", "ls-lts", "ls-lts-until", "ls-hoa", "ls-condo"]],
+      ["Video, 360° tour and badges", "Links that play on the page, featured, documents checked", ["ls-video", "ls-tour", "ls-feat", "ls-exclusive"]]
+    ], "#ls-published");
+    const fit = () => {
+      const rent = $("#ls-deal").value === "rent";
+      showFieldFor("ls-price", !rent); showFieldFor("ls-rent", rent);
+      if ($("#ls-ed-status").value === "pre-selling") $("#ls-lts").closest("details").open = true;
+    };
+    $("#ls-deal").addEventListener("change", fit); $("#ls-ed-status").addEventListener("change", fit); fit();
     initMapPicker("ls-map", l.lat, l.lng, (la, lo) => { const el1 = $("#ls-lat"); const el2 = $("#ls-lng"); if (el1 && el2) { el1.value = la; el2.value = lo; } }, l.address || [l.city, l.province].filter(Boolean).join(", "));
   }
   function closeLstModal() { const m = $("#ls-modal"); if (m) m.remove(); }
@@ -12592,7 +12854,7 @@ function vgMigrateLegacy(f) {
     const $v = id => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
     const $n = id => { const el = document.getElementById(id); return el ? C.num(el.value, 0) : 0; };
     const title = $v("ls-title");
-    if (!title) { toast("Listing title is required", "err"); return; }
+    if (!title) { fieldInErr("ls-title", "Type a title first"); return; }
     const m = $("#ls-modal");
     const editId = m ? (m.getAttribute("data-edit-id") || "") : "";
     const rec = editId ? Object.assign({}, (state.listings || []).find(x => x.id === editId) || {}) : {};
@@ -12630,6 +12892,7 @@ function vgMigrateLegacy(f) {
     rec.description = $v("ls-desc");
     rec.photos = $v("ls-photos").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
     rec.videoUrl = $v("ls-video");
+    if (!rec.city) { fieldInErr("ls-m-city", "Choose the town"); return; }
     rec.tourUrl = $("#ls-tour") ? $v("ls-tour") : (rec.tourUrl || "");
     if (rec.tourUrl && !safeHttpsUrl(rec.tourUrl)) { fieldInErr("ls-tour", "The tour link must start with https://"); return; }
     rec.featured = $("#ls-feat") ? $("#ls-feat").checked : false;
@@ -12822,8 +13085,8 @@ function vgMigrateLegacy(f) {
       ref: "LD-" + String((state.leads || []).length + 1).padStart(4, "0"),
       name: name, type: "buyer", status: "new", source: "listing",
       email: x.email || "", phone: phNormalizeMobile(x.phone),
-      propertyInterest: x.title || (l ? l.title : ""),
-      listingId: x.listingId || "", listingTitle: x.title || "",
+      propertyInterest: inquiryTitle(x),
+      listingId: x.listingId || "", listingTitle: inquiryTitle(x),
       budget: C.num(l ? l.price : 0, 0), note: "Converted from listing inquiry.",
       createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
       activity: [{ date: new Date().toISOString(), text: "Lead created from listing inquiry" }]
@@ -12849,11 +13112,12 @@ function vgMigrateLegacy(f) {
       if (!SB || !currentUser || !currentUser.id) return;
       const mine = {};
       (state.listings || []).forEach(l => { mine[l.id] = l; });
+      // The server hands out only this person's own (or all, to a Super Admin): keep each one, also before the listings arrived.
       const res = await SB.from("listing_inquiries").select("id,listing_id,full_name,phone,email,message,status,created_at,crm_lead_id").order("created_at", { ascending: false }).limit(50);
       if (res.error) return;
-      const rows = (res.data || []).filter(r => mine[r.listing_id]).map(r => ({
+      const rows = (res.data || []).map(r => ({
         id: r.id, listingId: r.listing_id,
-        title: (mine[r.listing_id] || {}).title || r.listing_id,
+        title: (mine[r.listing_id] || {}).title || "",
         full_name: r.full_name || "", phone: r.phone || "", email: r.email || "",
         message: r.message || "", status: r.status || "new", created_at: r.created_at, crmLeadId: r.crm_lead_id || ""
       }));
@@ -12861,6 +13125,7 @@ function vgMigrateLegacy(f) {
       state.portalInquiries = rows.concat((state.portalInquiries || []).filter(x => !have.has(x.id) && String(x.id).indexOf("inq-seed") === 0));
     } catch (e) { /* keep whatever we have */ }
   }
+  function inquiryTitle(x) { return x.title || ((state.listings || []).find(l => l.id === x.listingId) || {}).title || ""; }
   function inquiryMeta(id) {
     state.inquiryMeta = state.inquiryMeta || {};
     return state.inquiryMeta[id] || {};
@@ -13184,7 +13449,7 @@ function vgMigrateLegacy(f) {
       state.listings.forEach(item => { state.listingStats[item.id] = { views: item.views || 0, inquiries: item.inquiries || 0 }; });
       syncTransactionsToListings();
     } catch (e) {
-      toast("Could not load listings: " + esc(friendlyErr(e.message)), "err");
+      return false;
     }
   }
   window.__geoGo = function () { var b = document.querySelector("[data-inv-geocode]"); if (b) geocodeInventoryMissing(b); };
@@ -13312,15 +13577,17 @@ function vgMigrateLegacy(f) {
         return;
       }
       cloudLeadsReady = "ok";
-      rememberSeen("crm_leads", data);
       const legacy = Array.isArray(state.leads) ? state.leads : [];
       const cloud = Array.isArray(data) ? data.map(r => Object.assign({}, r.payload, {
         assignedToId: r.assigned_to_id || (r.payload && r.payload.assignedToId) || "",
         createdBy: r.created_by || (r.payload && r.payload.createdBy) || ""
       })) : [];
-      state.leads = cloud.concat(await moveStrandedLeads(legacy, cloud));
+      const moved = await moveStrandedLeads(legacy, cloud), fresh = SYNC.keepNewer(state.leads, cloud.concat(moved), cloudWaiting.leads);
+      rememberSeen("crm_leads", (data || []).filter(r => !fresh.kept[r.id]));
+      state.leads = fresh.list;
     } catch (e) {
-      cloudLeadsReady = "error";
+      if (cloudLeadsReady !== "ok") cloudLeadsReady = "error";
+      return false;
     }
   }
   /* crm_leads is the only lead store. Leads used to be saved twice, in
@@ -13388,9 +13655,9 @@ function vgMigrateLegacy(f) {
     if (!SB || !currentUser || !currentUser.id) return;
     try {
       const { data, error } = await SB.from("ad_posts").select("id,payload").order("updated_at", { ascending: false });
-      if (error) return; // the ads kept on this device stay
+      if (error) return false; // the ads kept on this device stay
       state.ads = Array.isArray(data) ? data.map(r => Object.assign({}, r.payload, { id: r.id })) : [];
-    } catch (e) {}
+    } catch (e) { return false; }
   }
   async function persistAdToCloud(rec) {
     if (!SB || !currentUser || !currentUser.id) return;
@@ -13429,12 +13696,13 @@ function vgMigrateLegacy(f) {
     if (!SB || !currentUser || !currentUser.id) return;
     try {
       const { data, error } = await SB.from("broker_transactions").select("id,payload,broker_id,created_by,updated_at").order("updated_at", { ascending: false });
-      if (error) return; // the sales kept on this device stay
-      rememberSeen("broker_transactions", data);
-      state.transactions = Array.isArray(data) ? data.map(r => Object.assign({}, r.payload, {
+      if (error) return false; // the sales kept on this device stay
+      const fresh = SYNC.keepNewer(state.transactions, (data || []).map(r => Object.assign({}, r.payload, {
         brokerId: r.broker_id || (r.payload && r.payload.brokerId) || "",
         createdBy: r.created_by || (r.payload && r.payload.createdBy) || ""
-      })) : [];
+      })), cloudWaiting.transactions);
+      rememberSeen("broker_transactions", (data || []).filter(r => !fresh.kept[r.id]));
+      state.transactions = fresh.list;
       // An agent also sees the deals that credit them (migration 0017), read-only, without documents.
       if (roleIs("agent")) {
         try {
@@ -13446,7 +13714,7 @@ function vgMigrateLegacy(f) {
         } catch (e) { /* before migration 0017: team deals only */ }
       }
       syncTransactionsToListings();
-    } catch (e) {}
+    } catch (e) { return false; }
   }
   async function persistTransactionToCloud(rec) {
     if (!SB || !currentUser || !currentUser.id || !rec) return;
@@ -13703,8 +13971,8 @@ function vgMigrateLegacy(f) {
     ov.className = "modal-overlay"; ov.id = "ce-modal";
     ov.setAttribute("data-event-id", event ? event.id : "");
     ov.setAttribute("data-lead-id", selectedLeadId);
-    ov.innerHTML = '<div class="modal-card modal-card-wide"><div class="modal-head"><h3>' + icon("calendar", 15) + (event ? ' Edit Calendar Event' : ' Add Calendar Event') + '</h3><button class="icon-btn" data-cal-cancel title="Close">&times;</button></div><div class="modal-body">' + body + '</div><div class="modal-foot">' +
-      (event ? '<button class="btn btn-ghost danger" data-cal-delete>Delete Event</button>' : "") + '<span class="grow"></span><button class="btn btn-ghost" data-cal-cancel>Cancel</button><button class="btn btn-primary" data-cal-save>' + icon("check", 15) + ' Save Event</button></div></div>';
+    ov.innerHTML = '<div class="modal-card modal-card-wide"><div class="modal-head"><h3>' + icon("calendar", 15) + (event ? ' Edit the event' : ' Add an event') + '</h3><button class="icon-btn" data-cal-cancel title="Close">&times;</button></div><div class="modal-body">' + body + '</div><div class="modal-foot">' +
+      (event ? '<button class="btn btn-ghost danger" data-cal-delete>Delete</button>' : "") + '<span class="grow"></span><button class="btn btn-ghost" data-cal-cancel>Cancel</button><button class="btn btn-primary" data-cal-save>' + icon("check", 15) + ' Save</button></div></div>';
     document.body.appendChild(ov);
     ov.addEventListener("click", e => { if (e.target === ov) closeCalendarEventModal(); });
     const titleInput = $("#ce-title");
@@ -13725,7 +13993,9 @@ function vgMigrateLegacy(f) {
     const lead = leadScope().find(l => l.id === leadId);
     const date = (($("#ce-date") || {}).value || "").trim();
     const title = (($("#ce-title") || {}).value || "").trim();
-    if (!lead || !date || !title) { toast("Lead, date, and title are required", "err"); return; }
+    if (!lead) { fieldInErr("ce-lead", "Choose who it is with"); return; }
+    if (!date) { fieldInErr("ce-date", "Choose the date"); return; }
+    if (!title) { fieldInErr("ce-title", "Say what it is about"); return; }
     lead.calendarEvents = lead.calendarEvents || [];
     const eventId = modal.getAttribute("data-event-id");
     let ev = eventId ? lead.calendarEvents.find(x => x.id === eventId) : null;
@@ -14597,35 +14867,38 @@ function vgMigrateLegacy(f) {
       '<div class="grid grid-2">' +
         leadFld("Full name *", leadTxt("ld-name", l.name, "e.g. Maria Santos")) +
         leadFld("Lead type", '<select class="input" id="ld-type">' + leadSelOpt(LEAD_TYPES, l.type || "buyer") + "</select>") +
+        leadFld("Mobile number", leadTxt("ld-phone", l.phone, "0917 123 4567", "tel")) +
         leadFld("Email", leadTxt("ld-email", l.email, "name@email.com", "email")) +
-        leadFld("Phone", leadTxt("ld-phone", l.phone, "+63 9xx xxx xxxx", "tel")) +
         leadFld("Status", '<select class="input" id="ld-status">' + leadSelOpt(LEAD_STATUSES, l.status || "new") + "</select>") +
         '<div id="ld-lost-wrap"' + (l.status === "lost" ? "" : " hidden") + ">" + leadFld("Why it was lost", '<select class="input" id="ld-lost">' + leadSelOpt([["", "Choose a reason"]].concat(LEAD_LOST_REASONS), l.lostReason || "") + "</select>") + "</div>" +
         leadFld("Source", '<select class="input" id="ld-source">' + leadSelOpt(LEAD_SOURCES, l.source || (state.utmLanded && state.utmLanded.source) || "listing") + "</select>" + (state.utmLanded && state.utmLanded.source ? '<div class="field-hint">UTM source "' + esc(state.utmLanded.source) + '" from "' + esc(state.utmLanded.campaign || "campaign") + '" — keep to attribute accurately.</div>' : "")) +
-        leadFld("Assigned agent", '<select class="input" id="ld-agent">' + agentOpts + "</select>") +
+        leadFld("Who takes care of them", '<select class="input" id="ld-agent">' + agentOpts + "</select>") +
         leadFld("Interested in", leadTxt("ld-interest", l.propertyInterest, "e.g. 3BR house & lot, Cavite")) +
-        leadFld("Financing mode", '<select class="input" id="ld-finmode">' + leadSelOpt([["", "— Select —"], ["pagibig", "Pag-IBIG"], ["bank", "Bank Loan"], ["inhouse", "In-house"], ["cash", "Cash"]], l.finMode || "") + "</select>") +
-        leadFld("Monthly income band", '<select class="input" id="ld-income">' + leadSelOpt([["", "— Select —"], ["<30k", "Below ₱30k"], ["30-60k", "₱30–60k"], ["60-100k", "₱60–100k"], ["100-200k", "₱100–200k"], [">200k", "Above ₱200k"]], l.incomeBand || "") + "</select>") +
-        leadFld("Civil status", '<select class="input" id="ld-civil">' + leadSelOpt([["", "— Select —"], ["single", "Single"], ["married", "Married"], ["separated", "Separated"], ["annulled", "Annulled"], ["widowed", "Widowed"]], l.civilStatus || "") + "</select>") +
-        leadFld("SPA ready (if abroad)", '<select class="input" id="ld-spa">' + leadSelOpt([["", "— Select —"], ["yes", "Yes"], ["no", "No"], ["unsure", "Unsure"]], l.spaReady || "") + "</select>") +
-        leadFld("Reservation fee willing?", '<select class="input" id="ld-resfee">' + leadSelOpt([["", "— Select —"], ["yes", "Yes"], ["no", "No"], ["maybe", "Maybe"]], l.resFeeWilling || "") + "</select>") +
-        leadFld("Purchase budget (₱)", leadNum("ld-budget", l.budget)) +
-        leadFld("Asking price if selling (₱)", leadNum("ld-asking", l.askingPrice)) +
-        leadFld("Rent budget (₱/mo)", leadNum("ld-rent", l.rentBudget)) +
+        leadFld("How they will pay", '<select class="input" id="ld-finmode">' + leadSelOpt([["", "Not asked yet"], ["pagibig", "Pag-IBIG"], ["bank", "Bank Loan"], ["inhouse", "In-house"], ["cash", "Cash"]], l.finMode || "") + "</select>") +
+        leadFld("Monthly income", '<select class="input" id="ld-income">' + leadSelOpt([["", "Not asked yet"], ["<30k", "Below ₱30k"], ["30-60k", "₱30–60k"], ["60-100k", "₱60–100k"], ["100-200k", "₱100–200k"], [">200k", "Above ₱200k"]], l.incomeBand || "") + "</select>") +
+        leadFld("Civil status", '<select class="input" id="ld-civil">' + leadSelOpt([["", "Not asked yet"], ["single", "Single"], ["married", "Married"], ["separated", "Separated"], ["annulled", "Annulled"], ["widowed", "Widowed"]], l.civilStatus || "") + "</select>") +
+        leadFld("Special power of attorney ready (if abroad)", '<select class="input" id="ld-spa">' + leadSelOpt([["", "Not asked yet"], ["yes", "Yes"], ["no", "No"], ["unsure", "Unsure"]], l.spaReady || "") + "</select>") +
+        leadFld("Will pay a reservation fee", '<select class="input" id="ld-resfee">' + leadSelOpt([["", "Not asked yet"], ["yes", "Yes"], ["no", "No"], ["maybe", "Maybe"]], l.resFeeWilling || "") + "</select>") +
+        leadFld("Budget to buy (₱)", leadNum("ld-budget", l.budget)) +
+        leadFld("Price they ask (₱)", leadNum("ld-asking", l.askingPrice)) +
+        leadFld("Budget for rent (₱ a month)", leadNum("ld-rent", l.rentBudget)) +
         leadFld("Next follow-up", leadTxt("ld-followup", followUpDays(l.nextFollowUp) != null ? String(l.nextFollowUp).slice(0, 10) : "", "", "date"),
           l.nextFollowUp && followUpDays(l.nextFollowUp) == null ? "Earlier note: \u201c" + esc(l.nextFollowUp) + "\u201d. Pick a date to get a reminder." : "Pick a date. The lead shows as due that day.") +
         leadFld("Linked listing", '<select class="input" id="ld-listing">' + listOpts + "</select>") +
       "</div>" +
       '<div class="field col-full mt-8"><label>Notes</label><textarea class="input" id="ld-notes" rows="3" placeholder="Requirements, preferences, history…">' + esc(l.notes || "") + "</textarea></div>" +
-      '<div class="field col-full mt-8"><label>Add activity note (optional)</label><input class="input" id="ld-newact" type="text" placeholder="e.g. Called client — wants a site visit this weekend"></div>';
+      '<div class="field col-full mt-8"><label>What happened today</label><input class="input" id="ld-newact" type="text" placeholder="e.g. Called, wants to see the house this weekend"></div>';
     const ov = document.createElement("div");
     ov.className = "modal-overlay"; ov.id = "ld-modal";
     ov.setAttribute("data-edit-id", id || "");
-    ov.innerHTML = '<div class="modal-card modal-card-wide"><div class="modal-head"><h3>' + (id ? "Edit Lead" : "Add Lead") + '</h3><button class="icon-btn" data-lead-cancel title="Close">&times;</button></div>' +
+    ov.innerHTML = '<div class="modal-card modal-card-wide"><div class="modal-head"><h3>' + (id ? "Edit this lead" : "Add a lead") + '</h3><button class="icon-btn" data-lead-cancel title="Close">&times;</button></div>' +
       '<div class="modal-body" style="max-height:70vh;overflow:auto">' + body + "</div>" +
-      '<div class="modal-foot"><button class="btn btn-ghost" data-lead-cancel>Cancel</button><button class="btn btn-primary" data-lead-save>' + icon("check", 15) + " Save Lead</button></div></div>";
+      '<div class="modal-foot"><button class="btn btn-ghost" data-lead-cancel>Cancel</button><button class="btn btn-primary" data-lead-save>' + icon("check", 15) + " Save</button></div></div>";
     document.body.appendChild(ov);
     ov.addEventListener("click", e => { if (e.target === ov) closeLeadModal(); });
+    foldFields(ov, [["More about them", "Where they came from, how they will pay, the listing they asked about", ["ld-source", "ld-finmode", "ld-income", "ld-civil", "ld-spa", "ld-resfee", "ld-listing"]]], "#ld-notes");
+    const money = () => { const k = ov.querySelector("#ld-type").value; showFieldFor("ld-budget", k === "buyer" || k === "investor"); showFieldFor("ld-asking", k === "seller"); showFieldFor("ld-rent", k === "renter"); };
+    ov.querySelector("#ld-type").addEventListener("change", money); money();
     const stSel = ov.querySelector("#ld-status"), lostWrap = ov.querySelector("#ld-lost-wrap");
     if (stSel && lostWrap) stSel.addEventListener("change", () => { lostWrap.hidden = stSel.value !== "lost"; });
   }
@@ -15220,8 +15493,8 @@ function vgMigrateLegacy(f) {
   }
   function ensureLeads() {
     // Demo leads are for local/demo use only, never a signed-in account's CRM.
-    if (cloudLeadsReady === "ok") { if (!state.leads) state.leads = []; }
-    else if (!state.leads || !state.leads.length) state.leads = seedLeads();
+    if (!Array.isArray(state.leads)) state.leads = [];
+    if (!state.leads.length && mayHaveSamples()) state.leads = seedLeads();
     if (!state.leadFilters) state.leadFilters = {};
   }
   function seedLeads() {
@@ -15365,7 +15638,7 @@ function vgMigrateLegacy(f) {
     const ov = $("#cmp-modal"); if (!ov) return;
     const id = ov.getAttribute("data-edit-id") || "";
     const name = String(($("#cmp-name") || { value: "" }).value || "").trim();
-    if (!name) { toast("Give it a name first", "err"); return; }
+    if (!name) { fieldInErr("cmp-name", "Type a name first"); return; }
     const rec = (state.compliance || []).find(x => x.id === id) || { id: "cmp-" + Date.now() + "-" + Math.floor(Math.random() * 99999) };
     /* Editing one of the sample rows makes it a real record: give it its own id, so it cannot collide
      * with another account's copy of the same sample in the shared table. */
@@ -15545,7 +15818,7 @@ function vgMigrateLegacy(f) {
     const listingId = state.adDraftListingId || "";
     const channel = $("#ad-channel").value;
     const caption = String(($("#ad-preview") || { value: "" }).value || "").trim();
-    if (!caption) { toast("Write the words of the ad first", "err"); return; }
+    if (!caption) { fieldInErr("ad-preview", "Write the words of the ad first"); return; }
     const l = (state.listings || []).find(x => x.id === listingId) || {};
     const rec = { id: "ad-" + Date.now() + "-" + Math.floor(Math.random() * 99999), listingId: listingId, listingTitle: l.title || "", channel: channel, caption: caption, status: "draft", url: "", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), perfViews: 0, perfInquiries: 0, owner: (currentUser && currentUser.name) || "" };
     if (!state.ads) state.ads = [];
@@ -15860,11 +16133,11 @@ function vgMigrateLegacy(f) {
       const { data, error } = await SB.from("sales_playbooks").select("id,title,summary,category,sales_stage,property_type,target_customer,status,sections,sort_order,created_by,created_at,updated_at").order("sort_order", { ascending: true }).order("updated_at", { ascending: false });
       if (error) {
         cloudPlaybooksReady = playbookMissingSchema(error) ? "missing" : "error";
-        return;
+        return cloudPlaybooksReady === "missing";
       }
       state.salesPlaybooks = (data || []).map(playbookFromRow);
       cloudPlaybooksReady = "ok";
-    } catch (error) { cloudPlaybooksReady = "error"; }
+    } catch (error) { cloudPlaybooksReady = "error"; return false; }
   }
   async function persistPlaybook(rec, isNew, expectedUpdatedAt) {
     if (!playbookAllowed()) throw new Error("Super Admin access required");
@@ -15937,12 +16210,13 @@ function vgMigrateLegacy(f) {
     const ov = document.createElement("div");
     playbookReturnFocus = document.activeElement;
     ov.className = "modal-overlay"; ov.id = "pb-modal"; ov.setAttribute("data-pb-editing", rec.id || ""); ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-labelledby", "pb-modal-title");
-    ov.innerHTML = '<div class="modal-card modal-card-wide pb-modal-card"><div class="modal-head"><div><h3 id="pb-modal-title">' + (rec.id ? "Edit the script" : "New script") + '</h3><p class="dim tiny">Only the Super Admin sees the scripts.</p></div><button class="icon-btn" data-pb-cancel title="Close" aria-label="Close playbook editor">&times;</button></div><div class="modal-body pb-modal-body"><div class="grid grid-2"><label class="field"><span>Title *</span><input class="input" id="pb-title" maxlength="200" value="' + esc(rec.title) + '" placeholder="Investor discovery call"></label><label class="field"><span>Status</span><select class="input" id="pb-status"><option value="draft"' + (rec.status === "draft" ? " selected" : "") + '>Draft</option><option value="active"' + (rec.status === "active" ? " selected" : "") + '>Active</option><option value="archived"' + (rec.status === "archived" ? " selected" : "") + '>Archived</option></select></label><label class="field"><span>Category</span><select class="input" id="pb-category">' + playbookOptionList(PLAYBOOK_CATEGORIES, rec.category) + '</select></label><label class="field"><span>Sales stage</span><select class="input" id="pb-stage">' + playbookOptionList(PLAYBOOK_STAGES, rec.salesStage) + '</select></label><label class="field"><span>Property type</span><select class="input" id="pb-property-type">' + playbookOptionList(PLAYBOOK_TYPES, rec.propertyType) + '</select></label><label class="field"><span>Target customer</span><input class="input" id="pb-target-customer" maxlength="200" value="' + esc(rec.targetCustomer) + '" placeholder="First-time investor"></label></div><label class="field"><span>Summary</span><textarea class="input" id="pb-summary" rows="2" maxlength="2000" placeholder="Short internal description">' + esc(rec.summary) + '</textarea></label><div class="pb-editor-sections">' + textareas + '</div><p class="dim tiny pb-draft-note">New playbook drafts are recovered during this browser session.</p></div><div class="modal-foot"><button class="btn btn-ghost" data-pb-cancel>Cancel</button><button class="btn btn-primary" data-pb-save>' + icon("check", 15) + " Save Playbook</button></div></div>";
+    ov.innerHTML = '<div class="modal-card modal-card-wide pb-modal-card"><div class="modal-head"><div><h3 id="pb-modal-title">' + (rec.id ? "Edit the script" : "New script") + '</h3><p class="dim tiny">Only the Super Admin sees the scripts.</p></div><button class="icon-btn" data-pb-cancel title="Close" aria-label="Close playbook editor">&times;</button></div><div class="modal-body pb-modal-body"><div class="grid grid-2"><label class="field"><span>Title *</span><input class="input" id="pb-title" maxlength="200" value="' + esc(rec.title) + '" placeholder="Investor discovery call"></label><label class="field"><span>Status</span><select class="input" id="pb-status"><option value="draft"' + (rec.status === "draft" ? " selected" : "") + '>Draft</option><option value="active"' + (rec.status === "active" ? " selected" : "") + '>Active</option><option value="archived"' + (rec.status === "archived" ? " selected" : "") + '>Archived</option></select></label><label class="field"><span>Category</span><select class="input" id="pb-category">' + playbookOptionList(PLAYBOOK_CATEGORIES, rec.category) + '</select></label><label class="field"><span>Sales stage</span><select class="input" id="pb-stage">' + playbookOptionList(PLAYBOOK_STAGES, rec.salesStage) + '</select></label><label class="field"><span>Property type</span><select class="input" id="pb-property-type">' + playbookOptionList(PLAYBOOK_TYPES, rec.propertyType) + '</select></label><label class="field"><span>Target customer</span><input class="input" id="pb-target-customer" maxlength="200" value="' + esc(rec.targetCustomer) + '" placeholder="First-time investor"></label></div><label class="field"><span>Summary</span><textarea class="input" id="pb-summary" rows="2" maxlength="2000" placeholder="Short internal description">' + esc(rec.summary) + '</textarea></label><div class="pb-editor-sections">' + textareas + '</div><p class="dim tiny pb-draft-note">New playbook drafts are recovered during this browser session.</p></div><div class="modal-foot"><button class="btn btn-ghost" data-pb-cancel>Cancel</button><button class="btn btn-primary" data-pb-save>' + icon("check", 15) + " Save</button></div></div>";
     document.body.appendChild(ov);
     if (!id) ov.addEventListener("input", () => {
       clearTimeout(playbookSearchTimer);
       playbookSearchTimer = setTimeout(() => { try { sessionStorage.setItem("esrealty_playbook_new_draft", JSON.stringify(readPlaybookForm(rec))); } catch (error) {} }, 350);
     });
+    foldFields(ov, [["The other parts", "Checklist, value, steps, closing words, follow-up and notes for the team", ["pb-qualificationChecklist", "pb-valueProposition", "pb-presentationSteps", "pb-closingScript", "pb-followUpSequence", "pb-coachingNotes"]]]);
     setTimeout(() => { const title = document.getElementById("pb-title"); if (title) title.focus(); }, 30);
   }
   function readPlaybookForm(base) {
@@ -15962,7 +16236,7 @@ function vgMigrateLegacy(f) {
     const id = modal ? modal.getAttribute("data-pb-editing") : "";
     const existing = id ? (state.salesPlaybooks || []).map(normalizePlaybook).find(x => x.id === id) : null;
     let rec = readPlaybookForm(existing || normalizePlaybook({ sortOrder: (state.salesPlaybooks || []).length }));
-    if (!rec.title) { toast("Playbook title is required", "err"); const title = document.getElementById("pb-title"); if (title) title.focus(); return; }
+    if (!rec.title) { fieldInErr("pb-title", "Type a title first"); const title = document.getElementById("pb-title"); if (title) title.focus(); return; }
     const isNew = !existing;
     if (!playbookUsesCloud() && !rec.id) rec.id = window.crypto && crypto.randomUUID ? crypto.randomUUID() : "pb-" + Date.now();
     if (isNew) { rec.createdAt = new Date().toISOString(); rec.createdBy = currentUser && currentUser.id || "local"; }
@@ -16082,9 +16356,11 @@ const VIEW_CAPABILITY = { dashboard: "dashboard.view", wizard: "investments.mana
   }
   function listingCanManage() { return can("listings.manage"); }
 
+  // Sample records belong in the demo on this computer only, never in a real account.
+  function mayHaveSamples() { return currentUser ? !!currentUser.demo || (IS_LOCAL_DEV && !currentUser.id) : IS_LOCAL_DEV; }
   function ensureBrokerage() {
     lang = (state && state.lang) || "en";
-    if (!state.users || !state.users.length) state.users = seedUsers();
+    if (!state.users || !state.users.length) state.users = mayHaveSamples() ? seedUsers() : [];
     (state.users || []).forEach(u => { if (u.role === "admin") u.role = "super-admin"; });
     if (!state.commission) state.commission = { settings: { grossPct: 3, brokerShare: 40, agentShare: 50, referralShare: 10 }, payouts: [] };
     if (!state.commission.settings) state.commission.settings = { grossPct: 3, brokerShare: 40, agentShare: 50, referralShare: 10 };
@@ -16103,13 +16379,13 @@ const VIEW_CAPABILITY = { dashboard: "dashboard.view", wizard: "investments.mana
     if (!state.transactions) state.transactions = [];
     ensureDeals();
     ensurePortfolio();
-    if (!state.transactions.length && (!currentUser || currentUser.demo || (IS_LOCAL_DEV && !currentUser.id))) state.transactions = seedTransactions();
+    if (!state.transactions.length && mayHaveSamples()) state.transactions = seedTransactions();
     if (!state.compliance) state.compliance = [];
-    if (!state.compliance.length) state.compliance = seedCompliance();
+    if (!state.compliance.length && mayHaveSamples()) state.compliance = seedCompliance();
     if (!state.ads) state.ads = [];
     if (!state.lsTab) state.lsTab = "catalog";
     if (!state.adminTab) state.adminTab = "overview";
-    if ((currentUser && currentUser.demo) || (IS_LOCAL_DEV && (!currentUser || !currentUser.id))) seedPmsSample();
+    if (mayHaveSamples()) seedPmsSample();
   }
   function ensurePortfolio() {
     if (!Array.isArray(state.portfolioAccounts)) state.portfolioAccounts = [];
@@ -16122,16 +16398,17 @@ if (!Array.isArray(state.constructionProjects)) state.constructionProjects = [];
 if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     if (!state.cashLedgerFilters) state.cashLedgerFilters = { accountId: "", direction: "", status: "", search: "", from: "", to: "" };
     psEnsure();
-    if (!state.presellProjects.length && (IS_LOCAL_DEV || (currentUser && currentUser.demo))) seedPresellSample();
+    if (!state.presellProjects.length && mayHaveSamples()) seedPresellSample();
     if (!state.portfolioTab) state.portfolioTab = "overview";
     if (!state.portfolioSelectedConstructionId) state.portfolioSelectedConstructionId = "";
     // seed a default cash-on-hand for demo/investor
-    if (!state.portfolioAccounts.length && (IS_LOCAL_DEV || (currentUser && currentUser.demo))) {
+    if (!state.portfolioAccounts.length && mayHaveSamples()) {
       state.portfolioAccounts.push({ id: "acc-cash-" + Date.now(), label: "Cash on Hand", bank_name: "", account_type: "cash", opening_balance: 2500000, as_of: new Date().toISOString().slice(0,10), currency: "PHP", created_at: new Date().toISOString() });
     }
   }
   function ensureDeals() {
-    if (!state.deals || !state.deals.length) {
+    if (!Array.isArray(state.deals)) state.deals = [];
+    if (!state.deals.length && mayHaveSamples()) {
       try {
         const data1 = sampleDeal();
         const rec1 = C.recommend(data1);
@@ -17206,7 +17483,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         if (rtRemove) { delete routingTowns[rtRemove.getAttribute("data-rt-town-remove")]; render({ keepScroll: true }); return; }
         if (e.target.closest("[data-rt-town-set]")) {
           const town = ($("#rt-town") || {}).value || "";
-          if (!town) { toast("Choose a town first", "err"); return; }
+          if (!town) { fieldInErr("rt-town", "Choose a town first"); return; }
           const ids = $$("[data-rt-town-person]").filter(c => c.checked).map(c => c.value);
           if (ids.length) routingTowns[town] = ids; else delete routingTowns[town];
           render({ keepScroll: true }); toast(ids.length ? "Town rule set. Save lead routing to keep it." : "Town rule removed. Save lead routing to keep it.");
@@ -17405,7 +17682,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const catEl = $("#vl-cat");
     const fileEl = $("#vl-file");
     const ov = $("#vl-modal");
-    if (!fileEl || !fileEl.files || !fileEl.files.length) { toast("Choose a file first", "err"); return; }
+    if (!fileEl || !fileEl.files || !fileEl.files.length) { fieldInErr("vl-file", "Choose a file first"); return; }
     const file = fileEl.files[0];
     const allowed = /\.(pdf|jpe?g|png|docx?)$/i.test(file.name || "");
     if (!allowed) { toast("Use a PDF, JPG, PNG, DOC or DOCX file", "err"); return; }
@@ -17504,7 +17781,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const ov = document.createElement("div");
     ov.className = "modal-overlay"; ov.id = "vs-modal";
     ov.setAttribute("data-lead-id", leadId);
-    ov.innerHTML = '<div class="modal-card"><div class="modal-head"><h3>' + icon("calendar", 15) + ' Schedule Site Viewing</h3><button class="icon-btn" data-visit-cancel title="Close">&times;</button></div>' +
+    ov.innerHTML = '<div class="modal-card"><div class="modal-head"><h3>' + icon("calendar", 15) + ' Set a viewing</h3><button class="icon-btn" data-visit-cancel title="Close">&times;</button></div>' +
       '<div class="modal-body">' + body + "</div>" +
       '<div class="modal-foot"><button class="btn btn-ghost" data-visit-cancel>Cancel</button><button class="btn btn-primary" data-visit-save>' + icon("check", 15) + ' Schedule</button></div></div>';
     document.body.appendChild(ov);
@@ -17519,7 +17796,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const ov = $("#vs-modal");
     const $v = id => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
     const date = $v("vs-date"), time = $v("vs-time");
-    if (!date || !time) { toast("Date and time are required", "err"); return; }
+    if (!date || !time) { fieldInErr(date ? "vs-time" : "vs-date", date ? "Choose the time" : "Choose the date"); return; }
     const rec = { id: "visit-" + Date.now(), leadId: ov ? ov.getAttribute("data-lead-id") : "", date: date, time: time, location: $v("vs-loc"), remind: $v("vs-remind"), notes: $v("vs-notes"), status: "scheduled", createdAt: new Date().toISOString() };
     if (!state.siteVisits) state.siteVisits = [];
     state.siteVisits.push(rec);
@@ -18072,7 +18349,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const listOpts = '<option value="">No linked listing</option>' + (state.listings || []).map(x => '<option value="' + esc(x.id) + '"' + (t.listingId === x.id ? " selected" : "") + ">" + esc(x.title) + "</option>").join("");
     const body =
       '<div class="grid grid-2">' +
-      '<div class="field" style="grid-column:span 2"><label>Transaction title *</label><input class="input" id="tx-title" type="text" value="' + esc(t.title || "") + '" placeholder="e.g. 3BR House & Lot in Imus — sale"></div>' +
+      '<div class="field" style="grid-column:span 2"><label>What is being sold or leased *</label><input class="input" id="tx-title" type="text" value="' + esc(t.title || "") + '" placeholder="e.g. 3BR house and lot in Lipa"></div>' +
       '<div class="field"><label>Stage</label><select class="input" id="tx-stage">' + TX_STAGES.map(s => '<option value="' + s.value + '"' + (t.stage === s.value ? " selected" : "") + ">" + s.label + "</option>").join("") + "</select></div>" +
       '<div class="field"><label for="tx-price">Price (₱), or monthly rent for a rental</label><input class="input input-num" id="tx-price" type="text" inputmode="decimal" value="' + (C.num(t.price, 0) > 0 ? C.fmtNum(t.price) : "") + '"></div>' +
       '<div class="field"><label>Buyer / client</label><input class="input" id="tx-buyer" type="text" value="' + esc(t.buyerName || "") + '"></div>' +
@@ -18080,7 +18357,6 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       '<div class="field"><label>Handling agent</label><input class="input" id="tx-agent" type="text" value="' + esc(t.agentName || "") + '"></div>' +
       '<div class="field"><label>Referral (if any)</label><input class="input" id="tx-referral" type="text" value="' + esc(t.referralName || "") + '"></div>' +
       '<div class="field"><label for="tx-kind">Deal type</label><select class="input" id="tx-kind"><option value="sale"' + (t.dealKind === "rental" ? "" : " selected") + '>Sale</option><option value="rental"' + (t.dealKind === "rental" ? " selected" : "") + ">Rental (lease)</option></select></div>" +
-      '<div class="field"></div>' +
       dealAgentSelect("tx-buyer-agent", t.buyerAgentId, t.buyerAgentName, "Buyer's or tenant's agent", agentsLocked) +
       dealAgentSelect("tx-seller-agent", t.sellerAgentId, t.sellerAgentName, "Seller's or landlord's agent", agentsLocked) +
       '<fieldset class="field tx-consent" style="grid-column:span 2"><legend>Agent websites</legend>' +
@@ -18090,11 +18366,11 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       '<div class="field"><label>Reservation fee (₱)</label><input class="input input-num" id="tx-resfee" type="text" inputmode="decimal" value="' + (C.num(t.reservationFee, 0) > 0 ? C.fmtNum(t.reservationFee) : "") + '" placeholder="auto ~5% up to ₱50k"></div>' +
       '<div class="field"><label>Reservation date</label><input class="input" id="tx-resdate" type="date" value="' + esc(t.reservationDate || "") + '"></div>' +
       '<div class="field"><label>Down payment (%)</label><input class="input input-num" id="tx-dppct" type="text" inputmode="decimal" value="' + (t.dpPct || 20) + '"></div>' +
-      '<div class="field"><label>DP spread (months)</label><input class="input input-num" id="tx-dpmon" type="text" inputmode="decimal" value="' + (t.dpMonths || 12) + '"></div>' +
+      '<div class="field"><label>Down payment, months to pay</label><input class="input input-num" id="tx-dpmon" type="text" inputmode="decimal" value="' + (t.dpMonths || 12) + '"></div>' +
       '<div class="field"><label>Loan interest (%)</label><input class="input input-num" id="tx-rate" type="text" inputmode="decimal" value="' + (t.rate || 7.5) + '"></div>' +
       '<div class="field"><label>Loan term (years)</label><input class="input input-num" id="tx-years" type="text" inputmode="decimal" value="' + (t.years || 15) + '"></div>' +
-      '<div class="field"><label>CTS date</label><input class="input" id="tx-ctsdate" type="date" value="' + esc(t.ctsDate || "") + '"></div>' +
-      '<div class="field"><label>DOAS date</label><input class="input" id="tx-doasdate" type="date" value="' + esc(t.doasDate || "") + '"></div>' +
+      '<div class="field"><label>Contract to Sell signed on</label><input class="input" id="tx-ctsdate" type="date" value="' + esc(t.ctsDate || "") + '"></div>' +
+      '<div class="field"><label>Deed of Absolute Sale signed on</label><input class="input" id="tx-doasdate" type="date" value="' + esc(t.doasDate || "") + '"></div>' +
       '<div class="field"><label>Transfer tax (%)</label><input class="input input-num" id="tx-transferpct" type="text" inputmode="decimal" value="' + (t.transferPct || 0.5) + '" placeholder="LGU ~0.5–0.75%"></div>' +
       '<div class="field"><label>Notarial fee (₱)</label><input class="input input-num" id="tx-notarial" type="text" inputmode="decimal" value="' + (t.notarialFee || 5000) + '"></div>' +
       '<div class="field" style="grid-column:span 2"><label>Linked listing</label><select class="input" id="tx-listing">' + listOpts + '</select><div id="tx-listing-detail"></div></div>' +
@@ -18102,11 +18378,15 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const ov = document.createElement("div");
     ov.className = "modal-overlay"; ov.id = "tx-modal";
     ov.setAttribute("data-edit-id", id || "");
-    ov.innerHTML = '<div class="modal-card modal-card-wide"><div class="modal-head"><h3>' + (id ? "Edit Transaction" : "New Transaction") + '</h3><button class="icon-btn" data-tx-cancel title="Close">&times;</button></div>' +
+    ov.innerHTML = '<div class="modal-card modal-card-wide"><div class="modal-head"><h3>' + (id ? "Edit the sale" : "Add a sale") + '</h3><button class="icon-btn" data-tx-cancel title="Close">&times;</button></div>' +
       '<div class="modal-body" style="max-height:70vh;overflow:auto">' + body + "</div>" +
-      '<div class="modal-foot"><button class="btn btn-ghost" data-tx-cancel>Cancel</button><button class="btn btn-primary" data-tx-save>' + icon("check", 15) + " Save Transaction</button></div></div>";
+      '<div class="modal-foot"><button class="btn btn-ghost" data-tx-cancel>Cancel</button><button class="btn btn-primary" data-tx-save>' + icon("check", 15) + " Save</button></div></div>";
     document.body.appendChild(ov);
     ov.addEventListener("click", e => { if (e.target === ov) closeTxModal(); });
+    foldFields(ov, [
+      ["Agents and the website", "Who gets the credit, a referral, what the client lets us show", ["tx-buyer-agent", "tx-seller-agent", "tx-referral", "tx-show-deal"]],
+      ["Payment plan, fees and dates", "Reservation, down payment, loan, transfer tax, signing dates", ["tx-resfee", "tx-resdate", "tx-dppct", "tx-dpmon", "tx-rate", "tx-years", "tx-ctsdate", "tx-doasdate", "tx-transferpct", "tx-notarial"]]
+    ]);
     const lsSel = $("#tx-listing");
     if (lsSel) lsSel.addEventListener("change", function () {
       const match = (state.listings || []).find(x => x.id === lsSel.value);
@@ -18431,8 +18711,10 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     let main = false;
     const row = r => {
       const mine = String(r.listing_broker_id) === me, who = mine ? cbPartnerName(r.selling_broker_id, r.partner_email) : cbPartnerName(r.listing_broker_id, ""), pct = Number(mine ? r.split_listing_pct : r.split_selling_pct), g = group(r), id = esc(r.id);
+      // A Super Admin also sees the deals between two other brokers.
+      const part = mine || String(r.selling_broker_id) === me || String(r.partner_email || "").toLowerCase() === mail, name = (x, other) => x === "Broker" ? other : x;
       const first = !main && g === "you"; if (first) main = true;
-      return '<li class="office-ask" data-cobroke="' + id + '"><div class="office-row-top"><b>' + esc(cbListingTitle(r.listing_id)) + "</b><span>You get " + pct + '%</span></div><p class="office-row-sub">' + esc(who === "Broker" ? "With another broker" : "With " + who) + ". " + (mine ? "Your listing" : "Their listing, you bring the buyer") + "." + (said[r.status] ? " " + said[r.status] + "." : "") + "</p>" + (r.notes ? '<p class="office-said">' + esc(r.notes) + "</p>" : "") +
+      return '<li class="office-ask" data-cobroke="' + id + '"><div class="office-row-top"><b>' + esc(cbListingTitle(r.listing_id)) + "</b><span>" + (part ? "You get " + pct + "%" : Number(r.split_listing_pct) + "% and " + Number(r.split_selling_pct) + "%") + '</span></div><p class="office-row-sub">' + (part ? esc(who === "Broker" ? "With another broker" : "With " + who) + ". " + (mine ? "Your listing" : "Their listing, you bring the buyer") : esc("The listing of " + name(who, "one broker") + ". " + name(cbPartnerName(r.selling_broker_id, r.partner_email), "Another broker") + " brings the buyer")) + "." + (said[r.status] ? " " + said[r.status] + "." : "") + "</p>" + (r.notes ? '<p class="office-said">' + esc(r.notes) + "</p>" : "") +
         (g === "you" ? '<div class="office-buttons"><button type="button" class="btn ' + (first ? "btn-primary" : "btn-ghost") + '" data-cb-accept="' + id + '">Accept</button><button type="button" class="btn btn-ghost" data-cb-decline="' + id + '">Decline</button></div>'
           : g === "on" ? '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-cb-complete="' + id + '">The deal is done</button></div>'
           : g === "them" && mine ? '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-cb-cancel="' + id + '">Take it back</button></div>' : "") + "</li>";
@@ -18449,15 +18731,17 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     if (uid) {
       const u = remoteProfiles.find(p => p.id === uid) || (state.users || []).find(x => x.authUserId === uid);
       if (u) return u.full_name || u.name || emailFallback || "Broker";
-      const cached = (state.cobrokePartners || []).find(p => p.user_id === uid);
-      if (cached) return cached.full_name;
     }
+    const mail = String(emailFallback || "").toLowerCase(), cached = (state.cobrokePartners || []).find(p => (uid && p.user_id === uid) || (mail && p.email === mail));
+    if (cached && cached.full_name) return cached.full_name;
     return emailFallback || "Broker";
   }
-  async function loadCobroke(force) {
+  // Kept outside the saved record: a "loaded" mark saved with the account stopped every later visit from reading again.
+  let cobrokeLoadedFor = "", cobrokeLoadedAt = 0, teamPerfLoadedFor = "", teamPerfLoadedAt = 0;
+  async function loadCobroke() {
     const key = currentUser ? (currentUser.id || currentUser.email) : "";
-    if (!force && state.cobrokeLoadedFor === key) return;
-    state.cobrokeLoadedFor = key;
+    if (cobrokeLoadedFor === key && Date.now() - cobrokeLoadedAt < RECORDS_STALE) return;
+    cobrokeLoadedFor = key; cobrokeLoadedAt = Date.now();
     if (!SB || !currentUser || !currentUser.id || currentUser.demo) {
       seedCobrokeSample();
       render();
@@ -18471,7 +18755,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         const p = await SB.rpc("list_cobroke_partners");
         if (!p.error && p.data) state.cobrokePartners = p.data;
       } catch (e2) {}
-      save(); render();
+      save(); redrawQuietly();
     } catch (e) { toast("Could not load co-broking agreements: " + esc(friendlyErr(e.message)), "err"); }
   }
   function seedCobrokeSample() {
@@ -18483,86 +18767,82 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       { id: "cb-seed-2", listing_id: anyListing ? anyListing.id : "seed-listing", listing_broker_id: currentUser ? currentUser.id : "me", partner_email: "partner@esrealty.ph", selling_broker_id: null, split_listing_pct: 40, split_selling_pct: 60, status: "accepted", notes: "", created_at: new Date(Date.now() - 5 * 86400000).toISOString() }
     ];
   }
-  function openCobrokeModal() {
+  async function openCobrokeModal() {
     closeCbModal();
+    const demo = !psCloud();
     let listings = brokerageListings().filter(l => l.isPublished !== false);
-    if (!listings.length) {
-      const isDemo = !SB || !currentUser || !currentUser.id || currentUser.demo;
-      if (isDemo) {
-        ensureListings();
-        state.listings.push({ id: "lst-cb-demo-1", title: "3BR House and Lot - BF Homes", price: 8500000, city: "Para\u00f1aque", isPublished: true });
-        state.listings.push({ id: "lst-cb-demo-2", title: "Studio Condo - Ortigas", price: 3200000, city: "Pasig", isPublished: true });
-        save();
-        listings = brokerageListings();
-      }
+    if (!listings.length && demo) {
+      ensureListings();
+      state.listings.push({ id: "lst-cb-demo-1", title: "3BR House and Lot - BF Homes", price: 8500000, city: "Para\u00f1aque", isPublished: true });
+      state.listings.push({ id: "lst-cb-demo-2", title: "Studio Condo - Ortigas", price: 3200000, city: "Pasig", isPublished: true });
+      save();
+      listings = brokerageListings();
     }
-    const partners = Array.isArray(state.cobrokePartners) ? state.cobrokePartners : [];
+    if (!listings.length) { toast("Put one of your listings on the website first. Then you can share it.", "info"); return; }
+    // Picking a name works only when its email came along (migration 0025); before that the email is typed.
+    const partners = (Array.isArray(state.cobrokePartners) ? state.cobrokePartners : []).filter(p => p.email);
     const ov = document.createElement("div");
     ov.className = "modal-overlay"; ov.id = "cb-modal";
-    ov.innerHTML = '<div class="modal-card"><div class="modal-head"><h3>New Co-Broking Agreement</h3><button class="icon-btn" data-cb-cancel>&times;</button></div><div class="modal-body">' +
-      '<label class="field"><span>Listing *</span><select class="input" id="cbf-listing">' + listings.map(l => '<option value="' + esc(l.id) + '">' + esc(l.title || l.ref || l.id) + "</option>").join("") + "</select></label>" +
-      '<label class="field"><span>Partner broker *</span><select class="input" id="cbf-partner">' + partners.map(p => '<option value="' + esc(p.email || "") + '" data-pid="' + esc(p.user_id || "") + '">' + esc((p.full_name || p.email) + (p.agency ? " · " + p.agency : "") + " (" + p.role + ")") + "</option>").join("") + "</select></label>" +
-      '<label class="field"><span>Or partner email (if not listed)</span><input class="input" id="cbf-email" type="email" placeholder="broker@email.com"></label>' +
-      '<div class="grid grid-2">' +
-      '<label class="field"><span>Listing broker % *</span><input class="input input-num" id="cbf-lpct" type="number" min="0" max="100" value="50"></label>' +
-      '<label class="field"><span>Selling broker % *</span><input class="input input-num" id="cbf-spct" type="number" min="0" max="100" value="50"></label></div>' +
-      '<label class="field"><span>Notes</span><textarea class="input" id="cbf-notes" rows="2" placeholder="Deal context, timeline..."></textarea></label>' +
-      "</div><div class=\"modal-foot\"><button class=\"btn btn-ghost\" data-cb-cancel>Cancel</button><button class=\"btn btn-primary\" data-cb-propose>Send Proposal</button></div></div>";
+    ov.innerHTML = '<div class="modal-card"><div class="modal-head"><h3>Share a listing</h3><button class="icon-btn" data-cb-close title="Close">&times;</button></div><div class="modal-body">' +
+      '<label class="field col-full"><span>Your listing *</span><select class="input" id="cbf-listing">' + listings.map(l => '<option value="' + esc(l.id) + '">' + esc(l.title || l.ref || l.id) + "</option>").join("") + "</select></label>" +
+      (partners.length ? '<label class="field col-full"><span>Share it with *</span><select class="input" id="cbf-partner"><option value="">Choose a broker or agent</option>' + partners.map(p => '<option value="' + esc(p.email) + '">' + esc((p.full_name || p.email) + (p.agency ? ", " + p.agency : "") + (p.role === "agent" ? " (agent)" : "")) + '</option>').join("") + '<option value="other">Someone else, by email</option></select></label>' : "") +
+      '<label class="field col-full' + (partners.length ? " hidden" : "") + '"><span>Their email *</span><input class="input" id="cbf-email" type="email" autocomplete="off" placeholder="broker@email.com"><small class="field-hint">Use the email they sign in with here, so they can answer.</small></label>' +
+      '<label class="field"><span>Your share, % *</span><input class="input input-num" id="cbf-lpct" type="number" inputmode="decimal" min="0" max="100" value="50"></label>' +
+      '<label class="field"><span>Their share, % *</span><input class="input input-num" id="cbf-spct" type="number" inputmode="decimal" min="0" max="100" value="50"></label>' +
+      '<label class="field col-full"><span>Note to them</span><textarea class="input" id="cbf-notes" rows="2" placeholder="For example: the buyer wants to move in by March"></textarea></label>' +
+      '</div><div class="modal-foot"><button class="btn btn-ghost" data-cb-close>Cancel</button><button class="btn btn-primary" data-cb-propose>Send</button></div></div>';
     document.body.appendChild(ov);
     ov.addEventListener("click", ev => { if (ev.target === ov) closeCbModal(); });
-    const lp = document.getElementById("cbf-lpct");
-    const sp = document.getElementById("cbf-spct");
+    const lp = $("#cbf-lpct"), sp = $("#cbf-spct"), pick = $("#cbf-partner"), mail = $("#cbf-email");
     lp.addEventListener("input", () => { sp.value = Math.max(0, Math.min(100, 100 - (Number(lp.value) || 0))); });
     sp.addEventListener("input", () => { lp.value = Math.max(0, Math.min(100, 100 - (Number(sp.value) || 0))); });
+    if (pick) pick.addEventListener("change", () => mail.closest(".field").classList.toggle("hidden", pick.value !== "other"));
   }
   function closeCbModal() { const m = document.getElementById("cb-modal"); if (m) m.remove(); }
+  let cbSending = false;
   async function proposeCobroke() {
+    if (cbSending) return;
     const g = id => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
-    const listingId = g("cbf-listing");
-    const partnerSel = document.getElementById("cbf-partner");
-    const partnerOption = partnerSel ? partnerSel.options[partnerSel.selectedIndex] : null;
-    const partnerId = partnerOption ? partnerOption.getAttribute("data-pid") : "";
-    const email = g("cbf-email") || (partnerOption ? partnerOption.getAttribute("value") : "") || g("cbf-partner");
-    const lp = Number(g("cbf-lpct"));
-    const sp = Number(g("cbf-spct"));
-    if (!listingId) { toast("Choose a listing first", "err"); return; }
-    if (!email) { toast("Pick a partner broker or enter their email", "err"); return; }
-    if (!(lp >= 0 && lp <= 100) || !(sp >= 0 && sp <= 100) || lp + sp !== 100) { toast("Split must total exactly 100%", "err"); return; }
+    const listingId = g("cbf-listing"), pick = g("cbf-partner"), typed = !$("#cbf-partner") || pick === "other";
+    const email = (typed ? g("cbf-email") : pick).toLowerCase(), lp = Number(g("cbf-lpct")), sp = Number(g("cbf-spct"));
+    if (!listingId) { fieldInErr("cbf-listing", "Choose a listing first"); return; }
+    if (!email) { fieldInErr(typed ? "cbf-email" : "cbf-partner", typed ? "Type the broker's email" : "Choose who to share it with"); return; }
+    if (typed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { fieldInErr("cbf-email", "This email does not look complete"); return; }
+    if (currentUser && email === String(currentUser.email || "").toLowerCase()) { fieldInErr(typed ? "cbf-email" : "cbf-partner", "This is your own email. Choose another broker."); return; }
+    if (!(lp >= 0 && lp <= 100) || !(sp >= 0 && sp <= 100) || lp + sp !== 100) { fieldInErr("cbf-lpct", "The two shares must add up to 100"); return; }
     // One open (proposed or accepted) agreement per listing and partner (J6; the database enforces it too).
-    const openSame = (state.cobrokeAgreements || []).some(a => a && a.listing_id === listingId && String(a.partner_email || "").toLowerCase() === email.toLowerCase() && (a.status === "proposed" || a.status === "accepted"));
-    if (openSame) { toast("This partner already has an open co-broke on this listing. Wait for their answer or cancel it first.", "err"); return; }
-    closeCbModal();
-    const rec = { listing_id: listingId, listing_broker_id: currentUser.id, partner_email: email.toLowerCase(), split_listing_pct: lp, split_selling_pct: sp, status: "proposed", notes: g("cbf-notes"), responded_at: null, completed_at: null };
-    const local = Object.assign({ id: "cb-" + Date.now(), selling_broker_id: partnerId || null }, rec);
-    state.cobrokeAgreements.unshift(local);
-    save(); render();
+    const already = "This listing is already shared with them. Wait for their answer, or take the first one back.";
+    if ((state.cobrokeAgreements || []).some(a => a && a.listing_id === listingId && String(a.partner_email || "").toLowerCase() === email && (a.status === "proposed" || a.status === "accepted"))) { fieldInErr(typed ? "cbf-email" : "cbf-partner", already); return; }
+    let rec = { listing_id: listingId, listing_broker_id: currentUser.id, partner_email: email, split_listing_pct: lp, split_selling_pct: sp, status: "proposed", notes: g("cbf-notes"), responded_at: null, completed_at: null };
     if (psCloud()) {
-      delete local.id; delete local.selling_broker_id;
-      const r = await SB.from("cobroke_agreements").insert(rec).select("*").single();
-      if (r.error && r.error.code === "23505") {
-        state.cobrokeAgreements = state.cobrokeAgreements.filter(a => a !== local); save(); render();
-        toast("This partner already has an open co-broke on this listing. Wait for their answer or cancel it first.", "err");
+      cbSending = true;
+      let r;
+      try { r = await SB.from("cobroke_agreements").insert(rec).select("*").single(); } catch (e) { r = { error: e }; }
+      cbSending = false;
+      if (r.error) {
+        if (r.error.code === "23505") fieldInErr(typed ? "cbf-email" : "cbf-partner", already);
+        else toast(r.error.code === "42501" ? "Only the broker or agent of a listing can share it." : "It was not sent: " + friendlyErr(String(r.error.message || r.error)), "err");
         return;
       }
-      if (r.error) toast("Cloud save failed: " + esc(friendlyErr(r.error.message)), "err");
-      else Object.assign(local, r.data);
-    }
-    toast("Co-broke proposal sent");
+      rec = r.data;
+    } else rec = Object.assign({ id: "cb-" + Date.now(), selling_broker_id: null, created_at: new Date().toISOString() }, rec);
+    closeCbModal();
+    (state.cobrokeAgreements = state.cobrokeAgreements || []).unshift(rec);
+    save(); render();
+    toast("Sent. You will see their answer here.");
   }
   async function setCobrokeStatus(id, status) {
     const r = (state.cobrokeAgreements || []).find(x => x.id === id);
     if (!r) return;
-    r.status = status;
-    if (status === "completed") r.completed_at = new Date().toISOString();
-    if (status === "accepted" || status === "declined") r.responded_at = new Date().toISOString();
-    save(); render();
+    const now = new Date().toISOString(), patch = Object.assign({ status: status }, status === "completed" ? { completed_at: now } : { responded_at: now });
     if (psCloud()) {
-      const patch = { status: status };
-      if (status === "completed") patch.completed_at = r.completed_at;
-      if (status !== "proposed") patch.responded_at = r.responded_at;
-      const res = await SB.from("cobroke_agreements").update(patch).eq("id", id);
-      if (res.error) toast("Cloud update failed: " + esc(friendlyErr(res.error.message)), "err");
+      let res;
+      try { res = await SB.from("cobroke_agreements").update(patch).eq("id", id).select("id"); } catch (e) { res = { error: e }; }
+      if (res.error || !(res.data || []).length) { toast("Your answer was not saved: " + friendlyErr(String((res.error && (res.error.message || res.error)) || "please try again")), "err"); return; }
     }
+    Object.assign(r, patch);
+    save(); render({ keepScroll: true });
+    toast({ accepted: "Accepted", declined: "Declined", completed: "Marked as done", cancelled: "Taken back" }[status] || "Saved");
   }
 
   function renderAdmin() {
@@ -18572,7 +18852,6 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     if (state.adminTab !== tab) state.adminTab = tab;
     let html = '<div class="hero"><div><h1>Brokerage</h1><p>Commission management, payouts, team performance, and developer inventory.</p></div>' +
       '<div class="actions">' + (tab === "compliance" && (state.compliance || []).length ? '<button type="button" class="btn btn-ghost" data-comp-add>' + icon("plus", 15) + " Add a licence or permit</button>" : "") + "</div></div>";
-    if (roleIs("broker")) html += '<div class="notice-banner">' + icon("shield", 14) + '<span><b>Private brokerage workspace:</b> transactions, commissions, payouts, and team leads belong to ' + esc((currentUser && currentUser.name) || "this broker") + '. Listings and Inventory use the shared catalog.</span></div>';
     html += '<div class="tabs-row mb-16">' + tabs.map(x => '<button class="tab-btn' + (tab === x[0] ? " on" : "") + '" data-admin-tab="' + x[0] + '">' + x[1] + "</button>").join("") + "</div>";
     html += '<div id="admin-body">' + (tab === "overview" || tab === "analytics" ? adminResults() : tab === "commission" ? adminCommission() : tab === "payouts" ? adminCommission() : tab === "cobroke" ? adminCobroke() : tab === "inventory" ? adminInventory() : tab === "compliance" ? adminCompliance() : tab === "ads" ? renderAds() : tab === "value-guide" ? adminValueGuide() : tab === "report-orders" ? adminReportOrders() : "") + "</div>";
     return html;
@@ -18582,7 +18861,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   function adminReportOrders() {
     const RO = window.ESREALTY_REPORT_ORDERS;
     if (RO) return RO.html();
-    window.ESREALTY_UTIL.loadScriptOnce("js/report_orders.js?v=8", "ESREALTY_REPORT_ORDERS").then(() => {
+    window.ESREALTY_UTIL.loadScriptOnce("js/report_orders.js?v=9", "ESREALTY_REPORT_ORDERS").then(() => {
       if (window.ESREALTY_REPORT_ORDERS && state.view === "admin" && state.adminTab === "report-orders") render();
     });
     return '<div class="card card-pad" role="status">Loading the report orders…</div>';
@@ -18718,8 +18997,9 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     toast(reset ? "This deal uses the default split" : "Split saved for this deal");
   }
   async function loadTeamPerformance() {
-    if (state.teamPerformanceLoaded) return;
-    state.teamPerformanceLoaded = true;
+    const key = currentUser ? (currentUser.id || currentUser.email) : "";
+    if (teamPerfLoadedFor === key && Date.now() - teamPerfLoadedAt < RECORDS_STALE) return;
+    teamPerfLoadedFor = key; teamPerfLoadedAt = Date.now();
     if (!SB || !currentUser || currentUser.demo) {
       state.teamPerformance = [
         { full_name: "Marco Villanueva", role: "broker", leads_total: 42, leads_open: 11, leads_closed: 9, deals_closed: 6, sales_volume: 47800000, listings_active: 7 },
@@ -18732,7 +19012,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       const r = await SB.rpc("team_performance");
       if (r.error) throw r.error;
       state.teamPerformance = r.data || [];
-      render();
+      redrawQuietly();
     } catch (e) { toast("Could not load team performance: " + esc(friendlyErr(e.message)), "err"); }
   }
 
@@ -19428,9 +19708,9 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   function settingsChangePassword() {
     const $v = id => { const el = document.getElementById(id); return el ? el.value : ""; };
     const cur = $v("st-pass-cur"), nw = $v("st-pass-new"), cf = $v("st-pass-conf");
-    if (!cur) { toast("Enter your current password", "err"); return; }
-    if (!nw || nw.length < 8) { toast("New password must be at least 8 characters", "err"); return; }
-    if (nw !== cf) { toast("New passwords do not match", "err"); return; }
+    if (!cur) { fieldInErr("st-pass-cur", "Type your current password"); return; }
+    if (!nw || nw.length < 8) { fieldInErr("st-pass-new", "Use at least 8 characters"); return; }
+    if (nw !== cf) { fieldInErr("st-pass-conf", "The two new passwords are not the same"); return; }
     const cloud = !!(SB && currentUser && currentUser.id && !currentUser.demo);
     const clearFields = () => ["st-pass-cur", "st-pass-new", "st-pass-conf"].forEach(i => { const el = document.getElementById(i); if (el) el.value = ""; });
     if (cloud) {
@@ -19479,8 +19759,8 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   function settingsSaveForm() {
     const $v = id => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
     const name = $v("st-name"), email = $v("st-email");
-    if (!name) { toast("Full name is required", "err"); return; }
-    if (!email) { toast("Email is required", "err"); return; }
+    if (!name) { fieldInErr("st-name", "Type your name"); return; }
+    if (!email) { fieldInErr("st-email", "Type your email"); return; }
     const data = { name: name, email: email, phone: $v("st-phone"), agency: $v("st-agency"), prc: $v("st-prc"), resa: $v("st-resa") };
     const cloud = !!(SB && currentUser && currentUser.id && !currentUser.demo);
     const doFinish = (msg) => { toast(msg || "Profile saved"); render(); };
@@ -19830,8 +20110,12 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     currentUser = loadUser();
     if (currentUser && currentUser.role === "admin") { currentUser.role = "super-admin"; saveUser(currentUser); }
     let restoredCloud = false;
-    try { if (await sbUp(10000)) { await restoreSupabaseSession(); restoredCloud = !!currentUser; } } catch (e) { toast("Cloud session could not be restored: " + esc(e.message || "Unknown error"), "err"); }
-    if (!restoredCloud && !currentUser) currentUser = loadUser();
+    try { if (await sbUp(10000)) { await restoreSupabaseSession(); restoredCloud = !!currentUser; } }
+    catch (e) {
+      if (/registration is/i.test(String(e && e.message))) toast(e.message, "err");
+      else { reopenTrouble = true; reopenSoon(); }
+    }
+    if (!restoredCloud && !currentUser && !reopenTrouble) currentUser = loadUser();
     ensureListings();
     ensureLeads();
     ensureBrokerage();
@@ -19842,6 +20126,8 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     bindNotifications();
     render();
     document.body.classList.remove("preload");
+    showRecordsNote();
+    if (restoredCloud) loadMyRecords();
     window.__ESREALTY_READY = true;
     // Tests on this computer open a screen by its name, and read which screens the person's menu holds.
     if (IS_LOCAL_DEV) {

@@ -27,7 +27,7 @@ const loaded = img => img && img.complete && img.naturalWidth > 0;
     window.__ESREALTY_GO('listings'); await wait(600);
     const setv = (sel, v) => { const e = q(sel); if (e) { e.value = v; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); } };
     q("[data-ls-new]").click(); await wait(400);
-    setv("#ls-title", "Thumb base"); setv("#ls-m-city", "Quezon City"); setv("#ls-price", "5000000"); setv("#ls-lot", "120"); setv("#ls-floor", "90"); setv("#ls-ed-status", "available");
+    setv("#ls-title", "Thumb base"); setv("#ls-m-city", "Lipa"); setv("#ls-price", "5000000"); setv("#ls-lot", "120"); setv("#ls-floor", "90"); setv("#ls-ed-status", "available");
     const save = Array.from(q("#ls-modal").querySelectorAll("button")).find(x => /Save/i.test(x.textContent)); save.click(); await wait(700);
     const S = window.__ESREALTY_TEST_HELPERS.getState();
     const base = (S.listings || [])[0];

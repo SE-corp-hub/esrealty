@@ -41,7 +41,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     chk("the editor asks about exclusivity and documents, unticked", !!ex && !!dc && !ex.checked && !dc.checked);
     const lab = ex && ex.closest("label");
     chk("each box is easy to tap", !!lab && lab.getBoundingClientRect().height >= 40 && dc.closest("label").getBoundingClientRect().top >= lab.getBoundingClientRect().bottom - 1, lab ? Math.round(lab.getBoundingClientRect().height) + "" : "");
-    q("#ls-title").value = "Test trust listing, Lipa"; q("#ls-price").value = "5600000";
+    q("#ls-title").value = "Test trust listing, Lipa"; q("#ls-m-city").value = "Lipa"; q("#ls-price").value = "5600000";
     ex.checked = true; dc.checked = true;
     q("[data-ls-save]").click(); await wait(1200);
     const H = window.__ESREALTY_TEST_HELPERS;

@@ -41,14 +41,14 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     q("[data-lead-new]").click(); await wait(500);
     q("#ld-name").value = "Gate Tester";
     q("#ld-status").value = "offer";
-    Array.from(q("#ld-modal").querySelectorAll("button")).find(b => /Save Lead/.test(b.textContent)).click(); await wait(400);
+    q("#ld-modal [data-lead-save]").click(); await wait(400);
     chk("editor refuses Offer without a phone or email", !!q("#ld-modal") && !(window.__ESREALTY_TEST_HELPERS.getState().leads || []).some(l => l.name === "Gate Tester"), "");
     q("#ld-status").value = "lost"; q("#ld-status").dispatchEvent(new Event("change", { bubbles: true })); await wait(100);
     chk("choosing Lost shows the reason field", q("#ld-lost-wrap") && !q("#ld-lost-wrap").hidden, "");
-    Array.from(q("#ld-modal").querySelectorAll("button")).find(b => /Save Lead/.test(b.textContent)).click(); await wait(400);
+    q("#ld-modal [data-lead-save]").click(); await wait(400);
     chk("Lost without a reason is refused", !!q("#ld-modal"), "");
     q("#ld-lost").value = "no-response";
-    Array.from(q("#ld-modal").querySelectorAll("button")).find(b => /Save Lead/.test(b.textContent)).click(); await wait(600);
+    q("#ld-modal [data-lead-save]").click(); await wait(600);
     const saved = (H.getState().leads || []).find(l => l.name === "Gate Tester");
     chk("Lost with a reason saves and keeps it", !!saved && saved.status === "lost" && saved.lostReason === "no-response", saved && saved.lostReason);
 

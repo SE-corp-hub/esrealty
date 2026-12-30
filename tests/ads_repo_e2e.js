@@ -21,6 +21,7 @@
       lsNew.click(); await wait(600);
       checks.push({ name: "listing editor opens", ok: has("#ls-modal") && has("#ls-title"), detail: "editor" });
       document.querySelector("#ls-title").value = "Azumi Cascadia 3BR House & Lot — Silang, Cavite";
+      document.querySelector("#ls-m-city").value = "Lipa"; // the town is always chosen on purpose
       document.querySelector("#ls-price").value = "5600000";
       document.querySelector("[data-ls-save]").click(); await wait(1200);
       log.push("cards after add=" + document.querySelectorAll("[data-ls-open]").length + " stored=" + (stored().listings || []).length);
@@ -153,6 +154,7 @@
     if (lsNewPs) {
       lsNewPs.click(); await wait(600);
       document.querySelector("#ls-title").value = "Vista Verde Townhouse - Pre-Selling (Tagaytay)";
+      document.querySelector("#ls-m-city").value = "Lipa"; // the town is always chosen on purpose
       document.querySelector("#ls-price").value = "4800000";
       var stPs = document.querySelector("#ls-ed-status");
       if (stPs) stPs.value = "pre-selling";

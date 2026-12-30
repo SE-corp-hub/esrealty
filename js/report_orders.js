@@ -129,7 +129,7 @@
     if (!(cap >= 0 && cap <= 200)) problems.push("The daily cap must be between 0 and 200. Use 0 to pause orders.");
     if (!(cutoff >= 6 && cutoff <= 20)) problems.push("The cut-off hour must be between 6 and 20.");
     if (!(looks >= 0 && looks <= 500)) problems.push("The free first results a day must be between 0 and 500.");
-    return { problems: problems, value: { enabled: get("enabled") === true, quick: get("quick") !== false, priceCentavos: price, lighter: get("lighter") === true, seeFirst: get("seeFirst") === true, lookCap: looks, lightPriceCentavos: light, homePriceCentavos: home, homeLightPriceCentavos: homeLight, dailyCap: cap, cutoffHour: cutoff, sellerName: String(get("sellerName") || "").trim().slice(0, 160), sellerAddress: String(get("sellerAddress") || "").trim().slice(0, 240), sellerTin: String(get("sellerTin") || "").trim().slice(0, 40) } };
+    return { problems: problems, value: { enabled: get("enabled") === true, quick: get("quick") !== false, priceCentavos: price, lighter: get("lighter") === true, lightPriceCentavos: light, seeFirst: get("seeFirst") === true, lookCap: looks, homePriceCentavos: home, homeLightPriceCentavos: homeLight, dailyCap: cap, cutoffHour: cutoff, sellerName: String(get("sellerName") || "").trim().slice(0, 160), sellerAddress: String(get("sellerAddress") || "").trim().slice(0, 240), sellerTin: String(get("sellerTin") || "").trim().slice(0, 40) } };
   }
 
   var pure = { STATUS: STATUS, timeLeft: timeLeft, sortQueue: sortQueue, funnelTotals: funnelTotals, waitsFor: waitsFor, quickMissing: quickMissing, sawFirst: sawFirst, mayCall: mayCall, refundFailed: refundFailed, makerFile: makerFile, fromQuick: fromQuick, shopsToCheck: shopsToCheck, settingsFromForm: settingsFromForm, peso: peso };
