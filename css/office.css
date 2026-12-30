@@ -1,0 +1,154 @@
+/* The back office's new frame (redesign step 1, 2026-12-29): six-item menu, page row, Today,
+ * search and Add. Every rule needs body.office-new or an office- class, so the old menu, the
+ * other roles and the public site are untouched. Loads after styles.css. Markup comes from
+ * js/office_shell.js and the OFFICE SHELL block of js/app.js. */
+
+.office-nav.hidden, .office-tools.hidden, .office-tabs.hidden, .office-switch.hidden, .office-add.hidden, .office-add-menu.hidden { display: none; }
+
+/* ---- side menu ---- */
+body.office-new #nav { display: none; }
+body.office-new .loan-mini { display: none; }
+.office-nav { flex: 1; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; padding: 4px 4px 10px; }
+.office-nav-item { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 10px 12px; border: 0; border-radius: 10px; background: none; color: var(--text); font: 600 16px/1.3 var(--font-sans); text-align: left; cursor: pointer; }
+.office-nav-item svg { flex: none; color: var(--text-dim); }
+.office-nav-item span { flex: 1; min-width: 0; }
+.office-nav-item:hover { background: var(--surface-2); }
+.office-nav-item.active { background: var(--accent-dim); color: var(--accent); }
+.office-nav-item.active svg { color: inherit; }
+.office-count { flex: none; min-width: 26px; padding: 3px 7px; border-radius: 13px; background: var(--surface-2); color: var(--text); font-size: 14px; line-height: 1.4; text-align: center; font-variant-numeric: tabular-nums; }
+.office-nav-item.active .office-count { background: var(--surface); }
+.office-switch { min-height: 44px; padding: 0 4px; font-size: 14px; text-align: left; }
+.office-new .office-nav-item:focus-visible, .office-page:focus-visible, .office-part:focus-visible, .office-search:focus-visible, .office-add:focus-visible,
+.office-add-item:focus-visible, .office-more:focus-visible, .office-figure:focus-visible, .office-hit:focus-visible, .office-find-close:focus-visible,
+.office-task-open:focus-visible, .office-task-call:focus-visible, .office-fold summary:focus-visible, .office-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---- top bar ---- */
+.office-tools { display: flex; align-items: center; gap: 10px; }
+.office-search { display: flex; align-items: center; gap: 10px; width: 300px; min-height: 44px; padding: 0 14px; border: 1px solid var(--stroke-strong); border-radius: 10px; background: var(--surface); color: var(--text-dim); font: 400 15px/1.2 var(--font-sans); text-align: left; cursor: pointer; }
+.office-search:hover { border-color: var(--text-faint); color: var(--text); }
+.office-search-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.office-add-wrap { position: relative; }
+.office-add { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--stroke-strong); border-radius: 10px; background: var(--surface); color: var(--text); font: 600 15px/1 var(--font-sans); cursor: pointer; }
+.office-add:hover { background: var(--surface-2); }
+.office-add-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 320; min-width: 240px; display: flex; flex-direction: column; padding: 6px; border: 1px solid var(--stroke); border-radius: 14px; background: var(--surface); box-shadow: 0 16px 40px rgba(0, 0, 0, .18); }
+.office-add-item { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 12px; border: 0; border-radius: 10px; background: none; color: var(--text); font: 500 16px/1.3 var(--font-sans); text-align: left; cursor: pointer; }
+.office-add-item svg { color: var(--text-dim); }
+.office-add-item:hover { background: var(--surface-2); }
+/* The investment buttons belong to the investment screens only. */
+body.office-new:not([data-office-page="invest"]) #deal-picker, body.office-new:not([data-office-page="invest"]) #tb-new-deal { display: none; }
+
+/* ---- pages of an area, and parts of a page ---- */
+.office-tabs { max-width: 1280px; padding: 0 30px; }
+.office-pages { display: flex; gap: 4px; border-bottom: 1px solid var(--stroke); overflow-x: auto; scrollbar-width: none; }
+.office-pages::-webkit-scrollbar, .office-parts::-webkit-scrollbar { display: none; }
+.office-page { flex: none; min-height: 52px; padding: 0 14px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--text-dim); font: 500 16px/1.2 var(--font-sans); cursor: pointer; }
+.office-page:hover { color: var(--text); }
+.office-page.active { border-bottom-color: var(--accent); color: var(--accent); font-weight: 600; }
+.office-parts { display: flex; gap: 8px; padding-top: 14px; overflow-x: auto; scrollbar-width: none; }
+.office-part { flex: none; min-height: 44px; padding: 0 16px; border: 1px solid var(--stroke); border-radius: 22px; background: var(--surface); color: var(--text); font: 500 15px/1.2 var(--font-sans); cursor: pointer; }
+.office-part.active { border-color: var(--accent); background: var(--accent-dim); color: var(--accent); font-weight: 600; }
+
+/* The old tab rows say the same thing as the page row, so they step aside. */
+body.office-new .tabs-row:has(> [data-admin-tab]), body.office-new .tabs-row:has(> [data-ls-tab]), body.office-new .crm-switch, body.office-new .hero .actions:has(> [data-tl-toggle]) { display: none; }
+body.office-new [data-users-tab="log"], body.office-new [data-users-tab="routing"], body.office-new [data-users-tab="announce"], body.office-new [data-users-tab="reviews"] { display: none; }
+body.office-new:not([data-office-page="people"]) .users-access :is(.users-directory, .ls-stat-row), body.office-new:not([data-office-page="people"]) .users-access > .notice-banner,
+body.office-new:not([data-office-page="people"]) .users-access .hero .actions { display: none; }
+body.office-new[data-office-page="ads"] :is(#ls-filters, #ls-saved-searches, .filter-chips) { display: none; }
+
+/* ---- headings ---- */
+body.office-new .content > .hero h1, body.office-new .content section > .hero h1, .office-hero h1 { font-size: 28px; line-height: 1.2; letter-spacing: -.4px; }
+body.office-new .content > .hero p, body.office-new .content section > .hero p, .office-hero p { max-width: 68ch; font-size: 16px; line-height: 1.5; }
+
+/* ---- Today ---- */
+.office-today { max-width: 900px; }
+.office-group { margin: 0 0 30px; }
+.office-group h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 10px; font-size: 18px; font-weight: 700; }
+.office-group h2 span { color: var(--text-dim); font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.office-tasks { margin: 0; padding: 0; list-style: none; border: 1px solid var(--stroke); border-radius: 14px; background: var(--surface); overflow: hidden; }
+.office-task { display: flex; align-items: stretch; border-top: 1px solid var(--stroke); }
+.office-task:first-child { border-top: 0; }
+.office-task-extra { display: none; }
+.office-group.open .office-task-extra { display: flex; }
+.office-group.open .office-more { display: none; }
+.office-task-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 68px; padding: 12px 16px; border: 0; background: none; color: var(--text); font: 400 16px/1.4 var(--font-sans); text-align: left; cursor: pointer; }
+.office-task-open:hover { background: var(--surface-2); }
+.office-task-open:focus-visible { outline-offset: -2px; }
+.office-task-ic { flex: none; display: flex; color: var(--text-dim); }
+.office-task-text { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.office-task-text b { font-weight: 600; }
+.office-task-text span { color: var(--text-dim); font-size: 15px; }
+.office-when { flex: none; max-width: 40%; color: var(--text-dim); font-size: 15px; text-align: right; }
+.office-when.late { color: var(--red); font-weight: 600; }
+.office-task-call { flex: none; align-self: center; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-right: 14px; padding: 0 14px; border: 1px solid var(--stroke-strong); border-radius: 10px; color: var(--text); font-size: 15px; font-weight: 600; text-decoration: none; }
+.office-task-call:hover { background: var(--surface-2); }
+.office-more { min-height: 44px; margin-top: 6px; padding: 0 4px; border: 0; background: none; color: var(--accent); font: 600 15px/1 var(--font-sans); cursor: pointer; }
+.office-clear { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-bottom: 30px; padding: 36px 20px; border: 1px solid var(--stroke); border-radius: 14px; background: var(--surface); text-align: center; }
+.office-clear svg { color: #1F7A4D; }
+[data-theme="dark"] .office-clear svg { color: #5BD69A; }
+.office-clear b { font-size: 18px; }
+.office-clear span, .office-note { color: var(--text-dim); font-size: 16px; }
+.office-note { margin: -14px 0 28px; }
+.office-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.office-figure { display: flex; flex-direction: column; gap: 4px; padding: 16px; border: 1px solid var(--stroke); border-radius: 14px; background: var(--surface); color: var(--text); font-family: var(--font-sans); text-align: left; cursor: pointer; }
+.office-figure:hover { border-color: var(--stroke-strong); background: var(--surface-2); }
+.office-figure span { color: var(--text-dim); font-size: 15px; }
+.office-figure b { font-size: 24px; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.office-figure em { color: var(--text-dim); font-size: 14px; font-style: normal; }
+.office-fold { border-top: 1px solid var(--stroke); }
+.office-fold summary { display: flex; align-items: center; gap: 8px; min-height: 56px; color: var(--text); font-size: 16px; font-weight: 600; cursor: pointer; list-style: none; }
+.office-fold summary span { min-width: 0; line-height: 1.4; }
+.office-fold summary::-webkit-details-marker { display: none; }
+.office-fold summary::after { content: ""; flex: none; width: 9px; height: 9px; margin-left: 4px; border: solid var(--text-dim); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+.office-fold[open] summary::after { transform: translateY(2px) rotate(-135deg); }
+.office-fold[open] > .hero { margin-top: 12px; }
+
+/* ---- search ---- */
+.office-find { position: fixed; inset: 0; z-index: 400; display: flex; justify-content: center; align-items: flex-start; padding: 9vh 16px 16px; background: rgba(10, 14, 20, .5); }
+.office-find-box { width: min(640px, 100%); max-height: 78vh; display: flex; flex-direction: column; border-radius: 16px; background: var(--surface); box-shadow: 0 24px 60px rgba(0, 0, 0, .3); overflow: hidden; }
+.office-find-bar { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 18px; border-bottom: 1px solid var(--stroke); color: var(--text-dim); }
+.office-find-bar input { flex: 1; min-width: 0; min-height: 48px; border: 0; outline: 0; background: none; color: var(--text); font: 400 18px/1.3 var(--font-sans); -webkit-appearance: none; appearance: none; }
+.office-find-bar input::placeholder { color: var(--text-dim); }
+.office-find-close { min-height: 44px; padding: 0 14px; border: 0; border-radius: 10px; background: none; color: var(--text); font: 600 15px/1 var(--font-sans); cursor: pointer; }
+.office-find-list { overflow-y: auto; padding: 6px 10px 14px; overscroll-behavior: contain; }
+.office-find-list h3 { margin: 14px 8px 4px; color: var(--text-dim); font-size: 14px; font-weight: 600; }
+.office-find-list h3 span { font-weight: 400; }
+.office-find-hint { margin: 18px 8px; color: var(--text-dim); font-size: 16px; }
+.office-hit { display: flex; flex-direction: column; gap: 2px; width: 100%; min-height: 52px; justify-content: center; padding: 8px; border: 0; border-radius: 10px; background: none; color: var(--text); font: 400 16px/1.35 var(--font-sans); text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.office-hit:hover, .office-hit:focus-visible { background: var(--surface-2); }
+.office-hit b { font-weight: 600; }
+.office-hit span { color: var(--text-dim); font-size: 15px; }
+
+@media (max-width: 1180px) { .office-search { width: 210px; } }
+@media (max-width: 960px) {
+  .office-search { width: 44px; padding: 0; justify-content: center; }
+  .office-search-text { display: none; }
+}
+
+@media (max-width: 760px) {
+  .office-tools { gap: 4px; }
+  .office-search, .office-add { width: 44px; min-height: 44px; padding: 0; justify-content: center; border-color: var(--stroke); border-radius: 9px; }
+  .office-add-text { display: none; }
+  .office-add-wrap { position: static; }
+  .office-tabs { padding: 0; }
+  /* Every page stays in sight: the row wraps instead of running off the side. */
+  .office-pages { flex-wrap: wrap; gap: 4px; padding: 6px 8px; overflow: visible; }
+  .office-page { min-height: 44px; padding: 0 12px; border-bottom: 0; border-radius: 10px; }
+  .office-page.active { background: var(--accent-dim); }
+  .office-parts { flex-wrap: wrap; gap: 6px; padding: 10px 8px 0; overflow: visible; }
+  .office-part { padding: 0 14px; }
+  body.office-new .content > .hero h1, body.office-new .content section > .hero h1, .office-hero h1 { font-size: 26px; }
+  .office-task { flex-wrap: wrap; }
+  .office-task-open { align-items: flex-start; gap: 12px; padding: 14px; flex-wrap: wrap; }
+  .office-task-ic { padding-top: 2px; }
+  .office-task-text { flex: 1 1 calc(100% - 40px); }
+  .office-when { max-width: none; width: 100%; padding-left: 30px; margin-top: -8px; text-align: left; }
+  .office-task-call { margin: 14px 14px 14px 0; align-self: flex-start; width: 48px; padding: 0; justify-content: center; }
+  .office-task-call span { display: none; }
+  .office-figures { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .office-figure { padding: 14px; }
+  .office-figure:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .office-figure b { font-size: 21px; }
+  .office-find { padding: 0; }
+  .office-find-box { width: 100%; height: 100%; max-height: none; border-radius: 0; padding-top: env(safe-area-inset-top, 0px); }
+}
+@media print { .office-tools, .office-tabs, .office-nav, .office-find { display: none !important; } }

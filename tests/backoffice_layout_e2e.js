@@ -53,8 +53,22 @@
         checks.push({ name: v + " > " + label + ": fits the screen", ok: p.length === 0, detail: p.slice(0, 4).join(" | ") });
       }
     }
+    // The new menu's pages: the old tabs that are pages of their own now, and the frame around them.
+    var tap = async s => { var b = document.querySelector(s); if (b) { b.click(); await wait(500); } };
+    for (var area of Array.prototype.map.call(document.querySelectorAll("#office-nav [data-office-go]"), b => b.dataset.officeGo)) {
+      await tap('#office-nav [data-office-go="' + area + '"]');
+      for (var page of Array.prototype.map.call(document.querySelectorAll(".office-page"), b => b.dataset.officeGo)) {
+        await tap('.office-page[data-office-go="' + page + '"]');
+        var parts = Array.prototype.map.call(document.querySelectorAll(".office-part"), b => b.dataset.officeGo);
+        for (var part of parts.length ? parts : [page]) {
+          if (parts.length) await tap('.office-part[data-office-go="' + part + '"]');
+          p = problems();
+          checks.push({ name: "new menu, " + part + ": fits the screen", ok: p.length === 0, detail: p.slice(0, 4).join(" | ") });
+        }
+      }
+    }
     // Lead cards: the snooze / edit buttons and contact buttons stay inside the card
-    document.querySelector('#nav [data-view="leads"]').click(); await wait(900);
+    await tap('#office-nav [data-office-go="leads"]'); await wait(400);
     var bad = Array.prototype.filter.call(document.querySelectorAll(".lead-card"), function (card) {
       var c = card.getBoundingClientRect();
       return Array.prototype.some.call(card.querySelectorAll("button, a"), b => { var r = b.getBoundingClientRect(); return r.width && (r.right > c.right + 1 || b.scrollWidth > b.clientWidth + 2); });

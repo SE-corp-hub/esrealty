@@ -39,7 +39,9 @@
     document.querySelector("#auth-test").click(); await wait(700);
 
     // Contact Us
-    document.querySelector('[data-view="dashboard"]').click(); await wait(500);
+    document.querySelector('#office-nav [data-office-go="people"]').click(); await wait(300);
+    document.querySelector('.office-page[data-office-go="website"]').click(); await wait(300);
+    document.querySelector('.office-part[data-office-go="website:2"]').click(); await wait(500);
     var edit = document.querySelector("#edit-site-contact");
     add("the Contact Us card is there", !!edit, "");
     edit.click(); await wait(300);
