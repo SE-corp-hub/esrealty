@@ -42,7 +42,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     window.__ESREALTY_GO('listings'); await wait(900);
     if (!q("[data-ls-open]")) {
       q("[data-ls-new]").click(); await wait(600);
-      q("#ls-title").value = "Test 3BR House and Lot, Silang"; q("#ls-price").value = "5600000";
+      q("#ls-title").value = "Test 3BR House and Lot, Silang"; q("#ls-m-city").value = "Lipa"; q("#ls-price").value = "5600000";
       q("[data-ls-save]").click(); await wait(1200);
     }
     const lc = q("[data-ls-open]");

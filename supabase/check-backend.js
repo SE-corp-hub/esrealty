@@ -186,6 +186,7 @@ const REST_TABLES = [
 const REST_COLUMNS = [
   { table: "profiles", column: "email", note: "co-broke invites, fb-leads, notify-dispatch (supabase/archive/phase3_broken_features.sql)" },
   { table: "notifications", column: "pushed_at", note: "phone alerts sender (migrations/0003)", pending: "0003" },
+  { table: "presell_units", column: "client_email", note: "a buyer finds their pre-selling unit by email (migrations/0025)", pending: "0025" },
 ];
 
 async function probeTable(entry) {
@@ -209,6 +210,7 @@ async function probeTable(entry) {
 // Database functions the app calls. Visitors must be refused (401/403); 404
 // means the function is missing (run the SQL named in the note).
 const REST_RPCS = [
+  { fn: "presell_unit_board", note: "pre-selling units without the buyers' names (migrations/0025)", pending: "0025" },
   { fn: "pms_books", note: "super-admin list of books (pms_v3_books.sql)" },
   { fn: "pms_find_login", note: "brokers link owner/tenant logins (pms_v3_books.sql)", body: { p_email: "x@x.ph", p_role: "owner" } },
   { fn: "pms_tenant_send_payment", note: "tenant payment proof (migrations/0001)", body: { p_lease: "x", p_amount: 1, p_date: "2026-01-01", p_month: null, p_method: "Cash", p_reference: "", p_note: "" } },
