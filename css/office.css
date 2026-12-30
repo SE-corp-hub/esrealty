@@ -320,7 +320,7 @@ body .office-clients .office-paper, body .office-clients .office-paper span { fo
 .office-money .card h4 { font-size: 16px; font-weight: 700; }
 .office-money .card p { font-size: 16px; }
 .office-money table.data { font-size: 15px; }
-.office-money table.data th { font-size: 14px; letter-spacing: 0; text-transform: none; }
+body.office-new #content table.data th { font-size: 14px !important; letter-spacing: 0; text-transform: none; }
 body .office-money :is(.field > span, .pf-ledger-summary span, .pf-ledger-summary b) { font-size: 15px !important; letter-spacing: 0; text-transform: none; }
 .office-money .pf-ledger-summary b { font-size: 17px !important; font-family: var(--font-sans); }
 .office-money .pf-cf-link { min-height: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-decoration-color: var(--stroke-strong); text-underline-offset: 4px; cursor: pointer; }
@@ -330,9 +330,12 @@ body .office-money :is(.field > span, .pf-ledger-summary span, .pf-ledger-summar
 .office-photos .ls-photo, .office-photos .ls-carousel { border-radius: 14px; }
 .office-photos :is(.ls-photo-top, .ls-car-dots) { display: none; }
 .office-photos .ls-car-count, .office-photos .ls-photo-ph { font-size: 14px; }
+.office-photos .ls-car-nav { padding: 0 !important; }
 .office-photos :is(.ls-photo, .ls-carousel) { width: 100%; height: clamp(200px, 32vw, 340px); aspect-ratio: auto; }
 .office-photos .ls-car-track, .office-photos .ls-car-slide { height: 100%; }
 .office-item > .office-chip { margin-bottom: 14px; }
+/* Off the screen, the side menu's shadow still fell on the page. */
+body.office-new .sidebar:not(.open) { box-shadow: none; }
 .office-clients .ls-card :is(.ls-loc, .ls-ppsqm, .ls-meta, .ls-meta span, .ls-feat, .ls-foot .tiny, .chip, .ls-photo-ph span) { font-size: 14px !important; }
 .office-clients .ls-photo-top .badge { background: var(--surface); font-size: 14px; }
 
@@ -398,7 +401,6 @@ body .office-seek label { font-size: 14px !important; }
 @media (max-width: 760px) {
   .office-money table.data td:empty { display: none; }
   .office-money .table-wrap table.tbl-stack tr > [data-label]::before { font-size: 14px; }
-  .office-money table.data th { font-size: 14px !important; }
   .office-money table.data tbody tr td, .office-money table.data tr:hover td { background: none; }
   .office-bills > li > div:first-child { flex-basis: 130px; }
 }
