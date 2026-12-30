@@ -41,7 +41,7 @@
     setv("#apc-bldg","100"); setv("#apc-rcn","25000"); setv("#apc-soft","10"); setv("#apc-site","50000"); setv("#apc-inc","0"); setv("#apc-depE","0"); setv("#apc-depF","0");
     await wait(500);
     var html=document.querySelector("#content").innerHTML;
-    var mSoft=html.match(/Soft costs[\s\S]{0,120}?<b>(?:₱)?([\d,\.]+)/);
+    var mSoft=((document.querySelector('[data-line="soft"] > b')||{}).textContent||"").match(/([\d,\.]+)/);
     checks.push({name:"soft=250k shown", ok: !!(mSoft && mSoft[1]==="250,000"), detail:mSoft?mSoft[1]:"none"});
     // Reconcile + report
     document.querySelector('[data-atab="reconcile"]').click(); await wait(500);

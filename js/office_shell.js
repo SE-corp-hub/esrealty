@@ -49,25 +49,25 @@
       { id: "investments", label: "My investments", fil: "Mga puhunan ko", words: "portfolio cash flow receipts building", about: "What you own, the cash behind it and what it earns.", parts: [{ view: "portfolio" }] }
     ] },
     { id: "tools", label: "Tools", fil: "Mga gamit", icon: "scale", pages: [
-      { id: "value-guide", label: "Value Guide", fil: "Gabay sa halaga", parts: [{ view: "value-guide" }] },
-      { id: "appraisal", label: "Appraisal", fil: "Pagtatasa", parts: [{ view: "appraisal" }] },
-      { id: "market", label: "Market search", fil: "Hanap sa merkado", parts: [{ view: "market" }] },
-      { id: "loan", label: "Loan calculator", fil: "Kalkulador ng utang", parts: [{ view: "financing" }] },
-      { id: "invest", label: "Investment check", fil: "Suri ng puhunan", words: "feasibility deal", parts: [
+      { id: "value-guide", label: "Value Guide", fil: "Gabay sa halaga", about: "A quick price for a lot or home in Batangas.", parts: [{ view: "value-guide" }] },
+      { id: "appraisal", label: "Appraisal", fil: "Pagtatasa", about: "A full valuation report, one step at a time.", parts: [{ view: "appraisal" }] },
+      { id: "market", label: "Market search", fil: "Hanap sa merkado", words: "portal scan facebook dotproperty stores price index sqm", about: "What others ask, which stores are near, and the price a square metre.", parts: [{ view: "market" }] },
+      { id: "loan", label: "Loan calculator", fil: "Kalkulador ng utang", words: "financing mortgage pag-ibig closing cost tax", about: "What a buyer pays each month, and the taxes of a sale.", parts: [{ view: "financing" }] },
+      { id: "invest", label: "Investment check", fil: "Suri ng puhunan", words: "feasibility deal assistant ask report", about: "Will this property earn? Put in the numbers and see.", parts: [
         { view: "wizard", label: "Enter the numbers", fil: "Ilagay ang mga numero" },
         { view: "deal", label: "See the result", fil: "Tingnan ang resulta" },
-        { view: "reports", label: "Save as a file", fil: "I-save bilang file" }] },
-      { id: "assistant", label: "Assistant", fil: "Katulong", parts: [{ view: "assistant" }] }
+        { view: "assistant", label: "Ask about it", fil: "Magtanong" },
+        { view: "reports", label: "Print or save", fil: "I-print o i-save" }] }
     ] },
     { id: "office", label: "Office", fil: "Opisina", icon: "briefcase", pages: [
-      { id: "people", label: "People", fil: "Mga tao", words: "users accounts roles team", about: "Who can sign in, and what each person may do.", parts: [users(["pending", "approved", "rejected", "all", "person", "roles"])] },
+      { id: "people", label: "People", fil: "Mga tao", words: "users accounts roles team approve password", about: "Who can sign in, and what each person may do.", parts: [users(["pending", "approved", "rejected", "all", "person", "roles"])] },
       { id: "sharing", label: "Lead sharing", fil: "Hatian ng lead", about: "Which agent gets the next new lead.", parts: [users(["routing"])] },
       { id: "permits", label: "Licences and permits", fil: "Mga lisensya at permit", words: "compliance prc", about: "What must be renewed, and when.", parts: [admin("compliance")] },
-      { id: "results", label: "Results", fil: "Mga resulta", words: "analytics reports", about: "How the team is doing.", parts: [admin("overview", "Summary", "Buod"), admin("analytics", "Charts", "Mga tsart")] },
+      { id: "results", label: "Results", fil: "Mga resulta", words: "analytics reports", about: "What was sold, what is on the way and who sold it.", firstOnly: true, parts: [admin("overview"), admin("analytics")] },
       { id: "website", label: "Website", fil: "Website", soloLabel: true, about: "What visitors see on the public site.", parts: [
         users(["announce"], "Announcement", "Anunsyo"), users(["reviews"], "Reviews", "Mga review"),
         { view: "site-contact", label: "Contact details", fil: "Mga contact" }, admin("value-guide", "Value Guide numbers", "Mga numero ng Value Guide"),
-        { view: "website", label: "My page", fil: "Aking pahina" }, { view: "portal", label: "Buyer's page", fil: "Pahina ng buyer" }] },
+        { view: "website", label: "My page", fil: "Aking pahina" }] },
       { id: "log", label: "Change log", fil: "Talaan ng pagbabago", about: "Who changed what, and when.", parts: [users(["log"])] },
       { id: "account", label: "My account", fil: "Aking account", parts: [{ view: "settings" }] }
     ] }

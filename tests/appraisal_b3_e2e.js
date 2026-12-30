@@ -23,6 +23,7 @@
     setv("#ap-name","E2E B3"); await wait(200);
     // comps tab QC
     document.querySelector('[data-atab="comps"]').click(); await wait(500);
+    document.querySelector("#ap-sample-comp").click(); await wait(300);
     var html=document.querySelector("#content").innerHTML;
     checks.push({name:"verify select", ok:/data-c="verify"/.test(html), detail:""});
     checks.push({name:"srcUrl field", ok:/data-c="srcUrl"/.test(html), detail:""});
@@ -36,12 +37,12 @@
     if(dc){ setv("#api-dcfyrs","5"); setv("#api-g","4"); setv("#api-dr","9"); setv("#api-exit","6.5"); }
     await wait(400);
     html=document.querySelector("#content").innerHTML;
-    checks.push({name:"grm row ui", ok:/Gross Rent Multiplier/.test(html), detail:""});
-    checks.push({name:"dcf rows ui", ok:/DCF indicated value/.test(html), detail:(html.match(/DCF indicated value[^<]*<[\s\S]{0,80}/)||["none"])[0].replace(/<[^>]+>/g," ").slice(0,70)});
+    checks.push({name:"grm row ui", ok:!!document.querySelector('[data-line="grm"]'), detail:""});
+    checks.push({name:"dcf rows ui", ok:!!document.querySelector('[data-line="dcf"]'), detail:(document.querySelector('[data-line="dcf"]')||{}).textContent});
     // reconcile matrix + rounding
     document.querySelector('[data-atab="reconcile"]').click(); await wait(500);
     html=document.querySelector("#content").innerHTML;
-    checks.push({name:"applicability matrix", ok:/Approach Applicability/.test(html)&&/Primary/.test(html), detail:""});
+    checks.push({name:"applicability matrix", ok:/Counts/.test((document.querySelector('[data-line="way-sales"]')||{}).textContent||""), detail:""});
     checks.push({name:"round btn", ok:!!document.querySelector("#ap-round10k"), detail:""});
     setv("#ap-final","12345678");
     document.querySelector("#ap-round10k").click(); await wait(500);

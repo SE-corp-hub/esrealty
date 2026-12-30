@@ -59,19 +59,27 @@
     checks.push({name:"5 income FV>0", ok:fvInc>0, detail:String(fvInc)});
     // STEP 6 Reconciliation
     document.querySelector('[data-atab="reconcile"]').click(); await wait(450);
-    checks.push({name:"6 matrix present", ok:/Approach Applicability/.test(document.body.innerHTML.slice(-200000)), detail:""});
+    checks.push({name:"6 matrix present", ok:["sales","cost","income"].every(function(k){return !!document.querySelector('[data-line="way-'+k+'"]');}) && /Counts/.test(document.querySelector('[data-line="way-sales"]').textContent), detail:""});
     setv("#ap-final","8000000");
     document.querySelector("#ap-round10k").click(); await wait(350);
     var fv=C.num((document.querySelector("#ap-final")||{}).value,0);
     checks.push({name:"6 rounded", ok:fv===8000000, detail:String(fv)});
     document.querySelector("#ap-confirm").click(); await wait(400);
-    checks.push({name:"6 confirmed banner", ok:/Confirmed by|confirmed by/.test(document.querySelector("#content").innerHTML), detail:""});
+    checks.push({name:"6 confirmed banner", ok:/Chosen by/.test((document.querySelector("[data-final-set]")||{}).textContent||""), detail:""});
     // STEP 7 Certification
     document.querySelector('[data-atab="report"]').click(); await wait(400);
     setv("#apc-name","Juan Dela Cruz"); setv("#apc-prc","0012345"); setv("#apc-ptr","2026-789");
     document.querySelector("#ap-status-cert").click(); await wait(400);
-    html=document.querySelector("#content").innerHTML;
-    checks.push({name:"7 certified msg/status", ok:/CERTIFIED|Certified/.test(html), detail:(html.match(/Marked CERTIFIED[^<]*/)||[""])[0].slice(0,60)});
+    var stop=document.querySelector("[data-appr-missing]");
+    checks.push({name:"7 made-up homes cannot be signed", ok:!!stop && /made-up/.test(stop.textContent) && !/Signed by/.test(document.querySelector("#content").textContent), detail:stop?stop.textContent.slice(0,80):"no list"});
+    // Type over the examples, as an appraiser would
+    document.querySelector('[data-atab="comps"]').click(); await wait(400);
+    document.querySelectorAll('[data-c="address"]').forEach(function(e,i){ e.value="Lot "+(i+1)+", Poblacion"; e.dispatchEvent(new Event("input",{bubbles:true})); });
+    document.querySelector('[data-atab="report"]').click(); await wait(400);
+    checks.push({name:"7 nothing is missing now", ok:!document.querySelector("[data-appr-missing]") && !document.querySelector("[data-appr-examples]"), detail:""});
+    document.querySelector("#ap-status-cert").click(); await wait(400);
+    html=document.querySelector("#content").textContent;
+    checks.push({name:"7 certified msg/status", ok:/Signed by Juan Dela Cruz/.test(html), detail:html.slice(0,60)});
     // Workflow report print smoke
     window.__snap="";
     var pv=document.querySelector("#ap-preview"); if(pv)pv.click(); await wait(700);

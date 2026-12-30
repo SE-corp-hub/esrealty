@@ -18,6 +18,8 @@
   const DUE = window.ESREALTY_DUE || null;
   /* Change log wording (js/audit_view.js): turns audit_events rows into sentences and CSV. */
   const AUDIT = window.ESREALTY_AUDIT || null;
+  /* The words and rules of the Tools and Office pages (js/office_desk.js). */
+  const DESK = window.ESREALTY_OFFICE_DESK || null;
   /* CRM Autopilot "What next" reasoning (js/agent_next.js) — falls back inline
    * so the raw harness and cold loads never depend on the script. */
   const NEXT = window.ESREALTY_NEXT || null;
@@ -141,10 +143,7 @@
     "Investment Value": "The value of a property to a particular owner or prospective owner for individual investment or operational objectives.",
     "Fair Value": "The price that would be received to sell an asset or paid to transfer a liability in an orderly transaction between market participants at the measurement date."
   };
-  const APPRAISAL_PURPOSES = ["Mortgage/Loan Security", "Sale/Purchase", "Taxation (BIR zonal/local assessment)", "Insurance", "Financial Reporting", "Litigation/Expropriation", "Joint Venture"];
-  const TRANSACTION_TYPES = ["Arm\u2019s-length Sale", "Listing", "Auction"];
   const DATA_SOURCES = ["Broker", "Listing Portal", "BIR Zonal Value", "Public Record", "Other"];
-  const APPR_TABS = [["setup", "Engagement"], ["details", "Property Details & Location"], ["comps", "Comparables"], ["adjust", "Adjustments"], ["approaches", "Approaches"], ["reconcile", "Reconciliation"], ["charts", "Charts"], ["report", "Report"]];
 
   /* ================= LISTINGS STOREFRONT ================= */
   const LISTING_TYPES = [
@@ -1952,19 +1951,19 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
   window.__esrMaps = _mapRegistry;
   function pinMapHtml(id, lat, lng) {
     const hasPin = !!(lat && lng);
-    return '<div class="field col-12"><label>Pinpoint Location on Map</label>' +
-      '<div class="map-search"><input class="input" id="' + id + '-q" type="text" placeholder="Search a place — e.g. Makati City, Cavite" value=""><button class="btn btn-ghost btn-sm" id="' + id + '-btn" type="button">' + icon("pin", 13) + ' Locate</button></div>' +
+    return '<div class="field col-12"><label>On the map</label>' +
+      '<div class="map-search"><input class="input" id="' + id + '-q" type="text" placeholder="Search a town or street" aria-label="Search a town or street"><button class="btn btn-ghost btn-sm" id="' + id + '-btn" type="button">' + icon("pin", 13) + ' Find</button></div>' +
       '<div class="map-picker" id="' + id + '"></div>' +
-      '<div class="map-coords" id="' + id + '-coords">' + (hasPin ? 'Pin: Latitude <b>' + esc(lat) + '</b> &middot; Longitude <b>' + esc(lng) + '</b>' : 'Click the map to pin the property location — Latitude/Longitude fill in automatically.') + '</div></div>';
+      '<div class="map-coords" id="' + id + '-coords">' + (hasPin ? 'Pin: Latitude <b>' + esc(lat) + '</b> &middot; Longitude <b>' + esc(lng) + '</b>' : 'Tap the map to drop a pin on the property.') + '</div></div>';
   }
   function plotMapHtml(id, polygon, area) {
     const pts = (polygon && polygon.length) ? polygon : [];
-    return '<div class="field col-12"><label>' + icon("grid", 12) + ' Land Boundary — Plot from Technical Description</label>' +
-      '<div class="plot-syncbar"><button type="button" class="btn btn-ghost btn-sm" id="' + id + '-syncpin">' + icon("pin", 12) + ' Sync to Pin Location</button><span class="dim tiny">Centers this map on the pin you placed in the Property Location card above.</span></div>' +
+    return '<div class="field col-12"><label>' + 'The corners of the lot</label>' +
+      '<div class="plot-syncbar"><button type="button" class="btn btn-ghost btn-sm" id="' + id + '-syncpin">' + icon("pin", 12) + ' Go to the pin</button></div>' +
       '<div class="map-picker" id="' + id + '"></div>' +
       '<div class="plot-status" id="' + id + '-plot">' + (pts.length >= 3
         ? '<b>' + pts.length + ' corners</b> plotted &middot; area &asymp; <b>' + C.fmtNum(Math.round(polygonAreaM2(pts))) + ' sqm</b>'
-        : '<span class="dim">No land plot yet — click the corners of the property on this map, or type exact coordinates in the corner table below.</span>') + '</div>' +
+        : '<span class="dim">No corners yet. Tap them on the map.</span>') + '</div>' +
       '<div class="plot-corners" id="' + id + '-corners"></div></div>';
   }
   function destroyMapPickers() {
@@ -2671,16 +2670,13 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
         const pinId = id.replace("-plot", "-map");
         const pe = _mapRegistry[pinId];
         const ll = (pe && pe.lastPin) ? pe.lastPin : null;
-        if (!ll) { toast("Drop a pin on the Property Location map first", "err"); return; }
-        if (pe && pe.marker) syncBtn.innerHTML = icon("pin", 12) + " Pin synced";
-        setTimeout(() => { if (syncBtn) syncBtn.innerHTML = icon("pin", 12) + " Sync to Pin Location"; }, 1400);
-        map.setView([parseFloat(ll.lat), parseFloat(ll.lng)], pe && pe.marker ? Math.max(map.getZoom(), 15) : 14, { animate: false });
+        if (!ll) { toast("Drop a pin on the first map, then try again", "err"); return; }
+                map.setView([parseFloat(ll.lat), parseFloat(ll.lng)], pe && pe.marker ? Math.max(map.getZoom(), 15) : 14, { animate: false });
         if (!entry.syncRef) {
           entry.syncRef = L.marker([parseFloat(ll.lat), parseFloat(ll.lng)], { icon: L.divIcon({ className: "plot-sync-ref", html: '<div class="plot-sync-ref-dot"></div>', iconSize: [16, 16], iconAnchor: [8, 8] }), interactive: false }).addTo(map);
         } else {
           entry.syncRef.setLatLng([parseFloat(ll.lat), parseFloat(ll.lng)]);
         }
-        toast("Plot map centered on the pinned location — draw the boundary around it", "ok");
       });
     }
     if (pts.length >= 2) {
@@ -3014,6 +3010,8 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
   const filtersOpen = {};
   let navShortMenu = false;
   let fieldSeq = 0;
+  /* On a phone, putting the cursor in a box by script opens the keyboard or the list by surprise. */
+  function touchScreen() { return window.matchMedia("(pointer: coarse)").matches; }
   function moreActions(itemsHtml, badgeHtml) {
     if (!itemsHtml) return "";
     return '<div class="actions-more"><button type="button" class="btn btn-ghost actions-more-btn" aria-haspopup="true" aria-expanded="false">' + icon("more", 15) + " More" + (badgeHtml || "") + '</button><div class="actions-more-menu">' + itemsHtml + "</div></div>";
@@ -3742,6 +3740,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       setOfficeAdd(false);
       if (add) { officeAdd(add.getAttribute("data-office-add")); return; }
       if (t.closest("#office-search")) { openOfficeFind(); return; }
+      if (t.closest("[data-tperf-refresh]")) { state.teamPerformanceLoaded = false; loadTeamPerformance().then(() => render()); return; }
       const go = t.closest("[data-office-go]");
       if (go) { officeGo(go.getAttribute("data-office-go")); return; }
       const open = t.closest("[data-office-open]");
@@ -3781,7 +3780,10 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     return d.toLocaleDateString("en-PH", Object.assign({ month: "short", day: "numeric" }, d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }));
   }
   function renderSiteContactPage() {
-    return '<div class="hero"><div><h1>Website</h1><p>The phone, email and address visitors see in Contact Us.</p></div></div>' + renderSiteContactAdmin();
+    if (!roleIs("super-admin")) return "";
+    const c = siteContactData();
+    return '<div class="office-clients office-narrow"><div class="hero"><div><h1>Website</h1><p></p></div><div class="actions"><button type="button" class="btn btn-ghost" id="edit-site-contact">' + icon("edit", 15) + " Change</button></div></div>" +
+      "<h2>What visitors see under Contact us</h2>" + '<div class="office-said"><p>' + esc(c.title) + "</p><p>" + esc(c.description) + "</p></div>" + clientsPaint().facts([["Phone", esc(c.phone || "")], ["Email", esc(c.email || "")], ["Place", esc(c.address || "")], ["Open", esc(c.hours || "")]]) + "</div>";
   }
 
   /* ================= DEAL STATUS ================= */
@@ -5848,22 +5850,17 @@ function bindPerView() {
       if (changed) { save(); render(); }
     } catch (e) { /* not available yet */ }
   }
-  function renderSiteContactAdmin() {
-    if (!roleIs("super-admin")) return "";
-    const c = siteContactData();
-    return '<div class="card card-pad mb-24"><div class="row spread" style="gap:12px;flex-wrap:wrap"><div><div class="dim tiny">PUBLIC WEBSITE</div><h3 class="mt-8">Contact Us</h3><p class="dim mt-8">These details appear in the main-page Contact Us section.</p></div><button class="btn btn-primary btn-sm" id="edit-site-contact">' + icon("edit", 13) + ' Edit Contact Us</button></div><div class="grid grid-4 mt-16"><div><div class="dim tiny">Phone</div><b>' + esc(c.phone || "—") + '</b></div><div><div class="dim tiny">Email</div><b>' + esc(c.email || "—") + '</b></div><div><div class="dim tiny">Location</div><b>' + esc(c.address || "—") + '</b></div><div><div class="dim tiny">Hours</div><b>' + esc(c.hours || "—") + '</b></div></div></div>';
-  }
   function openSiteContactEditor() {
     if (!roleIs("super-admin")) return;
     const c = siteContactData();
     const field = (label, id, value, type) => '<div class="field"><label>' + label + '</label><input class="input" id="' + id + '" type="' + (type || "text") + '" value="' + esc(value || "") + '"></div>';
     const ov = document.createElement("div");
     ov.className = "modal-overlay"; ov.id = "site-contact-modal";
-    ov.innerHTML = '<div class="modal-card modal-card-wide"><div class="modal-head"><h3>Edit Contact Us</h3><button class="icon-btn" data-site-contact-cancel title="Close">&times;</button></div><div class="modal-body"><div class="grid grid-2">' +
-      field("Eyebrow", "sc-eyebrow", c.eyebrow) + field("Headline", "sc-title", c.title) +
+    ov.innerHTML = '<div class="modal-card modal-card-wide"><div class="modal-head"><h3>Change the contact details</h3><button class="icon-btn" data-site-contact-cancel title="Close">&times;</button></div><div class="modal-body"><div class="grid grid-2">' +
+      field("Small line on top", "sc-eyebrow", c.eyebrow) + field("Heading", "sc-title", c.title) +
       '<div class="field" style="grid-column:span 2"><label>Description</label><textarea class="input" id="sc-description" rows="3">' + esc(c.description || "") + '</textarea></div>' +
-      field("Phone", "sc-phone", c.phone, "tel") + field("Email", "sc-email", c.email, "email") + field("Address / Location", "sc-address", c.address) + field("Business Hours", "sc-hours", c.hours) +
-      '</div></div><div class="modal-foot"><button class="btn btn-ghost" data-site-contact-cancel>Cancel</button><button class="btn btn-primary" data-site-contact-save>' + icon("check", 15) + " Save Contact Us</button></div></div>";
+      field("Phone", "sc-phone", c.phone, "tel") + field("Email", "sc-email", c.email, "email") + field("Place", "sc-address", c.address) + field("Open", "sc-hours", c.hours) +
+      '</div></div><div class="modal-foot"><button class="btn btn-ghost" data-site-contact-cancel>Cancel</button><button class="btn btn-primary" data-site-contact-save>' + icon("check", 15) + " Save</button></div></div>";
     document.body.appendChild(ov);
     ov.addEventListener("click", e => { if (e.target === ov) ov.remove(); });
   }
@@ -5879,7 +5876,7 @@ function bindPerView() {
       const value = id => { const el = $("#" + id); return el ? el.value.trim() : ""; };
       c.eyebrow = value("sc-eyebrow"); c.title = value("sc-title"); c.description = value("sc-description"); c.phone = value("sc-phone"); c.email = value("sc-email"); c.address = value("sc-address"); c.hours = value("sc-hours");
       const modal = $("#site-contact-modal"); if (modal) modal.remove();
-      save(); render(); toast("Contact Us details updated");
+      save(); render(); toast("Contact details saved");
       publishSiteSetting("siteContact", c);
     });
   }
@@ -5908,7 +5905,7 @@ function bindPerView() {
     const listingDashboard = renderListingAccountDashboard();
     if (roleIs("agent")) return agentTodayHTML() + listingDashboard;
     if (!roleIs("super-admin")) return listingDashboard;
-    return listingDashboard + renderSiteContactAdmin() + renderInvestmentOverview();
+    return listingDashboard + renderInvestmentOverview();
   }
   function renderInvestmentOverview() {
     const ps = portfolioStats();
@@ -7820,9 +7817,10 @@ if(editId){
   function createAppraisalFromDeal() {
     const d = state.current;
     if (!d) return;
+    apprKeep();
     const a = freshAppraisal();
     a.propertyName = d.property.name || "";
-    a.name = "Appraisal — " + (d.property.name || "Property");
+    a.name = (d.property.name || "Property") + ", " + fmtDay(new Date().toISOString().slice(0, 10));
     const pd = {};
     ["name", "region", "province", "city", "barangay", "address", "lat", "lng", "lotArea", "frontage", "depth", "roadWidth", "roadType", "zoning", "landUse", "floodRisk", "propertyType", "growthRate", "titleKind", "titleNo", "lotNo", "surveyNo", "registryDeeds", "landPolygon", "plotArea"].forEach(k => {
       if (d.property[k] != null && d.property[k] !== "") pd[k] = d.property[k];
@@ -7842,10 +7840,10 @@ if(editId){
     }));
     state.appraisal = a;
     normalizeAppraisal(a);
-    state.appraisalTab = "setup";
+    state.appraisalTab = "setup"; state.apprOpen = true; state.apprComp = "none";
     save();
     navigate("appraisal");
-    toast("Appraisal created from this deal — property details and comparables pre-filled");
+    toast("The property and its homes to compare are filled in");
   }
 
   /* #12 — one-page printable Deal Summary (mirrors the appraisal print flow) */
@@ -8191,7 +8189,6 @@ premise: "Fee Simple / As Improved",
   function activeAppraisal() {
     if (!state.appraisal) {
       state.appraisal = freshAppraisal();
-      state.appraisal.comparables = sampleComparables(state.appraisal);
     } else {
       state.appraisal = normalizeAppraisal(state.appraisal);
     }
@@ -8234,10 +8231,27 @@ premise: "Fee Simple / As Improved",
     try { return C.appraisalCompute(a, raw); } catch (e) { return null; }
   }
 
-  function appraisalStatusBadge(st) {
-    const cls = st === "Certified" ? "green" : (st === "Complete" || st === "Under Review" || st === "In Progress") ? "gold" : "blue";
-    return '<span class="badge ' + cls + '">' + esc(st) + '</span>';
+  const APPROACH_WORDS = { sales: "From homes nearby", cost: "From the cost to build", income: "From the rent" };
+  function apprField(label, input, hint, wide) { return '<div class="field' + (wide ? " is-wide" : "") + '"><label>' + label + "</label>" + input + (hint ? '<div class="field-hint">' + hint + "</div>" : "") + "</div>"; }
+  function apprNum(id, v, ph) { return '<input class="input input-num" inputmode="decimal" autocomplete="off" id="' + id + '" value="' + esc(v == null ? "" : v) + '"' + (ph ? ' placeholder="' + ph + '"' : "") + ">"; }
+  function apprPick(attrs, list, now) { return '<select class="input" ' + attrs + ">" + list.map(x => { const v = Array.isArray(x) ? x : [x, x]; return '<option value="' + esc(v[0]) + '"' + (v[0] === now ? " selected" : "") + ">" + esc(v[1]) + "</option>"; }).join("") + "</select>"; }
+  function apprLines(rows) { return '<ul class="office-ranks">' + rows.filter(Boolean).map(r => "<li" + (r[3] ? ' data-line="' + r[3] + '"' : "") + (r[4] ? ' class="sum"' : "") + "><div><b>" + r[0] + "</b>" + (r[1] ? "<span>" + r[1] + "</span>" : "") + "</div><b>" + r[2] + "</b></li>").join("") + "</ul>"; }
+  function apprFacts(a) {
+    const p = a.propertyDetails || {}, homes = (a.comparables || []).filter(c => C.num(c.price, 0) > 0 && C.num(c.lotArea, 0) > 0), c = a.cert || {};
+    return { name: String(a.name || "").trim(), place: p.city || p.address, area: C.num(p.lotArea, 0), homes: homes.length, examples: (a.comparables || []).filter(x => x.sample).length, adjusted: (a.adjustments || []).length,
+      chosen: ["sales", "cost", "income"].filter(k => apprFV(a, k) != null).length, confirmed: a.finalConfirmed, signed: a.status === "Certified", signer: !!(c.appraiserName && c.prcNo && c.ptrNo) };
   }
+  function apprTitle(a) { const p = a.propertyDetails || {}; return String(a.name || "").trim() || p.name || p.address || "No name yet"; }
+  function apprHasWork(a) { return !!a && !!(String(a.name || "").trim() || (a.comparables || []).some(c => !c.sample) || Object.keys(a.propertyDetails || {}).some(k => a.propertyDetails[k] && k !== "landPolygon") || (a.photos || []).length || a.finalValue != null); }
+  /* Work with no name would be lost when another appraisal opens, so it gets one by itself. */
+  function apprKeep() {
+    const a = state.appraisal, p = (a && a.propertyDetails) || {};
+    if (!apprHasWork(a) || String(a.name || "").trim()) return;
+    a.name = (p.name || p.address || p.city || "Appraisal") + ", " + fmtDay(new Date().toISOString().slice(0, 10));
+    if (a.status === "Draft") a.status = "In Progress";
+    save();
+  }
+  function apprStart() { state.appraisal = freshAppraisal(); state.apprOpen = true; state.appraisalTab = "setup"; }
 
   const APPROACH_TITLES = { sales: "Sales Comparison Approach", cost: "Cost Approach", income: "Income Capitalization Approach" };
   function apprFV(a, key) { const r = (a.approachResults || {})[key] || {}; return (r.finalValue != null && !isNaN(r.finalValue)) ? r.finalValue : null; }
@@ -8252,138 +8266,74 @@ premise: "Fee Simple / As Improved",
   /* ---------- Appraisal view ---------- */
   function renderAppraisal() {
     const a = activeAppraisal();
-    const tab = state.appraisalTab || "setup";
-    const prop = apprProperty(a);
-    const subjName = prop.name || a.propertyName || "Untitled Property";
-    const standalone = !state.current;
-    let html = '<div class="hero"><div><h1>Appraisal Module</h1><p>' + esc(a.name && a.name.trim() ? a.name : "(appraisal not named yet)") + ' — ' + esc(subjName) + ' · ' + appraisalStatusBadge(a.status) + '</p></div><div class="actions">' +
-      (state.current
-        ? '<button class="btn btn-ghost btn-sm" data-view="deal">' + icon("chart", 14) + ' Open Deal Analysis</button>'
-        : '<button class="btn btn-ghost btn-sm" data-view="wizard">' + icon("plus", 14) + ' Link a New Investment</button>') +
-      '</div></div>';
-    if (standalone) html += '<div class="notice-banner">' + icon("spark", 14) + ' <span>Standalone appraisal — no New Investment linked. Enter the subject property on the Details tab; link a deal anytime to prefill from it.</span></div>';
-    html += '<div class="notice-banner">' + icon("shield", 14) + ' <span>' + APPRAISAL_NOTICE + '</span></div>';
-    html += '<div class="tabs">' + APPR_TABS.map(t => '<button class="tab' + (tab === t[0] ? " active" : "") + '" data-atab="' + t[0] + '">' + t[1] + '</button>').join("") + '</div>';
-    html += '<div class="mt-16">';
-    if (tab === "setup") html += apprSetup(a);
-    else if (tab === "details") html += apprDetails(a);
-    else if (tab === "comps") html += apprComps(a);
-    else if (tab === "adjust") html += apprAdjust(a);
-    else if (tab === "approaches") html += apprApproaches(a);
-    else if (tab === "reconcile") html += apprReconcile(a);
-    else if (tab === "charts") html += apprCharts(a);
-    else if (tab === "report") html += apprReport(a);
-    html += '</div>';
-    const idx = APPR_TABS.findIndex(t => t[0] === tab);
-    const isLast = idx === APPR_TABS.length - 1;
-    html += '<div class="row mt-16" style="justify-content:space-between;gap:10px">' +
-      (idx > 0 ? '<button class="btn btn-ghost" data-atab-go="' + APPR_TABS[idx - 1][0] + '">← Back · ' + APPR_TABS[idx - 1][1] + '</button>' : '<span></span>') +
-      (isLast ? '<span></span>' : '<button class="btn btn-primary" data-atab-go="' + APPR_TABS[idx + 1][0] + '">Next · ' + APPR_TABS[idx + 1][1] + ' →</button>') +
-      '</div>';
-    return html;
+    if (!state.apprOpen) return apprListPage();
+    const at = Math.max(0, DESK.APPR_STEPS.findIndex(s => s[0] === (state.appraisalTab === "charts" ? "report" : state.appraisalTab))), step = DESK.APPR_STEPS[at], done = DESK.apprDone(apprFacts(a)), res = appraisalRes(), f = apprFacts(a);
+    const body = { setup: apprSetup, details: apprDetails, comps: apprComps, adjust: apprAdjust, approaches: apprApproaches, reconcile: apprReconcile, report: apprReport }[step[0]](a);
+    const worth = a.finalConfirmed && a.finalValue != null ? C.money(a.finalValue) : f.homes && !f.examples && res && res.sales.indicated > 0 ? "About " + C.money(res.sales.indicated) + " so far" : "";
+    const saved = state.appraisals.some(x => x.id === a.id), last = at === DESK.APPR_STEPS.length - 1, quiet = step[0] === "reconcile" && !a.finalConfirmed;
+    return '<div class="hero"><div><h1>Appraisal</h1><p></p></div></div><div class="office-clients appr" data-appr-step="' + step[0] + '">' +
+      '<div class="appr-top"><button type="button" class="btn btn-ghost" data-appr-list>' + icon("back", 16) + " All appraisals</button><div><b>" + esc(apprTitle(a)) + "</b><span>" + esc([DESK.apprStatus(a.status), worth].filter(Boolean).join(", ")) + "</span></div>" +
+      moreActions((state.current ? '<button type="button" class="btn btn-ghost" data-view="deal">Open its investment check</button>' : "") + '<button type="button" class="btn btn-ghost danger" data-rm-appr="' + esc(a.id) + '">' + (saved ? "Delete this appraisal" : "Throw this away") + "</button>") + "</div>" +
+      '<div class="office-stepbar" aria-label="Steps">' + DESK.APPR_STEPS.map((s, i) => '<button type="button" class="' + (i === at ? "active" : "") + (done[s[0]] ? " is-done" : "") + '" data-atab="' + s[0] + '" aria-label="' + esc(i + 1 + ". " + s[2] + (done[s[0]] ? ", done" : "")) + '"><i>' + (done[s[0]] && i !== at ? icon("check", 14) : i + 1) + "</i><span>" + s[1] + "</span></button>").join("") + "</div>" +
+      '<div class="appr-body office-form"><h2>' + step[2] + '</h2><p class="appr-say">' + step[3] + "</p>" + body +
+      '<div class="office-buttons appr-move">' + (at ? '<button type="button" class="btn btn-ghost" data-atab-go="' + DESK.APPR_STEPS[at - 1][0] + '">' + icon("back", 15) + " Back</button>" : "") +
+      (last ? "" : '<button type="button" class="btn ' + (quiet ? "btn-ghost" : "btn-primary") + '" data-atab-go="' + DESK.APPR_STEPS[at + 1][0] + '">Next: ' + DESK.APPR_STEPS[at + 1][2] + "</button>") + "</div></div></div>";
+  }
+  function apprListPage() {
+    const all = state.appraisals.length + (state.appraisal && apprHasWork(state.appraisal) && !state.appraisals.some(x => x.id === state.appraisal.id) ? 1 : 0);
+    return '<div class="hero"><div><h1>Appraisal</h1><p></p></div><div class="actions">' + (all ? '<button type="button" class="btn btn-primary" id="ap-reset">' + icon("plus", 16) + " New appraisal</button>" : "") + '</div></div><div class="office-clients office-narrow">' +
+      (all > 6 ? '<div class="field"><label for="ap-search">Find an appraisal</label><input class="input" id="ap-search" type="search" placeholder="Name or place"></div>' : "") + '<div id="ap-list">' + savedAppraisalsHtml("") + "</div></div>";
+  }
+  function apprExamples(a) {
+    const n = (a.comparables || []).filter(c => c.sample).length;
+    return n ? '<div class="office-now is-late" data-appr-examples><b>' + (n === 1 ? "One home here is" : n + " homes here are") + " made up</b><p>They only show how this works. Type over them or delete them before you use the value.</p></div>" : "";
   }
 
   function apprSetup(a) {
-    const def = VALUE_BASES[a.basisOfValue] || VALUE_BASES["Market Value"];
-    let html = '<div class="card card-pad"><div class="row spread mb-16"><h3 style="margin:0">' + icon("doc", 15) + ' Engagement Setup</h3><button class="btn btn-ghost btn-sm" id="ap-reset">' + icon("edit", 14) + ' New Appraisal</button></div><div class="form-grid">';
-    html += '<div class="field col-12"><label>Appraisal Name (required)</label><input class="input" id="ap-name" value="' + esc(a.name || "") + '" placeholder="e.g. Appraisal — Acacia Heights Residential Lot"><div class="field-hint">The appraisal autosaves as soon as it is named — manage it under Saved Appraisals on the Report tab.</div></div>';
-    html += '<div class="field col-6"><label>Purpose of Valuation</label><select class="input" id="ap-purpose">' + APPRAISAL_PURPOSES.map(x => '<option' + (x === a.purpose ? " selected" : "") + '>' + esc(x) + '</option>').join("") + '</select></div>';
-    html += '<div class="field col-6"><label>Basis of Value</label><select class="input" id="ap-basis">' + Object.keys(VALUE_BASES).map(x => '<option' + (x === a.basisOfValue ? " selected" : "") + '>' + esc(x) + '</option>').join("") + '</select></div>';
-    html += '<div class="field col-12"><label>Basis Definition Applied</label><div class="basis-def" id="ap-basis-def">' + esc(def) + '</div></div>';
-    html += '<div class="field col-6"><label>Effective Date of Valuation</label><input class="input" type="date" id="ap-effect" value="' + esc(a.effectiveDate) + '"><div class="field-hint">Date the value opinion applies to (distinct from report issue date).</div></div>';
-    html += '<div class="field col-6"><label>Report Issue Date (auto)</label><input class="input" type="date" value="' + esc(new Date().toISOString().slice(0, 10)) + '" disabled></div>';
-    html += '<div class="field col-12"><label>Extraordinary Assumptions / Hypothetical Conditions (required)</label><textarea class="input" id="ap-assump" rows="2" placeholder="State any extraordinary assumptions affecting value, or ' + "'None'" + '">' + esc(a.extraordinaryAssumptions) + '</textarea></div>';
-    html += '<div class="field col-12"><label>Scope of Work</label><textarea class="input" id="ap-scope" rows="3" placeholder="What was/wasn' + "'t inspected, data sources relied on." + '">' + esc(a.scopeOfWork) + '</textarea></div>';
-    html += '</div></div>';
-    html += '<div class="card card-pad mt-16"><h3 class="mb-16">' + icon("scale", 15) + ' PH Tax &amp; Collateral Parameters <span class="badge blue">TRAIN / RA 10964</span></h3>' +
-      '<p class="dim tiny">Feeds the CGT/DST computation (Taxation purpose) and Forced/Mortgage Value (Mortgage purpose). BIR zonal value is per sqm from your RDO; SMV and assessment level come from the LGU Assessor.</p><div class="form-grid">' +
-      '<div class="field col-3"><label>Gross Selling Price ₱</label><input class="input input-num" id="ap-sp" data-num value="' + esc(a.tax.sellingPrice || "") + '" placeholder="e.g. 6500000"></div>' +
-      '<div class="field col-3"><label>BIR Zonal ₱/sqm</label><input class="input input-num" id="ap-zonal" data-num value="' + esc(a.tax.zonalPsm || "") + '" placeholder="e.g. 3500"></div>' +
-      '<div class="field col-3"><label>LGU SMV ₱/sqm</label><input class="input input-num" id="ap-smv" data-num value="' + esc(a.tax.smvPsm || "") + '" placeholder="e.g. 2800"></div>' +
-      '<div class="field col-3"><label>Assessment Level %</label><input class="input input-num" id="ap-al" data-num value="' + esc(a.tax.assessLevel != null ? a.tax.assessLevel : 20) + '" placeholder="20"></div>' +
-      '<div class="field col-3"><label>Collateral Haircut %</label><input class="input input-num" id="ap-haircut" data-num value="' + esc(a.collateral.haircutPct != null ? a.collateral.haircutPct : 40) + '" placeholder="40"><div class="field-hint">Forced/Mortgage Value = MV × (1 − haircut). PH banks commonly lend on 60–70% of MV.</div></div>' +
-      '</div></div>';
-    html += '<div class="card card-pad mt-16"><h3 class="mb-16">' + icon("shield", 15) + ' Inspection, Premise &amp; Exposure <span class="badge blue">RESA / PVS</span></h3><div class="form-grid">' +
-      '<div class="field col-4"><label>Premise of Value</label><select class="input" id="ap-premise">' +
-      ["Fee Simple / As Improved", "Fee Simple / As Vacant", "Leasehold Interest", "Subject to Existing Tenancy", "As-Is", "Prospective — Upon Completion", "Hypothetical Condition"].map(x => '<option' + ((a.premise || "Fee Simple / As Improved") === x ? " selected" : "") + '>' + esc(x) + '</option>').join("") + '</select></div>' +
-      '<div class="field col-2"><label>Date of Inspection</label><input class="input" type="date" id="ap-inspdate" value="' + esc((a.inspection || {}).date || "") + '"></div>' +
-      '<div class="field col-3"><label>Inspected By</label><input class="input" id="ap-inspby" value="' + esc((a.inspection || {}).inspectedBy || "") + '" placeholder="Name / role"></div>' +
-      '<div class="field col-3"><label>Exposure / Marketing Period</label><input class="input" id="ap-exposure" value="' + esc(a.exposurePeriod || "") + '" placeholder="e.g. 90–120 days at market terms"></div>' +
-      '<div class="field col-3"><label>Benchmark Override ₱/sqm (opt)</label><input class="input input-num" id="ap-bench" data-num value="' + esc(a.benchOverride.psm || "") + '"><div class="field-hint">Overrides the city benchmark used for Location adjustments.</div></div>' +
-      '<div class="field col-3"><label>Benchmark Source / Citation</label><input class="input" id="ap-benchsrc" value="' + esc(a.benchOverride.source || "") + '" placeholder="e.g. Colliers Q2 2026, RD sales"></div>' +
-      '<div class="field col-3"><label>FV Hierarchy (PFRS 13)</label><select class="input" id="ap-fvlevel">' +
-      ["", "Level 1", "Level 2", "Level 3"].map(x => '<option value="' + x + '"' + ((a.fvLevel || "") === x ? " selected" : "") + '>' + (x || "— n/a —") + '</option>').join("") + '</select><div class="field-hint">For Financial Reporting engagements.</div></div>' +
-      '</div></div>';
-    html += '<div class="card card-pad mt-16"><h3 class="mb-16">' + icon("camera", 15) + ' Subject Photos <span class="badge blue">' + (a.photos || []).length + '</span></h3>' +
-      '<p class="dim tiny">Attach photos of the property. They are stored locally with the appraisal and embedded in the report Addenda. Use one as the cover.</p>' +
-      apprPhotosHtml(a) + '</div>';
-    return html;
+    const F = apprField, P = clientsPaint(), insp = a.inspection || {};
+    return '<div class="office-pair">' + F("Name", '<input class="input" id="ap-name" value="' + esc(a.name || "") + '" placeholder="Lot in Poblacion, Bauan">') +
+      F("What is it for?", apprPick('id="ap-purpose"', [["Mortgage/Loan Security", "A bank loan"], ["Sale/Purchase", "Buying or selling"], ["Taxation (BIR zonal/local assessment)", "Taxes"], ["Insurance", "Insurance"], ["Financial Reporting", "A company’s books"], ["Litigation/Expropriation", "A court case or a government taking"], ["Joint Venture", "A joint venture"]], a.purpose)) +
+      F("Value as of", '<input class="input" type="date" id="ap-effect" value="' + esc(a.effectiveDate) + '">', "The day the value is for.") + "</div>" +
+      P.fold("Your visit", '<div class="office-pair">' + F("Day you saw it", '<input class="input" type="date" id="ap-inspdate" value="' + esc(insp.date || "") + '">', "Leave it empty if nobody went. The report will say so.") + F("Who went", '<input class="input" id="ap-inspby" value="' + esc(insp.inspectedBy || "") + '">') +
+        F("What was seen, and what was not", '<textarea class="input" id="ap-scope" rows="3">' + esc(a.scopeOfWork) + "</textarea>", "", true) + "</div>") +
+      P.fold("Kind of value and limits", '<div class="office-pair">' + F("Kind of value", apprPick('id="ap-basis"', Object.keys(VALUE_BASES), a.basisOfValue), '<span id="ap-basis-def">' + esc(VALUE_BASES[a.basisOfValue] || VALUE_BASES["Market Value"]) + "</span>") +
+        F("Valued as", apprPick('id="ap-premise"', ["Fee Simple / As Improved", "Fee Simple / As Vacant", "Leasehold Interest", "Subject to Existing Tenancy", "As-Is", "Prospective — Upon Completion", "Hypothetical Condition"], a.premise || "Fee Simple / As Improved")) +
+        F("How long it would take to sell", '<input class="input" id="ap-exposure" value="' + esc(a.exposurePeriod || "") + '" placeholder="90 to 120 days">') +
+        F("Level in the company’s books (PFRS 13)", apprPick('id="ap-fvlevel"', [["", "Not needed"], "Level 1", "Level 2", "Level 3"], a.fvLevel || ""), "Only for a company’s books.") +
+        F("What you assume to be true", '<textarea class="input" id="ap-assump" rows="2">' + esc(a.extraordinaryAssumptions) + "</textarea>", "Write None if there is nothing.", true) + "</div>") +
+      P.fold("Prices from the BIR, the city and the bank", "<p>These work out the taxes of a sale, and what a bank may lend.</p>" + '<div class="office-pair">' + F("Selling price", apprNum("ap-sp", a.tax.sellingPrice || "", "6,500,000")) + F("BIR price a sqm", apprNum("ap-zonal", a.tax.zonalPsm || "", "3,500")) + F("City price a sqm", apprNum("ap-smv", a.tax.smvPsm || "", "2,800"), "From the assessor’s office.") +
+        F("City assessment level, %", apprNum("ap-al", a.tax.assessLevel != null ? a.tax.assessLevel : 20)) + F("Cut the bank takes, %", apprNum("ap-haircut", a.collateral.haircutPct != null ? a.collateral.haircutPct : 40), "Banks often lend 60 to 70% of the value.") + "</div>") +
+      P.fold("Use your own price a square metre", '<div class="office-pair">' + F("Price a sqm in this place", apprNum("ap-bench", a.benchOverride.psm || ""), "Used in place of ours when homes are in another town.") + F("Where it comes from", '<input class="input" id="ap-benchsrc" value="' + esc(a.benchOverride.source || "") + '" placeholder="Registry sales, June 2026">') + "</div>");
   }
 
   function apprDetails(a) {
-    const prop = apprProperty(a);
-    let html = '<div class="card card-pad"><div class="row spread mb-16"><h3 style="margin:0">' + icon("pin", 15) + ' Property Details & Location</h3></div>' +
-      '<p class="dim tiny">Property and location details for THIS appraisal — independent of the New Investment form. Starts blank; type the details here as needed. Printed in the report\u2019s Subject Property Description.</p>' +
-      apprPropertyForm(a) + '</div>';
-    html += '<div class="card card-pad mt-16"><div class="row spread mb-16"><h3 style="margin:0">' + icon("grid", 15) + ' Land Title & Exact Boundary</h3></div>' +
-      '<p class="dim tiny">Enter the land title reference, then enter the boundary from the technical description — type exact Latitude / Longitude per corner, or draw on the map. Both stay in sync and are saved automatically.</p>' +
-      apprPlotForm(a) + '</div>';
-    return html;
+    const prop = apprProperty(a), P = clientsPaint();
+    return apprPropertyForm(a) + P.fold("Photos (" + (a.photos || []).length + ")", apprPhotosHtml(a), !!(a.photos || []).length, "data-appr-photos") +
+      P.fold("Title and exact corners", apprPlotForm(a), !!(prop.landPolygon && prop.landPolygon.length), "data-appr-plot");
   }
 
   function apprPropertyForm(a) {
-    const prop = apprProperty(a);
-    const region = prop.region || "";
-    const provinces = region ? D.provincesFor(region) : [];
-    const cities = (region && prop.province) ? D.citiesFor(region, prop.province) : [];
-    let html = '<div class="form-grid">';
-    PD_FIELDS.forEach(f => {
-      const k = f[0], label = f[1], cls = f[2], type = f[3];
-      const val = prop[k];
-      if (type === "region") {
-        html += '<div class="field ' + cls + '"><label>' + label + '</label><select class="input" data-ap-pd="' + k + '"><option value="">— Select Region —</option>' + D.regionNames().map(r => '<option' + (r === val ? " selected" : "") + '>' + esc(r) + '</option>').join("") + '</select></div>';
-      } else if (type === "province") {
-        html += '<div class="field ' + cls + '"><label>' + label + '</label><select class="input" data-ap-pd="' + k + '"' + (region ? "" : " disabled") + '><option value="">' + (region ? "— Select Province —" : "Select a region first") + '</option>' + provinces.map(p => '<option' + (p === val ? " selected" : "") + '>' + esc(p) + '</option>').join("") + '</select></div>';
-      } else if (type === "city") {
-        html += '<div class="field ' + cls + '"><label>' + label + '</label><select class="input" data-ap-pd="' + k + '"' + (prop.province ? "" : " disabled") + '><option value="">' + (prop.province ? "— Select City / Municipality —" : "Select a province first") + '</option>' + cities.map(c => '<option' + (c === val ? " selected" : "") + '>' + esc(c) + '</option>').join("") + '</select></div>';
-      } else if (type === "number") {
-        html += '<div class="field ' + cls + '"><label>' + label + '</label><input class="input input-num" inputmode="decimal" autocomplete="off" data-ap-pd="' + k + '" value="' + esc(C.fmtNum(val)) + '"></div>';
-      } else {
-        html += '<div class="field ' + cls + '"><label>' + label + '</label><input class="input" type="' + type + '" data-ap-pd="' + k + '" value="' + esc(val || "") + '"></div>';
-      }
-    });
-    html += '<div class="field col-12"><div class="ai-banner">' + icon("spark", 14) + ' <span>Our benchmark data auto-suggests values — verify against updated listings and documents when available.</span></div></div>';
-    html += '<div class="field col-12"><div class="section-label">' + icon("pin", 12) + ' Property Location Pin</div></div>';
-    html += '<div class="field col-12">' + pinMapHtml("ap-map", prop.lat, prop.lng) + '</div>';
-    html += '</div>';
-    return html;
+    const p = apprProperty(a), F = apprField, region = p.region || "", kinds = D.PROPERTY_TYPES.indexOf(p.propertyType) >= 0 || !p.propertyType ? D.PROPERTY_TYPES : [p.propertyType].concat(D.PROPERTY_TYPES);
+    const txt = (k, label) => F(label, '<input class="input" type="text" data-ap-pd="' + k + '" value="' + esc(p[k] || "") + '">'), num = (k, label) => F(label, '<input class="input input-num" inputmode="decimal" autocomplete="off" data-ap-pd="' + k + '" value="' + esc(p[k] === "" || p[k] == null ? "" : C.fmtNum(p[k])) + '">');
+    const pick = (k, label, first, list) => F(label, apprPick('data-ap-pd="' + k + '"', [["", first]].concat(list), p[k] || ""));
+    return '<div class="office-pair">' + pick("propertyType", "Kind of property", "Choose", kinds) + txt("name", "Name, if it has one") +
+      pick("region", "Region", "Choose", D.regionNames()) + (region ? pick("province", "Province", "Choose", D.provincesFor(region)) : "") + (region && p.province ? pick("city", "City or town", "Choose", D.citiesFor(region, p.province)) : "") + txt("barangay", "Barangay") + txt("address", "Street and number") +
+      num("lotArea", "Lot, sqm") + num("frontage", "Width at the road, metres") + num("depth", "Depth, metres") + "</div>" +
+      pinMapHtml("ap-map", p.lat, p.lng) +
+      clientsPaint().fold("Road, zoning and floods", '<div class="office-pair">' + txt("roadType", "Kind of road") + num("roadWidth", "Road width, metres") + txt("zoning", "Zone") + txt("landUse", "Used now as") + txt("floodRisk", "Floods") + "</div>");
   }
 
   function apprPlotForm(a) {
-    const prop = apprProperty(a);
-    let html = '<div class="form-grid"><div class="field col-12"><div class="section-label">' + icon("doc", 12) + ' Land Title Reference</div></div>' +
-      '<div class="field col-6"><label>Title Type</label><select class="input" data-ap-pd="titleKind"><option value="">— Select —</option><option value="TCT"' + (prop.titleKind === "TCT" ? " selected" : "") + '>TCT — Transfer Certificate of Title</option><option value="OCT"' + (prop.titleKind === "OCT" ? " selected" : "") + '>OCT — Original Certificate of Title</option><option value="CCT"' + (prop.titleKind === "CCT" ? " selected" : "") + '>CCT — Condominium Certificate of Title</option></select></div>' +
-      '<div class="field col-6"><label>Title Number</label><input class="input" data-ap-pd="titleNo" value="' + esc(prop.titleNo || "") + '" placeholder="e.g. T-123456"></div>' +
-      '<div class="field col-4"><label>Lot No.</label><input class="input" data-ap-pd="lotNo" value="' + esc(prop.lotNo || "") + '" placeholder="From technical description"></div>' +
-      '<div class="field col-4"><label>Survey No.</label><input class="input" data-ap-pd="surveyNo" value="' + esc(prop.surveyNo || "") + '" placeholder="e.g. Pcs-07-002341"></div>' +
-      '<div class="field col-4"><label>Registry of Deeds</label><input class="input" data-ap-pd="registryDeeds" value="' + esc(prop.registryDeeds || "") + '" placeholder="City / Province"></div>' +
-      '<div class="field col-12"><div class="ai-banner">' + icon("spark", 14) + ' <span>Title reference only — title numbers do not carry map coordinates. Plot the land boundary on the map, or type exact Latitude / Longitude per corner in the table.</span></div></div>' +
-      '<div class="field col-12"><div class="section-label">' + icon("grid", 12) + ' Land Plot Boundary</div></div>' +
-      '<div class="field col-12">' + plotMapHtml("ap-plot", prop.landPolygon, prop.plotArea) + '</div></div>';
-    return html;
+    const p = apprProperty(a), F = apprField, txt = (k, label, ph) => F(label, '<input class="input" data-ap-pd="' + k + '" value="' + esc(p[k] || "") + '"' + (ph ? ' placeholder="' + ph + '"' : "") + ">");
+    return '<div class="office-pair">' + F("Kind of title", apprPick('data-ap-pd="titleKind"', [["", "Choose"], ["TCT", "TCT, for land"], ["OCT", "OCT, the first title"], ["CCT", "CCT, for a condo"]], p.titleKind || "")) + txt("titleNo", "Title number", "T-123456") + txt("lotNo", "Lot number") + txt("surveyNo", "Survey number", "Pcs-07-002341") + txt("registryDeeds", "Registry of Deeds") + "</div>" +
+      "<p>Tap each corner of the lot on the map, or type the corners from the survey plan.</p>" + plotMapHtml("ap-plot", p.landPolygon, p.plotArea);
   }
 
   function apprPhotosHtml(a) {
     const photos = a.photos || [];
-    const grid = photos.length ? '<div class="photo-grid" id="ap-photo-grid">' + photos.map((p, i) => {
-      const cover = p.cover ? ' class="photo-card cover"' : ' class="photo-card"';
-      return '<div' + cover + '>' +
-        '<div class="photo-thumb"><img src="' + p.dataUrl + '" alt="' + esc(p.caption || p.name || "Subject photo") + '"><span class="photo-cover-badge">' + icon("star", 11) + ' Cover</span></div>' +
-        '<div class="photo-meta"><input class="input photo-cap" data-photo-cap="' + esc(p.id) + '" value="' + esc(p.caption || "") + '" placeholder="Caption (e.g. Front elevation)">' +
-        '<div class="row mt-4" style="gap:8px">' + (p.cover ? '<button class="btn btn-ghost btn-sm" data-photo-cover="' + esc(p.id) + '" disabled>Cover</button>' : '<button class="btn btn-ghost btn-sm" data-photo-cover="' + esc(p.id) + '">' + icon("star", 12) + ' Set as cover</button>') +
-        '<button class="btn btn-danger btn-sm" data-photo-rm="' + esc(p.id) + '">' + icon("trash", 12) + '</button></div></div></div>';
-    }).join("") + '</div>' : '<div class="card card-pad empty"><h3>No photos yet</h3><p>Upload property photos to include them in the report Addenda.</p></div>';
-    return '<div class="row mt-8" style="gap:10px"><label class="btn btn-ghost btn-sm" for="ap-photos">' + icon("camera", 14) + ' Upload Photos</label><input type="file" id="ap-photos" accept="image/*" multiple hidden></div>' + grid;
+    return '<div class="office-buttons"><label class="btn btn-ghost" for="ap-photos">' + icon("camera", 15) + ' Add photos</label><input type="file" id="ap-photos" accept="image/*" multiple hidden></div>' +
+      (photos.length ? '<div class="photo-grid" id="ap-photo-grid">' + photos.map(p => '<div class="photo-card' + (p.cover ? " cover" : "") + '"><div class="photo-thumb"><img src="' + p.dataUrl + '" alt="' + esc(p.caption || p.name || "Photo of the property") + '"></div><div class="photo-meta"><input class="input photo-cap" data-photo-cap="' + esc(p.id) + '" aria-label="What it shows" value="' + esc(p.caption || "") + '" placeholder="What it shows"><div class="office-buttons">' +
+        (p.cover ? "<b>On the cover</b>" : '<button type="button" class="btn btn-ghost" data-photo-cover="' + esc(p.id) + '">Put on the cover</button>') + '<button type="button" class="btn btn-ghost danger" data-photo-rm="' + esc(p.id) + '">Delete</button></div></div></div>').join("") + "</div>" : "");
   }
 
   function readPhotoFiles(files, done) {
@@ -8415,356 +8365,126 @@ premise: "Fee Simple / As Improved",
   }
 
   function savedAppraisalsHtml(q) {
-    const query = (q || "").trim().toLowerCase();
-    const list = state.appraisals.slice().sort((x, y) => (y.updatedAt || 0) - (x.updatedAt || 0)).filter(a => {
-      if (!query) return true;
-      const hay = [a.name, a.status, (a.propertyName || ""), a.purpose, a.basisOfValue].join(" ").toLowerCase();
-      return hay.indexOf(query) > -1;
-    });
-    if (!list.length) return '<p class="dim">' + (query ? "No saved appraisals match your search." : "No saved appraisals yet — name this appraisal to autosave it.") + '</p>';
-    return list.map(sv => {
-      const loaded = state.appraisal && state.appraisal.id === sv.id;
-      const propName = sv.propertyName || "";
-      return '<div class="row spread mb-8 appr-list-row' + (loaded ? " on" : "") + '"><div class="grow"><b>' + esc(sv.name || "Untitled") + '</b><div class="dim tiny">' + esc(propName) + ' · ' + esc(sv.purpose || "") + ' · eff. ' + esc(sv.effectiveDate || "—") + '</div></div>' +
-        appraisalStatusBadge(sv.status) +
-        '<button class="btn btn-ghost btn-sm" data-load-appr="' + esc(sv.id) + '">' + icon("folder", 13) + ' ' + (loaded ? "Reload" : "Open") + '</button>' +
-        '<button class="btn btn-danger btn-sm" data-rm-appr="' + esc(sv.id) + '">' + icon("trash", 12) + '</button></div>';
-    }).join("");
+    const query = (q || "").trim().toLowerCase(), now = state.appraisal, all = state.appraisals.slice();
+    if (now && apprHasWork(now) && !all.some(x => x.id === now.id)) all.push(now);
+    if (!all.length) return clientsPaint().empty("No appraisals yet", "Start one and follow seven short steps. It saves as you go.", '<button type="button" class="btn btn-primary" id="ap-reset">' + icon("plus", 16) + " New appraisal</button>");
+    const rows = all.sort((x, y) => (y.updatedAt || 0) - (x.updatedAt || 0)).filter(a => !query || [a.name, a.propertyName, a.purpose].concat(Object.values(a.propertyDetails || {}).filter(v => typeof v === "string")).join(" ").toLowerCase().indexOf(query) >= 0)
+      .map(a => { const p = a.propertyDetails || {}; return { id: a.id, signed: a.status === "Certified", title: apprTitle(a), side: a.finalValue != null ? C.money(a.finalValue) : "", sub: [p.barangay, p.city, p.lotArea ? C.numFmt(p.lotArea) + " sqm" : ""].filter(Boolean).join(", ") || "No place yet", flag: DESK.apprStatus(a.status) + ", " + officeWhen(new Date(a.updatedAt || a.createdAt || Date.now()).toISOString()) }; });
+    if (!rows.length) return clientsPaint().empty("Nothing has that name", "Try another word.");
+    const g = [["open", "Not signed yet", rows.filter(r => !r.signed)], ["signed", "Signed", rows.filter(r => r.signed)]].filter(x => x[2].length).map(x => ({ id: x[0], title: x[1], rows: x[2] }));
+    return recordsPaint().rowList(g, { open: "data-load-appr", here: "" });
   }
 
   function apprComps(a) {
-    let html = '<div class="row spread mb-16" style="flex-wrap:wrap;gap:10px"><div><h3 style="margin:0">Comparable Sales</h3><p class="dim tiny">Minimum 3, recommended up to 6. Data source is required for auditability.</p></div><div class="row" style="gap:10px"><button class="btn btn-ghost btn-sm" id="ap-add-comp">' + icon("plus", 14) + ' Add Comparable</button><button class="btn btn-ghost btn-sm" id="ap-sample-comp">' + icon("spark", 14) + ' Load Sample Comparables</button></div></div>';
-    const comps = a.comparables || [];
-    if (!comps.length) html += '<div class="card card-pad empty"><h3>No comparables yet</h3><p>Add comparables or load sample data to run the Sales Comparison Approach.</p></div>';
-    // QC panel: duplicates + verification coverage + distances
-    const raw0 = appraisalSubjectRaw(a);
-    const subjLL = [C.num(raw0.property.lat, null), C.num(raw0.property.lng, null)];
-    function haversineKm(la1, lo1, la2, lo2) {
-      if (![la1, lo1, la2, lo2].every(v => isFinite(v))) return null;
-      const R = 6371, toR = Math.PI / 180;
-      const dLa = (la2 - la1) * toR, dLo = (lo2 - lo1) * toR;
-      const h = Math.sin(dLa / 2) ** 2 + Math.cos(la1 * toR) * Math.cos(la2 * toR) * Math.sin(dLo / 2) ** 2;
-      return 2 * R * Math.asin(Math.sqrt(h));
-    }
-    const normAddr = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-    const seen = {};
-    const dups = [];
-    comps.forEach(c => {
-      const key = normAddr(c.address) + "|" + normAddr(c.city);
-      if (seen[key] != null && normAddr(c.address)) dups.push([seen[key], c.address]);
-      else if (normAddr(c.address)) seen[key] = c.address;
-    });
-    const verifiedCount = comps.filter(c => /registry|deed/i.test(c.verify || "")).length;
-    const unverified = comps.filter(c => !c.verify || c.verify === "Unverified").length;
-    if (dups.length) html += '<div class="notice-banner warn mb-16">' + icon("zap", 14) + ' <span><b>Possible duplicate comparables:</b> ' + esc(dups.map(d => "#" + d[0] + " / " + d[1]).join(", ")) + " — verify against title or remove before weighting.</span></div>";
-    if (comps.length >= 1 && verifiedCount < 2) html += '<div class="notice-banner warn mb-16">' + icon("shield", 14) + ' <span>Fewer than two comparables are <b>Registry/Deed verified</b>. PH bank submissions expect primary-source verification for at least two comps.</span></div>';
-    comps.forEach((c, i) => {
-      const flagged = c.transactionType !== "Arm\u2019s-length Sale";
-      const km = haversineKm(subjLL[0], subjLL[1], C.num(c.lat, NaN), C.num(c.lng, NaN));
-      const kmBadge = km == null ? "" : ' <span class="badge ' + (km <= 5 ? "green" : km <= 15 ? "gold" : "red") + '">' + km.toFixed(1) + ' km</span>';
-      const vBadge = c.verify ? ' <span class="badge ' + (/registry|deed/i.test(c.verify) ? "green" : /broker/i.test(c.verify) ? "blue" : "gold") + '">' + esc(c.verify) + '</span>' : "";
-      html += '<div class="card card-pad mb-16 comp-card"><div class="row spread mb-8"><b>Comparable ' + (i + 1) + '</b>' + kmBadge + vBadge +
-        (c.sample ? '<span class="badge blue">sample — replace</span>' : "") +
-        (flagged ? '<span class="badge gold">non-arm\u2019s-length: ' + esc(c.transactionType) + '</span>' : "") +
-        '<button class="btn btn-danger btn-sm" data-rm-comp="' + esc(c.id) + '">' + icon("trash", 13) + '</button></div><div class="form-grid">';
-      html += '<div class="field col-6"><label>Address</label><input class="input" data-c="address" data-id="' + esc(c.id) + '" value="' + esc(c.address) + '"></div>';
-      html += '<div class="field col-3"><label>City / Province</label><input class="input" data-c="city" data-id="' + esc(c.id) + '" value="' + esc(c.city) + '"></div>';
-      html += '<div class="field col-3"><label>Sale Date</label><input class="input" type="date" data-c="saleDate" data-id="' + esc(c.id) + '" value="' + esc(c.saleDate || "") + '"></div>';
-      html += '<div class="field col-3"><label>Sale Price (₱)</label><input class="input input-num" inputmode="decimal" autocomplete="off" data-c="price" data-id="' + esc(c.id) + '" value="' + C.fmtNum(c.price) + '"></div>';
-      html += '<div class="field col-3"><label>Lot Area (sqm)</label><input class="input input-num" inputmode="decimal" autocomplete="off" data-c="lotArea" data-id="' + esc(c.id) + '" value="' + C.fmtNum(c.lotArea) + '"></div>';
-      html += '<div class="field col-3"><label>Floor Area (sqm)</label><input class="input input-num" inputmode="decimal" autocomplete="off" data-c="floorArea" data-id="' + esc(c.id) + '" value="' + C.fmtNum(c.floorArea) + '"></div>';
-      html += '<div class="field col-6"><label>Verification</label><select class="input" data-c="verify" data-id="' + esc(c.id) + '">' +
-        ["Unverified", "Broker-confirmed", "Portal estimate", "Registry/Deed verified"].map(v => '<option' + ((c.verify || "Unverified") === v ? " selected" : "") + '>' + v + '</option>').join("") + '</select></div>';
-      html += '<div class="field col-3"><label>Comp Lat (opt)</label><input class="input input-num" inputmode="decimal" data-c="lat" data-id="' + esc(c.id) + '" value="' + esc(c.lat || "") + '"></div>';
-      html += '<div class="field col-3"><label>Comp Lng (opt)</label><input class="input input-num" inputmode="decimal" data-c="lng" data-id="' + esc(c.id) + '" value="' + esc(c.lng || "") + '"></div>';
-      html += '<div class="field col-12"><label>Source URL / Reference (optional)</label><input class="input" data-c="srcUrl" data-id="' + esc(c.id) + '" value="' + esc(c.srcUrl || "") + '" placeholder="e.g. listing link, RD document no., broker thread"></div>';
-      html += '<div class="field col-3"><label>Property Type</label><select class="input" data-c="propertyType" data-id="' + esc(c.id) + '">' + D.PROPERTY_TYPES.map(t => '<option' + (t === c.propertyType ? " selected" : "") + '>' + esc(t) + '</option>').join("") + '</select></div>';
-      html += '<div class="field col-3"><label>Transaction Type</label><select class="input" data-c="transactionType" data-id="' + esc(c.id) + '">' + TRANSACTION_TYPES.map(t => '<option' + (t === c.transactionType ? " selected" : "") + '>' + esc(t) + '</option>').join("") + '</select></div>';
-      html += '<div class="field col-3"><label>Data Source (required)</label><select class="input" data-c="source" data-id="' + esc(c.id) + '">' + DATA_SOURCES.map(t => '<option' + (t === c.source ? " selected" : "") + '>' + esc(t) + '</option>').join("") + '</select></div>';
-      html += '<div class="field col-3"><label>GPS Lat</label><input class="input input-num" inputmode="decimal" autocomplete="off" data-c="lat" data-id="' + esc(c.id) + '" value="' + C.fmtNum(c.lat) + '"></div>';
-      html += '<div class="field col-3"><label>GPS Lng</label><input class="input input-num" inputmode="decimal" autocomplete="off" data-c="lng" data-id="' + esc(c.id) + '" value="' + C.fmtNum(c.lng) + '"></div>';
-      html += '</div></div>';
-    });
-    return html;
+    const comps = a.comparables || [], F = apprField, raw = appraisalSubjectRaw(a), me = [parseFloat(raw.property.lat), parseFloat(raw.property.lng)];
+    const add = '<button type="button" class="btn btn-ghost" id="ap-add-comp">' + icon("plus", 15) + ' Add a home</button><button type="button" class="btn btn-ghost" data-office-go="market">' + icon("search", 15) + " Find homes online</button>";
+    if (!comps.length) return '<div class="office-clear"><b>No homes yet</b><span>Add what you know, or find some online and press Use in an appraisal.</span><div class="office-buttons">' + add + '<button type="button" class="btn btn-ghost" id="ap-sample-comp">Show me an example</button></div></div>';
+    const km = c => { const la = parseFloat(c.lat), ln = parseFloat(c.lng); if (![me[0], me[1], la, ln].every(isFinite)) return null; const r = Math.PI / 180, x = Math.sin((la - me[0]) * r / 2) ** 2 + Math.cos(me[0] * r) * Math.cos(la * r) * Math.sin((ln - me[1]) * r / 2) ** 2; return 2 * 6371 * Math.asin(Math.sqrt(x)); };
+    const key = c => (String(c.address || "") + "|" + String(c.city || "")).toLowerCase().replace(/[^a-z0-9|]/g, ""), seen = {}, twice = [];
+    comps.forEach(c => { const k = key(c); if (String(c.address || "").trim() && seen[k]) twice.push(c.address); seen[k] = 1; });
+    const papers = comps.filter(c => /registry|deed/i.test(c.verify || "")).length;
+    const say = (twice.length ? '<div class="office-now is-late"><b>The same home may be here twice</b><p>' + esc(DESK.list(twice)) + "</p></div>" : "") +
+      (!apprFacts(a).examples && a.purpose === "Mortgage/Loan Security" && papers < 2 ? '<div class="office-now"><b>Banks want two homes checked at the Registry of Deeds</b><p>' + (papers ? "One is so far." : "None is yet.") + " Set it under How sure are you.</p></div>" : "");
+    return apprExamples(a) + say + comps.map((c, i) => {
+      const D1 = 'data-id="' + esc(c.id) + '"', num = (k, label) => F(label, '<input class="input input-num" inputmode="decimal" autocomplete="off" data-c="' + k + '" ' + D1 + ' value="' + (c[k] ? C.fmtNum(c[k]) : "") + '">'), txt = (k, label, ph, wide) => F(label, '<input class="input" data-c="' + k + '" ' + D1 + ' value="' + esc(c[k] || "") + '"' + (ph ? ' placeholder="' + ph + '"' : "") + ">", "", wide);
+      const psm = C.num(c.price, 0) > 0 && C.num(c.lotArea, 0) > 0 ? C.money(c.price / c.lotArea) + " a sqm" : "", far = km(c), open = state.apprComp === c.id || (!c.price && !state.apprComp);
+      const sources = DATA_SOURCES.indexOf(c.source) >= 0 || !c.source ? DATA_SOURCES : [c.source].concat(DATA_SOURCES);
+      return '<details class="office-fold comp-card" data-comp="' + esc(c.id) + '"' + (open ? " open" : "") + '><summary><span>' + (i + 1) + ". " + esc(c.address || "New home") + "</span><em>" + esc([c.sample ? "Example" : "", c.price ? C.money(c.price) : "No price yet", psm, far == null ? "" : far.toFixed(1) + " km away"].filter(Boolean).join(", ")) + "</em></summary>" +
+        '<div class="office-pair">' + txt("address", "Where it is", "Street or subdivision") + txt("city", "City or town") + num("price", "Price") + num("lotArea", "Lot, sqm") + num("floorArea", "Floor area, sqm") +
+        F("Sold or posted on", '<input class="input" type="date" data-c="saleDate" ' + D1 + ' value="' + esc(c.saleDate || "") + '">') + F("What kind of price", apprPick('data-c="transactionType" ' + D1, [["Arm’s-length Sale", "Sold"], ["Listing", "Asking price"], ["Auction", "Auction"]], c.transactionType)) +
+        F("Where you heard it", apprPick('data-c="source" ' + D1, sources, c.source)) + F("How sure are you", apprPick('data-c="verify" ' + D1, [["Unverified", "Not checked"], ["Broker-confirmed", "A broker confirmed it"], ["Portal estimate", "Only a website says so"], ["Registry/Deed verified", "Checked at the Registry or on the deed"]], c.verify || "Unverified")) +
+        F("Kind of property", apprPick('data-c="propertyType" ' + D1, D.PROPERTY_TYPES.indexOf(c.propertyType) >= 0 ? D.PROPERTY_TYPES : [c.propertyType || "Vacant Lot"].concat(D.PROPERTY_TYPES), c.propertyType)) + txt("srcUrl", "Link or paper number") + txt("lat", "Latitude").replace('class="input"', 'class="input input-num" inputmode="decimal"') + txt("lng", "Longitude").replace('class="input"', 'class="input input-num" inputmode="decimal"') + "</div>" +
+        '<div class="office-buttons"><button type="button" class="btn btn-ghost danger" data-rm-comp="' + esc(c.id) + '">Delete this home</button></div></details>';
+    }).join("") + '<div class="office-buttons">' + add + "</div>";
   }
 
   function apprAdjust(a) {
-    const res = appraisalRes();
-    const comps = (a.comparables || []).filter(c => C.num(c.lotArea, 0) > 0);
-    if (comps.length < 1) return '<div class="card card-pad empty"><h3>Add comparables first</h3><p>The adjustment grid needs at least one comparable with a lot area.</p></div>';
-    let html = '<div class="row spread mb-16" style="flex-wrap:wrap;gap:10px"><div><h3 style="margin:0">Adjustment Grid</h3><p class="dim tiny">Every cell is editable; overriding an AI-suggested cell is logged to the audit trail.</p></div><div class="row" style="gap:10px"><button class="btn btn-ghost btn-sm" id="ap-ai-adj">' + icon("spark", 14) + ' AI-suggest all adjustments</button><button class="btn btn-ghost btn-sm" id="ap-clear-adj">' + icon("trash", 14) + ' Clear</button></div></div>';
-    html += '<div class="card card-pad table-wrap"><table class="data adj-grid"><thead><tr><th>Element of Comparison</th>';
-    comps.forEach(c => {
-      const psm = c.lotArea > 0 ? C.money(C.num(c.price, 0) / C.num(c.lotArea, 1)) : "—";
-      html += '<th>' + esc(c.address || c.id) + '<div class="dim tiny">' + esc(c.city || "") + ' · ' + psm + '/sqm</div></th>';
-    });
-    html += '</tr></thead><tbody>';
-    C.APPRAISAL_ELEMENTS.forEach(el => {
-      html += '<tr><td class="el-name">' + esc(el) + '</td>';
-      comps.forEach(c => {
-        const cell = a.adjustments.find(x => x.comparableId === c.id && x.element === el);
-        const v = cell ? cell.value : 0;
-        const ai = !!(cell && cell.isAiSuggested);
-        html += '<td class="adj-cell"><div class="adj-input-wrap"><input class="input input-num adj-input" inputmode="decimal" autocomplete="off" data-adj="' + esc(c.id) + '" data-el="' + esc(el) + '" value="' + C.fmtNum(v) + '"><span class="pct-suffix">%</span>' + (ai ? '<span class="ai-tag" title="AI-suggested — override to log to audit trail">AI</span>' : "") + '</div></td>';
-      });
-      html += '</tr>';
-    });
-    html += '<tr class="totals"><td class="el-name"><b>Net Adjustment</b></td>';
-    comps.forEach(c => {
-      const cells = a.adjustments.filter(x => x.comparableId === c.id);
-      const total = cells.reduce((s, x) => s + C.num(x.value, 0), 0);
-      const adjPsm = C.num(c.lotArea, 1) > 0 ? C.num(c.price, 0) * (1 + total / 100) / C.num(c.lotArea, 1) : 0;
-      html += '<td><b>' + C.pct(total / 100) + '</b><div class="dim tiny">' + C.money(adjPsm) + '/sqm adj.</div></td>';
-    });
-    html += '</tr></tbody></table></div>';
-    if (res) {
-      html += '<div class="card card-pad mt-16"><div class="row spread"><div><h3>Sales Comparison — computed value</h3><p class="dim tiny">Weighted by 1/(1+net adjustment %); subject area ' + C.numFmt(res.subjectArea) + ' sqm. Save it as a labeled Final Value in the Approaches tab.</p></div><div class="k-value" style="font-size:22px">' + C.money(res.sales.indicated) + '</div></div>' +
-        '<p class="dim tiny mt-8">Best comparable: ' + (res.sales.bestComp ? esc(res.sales.bestComp.address || res.sales.bestComp.id) + " (" + C.money(res.sales.bestComp.adjPsm) + "/sqm, " + C.pct(res.sales.bestComp.totalPct / 100) + " net adj.)" : "—") + '</p></div>';
-    }
-    return html;
+    const res = appraisalRes(), comps = (a.comparables || []).filter(c => C.num(c.lotArea, 0) > 0 && C.num(c.price, 0) > 0), here = Math.min(state.apprAdjAt || 0, comps.length - 1);
+    if (!comps.length) return clientsPaint().empty("Add a home first", "Each one needs a price and a lot size.", '<button type="button" class="btn btn-ghost" data-atab-go="comps">Go to Homes to compare</button>');
+    const net = c => a.adjustments.filter(x => x.comparableId === c.id).reduce((s, x) => s + C.num(x.value, 0), 0), at = i => ' data-col="' + i + '"' + (i === here ? ' class="is-here"' : "");
+    return apprExamples(a) + "<p>Type a plus when your property is better than that home, and a minus when it is worse. 5 means 5%.</p>" +
+      '<div class="office-buttons"><button type="button" class="btn btn-ghost" id="ap-ai-adj">' + icon("spark", 15) + ' Suggest all of them</button>' + (a.adjustments.length ? '<button type="button" class="btn btn-ghost" id="ap-clear-adj">Clear</button>' : "") + "</div>" +
+      '<div class="adj-pick">' + recordsPaint().shows("Which home", "data-adj-at", String(here), comps.map((c, i) => [String(i), String(c.address || "Home " + (i + 1)).slice(0, 24), null])) + "</div>" +
+      '<div class="table-wrap"><table class="adj-grid"><thead><tr><th>What is different</th>' + comps.map((c, i) => "<th" + at(i) + ">" + esc(c.address || "Home " + (i + 1)) + "<span>" + C.money(c.price / c.lotArea) + " a sqm</span></th>").join("") + "</tr></thead><tbody>" +
+      C.APPRAISAL_ELEMENTS.map(el => '<tr><td class="el-name">' + esc(el) + "</td>" + comps.map((c, i) => { const cell = a.adjustments.find(x => x.comparableId === c.id && x.element === el); return "<td" + at(i) + '><div class="adj-input-wrap"><input class="input input-num adj-input" inputmode="text" autocomplete="off" aria-label="' + esc(el + ", " + (c.address || "home " + (i + 1))) + '" data-adj="' + esc(c.id) + '" data-el="' + esc(el) + '" value="' + C.fmtNum(cell ? cell.value : 0) + '"><span>%</span></div>' + (cell && cell.isAiSuggested && cell.value ? "<em>Suggested</em>" : "") + "</td>"; }).join("") + "</tr>").join("") +
+      '<tr class="totals"><td class="el-name">All together</td>' + comps.map((c, i) => "<td" + at(i) + ">" + apprNetHTML(c, net(c)) + "</td>").join("") + "</tr></tbody></table></div>" +
+      (res && res.sales.indicated > 0 ? '<div class="office-now" data-adj-value>' + apprSalesWords(res) + "</div>" : "");
   }
+  function apprNetHTML(c, total) { return "<b>" + (total > 0 ? "+" : "") + C.fmtNum(Math.round(total * 10) / 10) + "%</b><span>" + C.money(C.num(c.price, 0) * (1 + total / 100) / C.num(c.lotArea, 1)) + " a sqm</span>"; }
+  function apprSalesWords(res) { return "<b>About " + C.money(res.sales.indicated) + "</b><p>" + C.money(res.sales.wAvgPsm) + " a sqm, times " + C.numFmt(res.subjectArea) + " sqm. Homes that needed the least change count the most.</p>"; }
 
   function costOutHtml(res) {
-    const c = res.cost;
-    return '<div class="row spread"><span>Land value (' + C.money(c.landValuePerSqm) + '/sqm × ' + C.numFmt(res.subjectArea) + ')</span><b>' + C.money(c.landValue) + '</b></div>' +
-      '<div class="row spread"><span>Replacement cost new (' + C.money(c.rcnPerSqm) + '/sqm × ' + C.numFmt(c.bldgArea) + ')</span><b>' + C.money(c.rcn) + '</b></div>' +
-      '<div class="row spread"><span>Soft costs — permits/design/supervision (' + C.pct((c.softCostsPct != null ? c.softCostsPct : 10) / 100) + ')</span><b>' + C.money(c.softCosts || 0) + '</b></div>' +
-      '<div class="row spread"><span>Site improvements</span><b>' + C.money(c.siteImprovements || 0) + '</b></div>' +
-      '<div class="row spread"><span>Entrepreneurial incentive (' + C.pct((c.incentivePct || 0) / 100) + ')</span><b>' + C.money(c.incentive || 0) + '</b></div>' +
-      (c.insuranceUplift > 0 ? '<div class="row spread"><span>Insurance uplift — prof. fees + debris removal (' + C.pct((c.insUpliftPct != null ? c.insUpliftPct : 10) / 100) + ', not depreciated)</span><b>' + C.money(c.insuranceUplift) + '</b></div>' : "") +
-      '<div class="row spread"><span>Total depreciation on improvements (' + C.pct((c.depP + c.depF + c.depE) / 100) + ' of ' + C.money(c.depBase || c.rcn) + ')</span><b>−' + C.money(c.depAmt) + '</b></div>' +
-      '<div class="row spread"><span>Computed value — Cost Approach</span><b class="accent">' + C.money(c.indicated) + '</b></div>';
+    const c = res.cost, pc = v => C.fmtNum(Math.round(v * 10) / 10) + "%";
+    return apprLines([["Land", C.money(c.landValuePerSqm) + " times " + C.numFmt(res.subjectArea) + " sqm", C.money(c.landValue), "land"], ["Building it new", C.money(c.rcnPerSqm) + " times " + C.numFmt(c.bldgArea) + " sqm", C.money(c.rcn), "new"],
+      ["Permits, plans and supervision", pc(c.softCostsPct != null ? c.softCostsPct : 10), C.money(c.softCosts || 0), "soft"], c.siteImprovements > 0 && ["Fence, gate and paving", "", C.money(c.siteImprovements), "site"], c.incentive > 0 && ["Builder’s profit", pc(c.incentivePct || 0), C.money(c.incentive), "profit"],
+      c.insuranceUplift > 0 && ["Fees and clearing, for insurance", pc(c.insUpliftPct != null ? c.insUpliftPct : 10) + ", with no wear taken off", C.money(c.insuranceUplift), "insurance"], ["Less wear and age", pc(c.depP + c.depF + c.depE), "−" + C.money(c.depAmt), "wear"], ["Value", "", C.money(c.indicated), "value", true]]);
   }
   function incomeOutHtml(res, a) {
-    if (!res.income) return '<p class="dim">Enter a cap rate to compute the value.</p>';
-    const inc = res.income;
-    let h = '<div class="row spread"><span>Gross potential income</span><b>' + C.money(inc.gpi) + '</b></div>' +
-      '<div class="row spread"><span>Effective gross income (−' + C.pct(inc.vacancyPct / 100) + ')</span><b>' + C.money(inc.egi) + '</b></div>' +
-      '<div class="row spread"><span>Net operating income</span><b>' + C.money(inc.noi) + '</b></div>' +
-      '<div class="row spread"><span>Direct capitalization (NOI ÷ ' + C.pct(inc.capRate / 100) + ')</span><b class="accent">' + (inc.indicated != null ? C.money(inc.indicated) : "enter cap rate") + '</b></div>';
-    if (inc.grmIndicated != null) h += '<div class="row spread"><span>Gross Rent Multiplier (' + C.numFmt(inc.grm) + '× annual GPI)</span><b>' + C.money(inc.grmIndicated) + '</b></div>';
-    if (inc.dcf && inc.dcf.indicated != null) {
-      const d = inc.dcf;
-      h += '<div class="row spread"><span>DCF — PV of ' + d.years + 'y NOI flows (' + C.numFmt(d.growthPct) + '% growth, ' + C.numFmt(d.discountPct) + '% discount)</span><b>' + C.money(d.pvFlows) + '</b></div>' +
-        '<div class="row spread"><span>DCF — terminal value @ ' + C.numFmt(d.exitCapPct) + '% exit cap, discounted</span><b>' + C.money(d.pvTerminal) + '</b></div>' +
-        '<div class="row spread"><span>DCF indicated value</span><b class="accent">' + C.money(d.indicated) + '</b></div>';
-    } else if ((a.income || {}).useDcf) {
-      h += '<p class="dim tiny">DCF enabled — provide discount rate &gt; 0 and NOI &gt; 0 to compute.</p>';
-    }
-    return h;
+    const i = res.income, pc = v => C.fmtNum(Math.round(v * 10) / 10) + "%";
+    if (!i) return "<p>Type the rent and the yearly return.</p>";
+    const d = i.dcf && i.dcf.indicated != null ? i.dcf : null;
+    return apprLines([["Rent in a year", "", C.money(i.gpi), "rent"], ["After empty months", pc(i.vacancyPct) + " off", C.money(i.egi), "after-empty"], ["After costs", "", C.money(i.noi), "after-costs"], ["Value", i.indicated != null ? "At a return of " + pc(i.capRate) + " a year" : "Type the yearly return", i.indicated != null ? C.money(i.indicated) : "", "value", true],
+      i.grmIndicated != null && ["By times the rent", C.numFmt(i.grm) + " times a year’s rent", C.money(i.grmIndicated), "grm"], d && ["Year by year", d.years + " years of rent, then a sale", C.money(d.indicated), "dcf"]]) + (!d && (a.income || {}).useDcf ? "<p>For year by year, type a discount rate and the rent.</p>" : "");
   }
 
-  function apprFVBlock(a, key, liveValue) {
-    const title = "Final Value — " + APPROACH_TITLES[key];
-    const rec = (a.approachResults || {})[key] || {};
-    const val = rec.finalValue;
-    const at = rec.at;
-    return '<div class="card appr-fv mt-12">' +
-      '<div class="row spread mb-8"><div><b>' + icon("target", 13) + ' ' + esc(title) + '</b><div class="dim tiny">Live computed: ' + (liveValue != null ? C.money(liveValue) : "—") + '</div></div>' +
-      '<button class="btn btn-ghost btn-sm" id="ap-fv-' + key + '-btn">' + icon("refresh", 13) + ' Recalculate</button></div>' +
-      '<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><input class="input input-num fv-input" inputmode="decimal" autocomplete="off" id="ap-fv-' + key + '-input" value="' + (val != null ? C.fmtNum(val) : "") + '" placeholder="Final Value (₱)">' +
-      '<span class="dim tiny" id="ap-fv-' + key + '-at">' + (at ? 'Saved ' + new Date(at).toLocaleString() : 'Not yet saved') + '</span></div>' +
-      '<p class="dim tiny mt-8">Recalculate snapshots the current computed value into this labeled, saved Final Value. You can also edit it directly — every change is timestamped and the approaches, charts, reconciliation, and report all read from these saved Final Values.</p>' +
-      '</div>';
+  function apprFVBlock(a, key, live) {
+    const val = apprFV(a, key), at = apprFVAt(a, key);
+    return '<div class="office-now appr-fv" data-way-value="' + key + '"><b>' + (val != null ? "You use " + C.money(val) : live > 0 ? "It gives " + C.money(live) : "No figure yet") + '</b><p id="ap-fv-' + key + '-at">' + (key === "sales" && !(live > 0) && val == null ? "Type the lot size in step 2 to get the value." : at && val != null ? "Chosen " + esc(officeWhen(new Date(at).toISOString())) + (live > 0 && Math.round(live) !== Math.round(val) ? ". The sum now gives " + C.money(live) + "." : ".") : "Press Use it, or type your own figure.") + "</p>" +
+      '<div class="office-buttons"><button type="button" class="btn btn-ghost" id="ap-fv-' + key + '-btn">' + (val != null ? "Use the new sum" : "Use it") + '</button><input class="input input-num fv-input" inputmode="decimal" autocomplete="off" aria-label="Your own figure" id="ap-fv-' + key + '-input" value="' + (val != null ? C.fmtNum(val) : "") + '" placeholder="Your own figure"></div></div>';
   }
 
   function apprApproaches(a) {
-    const res = appraisalRes();
-    const c = a.cost, inc = a.income;
-    const bldgType = (appraisalSubjectRaw(a).building || {}).constructionType || "CHB / Masonry";
-    let html = '<div class="grid grid-2">';
-    html += '<div class="card card-pad"><h3 class="mb-8">' + icon("scale", 15) + ' Sales Comparison</h3>';
-    if (res && res.sales.adjusted.length) {
-      html += '<div class="table-wrap"><table class="data"><tr><th>Comparable</th><th class="num">Price</th><th class="num">/sqm</th><th class="num">Net Adj</th><th class="num">Adj /sqm</th></tr>';
-      res.sales.adjusted.forEach(x => {
-        html += '<tr><td>' + esc(x.address || x.id) + '</td><td class="num">' + C.money(x.price) + '</td><td class="num">' + C.money(x.rawPsm) + '</td><td class="num">' + C.pct(x.totalPct / 100) + '</td><td class="num">' + C.money(x.adjPsm) + '</td></tr>';
-      });
-      html += '</table></div>';
-      html += '<div class="row spread mt-12"><span>Weighted avg. per sqm</span><b>' + C.money(res.sales.wAvgPsm) + '</b></div>';
-      html += '<div class="row spread"><span>Subject lot area</span><b>' + C.numFmt(res.subjectArea) + ' sqm</b></div>';
-      html += '<div class="row spread"><span>Computed value</span><b class="accent">' + C.money(res.sales.indicated) + '</b></div>';
-      html += apprFVBlock(a, "sales", res.sales.indicated);
-    } else {
-      html += '<p class="dim">Add comparables with lot area to run the Sales Comparison Approach.</p>';
-    }
-    html += '</div>';
-    html += '<div class="card card-pad"><h3 class="mb-8">' + icon("layers", 15) + ' Cost Approach</h3><div class="form-grid">';
-    html += '<div class="field col-6"><label>Land Value (₱/sqm)</label><input class="input input-num" inputmode="decimal" autocomplete="off" id="apc-land" value="' + C.fmtNum(c.landValuePerSqm) + '"></div>';
-    html += '<div class="field col-6"><label>Replacement Cost New (₱/sqm)</label><input class="input input-num" inputmode="decimal" autocomplete="off" id="apc-rcn" value="' + C.fmtNum(c.rcnPerSqm) + '"><div class="field-hint">Default: ' + C.money(D.CONSTRUCTION_COST[bldgType] || 25000) + '/sqm (' + esc(bldgType) + ', ' + (D.CONSTRUCTION_BASE_YEAR || 2026) + ' PH mid-range). Adjust to your QS estimate.</div></div>';
-    html += '<div class="field col-6"><label>Building Area (sqm)</label><input class="input input-num" inputmode="decimal" autocomplete="off" id="apc-bldg" value="' + C.fmtNum(c.bldgArea) + '"></div>';
-    html += '<div class="field col-3"><label>Phys. Dep. (%)</label><input class="input input-num" inputmode="decimal" autocomplete="off" id="apc-depP" value="' + C.fmtNum(c.depPhysical) + '"></div>';
-    html += '<div class="field col-3"><label>Func. Dep. (%)</label><input class="input input-num" inputmode="decimal" autocomplete="off" id="apc-depF" value="' + C.fmtNum(c.depFunctional) + '"></div>';
-    html += '<div class="field col-3"><label>Econ. Dep. (%)</label><input class="input input-num" inputmode="decimal" autocomplete="off" id="apc-depE" value="' + C.fmtNum(c.depEconomic) + '"></div>';
-    html += '<div class="field col-3"><label>Soft Costs %</label><input class="input input-num" inputmode="decimal" autocomplete="off" id="apc-soft" value="' + C.fmtNum(c.softCostsPct != null ? c.softCostsPct : 10) + '"><div class="field-hint">Permits, design, supervision (PH typical 8–12%).</div></div>';
-    html += '<div class="field col-3"><label>Site Improvements ₱</label><input class="input input-num" inputmode="decimal" autocomplete="off" id="apc-site" value="' + C.fmtNum(c.siteImprovements || 0) + '"><div class="field-hint">Fence, gate, septic, paving.</div></div>';
-    html += '<div class="field col-3"><label>Entrep. Incentive %</label><input class="input input-num" inputmode="decimal" autocomplete="off" id="apc-inc" value="' + C.fmtNum(c.incentivePct != null ? c.incentivePct : 0) + '"></div>';
-    html += '<div class="field col-3"><label>Effective Age / Econ. Life (yrs)</label><div class="row" style="gap:6px"><input class="input input-num" inputmode="decimal" id="apc-age" value="' + C.fmtNum(c.bldgAge || 0) + '"><span class="dim">/</span><input class="input input-num" inputmode="decimal" id="apc-el" value="' + C.fmtNum(c.econLife != null ? c.econLife : 50) + '"></div></div>';
-    html += '<div class="field col-3"><label>Observed Condition</label><select class="input" id="apc-cond">' + ["Excellent", "Good", "Average", "Fair", "Poor", "Dilapidated"].map(x => '<option' + ((c.condRating || "Average") === x ? " selected" : "") + '>' + x + '</option>').join("") + '</select></div>';
-    html += '<div class="field col-6"><button type="button" class="btn btn-ghost btn-sm" id="apc-depsuggest">' + icon("spark", 13) + ' Suggest Physical Dep. % (EA/EL × condition)</button></div>';
-    html += '<div class="field col-12"><label>Depreciation Note</label><input class="input" id="apc-depNote" value="' + esc(c.depNote || "") + '"></div>';
-    html += '</div>';
-    if (res) {
-      html += '<div class="mt-12" id="apc-out">' + costOutHtml(res) + '</div>' + apprFVBlock(a, "cost", res.cost.indicated);
-    }
-    html += '</div>';
-    html += '<div class="card card-pad"><h3 class="mb-8">' + icon("trending", 15) + ' Income Capitalization Approach</h3>';
-    html += '<label class="switch"><input type="checkbox" id="api-use"' + (inc.useIncome ? " checked" : "") + '> Income-producing property (show Income Approach)</label>';
-    if (inc.useIncome) {
-      html += '<div class="form-grid mt-12"><div class="field col-6"><label>Gross Potential Income (₱/yr)</label><input class="input input-num" inputmode="decimal" autocomplete="off" id="api-gpi" value="' + C.fmtNum(inc.gpi) + '"></div>';
-      html += '<div class="field col-3"><label>Vacancy Loss (%)</label><input class="input input-num" inputmode="decimal" autocomplete="off" id="api-vac" value="' + C.fmtNum(inc.vacancyPct) + '"></div>';
-      html += '<div class="field col-3"><label>Operating Exp. (%)</label><input class="input input-num" inputmode="decimal" autocomplete="off" id="api-opex" value="' + C.fmtNum(inc.opexPct) + '"></div>';
-      html += '<div class="field col-6"><label>Capitalization Rate (%)</label><input class="input input-num" inputmode="decimal" autocomplete="off" id="api-cap" value="' + C.fmtNum(inc.capRate) + '"></div>';
-      html += '<div class="field col-6"><label>GRM — × annual gross income (optional)</label><input class="input input-num" inputmode="decimal" autocomplete="off" id="api-grm" value="' + C.fmtNum(inc.grm || 0) + '"><div class="field-hint">Gross Rent Multiplier from comparable rentals; common secondary check for small PH leases.</div></div>';
-      html += '<div class="field col-12"><label>Cap Rate Derivation Note (required)</label><input class="input" id="api-capNote" placeholder="e.g. extracted from comparable sales, band-of-investment, or market surveys" value="' + esc(inc.capRateNote || "") + '"></div>';
-      html += '<div class="field col-12"><div class="row spread" style="flex-wrap:wrap;gap:10px"><label class="dim tiny">Discounted Cash Flow (multi-year)</label><label class="switch"><input type="checkbox" id="api-dcfuse"' + (inc.useDcf ? " checked" : "") + '><span>Use DCF</span></label></div></div>';
-      if (inc.useDcf) {
-        html += '<div class="field col-3"><label>Years</label><input class="input input-num" inputmode="decimal" id="api-dcfyrs" value="' + C.fmtNum(inc.dcfYears != null ? inc.dcfYears : 5) + '"></div>';
-        html += '<div class="field col-3"><label>NOI Growth %/yr</label><input class="input input-num" inputmode="decimal" id="api-g" value="' + C.fmtNum(inc.noiGrowthPct || 0) + '"></div>';
-        html += '<div class="field col-3"><label>Discount Rate %</label><input class="input input-num" inputmode="decimal" id="api-dr" value="' + C.fmtNum(inc.discountRate || 0) + '"></div>';
-        html += '<div class="field col-3"><label>Exit Cap % (blank = cap rate)</label><input class="input input-num" inputmode="decimal" id="api-exit" value="' + C.fmtNum(inc.exitCapPct || 0) + '"></div>';
-      }
-      html += '</div>';
-      if (res && res.income) {
-        html += '<div class="mt-12" id="api-out">' + incomeOutHtml(res, a) + '</div>' + apprFVBlock(a, "income", res.income.indicated);
-      }
-    } else {
-      html += '<p class="dim mt-12">Hidden for owner-occupied / non-income-producing property. Enable the switch to include the Income Capitalization Approach.</p>';
-    }
-    html += '</div>';
-    html += '</div>';
-    // PH Tax Computation (TRAIN / NIRC Sec. 24(D), 6(E), 196; RA 7160 transfer tax)
-    const tx = C.phTaxes({ lotArea: appraisalSubjectRaw(a).property.lotArea, sellingPrice: a.tax.sellingPrice, zonalPsm: a.tax.zonalPsm, smvPsm: a.tax.smvPsm, marketValue: res ? res.sales.indicated : 0 });
-    html += '<div class="card card-pad mt-16"><h3 class="mb-8">' + icon("scale", 15) + ' PH Transfer Tax Computation <span class="badge blue">TRAIN</span></h3>';
-    if (tx.cgtBase == null) {
-      html += '<p class="dim tiny">Enter Gross Selling Price, BIR Zonal ₱/sqm and/or LGU SMV ₱/sqm in Engagement Setup to compute CGT/DST/transfer tax on the governing (highest) base.</p>';
-    } else {
-      html += '<div class="table-wrap"><table class="data"><tr><th>Item</th><th class="num">Amount</th></tr>' +
-        '<tr><td>Gross Selling Price</td><td class="num">' + (tx.sellingPrice ? C.money(tx.sellingPrice) : "—") + '</td></tr>' +
-        '<tr><td>BIR Zonal FMV' + (appraisalSubjectRaw(a).property.lotArea ? " (" + C.numFmt(appraisalSubjectRaw(a).property.lotArea) + " sqm × " + C.money(a.tax.zonalPsm) + ")" : "") + '</td><td class="num">' + (tx.zonalFMV ? C.money(tx.zonalFMV) : "—") + '</td></tr>' +
-        '<tr><td>Assessed FMV (SMV × area)</td><td class="num">' + (tx.assessedFMV ? C.money(tx.assessedFMV) : "—") + '</td></tr>' +
-        '<tr><td><b>Governing Base — ' + esc(tx.governing) + '</b></td><td class="num"><b>' + C.money(tx.cgtBase) + '</b></td></tr>' +
-        '<tr><td>Capital Gains Tax (6%)</td><td class="num">' + C.money(tx.cgt) + '</td></tr>' +
-        '<tr><td>Documentary Stamp Tax (1.5%)</td><td class="num">' + C.money(tx.dst) + '</td></tr>' +
-        '<tr><td>Local Transfer Tax (0.5%)</td><td class="num">' + C.money(tx.transferTax) + '</td></tr>' +
-        '<tr><td><b>Total Tax &amp; Charges</b></td><td class="num"><b>' + C.money(tx.total) + '</b></td></tr></table></div>';
-      if (tx.zonalDeltaPct != null && Math.abs(tx.zonalDeltaPct) > 10) {
-        html += '<div class="notice-banner warn mt-12"><span>' + icon("zap", 13) + ' Concluded Sales-Comparison MV is <b>' + Math.abs(tx.zonalDeltaPct).toFixed(1) + '% ' + (tx.zonalDeltaPct > 0 ? "above" : "below") + '</b> BIR zonal FMV — beyond the ±10% reasonableness band. Document market evidence supporting the divergence or reconcile before submission to the RDO.</span></div>';
-      }
-      html += '<p class="dim tiny mt-8">Rates: CGT 6% (NIRC §24(D)); DST 1.5% (§196); transfer tax 0.5% ceiling (RA 7160 §135 — some LGUs levy 0.75%). CARP/estate/expropriation dispositions follow different regimes.</p>';
-    }
-    html += '</div>';
-    return html;
+    const res = appraisalRes(), c = a.cost, inc = a.income, F = apprField, P = clientsPaint(), raw = appraisalSubjectRaw(a), kind = (raw.building || {}).constructionType || "CHB / Masonry", w = DESK.wayWeights(raw.property.propertyType);
+    const n = v => C.fmtNum(v), way = (key, html) => '<section class="appr-way" data-way="' + key + '"><h3>' + APPROACH_WORDS[key] + '</h3><p class="appr-say">' + w[key] + "</p>" + html + "</section>";
+    let html = apprExamples(a) + way("sales", res && res.sales.adjusted.length ? apprLines(res.sales.adjusted.map(x => [esc(x.address || "No address"), C.money(x.rawPsm) + " a sqm, " + (x.totalPct > 0 ? "+" : "") + C.fmtNum(Math.round(x.totalPct * 10) / 10) + "%", C.money(x.adjPsm)]).concat([["Average a sqm", "", C.money(res.sales.wAvgPsm), "average", true]])) + apprFVBlock(a, "sales", res.sales.indicated) : "<p>Add homes to compare to get this figure.</p>");
+    html += way("cost", '<div class="office-pair">' + F("Land, pesos a sqm", apprNum("apc-land", n(c.landValuePerSqm))) + F("Floor area, sqm", apprNum("apc-bldg", n(c.bldgArea))) + F("Cost to build, pesos a sqm", apprNum("apc-rcn", n(c.rcnPerSqm)), "Usually about " + C.money(D.CONSTRUCTION_COST[kind] || 25000) + " (" + esc(kind) + ").") +
+      F("How old it looks, years", apprNum("apc-age", n(c.bldgAge || 0))) + F("How long such a house lasts, years", apprNum("apc-el", n(c.econLife != null ? c.econLife : 50))) + F("Condition", apprPick('id="apc-cond"', ["Excellent", "Good", "Average", "Fair", "Poor", "Dilapidated"], c.condRating || "Average")) +
+      F("Wear, %", apprNum("apc-depP", n(c.depPhysical))) + '<div class="field"><button type="button" class="btn btn-ghost" id="apc-depsuggest">Work out the wear</button></div></div>' +
+      P.fold("More costs", '<div class="office-pair">' + F("Permits, plans and supervision, %", apprNum("apc-soft", n(c.softCostsPct != null ? c.softCostsPct : 10)), "Usually 8 to 12%.") + F("Fence, gate and paving, pesos", apprNum("apc-site", n(c.siteImprovements || 0))) + F("Builder’s profit, %", apprNum("apc-inc", n(c.incentivePct != null ? c.incentivePct : 0))) +
+        F("Lost to an old layout, %", apprNum("apc-depF", n(c.depFunctional))) + F("Lost to the area, %", apprNum("apc-depE", n(c.depEconomic))) + F("Note on the wear", '<input class="input" id="apc-depNote" value="' + esc(c.depNote || "") + '">') + "</div>", !!(c.siteImprovements || c.incentivePct || c.depFunctional || c.depEconomic)) +
+      (res ? '<div id="apc-out">' + costOutHtml(res) + "</div>" + apprFVBlock(a, "cost", res.cost.indicated) : ""));
+    html += way("income", '<label class="ms-chk"><input type="checkbox" id="api-use"' + (inc.useIncome ? " checked" : "") + "> It is rented out, or could be</label>" + (inc.useIncome ? '<div class="office-pair">' + F("Rent in a year", apprNum("api-gpi", n(inc.gpi))) + F("Return a buyer wants a year, %", apprNum("api-cap", n(inc.capRate)), "Also called the cap rate.") + F("Empty part of the year, %", apprNum("api-vac", n(inc.vacancyPct))) + F("Costs, % of the rent", apprNum("api-opex", n(inc.opexPct))) +
+        F("Where the return comes from", '<input class="input" id="api-capNote" value="' + esc(inc.capRateNote || "") + '" placeholder="Three rented homes nearby">', "The report needs this.", true) + "</div>" +
+      P.fold("Two more ways to check it", '<div class="office-pair">' + F("Times a year’s rent", apprNum("api-grm", n(inc.grm || 0)), "What similar rentals sold for, divided by a year’s rent.") + '</div><label class="ms-chk"><input type="checkbox" id="api-dcfuse"' + (inc.useDcf ? " checked" : "") + "> Work it out year by year</label>" +
+        (inc.useDcf ? '<div class="office-pair">' + F("Years", apprNum("api-dcfyrs", n(inc.dcfYears != null ? inc.dcfYears : 5))) + F("Rent goes up a year, %", apprNum("api-g", n(inc.noiGrowthPct || 0))) + F("Discount rate, %", apprNum("api-dr", n(inc.discountRate || 0))) + F("Return at the sale, %", apprNum("api-exit", n(inc.exitCapPct || 0)), "Empty means the same return.") + "</div>" : ""), !!(inc.useDcf || inc.grm)) +
+      (res && res.income ? '<div id="api-out">' + incomeOutHtml(res, a) + "</div>" + apprFVBlock(a, "income", res.income.indicated) : "") : ""));
+    const tx = C.phTaxes({ lotArea: raw.property.lotArea, sellingPrice: a.tax.sellingPrice, zonalPsm: a.tax.zonalPsm, smvPsm: a.tax.smvPsm, marketValue: res ? res.sales.indicated : 0 });
+    return html + P.fold("Taxes if it is sold", tx.cgtBase == null ? '<p>Type the selling price or the BIR price in step 1 to see them.</p><div class="office-buttons"><button type="button" class="btn btn-ghost" data-atab-go="setup">Go to step 1</button></div>' :
+      "<p>The BIR uses the highest of the three: " + esc({ "BIR Zonal FMV": "the BIR price", "Gross Selling Price": "the selling price" }[tx.governing] || tx.governing) + ", " + C.money(tx.cgtBase) + ".</p>" + apprLines([["Capital gains tax", "6%", C.money(tx.cgt)], ["Documentary stamp tax", "1.5%", C.money(tx.dst)], ["Transfer tax", "0.5%. Some cities take 0.75%", C.money(tx.transferTax)], ["All of it", "", C.money(tx.total), "tax-total", true]]) +
+      (tx.zonalDeltaPct != null && Math.abs(tx.zonalDeltaPct) > 10 ? '<div class="office-now"><b>The value is ' + Math.abs(tx.zonalDeltaPct).toFixed(0) + "% " + (tx.zonalDeltaPct > 0 ? "above" : "below") + " the BIR price</b><p>Say why in your notes. The BIR may ask when it is more than 10% apart.</p></div>" : ""), false, "data-appr-tax");
   }
 
   function apprReconcile(a) {
-    const res = appraisalRes();
-    const rec = C.recommend(appraisalSubjectRaw(a));
-    let html = '<div class="card card-pad"><h3 class="mb-16">' + icon("scale", 15) + ' Reconciliation & Final Value Opinion</h3>';
-    // Approach applicability guidance (PVS practice by property type)
-    const subjType = (appraisalSubjectRaw(a).property || {}).propertyType || "";
-    let roles;
-    if (/vacant lot|agri/i.test(subjType)) roles = { sales: "Primary", cost: "Supporting — land-only cross-check", income: "N/A unless leased" };
-    else if (/condo|house/i.test(subjType)) roles = { sales: "Primary", cost: "Secondary", income: "Optional — if rented" };
-    else if (/commercial|industrial|shop|apartment|warehouse|mixed/i.test(subjType)) roles = { sales: "Primary", cost: "Supporting", income: "Primary — if tenanted" };
-    else roles = { sales: "Primary", cost: "Supporting", income: "Supporting" };
-    html += '<div class="table-wrap mb-16"><table class="data"><tr><th>Approach Applicability <span class="dim tiny">(' + esc(subjType || "type not set") + ')</span></th><th>Role</th><th>Suggested weight</th></tr>' +
-      '<tr><td>Sales Comparison</td><td>' + roles.sales + '</td><td class="num">' + (/income-producing|tenanted/i.test(roles.income) ? "50–60%" : "60–80%") + '</td></tr>' +
-      '<tr><td>Cost Approach</td><td>' + roles.cost + '</td><td class="num">' + (/Vacant Lot/i.test(subjType) ? "0% (land only via sales)" : "20–30%") + '</td></tr>' +
-      '<tr><td>Income Capitalization</td><td>' + roles.income + '</td><td class="num">' + (/Primary/.test(roles.income) ? "40–50%" : /Optional|N\/A/.test(roles.income) ? "0–10%" : "10–20%") + '</td></tr></table></div>';
-    html += '<div class="table-wrap"><table class="data"><tr><th>Approach</th><th class="num">Saved Final Value</th><th>Saved</th><th>Notes</th></tr>';
-    html += '<tr><td>Sales Comparison</td><td class="num">' + (res ? (apprFV(a, "sales") != null ? C.money(apprFV(a, "sales")) : C.money(res.sales.indicated) + ' <span class="dim tiny">(live)</span>') : "—") + '</td><td class="dim tiny">' + (apprFVAt(a, "sales") ? new Date(apprFVAt(a, "sales")).toLocaleDateString() : "not saved") + '</td><td class="dim">Weighted average of adjusted comparables — save in Approaches tab</td></tr>';
-    html += '<tr><td>Cost Approach</td><td class="num">' + (res ? (apprFV(a, "cost") != null ? C.money(apprFV(a, "cost")) : C.money(res.cost.indicated) + ' <span class="dim tiny">(live)</span>') : "—") + '</td><td class="dim tiny">' + (apprFVAt(a, "cost") ? new Date(apprFVAt(a, "cost")).toLocaleDateString() : "not saved") + '</td><td class="dim">Land + Replacement Cost New − Depreciation — save in Approaches tab</td></tr>';
-    html += '<tr><td>Income Capitalization</td><td class="num">' + (res && res.income && res.income.indicated != null ? (apprFV(a, "income") != null ? C.money(apprFV(a, "income")) : C.money(res.income.indicated) + ' <span class="dim tiny">(live)</span>') : "n/a") + '</td><td class="dim tiny">' + (apprFVAt(a, "income") ? new Date(apprFVAt(a, "income")).toLocaleDateString() : (res && res.income ? "not saved" : "n/a")) + '</td><td class="dim">' + (a.income.useIncome ? "NOI ÷ cap rate — save in Approaches tab" : "Not applied (not income-producing)") + '</td></tr>';
-    html += '</table><p class="dim tiny mt-8">Each approach\u2019s labeled Final Value is saved independently on the Approaches tab — distinct from the overall Final Value Opinion below, which is concluded through reconciliation.</p></div>';
-    if (a.finalConfirmed && a.finalValue != null) {
-      html += '<div class="final-confirmed mt-16"><div class="row spread"><span>Final Value Opinion (confirmed)</span><b style="font-size:20px">' + C.money(a.finalValue) + '</b></div><p class="dim tiny">Confirmed by ' + esc(a.confirmedBy) + ' on ' + new Date(a.confirmedAt).toLocaleString() + '. Value opinion is manually confirmed — never auto-populated.</p></div>';
-    }
-    html += '<div class="form-grid mt-16"><div class="field col-4"><label>Final Value Opinion — single (₱)</label><input class="input input-num" inputmode="decimal" autocomplete="off" id="ap-final" value="' + C.fmtNum(a.finalValue) + '"></div>';
-    html += '<div class="field col-4"><label>Or range — low (₱)</label><input class="input input-num" inputmode="decimal" autocomplete="off" id="ap-final-min" value="' + C.fmtNum(a.finalMin) + '"></div>';
-    html += '<div class="field col-4"><label>Range — high (₱)</label><input class="input input-num" inputmode="decimal" autocomplete="off" id="ap-final-max" value="' + C.fmtNum(a.finalMax) + '"></div></div>';
-    html += '<div class="row mt-8" style="gap:10px;flex-wrap:wrap;align-items:center"><button type="button" class="btn btn-ghost btn-sm" id="ap-round10k">' + icon("scale", 13) + ' Round values to nearest ₱10k</button><span class="dim tiny">PH report convention — final opinions are stated in rounded figures.</span></div>';
-    if (a.finalMin != null && a.finalMax != null && a.finalMin > 0 && a.finalMax > a.finalMin) {
-      const mid = (a.finalMin + a.finalMax) / 2, spread = (a.finalMax - a.finalMin) / mid;
-      if (spread > 0.25) html += '<div class="notice-banner warn mt-8">' + icon("zap", 13) + ' <span>Range spread is ' + C.pct(spread) + ' of midpoint (>25%). Re-examine weights or drop the weakest comparable before confirming.</span></div>';
-    }
-    html += '<div class="row mt-16" style="gap:10px">' +
-      (a.finalConfirmed
-        ? '<button class="btn btn-ghost btn-sm" id="ap-unconfirm">' + icon("edit", 14) + ' Revise (unlock)</button>'
-        : '<button class="btn btn-primary btn-sm" id="ap-confirm">' + icon("check", 14) + ' Confirm Final Value Opinion</button>') +
-      '</div>';
-    if (!a.finalConfirmed) html += '<p class="dim tiny mt-8">The final value opinion is manually confirmed by the appraiser — it is never silently populated from the calculations.</p>';
-    html += '</div>';
-    html += '<div class="card card-pad mt-16"><h3 class="mb-8">Reconciliation Notes</h3><textarea class="input" id="ap-recnote" rows="3">' + esc(a.reconciliationNotes || "") + '</textarea><div class="row mt-8" style="gap:10px"><button class="btn btn-ghost btn-sm" id="ap-ai-rec">' + icon("spark", 14) + ' Draft with AI (advisory)</button></div></div>';
-    if (a.finalConfirmed && a.finalValue != null) {
-      const expected = C.num(rec.maxPrice, 0);
-      const diff = expected > 0 ? Math.abs(a.finalValue - expected) / expected : 0;
-      if (diff > 0.1) {
-        html += '<div class="notice-banner warn mt-16">' + icon("shield", 14) + ' <span>Discrepancy surfaced: the confirmed final value opinion (' + C.money(a.finalValue) + ') differs from the Phase 3 investment maximum price (' + C.money(expected) + ') by ' + C.pct(diff) + '. These serve different purposes (formal valuation vs. investment analysis) — the appraiser should document the basis for the difference in the report.</span></div>';
-      } else {
-        html += '<div class="notice-banner mt-16">' + icon("check", 14) + ' <span>Final value opinion is within ' + C.pct(diff) + ' of the Phase 3 investment max price (' + C.money(expected) + ').</span></div>';
-      }
-    }
-    // Collateral / Forced Sale Value (BSP-practice lending basis)
-    const mvBase = a.finalValue != null ? a.finalValue : (res ? res.sales.indicated : 0);
-    const col = C.collateralValue(mvBase, (a.collateral || {}).haircutPct);
-    const sp = C.num((a.tax || {}).sellingPrice, 0);
-    html += '<div class="card card-pad mt-16"><h3 class="mb-8">' + icon("shield", 15) + ' Collateral / Forced Sale Value <span class="badge blue">Mortgage Purpose</span></h3>';
-    if (!(mvBase > 0)) {
-      html += '<p class="dim tiny">Confirm a Final Value Opinion (or complete Sales Comparison) to compute the mortgage value.</p>';
-    } else {
-      html += '<div class="table-wrap"><table class="data"><tr><th>Item</th><th class="num">Amount</th></tr>' +
-        '<tr><td>Market Value' + (a.finalValue == null ? ' <span class="dim tiny">(live — sales indicated)</span>' : '') + '</td><td class="num">' + C.money(mvBase) + '</td></tr>' +
-        '<tr><td>Collateral haircut</td><td class="num">' + C.numFmt(col.haircutPct, 0) + '%</td></tr>' +
-        '<tr><td><b>Mortgage / Forced Sale Value</b></td><td class="num"><b>' + C.money(col.mortgageValue) + '</b></td></tr>' +
-        (sp > 0 ? '<tr><td>LTV vs Gross Selling Price (' + C.money(sp) + ')</td><td class="num"><b>' + (sp > 0 ? C.pct(col.mortgageValue / sp) : "—") + '</b></td></tr>' : "") +
-        '</table></div>';
-      html += '<p class="dim tiny mt-8">PH bank practice typically lends on 60–70% of MV (haircut 30–40%); BSP requires collateral valuations at least annually for material exposures. Adjust the haircut in Engagement Setup to match your credit policy.</p>';
-    }
-    html += '</div>';
-    return html;
+    const res = appraisalRes(), raw = appraisalSubjectRaw(a), w = DESK.wayWeights(raw.property.propertyType), F = apprField, P = clientsPaint();
+    const live = { sales: res ? res.sales.indicated : 0, cost: res ? res.cost.indicated : 0, income: res && res.income ? res.income.indicated : 0 };
+    const rows = ["sales", "cost", "income"].map(k => { const v = apprFV(a, k) != null ? apprFV(a, k) : live[k]; return [APPROACH_WORDS[k], w[k], v > 0 ? C.money(v) : "None", "way-" + k]; });
+    const spread = a.finalMin > 0 && a.finalMax > a.finalMin ? (a.finalMax - a.finalMin) / ((a.finalMin + a.finalMax) / 2) : 0;
+    const base = a.finalValue != null ? a.finalValue : live.sales, col = C.collateralValue(base, (a.collateral || {}).haircutPct), sp = C.num((a.tax || {}).sellingPrice, 0), rec = state.current ? C.num(C.recommend(raw).maxPrice, 0) : 0;
+    const loan = base > 0 ? apprLines([["Value", a.finalValue == null ? "From homes nearby, for now" : "", C.money(base)], ["What the bank cuts", "", C.numFmt(col.haircutPct, 0) + "%"], ["A bank may lend on", sp > 0 ? C.pct(col.mortgageValue / sp) + " of the selling price" : "", C.money(col.mortgageValue), "loan", true]]) : "<p>It shows once there is a value.</p>";
+    return apprExamples(a) + apprLines(rows) +
+      (a.finalConfirmed && a.finalValue != null ? '<div class="office-now" data-final-set><b>' + C.money(a.finalValue) + (a.finalMin > 0 && a.finalMax > 0 ? ", from " + C.money(a.finalMin) + " to " + C.money(a.finalMax) : "") + "</b><p>Chosen by " + esc(a.confirmedBy) + ", " + esc(officeWhen(new Date(a.confirmedAt).toISOString())) + '.</p><div class="office-buttons"><button type="button" class="btn btn-ghost" id="ap-unconfirm">Change it</button></div></div>' : "") +
+      '<div' + (a.finalConfirmed ? " hidden" : "") + '><div class="office-pair">' + F("Your final value, pesos", apprNum("ap-final", C.fmtNum(a.finalValue))) + "</div>" +
+      P.fold("Give a range instead", '<div class="office-pair">' + F("From", apprNum("ap-final-min", C.fmtNum(a.finalMin))) + F("To", apprNum("ap-final-max", C.fmtNum(a.finalMax))) + "</div>", !!(a.finalMin || a.finalMax)) +
+      (spread > 0.25 ? '<div class="office-now is-late"><b>The range is wide</b><p>It is ' + C.pct(spread) + " of the middle. Look again at the homes, or leave out the weakest one.</p></div>" : "") +
+      '<div class="office-buttons"><button type="button" class="btn btn-primary" id="ap-confirm">' + icon("check", 15) + ' Set the final value</button><button type="button" class="btn btn-ghost" id="ap-round10k">Round to 10,000</button></div></div>' +
+      "<h3>Why this value</h3>" + F("Your reasons, for the report", '<textarea class="input" id="ap-recnote" rows="5">' + esc(a.reconciliationNotes || "") + "</textarea>") + '<div class="office-buttons"><button type="button" class="btn btn-ghost" id="ap-ai-rec">' + icon("spark", 15) + " Write a first draft</button></div>" +
+      (a.finalConfirmed && rec > 0 && Math.abs(a.finalValue - rec) / rec > 0.1 ? '<div class="office-now"><b>Your investment check says at most ' + C.money(rec) + "</b><p>That is " + C.pct(Math.abs(a.finalValue - rec) / rec) + " apart. One is what it is worth, the other what you should pay. Say why in your reasons.</p></div>" : "") +
+      P.fold("What a bank may lend", loan, a.purpose === "Mortgage/Loan Security" && base > 0, "data-appr-loan");
   }
 
-  function apprCharts(a) {
-    const res = appraisalRes();
-    if (!res || !res.sales.adjusted.length) return '<div class="card card-pad empty"><h3>No chart data yet</h3><p>Add comparables and run adjustments to generate charts.</p></div>';
-    let html = '<div class="grid grid-2">';
-    html += '<div class="card card-pad"><h3 class="mb-8">Comparable Price per Sqm</h3>' + chartCompPsm(res, appraisalSubjectRaw(a)) + '</div>';
-    html += '<div class="card card-pad"><h3 class="mb-8">Adjustment Waterfall' + (res.sales.bestComp ? ' — ' + esc(res.sales.bestComp.address || res.sales.bestComp.id) : "") + '</h3>' + chartWaterfall(res.sales.bestComp) + '</div>';
-    html += '<div class="card card-pad"><h3 class="mb-8">Three-Approach Comparison</h3>' + chartThree(res, a) + '</div>';
-    html += '<div class="card card-pad"><h3 class="mb-8">Market Trend (Price/sqm vs Date)</h3>' + chartTrend(res) + '</div>';
-    html += '<div class="card card-pad"><h3 class="mb-8">Depreciation Breakdown (Cost Approach)</h3>' + chartDep(res) + '</div>';
-    html += '</div>';
-    return html;
-  }
 
   function apprReport(a) {
-    const res = appraisalRes();
-    let html = '<div class="card card-pad"><h3 class="mb-16">' + icon("file", 15) + ' Report Generation & Certification</h3>' +
-      '<div class="notice-banner">' + icon("shield", 14) + ' <span>' + APPRAISAL_NOTICE + '</span></div>';
-    html += '<div class="form-grid mt-16"><div class="field col-3"><label>Appraiser Name</label><input class="input" id="apc-name" value="' + esc(a.cert.appraiserName || "") + '" placeholder="PRC-licensed appraiser"></div>';
-    html += '<div class="field col-3"><label>PRC License No.</label><input class="input" id="apc-prc" value="' + esc(a.cert.prcNo || "") + '"></div>';
-    html += '<div class="field col-3"><label>PTR No.</label><input class="input" id="apc-ptr" value="' + esc(a.cert.ptrNo || "") + '"></div>';
-    html += '<div class="field col-3"><label>PRC Validity Until</label><input class="input" type="date" id="apc-valid" value="' + esc(a.cert.prcValidity || "") + '"></div>';
-    html += '<div class="field col-3"><label>Sign-off Date</label><input class="input" type="date" id="apc-date" value="' + esc(a.cert.date || "") + '"></div></div>';
-    html += '<p class="dim tiny mt-8">These fields are left blank for manual sign-off — never auto-filled. Certification requires the appraisal name, a confirmed final value opinion, and the certification fields above.</p>';
-    html += '<div class="row mt-16" style="gap:10px;flex-wrap:wrap">' +
-      '<button class="btn btn-primary btn-sm" id="ap-preview">' + icon("print", 14) + ' Print report (Save as PDF)</button>' +
-      '<button class="btn btn-ghost btn-sm" id="ap-xls-grid">' + icon("download", 14) + ' Export Adjustment Grid (Excel .xls)</button>' +
-      '<button class="btn btn-ghost btn-sm" id="ap-xls-calc">' + icon("download", 14) + ' Export Calculations (CSV)</button>' +
-      '<button class="btn btn-ghost btn-sm" id="ap-status-review">' + icon("edit", 14) + ' Mark Under Review</button>' +
-      '<button class="btn btn-ghost btn-sm" id="ap-status-cert">' + icon("check", 14) + ' Mark Certified</button></div>';
-    html += '<div id="ap-cert-msg" class="mt-12"></div>';
-    html += '</div>';
-    html += '<div class="card card-pad mt-16"><h3 class="mb-8">Audit Trail</h3>';
-    html += (a.auditLog.length ? '<div class="table-wrap"><table class="data"><tr><th>When</th><th>User</th><th>Event</th></tr>' + a.auditLog.slice().reverse().slice(0, 20).map(l => '<tr><td>' + new Date(l.ts).toLocaleString() + '</td><td>' + esc(l.user) + '</td><td>' + esc(l.msg) + '</td></tr>').join("") + '</table></div>' : '<p class="dim">No audit events yet.</p>');
-    html += '</div>';
-    html += '<div class="card card-pad mt-16"><h3 class="mb-16">' + icon("folder", 15) + ' Saved Appraisals <span class="badge blue">' + state.appraisals.length + '</span></h3>' +
-      '<p class="dim tiny">Open or delete previously saved appraisals — the working copy reloads where you left off.</p>' +
-      '<div class="field"><input class="input" id="ap-search" placeholder="Search by name, property, or status…"></div>' +
-      '<div class="mt-12" id="ap-list">' + savedAppraisalsHtml("") + '</div>' +
-      '</div>';
-    return html;
+    const F = apprField, P = clientsPaint(), res = appraisalRes(), miss = DESK.apprMissing(apprFacts(a)), signed = a.status === "Certified", c = a.cert || {};
+    const homes = res ? res.sales.adjusted : [], top = Math.max.apply(null, homes.map(x => x.adjPsm).concat(1));
+    return apprExamples(a) + '<div class="office-next"><span>' + (signed ? "Signed" : "Next step") + "</span><b>" + (signed ? "Print it" : miss.length ? "It can be printed as a draft" : "Print it, then sign it") + "</b><p>" + (signed ? "Signed by " + esc(c.appraiserName) + "." : "It stays a draft until a licensed appraiser checks and signs it. That is the law (RA 9646).") + '</p><div class="office-buttons"><button type="button" class="btn btn-primary" id="ap-preview">' + icon("print", 15) + " Print or save as PDF</button></div></div>" +
+      "<h3>Who signs</h3>" + '<div class="office-pair">' + F("Appraiser’s name", '<input class="input" id="apc-name" value="' + esc(c.appraiserName || "") + '">') + F("PRC licence number", '<input class="input" id="apc-prc" value="' + esc(c.prcNo || "") + '">') + F("PTR number", '<input class="input" id="apc-ptr" value="' + esc(c.ptrNo || "") + '">') + F("PRC licence good until", '<input class="input" type="date" id="apc-valid" value="' + esc(c.prcValidity || "") + '">') + F("Signed on", '<input class="input" type="date" id="apc-date" value="' + esc(c.date || "") + '">') + "</div>" +
+      '<div id="ap-cert-msg" role="status">' + (signed || !miss.length ? "" : apprMissingHTML(miss)) + "</div>" +
+      (signed ? "" : '<div class="office-buttons"><button type="button" class="btn btn-ghost" id="ap-status-cert">' + icon("check", 15) + " Mark as signed</button>" + (a.status === "Under Review" ? "" : '<button type="button" class="btn btn-ghost" id="ap-status-review">Someone is checking it</button>') + "</div>") +
+      (homes.length ? P.fold("The homes side by side", '<ul class="office-bars">' + homes.map(x => "<li><span>" + esc(x.address || "No address") + "</span><b>" + C.money(x.adjPsm) + ' a sqm</b><i style="width:' + Math.max(2, Math.round(x.adjPsm / top * 100)) + '%"></i></li>').join("") + "</ul>") : "") +
+      P.fold("Download the sums", '<div class="office-buttons"><button type="button" class="btn btn-ghost" id="ap-xls-grid">' + icon("download", 15) + ' The changes, for Excel</button><button type="button" class="btn btn-ghost" id="ap-xls-calc">' + icon("download", 15) + " All figures, CSV</button></div>") +
+      (a.auditLog.length ? P.fold("What was changed, and when", '<ul class="office-ranks">' + a.auditLog.slice().reverse().slice(0, 20).map(l => "<li><div><b>" + esc(l.msg) + "</b><span>" + esc(l.user) + ", " + esc(officeWhen(new Date(l.ts).toISOString())) + "</span></div></li>").join("") + "</ul>") : "");
   }
+  function apprMissingHTML(miss) { return '<div class="office-now" data-appr-missing="' + miss.length + '"><b>Before it can be signed</b><ul class="office-ranks">' + miss.map(m => "<li><div><span>" + m[1] + "</span></div>" + (m[0] === "report" ? "" : '<button type="button" class="btn btn-ghost" data-atab-go="' + m[0] + '">Go there</button>') + "</li>").join("") + "</ul></div>"; }
 
   /* ---------- SVG charts ---------- */
   const SVG_NS = "http://www.w3.org/2000/svg";
@@ -8793,82 +8513,6 @@ premise: "Fee Simple / As Improved",
     });
     const max = Math.max.apply(null, items.map(i => i.value)) * 1.15;
     return chartBars(items, max, "#F97316", v => C.money(v));
-  }
-  function chartWaterfall(best) {
-    if (!best) return '<p class="dim">No comparable to chart.</p>';
-    const steps = [];
-    steps.push({ label: "Raw price", value: best.rawPsm, color: "#94A3B8" });
-    best.cells.forEach(cl => { if (cl.value !== 0) steps.push({ label: cl.element.split(" ")[0] + (cl.element.split(" ")[1] ? " " + cl.element.split(" ")[1] : ""), value: cl.value, color: cl.value > 0 ? "#F97316" : "#EF4444", delta: true }); });
-    steps.push({ label: "Adjusted", value: best.adjPsm, color: "#EA580C" });
-    const w = 460, h = 240, padL = 54, padB = 34, padT = 14;
-    const plotW = w - padL - 12, plotH = h - padT - padB;
-    const all = steps.filter(s => !s.delta).map(s => s.value);
-    const max = Math.max.apply(null, all) * 1.15, min = Math.min.apply(null, all) * 0.9;
-    const scale = v => padT + plotH - (v - min) / (max - min) * plotH;
-    let svg = '';
-    for (let g = 0; g <= 4; g++) { const y = padT + plotH * g / 4; svg += '<line x1="' + padL + '" y1="' + y + '" x2="' + (w - 12) + '" y2="' + y + '" stroke="#E3E8EF" stroke-width="1"/>'; }
-    const bw = Math.max(8, plotW / steps.length * 0.55);
-    const step = plotW / steps.length;
-    let cursor = best.rawPsm;
-    steps.forEach((s, i) => {
-      const x = padL + i * step + (step - bw) / 2;
-      let y1, y2;
-      if (s.delta) { const nv = cursor + s.value; y1 = scale(Math.max(cursor, nv)); y2 = scale(Math.min(cursor, nv)); cursor = nv; }
-      else { y1 = scale(s.value); y2 = scale(0); cursor = s.value; }
-      svg += '<rect x="' + x.toFixed(1) + '" y="' + y1.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(1, (y2 - y1)).toFixed(1) + '" fill="' + s.color + '" rx="2"><title>' + esc(s.label) + ': ' + (s.delta ? (s.value > 0 ? "+" : "") + s.value + "%" : C.money(s.value)) + '</title></rect>';
-      svg += '<text x="' + (x + bw / 2) + '" y="' + (h - 8) + '" text-anchor="middle" transform="rotate(-30 ' + (x + bw / 2) + ' ' + (h - 8) + ')">' + esc(s.label) + '</text>';
-    });
-    return chartWrap(svg);
-  }
-  function chartThree(res, a) {
-    const fv = (key, fallback) => apprFV(a, key) != null ? apprFV(a, key) : fallback;
-    const items = [];
-    items.push({ short: "FV Sales", label: "Final Value — Sales Comparison Approach", value: fv("sales", res.sales.indicated), color: "#F97316" });
-    items.push({ short: "FV Cost", label: "Final Value — Cost Approach", value: fv("cost", res.cost.indicated), color: "#6366F1" });
-    if (res.income && res.income.indicated != null) items.push({ short: "FV Income", label: "Final Value — Income Capitalization Approach", value: fv("income", res.income.indicated), color: "#F59E0B" });
-    if (a.finalConfirmed && a.finalValue != null) items.push({ short: "Opinion", label: "Final Value Opinion", value: a.finalValue, color: "#EA580C" });
-    const max = Math.max.apply(null, items.map(i => i.value)) * 1.15;
-    return chartBars(items, max, "#F97316", v => C.money(v));
-  }
-  function chartTrend(res) {
-    const pts = res.sales.adjusted.map(x => ({ d: x.saleDate ? new Date(x.saleDate).getTime() : Date.now(), psm: x.rawPsm }));
-    const subj = { d: Date.now(), psm: res.sales.wAvgPsm };
-    const all = pts.concat([subj]);
-    const minT = Math.min.apply(null, all.map(p => p.d)), maxT = Math.max.apply(null, all.map(p => p.d));
-    const maxP = Math.max.apply(null, all.map(p => p.psm)) * 1.15;
-    const w = 460, h = 240, padL = 54, padB = 30, padT = 14;
-    const plotW = w - padL - 12, plotH = h - padT - padB;
-    const X = t => padL + (t - minT) / ((maxT - minT) || 1) * plotW;
-    const Y = psm => padT + plotH - (psm / maxP) * plotH;
-    let svg = '';
-    for (let g = 0; g <= 4; g++) { const y = padT + plotH - plotH * g / 4; svg += '<line x1="' + padL + '" y1="' + y + '" x2="' + (w - 12) + '" y2="' + y + '" stroke="#E3E8EF" stroke-width="1"/><text x="' + (padL - 5) + '" y="' + (y + 3) + '" text-anchor="end" fill="#98A5B8">' + C.money(maxP * g / 4) + '</text>'; }
-    const line = pts.map((p, i) => (i ? "L" : "M") + X(p.d).toFixed(1) + " " + Y(p.psm).toFixed(1)).join(" ");
-    svg += '<path d="' + line + '" fill="none" stroke="#F97316" stroke-width="2"/>';
-    pts.forEach(p => { svg += '<circle cx="' + X(p.d).toFixed(1) + '" cy="' + Y(p.psm).toFixed(1) + '" r="4" fill="#F97316"><title>' + C.money(p.psm) + '/sqm</title></circle>'; });
-    svg += '<line x1="' + X(subj.d).toFixed(1) + '" y1="' + Y(subj.psm).toFixed(1) + '" x2="' + (w - 12) + '" y2="' + Y(subj.psm).toFixed(1) + '" stroke="#EA580C" stroke-width="2" stroke-dasharray="4 3"/>';
-    svg += '<text x="' + (w - 12) + '" y="' + (Y(subj.psm) - 4) + '" text-anchor="end" fill="#EA580C">subject weighted ' + C.money(subj.psm) + '</text>';
-    return chartWrap(svg);
-  }
-  function chartDep(res) {
-    const c = res.cost;
-    const total = c.rcn || 1;
-    const segs = [
-      { label: "Physical " + C.pct(c.depP / 100), v: c.depAmt * (c.depP || 0) / Math.max(1, c.depP + c.depF + c.depE), color: "#EF4444" },
-      { label: "Functional " + C.pct(c.depF / 100), v: c.depAmt * (c.depF || 0) / Math.max(1, c.depP + c.depF + c.depE), color: "#F59E0B" },
-      { label: "Economic " + C.pct(c.depE / 100), v: c.depAmt * (c.depE || 0) / Math.max(1, c.depP + c.depF + c.depE), color: "#94A3B8" }
-    ];
-    const w = 460, h = 240;
-    const bw = 90, x0 = 70, y0 = 70;
-    let svg = '<text x="20" y="40" fill="#16202E" font-size="11">Replacement cost new: ' + C.money(c.rcn) + '</text><text x="20" y="56" fill="#16202E" font-size="11">Total depreciation: ' + C.money(c.depAmt) + ' (' + C.pct((c.depP + c.depF + c.depE) / 100) + ')</text>';
-    const plotW = w - x0 - 40;
-    segs.forEach((s, i) => {
-      const sw = c.rcn > 0 ? (s.v / c.rcn) * plotW : 0;
-      const swc = sw > 0 ? sw.toFixed(1) : "0";
-      svg += '<rect x="' + x0 + '" y="' + (y0 + i * 44) + '" width="' + swc + '" height="26" fill="' + s.color + '" rx="3"><title>' + esc(s.label) + ': ' + C.money(s.v) + '</title></rect>';
-      svg += '<text x="' + (x0 + sw + 6) + '" y="' + (y0 + i * 44 + 18) + '" fill="#16202E">' + C.money(s.v) + '</text>';
-      svg += '<text x="20" y="' + (y0 + i * 44 + 18) + '" fill="#98A5B8" text-anchor="start">' + esc(s.label.split(" ")[0]) + '</text>';
-    });
-    return chartWrap(svg);
   }
 
   /* ---------- PVS report ---------- */
@@ -9042,8 +8686,17 @@ premise: "Fee Simple / As Improved",
   }
 
   function bindAppraisal() {
-    $$("#content [data-atab]").forEach(b => b.addEventListener("click", () => { state.appraisalTab = b.getAttribute("data-atab"); save(); render(); }));
-    $$("#content [data-atab-go]").forEach(b => b.addEventListener("click", () => { state.appraisalTab = b.getAttribute("data-atab-go"); save(); render(); }));
+    const goStep = s => { state.appraisalTab = s; save(); render(); window.scrollTo(0, 0); };
+    $$("#content [data-atab]").forEach(b => b.addEventListener("click", () => goStep(b.getAttribute("data-atab"))));
+    $("#content").querySelectorAll("[data-atab-go]").forEach(b => b.addEventListener("click", () => goStep(b.getAttribute("data-atab-go"))));
+    const toList = $("[data-appr-list]"); if (toList) toList.addEventListener("click", () => { apprKeep(); state.apprOpen = false; save(); render(); window.scrollTo(0, 0); });
+    $$("#content [data-comp]").forEach(d => d.addEventListener("toggle", () => { if (d.open) state.apprComp = d.dataset.comp; else if (state.apprComp === d.dataset.comp) state.apprComp = "none"; }));
+    $$("#content [data-adj-at]").forEach(b => b.addEventListener("click", () => {
+      state.apprAdjAt = +b.dataset.adjAt;
+      $$("#content [data-adj-at]").forEach(x => { x.classList.toggle("active", x === b); x.setAttribute("aria-pressed", x === b); });
+      $$("#content .adj-grid [data-col]").forEach(x => x.classList.toggle("is-here", x.dataset.col === b.dataset.adjAt));
+    }));
+    const plot = $("[data-appr-plot]"); if (plot) plot.addEventListener("toggle", () => { const m = _mapRegistry["ap-plot"]; if (plot.open && m) m.map.invalidateSize(); });
     const a = activeAppraisal();
 
     const set = (id, fn) => { const el = $("#" + id); if (el) el.addEventListener("input", fn); };
@@ -9081,9 +8734,11 @@ premise: "Fee Simple / As Improved",
     });
 
     const aiBtn = $("#ap-ai-adj");
-    if (aiBtn) aiBtn.addEventListener("click", () => { appraisalSuggestAll(); render(); toast("AI adjustments applied — every cell is editable and flagged", "info"); });
+    if (aiBtn) aiBtn.addEventListener("click", async () => {
+      if (a.adjustments.some(x => x.value && !x.isAiSuggested) && !(await confirmModal({ title: "Suggest all again?", message: "What you typed is replaced.", confirmLabel: "Suggest" }))) return;
+      appraisalSuggestAll(); render(); toast("Filled in. Check each one and change what you do not agree with"); });
     const clearBtn = $("#ap-clear-adj");
-    if (clearBtn) clearBtn.addEventListener("click", () => { a.adjustments = []; save(); render(); toast("Adjustments cleared"); });
+    if (clearBtn) clearBtn.addEventListener("click", async () => { if (!(await confirmModal({ title: "Clear all of them?", message: "Every number here goes back to 0.", danger: true, confirmLabel: "Clear" }))) return; a.adjustments = []; save(); render(); });
     $$("#content [data-adj]").forEach(el => {
       el.addEventListener("input", () => {
         const id = el.getAttribute("data-adj"), elName = el.getAttribute("data-el");
@@ -9103,12 +8758,15 @@ premise: "Fee Simple / As Improved",
     if (addComp) addComp.addEventListener("click", () => {
       const ap = apprProperty(a);
       a.comparables.push({ id: "c" + Date.now() + "-" + Math.floor(Math.random() * 1000), address: "", city: ap.city || "", saleDate: "", price: 0, lotArea: C.num(ap.lotArea, 0) || 200, floorArea: 0, propertyType: "Vacant Lot", transactionType: "Arm\u2019s-length Sale", source: "Broker", lat: "", lng: "", sample: false });
+      state.apprComp = a.comparables[a.comparables.length - 1].id;
       save(); render();
+      const card = $$("#content [data-comp]").pop(); if (card) { card.scrollIntoView({ block: "start" }); if (!touchScreen()) card.querySelector("input").focus(); }
     });
     const sampleBtn = $("#ap-sample-comp");
-    if (sampleBtn) sampleBtn.addEventListener("click", () => { a.comparables = sampleComparables(a); save(); render(); toast("Sample comparables loaded — replace with real data"); });
-    $$("#content [data-rm-comp]").forEach(b => b.addEventListener("click", () => {
-      const id = b.getAttribute("data-rm-comp");
+    if (sampleBtn) sampleBtn.addEventListener("click", () => { a.comparables = sampleComparables(a); state.apprComp = "none"; save(); render(); });
+    $$("#content [data-rm-comp]").forEach(b => b.addEventListener("click", async () => {
+      const id = b.getAttribute("data-rm-comp"), c0 = (a.comparables || []).find(x => x.id === id);
+      if (c0 && !c0.sample && c0.price && !(await confirmModal({ title: "Delete this home?", message: c0.address || "It leaves the list and the sums.", danger: true, confirmLabel: "Delete" }))) return;
       a.comparables = (a.comparables || []).filter(x => x.id !== id);
       a.adjustments = a.adjustments.filter(x => x.comparableId !== id);
       appraisalAudit("Comparable removed: " + id);
@@ -9124,43 +8782,26 @@ premise: "Fee Simple / As Improved",
       }
       a.updatedAt = Date.now();
       save();
-      const list = $("#ap-list");
-      if (list) list.innerHTML = savedAppraisalsHtml(($("#ap-search") || {}).value || "");
+      const top = $(".appr-top b"); if (top) top.textContent = apprTitle(a);
     });
     const searchInp = $("#ap-search");
     if (searchInp) searchInp.addEventListener("input", () => { const list = $("#ap-list"); if (list) list.innerHTML = savedAppraisalsHtml(searchInp.value); });
-    $$("#content [data-load-appr]").forEach(b => b.addEventListener("click", () => {
-      const sv = state.appraisals.find(x => x.id === b.getAttribute("data-load-appr"));
-      if (sv) {
-        state.appraisal = normalizeAppraisal(JSON.parse(JSON.stringify(sv)));
-        save(); render(); toast("Appraisal loaded — pick up where you left off");
-      }
-    }));
-    $$("#content [data-rm-appr]").forEach(b => b.addEventListener("click", async () => {
-      const sv = state.appraisals.find(x => x.id === b.getAttribute("data-rm-appr"));
-      if (sv) {
-        const ok = await confirmModal({ title: "Delete appraisal", message: 'Delete saved appraisal "' + (sv.name || "Untitled") + '"?', danger: true, confirmLabel: "Delete" });
-        if (ok) {
-          state.appraisals = state.appraisals.filter(x => x.id !== sv.id);
-          if (state.appraisal && state.appraisal.id === sv.id) {
-            state.appraisal = freshAppraisal();
-            state.appraisal.comparables = sampleComparables(state.appraisal);
-            toast("Saved appraisal deleted — started a new appraisal");
-          } else {
-            toast("Saved appraisal deleted", "err");
-          }
-          save(); render();
-        }
-      }
-    }));
-    const resetEng = $("#ap-reset");
-    if (resetEng) resetEng.addEventListener("click", async () => {
-      const hasWork = (a.name && a.name.trim()) || (a.comparables || []).length > 0 || (a.adjustments || []).length > 0 || a.finalValue != null || (a.photos || []).length > 0;
-      if (hasWork && !(await confirmModal({ title: "Start new appraisal", message: "Start a new appraisal? Current working data will be reset.", confirmLabel: "Start new" }))) return;
-      state.appraisal = freshAppraisal();
-      state.appraisal.comparables = sampleComparables(state.appraisal);
-      save(); render(); toast("New appraisal started — name it to autosave");
+    const list = $("#ap-list");
+    if (list) list.addEventListener("click", e => {
+      const row = e.target.closest("[data-load-appr]"); if (!row) return;
+      const id = row.getAttribute("data-load-appr"), sv = state.appraisals.find(x => x.id === id);
+      if (a.id !== id) { apprKeep(); if (!sv) return; state.appraisal = normalizeAppraisal(JSON.parse(JSON.stringify(sv))); }
+      const done = DESK.apprDone(apprFacts(state.appraisal)), next = DESK.APPR_STEPS.find(s => !done[s[0]]);
+      state.apprOpen = true; state.apprComp = ""; state.appraisalTab = next ? next[0] : "report";
+      save(); render(); window.scrollTo(0, 0);
     });
+    $$("#content [data-rm-appr]").forEach(b => b.addEventListener("click", async () => {
+      if (!(await confirmModal({ title: "Delete this appraisal?", message: apprTitle(a) + " and all its figures and photos will be gone.", danger: true, confirmLabel: "Delete" }))) return;
+      state.appraisals = state.appraisals.filter(x => x.id !== a.id);
+      state.appraisal = null; state.apprOpen = false;
+      save(); render(); toast("Deleted");
+    }));
+    $$("#content #ap-reset").forEach(b => b.addEventListener("click", () => { apprKeep(); apprStart(); save(); render(); window.scrollTo(0, 0); if (!touchScreen()) $("#ap-name").focus(); }));
 
     // Property details form (independent of New Investment wizard)
     const pd0 = a.propertyDetails || {};
@@ -9212,7 +8853,7 @@ premise: "Fee Simple / As Improved",
         });
         a.updatedAt = now;
         appraisalAudit(a.photos.length - added.length ? "Property photos updated (" + a.photos.length + " total)" : "Property photos attached (" + added.length + ")");
-        save(); render(); toast(a.photos.length + " photo(s) attached", "ok");
+        save(); render();
       });
     });
     $("#ap-photo-grid") && $("#ap-photo-grid").addEventListener("click", async ev => {
@@ -9222,15 +8863,15 @@ premise: "Fee Simple / As Improved",
       const ph = a.photos.find(x => x.id === id);
       if (!ph) return;
       if (btn.hasAttribute("data-photo-rm")) {
-        if (!(await confirmModal({ title: "Remove photo", message: "Remove this photo? It will be dropped from the report Addenda.", danger: true, confirmLabel: "Remove" }))) return;
+        if (!(await confirmModal({ title: "Delete this photo?", message: "It leaves the report too.", danger: true, confirmLabel: "Delete" }))) return;
         a.photos = a.photos.filter(x => x.id !== id);
         if (ph.cover && a.photos.length) a.photos[0].cover = true;
         a.updatedAt = Date.now();
-        save(); render(); toast("Photo removed", "err");
+        save(); render();
       } else {
         a.photos.forEach(x => { x.cover = x.id === id; });
         a.updatedAt = Date.now();
-        save(); render(); toast("Cover photo set");
+        save(); render();
       }
     });
     $("#ap-photo-grid") && $("#ap-photo-grid").addEventListener("input", ev => {
@@ -9277,7 +8918,7 @@ premise: "Fee Simple / As Improved",
       if (inp) inp.value = a.cost.depPhysical;
       appraisalAudit("Physical depreciation suggested: EA " + a.cost.bldgAge + " / EL " + a.cost.econLife + " (" + a.cost.condRating + ") → " + a.cost.depPhysical + "%.");
       save(); recalcApproaches();
-      toastHtml("Suggested physical depreciation: <b>" + a.cost.depPhysical + "%</b>");
+      toast("Wear set to " + a.cost.depPhysical + "%");
     });
     const condEl = $("#apc-cond");
     if (condEl) condEl.addEventListener("change", () => { a.cost.condRating = condEl.value; a.updatedAt = Date.now(); save(); });
@@ -9305,10 +8946,10 @@ premise: "Fee Simple / As Improved",
       if (btn) btn.addEventListener("click", () => {
         const res = appraisalRes();
         const live = key === "sales" ? (res ? res.sales.indicated : null) : key === "cost" ? (res ? res.cost.indicated : null) : (res && res.income ? res.income.indicated : null);
-        if (live == null) { toast("No computed value to save for the " + APPROACH_TITLES[key], "err"); return; }
+        if (live == null) { toast("There is no figure yet. Fill in the numbers above", "err"); return; }
         a.approachResults[key] = { finalValue: Math.round(live), at: Date.now() };
         appraisalAudit("Final Value — " + APPROACH_TITLES[key] + " saved at " + C.money(Math.round(live)) + " (recalculated)");
-        save(); render(); toast("Final Value saved — " + APPROACH_TITLES[key]);
+        save(); render();
       });
       const inp = $("#ap-fv-" + key + "-input");
       if (inp) inp.addEventListener("input", () => {
@@ -9317,7 +8958,7 @@ premise: "Fee Simple / As Improved",
         a.approachResults[key].at = Date.now();
         save();
         const at = $("#ap-fv-" + key + "-at");
-        if (at) at.textContent = a.approachResults[key].finalValue != null && !isNaN(a.approachResults[key].finalValue) ? "Saved " + new Date().toLocaleString() : "Not yet saved";
+        if (at) { at.textContent = apprFV(a, key) != null ? "Saved just now." : "Press Use it, or type your own figure."; const big = at.parentElement.querySelector("b"); if (big && apprFV(a, key) != null) big.textContent = "You use " + C.money(apprFV(a, key)); }
       });
     });
 
@@ -9325,24 +8966,24 @@ premise: "Fee Simple / As Improved",
     const aiRec = $("#ap-ai-rec");
     if (aiRec) aiRec.addEventListener("click", () => {
       const res = appraisalRes();
-      if (!res) { toast("Compute approaches first", "err"); return; }
+      if (!res) { toast("Add homes or costs first", "err"); return; }
       a.reconciliationNotes = C.appraisalReconcileDraft(res, a);
       appraisalAudit("AI-drafted reconciliation notes generated (advisory)");
-      save(); render(); toast("AI draft inserted — advisory only, appraiser must revise");
+      save(); render(); toast("Draft written. Read it and make it your own");
     });
     const confirmBtn = $("#ap-confirm");
     if (confirmBtn) confirmBtn.addEventListener("click", () => {
-      if (!a.name || !a.name.trim()) { toast("Give the appraisal a name (Setup tab) before confirming the final value opinion", "err"); return; }
+      apprKeep();
       const single = C.num(($("#ap-final") || {}).value);
       const lo = C.num(($("#ap-final-min") || {}).value);
       const hi = C.num(($("#ap-final-max") || {}).value);
       if (single > 0) { a.finalValue = single; a.finalMin = null; a.finalMax = null; }
       else if (lo > 0 && hi > 0) { a.finalValue = Math.round((lo + hi) / 2); a.finalMin = lo; a.finalMax = hi; }
-      else { toast("Enter a single final value or a low–high range", "err"); return; }
+      else { toast("Type the final value first", "err"); return; }
       a.finalConfirmed = true; a.confirmedBy = currentUser ? (currentUser.name || currentUser.email) : "appraiser"; a.confirmedAt = Date.now();
       if (a.status !== "Certified") a.status = "Complete";
       appraisalAudit("Final value opinion CONFIRMED at " + C.money(a.finalValue) + " by " + a.confirmedBy + " — status Complete");
-      save(); render(); toast("Final value opinion confirmed — status Complete, logged to audit trail");
+      save(); render(); toast("Final value set");
     });
     const unconfirm = $("#ap-unconfirm");
     if (unconfirm) unconfirm.addEventListener("click", () => {
@@ -9359,7 +9000,7 @@ premise: "Fee Simple / As Improved",
       const r10 = v => v == null ? null : Math.round(v / 10000) * 10000;
       a.finalValue = r10(a.finalValue); a.finalMin = r10(a.finalMin); a.finalMax = r10(a.finalMax);
       appraisalAudit("Final value figures rounded to nearest ₱10,000.");
-      save(); render(); toast("Rounded to nearest ₱10k");
+      save(); render();
     });
 
     // Report / certification
@@ -9373,33 +9014,27 @@ premise: "Fee Simple / As Improved",
     if (xlsCalc) xlsCalc.addEventListener("click", appraisalExportCalc);
     const stReview = $("#ap-status-review");
     if (stReview) stReview.addEventListener("click", () => {
-      if (!a.name || !a.name.trim()) { toast("Give the appraisal a name before reviewing", "err"); return; }
-      if (a.status === "Certified") { toast("Certified appraisal cannot return to Under Review — unlock first", "err"); return; }
-      a.status = "Under Review"; appraisalAudit("Status changed to Under Review"); save(); render(); toast("Status → Under Review");
+      apprKeep();
+      if (a.status === "Certified") return;
+      a.status = "Under Review"; appraisalAudit("Status changed to Under Review"); save(); render(); toast("Marked as being checked");
     });
     const stCert = $("#ap-status-cert");
     if (stCert) stCert.addEventListener("click", () => {
-      const msg = $("#ap-cert-msg");
-      if (!a.name || !a.name.trim()) { msg.innerHTML = '<div class="notice-banner warn">' + icon("shield", 14) + ' <span>Cannot certify: give the appraisal a name first (Setup tab).</span></div>'; return; }
-      if (!a.finalConfirmed) { msg.innerHTML = '<div class="notice-banner warn">' + icon("shield", 14) + ' <span>Cannot certify: the final value opinion has not been confirmed. Confirm it in the Reconciliation tab first.</span></div>'; return; }
-      if (!a.cert.appraiserName || !a.cert.prcNo || !a.cert.ptrNo) { msg.innerHTML = '<div class="notice-banner warn">' + icon("shield", 14) + ' <span>Cannot certify: appraiser name, PRC License No., and PTR No. must be filled for manual sign-off.</span></div>'; return; }
+      const msg = $("#ap-cert-msg"), miss = DESK.apprMissing(apprFacts(a));
+      if (miss.length) { msg.innerHTML = apprMissingHTML(miss); msg.firstChild.classList.add("is-late"); msg.querySelectorAll("[data-atab-go]").forEach(b => b.addEventListener("click", () => goStep(b.getAttribute("data-atab-go")))); toast(DESK.plural(miss.length, "thing is", "things are") + " still missing", "err"); return; }
       a.status = "Certified";
       appraisalAudit("Marked CERTIFIED — signed off by " + a.cert.appraiserName + " (PRC " + a.cert.prcNo + ", PTR " + a.cert.ptrNo + ") on " + (a.cert.date || new Date().toLocaleDateString()));
       save(); render();
-      msg.innerHTML = '<div class="notice-banner">' + icon("check", 14) + ' <span>Certified. Sign-off event logged to the audit trail with user, timestamp, and license number.</span></div>';
+      toast("Marked as signed");
     });
   }
 
   function updateAdjTotals() {
-    const a = activeAppraisal();
-    const comps = (a.comparables || []).filter(c => C.num(c.lotArea, 0) > 0);
-    comps.forEach((c, i) => {
-      const cells = a.adjustments.filter(x => x.comparableId === c.id);
-      const total = cells.reduce((s, x) => s + C.num(x.value, 0), 0);
-      const adjPsm = C.num(c.lotArea, 1) > 0 ? C.num(c.price, 0) * (1 + total / 100) / C.num(c.lotArea, 1) : 0;
-      const row = $$("#content .adj-grid tr.totals td")[i + 1];
-      if (row) row.innerHTML = "<b>" + C.pct(total / 100) + "</b><div class='dim tiny'>" + C.money(adjPsm) + "/sqm adj.</div>";
+    const a = activeAppraisal(), cells = $$("#content .adj-grid tr.totals td"), res = appraisalRes(), box = $("[data-adj-value]");
+    (a.comparables || []).filter(c => C.num(c.lotArea, 0) > 0 && C.num(c.price, 0) > 0).forEach((c, i) => {
+      if (cells[i + 1]) cells[i + 1].innerHTML = apprNetHTML(c, a.adjustments.filter(x => x.comparableId === c.id).reduce((s, x) => s + C.num(x.value, 0), 0));
     });
+    if (box && res) box.innerHTML = apprSalesWords(res);
   }
 
   /* ================= PMS (Property Management) ================= */
@@ -12435,7 +12070,7 @@ premise: "Fee Simple / As Improved",
     return { region: "", province: "" };
   }
   function clearMarketResults(query) {
-    state.market = { query, results: [], sources: [], total: 0 };
+    state.market = { stores: (state.market || {}).stores, query, results: [], sources: [], total: 0 };
     save(); render();
   }
   function facebookMarketplaceUrl(query) {
@@ -13199,93 +12834,50 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     }
   }
 
+  const marketBusy = { homes: false };
+  /* Region, then province, then town. The next list shows once the one before it is chosen. */
+  function placePicks(pre, q) {
+    const region = q.region || "", province = q.province || "", opt = (x, now) => '<option value="' + esc(x) + '"' + (x === now ? " selected" : "") + ">" + esc(x) + "</option>";
+    const box = (id, label, all, list, now, off) => '<div class="field"' + (off ? " hidden" : "") + '><label for="' + pre + id + '">' + label + '</label><select class="input" id="' + pre + id + '"><option value="">' + all + "</option>" + list.map(x => opt(x, now)).join("") + "</select></div>";
+    return box("region", "Region", "Everywhere", D.regionNames(), region) + box("province", "Province", "All of it", region ? D.provincesFor(region) : [], province, !region) + box("city", "City or town", "All of them", region && province ? D.citiesFor(region, province) : [], q.city || "", !province);
+  }
   function renderMarketScan() {
-    const st = state.market || {};
-    const q = st.query || {};
-    const savedLocation = q.region ? { region: q.region, province: q.province || "" } : marketLocationForCity(q.city || "");
-    const region = savedLocation.region;
-    const province = savedLocation.province;
-    const cities = region && province ? D.citiesFor(region, province) : [];
-    let html = '<div class="hero"><div><h1>Market Scan</h1><p>Search for-sale / for-rent listings across property portals and social sources.</p></div></div>';
-    html += '<div class="notice-banner">' + icon("search", 14) + ' <span>Live sources (DotProperty.com.ph, MyProperty.ph, OnePropertee, Carousell Philippines, Web Search, and publicly indexed Facebook posts) are fetched on demand by the hosted <b>Market Scan</b> service. Login-gated or private content is reported separately. Always verify a listing before transacting.</span></div>';
-    if (st.error) {
-      html += '<div class="notice-banner err">' + icon("pin", 14) + ' <span>Market Scan backend not reachable' + ((location.hostname === "localhost" || location.hostname === "127.0.0.1") ? " — run <b>market-scan\\start_market_scan.cmd</b> for the local scraper, or scans fall back to the hosted service" : "") + '. Please try again in a moment.</span></div>';
-    }
-    html += '<div class="card card-pad mt-16 ms-filters"><div class="row" style="gap:12px;align-items:end">' +
-      '<div class="field col-2"><label>Region</label><select class="input" id="ms-region"><option value="">All regions</option>' + D.regionNames().map(x => '<option value="' + esc(x) + '"' + (x === region ? " selected" : "") + '>' + esc(x) + '</option>').join("") + '</select></div>' +
-      '<div class="field col-2"><label>Province</label><select class="input" id="ms-province"' + (region ? "" : " disabled") + '><option value="">' + (region ? "All provinces" : "Select a region first") + '</option>' + (region ? D.provincesFor(region).map(x => '<option value="' + esc(x) + '"' + (x === province ? " selected" : "") + '>' + esc(x) + '</option>').join("") : "") + '</select></div>' +
-      '<div class="field col-2"><label>City / Municipality</label><select class="input" id="ms-city"' + (province ? "" : " disabled") + '><option value="">' + (province ? "All cities / municipalities" : "Select a province first") + '</option>' + cities.map(x => '<option value="' + esc(x) + '"' + (x === (q.city || "") ? " selected" : "") + '>' + esc(x) + '</option>').join("") + '</select></div>' +
-      '<div class="field col-2"><label>Property Type</label><select class="input" id="ms-type">' + MS_TYPES.map(t => '<option value="' + esc(t) + '"' + (t === (q.type || "") ? " selected" : "") + '>' + (t || "All types") + '</option>').join("") + '</select></div>' +
-      '<div class="field col-2"><label>Mode</label><select class="input" id="ms-mode">' + '<option value="sale"' + ((q.mode || "sale") === "sale" ? " selected" : "") + '>For Sale</option><option value="rent"' + ((q.mode || "sale") === "rent" ? " selected" : "") + '>For Rent</option></select></div>' +
-      '<div class="field col-2"><button class="btn btn-primary" id="ms-run" style="width:100%">' + icon("search", 15) + ' Run Search</button></div>' +
-      '<div class="field col-2"><button type="button" class="btn btn-ghost" id="ms-clear" style="width:100%" title="Reset filters and clear results">' + icon("trash", 15) + ' Clear</button></div>' +
-      '<div class="field col-12"><a class="btn btn-ghost btn-sm" id="ms-facebook-search" href="' + facebookMarketplaceUrl({ type: q.type || "", mode: q.mode || "sale", city: q.city || "" }) + '" target="_blank" rel="noopener">' + icon("share", 14) + ' Open Facebook Marketplace</a><span class="field-hint" style="margin-left:8px">Opens Facebook’s own search in a new tab. Sign in to Facebook to see Marketplace and private/group posts.</span></div>' +
-      '</div><div class="row mt-16" style="gap:12px;align-items:end">' +
-      '<div class="field col-2"><label>Min Price (₱)</label><input class="input input-num" id="ms-minp" value="' + esc(q.minPrice || "") + '"></div>' +
-       '<div class="field col-2"><label>Max Price (₱)</label><input class="input input-num" id="ms-maxp" value="' + esc(q.maxPrice || "") + '"></div>' +
-       '<div class="field col-2"><label>Min Area (sqm)</label><input class="input input-num" id="ms-mina" value="' + esc(q.minArea || "") + '"></div>' +
-       '<div class="field col-2"><label>Min Bedrooms</label><input class="input input-num" id="ms-minb" value="' + esc(q.minBeds || "") + '"></div>' +
-       '<div class="field col-2"><label>Max Results <span class="dim tiny">(≤500)</span></label><input class="input input-num" id="ms-max" min="5" max="500" value="' + (q.maxResults || 60) + '"></div>' +
-       '<div class="field col-2"><label class="ms-chk"><input type="checkbox" id="ms-live"' + (q.live === false ? "" : " checked") + '> Include live web sources</label></div>' +
-      '</div></div>';
-    html += '<div id="market-status" class="mt-16"></div>';
-    html += marketStoresCardHtml();
-    html += marketIndexCardHtml();
-    html += '<div id="market-results" class="mt-16">' + (st.results && st.results.length ? marketResultsHtml(st) : marketEmptyHtml()) + '</div>';
+    const part = ["homes", "stores", "prices"].indexOf(state.marketPart) >= 0 ? state.marketPart : "homes";
     ensureMarketIndex();
-    return html;
+    return '<div class="hero"><div><h1>Market search</h1><p></p></div></div><div class="office-clients" data-market-part="' + part + '">' +
+      recordsPaint().shows("What to look for", "data-market-show", part, [["homes", "Homes for sale or rent", null], ["stores", "Stores nearby", null], ["prices", "Price a square metre", null]]) +
+      (part === "stores" ? marketStoresCardHtml() : part === "prices" ? marketIndexCardHtml() : marketHomesHtml()) + "</div>";
+  }
+  function marketHomesHtml() {
+    const st = state.market || {}, q = st.query || {}, where = q.region ? q : Object.assign({}, q, marketLocationForCity(q.city || ""));
+    const num = (id, label, v) => '<div class="field"><label for="' + id + '">' + label + '</label><input class="input" id="' + id + '" type="text" inputmode="numeric" value="' + esc(v || "") + '"></div>';
+    const extra = ["minPrice", "maxPrice", "minArea", "minBeds"].filter(k => q[k] > 0).length + (q.live === false ? 1 : 0);
+    const what = '<div class="field"><label for="ms-mode">For</label><select class="input" id="ms-mode"><option value="sale">Sale</option><option value="rent"' + (q.mode === "rent" ? " selected" : "") + '>Rent</option></select></div><div class="field"><label for="ms-type">Kind</label><select class="input" id="ms-type">' + MS_TYPES.map(t => '<option value="' + esc(t) + '"' + (t === (q.type || "") ? " selected" : "") + ">" + (t || "Any") + "</option>").join("") + "</select></div>";
+    return '<form class="ms-filters office-form" data-ms-form><div class="office-find-row">' + what + placePicks("ms-", where) + '<button type="submit" class="btn btn-primary" id="ms-run"' + (marketBusy.homes ? " disabled" : "") + ">" + icon("search", 16) + " Search</button></div>" +
+      clientsPaint().fold("More choices" + (extra ? " (" + extra + " set)" : ""), '<div class="office-find-row">' + num("ms-minp", "Lowest price", q.minPrice) + num("ms-maxp", "Highest price", q.maxPrice) + num("ms-mina", "Smallest area, sqm", q.minArea) + num("ms-minb", "Bedrooms or more", q.minBeds) + num("ms-max", "Stop after this many", q.maxResults || 60) + "</div>" +
+        '<label class="ms-chk"><input type="checkbox" id="ms-live"' + (q.live === false ? "" : " checked") + "> Look on the websites now, not only in our saved copy</label>" +
+        '<div class="office-buttons"><button type="button" class="btn btn-ghost" id="ms-clear">Clear everything</button><a class="btn btn-ghost" id="ms-facebook-search" href="' + facebookMarketplaceUrl({ type: q.type || "", mode: q.mode || "sale", city: q.city || "" }) + '" target="_blank" rel="noopener">' + icon("share", 14) + " Same search on Facebook Marketplace</a></div>", !!state.marketMore, "data-ms-more") + "</form>" +
+      '<div id="market-status" role="status">' + (marketBusy.homes ? '<div class="office-now" data-ms-busy><b>Looking on the websites</b><p>This can take up to 40 seconds. You can leave this page and come back.</p></div>'
+        : st.error ? '<div class="office-now is-late" data-ms-failed><b>The search did not work</b><p>The search service did not answer. Check your internet, then press Search again.</p></div>' : "") + "</div>" +
+      '<div id="market-results">' + (marketBusy.homes || st.error ? "" : st.ranAt || (st.results && st.results.length) ? marketResultsHtml(st) : marketEmptyHtml()) + "</div>";
   }
 
   function marketEmptyHtml() {
-    return '<div class="card card-pad empty">' + icon("search", 50) + '<h3>Run a market scan</h3><p>Set your filters and press <b>Run Search</b> to pull live listings from DotProperty.com.ph, MyProperty.ph and web search. Live median benchmarks are built automatically from the real listings each scan observes.</p><div class="row" style="justify-content:center;margin-top:10px"><button class="btn btn-primary" data-run-market="1">' + icon("search", 15) + ' Run Search</button></div></div>';
+    return clientsPaint().empty("See what others are asking", "Choose a kind and a place, then press Search. It looks on DotProperty, MyProperty, OnePropertee, Carousell and public Facebook posts.");
   }
 
-  const STORE_CATS = [["", "All categories"], ["convenience", "Convenience Store"], ["grocery", "Grocery Store"], ["mini", "Mini Store"]];
-  const STORE_CAT_LABEL = { convenience: "Convenience", grocery: "Grocery", mini: "Mini" };
-  function marketStoreLocText(q) {
-    if (q.city) return q.city + (q.province ? " (" + q.province + ")" : "") + (q.region ? " · " + q.region : "");
-    if (q.province) return q.province + (q.region ? " · " + q.region : "");
-    if (q.region) return q.region + " (all cities)";
-    return "All cities (no location filter set)";
-  }
+  const STORE_CATS = [["", "All stores"], ["convenience", "Convenience stores"], ["grocery", "Groceries"], ["mini", "Mini groceries"]];
+  const STORE_CAT_LABEL = { convenience: "Convenience store", grocery: "Grocery", mini: "Mini grocery" };
+  function marketStoreLocText(q) { return q.city || q.province || q.region || "the whole country"; }
   function marketStoresCardHtml() {
-    const st = state.market || {};
-    const q = st.query || {};
-    const sq = (st.stores && st.stores.q) || {};
-    const def = (sq && (sq.region !== undefined || sq.city !== undefined)) ? sq : q;
-    const region = def.region || "";
-    const province = def.province || "";
-    const city = def.city || "";
-    const provinces = region ? D.provincesFor(region) : [];
-    const cities = region && province ? D.citiesFor(region, province) : [];
-    const catSel = sq.cat || "";
-    const minB = sq.minBranches != null ? sq.minBranches : 3;
-    const hasResults = !!(st.stores && st.stores.data && !st.stores.loading);
-    const ftText = (st.stores && st.stores.text) || "";
-    let html =
-      '<div class="card card-pad mt-16" id="ms-stores-card">' +
-      '<div class="row spread mb-4"><h3 style="margin:0">Store Locator</h3><span class="badge gold">Live · OpenStreetMap</span></div>' +
-      '<div class="dim tiny mb-8">Filters: pick a location, category, and minimum branch count. Real geocoded records come from OpenStreetMap — chains appear only when they reach the minimum branch count, so nothing is ever fabricated.</div>' +
-      '<div class="row ms-stores-controls" style="gap:12px;align-items:end">' +
-      '<div class="field col-2"><label>Region</label><select class="input" id="ms-stores-region"><option value="">All regions</option>' + D.regionNames().map(x => '<option value="' + esc(x) + '"' + (x === region ? " selected" : "") + '>' + esc(x) + '</option>').join("") + '</select></div>' +
-      '<div class="field col-2"><label>Province</label><select class="input" id="ms-stores-province"' + (region ? "" : " disabled") + '><option value="">' + (region ? "All provinces" : "Select a region first") + '</option>' + (region ? provinces.map(x => '<option value="' + esc(x) + '"' + (x === province ? " selected" : "") + '>' + esc(x) + '</option>').join("") : "") + '</select></div>' +
-      '<div class="field col-2"><label>City / Municipality</label><select class="input" id="ms-stores-city"' + (province ? "" : " disabled") + '><option value="">' + (province ? "All cities / municipalities" : "Select a province first") + '</option>' + cities.map(x => '<option value="' + esc(x) + '"' + (x === city ? " selected" : "") + '>' + esc(x) + '</option>').join("") + '</select></div>' +
-      '<div class="field col-2"><label>Category</label><select class="input" id="ms-stores-cat">' + STORE_CATS.map(c => '<option value="' + c[0] + '"' + (c[0] === catSel ? " selected" : "") + '>' + c[1] + '</option>').join("") + '</select></div>' +
-      '<div class="field col-2"><label>Min branches</label><input class="input input-num" id="ms-stores-minb" type="number" min="0" step="1" aria-label="Minimum branches" title="Chains with fewer mapped branches are hidden but listed under Coverage." value="' + minB + '"><div class="field-hint">At/above this, chains are listed; below it they show under Coverage.</div></div>' +
-      '<div class="field col-2"><button class="btn btn-primary" id="ms-stores-run" style="width:100%">' + icon("search", 15) + ' Find stores</button></div>' +
-      '</div>' +
-      '<div class="mt-12" id="ms-stores-status" role="status" aria-live="polite"></div>' +
-      (hasResults ? '<div class="row mt-12" style="gap:8px;align-items:center">' +
-        '<div class="grow"><input class="input" id="ms-stores-q" type="text" aria-label="Filter branch results" placeholder="Filter branch results — type a name or address…" value="' + esc(ftText) + '"></div>' +
-        '<button class="btn btn-ghost btn-sm" id="ms-stores-qclear">' + icon("x", 13) + ' Clear</button></div>' +
-        '<div class="dim tiny mt-8" id="ms-stores-match" aria-live="polite"></div>' : "") +
-      '<div class="mt-12" id="ms-stores-results">' +
-      (hasResults ? marketStoresResultsHtml(st.stores.data, st.stores.q)
-        : (st.stores && st.stores.error && !st.stores.loading ? '<div class="notice-banner err">' + icon("alert", 14) + ' <span>Store lookup failed: ' + esc(st.stores.error) + '</span></div>'
-          : (st.stores && st.stores.dirty && !st.stores.loading ? '<div class="notice-banner">' + icon("pin", 14) + ' <span>Location or filters changed — press <b>Find stores</b> to load matching chains.</span></div>' : ""))) +
-      '</div>' +
-      '</div>';
-    return html;
+    const st = (state.market || {}).stores || {}, sq = st.q || {}, q = sq.region !== undefined || sq.city !== undefined ? sq : (state.market || {}).query || {};
+    const has = !!(st.data && !st.loading), least = sq.minBranches != null ? sq.minBranches : 3;
+    return '<div id="ms-stores-card"><form class="ms-stores-controls office-form" data-ms-stores-form><div class="office-find-row"><div class="field"><label for="ms-stores-cat">Kind of store</label><select class="input" id="ms-stores-cat">' + STORE_CATS.map(c => '<option value="' + c[0] + '"' + (c[0] === (sq.cat || "") ? " selected" : "") + ">" + c[1] + "</option>").join("") + "</select></div>" + placePicks("ms-stores-", q) +
+      '<div class="field"><label for="ms-stores-minb">Branches or more</label><input class="input" id="ms-stores-minb" type="number" inputmode="numeric" min="0" step="1" value="' + esc(least) + '"></div>' +
+      '<button type="submit" class="btn btn-primary" id="ms-stores-run"' + (st.loading ? " disabled" : "") + ">" + icon("search", 16) + " Find stores</button></div></form>" +
+      '<div id="ms-stores-status" role="status">' + (st.loading ? '<div class="office-now" data-stores-busy="' + (st.again ? "again" : "first") + '"><b>Looking for stores in ' + esc(marketStoreLocText(sq)) + "</b><p>The first time takes about 20 seconds. After that it is quick.</p></div>" : "") + "</div>" +
+      '<div id="ms-stores-results">' + (has ? marketStoresResultsHtml(st.data, sq, st.text || "") : st.loading ? "" : st.error ? '<div class="office-now is-late" data-stores-failed><b>The search did not work</b><p>The map service did not answer. Try again in a minute.</p></div>'
+        : clientsPaint().empty(st.dirty ? "Press Find stores to see them" : "Which chains are near", st.dirty ? "You changed the search, so the old list is gone." : "Choose a place. You get each chain, how many branches it has there, and where each one is.").replace("office-clear", 'office-clear" data-stores-ask="' + (st.dirty ? "changed" : "first"))) + "</div></div>";
   }
   function storesTouch(qPatch) {
     const cur = Object.assign({}, (((state.market || {}).stores) || {}).q || {});
@@ -13301,6 +12893,7 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     let total = 0, shown = 0;
     root.querySelectorAll("[data-sc-chain]").forEach(function (ch) {
       let rowShow = 0;
+      if (t && ch.tagName === "DETAILS") ch.open = true;
       ch.querySelectorAll(".ms-sc-branch").forEach(function (b) {
         total++;
         const ok = !t || b.textContent.toLowerCase().indexOf(t) !== -1;
@@ -13311,7 +12904,7 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
       shown += rowShow;
     });
     const mc = document.querySelector("#ms-stores-match");
-    if (mc) mc.textContent = t ? (shown + " of " + total + " branch rows match \u201C" + inp.value.trim() + "\u201D") : "";
+    if (mc) mc.textContent = t ? shown + " of " + total + " branches" : "";
   }
   function marketStoresRun(forceRefresh) {
     const st = state.market || {};
@@ -13324,10 +12917,8 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
       cat: $("#ms-stores-cat").value,
       minBranches: C.num($("#ms-stores-minb").value, 3)
     };
-    state.market = Object.assign({}, st, { stores: Object.assign({}, st.stores, { q: q, loading: true, at: Date.now() }) });
+    state.market = Object.assign({}, st, { stores: Object.assign({}, st.stores, { q: q, loading: true, again: refresh, at: Date.now() }) });
     save(); render();
-    const el = $("#ms-stores-status");
-    if (el) el.innerHTML = '<div class="notice-banner">' + icon("refresh", 14) + ' ' + (refresh ? "Refreshing " : "Looking up ") + 'real branch records for ' + esc(marketStoreLocText(q)) + '… first request takes ~10–20s, then it is cached for 24h.</div>';
     const qs = new URLSearchParams();
     qs.append("cat", q.cat);
     qs.append("minBranches", String(q.minBranches));
@@ -13338,7 +12929,7 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     msStoresFetch(qs.toString())
       .then(d => {
         if (!d || !d.ok) throw new Error((d && d.error) || "Backend error");
-        state.market = Object.assign({}, state.market, { stores: Object.assign({}, ((state.market || {}).stores) || {}, { q: q, data: d, loading: false, at: Date.now() }) });
+        state.market = Object.assign({}, state.market, { stores: Object.assign({}, ((state.market || {}).stores) || {}, { q: q, data: d, error: "", dirty: false, loading: false, at: Date.now() }) });
         save(); render();
       })
       .catch(err => {
@@ -13346,94 +12937,34 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
         save(); render();
       });
   }
-  function marketStoresResultsHtml(data, sq) {
-    if (data.error) return '<div class="notice-banner err">' + icon("alert", 14) + ' <span>Store lookup failed: ' + esc(data.error) + '</span></div>';
-    const chains = data.chains || [];
-    const cov = data.coverage || [];
-    if (!chains.length) {
-      const catLabel = (sq && sq.cat && STORE_CAT_LABEL[sq.cat]) || "store category";
-      const minReq = (sq && sq.minBranches >= 0 ? sq.minBranches : 3);
-      const qual = minReq > 0 ? " reaches <b>" + minReq + "+</b> mapped branches" : " has mapped branches";
-      const covTxt = cov.length ? cov.map(c => esc(c.name) + " (" + (c.status === "error" ? "scan failed" : c.foundBranches + " mapped") + ")").join(", ") : "";
-      return '<div class="notice-banner">' + icon("pin", 14) + ' <span>No <b>' + esc(catLabel.toLowerCase()) + '</b> chain in OpenStreetMap' + qual + ' for this location.' + (covTxt ? ' Checked: ' + covTxt + '.' : '') + ' Coverage varies by area and chain — try another city, lower the minimum, or use Refresh data.</span></div>';
-    }
-    const summary = '<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">' + chains.map(c => '<span class="badge green" title="' + esc(c.branchCountSource) + '">' + esc(c.name) + ' · ' + c.foundBranches + ' branch' + (c.foundBranches === 1 ? "" : "es") + '</span>').join("") + '</div>';
-    const covHtml = cov.length ? '<div class="dim tiny" style="margin-top:2px;margin-bottom:8px;line-height:1.9">Checked ' + cov.length + ' chain' + (cov.length === 1 ? "" : "s") + ' in OpenStreetMap — ' + cov.map(c => '<span class="badge ' + (c.status === "error" ? "red" : c.status === "found" ? "green" : "gold") + '" title="' + esc(c.branchCountSource) + '">' + esc(c.name) + ' · ' + c.foundBranches + ' ' + esc(c.status) + '</span>').join(" ") + '</div>' : "";
-    const iso = data.fetchedAt || "";
-    const when = (iso ? iso.replace("T", " ").replace("Z", " UTC").slice(0, 19) : "") || (data.today || "—");
-    const metaTxt = data.stale ? "Stale" : (data.cached ? "Cached" : (data.refreshed ? "Refreshed" : "Fresh scan"));
-    const freshNote = '<span class="badge ' + (data.stale ? "red" : (data.cached ? "gold" : "green")) + '" title="' + esc((data.warnings || []).join("\n")) + '">' + esc(metaTxt) + ' · observed ' + esc(when) + '</span>';
-    const refreshBtn = '<button class="btn btn-ghost btn-sm" id="ms-stores-refresh">' + icon("refresh", 13) + ' Refresh data</button>';
-    const warnHtml = (data.warnings || []).map(w => '<div class="dim tiny" style="margin-top:4px">' + esc(w) + '</div>').join("");
-    const list = chains.map(c =>
-      '<div class="card card-pad" style="margin-bottom:10px" data-sc-chain="' + esc(c.name) + '">' +
-      '<div class="row spread" style="align-items:center"><b>' + esc(c.name) + '</b><span class="dim tiny">' + esc(STORE_CAT_LABEL[c.category] || c.category) + ' · ' + c.foundBranches + ' branch' + (c.foundBranches === 1 ? "" : "es") + ' · ' + esc(c.branchCountSource) + '</span></div>' +
-      '<div class="ms-sc-branches" style="margin-top:8px;display:grid;gap:6px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">' +
-      c.branches.map(b =>
-        '<div class="ms-sc-branch" style="border:1px solid var(--line);border-radius:8px;padding:8px" data-sc-branch="1">' +
-        '<div class="mono" style="font-weight:700">' + esc(b.name) + '</div>' +
-        '<div class="dim tiny mt-4">' + esc(b.address) + '</div>' +
-        '<div class="row mt-8" style="gap:8px"><a class="btn btn-ghost btn-sm" href="' + esc(b.mapsUrl) + '" target="_blank" rel="noopener" data-sc-maps="1">' + icon("pin", 12) + ' Google Maps</a>' +
-        '<button class="btn btn-ghost btn-sm" data-ms-sc-map="1" data-embed="' + esc(b.embedUrl) + '" data-label="' + esc(b.name) + '">' + icon("map", 12) + ' Show map</button></div>' +
-        '<div class="ms-sc-map" style="display:none;margin-top:8px"></div></div>'
-      ).join("") +
-      '</div></div>'
-    ).join("");
-    return (data.stale ? '<div class="notice-banner err">' + icon("alert", 14) + ' <span>Last refresh failed — showing last known good data from ' + esc(when) + '.</span></div>' : "") +
-      summary +
-      covHtml +
-      '<div class="row mt-8" style="gap:10px;align-items:center">' + freshNote + refreshBtn + '</div>' +
-      warnHtml +
-      '<div class="dim tiny mb-8">Branch records: OpenStreetMap (Nominatim) · counts reflect what is mapped, so a zero result means no mapped branches — not proof a chain is absent. Each branch opens in Google Maps.</div>' + list;
+  function marketStoresResultsHtml(data, sq, text) {
+    const chains = data.chains || [], cov = data.coverage || [], least = sq && sq.minBranches >= 0 ? sq.minBranches : 3, place = marketStoreLocText(sq || {});
+    const read = data.stale ? "stale" : data.cached ? "saved" : data.refreshed ? "again" : "now", when = data.fetchedAt ? officeWhen(data.fetchedAt) : data.today || "";
+    const checked = cov.length ? clientsPaint().fold("The " + DESK.plural(cov.length, "chain") + " we looked for", '<ul class="office-ranks">' + cov.map(c => '<li data-cov="' + esc(c.name) + '" data-cov-status="' + esc(c.status) + '"><div><b>' + esc(c.name) + "</b>" + (c.status === "error" ? "<span>The map service did not answer for this one</span>" : c.foundBranches && c.foundBranches < least ? "<span>Fewer than you asked for</span>" : "") + "</div><b>" + (c.status === "error" ? "" : c.foundBranches || "None") + "</b></li>").join("") + "</ul>") : "";
+    const about = '<p class="office-row-sub" data-store-read="' + read + '">' + (data.stale ? "The new search failed, so this is the list from " : "List from ") + esc(when) + '. <button type="button" class="office-more" id="ms-stores-refresh">Look again</button></p>' + "<p>These come from OpenStreetMap, a free map people fill in. A branch can be missing there, so none on the list is not proof that there is none.</p>";
+    if (!chains.length) return '<div data-stores-none>' + clientsPaint().empty("No chain with " + DESK.plural(least, "branch", "branches") + " or more in " + place, "Lower the number of branches, or choose another place.") + checked + about + "</div>";
+    return '<h2>' + DESK.plural(chains.length, "chain") + " in " + esc(place) + '</h2><div class="office-find-row"><div class="field is-wide"><label for="ms-stores-q">Find a branch by name or street</label><input class="input" id="ms-stores-q" type="search" value="' + esc(text) + '"></div></div><p id="ms-stores-match" aria-live="polite"></p>' +
+      chains.map((c, i) => '<details class="office-fold ms-chain" data-sc-chain="' + esc(c.name) + '" data-branches="' + c.foundBranches + '"' + (i ? "" : " open") + "><summary><span>" + esc(c.name) + "</span><b>" + DESK.plural(c.foundBranches, "branch", "branches") + '</b></summary><ul class="office-ranks">' + c.branches.map(b =>
+        '<li class="ms-sc-branch" data-sc-branch="1"><div><b>' + esc(b.name) + "</b><span>" + esc(b.address) + '</span></div><div class="office-buttons"><button type="button" class="btn btn-ghost" data-ms-sc-map="1" data-embed="' + esc(b.embedUrl) + '" data-label="' + esc(b.name) + '">Show map</button><a class="btn btn-ghost" href="' + esc(b.mapsUrl) + '" target="_blank" rel="noopener" data-sc-maps="1">Google Maps</a></div><div class="ms-sc-map" hidden></div></li>').join("") + "</ul></details>").join("") + checked + about;
   }
 
   function marketResultsHtml(st) {
-    const srcs = st.sources || [];
-    let chips = '<div class="row" style="gap:8px;flex-wrap:wrap">' + srcs.map(s => {
-      const cls = s.status === "ok" ? "green" : (s.status === "error" ? "red" : "gold");
-      const ic = s.status === "ok" ? "check" : (s.status === "error" ? "trash" : "pin");
-      const note = s.status === "ok" ? (s.count + " found") : s.status;
-      return '<span class="badge ' + cls + '" title="' + esc(s.error || (s.status + " source")) + '">' + icon(ic, 11) + ' ' + esc(s.label) + ' · ' + esc(note) + '</span>';
-    }).join("") + '</div>';
-    const rowCounts = {};
-    (st.results || []).forEach(l => { const k = l.source || "?"; rowCounts[k] = (rowCounts[k] || 0) + 1; });
-    chips += '<div class="row" style="gap:6px;align-items:center;margin-top:4px">' +
-      (st.cached
-        ? '<span class="badge gold" title="Served from the Market Scan cache; a live refresh may be running in the background">Cached · observed ' + esc((st.cachedAt || "").replace("T", " ").replace("Z", " UTC").slice(0, 19)) + '</span>'
-        : '<span class="badge green" title="Fresh result from a live scan">Live scan</span>') +
-      '</div>';
-    chips += '<div class="row" style="align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap">' +
-      '<label class="dim tiny">Source:</label>' +
-      '<select class="input" id="ms-source" style="max-width:280px">' +
-      '<option value="">All sources</option>' +
-      srcs.filter(s => s.status === "ok" && rowCounts[s.name] > 0).map(s => '<option value="' + esc(s.name) + '"' + (((st.query || {}).msSource || "") === s.name ? " selected" : "") + '>' + esc(s.label) + ' (' + rowCounts[s.name] + ')</option>').join("") +
-      '</select>' +
-      '<div class="dim tiny">' + (st.total || 0) + ' matched · showing ' + (st.results ? st.results.length : 0) + ' · ' + (st.elapsedMs != null ? st.elapsedMs + "ms" : "") + '</div><span class="grow"></span><button class="btn btn-ghost btn-sm" data-ms-export>' + icon("download", 13) + ' Export CSV</button></div>';
-    const cards = st.results.map((l, i) => {
-      const area = l.lotArea || l.floorArea;
-      const perSqm = l.pricePerSqm ? '<div class="dim tiny">' + C.money(l.pricePerSqm) + '/sqm</div>' : "";
-      const modeWord = l.mode === "rent" ? "For Rent" : "For Sale";
-      const listingUrl = safeHttpsUrl(l.url);
-      const thumb = l.image
-        ? '<div class="ms-thumb"><img src="' + esc(l.image) + '" loading="lazy" alt="" onerror="var t=this.closest(\'.ms-thumb\'); if(t){t.style.display=\'none\';}"></div>'
-        : "";
-      const metaChips = marketMetaChips(l);
-      return '<article class="ms-card">' + thumb + '<div class="ms-top"><div class="grow">' +
-        (listingUrl ? '<a href="' + esc(listingUrl) + '" target="_blank" rel="noopener" class="ms-title">' + esc(l.title) + '</a>' : '<div class="ms-title">' + esc(l.title) + '</div>') +
-        '<div class="dim tiny mt-4">' + esc(l.sourceLabel || l.source || "") + ' · ' + esc(l.city || "") + ' · ' + esc(l.propertyType || "—") + ' · ' + modeWord + '</div>' +
-        (metaChips ? '<div class="ms-chips">' + metaChips + '</div>' : "") +
-        '</div><div class="ms-price">' + (l.price ? C.money(l.price) : "—") + perSqm + '</div></div>' +
-        '<div class="ms-meta">' +
-        (l.bedrooms ? '<span>' + icon("home", 12) + ' ' + l.bedrooms + ' BR</span>' : "") +
-        (l.bathrooms ? '<span>' + icon("home", 12) + ' ' + l.bathrooms + ' Bath</span>' : "") +
-        (area ? '<span>' + C.numFmt(area) + ' sqm</span>' : "") +
-        (l.verified ? '<span class="badge green">Verified</span>' : "") +
-        '</div><div class="ms-foot"><button class="btn btn-ghost btn-sm" data-ms-comp="' + i + '">' + icon("scale", 13) + ' Add to Appraisal comparables</button>' +
-        '<button class="btn btn-ghost btn-sm" data-ms-save="' + i + '" title="Save to Listings">' + icon("plus", 13) + ' Save</button></div>' +
-        (l.description ? '<div class="dim tiny ms-desc">' + esc(l.description.slice(0, 150)) + (l.description.length > 150 ? "…" : "") + '</div>' : "") +
-        '</article>';
+    const sites = st.sources || [], by = {};
+    (st.all || st.results || []).forEach(l => { by[l.source || "?"] = (by[l.source || "?"] || 0) + 1; });
+    const from = sites.filter(s => s.status === "ok" && by[s.name] > 0), pick = (st.query || {}).msSource || "", rows = st.results || [];
+    const head = '<div class="office-find-row is-found" data-ms-found="' + rows.length + '"><p><b>' + DESK.searchWords(rows.length, st.total || rows.length, sites) + "</b>" + (st.cached && st.cachedAt ? " From " + esc(officeWhen(st.cachedAt)) + "." : "") + "</p>" +
+      (from.length > 1 ? '<div class="field"><label for="ms-source">From</label><select class="input" id="ms-source"><option value="">All websites</option>' + from.map(s => '<option value="' + esc(s.name) + '"' + (pick === s.name ? " selected" : "") + ">" + esc(s.label) + " (" + by[s.name] + ")</option>").join("") + "</select></div>" : "") +
+      (rows.length ? '<button type="button" class="btn btn-ghost" data-ms-export>' + icon("download", 15) + " Download</button>" : "") + "</div>";
+    const cards = rows.map((l, i) => {
+      const url = safeHttpsUrl(l.url), area = l.lotArea || l.floorArea, age = marketAgeText(l.postedAt), move = l.priceChange && l.priceChange.dir ? "Price went " + l.priceChange.dir + " " + Math.max(1, l.priceChange.pct || 1) + "%" : "";
+      return '<article class="ms-card">' + (l.image ? '<div class="ms-thumb"><img src="' + esc(l.image) + '" loading="lazy" alt="" onerror="var t=this.closest(\'.ms-thumb\'); if(t){t.style.display=\'none\';}"></div>' : "") +
+        '<div class="ms-body"><b class="ms-price">' + (l.price ? C.money(l.price) + (l.mode === "rent" ? " a month" : "") : "No price given") + "</b>" + (url ? '<a href="' + esc(url) + '" target="_blank" rel="noopener" class="ms-title">' + esc(l.title) + "</a>" : '<span class="ms-title">' + esc(l.title) + "</span>") +
+        "<p>" + esc([l.propertyType, l.city, area ? C.numFmt(area) + " sqm" : "", l.bedrooms ? DESK.plural(l.bedrooms, "bedroom") : "", l.pricePerSqm ? C.money(l.pricePerSqm) + " a sqm" : ""].filter(Boolean).join(", ")) + "</p>" +
+        '<p class="office-row-sub">' + esc([l.sourceLabel || l.source, age, move].filter(Boolean).join(", ")) + '</p><div class="office-buttons"><button type="button" class="btn btn-ghost" data-ms-comp="' + i + '">Use in an appraisal</button><button type="button" class="btn btn-ghost" data-ms-save="' + i + '">Save as a draft listing</button></div></div></article>';
     }).join("");
-    return chips + '<div class="ms-grid">' + cards + '</div>';
+    return head + (rows.length ? '<div class="ms-grid">' + cards + "</div>" : clientsPaint().empty("Nothing matches", pick ? "Nothing from that website. Choose All websites." : "Try a bigger place, another kind, or fewer choices.")) +
+      (sites.length ? clientsPaint().fold("Which websites answered", '<ul class="office-ranks">' + sites.map(s => '<li data-ms-site="' + esc(s.status) + '"><div><b>' + esc(s.label) + "</b>" + (s.status === "ok" ? "" : "<span>" + (s.status === "error" ? "Did not answer" : "Needs a sign-in, so it was skipped") + "</span>") + "</div><b>" + (s.status === "ok" ? s.count : "") + "</b></li>").join("") + "</ul>") : "") +
+      "<p>These are asking prices on other websites. Check a home yourself before you use it.</p>";
   }
 
   function marketRun() {
@@ -13452,20 +12983,21 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
       province: $("#ms-province").value,
       msSource: prevQuery.msSource || ""
     };
-    state.market = { query: q, results: [], sources: [], running: true };
+    marketBusy.homes = true;
+    state.market = { query: q, results: [], sources: [], stores: (state.market || {}).stores };
     save(); render();
-    const el = $("#market-status");
-    if (el) el.innerHTML = '<div class="notice-banner">' + icon("refresh", 14) + ' Scanning sources… first live run can take 15–40s.</div>';
     const qs = new URLSearchParams();
     Object.keys(q).forEach(k => qs.append(k, q[k]));
     msFetch(qs.toString())
       .then(d => {
         if (!d || !d.ok) throw new Error((d && d.error) || "Backend error");
         const filtered = marketPostFilter(d.listings || [], q);
-        state.market = { query: q, results: filtered, all: d.listings || [], sources: d.sources || [], total: filtered.length, elapsedMs: d.elapsedMs, cached: !!d.cached, cachedAt: d.cachedAt || "", ranAt: Date.now() };
+        marketBusy.homes = false;
+        state.market = { stores: (state.market || {}).stores, query: q, results: filtered, all: d.listings || [], sources: d.sources || [], total: filtered.length, elapsedMs: d.elapsedMs, cached: !!d.cached, cachedAt: d.cachedAt || "", ranAt: Date.now() };
         save(); captureMarketIndex(filtered); render();
       })
       .catch(err => {
+        marketBusy.homes = false;
         state.market = Object.assign({}, state.market, { error: String((err && err.message) || err) });
         save(); render();
       });
@@ -13610,51 +13142,27 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
       })
       .catch(() => { window.ESREALTY_IDX = []; });
   }
-  function marketIndexCardHtml() {
-    const rows = indexRows().sort((a, b) => a.d.localeCompare(b.d));
-    const cities = Array.from(new Set(rows.map(r => r.c))).sort();
-    let html = '<div class="card card-pad mt-16"><h3 class="mb-8">' + icon("trending", 15) + ' City Price Index <span class="badge blue">₱/sqm medians</span></h3>';
-    if (!cities.length) {
-      const loading = !Array.isArray(window.ESREALTY_IDX);
-      html += '<p class="dim tiny">' + (loading
-        ? '<span class="spin"></span> Loading city index…'
-        : "No index snapshots yet — the daily job records portal medians per city. Run a live scan to capture the first data point.") + "</p></div>";
-      return html;
-    }
-    const sel = cities.indexOf(canonCity(state.msIdxCity || "")) >= 0 ? canonCity(state.msIdxCity) : cities[cities.length - 1];
-    html += '<div class="row" style="gap:10px;align-items:end;flex-wrap:wrap"><div class="field" style="min-width:220px"><label>City</label><select class="input" id="ms-idx-city">' +
-      cities.map(c => '<option value="' + esc(c) + '"' + (c === sel ? " selected" : "") + ">" + esc(c) + "</option>").join("") + "</select></div>" +
-      '<div class="dim tiny">' + rows.length + " snapshots · updated " + esc(rows[rows.length - 1].d) + "</div></div>";
-    const pts = rows.filter(r => r.c === sel);
-    const last = pts[pts.length - 1];
-    html += '<div class="row mt-12" style="gap:24px;flex-wrap:wrap">' +
-      '<div><div class="dim tiny">Latest median</div><div style="font-size:20px;font-weight:700">' + C.money(last.p) + '/sqm</div></div>' +
-      '<div><div class="dim tiny">Samples</div><div style="font-size:16px;font-weight:600">' + last.n + "</div></div>";
-    if (pts.length >= 2) {
-      const prev = pts[pts.length - 2];
-      const mom = ((last.p - prev.p) / prev.p * 100);
-      html += '<div><div class="dim tiny">vs previous</div><div style="font-size:16px;font-weight:600;color:' + (mom >= 0 ? "var(--green,#2e7d32)" : "var(--red,#e05252)") + '">' + (mom >= 0 ? "+" : "") + mom.toFixed(1) + "%</div></div>";
-    }
-    html += "</div>";
-    // SVG trend
-    if (pts.length >= 2) {
-      const W = 640, H = 150, pad = 28;
-      const ps = pts.map(p => p.p);
-      const min = Math.min.apply(null, ps), max = Math.max.apply(null, ps);
-      const span = (max - min) || 1;
-      const X = i => pad + i * ((W - pad * 2) / Math.max(1, pts.length - 1));
-      const Y = v => H - pad - ((v - min) / span) * (H - pad * 2);
-      const line = pts.map((p, i) => (i ? "L" : "M") + X(i).toFixed(1) + "," + Y(p.p).toFixed(1)).join(" ");
-      html += '<svg viewBox="0 0 ' + W + " " + H + '" style="width:100%;max-width:640px;height:auto;margin-top:8px">' +
-        '<text x="' + pad + '" y="14" font-size="10" fill="#98A5B8">₱' + C.numFmt(max) + '</text>' +
-        '<text x="' + pad + '" y="' + (H - 4) + '" font-size="10" fill="#98A5B8">₱' + C.numFmt(min) + '</text>' +
-        '<path d="' + line + '" fill="none" stroke="#EA580C" stroke-width="2.5"/>' +
-        pts.map((p, i) => '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(p.p).toFixed(1) + '" r="3" fill="#EA580C"/><title>' + esc(p.d) + ": ₱" + C.numFmt(p.p) + "</title>").join("") +
-        "</svg>";
-    }
-    html += '<p class="dim tiny mt-8">Medians come from real DotProperty/MyProperty listings captured by the nightly index job and your own live scans. Feeds Market Conditions (Time) adjustments in appraisals.</p>';
-    html += "</div>";
-    return html;
+  function marketIndexCardHtml() { return '<div id="ms-idx">' + marketCitiesHTML() + "</div>"; }
+  function marketCitiesHTML() {
+    const rows = indexRows(), P = clientsPaint(), R = recordsPaint(), by = {};
+    rows.forEach(r => { (by[r.c] = by[r.c] || []).push(r); });
+    const cities = Object.keys(by).sort((x, y) => x.localeCompare(y));
+    if (!cities.length) return Array.isArray(window.ESREALTY_IDX) ? P.empty("No prices yet", "The list fills by itself each night, and each time you search for homes.") : '<p role="status">Reading the prices</p>';
+    const want = canonCity(state.msIdxCity || ""), sel = by[want] ? want : by.Lipa ? "Lipa" : cities[0], w = DESK.cityWords(by[sel]);
+    const list = R.rowList([{ id: "cities", title: "", rows: cities.map(c => { const x = DESK.cityWords(by[c]); return { id: c, title: c, side: C.money(x.price), sub: DESK.plural(x.count, "home") + " on " + fmtDay(x.day) }; }) }], { open: "data-idx-city", here: sel });
+    return P.split(list, '<button type="button" class="btn btn-ghost office-back" data-idx-back>' + icon("back", 16) + ' Back to the cities</button><div class="office-item-head"><div><h2>' + esc(sel) + "</h2></div></div>" +
+      R.figures([["Middle price a square metre", C.money(w.price), DESK.plural(w.count, "home") + " on " + fmtDay(w.day)]].concat(w.was ? [["A month before", C.money(w.was), w.move]] : [])) +
+      (w.few ? '<div class="office-now"><b>Only ' + DESK.plural(w.count, "home") + "</b><p>With so few, one odd price can move this a lot. Do not lean on it alone.</p></div>" : "") + cityChart(by[sel]) +
+      "<p>These are asking prices on DotProperty and MyProperty, read each night. Appraisals use them to adjust for time.</p>", !!by[want], sel);
+  }
+  function fmtDay(d) { return new Date(d + "T12:00:00").toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" }); }
+  /* One line, one city. The words sit outside the drawing, so they keep their size on a phone. */
+  function cityChart(pts) {
+    if (pts.length < 3) return "";
+    const t = pts.map(p => Date.parse(p.d)), v = pts.map(p => p.p), lo = Math.min.apply(null, v), hi = Math.max.apply(null, v), t0 = t[0], t1 = t[t.length - 1];
+    const X = i => ((t[i] - t0) / (t1 - t0 || 1) * 600).toFixed(1), Y = i => (150 - (v[i] - lo) / (hi - lo || 1) * 140 - 5).toFixed(1);
+    return '<figure class="office-line" role="img" aria-label="' + esc("Price from " + fmtDay(pts[0].d) + " to " + fmtDay(pts[pts.length - 1].d) + ", lowest " + C.money(lo) + ", highest " + C.money(hi)) + '"><figcaption><span>Highest ' + C.money(hi) + "</span></figcaption>" +
+      '<svg viewBox="0 0 600 150" preserveAspectRatio="none" aria-hidden="true"><path d="' + pts.map((p, i) => (i ? "L" : "M") + X(i) + " " + Y(i)).join("") + '"/></svg><figcaption><span>Lowest ' + C.money(lo) + '</span></figcaption><div><span>' + fmtDay(pts[0].d) + "</span><span>" + fmtDay(pts[pts.length - 1].d) + "</span></div></figure>";
   }
 
   function marketUseAsComp(l) {
@@ -13676,40 +13184,21 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     });
     appraisalAudit("Market Scan listing added as a comparable: " + l.title);
     save();
-    state.appraisalTab = "comps";
-    toastHtml('Added <b>' + esc(l.title.slice(0, 60)) + '</b> to the appraisal comparables');
+    state.appraisalTab = "comps"; state.apprOpen = true; state.apprComp = "none";
+    toast("Added to the appraisal as a home to compare");
     navigate("appraisal");
   }
 
   function marketAgeText(iso) {
-    if (!iso) return "";
-    const t = new Date(iso).getTime();
+    const t = iso ? new Date(iso).getTime() : NaN;
     if (!isFinite(t)) return "";
-    const mins = Math.floor((Date.now() - t) / 60000);
-    if (mins < 60) return mins <= 1 ? "posted just now" : "posted " + mins + "m ago";
-    const hrs = Math.floor(mins / 60);
-    if (hrs < 24) return "posted " + hrs + "h ago";
-    const days = Math.floor(hrs / 24);
-    return "posted " + (days === 1 ? "1d" : days + "d") + " ago";
-  }
-  function marketPriceChip(l) {
-    const p = l.priceChange;
-    if (!p) return "";
-    if (p.dir === "down") return '<span class="badge green">&#9660; ' + Math.max(1, p.pct || 1) + "% reduced</span>";
-    if (p.dir === "up") return '<span class="badge red">&#9650; ' + Math.max(1, p.pct || 1) + "% increased</span>";
-    return "";
-  }
-  function marketMetaChips(l) {
-    let s = marketPriceChip(l);
-    const age = marketAgeText(l.postedAt);
-    if (age) s += '<span class="badge gold">' + esc(age) + "</span>";
-    if (l.yieldPct) s += '<span class="badge green" title="Gross annual rent yield vs comparable value">' + l.yieldPct + "% yield</span>";
-    return s;
+    const days = Math.floor((Date.now() - t) / 864e5);
+    return days <= 0 ? "posted today" : days === 1 ? "posted yesterday" : "posted " + days + " days ago";
   }
   function marketExportCsv() {
     const st = state.market || {};
     const rows = st.results || [];
-    if (!rows.length) { toast("Nothing to export yet — run a scan first", "err"); return; }
+    if (!rows.length) { toast("Search first, then download", "err"); return; }
     const lines = [["Title", "Source", "City", "Type", "Mode", "Price", "Price/sqm", "Beds", "Baths", "Lot sqm", "Floor sqm", "Posted", "URL"]];
     rows.forEach(l => {
       lines.push([
@@ -13720,7 +13209,7 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
       ]);
     });
     exportCSV("market_scan_" + new Date().toISOString().slice(0, 10) + ".csv", lines);
-    toastHtml("Exported <b>" + rows.length + "</b> market listings (CSV)", "ok");
+    toast("Downloaded " + DESK.plural(rows.length, "home"));
   }
   function marketSaveToListings(i) {
     const st = state.market || {};
@@ -13747,21 +13236,22 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
       createdAt: now, updatedAt: now, createdBy: currentUser && currentUser.id
     };
     const dup = state.listings.find(x => String(x.title || "").toLowerCase() === String(rec.title).toLowerCase() && String(x.city || "") === String(rec.city) && String(x.price || "") === String(rec.price));
-    if (dup) { toast("This listing is already saved in Listings", "err"); return; }
+    if (dup) { toast("It is already in Listings", "err"); return; }
     state.listings.unshift(rec);
     save();
-    toastHtml("Saved <b>" + esc(rec.title.slice(0, 45)) + "</b> to Listings (draft)");
+    toast("Saved in Listings as a draft");
   }
 
   function bindMarketScan() {
-    $$("#content [data-run-market], #content #ms-run").forEach(b => b.addEventListener("click", marketRun));
+    $$("#content [data-market-show]").forEach(b => b.addEventListener("click", () => { state.marketPart = b.getAttribute("data-market-show"); save(); render(); }));
+    const form = $("[data-ms-form]"), storesForm = $("[data-ms-stores-form]"), more = $("[data-ms-more]");
+    if (form) form.addEventListener("submit", e => { e.preventDefault(); marketRun(); });
+    if (storesForm) storesForm.addEventListener("submit", e => { e.preventDefault(); marketStoresRun(); });
+    if (more) more.addEventListener("toggle", () => { state.marketMore = more.open; });
     const clearBtn = $("#ms-clear");
     if (clearBtn) clearBtn.addEventListener("click", () => {
-      state.market = { query: { live: true }, results: [], sources: [] };
-      save(); render();
-      toast("Market Scan cleared");
+      clearMarketResults({ live: true });
     });
-    $$("#content #ms-city, #content #ms-max, #content #ms-minp, #content #ms-maxp, #content #ms-mina, #content #ms-minb").forEach(inp => inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); marketRun(); } }));
     const updateFacebookSearch = () => {
       const link = $("#ms-facebook-search");
       if (link) link.href = facebookMarketplaceUrl({ type: $("#ms-type").value, mode: $("#ms-mode").value, city: $("#ms-city").value });
@@ -13776,10 +13266,15 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
       save();
       updateFacebookSearch();
     });
-    const idxCity = $("#ms-idx-city");
-    if (idxCity) idxCity.addEventListener("change", () => { state.msIdxCity = idxCity.value; save(); render(); });
-    const storesRun = $("#ms-stores-run");
-    if (storesRun) storesRun.addEventListener("click", () => marketStoresRun());
+    const idx = $("#ms-idx");
+    if (idx) {
+      idx.addEventListener("click", e => {
+        const row = e.target.closest("[data-idx-city]");
+        if (row) { state.msIdxCity = row.getAttribute("data-idx-city"); splitPick("#ms-idx", "cities", marketCitiesHTML); return; }
+        if (e.target.closest("[data-idx-back]")) { state.msIdxCity = ""; save(); render(); }
+      });
+      splitDrawn("#ms-idx", "cities");
+    }
     const storesRefresh = $("#ms-stores-refresh");
     if (storesRefresh) storesRefresh.addEventListener("click", () => marketStoresRun(true));
     const storesRegion = $("#ms-stores-region");
@@ -13791,7 +13286,6 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     const storesCat = $("#ms-stores-cat");
     if (storesCat) storesCat.addEventListener("change", () => storesTouch({ cat: storesCat.value }));
     const storesMinb = $("#ms-stores-minb");
-    if (storesMinb) storesMinb.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); marketStoresRun(); } });
     if (storesMinb) storesMinb.addEventListener("change", () => storesTouch({ minBranches: C.num(storesMinb.value, 3) }));
     const storesResults = $("#ms-stores-results");
     if (storesResults) storesResults.addEventListener("click", e => {
@@ -13812,24 +13306,19 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
             toastHtml("This map could not be shown because the embed address is not a valid https link.", "err");
             return;
           }
-          holder.innerHTML = '<div class="dim tiny mb-4">' + esc(btn.getAttribute("data-label") || "") + '</div><iframe src="' + esc(embedUrl) + '" style="width:100%;height:220px;border:0" loading="lazy" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-popups" title="' + esc(btn.getAttribute("data-label") || "Store map") + '"></iframe>';
-          holder.style.display = "block";
-          btn.innerHTML = icon("x", 12) + ' Hide map';
-        } else {
-          holder.style.display = "none";
-          btn.innerHTML = icon("map", 12) + ' Show map';
+          holder.innerHTML = '<iframe src="' + esc(embedUrl) + '" loading="lazy" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-popups" title="' + esc(btn.getAttribute("data-label") || "Store map") + '"></iframe>';
         }
+        holder.hidden = !!iframe && !holder.hidden;
+        btn.textContent = holder.hidden ? "Show map" : "Hide map";
       }
     });
     const storesQ = $("#ms-stores-q");
-    const storesQClear = $("#ms-stores-qclear");
     const storesQApply = () => {
       const v = $("#ms-stores-q") ? $("#ms-stores-q").value : "";
       state.market = Object.assign({}, state.market, { stores: Object.assign({}, ((state.market || {}).stores) || {}, { text: v }) });
       storesApplyFilter();
     };
     if (storesQ) storesQ.addEventListener("input", storesQApply);
-    if (storesQClear) storesQClear.addEventListener("click", () => { if ($("#ms-stores-q")) $("#ms-stores-q").value = ""; storesQApply(); });
     if (storesQ) storesQApply();
     $$("#ms-type, #ms-mode").forEach(el => el.addEventListener("change", updateFacebookSearch));
     $$("#content [data-ms-comp]").forEach(b => b.addEventListener("click", () => {
@@ -13843,7 +13332,6 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     if (msSrc) msSrc.addEventListener("change", () => {
       const st = state.market || {};
       const srcValue = msSrc.value || "";
-      if (st.running) { toast("Wait for the current scan to finish first", "err"); return; }
       const q = Object.assign({}, st.query, { msSource: srcValue });
       const filtered = marketPostFilter(st.all || st.results || [], q);
       state.market = Object.assign({}, st, { query: q, results: filtered, total: filtered.length });
@@ -17543,44 +17031,21 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     ];
   }
   function complianceTypeLabel(t) { const x = COMPLIANCE_TYPES.find(z => z[0] === t); return x ? x[1] : t; }
-  function adminCompliance() {
-    const rows = (state.compliance || []).slice().sort((a, b) => String(a.expiresAt || "9999-12-31").localeCompare(String(b.expiresAt || "9999-12-31")));
-    const due = complianceDue();
-    const expired = due.filter(r => complianceStatusOf(r).days < 0).length;
-    const expiring = due.filter(r => complianceStatusOf(r).days >= 0).length;
-    const nextRec = due[0];
-    let html = '<div class="ls-stat-row">' +
-      lsStat("Registry items", rows.length) +
-      lsStat("Due in 60 days", expiring) +
-      lsStat("Expired / lapsed", expired) +
-      lsStat("Next to renew", due.length ? esc(due[0].name) : "Nothing due") + "</div>";
-    html += '<div class="notice-banner">' + icon("zap", 14) + " <span><b>Autopilot:</b> " + (due.length
-      ? "Supervisor renewer queued — " + esc(nextRec.name) + " " + (complianceStatusOf(nextRec).days < 0 ? "has lapsed and needs renewal NOW." : "expires " + new Date(nextRec.expiresAt).toLocaleDateString() + " (" + complianceStatusOf(nextRec).days + " days).")
-      : "all licenses, permits, and bonds are current — nothing to renew.") + "</span></div>";
-    if (!rows.length) {
-      html += '<div class="card card-pad empty mt-16">' + icon("shield", 40) + "<h3>No compliance records yet</h3><p>Add your licenses, permits, and bonds — the Autopilot will remind you 60 days before expiry.</p>" +
-        '<button class="btn btn-primary mt-16" data-comp-add>' + icon("plus", 14) + " Add first record</button></div>";
-      return html;
-    }
-    html += '<div class="card card-pad mt-16"><div class="row spread"><h3>Licenses, Permits, Bonds &amp; Registrations</h3>' +
-      '<button class="btn btn-primary btn-sm" data-comp-add>' + icon("plus", 14) + " Add record</button></div>" +
-      '<div class="table-wrap mt-8"><table class="data"><thead><tr><th>Record</th><th>Type</th><th>Number</th><th>Holder</th><th>Expires</th><th>Status</th><th></th></tr></thead><tbody>' +
-      rows.map(r => {
-        const st = complianceStatusOf(r);
-        return "<tr><td><b>" + esc(r.name) + "</b>" + (r.notes ? '<div class="dim tiny">' + esc(r.notes) + "</div>" : "") + "</td><td>" + esc(complianceTypeLabel(r.type)) + "</td><td class='mono'>" + esc(r.number || "—") + "</td><td>" + esc(r.holder || "—") + "</td><td>" + (r.expiresAt ? esc(new Date(r.expiresAt).toLocaleDateString()) : "No expiry") + "</td><td><span class='badge " + st.cls + "'>" + st.label + "</span></td>" +
-          '<td class="lnk"><button class="btn btn-ghost btn-sm" data-comp-edit="' + esc(r.id) + '">' + icon("edit", 13) + " Edit</button>" +
-          '<button class="btn btn-ghost btn-sm" data-comp-del="' + esc(r.id) + '">' + icon("trash", 13) + " Delete</button></td></tr>";
-      }).join("") +
-      "</tbody></table></div></div>";
-    const agentRows = rows.filter(r => (r.agentSteps || []).length);
-    html += '<div class="card card-pad mt-16"><div class="row spread"><h3>Renewal Agent</h3>' +
-      '<button class="btn btn-ghost btn-sm" data-comp-run-all>' + icon("zap", 13) + (due.length ? " Run renewer" : " Refresh") + '</button></div>' +
-      (due.length ? '<p class="dim tiny">Approve to record observed evidence and queue the supervisor renewer task via <b>compliance_schedule_renewals</b>.</p>' : "") +
-      (agentRows.length
-        ? agentRows.map(r => '<div class="mt-16"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><b>' + esc(r.name) + "</b>" + complianceAgentChips(r) + "</div>" + complianceAgentHtml(r) + "</div>").join("")
-        : '<div class="dim mt-8">No renewer suggestions yet — press <b>Run renewer</b> to start.</div>') +
-      "</div>";
-    return html;
+  function adminCompliance() { return '<div class="office-clients"><div id="permit-results">' + permitResultsHTML() + "</div></div>"; }
+  function permitOf(r) { return { id: r.id, days: complianceStatusOf(r).days, until: r.expiresAt ? pmsShortDay(r.expiresAt) : "", title: r.name || "No name yet", sub: complianceTypeLabel(r.type), sample: /^cmp-seed-/.test(String(r.id)) }; }
+  function permitResultsHTML() {
+    const P = clientsPaint(), R = recordsPaint(), all = state.compliance || [];
+    if (!all.length) return P.empty("No licence or permit yet", "Add each one with its end date. It shows on Today 60 days before it runs out.", '<button type="button" class="btn btn-primary" data-comp-add>' + icon("plus", 15) + " Add the first one</button>");
+    const rows = all.map(permitOf).sort((a, b) => (a.days == null ? 1e9 : a.days) - (b.days == null ? 1e9 : b.days)).map(p => Object.assign(p, { side: p.until, flag: p.sample ? "Example" : DESK.permitFlag(p), late: !p.sample && DESK.permitIn(p) === "late" }));
+    const groups = DESK.PERMIT_GROUPS.map(g => ({ id: g[0], title: g[1], rows: rows.filter(r => DESK.permitIn(r) === g[0]) })).filter(g => g.rows.length);
+    const mine = rows.find(r => r.id === state.permitPick), here = mine || groups[0].rows[0], r = all.find(x => x.id === here.id), id = esc(r.id), what = DESK.permitIn(here), steps = r.agentSteps || [];
+    const next = here.sample ? { title: "This is only an example", text: "Put in your own number and dates, or delete it." } : DESK.permitNext(here);
+    const item = '<button type="button" class="btn btn-ghost office-back" data-permit-back>' + icon("back", 16) + ' Back to the list</button><div class="office-item-head"><div><h2>' + esc(here.title) + "</h2><p>" + esc(here.sub) + "</p></div></div>" +
+      R.next(next, here.sample || what === "late" || what === "soon" ? '<button type="button" class="btn btn-primary" data-comp-edit="' + id + '">' + icon(here.sample ? "edit" : "check", 15) + (here.sample ? " Put in the real one" : " I have the new one") + "</button>" : "") +
+      P.facts([["Number", esc(r.number || "")], ["In the name of", esc(r.holder || "")], ["Given on", esc(r.issuedAt ? pmsShortDay(r.issuedAt) : "")], [what === "late" ? "Ran out on" : "Good until", esc(here.until)], ["Note", esc(r.notes || "")]]) +
+      '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-comp-edit="' + id + '">' + icon("edit", 15) + ' Change</button><button type="button" class="btn btn-ghost danger" data-comp-del="' + id + '">' + icon("trash", 15) + " Delete</button></div>" +
+      (steps.length && !here.sample ? pmsFold("permit-notes", "Reminders so far", '<ul class="office-visits">' + steps.slice().reverse().map(complianceStepHtml).join("") + "</ul>") : "");
+    return P.split(R.rowList(groups, { open: "data-permit-open", here: here.id, more: "data-rows-more", all: rowsShown }), item, !!mine, here.title);
   }
   function openComplianceModal(id) {
     const ov = document.createElement("div");
@@ -17588,19 +17053,20 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     ov.setAttribute("data-edit-id", id || "");
     const r = id ? (state.compliance || []).find(x => x.id === id) || {} : {};
     const typeSel = '<select class="input" id="cmp-type">' + leadSelOpt(COMPLIANCE_TYPES, r.type || COMPLIANCE_TYPES[0][0]) + "</select>";
+    const day = (id, v) => '<input class="input" id="' + id + '" type="date" value="' + esc(COMPLIANCE_DATE.test(String(v || "").slice(0, 10)) ? String(v).slice(0, 10) : "") + '">';
     const body =
       '<div class="grid grid-2">' +
-        leadFld("Record type", typeSel) +
-        leadFld("Display name *", leadTxt("cmp-name", r.name, "e.g. PRC Broker License")) +
-        leadFld("Reference / license number", leadTxt("cmp-number", r.number, "e.g. L-000123")) +
-        leadFld("Holder", leadTxt("cmp-holder", r.holder, "Person or firm")) +
-        leadFld("Issue date", leadTxt("cmp-issued", r.issuedAt || "", "YYYY-MM-DD")) +
-        leadFld("Expiry date", leadTxt("cmp-expires", r.expiresAt || "", "YYYY-MM-DD — blank if perpetual"), "Reminders at 60, 30 and 7 days before, and on the day, to you (and to an agent's broker), once your Super Admin turns reminders on.") +
+        leadFld("What it is", typeSel) +
+        leadFld("Name *", leadTxt("cmp-name", r.name, "PRC broker licence")) +
+        leadFld("Number", leadTxt("cmp-number", r.number, "")) +
+        leadFld("In the name of", leadTxt("cmp-holder", r.holder, "Person or firm")) +
+        leadFld("Given on", day("cmp-issued", r.issuedAt)) +
+        leadFld("Good until", day("cmp-expires", r.expiresAt), "Leave it empty if it never runs out.") +
       "</div>" +
       '<div class="field col-full mt-8"><label>Notes</label><textarea class="input" id="cmp-notes" rows="2">' + esc(r.notes || "") + "</textarea></div>";
-    ov.innerHTML = '<div class="modal-card"><div class="modal-head"><h3>' + (id ? "Edit Compliance Record" : "Add Compliance Record") + '</h3><button class="icon-btn" data-comp-cancel title="Close">&times;</button></div>' +
+    ov.innerHTML = '<div class="modal-card"><div class="modal-head"><h3>' + (id ? "Change this licence or permit" : "Add a licence or permit") + '</h3><button class="icon-btn" data-comp-cancel title="Close">&times;</button></div>' +
       '<div class="modal-body" style="max-height:70vh;overflow:auto">' + body + "</div>" +
-      '<div class="modal-foot"><button class="btn btn-ghost" data-comp-cancel>Cancel</button><button class="btn btn-primary" data-comp-save>' + icon("check", 15) + " Save Record</button></div></div>";
+      '<div class="modal-foot"><button class="btn btn-ghost" data-comp-cancel>Cancel</button><button class="btn btn-primary" data-comp-save>' + icon("check", 15) + " Save</button></div></div>";
     document.body.appendChild(ov);
     ov.addEventListener("click", e => { if (e.target === ov) ov.remove(); });
   }
@@ -17648,7 +17114,7 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     const ov = $("#cmp-modal"); if (!ov) return;
     const id = ov.getAttribute("data-edit-id") || "";
     const name = String(($("#cmp-name") || { value: "" }).value || "").trim();
-    if (!name) { toast("Record name is required", "err"); return; }
+    if (!name) { toast("Give it a name first", "err"); return; }
     const rec = (state.compliance || []).find(x => x.id === id) || { id: "cmp-" + Date.now() + "-" + Math.floor(Math.random() * 99999) };
     /* Editing one of the sample rows makes it a real record: give it its own id, so it cannot collide
      * with another account's copy of the same sample in the shared table. */
@@ -17664,37 +17130,27 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     rec.updatedAt = new Date().toISOString();
     if (!state.compliance) state.compliance = [];
     if (!state.compliance.find(x => x.id === rec.id)) state.compliance.push(rec);
+    state.permitPick = rec.id;
     save();
     ov.remove();
     render();
-    toast("Compliance record saved", "ok");
+    toast("Saved", "ok");
     mirrorCompliance(rec);
   }
-  function delCompliance(id) {
-    if (!state.compliance) return;
-    state.compliance = state.compliance.filter(x => x.id !== id);
+  async function delCompliance(id) {
+    const r = (state.compliance || []).find(x => x.id === id);
+    if (!r || !(await confirmModal({ title: "Delete it?", message: "“" + (r.name || "This record") + "” goes away and you get no more reminders for it.", danger: true, confirmLabel: "Delete" }))) return;
+    state.compliance = state.compliance.filter(x => x.id !== id); state.permitPick = null;
     save(); render();
-    toast("Compliance record deleted", "ok");
+    toast("Deleted", "ok");
     unmirrorCompliance(id);
   }
   function complianceLadder(r) {
-    const st = complianceStatusOf(r);
-    const steps = [];
-    const who = ((currentUser && currentUser.name) || "Regulatory Autopilot").trim();
+    const st = complianceStatusOf(r), steps = [], who = ((currentUser && currentUser.name) || "The app").trim(), p = permitOf(r);
     const push = o => steps.push(Object.assign({ ts: new Date().toISOString(), by: who }, o));
-    const nameTag = (r.name || "registry entry") + (r.number ? " (#" + r.number + ")" : "");
-    const exp = r.expiresAt ? new Date(r.expiresAt).toLocaleDateString() : "—";
-    if (st.days === null) {
-      push({ kind: "observation", summary: "Registry entry current — no expiry set", reason: "Perpetual or unspecified", confident: true, detail: { field: "expires_at" } });
-    } else if (st.due && st.days < 0) {
-      push({ kind: "observation", summary: "Registry entry lapsed " + Math.abs(st.days) + "d — " + exp, reason: "expires_at passed", confident: true, detail: { field: "expires_at" } });
-      push({ kind: "suggestion", summary: "Renew " + nameTag + " now", reason: "Expired " + Math.abs(st.days) + "d ago — renewal before next deployment", confident: false, detail: { field: "renewal" } });
-    } else if (st.due) {
-      push({ kind: "observation", summary: "Registry entry expires " + exp + " (" + st.days + "d)", reason: "within 60-day renewal window", confident: true, detail: { field: "expires_at", days: st.days } });
-      push({ kind: "suggestion", summary: "Renew " + nameTag + " by " + exp, reason: "avoid lapse and listing-disclosure gaps", confident: false, detail: { field: "renewal" } });
-    } else {
-      push({ kind: "observation", summary: "Registry entry current — renew " + exp, reason: "outside the 60-day window", confident: true, detail: { field: "expires_at" } });
-    }
+    const tag = (r.name || "this record") + (r.number ? " (" + r.number + ")" : "");
+    push({ kind: "observation", summary: DESK.permitFlag(p) || (st.days === null ? "No end date" : "Good until " + p.until), reason: "", confident: true, detail: { field: "expires_at", days: st.days } });
+    if (st.due) push({ kind: "suggestion", summary: st.days < 0 ? "Renew " + tag + " now" : "Renew " + tag + " before " + p.until, reason: "", confident: false, detail: { field: "renewal" } });
     return { steps, recheck: st.due ? agentRecheckDate(1) : null };
   }
   async function complianceRunNow(id, quiet) {
@@ -17706,7 +17162,6 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     r.agent = { lastRun: new Date().toISOString(), nextRecheck: res.recheck || "" };
     r.updatedAt = new Date().toISOString();
     save();
-    if (!quiet) toastHtml("Renewer agent ran on <b>" + esc(r.name || "entry") + "</b> — " + (res.recheck ? "next recheck " + new Date(res.recheck).toLocaleDateString() : "agent paused"));
     return steps.length;
   }
   async function complianceRunAll(quiet) {
@@ -17718,7 +17173,7 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
       steps += await complianceRunNow(r.id, true); n++;
     }
     complianceScheduleRenewals();
-    if (!quiet) toastHtml("Renewal agent ticked <b>" + n + "</b> " + (n === 1 ? "registry entry" : "registry entries") + " (" + steps + " steps)");
+    if (!quiet) toast(n ? DESK.plural(n, "reminder") + " made" : "Nothing new to renew");
     if (state.view === "admin" && state.adminTab === "compliance") render();
   }
   function complianceStepAt(_tmp) {
@@ -17736,9 +17191,9 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
       ev.unshift({ id: "cev-" + Date.now() + "-" + Math.floor(Math.random() * 99999), field: "renewal", value: String((step.detail && step.detail.suggestion) || step.summary || "").slice(0, 120), src: "observed", confidence: 0.8, by: "renewer:" + ((currentUser && currentUser.name) || "agent"), ts: new Date().toISOString() });
       r.evidence = ev.slice(0, 60);
       const enq = await complianceScheduleRenewals();
-      toast(enq ? "Renewal approved — renewer task queued" : "Renewal approved — recorded", "ok");
+      toast("Noted: you are renewing it", "ok");
     } else {
-      toast("Renewal suggestion rejected", "ok");
+      toast("Noted: not needed", "ok");
     }
     save();
     if (state.view === "admin" && state.adminTab === "compliance") render();
@@ -17754,35 +17209,10 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
       return true;
     } catch (e) { return false; }
   }
-  function complianceAgentChips(r) {
-    const open = (r.agentSteps || []).filter(s => s.kind === "suggestion" && !s.confident && s.state === "open").length;
-    const out = [];
-    if (r.agent && r.agent.lastRun) out.push('<span class="badge blue">last run ' + esc(new Date(r.agent.lastRun).toLocaleString()) + "</span>");
-    if (r.agent && r.agent.nextRecheck) out.push('<span class="badge purple">recheck ' + esc(new Date(r.agent.nextRecheck).toLocaleDateString()) + "</span>");
-    if (open) out.push('<span class="badge gold">' + open + " renewal suggestion" + (open > 1 ? "s" : "") + "</span>");
-    return out.join(" ");
-  }
   function complianceStepHtml(s) {
-    const kindChip = s.kind === "observation"
-      ? '<span class="badge blue">Observed</span>'
-      : '<span class="badge gold">Suggestion</span>';
-    let actions = "";
-    if (s.kind === "suggestion" && !s.confident && s.state === "open") {
-      actions = '<div class="row mt-8" style="gap:8px">' +
-        '<button class="btn btn-ghost btn-sm" data-comp-approve="' + esc(s._tmp) + '">' + icon("check", 12) + " Approve</button>" +
-        '<button class="btn btn-ghost btn-sm" data-comp-reject="' + esc(s._tmp) + '">' + icon("x", 12) + " Reject</button></div>";
-    } else if (s.state === "approved") { actions = '<div class="row mt-8"><span class="badge green">Approved</span></div>'; }
-    else if (s.state === "rejected") { actions = '<div class="row mt-8"><span class="badge">Rejected</span></div>'; }
-    return '<div class="lead-act"><div class="lead-act-dot"></div><div class="grow"><div class="lead-act-text">' + esc(s.summary || "") + " " + kindChip + "</div>" +
-      '<div class="lead-act-date dim tiny">' + (s.reason ? esc(s.reason) + " · " : "") + esc(new Date(s.ts).toLocaleString()) + " · registry</div>" + actions + "</div></div>";
-  }
-  function complianceAgentHtml(r) {
-    const stepsHtml = (r.agentSteps || []).map(complianceStepHtml).join("") || '<div class="dim tiny">Renewer agent has not run on this entry yet.</div>';
-    let ev = "";
-    if ((r.evidence || []).length) {
-      ev = '<div class="mt-8"><b class="tiny">Evidence</b><div class="table-wrap mt-4"><table class="data"><thead><tr><th>Field</th><th>Value</th><th>Source</th><th>Conf</th><th>By</th></tr></thead><tbody>' + agentEvidenceRows(r) + "</tbody></table></div></div>";
-    }
-    return '<div class="mt-8">' + stepsHtml + ev + "</div>";
+    const open = s.kind === "suggestion" && !s.confident && s.state === "open";
+    return '<li class="permit-step"><b>' + esc(s.summary || "") + '</b><p class="office-row-sub">' + esc([officeWhen(s.ts), s.state === "approved" ? "you are on it" : s.state === "rejected" ? "not needed" : ""].filter(Boolean).join(", ")) + "</p>" +
+      (open ? '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-comp-approve="' + esc(s._tmp) + '">I am on it</button><button type="button" class="btn btn-ghost" data-comp-reject="' + esc(s._tmp) + '">Not needed</button></div>' : "") + "</li>";
   }
 
   /* ================= ADS REPOSITORY + SOURCE FUNNEL ================= */
@@ -18684,14 +18114,6 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       if (state.view === "users") render({ keepScroll: true });
     } catch (e) { /* keep the list usable */ }
   }
-  function licenceChip(u) {
-    if (!roleIs("super-admin") || (u.role !== "broker" && u.role !== "agent")) return "";
-    const v = licenceChecks[u.id];
-    if (!v) return '<span class="chip chip-warn" data-licence-chip>No licence check yet</span>';
-    const expired = String(v.valid_until) < new Date().toISOString().slice(0, 10);
-    return '<span class="chip' + (expired ? " chip-warn" : "") + '" data-licence-chip>' + (expired ? "Licence expired " : "Licence checked, valid until ") + esc(String(v.valid_until)) + "</span>" +
-      (!expired && v.id_seen && v.phone_confirmed ? '<span class="chip chip-trust" data-verified-chip>Verified</span>' : "");
-  }
   function openLicenceCheck(id) {
     const u = remoteProfiles.find(p => String(p.id) === String(id));
     if (!u || !roleIs("super-admin")) return;
@@ -18745,50 +18167,58 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       }
     });
   }
-  function cloudUserCard(u) {
-    const roleOpts = ROLES.map(r => '<option value="' + esc(r.value) + '"' + (u.role === r.value ? " selected" : "") + ">" + esc(r.label) + "</option>").join("");
-    const pending = u.registration_status === "pending";
-    const rejected = u.registration_status === "rejected";
-    const statusClass = u.registration_status === "approved" ? "green" : u.registration_status === "rejected" ? "red" : "gold";
-    const reqRole = u.requested_role ? '<span class="user-requested">Requested role: ' + esc(roleLabel(u.requested_role)) + '</span>' : "";
-    const extra = [];
-    if (u.registration_status === "approved" && Object.prototype.hasOwnProperty.call(u, "last_sign_in_at")) {
-      const ls = u.last_sign_in_at ? new Date(u.last_sign_in_at) : null;
-      const days = ls && !isNaN(ls.getTime()) ? Math.floor((Date.now() - ls.getTime()) / 86400000) : null;
-      extra.push('<span class="chip' + (days == null || days > 60 ? " chip-warn" : "") + '" data-last-signin>' + (days == null ? "Never signed in" : days === 0 ? "Signed in today" : "Last signed in " + days + " day" + (days === 1 ? "" : "s") + " ago") + "</span>");
-    }
-    if (u.agency) extra.push('<span class="chip">' + esc(u.agency) + "</span>");
-    if (u.prc) extra.push('<span class="chip">PRC ' + esc(u.prc) + "</span>");
-    // What a broker or agent typed at sign-up (migration 0017), to check before approving.
-    if (!u.prc && u.requested_prc) extra.push('<span class="chip" data-signup-prc>Licence no. given at sign-up: ' + esc(u.requested_prc) + "</span>");
-    if (u.requested_broker && !u.broker) extra.push('<span class="chip" data-signup-broker>Supervising broker named: ' + esc(u.requested_broker) + "</span>");
-    const lchip = licenceChip(u); if (lchip) extra.push(lchip);
-    if (u.resa) extra.push('<span class="chip">' + esc(u.resa) + "</span>");
-    const pmsOwner = (pms().owners || []).find(o => o.archived !== true && String(o.authUserId || "") === String(u.id || ""));
-    if (pmsOwner) extra.push('<span class="chip">PMS owner: ' + esc(pmsOwner.name || pmsOwner.email) + "</span>");
-    const pmsTenant = (pms().tenants || []).find(t => t.archived !== true && String(t.authUserId || "") === String(u.id || ""));
-    if (pmsTenant) extra.push('<span class="chip">PMS tenant: ' + esc(pmsTenant.name || pmsTenant.email) + "</span>");
-    const brokerName = u.broker ? (remoteProfiles.find(p => p.id === u.broker) || {}).full_name || "" : "";
-    if (brokerName) extra.push('<span class="chip">Under ' + esc(brokerName) + "</span>");
-    // Owner and tenant logins a broker made for their own Property Management records.
-    const addedBy = u.added_by_role === "broker" && u.added_by ? (remoteProfiles.find(p => p.id === u.added_by) || {}) : null;
-    if (addedBy) extra.push('<span class="chip">Added by ' + esc(addedBy.full_name || addedBy.email || "a broker") + "</span>");
-    const brokers = remoteProfiles.filter(p => p.role === "broker" && p.registration_status === "approved");
-    const opts = '<option value="">No broker</option>' + brokers.map(b => '<option value="' + esc(b.id) + '"' + (u.broker === b.id ? " selected" : "") + ">" + esc(b.full_name || b.email) + (b.prc ? " · PRC " + esc(b.prc) : "") + "</option>").join("");
-    const brokerField = '<div class="field cloud-broker-field"' + (u.role === "agent" ? "" : ' style="display:none"') + '><label>Supervising broker (agents)</label><select class="input" data-cloud-broker="' + esc(u.id) + '">' + opts + '</select></div>';
-    const canDel = rejected && state.usersTab === "rejected";
-    const primaryLabel = pending ? "Approve account" : (rejected ? "Restore access" : "Save changes");
-    const actions = '<button class="btn btn-primary btn-sm" data-profile-action="approved" data-profile-id="' + esc(u.id) + '">' + icon(pending ? "check" : (rejected ? "refresh" : "check"), 14) + " " + primaryLabel + '</button>' +
-      (!rejected ? '<button class="btn btn-ghost btn-sm" data-cloud-reset-pass="' + esc(u.id) + '" title="Generate a new temporary password">' + icon("key", 14) + " Reset password</button>" : "") +
-      (roleIs("super-admin") && !rejected && (u.role === "broker" || u.role === "agent") ? '<button class="btn btn-ghost btn-sm" data-licence-check="' + esc(u.id) + '">' + icon("shield", 14) + (licenceChecks[u.id] ? " Update licence check" : " Record licence check") + "</button>" : "") +
-      (!rejected ? '<button class="btn btn-ghost btn-sm danger" data-profile-action="rejected" data-profile-id="' + esc(u.id) + '">' + icon("x", 14) + (pending ? " Reject" : " Revoke access") + "</button>" : "") +
-      (canDel ? '<button class="btn btn-ghost btn-sm danger" data-cloud-del="' + esc(u.id) + '" title="Permanently delete account">' + icon("trash", 14) + " Delete account</button>" : "");
-    const searchText = [u.full_name, u.email, u.role, u.requested_role, u.agency, brokerName].filter(Boolean).join(" ").toLowerCase();
-    return '<div class="user-card cloud-user-card card card-pad" data-user-search="' + esc(searchText) + '" data-user-role="' + esc(u.role || "") + '"><div class="cloud-user-card-main">' + leadAvatar(u.full_name || u.email) +
-      '<div class="grow"><div class="user-card-title-row"><div><div class="lead-card-name">' + esc(u.full_name || "Unnamed account") + '</div><div class="dim tiny user-email">' + esc(u.email || "") + '</div></div><div class="user-card-badges">' + userBadge(u.role) + '<span class="badge ' + statusClass + '">' + esc(u.registration_status) + '</span></div></div>' +
-      '<div class="user-card-meta">' + reqRole + extra.join("") + '</div></div></div>' +
-      '<div class="user-card-controls"><div class="field"><label>Account role</label><select class="input" data-cloud-role="' + esc(u.id) + '">' + roleOpts + '</select></div>' + brokerField + '</div>' +
-      '<div class="user-card-footer"><div class="user-card-buttons">' + actions + "</div></div></div>";
+  /* ---------- Office: people. The list on the left, the person on the right. ---------- */
+  function personOf(u) {
+    const staff = u.role === "broker" || u.role === "agent", v = licenceChecks[u.id], has = Object.prototype.hasOwnProperty.call(u, "last_sign_in_at");
+    const seen = u.last_sign_in_at ? new Date(u.last_sign_in_at) : null, days = seen && !isNaN(seen) ? Math.floor((Date.now() - seen.getTime()) / 86400000) : null;
+    return { id: u.id, status: u.registration_status, name: u.full_name || u.email || "", role: u.role, wantRole: u.requested_role, want: u.requested_role ? roleLabel(u.requested_role) : "",
+      licence: !roleIs("super-admin") || !staff ? "" : !v ? "none" : String(v.valid_until) < new Date().toISOString().slice(0, 10) ? "late" : "ok", until: v ? pmsShortDay(v.valid_until) : "",
+      never: has && days == null, days: has ? days : null };
+  }
+  function peopleRows() {
+    const tab = ["pending", "approved", "rejected", "all"].indexOf(state.usersTab) >= 0 ? state.usersTab : "pending";
+    return remoteProfiles.filter(u => (tab === "all" || u.registration_status === tab) && (!userFiltQ || [u.full_name, u.email, u.agency].join(" ").toLowerCase().indexOf(userFiltQ) >= 0) && (!userFiltRole || u.role === userFiltRole))
+      .sort((x, y) => String(x.full_name || x.email).localeCompare(String(y.full_name || y.email)));
+  }
+  function peopleResultsHTML() {
+    const P = clientsPaint(), rows = peopleRows(), tab = state.usersTab, looking = userFiltQ || userFiltRole;
+    if (remoteProfilesError) return P.empty("The list of people could not load", "Check your internet, then try again.", '<button type="button" class="btn btn-ghost" data-cloud-retry>' + icon("refresh", 15) + " Try again</button>") + P.fold("For whoever looks after the website", "<p>" + esc(remoteProfilesError) + "</p>");
+    if (!remoteProfilesLoaded) return '<p class="dim" role="status">Loading the list…</p>';
+    if (!rows.length) return looking ? P.empty("Nobody matches", "Try another name, or look under Everyone.", "")
+      : tab === "pending" ? P.empty("Nobody is waiting", "People who sign up show here until you let them in.", "")
+      : tab === "rejected" ? P.empty("Nobody was turned away", "People you say no to are kept here.", "") : P.empty("Nobody yet", "Add a person, or wait for someone to sign up.", "");
+    const mine = rows.find(u => u.id === state.personPick), here = mine || rows[0];
+    const list = rows.map(u => { const p = personOf(u), f = DESK.personFlag(p); return { id: u.id, title: p.name || "No name yet", side: p.status === "pending" ? "" : roleLabel(u.role), sub: u.full_name ? u.email : "", flag: f.text || (tab === "all" && p.status !== "approved" ? "Turned away" : ""), late: f.late }; });
+    return P.split(recordsPaint().rowList([{ id: "people", rows: list }], { open: "data-person-open", here: here.id, more: "data-rows-more", all: rowsShown }), personItem(here), !!mine, here.full_name || here.email);
+  }
+
+  /* One person: what to do, what is known, what they may do here, and their password and access. */
+  function personItem(u) {
+    const P = clientsPaint(), R = recordsPaint(), p = personOf(u), next = DESK.personNext(p), id = esc(u.id), who = DESK.first(p.name), on = p.status === "approved", asked = passwordResetRequests.find(r => String(r.user_id) === String(u.id));
+    const nameOf = x => (remoteProfiles.find(y => String(y.id) === String(x)) || {}).full_name || "";
+    const chosen = DESK.roleToOffer(p), brokers = remoteProfiles.filter(b => b.role === "broker" && b.registration_status === "approved" && b.id !== u.id);
+    const rolePick = '<div class="office-role-pick"><label class="field"><span>What they may do here</span><select class="input" data-cloud-role="' + id + '">' + ROLES.map(r => '<option value="' + esc(r.value) + '"' + (chosen === r.value ? " selected" : "") + ">" + esc(r.label) + "</option>").join("") + "</select></label>" +
+      '<label class="field cloud-broker-field"' + (chosen === "agent" ? "" : ' style="display:none"') + '><span>The broker they work under</span><select class="input" data-cloud-broker="' + id + '"><option value="">Nobody yet</option>' + brokers.map(b => '<option value="' + esc(b.id) + '"' + (u.broker === b.id ? " selected" : "") + ">" + esc(b.full_name || b.email) + "</option>").join("") + "</select></label></div>";
+    const act = (what, words, cls, ic) => '<button type="button" class="btn ' + cls + '" data-profile-action="' + what + '" data-profile-id="' + id + '">' + icon(ic, 15) + " " + esc(words) + "</button>";
+    const licence = words => '<button type="button" class="btn ' + (next && next.act === "licence" ? "btn-primary" : "btn-ghost") + '" data-licence-check="' + id + '">' + icon("shield", 15) + " " + words + "</button>";
+    const pass = '<button type="button" class="btn btn-ghost" data-cloud-reset-pass="' + id + '">' + icon("key", 15) + " Make a new password</button>";
+    const staff = u.role === "broker" || u.role === "agent", v = licenceChecks[u.id], byBroker = u.added_by_role === "broker" && u.added_by ? nameOf(u.added_by) || "a broker" : "";
+    const owner = (pms().owners || []).find(o => o.archived !== true && String(o.authUserId || "") === String(u.id)), tenant = (pms().tenants || []).find(t => t.archived !== true && String(t.authUserId || "") === String(u.id));
+    let html = '<button type="button" class="btn btn-ghost office-back" data-person-back>' + icon("back", 16) + ' Back to people</button><div class="office-item-head"><div><h2>' + esc(p.name || "No name yet") + "</h2><p>" + esc(on ? roleLabel(u.role) : p.status === "pending" ? "Waiting to be let in" : "Turned away") + "</p></div></div>";
+    if (asked) html += R.next({ title: who + " forgot their password", text: "Make a new one and give it to them yourself." }, '<button type="button" class="btn btn-primary" data-reset-request="' + id + '">' + icon("key", 15) + ' Make a new password</button><button type="button" class="btn btn-ghost" data-cancel-reset-request="' + id + '">Not needed</button>');
+    else if (next) html += p.status === "pending" ? R.next(next, act("approved", "Let " + who + " in", "btn-primary", "check") + act("rejected", "Say no", "btn-ghost", "x"), rolePick)
+      : p.status === "rejected" ? R.next(next, act("approved", "Let " + who + " back in", "btn-primary", "refresh"), rolePick)
+      : R.next(next, next.act === "licence" ? licence(v ? "Write down the new check" : "Write down the check") : next.act === "password" ? pass : "");
+    html += P.facts([["Email", u.email ? '<a href="mailto:' + esc(u.email) + '">' + esc(u.email) + "</a>" : ""], ["Phone", pmsCall(u.phone)], ["Asked to be", p.status === "approved" ? "" : esc(p.want)], ["Company", esc(u.agency || "")],
+      ["Works under", esc(u.broker ? nameOf(u.broker) || "A broker" : "")], ["Broker they named", !u.broker && u.requested_broker ? '<span data-signup-broker>' + esc(u.requested_broker) + "</span>" : ""],
+      ["PRC licence", esc(u.prc || "")], ["Licence number they gave", !u.prc && u.requested_prc ? '<span data-signup-prc>' + esc(u.requested_prc) + "</span>" : ""], ["Accreditation", esc(u.resa || "")],
+      ["Licence check", on && staff && roleIs("super-admin") ? '<span data-licence-chip>' + (v ? (p.licence === "late" ? "Ran out on " : "Good until ") + esc(p.until) : "Not done yet") + "</span>" + (v && p.licence === "ok" && v.id_seen && v.phone_confirmed ? ' <span data-verified-chip>and shown as Verified</span>' : "") : ""],
+      ["Last signed in", on && (p.never || p.days != null) ? '<span data-last-signin>' + (p.never ? "Never" : p.days === 0 ? "Today" : DESK.plural(p.days, "day") + " ago") + "</span>" : ""],
+      ["Rental owner", owner ? esc(owner.name || owner.email) : ""], ["Rental tenant", tenant ? esc(tenant.name || tenant.email) : ""], ["Added by", esc(byBroker)]]);
+    if (on) html += pmsFold("person-role", "Change what " + who + " may do", rolePick + '<div class="office-buttons">' + act("approved", "Save", "btn-ghost", "check") + "</div>");
+    if (on) html += pmsFold("person-access", "Password, licence and access", '<div class="office-buttons">' + (next && next.act === "password" || asked ? "" : pass) + (staff && roleIs("super-admin") && !(next && next.act === "licence") ? licence(v ? "Update the licence check" : "Write down the licence check") : "") + act("rejected", "Take away access", "btn-ghost danger", "x") + "</div>");
+    if (p.status === "rejected") html += '<div class="office-buttons"><button type="button" class="btn btn-ghost danger" data-cloud-del="' + id + '">' + icon("trash", 15) + " Delete the account</button></div>";
+    return html;
   }
   function openCloudUserEditor() {
     if (!canManageUsers()) { toast("You don't have permission to manage users", "err"); return; }
@@ -18935,13 +18365,10 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     Object.keys(ROLE_CAPABILITIES).forEach(r => ROLE_CAPABILITIES[r].forEach(c => { if (c !== "*" && known.indexOf(c) < 0 && extra.indexOf(c) < 0) extra.push(c); }));
     const rows = CAPABILITY_LABELS.concat(extra.map(c => [c, c]));
     const has = (role, cap) => { const caps = ROLE_CAPABILITIES[role] || []; return caps.indexOf("*") >= 0 || caps.indexOf(cap) >= 0; };
-    let html = '<div class="card card-pad role-matrix"><h3>Who can do what</h3><p class="dim tiny">What each role can open and change in the app. The database checks the same people again on every save, so a hidden button is never the only protection. Changing this table is a code change.</p>';
-    html += '<div class="table-wrap mt-8"><table class="data"><thead><tr><th scope="col">Area</th>' + ROLES.map(r => '<th scope="col">' + esc(r.label) + "</th>").join("") + "</tr></thead><tbody>" +
-      rows.map(c => '<tr><th scope="row" style="text-align:left;font-weight:600">' + esc(c[1]) + "</th>" + ROLES.map(r => has(r.value, c[0])
-        ? '<td style="text-align:center"><span role="img" aria-label="Yes">' + icon("check", 14) + '</span></td>'
-        : '<td style="text-align:center" class="dim"><span role="img" aria-label="No">&mdash;</span></td>').join("") + "</tr>").join("") +
-      "</tbody></table></div></div>";
-    return html;
+    return '<div class="role-matrix"><p>The server checks these rules again on every save. Changing them needs a change to the website.</p>' +
+      ROLES.map((r, i) => { const yes = rows.filter(c => has(r.value, c[0])), no = rows.filter(c => !has(r.value, c[0])); return clientsPaint().fold(r.label + (no.length ? ", " + yes.length + " of " + rows.length : ", everything"),
+        '<div class="office-may"><div><h3>May</h3><ul class="may-yes">' + yes.map(c => "<li>" + icon("check", 16) + "<span>" + esc(c[1]) + "</span></li>").join("") + "</ul></div>" +
+        (no.length ? '<div><h3>May not</h3><ul class="may-no">' + no.map(c => "<li><span>" + esc(c[1]) + "</span></li>").join("") + "</ul></div>" : "") + "</div>", false, 'data-role="' + esc(r.value) + '"'); }).join("") + "</div>";
   }
 
   /* ---- Staff announcements (K8): one notice to the bell of every approved account with the chosen roles. */
@@ -18953,24 +18380,19 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     { source: "listing inquiry", record_id: "demo-inq", name: "Maria Santos", email: "maria.santos@example.com", phone: "09175550123", created_at: "2026-10-08T00:00:00Z", note: "" }
   ];
   function personCard() {
-    const rows = personRows || [];
-    const bySrc = {};
+    const P = clientsPaint(), rows = personRows || [], bySrc = {};
     rows.forEach(r => { (bySrc[r.source] = bySrc[r.source] || []).push(r); });
     const exact = /@/.test(personQuery) || String(personQuery).replace(/\D/g, "").length >= 7;
-    return '<div class="card card-pad"><h3>Find a person</h3>' +
-      '<p class="dim mt-8">When someone asks what you hold about them, or asks to be removed (Data Privacy Act), search by phone, email or name. Their leads, website inquiries, Property Management records and account show together.</p>' +
-      '<form class="row mt-8" style="gap:8px;flex-wrap:wrap" data-person-form><input class="input" id="person-q" type="search" style="flex:1;min-width:220px" placeholder="Phone, email or name" value="' + esc(personQuery) + '" autocomplete="off">' +
-      '<button class="btn btn-primary" type="submit"' + (personBusy ? " disabled" : "") + ">" + icon("search", 14) + " Search</button></form>" +
-      (personErr ? '<div class="notice-banner warn mt-8">' + esc(personErr) + "</div>" : "") +
+    return '<p>Someone may ask what you keep about them, or ask you to remove it. Search their phone, email or name to see it all together.</p>' +
+      '<form class="office-note-row" data-person-form><input class="input" id="person-q" type="search" aria-label="Phone, email or name" placeholder="Phone, email or name" value="' + esc(personQuery) + '" autocomplete="off">' +
+      '<button class="btn btn-primary" type="submit"' + (personBusy ? " disabled" : "") + ">" + icon("search", 15) + " Search</button></form>" +
+      (personErr ? '<p class="office-row-flag late" role="alert">' + esc(personErr) + "</p>" : "") +
       (personRows ? (rows.length
-        ? '<div class="table-wrap mt-16"><table class="data"><tr><th>Where</th><th>Name</th><th>Email</th><th>Phone</th><th>Added</th><th>Note</th></tr>' +
-          Object.keys(bySrc).map(k => bySrc[k].map(r => "<tr><td>" + esc(r.source) + "</td><td>" + esc(r.name || "—") + "</td><td>" + esc(r.email || "—") + "</td><td>" + esc(r.phone || "—") + "</td><td>" + esc(String(r.created_at || "").slice(0, 10)) + "</td><td>" + esc(r.note || "") + "</td></tr>").join("")).join("") + "</table></div>" +
-          '<div class="row mt-16" style="gap:8px;flex-wrap:wrap">' +
-            (exact ? '<button class="btn btn-ghost" data-person-export>' + icon("download", 14) + " Download everything (for the person)</button>" +
-              '<button class="btn btn-ghost danger" data-person-erase>' + icon("trash", 14) + " Erase leads and inquiries…</button>"
-              : '<span class="dim tiny">To download or erase, search by their phone number or email (a name can match other people).</span>') + "</div>" +
-          '<p class="dim tiny mt-8">Erase removes their leads and website inquiries only. Property Management records, accounts, deals and pre-selling reservations are business and tax records: change them in their own screens. Ask your privacy officer or lawyer what must be kept. Old bell notices with their name go with the monthly clean-up.</p>'
-        : '<p class="dim mt-16">Nobody found for that search.</p>') : "") + "</div>";
+        ? '<div class="office-found">' + Object.keys(bySrc).map(k => '<section class="office-rows"><h2>' + esc(k) + " <span>" + bySrc[k].length + "</span></h2><ul>" + bySrc[k].map(r => '<li class="office-ask"><div class="office-row-top"><b>' + esc(r.name || "No name") + "</b><span>" + esc(pmsShortDay(String(r.created_at || "").slice(0, 10))) + '</span></div><p class="office-row-sub">' + esc([r.email, r.phone, r.note].filter(Boolean).join(", ")) + "</p></li>").join("") + "</ul></section>").join("") + "</div>" +
+          (exact ? '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-person-export>' + icon("download", 15) + ' Download it all for them</button><button type="button" class="btn btn-ghost danger" data-person-erase>' + icon("trash", 15) + " Erase their leads and inquiries</button></div>"
+            : "<p>To download or erase, search their phone or email. Two people can share a name.</p>") +
+          P.fold("What erasing does not remove", "<p>Rental records, accounts, sales and pre-selling reservations stay, because they are business and tax records. Change those on their own pages. Ask your privacy officer or lawyer what you must keep. Old alerts with their name go at the monthly clean-up.</p>")
+        : P.empty("Nobody found", "Try another spelling, or their phone number.", "")) : "");
   }
   async function personSearch() {
     personQuery = String(($("#person-q") || {}).value || "").trim();
@@ -19028,12 +18450,11 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
 
   function announceCard() {
     const pick = ["broker", "agent"];
-    return '<div class="card card-pad announce-card"><h3>Send an announcement</h3><p class="dim tiny">It arrives in the bell of every approved account with the roles you tick (and on phones that turned alerts on). You get a copy. The change log records who sent it, to whom and how many, not the text.</p>' +
-      '<div class="field mt-8"><label for="an-title">Title</label><input class="input" id="an-title" maxlength="120" placeholder="e.g. Office closed on Friday"></div>' +
-      '<div class="field mt-8"><label for="an-body">Message</label><textarea class="input" id="an-body" rows="4" maxlength="1000" placeholder="What staff need to know"></textarea></div>' +
-      '<fieldset class="field mt-8" style="border:0;padding:0;margin:0"><legend style="font-weight:600;margin-bottom:6px">Send to</legend><div class="row" style="gap:6px 16px;flex-wrap:wrap">' +
-      ROLES.map(r => '<label class="ms-chk"><input type="checkbox" data-an-role value="' + esc(r.value) + '"' + (pick.indexOf(r.value) >= 0 ? " checked" : "") + "> " + esc(r.label) + "</label>").join("") + "</div></fieldset>" +
-      '<button class="btn btn-primary mt-8" data-an-send>' + icon("bell", 14) + " Send announcement</button></div>";
+    return '<div class="announce-card office-form"><p>Everyone you tick gets it as an alert. You get a copy.</p>' +
+      '<div class="field"><label for="an-title">Title</label><input class="input" id="an-title" maxlength="120" placeholder="Office closed on Friday"></div>' +
+      '<div class="field"><label for="an-body">Message</label><textarea class="input" id="an-body" rows="4" maxlength="1000" placeholder="What they need to know"></textarea></div>' +
+      '<fieldset class="office-ticks"><legend>Send to</legend>' + ROLES.map(r => '<label class="ms-chk"><input type="checkbox" data-an-role value="' + esc(r.value) + '"' + (pick.indexOf(r.value) >= 0 ? " checked" : "") + "> " + esc(r.label) + "</label>").join("") + "</fieldset>" +
+      '<div class="office-buttons"><button type="button" class="btn btn-primary" data-an-send>' + icon("bell", 15) + ' Send it now</button><span class="dim">It cannot be taken back.</span></div></div>';
   }
   async function sendAnnouncement(btn) {
     const title = String(($("#an-title") || {}).value || "").trim(), body = String(($("#an-body") || {}).value || "").trim();
@@ -19076,19 +18497,17 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   }
   function routingCard() {
     if (!routingLoaded && !routingLoading && !routingError) loadRouting();
+    if (routingError) return clientsPaint().empty("Lead sharing could not load", "Check your internet, then try again.", '<button type="button" class="btn btn-ghost" data-routing-retry>' + icon("refresh", 15) + " Try again</button>") + clientsPaint().fold("For whoever looks after the website", "<p>" + esc(routingError) + "</p>");
+    if (!routingLoaded) return '<p class="dim" role="status">Loading…</p>';
     const brokers = remoteProfiles.filter(p => p.role === "broker" && p.registration_status === "approved").sort((a, b) => String(a.full_name || "").localeCompare(String(b.full_name || "")));
-    const cfg = routingCfg || { enabled: false, brokers: [] };
-    const chosen = Array.isArray(cfg.brokers) ? cfg.brokers.map(String) : [];
-    let html = '<div class="card card-pad routing-card"><h3>Lead routing</h3><p class="dim tiny">Leads from the website, Value Guide requests and Facebook that arrive with nobody assigned go to the brokers you tick, in turn. The broker gets the usual "New lead for you" alert and the lead says it was routed. Leads you type in yourself, and leads that already have someone (such as the listing\'s agent), are not changed. Needs database update 0009.</p>';
-    if (routingError) return html + '<div class="notice-banner mt-8">' + icon("shield", 14) + "<span>Could not load the setting: " + esc(routingError) + '</span></div><button class="btn btn-ghost btn-sm mt-8" data-routing-retry>Try again</button></div>';
-    if (!routingLoaded) return html + '<p class="dim mt-8">Loading…</p></div>';
-    html += '<label class="ms-chk mt-8"><input type="checkbox" id="rt-enabled"' + (cfg.enabled ? " checked" : "") + "> Route unassigned leads automatically</label>";
-    html += '<fieldset class="mt-8" style="border:0;padding:0;margin:0"><legend style="font-weight:600;margin-bottom:6px">Brokers who take turns</legend>' +
-      (brokers.length ? '<div class="row" style="gap:6px 16px;flex-wrap:wrap">' + brokers.map(b => '<label class="ms-chk"><input type="checkbox" data-rt-broker value="' + esc(b.id) + '"' + (chosen.indexOf(String(b.id)) >= 0 ? " checked" : "") + "> " + esc(b.full_name || b.email || "Broker") + "</label>").join("") + "</div>"
-        : '<p class="dim">No approved brokers yet. Approve a broker under Pending first.</p>') + "</fieldset>";
+    const cfg = routingCfg || { enabled: false, brokers: [] }, chosen = Array.isArray(cfg.brokers) ? cfg.brokers.map(String) : [];
+    const now = DESK.sharingWords(!!cfg.enabled, brokers.filter(b => chosen.indexOf(String(b.id)) >= 0).map(b => b.full_name || b.email));
     const removed = chosen.filter(id => !brokers.some(b => String(b.id) === id)).length;
-    if (removed) html += '<p class="dim tiny mt-8">' + removed + " broker" + (removed === 1 ? " in the list is" : "s in the list are") + " no longer approved and will be skipped. Save to remove " + (removed === 1 ? "them" : "them") + ".</p>";
-    return html + routingTownsHtml() + '<button class="btn btn-primary mt-8" data-routing-save>' + icon("check", 14) + " Save lead routing</button></div>";
+    return '<div class="routing-card office-form"><div class="office-now" data-sharing><b>' + esc(now.title) + "</b><p>" + esc(now.text) + "</p></div>" +
+      '<label class="office-switch-row"><input type="checkbox" id="rt-enabled"' + (cfg.enabled ? " checked" : "") + "><span><b>Share new leads by themselves</b><span>From the website, the Value Guide and Facebook, when nobody is on them yet.</span></span></label>" +
+      '<fieldset class="office-ticks"><legend>Brokers who take turns</legend>' + (brokers.length ? brokers.map(b => '<label class="ms-chk"><input type="checkbox" data-rt-broker value="' + esc(b.id) + '"' + (chosen.indexOf(String(b.id)) >= 0 ? " checked" : "") + "> " + esc(b.full_name || b.email || "Broker") + "</label>").join("") : "<p>No broker can sign in yet. Let one in under People first.</p>") + "</fieldset>" +
+      (removed ? "<p>" + DESK.plural(removed, "broker") + " on the list can no longer sign in and will be skipped. Save to take them off.</p>" : "") +
+      routingTownsHtml() + '<div class="office-buttons office-save"><button type="button" class="btn btn-primary" data-routing-save>' + icon("check", 15) + " Save lead sharing</button></div></div>";
   }
   /* Town rules (agent websites, Phase 2, migration 0016): a Value Guide request for a town goes to
    * the people listed for it, in turn, before the brokers' turns. Edited here, saved with the card. */
@@ -19105,13 +18524,13 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const nameOf = id => { const p = people.find(x => String(x.id) === String(id)); return p ? (p.full_name || p.email) : "No longer approved, skipped"; };
     const townName = slug => (P.TOWNS.find(t => t[0] === slug) || [slug, slug])[1];
     const set = Object.keys(routingTowns).filter(t => (routingTowns[t] || []).length).sort((a, b) => townName(a).localeCompare(townName(b)));
-    return '<fieldset class="mt-16 rt-towns"><legend>Town rules for Value Guide requests</legend>' +
-      '<p class="dim tiny">A Value Guide request for a town goes to the people you set for that town, in turn, before the brokers above. A request started from an agent\'s page always goes to that agent, and a returning client stays with their earlier agent. Needs database update 0016.</p>' +
-      (set.length ? '<ul class="rt-town-list">' + set.map(t => '<li><b>' + esc(townName(t)) + "</b><span>" + routingTowns[t].map(id => esc(nameOf(id))).join(", ") + '</span><button class="btn btn-ghost btn-sm" data-rt-town-remove="' + esc(t) + '" aria-label="Remove the rule for ' + esc(townName(t)) + '">Remove</button></li>').join("") + "</ul>"
-        : '<p class="dim tiny">No town rules yet.</p>') +
+    return '<fieldset class="rt-towns"><legend>One town, its own people</legend>' +
+      '<p>When someone asks for a value in a town, it goes to that town’s people first. A request from an agent’s own page always goes to that agent, and a client who comes back stays with the same agent.</p>' +
+      (set.length ? '<ul class="rt-town-list">' + set.map(t => '<li><b>' + esc(townName(t)) + "</b><span>" + routingTowns[t].map(id => esc(nameOf(id))).join(", ") + '</span><button class="btn btn-ghost btn-sm" data-rt-town-remove="' + esc(t) + '" aria-label="' + esc("Remove the rule for " + townName(t)) + '">Remove</button></li>').join("") + "</ul>"
+        : "") +
       '<div class="rt-town-add"><div class="field"><label for="rt-town">Town</label><select class="input" id="rt-town"><option value="">Choose a town</option>' + P.TOWNS.map(t => '<option value="' + esc(t[0]) + '">' + esc(t[1]) + "</option>").join("") + "</select></div>" +
-      '<fieldset class="rt-town-people"><legend>People for this town, in turn</legend>' + (people.length ? '<div class="row" style="gap:6px 16px;flex-wrap:wrap">' + people.map(p => '<label class="ms-chk"><input type="checkbox" data-rt-town-person value="' + esc(p.id) + '"> ' + esc(p.full_name || p.email) + ' <span class="dim tiny">' + (p.role === "broker" ? "broker" : "agent") + "</span></label>").join("") + "</div>" : '<p class="dim">No approved brokers or agents yet.</p>') + "</fieldset>" +
-      '<button class="btn btn-ghost btn-sm" data-rt-town-set>Set the rule for this town</button></div></fieldset>';
+      '<fieldset class="rt-town-people office-ticks"><legend>Who takes turns there</legend>' + (people.length ? people.map(p => '<label class="ms-chk"><input type="checkbox" data-rt-town-person value="' + esc(p.id) + '"> ' + esc((p.full_name || p.email) + ", " + (p.role === "broker" ? "broker" : "agent")) + "</label>").join("") : "<p>No broker or agent can sign in yet.</p>") + "</fieldset>" +
+      '<button type="button" class="btn btn-ghost" data-rt-town-set>Set this town</button></div></fieldset>';
   }
   async function saveRouting(btn) {
     const enabled = !!($("#rt-enabled") || {}).checked;
@@ -19152,25 +18571,16 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   }
   function reviewsCard() {
     if (!reviewsLoaded && !reviewsLoading && !reviewsError) loadReviews();
-    const who = id => { const p = remoteProfiles.find(x => String(x.id) === String(id)); return p ? (p.full_name || p.email) : "Agent"; };
-    let html = '<div class="card card-pad reviews-card"><h3>Client reviews</h3><p class="dim tiny">Clients write reviews from a one-time link you make on a closed deal (Transactions, open the deal). Nothing shows on an agent\'s page until you publish it.</p>' +
-      '<div class="notice-banner mt-8">' + icon("shield", 14) + ' <span><b>Our review rule.</b> ' + esc(REVIEW_RULE) + "</span></div>";
-    if (reviewsError) return html + '<p class="dim mt-8">' + esc(reviewsError) + '</p><button class="btn btn-ghost btn-sm mt-8" data-reviews-retry>Try again</button></div>';
-    if (!reviewsLoaded) return html + '<p class="dim mt-8">Loading…</p></div>';
-    const group = (status, title, empty, actions) => {
-      const rows = reviewsRows.filter(r => r.status === status);
-      return '<h4 class="mt-16">' + esc(title) + " (" + rows.length + ")</h4>" + (rows.length ? rows.map(r =>
-        '<div class="review-row" data-review-row="' + esc(r.id) + '"><p class="review-body">“' + esc(r.body || "") + '”</p><p class="dim tiny">' + esc(r.client_label || "Client") + (r.town ? ", " + esc(r.town) : "") + (r.month ? ", " + esc(r.month) : "") + " · about " + esc(who(r.agent_id)) + "</p>" +
-        (r.reply ? '<p class="dim tiny">Agent replied: ' + esc(r.reply) + "</p>" : "") +
-        '<div class="row" style="gap:8px;flex-wrap:wrap">' + actions.map(a => '<button class="btn btn-sm ' + (a[0] === "approved" ? "btn-primary" : "btn-ghost") + '" data-review-moderate="' + a[0] + '" data-review-id="' + esc(r.id) + '">' + esc(a[1]) + "</button>").join("") + "</div></div>").join("")
-        : '<p class="dim tiny">' + esc(empty) + "</p>");
-    };
-    const waiting = reviewsRows.filter(r => r.status === "invited" && String(r.expires_at || "") > new Date().toISOString()).length;
-    html += group("submitted", "Waiting for you", "No reviews waiting.", [["approved", "Publish"], ["rejected", "Decline"]]) +
-      group("approved", "Published", "No published reviews yet.", [["rejected", "Take down"]]) +
-      group("rejected", "Declined", "None declined.", [["approved", "Publish"]]) +
-      '<p class="dim tiny mt-16">' + waiting + " review link" + (waiting === 1 ? " is" : "s are") + " still open and not used yet.</p>";
-    return html + "</div>";
+    const P = clientsPaint(), who = id => { const p = remoteProfiles.find(x => String(x.id) === String(id)); return p ? (p.full_name || p.email) : "an agent"; };
+    if (reviewsError) return P.empty("Reviews could not load", "Check your internet, then try again.", '<button type="button" class="btn btn-ghost" data-reviews-retry>' + icon("refresh", 15) + " Try again</button>") + P.fold("For whoever looks after the website", "<p>" + esc(reviewsError) + "</p>");
+    if (!reviewsLoaded) return '<p class="dim" role="status">Loading…</p>';
+    const of = status => reviewsRows.filter(r => r.status === status), rule = P.fold("Our review rule", "<p>" + esc(REVIEW_RULE) + "</p>");
+    const list = (rows, actions) => '<div class="office-rows"><ul>' + rows.map(r => '<li class="office-ask" data-review-row="' + esc(r.id) + '"><div class="office-row-top"><b>' + esc((r.client_label || "Client") + (r.town ? ", " + r.town : "")) + "</b><span>" + esc(r.month || "") + '</span></div><p class="office-row-sub">About ' + esc(who(r.agent_id)) + '</p><p class="office-said review-body">' + esc(r.body || "") + "</p>" + (r.reply ? "<p>The agent answered: " + esc(r.reply) + "</p>" : "") +
+      '<div class="office-buttons">' + actions.map(a => '<button type="button" class="btn btn-ghost" data-review-moderate="' + a[0] + '" data-review-id="' + esc(r.id) + '">' + esc(a[1]) + "</button>").join("") + "</div></li>").join("") + "</ul></div>";
+    const wait = of("submitted"), shown = of("approved"), no = of("rejected"), open = reviewsRows.filter(r => r.status === "invited" && String(r.expires_at || "") > new Date().toISOString()).length;
+    return '<div class="reviews-card"><p>Nothing shows on an agent’s page until you publish it. To ask a client for a review, open a finished sale under Money.</p>' +
+      (wait.length ? "<h2>Waiting for you</h2>" + list(wait, [["approved", "Publish"], ["rejected", "Do not publish"]]) : P.empty("No review is waiting", open ? DESK.plural(open, "client has", "clients have") + " a link and " + (open === 1 ? "has" : "have") + " not written yet." : "When a client writes one, it shows here first.", "")) +
+      (shown.length ? P.fold("On the website (" + shown.length + ")", list(shown, [["rejected", "Take it down"]])) : "") + (no.length ? P.fold("Not published (" + no.length + ")", list(no, [["approved", "Publish"]])) : "") + rule + "</div>";
   }
   async function moderateReview(id, status) {
     try {
@@ -19220,92 +18630,37 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     if (state.view === "users" && state.usersTab === "log") render();
   }
   function auditLogCard() {
-    if (!AUDIT) return '<div class="card card-pad empty"><h3>Change log unavailable</h3><p class="dim">The change log script did not load. Reload the page.</p></div>';
+    const P = clientsPaint();
+    if (!AUDIT) return P.empty("The change log did not load", "Reload the page.", "");
     if (!auditLoaded && !auditLoading && !auditError) loadAuditLog(false);
-    const ctx = auditCtx();
-    let html = '<div class="card card-pad audit-log"><div class="row spread" style="flex-wrap:wrap;gap:8px"><div><h3>Change log</h3><p class="dim tiny">Who changed leads, money, listings and roles, newest first. Only Super Admins can see this.</p></div>' +
-      '<button class="btn btn-ghost btn-sm" data-audit-csv' + (auditRows.length ? "" : " disabled") + '>' + icon("download", 13) + ' Download CSV</button></div>';
-    html += '<div class="row mt-8" role="group" aria-label="Filter the change log" style="gap:6px;flex-wrap:wrap">' + AUDIT.GROUPS.map(g =>
-      '<button class="btn btn-sm ' + (g.key === auditGroup ? "btn-primary" : "btn-ghost") + '" data-audit-group="' + esc(g.key) + '" aria-pressed="' + (g.key === auditGroup ? "true" : "false") + '">' + esc(g.label) + "</button>").join("") + "</div>";
-    if (auditError) {
-      html += '<div class="notice-banner mt-8">' + icon("shield", 14) + "<span>Could not load the change log: " + esc(auditError) + '</span></div><button class="btn btn-ghost btn-sm mt-8" data-audit-retry>' + icon("refresh", 13) + " Try again</button>";
-    } else if (!auditLoaded) {
-      html += '<p class="dim mt-8">Loading the change log…</p>';
-    } else if (!auditRows.length) {
-      html += '<p class="dim mt-8">Nothing has been logged for this filter yet. If you expect entries, check that database update 0005 has been applied.</p>';
-    } else {
-      html += '<div class="table-wrap mt-8"><table class="data"><thead><tr><th>When</th><th>Who</th><th>What happened</th><th>Record</th></tr></thead><tbody>' +
-        auditRows.map(r => { const x = AUDIT.describe(r, ctx); return "<tr><td>" + esc(x.when ? new Date(x.when).toLocaleString() : "") + "</td><td>" + esc(x.who) + "</td><td>" + esc(x.text) + '</td><td class="dim tiny">' + esc(x.record) + "</td></tr>"; }).join("") +
-        "</tbody></table></div>" +
-        '<p class="dim tiny mt-8">Showing ' + auditRows.length + " entr" + (auditRows.length === 1 ? "y" : "ies") + (auditMore ? "." : ", all of them.") + "</p>" +
-        (auditMore ? '<button class="btn btn-ghost btn-sm mt-8" data-audit-more' + (auditLoading ? " disabled" : "") + ">Show older entries</button>" : "");
-    }
-    return html + "</div>";
+    const ctx = auditCtx(), days = [];
+    let html = '<div class="audit-log"><div class="office-show-row">' + recordsPaint().shows("Which changes to show", "data-audit-group", auditGroup, AUDIT.GROUPS.map(g => [g.key, g.label, null, true])) +
+      (auditRows.length ? '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-audit-csv>' + icon("download", 15) + " Download</button></div>" : "") + "</div>";
+    if (auditError) return html + P.empty("The change log could not load", "Check your internet, then try again.", '<button type="button" class="btn btn-ghost" data-audit-retry>' + icon("refresh", 15) + " Try again</button>") + P.fold("For whoever looks after the website", "<p>" + esc(auditError) + "</p>") + "</div>";
+    if (!auditLoaded) return html + '<p class="dim" role="status">Loading…</p></div>';
+    if (!auditRows.length) return html + P.empty("Nothing here yet", "Changes to leads, money, listings and people show here as they happen.", "") + "</div>";
+    auditRows.forEach(r => { const x = AUDIT.describe(r, ctx), day = officeWhen(x.when).replace(/^Today,.*/, "Today") || "No date"; if (!days.length || days[days.length - 1][0] !== day) days.push([day, []]); days[days.length - 1][1].push(x); });
+    html += days.map(d => '<section class="office-rows"><h2>' + esc(d[0]) + "</h2><ul>" + d[1].map(x => '<li class="office-log" data-audit-row><time datetime="' + esc(String(x.when || "")) + '">' + esc(x.when ? new Date(x.when).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" }) : "") + "</time><div><b>" + esc(x.text) + "</b><span>" + esc(x.who === "someone" ? "Someone not signed in" : x.who) + (x.record ? ", record " + esc(x.record) : "") + "</span></div></li>").join("") + "</ul></section>").join("");
+    return html + (auditMore ? '<button type="button" class="office-more" data-audit-more' + (auditLoading ? " disabled" : "") + ">Show older changes</button>" : '<p class="dim">' + (auditRows.length === 1 ? "That is the only one." : "That is all " + auditRows.length + " of them.") + "</p>") + "</div>";
   }
 
+  let peopleTabBack = "";
   function renderUsers() {
-    if (!canManageUsers()) return '<section class="users-access"><div class="hero"><div><h1>Users & Access</h1></div></div><div class="card card-pad empty">' + icon("shield", 40) + "<h3>Super Admin only</h3><p>User management is limited to the Super Admin role.</p></div></section>";
+    if (!canManageUsers()) return '<section class="users-access"><div class="hero"><div><h1>Users & Access</h1></div></div><div class="card card-pad empty">' + icon("shield", 40) + "<h3>Super Admin only</h3><p>Only a Super Admin may see and change who can sign in.</p></div></section>";
     const cloudMode = (SB && currentUser && currentUser.id) || (currentUser && currentUser.demo);
     if (cloudMode) {
-      const statusCount = s => remoteProfiles.filter(u => u.registration_status === s).length;
-      const pending = statusCount("pending");
-      const approved = statusCount("approved");
-      const rejected = statusCount("rejected");
-      const tab = (["pending", "approved", "rejected", "all", "log", "roles", "announce", "routing", "person", "reviews"].indexOf(state.usersTab) >= 0) ? state.usersTab : "pending";
-      const srcBadge = currentUser.demo ? '<span class="chip">Demo data</span>' : (roleIs("super-admin") ? '<span class="chip">Live Supabase</span>' : "");
-      const shown = tab === "all" ? remoteProfiles : remoteProfiles.filter(u => u.registration_status === tab);
-      const filteredShown = shown.filter(u => (!userFiltQ || [u.full_name, u.email, u.agency].join(" ").toLowerCase().indexOf(userFiltQ) >= 0) && (!userFiltRole || u.role === userFiltRole));
-      const tabsHtml = '<div class="tabs">' +
-        '<button class="tab' + (tab === "pending" ? " active" : "") + '" data-users-tab="pending">Pending (' + pending + ")</button>" +
-        '<button class="tab' + (tab === "approved" ? " active" : "") + '" data-users-tab="approved">Approved (' + approved + ")</button>" +
-        '<button class="tab' + (tab === "rejected" ? " active" : "") + '" data-users-tab="rejected">Rejected (' + rejected + ")</button>" +
-        '<button class="tab' + (tab === "all" ? " active" : "") + '" data-users-tab="all">All (' + remoteProfiles.length + ")</button>" +
-        '<button class="tab' + (tab === "log" ? " active" : "") + '" data-users-tab="log">Change log</button>' +
-        '<button class="tab' + (tab === "roles" ? " active" : "") + '" data-users-tab="roles">Who can do what</button>' +
-        '<button class="tab' + (tab === "announce" ? " active" : "") + '" data-users-tab="announce">Announcement</button>' +
-        '<button class="tab' + (tab === "routing" ? " active" : "") + '" data-users-tab="routing">Lead routing</button>' +
-        (roleIs("super-admin") ? '<button class="tab' + (tab === "person" ? " active" : "") + '" data-users-tab="person">Find a person</button>' : "") +
-        (roleIs("super-admin") ? '<button class="tab' + (tab === "reviews" ? " active" : "") + '" data-users-tab="reviews">Reviews</button>' : "") + "</div>";
-      const roleFilterOpts = '<option value="">All roles</option>' + ROLES.map(r => '<option value="' + esc(r.value) + '">' + esc(r.label) + '</option>').join("");
-      const toolsHtml = '<div class="users-tools"><div class="users-search">' + icon("search", 15) + '<input id="users-search" type="search" placeholder="Search name, email, agency..." autocomplete="off"></div><select class="input" id="users-role-filter">' + roleFilterOpts + '</select><span class="dim tiny" id="users-visible-count">' + shown.length + ' account' + (shown.length === 1 ? "" : "s") + '</span></div>';
-      let cloudHtml = '<section class="users-access"><div class="hero"><div><h1>Users &amp; Access</h1><p>Approve registrations and assign server-enforced roles. ' + srcBadge + '</p></div>' +
-        '<div class="actions"><button class="btn btn-primary" data-cloud-user-new>' + icon("plus", 15) + " Add Account</button></div></div>" +
-        '<div class="ls-stat-row">' + lsStat("Registrations", remoteProfiles.length) + lsStat("Pending approval", pending) + lsStat("Approved", approved) + lsStat("Rejected", rejected) + '</div>' +
-        '<div class="notice-banner mt-16">' + icon("shield", 14) + ' <span>New accounts cannot access SEA ESTATES until a Super Admin assigns a role and approves the registration.</span></div>';
-      cloudHtml += '<div class="users-directory card">' + tabsHtml + (["log", "roles", "announce", "routing", "person", "reviews"].indexOf(tab) >= 0 ? "" : toolsHtml) + '</div>';
-      let gridHtml;
-      if (remoteProfilesError) {
-        const low = String(remoteProfilesError).toLowerCase();
-        const cacheHint = (low.indexOf("could not find the function") >= 0 || low.indexOf("schema cache") >= 0 || low.indexOf("column") >= 0 || low.indexOf("structure of query does not match") >= 0 || low.indexOf("return type") >= 0)
-          ? '<p class="dim mt-8">This usually means a database migration has not been run yet. In the Supabase SQL Editor, run <b>supabase/archive/fix_users_access_complete.sql</b> (whole file), then <b>notify pgrst, \'reload schema\';</b> and retry.</p>'
-          : "";
-        gridHtml = '<div class="card card-pad empty"><h3>Could not load registrations</h3><p class="dim">' + esc(remoteProfilesError) + '</p>' + cacheHint + '<button class="btn btn-primary mt-8" data-cloud-retry>' + icon("refresh", 14) + ' Retry</button></div>';
-      } else if (!remoteProfilesLoaded) {
-        gridHtml = '<div class="card card-pad empty">Loading registrations...</div>';
-      } else if (shown.length) {
-        gridHtml = filteredShown.length ? paginateRows(filteredShown, "users").map(cloudUserCard).join("") + paginationBar("users") : "";
-      } else if (tab === "pending" && remoteProfiles.length > 0 && !userFiltQ && !userFiltRole) {
-        gridHtml = '<div class="card card-pad empty">' + icon("check", 40) + '<h3>No pending registrations</h3><p class="dim">There are ' + remoteProfiles.length + ' account(s) on file, but none are awaiting approval. Accounts created via <b>Add Account</b> are auto-approved — check the <b>Approved</b> tab.</p>' +
-          '<div class="row mt-8" style="justify-content:center;gap:8px"><button class="btn btn-ghost btn-sm" data-users-tab="approved">View Approved</button><button class="btn btn-ghost btn-sm" data-users-tab="all">View All</button></div></div>';
-      } else {
-        gridHtml = '<div class="card card-pad empty"><h3>No ' + (tab === "all" ? "registered accounts" : tab + " accounts") + '</h3><p class="dim">Nothing to show here yet. New sign-ups appear under Pending once they register.</p></div>';
-      }
-      if (tab === "log") cloudHtml += '<div class="mt-16" id="audit-log">' + auditLogCard() + "</div>";
-      else if (tab === "roles") cloudHtml += '<div class="mt-16" id="role-matrix">' + roleMatrixCard() + "</div>";
-      else if (tab === "announce") cloudHtml += '<div class="mt-16" id="announce">' + announceCard() + "</div>";
-      else if (tab === "routing") cloudHtml += '<div class="mt-16" id="routing">' + routingCard() + "</div>";
-      else if (tab === "person") cloudHtml += '<div class="mt-16" id="person-find">' + personCard() + "</div>";
-      else if (tab === "reviews") cloudHtml += '<div class="mt-16" id="reviews">' + reviewsCard() + "</div>";
-      else cloudHtml += '<div class="user-grid mt-16" id="users-grid">' + gridHtml + '</div><div class="card card-pad empty mt-16" id="users-filter-empty" style="display:none"><h3>No matching accounts</h3><p class="dim">Try a different name, email, or role.</p></div>';
-      const pendingResets = passwordResetRequests.filter(r => r.user_id);
-      if (pendingResets.length && ["log", "roles", "announce", "routing", "reviews"].indexOf(tab) < 0) {
-        cloudHtml += '<div class="card card-pad mt-16"><h3>' + icon("key", 15) + ' Password reset requests</h3><p class="dim">These users requested a reset from the Forgot Password tab. Generate a temporary password and share it with them.</p>' +
-          '<div class="row mt-8" style="gap:8px;flex-wrap:wrap">' + pendingResets.map(r =>
-            '<div class="chip-row" style="display:flex;align-items:center;gap:8px;border:1px solid var(--stroke);border-radius:10px;padding:6px 10px"><div><div class="tiny" style="font-weight:600">' + esc(r.full_name || r.email) + '</div><div class="dim tiny">' + esc(r.email) + '</div></div>' +
-            '<button class="btn btn-primary btn-sm" data-reset-request="' + esc(r.user_id) + '">' + icon("key", 14) + ' Reset</button>' +
-            '<button class="btn btn-ghost btn-sm" data-cancel-reset-request="' + esc(r.user_id) + '">' + icon("x", 14) + ' Cancel request</button></div>').join("") + '</div></div>';
-      }
-      return cloudHtml + '</section>';
+      const other = { log: ["audit-log", auditLogCard], roles: ["role-matrix", roleMatrixCard, "What each role may do"], announce: ["announce", announceCard], routing: ["routing", routingCard], person: ["person-find", personCard, "What we keep about a person"], reviews: ["reviews", reviewsCard] }[state.usersTab];
+      const hero = (words, actions) => '<section class="users-access office-clients' + (other ? " office-narrow" : "") + '"><div class="hero"><div><h1>' + words + "</h1><p></p></div>" + (actions ? '<div class="actions">' + actions + "</div>" : "") + "</div>";
+      if (other) return (other[2] ? hero(other[2], '<button type="button" class="btn btn-ghost" data-users-tab="' + (peopleTabBack || "approved") + '">' + icon("back", 16) + " Back to people</button>") : hero("Users &amp; Access", "")) + '<div id="' + other[0] + '">' + other[1]() + "</div></section>";
+      if (["pending", "approved", "rejected", "all"].indexOf(state.usersTab) < 0) state.usersTab = "pending";
+      const tab = peopleTabBack = state.usersTab, n = s => remoteProfiles.filter(u => s === "all" || u.registration_status === s).length;
+      const asked = passwordResetRequests.filter(r => r.user_id);
+      return hero("Users &amp; Access", '<button type="button" class="btn btn-ghost" data-cloud-user-new>' + icon("plus", 15) + " Add a person</button>" +
+        moreActions('<button type="button" class="btn btn-ghost" data-users-tab="roles">' + icon("key", 15) + ' What each role may do</button>' + (roleIs("super-admin") ? '<button type="button" class="btn btn-ghost" data-users-tab="person">' + icon("search", 15) + " What we keep about a person</button>" : ""))) +
+        (asked.length ? '<section class="office-rows" id="users-resets"><h2>Forgot their password <span>' + asked.length + "</span></h2><ul>" + asked.map(r => '<li class="office-ask"><div class="office-row-top"><b>' + esc(r.full_name || r.email) + '</b></div><p class="office-row-sub">' + esc(r.email) + '</p><div class="office-buttons"><button type="button" class="btn btn-ghost" data-reset-request="' + esc(r.user_id) + '">' + icon("key", 15) + ' Make a new password</button><button type="button" class="btn btn-ghost" data-cancel-reset-request="' + esc(r.user_id) + '">Not needed</button></div></li>').join("") + "</ul></section>" : "") +
+        (remoteProfiles.length ? recordsPaint().shows("Which people to show", "data-users-tab", tab, DESK.PEOPLE_SHOWS.map(s => [s[0], s[1], n(s[0])])) : "") +
+        (remoteProfiles.length > 6 || userFiltQ || userFiltRole ? '<div class="office-look"><label class="field"><span>Search</span><input class="input" id="users-search" type="search" placeholder="Name, email or company" autocomplete="off" value="' + esc(userFiltQ) + '"></label><label class="field"><span>Role</span><select class="input" id="users-role-filter"><option value="">Every role</option>' + ROLES.map(r => '<option value="' + esc(r.value) + '"' + (r.value === userFiltRole ? " selected" : "") + ">" + esc(r.label) + "</option>").join("") + "</select></label></div>" : "") +
+        '<div id="people-results">' + peopleResultsHTML() + "</div></section>";
     }
     const users = state.users || [];
     const brokers = brokerUsers();
@@ -19693,24 +19048,10 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     }
   }
   function applyUsersFilters() {
-    const search = String(($("#users-search") || {}).value || "").trim().toLowerCase();
-    const role = String(($("#users-role-filter") || {}).value || "");
-    if (search !== userFiltQ || role !== userFiltRole) {
-      userFiltQ = search;
-      userFiltRole = role;
-      const no = $("#users-filter-empty");
-      let visible = 0;
-      const virtual = userFilterTotal();
-      if (no) no.style.display = virtual > 0 ? "none" : "";
-      const count = $("#users-visible-count");
-      if (count) count.textContent = virtual + " account" + (virtual === 1 ? "" : "s");
-      const cards = $$("#users-grid .cloud-user-card");
-      cards.forEach(card => {
-        const show = (!search || String(card.getAttribute("data-user-search") || "").indexOf(search) >= 0) && (!role || card.getAttribute("data-user-role") === role);
-        card.style.display = show ? "" : "none";
-        if (show) visible++;
-      });
-    }
+    const search = String(($("#users-search") || {}).value || "").trim().toLowerCase(), role = String(($("#users-role-filter") || {}).value || "");
+    if (search === userFiltQ && role === userFiltRole) return;
+    userFiltQ = search; userFiltRole = role; state.personPick = null; splitTop.people = 0;
+    splitRedraw("#people-results", "people", peopleResultsHTML());
   }
   function bindUsers() {
     if ((SB && currentUser && currentUser.id) || (currentUser && currentUser.demo)) loadCloudProfiles();
@@ -19742,7 +19083,11 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         if (e.target.closest("[data-person-export]")) { personExport(); return; }
         if (e.target.closest("[data-person-erase]")) { personErase(); return; }
         const utab = e.target.closest("[data-users-tab]");
-        if (utab) { state.usersTab = utab.getAttribute("data-users-tab"); save(); render(); return; }
+        if (utab) { state.usersTab = utab.getAttribute("data-users-tab"); state.personPick = null; save(); render(); return; }
+        const pick = e.target.closest("[data-person-open]");
+        if (pick) { state.personPick = pick.getAttribute("data-person-open"); splitPick("#people-results", "people", peopleResultsHTML); return; }
+        if (e.target.closest("[data-person-back]")) { state.personPick = null; save(); render(); return; }
+        if (e.target.closest("#people-results [data-rows-more]")) { rowsShown.people = true; splitRedraw("#people-results", "people", peopleResultsHTML()); return; }
         const agrp = e.target.closest("[data-audit-group]");
         if (agrp) { auditGroup = agrp.getAttribute("data-audit-group"); auditLoaded = false; auditRows = []; auditError = ""; render(); return; }
         if (e.target.closest("[data-audit-more]")) { loadAuditLog(true); return; }
@@ -19791,7 +19136,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       document.addEventListener("change", e => {
         const cr = e.target.closest("[data-cloud-role]");
         if (cr) {
-          const holder = cr.closest(".user-card");
+          const holder = cr.closest(".office-role-pick");
           const field = holder && holder.querySelector("[data-cloud-broker]");
           if (field) field.closest(".cloud-broker-field").style.display = cr.value === "agent" ? "" : "none";
           return;
@@ -19800,6 +19145,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         if (cb) { setCloudBroker(cb.getAttribute("data-cloud-broker"), cb.value); return; }
       });
     }
+    if ($("#people-results")) splitDrawn("#people-results", "people");
     const userSearch = $("#users-search");
     if (userSearch) userSearch.addEventListener("input", applyUsersFilters);
     const roleFilter = $("#users-role-filter");
@@ -20102,7 +19448,6 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   }
 
   /* ================= FINANCING ================= */
-  const FIN_TYPES = [["bank", "Bank financing"], ["pagibig", "Pag-IBIG (HDMF) housing loan"], ["inhouse", "In-house / developer financing"], ["cash", "Cash"]];
   function finCompute(p) {
     p = p || {};
     const price = C.num(p.price, 0);
@@ -20121,153 +19466,123 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       maxLoan: 6000000
     };
   }
-  function pagibigEligible(p) {
-    const c = finCompute(p);
-    const income = C.num(p.monthlyIncome, 0);
-    const affordableMonthly = income * 0.35;
-    let maxAffordable = 0;
-    if (c.rate > 0) {
-      const r = c.rate / 100 / 12, n = c.years * 12;
-      const f = Math.pow(1 + r, n);
-      maxAffordable = affordableMonthly > 0 && (f - 1) > 0 ? affordableMonthly * (f - 1) / (r * f) : 0;
-    } else { maxAffordable = affordableMonthly * c.years * 12; }
-    maxAffordable = Math.min(maxAffordable, 6000000);
-    return { income: income, affordableMonthly: affordableMonthly, maxAffordable: maxAffordable, eligible: maxAffordable >= c.loan, monthly: c.monthly };
-  }  function ccClosingCosts() {
-    const $v = id => { const el = document.getElementById(id); return el ? el.value : ""; };
-    const P = Number($v("cc-price")) || 0;
-    const type = $v("cc-type") || "house-lot";
-    const inMM = $v("cc-loc") === "mm";
-    const conv = $v("cc-conv") || "std";
-    const vatNew = document.getElementById("cc-vatnew") && document.getElementById("cc-vatnew").checked;
-    const commPct = Number($v("cc-comm")) || 0;
-    const out = document.getElementById("cc-out");
-    if (!out) return;
-    if (P <= 0) { out.innerHTML = '<p class="dim">Enter a selling price first.</p>'; return; }
-    const thresholds = { "lot": 1919500, "house-lot": 3600000, "condo": 3199200, "commercial": Infinity };
-    let vat = 0;
-    if (vatNew && P > thresholds[type]) vat = P * 0.12;
-    const cgt = P * 0.06;
-    const dst = P * 0.015;
-    const transfer = P * (inMM ? 0.0075 : 0.005);
-    const registration = P * 0.0025;
-    const commission = P * commPct / 100;
-    let seller = [["Capital gains tax (6%)", cgt], ["Documentary stamp tax (1.5%)", dst]];
-    let buyer = [["Transfer tax (" + (inMM ? "0.75" : "0.5") + "%)", transfer], ["Registration fee (0.25%)", registration]];
-    if (commPct > 0) seller.push(["Agent commission (" + commPct + "%)", commission]);
-    if (conv === "buyer") { buyer = buyer.concat(seller.splice(0)); }
-    else if (conv === "seller") { seller = seller.concat(buyer.splice(0)); }
-    const sum = arr => arr.reduce((s, r) => s + r[1], 0);
-    const rows = arr => arr.map(r => '<tr><td>' + r[0] + '</td><td class="num">' + C.money(r[1]) + '</td></tr>').join("");
-    let html = '';
-    if (vat > 0) html += '<table class="data mb-16"><tr><th colspan="2">VAT (12%) - added on top of price</th></tr><tr><td>If your quoted price is VAT-inclusive, do not add this line; instead divide price by 1.12 for the tax base.</td><td class="num">' + C.money(vat) + '</td></tr></table>';
-    html += '<div class="grid grid-2"><div><b>Seller pays</b><table class="data mt-8">' + rows(seller) + '<tr><td><b>Total</b></td><td class="num"><b>' + C.money(sum(seller)) + '</b></td></tr></table></div>';
-    html += '<div><b>Buyer pays</b><table class="data mt-8">' + rows(buyer) + '<tr><td><b>Cash needed to close</b></td><td class="num"><b>' + C.money(sum(buyer)) + '</b></td></tr></table></div></div>';
-    out.innerHTML = html;
+  const LOAN_START = { price: 6000000, dpPct: 20, dpMonths: 12, rate: 7.5, years: 15, finType: "bank", monthlyIncome: 0 };
+  const loanKind = k => (DESK.LOAN_KINDS.find(x => x[0] === k) || DESK.LOAN_KINDS[0])[1];
+  function loanDraft() { return Object.assign({}, LOAN_START, state.financingDraft || (state.financingScenarios || [])[0] || {}); }
+  /* The answer, drawn again at every key: what to pay each month, and whether it suits the family. */
+  function loanAnswerHTML(d) {
+    const c = finCompute(d), cash = d.finType === "cash", fit = DESK.loanFit({ loan: c.loan, monthly: c.monthly, kind: d.finType, income: d.monthlyIncome });
+    if (!(c.price > 0)) return { top: "<span>Every month</span><b>Type the price</b>", more: "" };
+    const down = C.money(c.dpTotal) + " down" + (c.dpMonths > 1 ? ", or " + C.money(c.dpMonthly) + " a month for " + c.dpMonths + " months" : "");
+    const top = cash ? "<span>To pay</span><b>" + C.money(c.price) + "</b><em>In cash, with no loan</em>"
+      : "<span>Every month</span><b>" + C.money(c.monthly) + "</b><em>For " + DESK.plural(c.years, "year") + ", after " + (c.dpTotal > 0 ? down : "nothing down") + "</em>";
+    let say = "";
+    if (fit && fit.over) say = "<b>" + fit.title + "</b><p>Pag-IBIG lends " + C.money(fit.over) + " at most. This loan is " + C.money(c.loan) + ". Raise the down payment, or use a bank.</p>";
+    else if (fit && fit.ok === null) say = "<b>Income needed: about " + C.money(fit.need) + " a month</b><p>Lenders like the loan to take 35% of the family’s income or less.</p>";
+    else if (fit && fit.ok) say = "<b>" + fit.title + "</b><p>The loan takes " + Math.round(c.monthly / d.monthlyIncome * 100) + "% of the income. Lenders like 35% or less.</p>";
+    else if (fit) say = "<b>" + fit.title + "</b><p>At 35% of the income they can pay " + C.money(fit.can) + " a month. That carries a loan of about " + C.money(DESK.loanFrom(fit.can, c.rate, c.years)) + ".</p>";
+    return { top: top, more: (say ? '<div class="office-now' + (fit.ok === false ? " is-late" : "") + '" data-loan-fit="' + (fit.ok === null ? "need" : fit.ok ? "yes" : "no") + '">' + say + "</div>" : "") +
+      (cash ? "" : clientsPaint().facts([["Down payment", C.money(c.dpTotal)], ["Loan", C.money(c.loan)], ["Interest over " + DESK.plural(c.years, "year"), C.money(c.totalInterest)], ["All loan payments", C.money(c.totalPayment)]])) };
   }
-
+  function feesFromForm() {
+    const v = id => (document.getElementById(id) || {}).value || "";
+    return { price: C.num(v("cc-price"), 0), type: v("cc-type") || "house-lot", metro: v("cc-loc") === "mm", who: v("cc-conv") || "std", brandNew: !!(document.getElementById("cc-vatnew") || {}).checked, commission: C.num(v("cc-comm"), 0) };
+  }
+  function feesAnswerHTML(o) {
+    if (!(o.price > 0)) return { top: "<span>The seller keeps</span><b>Type the price</b>", more: "" };
+    const f = DESK.saleFees(o), rows = (title, sum, list) => "<h2>" + title + "</h2>" + (list.length ? '<ul class="office-ranks">' + list.map(r => "<li><div><b>" + r[0] + "</b><span>" + r[1] + " of the price</span></div><b>" + C.money(r[2]) + "</b></li>").join("") + '<li class="sum"><div><b>Total</b></div><b>' + C.money(sum) + "</b></li></ul>" : "<p>Nothing.</p>");
+    return { top: "<span>The seller keeps</span><b>" + C.money(f.sellerKeeps) + "</b><em>The buyer needs " + C.money(f.buyerPays) + " on top of the price</em>",
+      more: (f.vat ? '<div class="office-now"><b>VAT of ' + C.money(f.vat) + " may be added</b><p>A new home from a developer carries 12% VAT. If the price already has it, add nothing.</p></div>" : "") + rows("The seller pays", f.sellerPays, f.seller) + rows("The buyer pays", f.buyerPays, f.buyer) };
+  }
+  function calcHTML(form, a, note) {
+    return '<div class="office-calc"><div class="office-answer" aria-live="polite" data-answer>' + a.top + '</div><div class="office-form office-calc-form">' + form + '</div><div class="office-calc-more"><div data-answer-more>' + a.more + "</div><p>" + note + "</p></div></div>";
+  }
   function renderFinancing() {
-    const last = state.financingDraft || (state.financingScenarios || [])[0] || {};
-    const defaults = { price: 6000000, dpPct: 20, dpMonths: 12, rate: 7.5, years: 15, finType: "bank", monthlyIncome: 0 };
-    const c = finCompute(last && last.price ? last : Object.assign({}, defaults, last));
-    const row = (k, v, extra) => '<tr><td>' + k + "</td><td>" + (v === "" || v === null ? "—" : v) + "</td><td>" + (extra || "") + "</td></tr>";
-    let html = '<div class="hero"><div><h1>Financing</h1><p>Estimate in-house, bank, and Pag-IBIG (HDMF) housing loan options for any property price.</p></div>' +
-      '<div class="actions"><button class="btn btn-primary" data-fin-new>' + icon("plus", 15) + " New Scenario</button></div></div>";
-    html += '<div class="notice-banner">' + icon("spark", 14) + ' <span>All figures are <b>estimates only</b> and subject to verification by the lender. Interest rates and Pag-IBIG caps change; this tool does not provide financial, legal, or tax advice.</span></div>';
-    html += '<div class="grid grid-3 mb-24">';
-    html += '<div class="card card-pad" style="grid-column:span 2"><h3>Scenario Builder</h3><div class="grid grid-2 mt-8">' +
-      '<div class="field"><label>Property price (₱)</label><input class="input input-num" id="fin-price" type="text" inputmode="decimal" value="' + (c.price ? C.fmtNum(c.price) : "6,000,000") + '"></div>' +
-      '<div class="field"><label>Financing type</label><select class="input" id="fin-type">' + FIN_TYPES.map(x => '<option value="' + x[0] + '"' + ((last.finType || "bank") === x[0] ? " selected" : "") + ">" + x[1] + "</option>").join("") + "</select></div>" +
-      '<div class="field"><label>Down payment (%)</label><input class="input input-num" id="fin-dppct" type="text" inputmode="decimal" value="' + (last.dpPct || 20) + '"></div>' +
-      '<div class="field"><label>Down payment months (spread)</label><input class="input input-num" id="fin-dpmon" type="text" inputmode="decimal" value="' + (last.dpMonths || 12) + '"></div>' +
-      '<div class="field"><label>Annual interest rate (%)</label><input class="input input-num" id="fin-rate" type="text" inputmode="decimal" value="' + (last.rate || c.rate) + '"></div>' +
-      '<div class="field"><label>Loan term (years)</label><input class="input input-num" id="fin-years" type="text" inputmode="decimal" value="' + (last.years || 15) + '"></div>' +
-      '<div class="field" style="grid-column:span 2"><label>Monthly income (Pag-IBIG eligibility)</label><input class="input input-num" id="fin-income" type="text" inputmode="decimal" value="' + (last.monthlyIncome ? C.fmtNum(last.monthlyIncome) : "") + '" placeholder="e.g. 60,000"></div>' +
-      "</div>" +
-      '<div class="row mt-8" style="gap:8px"><button class="btn btn-primary" data-fin-calc>' + icon("chart", 15) + " Compute</button>" +
-      '<button class="btn btn-ghost" data-fin-save>' + icon("check", 15) + " Save Scenario</button></div></div>";
-    html += '<div class="card card-pad"><h3>Estimate</h3><div class="fin-est mt-8">' +
-      '<div class="fin-est-big">' + C.money(c.monthly) + '<div class="dim tiny">monthly amortization</div></div>' +
-      '<div class="table-wrap mt-8"><table class="data"><tbody>' +
-      row("Property price", C.money(c.price)) +
-      row("Down payment", C.money(c.dpTotal) + " <span class='dim'>(" + c.dpPct + "%)</span>") +
-      row("Monthly DP spread", C.money(c.dpMonthly) + " <span class='dim'>× " + c.dpMonths + " months</span>") +
-      row("Loan amount", C.money(c.loan)) +
-      row("Monthly amortization", C.money(c.monthly)) +
-      row("Total interest", C.money(c.totalInterest)) +
-      row("Loan term", c.years + " years (" + c.n + " months)") +
-      row("Pag-IBIG max loan", C.money(c.maxLoan)) +
-      "</tbody></table></div></div></div>";
-    const pg = pagibigEligible(Object.assign({}, last, { monthlyIncome: C.num(last.monthlyIncome, 0), price: c.price, dpPct: c.dpPct, rate: c.rate, years: c.years }));
-    html += '<div class="card card-pad mb-24"><h3>Pag-IBIG (HDMF) Eligibility Check</h3>' +
-      '<div class="table-wrap mt-8"><table class="data"><tbody>' +
-      row("Monthly income", C.money(pg.income)) +
-      row("Affordable monthly (35% of income)", C.money(pg.affordableMonthly)) +
-      row("Max affordable loan (est.)", C.money(pg.maxAffordable)) +
-      row("Result", pg.eligible ? '<span style="color:#0E7A45">Eligible for this scenario</span>' : '<span style="color:#C0392B">Income likely insufficient — reduce price/DP or raise income</span>') +
-      "</tbody></table></div>" +
-      '<div class="notice-banner mt-8">' + icon("shield", 14) + " Pag-IBIG limits (e.g. max loan, interest rates) change periodically and depend on membership. Verify with HDMF before relying on any number.</div></div>";
-    html += '<div class="card card-pad"><h3>Saved Scenarios</h3>' + (state.financingScenarios && state.financingScenarios.length ?
-      '<div class="table-wrap mt-8"><table class="data"><thead><tr><th>Label</th><th>Price</th><th>DP</th><th>Loan</th><th>Monthly</th><th></th></tr></thead><tbody>' +
-      state.financingScenarios.map(s => '<tr><td>' + esc(s.label || "Scenario") + "</td><td>" + C.money(s.price) + "</td><td>" + s.dpPct + "%</td><td>" + C.money(s.price - (s.price * s.dpPct / 100)) + "</td><td>" + C.money(s.monthly) + "</td>" +
-        '<td><button class="icon-btn btn-sm" data-fin-open="' + esc(s.id) + '" title="Load">' + icon("back", 14) + '</button> <button class="icon-btn btn-sm" data-fin-vault="' + esc(s.id) + '" title="Pre-approval documents">' + icon("folder", 14) + '</button> <button class="icon-btn btn-sm" data-fin-del="' + esc(s.id) + '" title="Delete">' + icon("trash", 13) + '</button></td></tr>').join("") +
-      "</tbody></table></div>" : '<div class="dim mt-8">No saved scenarios yet — compute and save one above.</div>') + "</div>" +
-      '<div class="card card-pad mb-24" id="closing-costs"><h3 class="mb-16">Closing Cost Calculator</h3><p class="dim tiny mb-16">Philippine practice estimates. LGU rates vary; confirm final figures with BIR / Register of Deeds.</p><div class="grid grid-2"><label class="field"><span>Selling price (PHP)</span><input class="input input-num" id="cc-price" type="number" min="0" placeholder="5000000"></label><label class="field"><span>Property type</span><select class="input" id="cc-type"><option value="house-lot">House & Lot</option><option value="condo">Condominium</option><option value="lot">Residential Lot</option><option value="commercial">Commercial / Other</option></select></label><label class="field"><span>Location</span><select class="input" id="cc-loc"><option value="mm">Metro Manila</option><option value="prov">Province</option></select></label><label class="field"><span>Paying convention</span><select class="input" id="cc-conv"><option value="std">Standard PH split</option><option value="buyer">Buyer pays everything</option><option value="seller">Seller pays everything</option></select></label><label class="field" style="display:flex;align-items:center;gap:8px;margin-top:8px"><input type="checkbox" id="cc-vatnew"> <span>Brand-new / developer sale (VAT-registered)</span></label><label class="field"><span>Agent commission % (seller side)</span><input class="input input-num" id="cc-comm" type="number" min="0" max="20" step="0.25" value="0"></label></div><button class="btn btn-primary mt-8" data-cc-calc>Compute Closing Costs</button><div id="cc-out"></div></div>';
-    return html;
+    const saved = state.financingScenarios || [], part = ["month", "fees", "saved"].indexOf(state.loanPart) >= 0 ? state.loanPart : "month", d = loanDraft();
+    const f = (id, label, input, hint, off) => '<div class="field"' + (off ? " hidden" : "") + '><label for="' + id + '">' + label + "</label>" + input + (hint ? '<div class="field-hint">' + hint + "</div>" : "") + "</div>";
+    const num = (id, v, ph) => '<input class="input" id="' + id + '" type="text" inputmode="decimal" autocomplete="off" value="' + esc(v) + '"' + (ph ? ' placeholder="' + ph + '"' : "") + ">";
+    const pick = (id, list, now) => '<select class="input" id="' + id + '">' + list.map(x => '<option value="' + x[0] + '"' + (x[0] === now ? " selected" : "") + ">" + x[1] + "</option>").join("") + "</select>";
+    let html = '<div class="hero"><div><h1>Loan calculator</h1><p></p></div></div><div class="office-clients" data-loan-part="' + part + '">' +
+      recordsPaint().shows("Loan calculator", "data-loan-show", part, [["month", "Monthly payment", null], ["fees", "Taxes and fees of a sale", null], ["saved", "Saved", saved.length]]);
+    if (part === "month") {
+      const cash = d.finType === "cash";
+      html += calcHTML(f("fin-price", "Price of the home", num("fin-price", d.price ? C.fmtNum(d.price) : "")) + f("fin-type", "How will they pay?", pick("fin-type", DESK.LOAN_KINDS, d.finType)) +
+        '<div class="office-pair" data-loan-only' + (cash ? " hidden" : "") + ">" +
+        f("fin-dppct", "Down payment, %", num("fin-dppct", d.dpPct)) + f("fin-dpmon", "Months to pay it", num("fin-dpmon", d.dpMonths)) +
+        f("fin-rate", "Interest a year, %", num("fin-rate", d.rate)) + f("fin-years", "Years to pay the loan", num("fin-years", d.years)) +
+        f("fin-income", "Family income a month", num("fin-income", d.monthlyIncome ? C.fmtNum(d.monthlyIncome) : "", "If you know it")) + "</div>" +
+        '<div class="office-buttons"><button type="button" class="btn btn-primary" data-fin-save>' + icon("check", 15) + ' Save this</button><button type="button" class="btn btn-ghost" data-fin-new>Start over</button></div>',
+        loanAnswerHTML(d), "This is an estimate. The lender decides the rate and the amount, so ask them before you promise anything.");
+    } else if (part === "fees") {
+      const o = Object.assign({ price: 0, type: "house-lot", metro: false, who: "std", brandNew: false, commission: 0 }, state.feesDraft || {});
+      html += calcHTML(f("cc-price", "Selling price", num("cc-price", o.price ? C.fmtNum(o.price) : "", "5,000,000")) +
+        '<div class="office-pair">' + f("cc-type", "What is sold", pick("cc-type", [["house-lot", "House and lot"], ["condo", "Condo"], ["lot", "Lot"], ["commercial", "Commercial or other"]], o.type)) +
+        f("cc-loc", "Where", pick("cc-loc", [["prov", "Province"], ["mm", "Metro Manila"]], o.metro ? "mm" : "prov")) +
+        f("cc-conv", "Who pays the taxes", pick("cc-conv", [["std", "Each pays their usual part"], ["buyer", "The buyer pays all"], ["seller", "The seller pays all"]], o.who)) +
+        f("cc-comm", "Commission, %", num("cc-comm", o.commission || "", "0")) + "</div>" +
+        '<label class="ms-chk"><input type="checkbox" id="cc-vatnew"' + (o.brandNew ? " checked" : "") + "> New home, sold by a developer</label>",
+        feesAnswerHTML(o), "City rates differ a little. The BIR and the Registry of Deeds give the final amounts.");
+    } else html += saved.length ? '<ul class="office-ranks is-saved">' + saved.map(s => { const c = finCompute(s), cash = s.finType === "cash"; return '<li data-loan="' + esc(s.id) + '"><div><b>' + C.money(s.price) + ", " + loanKind(s.finType).toLowerCase() + "</b><span>" + (cash ? "Paid in cash" : C.money(c.monthly) + " a month for " + DESK.plural(c.years, "year") + ", " + c.dpPct + "% down") + (s.createdAt ? ". Saved " + esc(officeWhen(s.createdAt)) : "") + "</span></div>" +
+        '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-fin-open="' + esc(s.id) + '">Open</button><button type="button" class="btn btn-ghost" data-fin-vault="' + esc(s.id) + '">' + icon("folder", 15) + ' Papers</button><button type="button" class="btn btn-ghost danger" data-fin-del="' + esc(s.id) + '">Delete</button></div></li>'; }).join("") + "</ul>"
+      : clientsPaint().empty("Nothing saved yet", "Work out a monthly payment and press Save this. It stays here for the next call.", '<button type="button" class="btn btn-primary" data-loan-show="month">Work one out</button>');
+    return html + "</div>";
   }
   function finFromForm() {
-    const $n = id => { const el = document.getElementById(id); return el ? C.num(el.value, 0) : 0; };
-    const $v = id => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
-    const rate = $n("fin-rate"), years = Math.max(1, Math.round($n("fin-years")) || 15);
-    return { price: $n("fin-price"), finType: $v("fin-type") || "bank", dpPct: $n("fin-dppct"), dpMonths: $n("fin-dpmon"), rate: rate, years: years, monthlyIncome: $n("fin-income") };
+    const n = (id, d) => { const el = document.getElementById(id); return el ? C.num(el.value, d || 0) : d || 0; };
+    return { price: n("fin-price"), finType: (document.getElementById("fin-type") || {}).value || "bank", dpPct: Math.min(100, Math.max(0, n("fin-dppct"))), dpMonths: n("fin-dpmon", 1), rate: n("fin-rate"), years: Math.max(1, Math.round(n("fin-years")) || 15), monthlyIncome: n("fin-income") };
+  }
+  function calcRedraw() {
+    const box = $(".office-calc"); if (!box) return;
+    const fees = !!$("#cc-price"), a = fees ? feesAnswerHTML(state.feesDraft = feesFromForm()) : loanAnswerHTML(state.financingDraft = finFromForm());
+    box.querySelector("[data-answer]").innerHTML = a.top; box.querySelector("[data-answer-more]").innerHTML = a.more;
   }
   function finSaveScenario() {
     const p = finFromForm();
-    if (!p.price) { toast("Enter a property price first", "err"); return; }
+    if (!p.price) { toast("Type the price first", "err"); $("#fin-price").focus(); return; }
     const c = finCompute(p);
-    const rec = Object.assign({ id: "fin-" + Date.now(), label: C.money(p.price) + " · " + p.finType, createdAt: new Date().toISOString() }, p, { monthly: c.monthly });
-    if (!state.financingScenarios) state.financingScenarios = [];
-    state.financingScenarios.unshift(rec);
+    const rec = Object.assign({ id: "fin-" + Date.now(), label: C.money(p.price) + ", " + loanKind(p.finType), createdAt: new Date().toISOString() }, p, { monthly: c.monthly });
+    state.financingScenarios = [rec].concat(state.financingScenarios || []);
     state.financingDraft = rec;
     save(); render();
-    toast("Financing scenario saved");
+    toast("Saved. Find it under Saved");
   }
   function finOpenScenario(id) {
     const s = (state.financingScenarios || []).find(x => x.id === id);
     if (!s) return;
-    state.financingScenarios = state.financingScenarios.filter(x => x.id !== id);
-    state.financingScenarios.unshift(s);
-    state.financingDraft = s;
+    state.financingDraft = s; state.loanPart = "month";
     save(); render();
-    toast("Scenario loaded — adjust and recompute");
   }
-  function finDeleteScenario(id) {
+  async function finDeleteScenario(id) {
+    if (!(await confirmModal({ title: "Delete this saved loan?", message: "Its papers go with it.", danger: true, confirmLabel: "Delete" }))) return;
     state.financingScenarios = (state.financingScenarios || []).filter(x => x.id !== id);
-    save(); render(); toast("Scenario deleted", "err");
+    save(); render(); toast("Deleted");
   }
   let finHooked = false;
   function bindFinancing() {
-    if (!finHooked) {
-      finHooked = true;
-      document.addEventListener("click", e => {
-const tpr = e.target.closest("[data-tperf-refresh]");
-    if (tpr) { state.teamPerformanceLoaded = false; loadTeamPerformance().then(() => render()); return; }
-const ccBtn = e.target.closest("[data-cc-calc]");
-    if (ccBtn) { ccClosingCosts(); return; }
-    const cal = e.target.closest("[data-fin-calc]");
-        if (cal) { const p = finFromForm(); const c = finCompute(p); state.financingDraft = p; save(); render(); toast("Computed: ₱" + C.fmtNum(Math.round(c.monthly)) + "/mo"); return; }
-        const nw = e.target.closest("[data-fin-new]");
-        if (nw) { state.financingDraft = null; save(); render(); return; }
-        const sv = e.target.closest("[data-fin-save]");
-        if (sv) { finSaveScenario(); return; }
-        const op = e.target.closest("[data-fin-open]");
-        if (op) { finOpenScenario(op.getAttribute("data-fin-open")); return; }
-        const dl = e.target.closest("[data-fin-del]");
-        if (dl) { finDeleteScenario(dl.getAttribute("data-fin-del")); return; }
-        const vl = e.target.closest("[data-fin-vault]");
-        if (vl) { openVault("financing", vl.getAttribute("data-fin-vault"), "Financing / Pre-approval Documents"); return; }
-      });
-    }
+    if (finHooked) return;
+    finHooked = true;
+    const live = e => e.target.closest && e.target.closest(".office-calc-form");
+    document.addEventListener("input", e => { if (live(e)) calcRedraw(); });
+    document.addEventListener("change", e => {
+      if (!live(e)) return;
+      const el = e.target;
+      if (el.id === "fin-type") {
+        const was = el.dataset.was || (loanDraft().finType);
+        $("#fin-rate").value = DESK.loanRateFor(el.value, C.num($("#fin-rate").value, 0), was);
+        $("[data-loan-only]").hidden = el.value === "cash"; el.dataset.was = el.value;
+      }
+      if (["fin-price", "fin-income", "cc-price"].indexOf(el.id) >= 0 && C.num(el.value, 0) > 0) el.value = C.fmtNum(C.num(el.value, 0));
+      calcRedraw(); save();
+    });
+    document.addEventListener("click", e => {
+      const hit = a => e.target.closest("[" + a + "]");
+      const show = hit("data-loan-show"); if (show) { state.loanPart = show.getAttribute("data-loan-show"); save(); render(); return; }
+      if (hit("data-fin-new")) { state.financingDraft = Object.assign({}, LOAN_START); save(); render(); $("#fin-price").select(); return; }
+      if (hit("data-fin-save")) { finSaveScenario(); return; }
+      const op = hit("data-fin-open"); if (op) { finOpenScenario(op.getAttribute("data-fin-open")); return; }
+      const dl = hit("data-fin-del"); if (dl) { finDeleteScenario(dl.getAttribute("data-fin-del")); return; }
+      const vl = hit("data-fin-vault"); if (vl) openVault("financing", vl.getAttribute("data-fin-vault"), "Papers for this loan");
+    });
   }
 
   /* ================= TRANSACTIONS ================= */
@@ -20980,20 +20295,16 @@ const ccBtn = e.target.closest("[data-cc-calc]");
       });
       VG_BUILDS.forEach(k => { if (Number(v.construction[k]) !== live.construction[k]) diffs.push(k.replace(/_/g, " ") + " " + live.construction[k] + " → " + v.construction[k]); });
     }
-    const factor = (key, label) => '<div class="field"><label>' + label + ' proxy factor</label><input class="input input-num" id="vg-proxy-' + key + '" type="number" min="0.1" max="10" step="0.05" value="' + esc(fill.proxyFactors[key] ?? "") + '"></div>' +
-      '<div class="field"><label>' + label + ' market midpoint</label><input class="input input-num" id="vg-mid-' + key + '" type="number" min="0.1" max="10" step="0.05" value="' + esc(fill.marketBandMid[key] ?? "") + '"></div>';
-    const liveLine = 'Live calculator (data/zonal-config.json, calculation ' + esc(live.version) + '): ' + VG_USES.map(k => k + ' ' + live.proxyFactors[k] + ' / ' + live.marketBandMid[k] + 'x').join(', ') + ' · building ' + VG_BUILDS.map(k => k.replace(/_/g, ' ') + ' ' + Number(live.construction[k]).toLocaleString()).join(', ') + ' per sqm.';
-    const status = approved
-      ? '<p class="dim tiny mt-8">An approved override is in force' + (diffs.length ? ' and differs from the live calculator: ' + esc(diffs.join('; ')) : ' and matches the live calculator') + '. <button type="button" class="btn btn-sm" data-vg-reset>Reset the form to the live values</button></p>'
-      : '<p class="dim tiny mt-8">No approved override: the public guide uses the live calculator values shown below. Approving these same values changes nothing on the site.</p>';
-    return '<div class="card card-pad mb-24"><div class="row spread"><div><h3>Batangas Value Guide Factors</h3><p class="dim mt-8">Admin-approved assumptions used by the public Batangas market guide. These are not official BIR values. Approving replaces the live calculator\'s factors on the public site.</p></div><span class="badge gold">Admin approval required</span></div>' +
-      '<p class="dim tiny mt-8" data-vg-live>' + liveLine + '</p>' + status +
-      '<div class="grid grid-2 mt-16">' + factor("residential", "Residential") + factor("commercial", "Commercial") + factor("agricultural", "Agricultural") + factor("industrial", "Industrial") + '</div>' +
-      '<div class="subhead mt-16">Construction cost assumptions / sqm</div><div class="grid grid-3 mt-8">' +
-      VG_BUILDS.map(k => '<div class="field"><label>' + esc(k.replace(/_/g, " ")) + '</label><input class="input input-num" id="vg-cost-' + k + '" type="number" min="1000" max="200000" step="500" value="' + esc(fill.construction[k] ?? "") + '"></div>').join("") +
-      '</div><p class="dim tiny mt-8">Rates remain provisional until supported by Batangas contractor, project, DPWH, PSA, or quantity-surveyor evidence.</p>' +
-      '<button class="btn btn-primary mt-16" data-vg-save>' + icon("check", 15) + ' Approve and publish factors</button>' +
-      '<p class="dim tiny mt-8">Last approval: ' + esc(v.approvedBy || "none") + (v.approvedAt ? " · " + esc(v.approvedAt) : "") + ' · version ' + esc(v.version || "—") + '</p></div>';
+    const uses = { residential: "Homes", commercial: "Shops and offices", agricultural: "Farms", industrial: "Factories" }, builds = { wood_prefab: "Wood or prefab", mixed_chb: "Hollow blocks", rca_steel: "Concrete or steel" };
+    const num = (id, label, value, min, max, step) => '<input class="input" id="' + id + '" type="number" inputmode="decimal" min="' + min + '" max="' + max + '" step="' + step + '" aria-label="' + esc(label) + '" value="' + esc(value ?? "") + '">';
+    const liveLine = VG_USES.map(k => uses[k] + " " + live.proxyFactors[k] + " and " + live.marketBandMid[k]).join(", ") + ". Building " + VG_BUILDS.map(k => builds[k].toLowerCase() + " " + C.money(live.construction[k])).join(", ") + ".";
+    return '<div class="office-clients office-narrow office-form"><p class="office-now" data-vg-state><b>' + (approved ? (diffs.length ? "The public guide uses your own numbers" : "Your numbers and the built-in ones are the same") : "The public guide uses the built-in numbers") + "</b></p>" +
+      "<h2>Land: times the BIR price</h2><p>The guide takes the BIR price of a street and multiplies it. The first number adjusts the BIR price, the second gives the usual selling price.</p>" +
+      '<div class="office-grid-form"><b></b><b>Adjust</b><b>Usual price</b>' + VG_USES.map(k => "<span>" + uses[k] + "</span>" + num("vg-proxy-" + k, uses[k] + ", adjust", fill.proxyFactors[k], 0.1, 10, 0.05) + num("vg-mid-" + k, uses[k] + ", usual price", fill.marketBandMid[k], 0.1, 10, 0.05)).join("") + "</div>" +
+      "<h2>House: cost to build, pesos a square metre</h2>" + '<div class="office-grid-form is-pair">' + VG_BUILDS.map(k => "<span>" + builds[k] + "</span>" + num("vg-cost-" + k, builds[k] + ", pesos a square metre", fill.construction[k], 1000, 200000, 500)).join("") + "</div>" +
+      '<div class="office-buttons office-save"><button type="button" class="btn btn-primary" data-vg-save>' + icon("check", 15) + ' Use these on the website</button>' + (approved ? '<button type="button" class="btn btn-ghost" data-vg-reset>Fill in the built-in numbers</button>' : "") + "</div>" +
+      "<p>Every new estimate on the website uses them right away. They are your numbers, not official BIR prices.</p>" +
+      clientsPaint().fold("The built-in numbers, and the last change", '<p data-vg-live>' + esc(liveLine) + " Calculation " + esc(live.version) + ".</p>" + (diffs.length ? "<p>Different now: " + esc(diffs.join("; ")) + ".</p>" : "") + "<p>" + (v.approvedBy ? "Last changed by " + esc(v.approvedBy) + (v.approvedAt ? ", " + esc(officeWhen(v.approvedAt)) : "") + ". Version " + esc(v.version || "") + "." : "Nobody has changed them yet.") + "</p>") + "</div>";
   }
   function adminValueGuideReset() {
     const live = vgLive || valueGuideLiveDefaults();
@@ -21154,10 +20465,10 @@ const ccBtn = e.target.closest("[data-cc-calc]");
     const tab = adminTabAllowed(state.adminTab) ? state.adminTab : "overview";
     if (state.adminTab !== tab) state.adminTab = tab;
     let html = '<div class="hero"><div><h1>Brokerage</h1><p>Commission management, payouts, team performance, and developer inventory.</p></div>' +
-      '<div class="actions"><button class="btn btn-ghost btn-sm" data-tl-toggle>' + icon("moon", 14) + (lang === "fil" ? " English" : " Filipino") + "</button></div></div>";
+      '<div class="actions">' + (tab === "compliance" && (state.compliance || []).length ? '<button type="button" class="btn btn-ghost" data-comp-add>' + icon("plus", 15) + " Add a licence or permit</button>" : "") + "</div></div>";
     if (roleIs("broker")) html += '<div class="notice-banner">' + icon("shield", 14) + '<span><b>Private brokerage workspace:</b> transactions, commissions, payouts, and team leads belong to ' + esc((currentUser && currentUser.name) || "this broker") + '. Listings and Inventory use the shared catalog.</span></div>';
     html += '<div class="tabs-row mb-16">' + tabs.map(x => '<button class="tab-btn' + (tab === x[0] ? " on" : "") + '" data-admin-tab="' + x[0] + '">' + x[1] + "</button>").join("") + "</div>";
-    html += '<div id="admin-body">' + (tab === "overview" ? adminOverview() : tab === "commission" ? adminCommission() : tab === "payouts" ? adminCommission() : tab === "cobroke" ? adminCobroke() : tab === "analytics" ? adminAnalytics() : tab === "inventory" ? adminInventory() : tab === "compliance" ? adminCompliance() : tab === "ads" ? renderAds() : tab === "value-guide" ? adminValueGuide() : tab === "report-orders" ? adminReportOrders() : "") + "</div>";
+    html += '<div id="admin-body">' + (tab === "overview" || tab === "analytics" ? adminResults() : tab === "commission" ? adminCommission() : tab === "payouts" ? adminCommission() : tab === "cobroke" ? adminCobroke() : tab === "inventory" ? adminInventory() : tab === "compliance" ? adminCompliance() : tab === "ads" ? renderAds() : tab === "value-guide" ? adminValueGuide() : tab === "report-orders" ? adminReportOrders() : "") + "</div>";
     return html;
   }
   /* Paid Location Business Report orders (js/report_orders.js). The file is fetched the first
@@ -21169,22 +20480,6 @@ const ccBtn = e.target.closest("[data-cc-calc]");
       if (window.ESREALTY_REPORT_ORDERS && state.view === "admin" && state.adminTab === "report-orders") render();
     });
     return '<div class="card card-pad" role="status">Loading the report orders…</div>';
-  }
-  function adminOverview() {
-    const closed = closedTransactions();
-    const transactions = brokerageTransactions();
-    const active = transactions.filter(t => t.stage !== "done");
-    const openLeads = brokerageLeads().filter(l => l.status !== "lost" && l.status !== "closed").length;
-    const totalCommission = closed.reduce((s, t) => s + commissionFor(t).gross, 0);
-    const pendingPayout = brokeragePayouts().filter(p => p.status !== "paid").reduce((s, p) => { const t = transactions.find(x => x.id === p.transactionId); return s + (t ? commissionFor(t).gross : 0); }, 0);
-    let html = '<div class="ls-stat-row">' +
-      lsStat("Active transactions", active.length) + lsStat("Closed deals", closed.length) +
-      lsStat("Open leads", openLeads) + lsStat("Total commissions (closed)", C.money(totalCommission)) +
-      lsStat("Pending payout", C.money(pendingPayout)) + "</div>";
-    html += '<div class="card card-pad mt-16"><h3>Sales Pipeline</h3><div class="table-wrap mt-8"><table class="data"><thead><tr><th>Stage</th><th>Count</th><th>Value (₱)</th></tr></thead><tbody>' +
-      TX_STAGES.map(s => { const arr = transactions.filter(t => t.stage === s.value); return "<tr><td>" + txStatusBadge(s.value) + "</td><td>" + arr.length + "</td><td>" + C.money(arr.reduce((x, t) => x + C.num(t.price, 0), 0)) + "</td></tr>"; }).join("") +
-      "</tbody></table></div></div>";
-    return html;
   }
   /* Commission: every closed sale, who gets what, and whether it is approved or paid. One page for
    * what used to be Commission and Payouts; the usual shares and the statement are folded below. */
@@ -21334,55 +20629,28 @@ const ccBtn = e.target.closest("[data-cc-calc]");
       render();
     } catch (e) { toast("Could not load team performance: " + esc(friendlyErr(e.message)), "err"); }
   }
-  function teamPerfCard() {
-    const rows = Array.isArray(state.teamPerformance) ? state.teamPerformance.slice().sort((a, b) => Number(b.sales_volume || 0) - Number(a.sales_volume || 0)) : [];
-    let card = '<div class="card card-pad mb-24"><div class="row spread"><h3>Team Performance</h3>' +
-      '<button class="btn btn-ghost btn-sm" data-tperf-refresh>' + icon("back", 13) + " Refresh</button></div>";
-    if (!rows.length) {
-      card += '<p class="dim">No team data available yet. Performance builds as agents are assigned leads and close transactions.</p>';
-    } else {
-      card += '<div class="table-wrap"><table class="data"><tr><th>#</th><th>Agent</th><th>Role</th><th class="num">Leads</th><th class="num">Closed Leads</th><th class="num">Conv %</th><th class="num">Deals</th><th class="num">Sales Volume</th><th class="num">Active Listings</th></tr>';
-      rows.forEach((r, i) => {
-        const conv = r.leads_total ? Math.round((Number(r.leads_closed) / Number(r.leads_total)) * 100) + "%" : "-";
-        card += "<tr><td>" + (i + 1) + "</td><td><b>" + esc(r.full_name || "-") + '</b></td><td><span class="badge ' + (r.role === "broker" ? "purple" : "blue") + '">' + esc(r.role) + "</span></td>" +
-          '<td class="num">' + esc(String(r.leads_total)) + '</td><td class="num">' + esc(String(r.leads_closed)) + '</td><td class="num">' + conv + '</td><td class="num">' + esc(String(r.deals_closed)) + '</td><td class="num"><b>' + C.money(Number(r.sales_volume || 0)) + '</b></td><td class="num">' + esc(String(r.listings_active)) + "</td></tr>";
-      });
-      card += "</table></div>";
-    }
-    card += "</div>";
-    return card;
-  }
 
-  function adminAnalytics() {
-    loadTeamPerformance();
-    const stats = state.listingStats || {};
-    const listings = brokerageListings();
-    const listingIds = listings.map(l => l.id);
-    const views = Object.keys(stats).filter(k => listingIds.indexOf(k) >= 0).reduce((s, k) => s + (stats[k].views || 0), 0);
-    const inquiries = Object.keys(stats).filter(k => listingIds.indexOf(k) >= 0).reduce((s, k) => s + (stats[k].inquiries || 0), 0);
-    const topListings = listings.slice().sort((a, b) => ((stats[b.id] && stats[b.id].views) || 0) - ((stats[a.id] && stats[a.id].views) || 0)).slice(0, 5);
-    const agents = {};
-    closedTransactions().forEach(t => { if (t.agentName) { agents[t.agentName] = agents[t.agentName] || { deals: 0, commission: 0 }; agents[t.agentName].deals++; agents[t.agentName].commission += commissionFor(t).gross; } });
-    const leaderboard = Object.keys(agents).sort((a, b) => agents[b].commission - agents[a].commission);
-    let html = '<div class="ls-stat-row">' + lsStat("Listing views", views) + lsStat("Inquiries", inquiries) + lsStat("Conversion (inquiries→closed)", inquiries ? Math.round(closedTransactions().length / inquiries * 100) + "%" : "—") + "</div>";
-    html += '<div class="grid grid-2 mt-16">';
-    html += '<div class="card card-pad"><h3>Agent Leaderboard (closed deals)</h3>' + (leaderboard.length ?
-      '<div class="table-wrap mt-8"><table class="data"><thead><tr><th>#</th><th>Agent</th><th>Deals</th><th>Commission</th></tr></thead><tbody>' +
-      leaderboard.map((a, i) => "<tr><td>" + (i + 1) + "</td><td>" + esc(a) + "</td><td>" + agents[a].deals + "</td><td>" + C.money(agents[a].commission) + "</td></tr>").join("") +
-      "</tbody></table></div>" : '<div class="dim mt-8">No closed deals yet.</div>') + "</div>";
-    html += '<div class="card card-pad"><h3>Top Listings by Views</h3>' + (topListings.length ?
-      '<div class="table-wrap mt-8"><table class="data"><thead><tr><th>Listing</th><th>Views</th><th>Inquiries</th></tr></thead><tbody>' +
-      topListings.map(l => "<tr><td>" + esc(l.title) + "</td><td>" + (stats[l.id] ? stats[l.id].views || 0 : 0) + "</td><td>" + (stats[l.id] ? stats[l.id].inquiries || 0 : 0) + "</td></tr>").join("") +
-      "</tbody></table></div>" : '<div class="dim mt-8">No views recorded yet.</div>') + "</div>";
-    html += "</div>";
-    html += adminSourceFunnel();
-    html += adRoiCardHtml();
-    html = teamPerfCard() + html;
-    return html;
+  /* Office, Results: the finding first, then the sums, the steps, the people and the homes behind it. */
+  function resultPeople() {
+    const team = Array.isArray(state.teamPerformance) ? state.teamPerformance : [], by = {};
+    if (team.length) return DESK.bestFirst(team.map(r => ({ name: r.full_name || "No name", sales: Number(r.deals_closed) || 0, worth: Number(r.sales_volume) || 0, leads: Number(r.leads_total) || 0, won: Number(r.leads_closed) || 0, homes: Number(r.listings_active) || 0 })));
+    closedTransactions().forEach(t => { if (!t.agentName) return; const p = by[t.agentName] = by[t.agentName] || { name: t.agentName, sales: 0, worth: 0, leads: 0, won: 0, homes: 0 }; p.sales++; p.worth += C.num(t.price, 0); });
+    return DESK.bestFirst(Object.keys(by).map(k => by[k]));
   }
-  function adminSourceFunnel() {
-    const rows = AT && AT.sourceFunnel ? AT.sourceFunnel(brokerageLeads(), { perAd: true }) : [];
-    return '<section class="card card-pad mb-24"><h2>Where the leads come from</h2>' + funnelTableHtml(rows) + "</section>";
+  function adminResults() {
+    loadTeamPerformance();
+    const P = clientsPaint(), R = recordsPaint(), sum = list => list.reduce((s, t) => s + C.num(t.price, 0), 0), closed = closedTransactions(), all = brokerageTransactions(), going = all.filter(t => t.stage !== "done" && !t.voided);
+    const leads = brokerageLeads().filter(l => l.status !== "lost" && l.status !== "closed").length, earned = closed.reduce((s, t) => s + commissionFor(t).gross, 0);
+    const unpaid = brokeragePayouts().filter(p => p.status !== "paid").reduce((s, p) => { const t = all.find(x => x.id === p.transactionId); return s + (t ? commissionFor(t).gross : 0); }, 0);
+    const stats = state.listingStats || {}, homes = brokerageListings().map(l => ({ id: l.id, title: l.title || "No name yet", seen: (stats[l.id] || {}).views || 0, asked: (stats[l.id] || {}).inquiries || 0 })).filter(h => h.seen || h.asked).sort((a, b) => b.seen - a.seen || b.asked - a.asked);
+    const steps = TX_STAGES.map((s, i) => { const list = all.filter(t => t.stage === s.value && !t.voided); return { name: RECORDS.STEPS[i] ? RECORDS.STEPS[i][1] : s.label, n: list.length, worth: sum(list) }; }), most = Math.max.apply(null, steps.map(s => s.worth).concat(1)), people = resultPeople();
+    return '<div class="office-clients office-results"><p class="office-lead-in" data-result>' + esc(DESK.resultWords({ closed: closed.length, active: going.length, leads: leads })) + ".</p>" +
+      R.figures([["Sold", C.money(sum(closed)), DESK.plural(closed.length, "sale")], ["On the way", C.money(sum(going)), DESK.plural(going.length, "sale")], ["Commission earned", C.money(earned), unpaid > 0 ? C.money(unpaid) + " not paid out yet" : ""], ["Open leads", String(leads), ""]]) +
+      '<div class="office-two"><section><h2>Where each sale is</h2>' + (all.length ? '<ul class="office-bars">' + steps.map(s => "<li><span>" + esc(s.name) + "</span><b>" + (s.n ? C.money(s.worth) : "None") + "</b>" + (s.n ? "<em>" + DESK.plural(s.n, "sale") + "</em>" : "") + '<i style="width:' + Math.round(s.worth / most * 100) + '%"></i></li>').join("") + "</ul>" : "<p>No sale is written yet.</p>") + "</section>" +
+      "<section><h2>Who sold what</h2>" + (people.length ? '<ol class="office-ranks">' + people.slice(0, 10).map(p => "<li><div><b>" + esc(p.name) + "</b><span>" + esc([DESK.plural(p.sales, "sale"), p.leads ? p.won + " of " + DESK.plural(p.leads, "lead") + " won" : "", p.homes ? DESK.plural(p.homes, "listing") : ""].filter(Boolean).join(", ")) + "</span></div><b>" + C.money(p.worth) + "</b></li>").join("") + "</ol>" : "<p>Names show here after the first closed sale.</p>") +
+        '<button type="button" class="office-more" data-tperf-refresh>Read again</button></section></div>' +
+      "<section><h2>Homes people look at most</h2>" + (homes.length ? '<ul class="office-bills">' + homes.slice(0, 5).map(h => "<li><div><b>" + esc(h.title) + "</b><span>Opened " + DESK.plural(h.seen, "time") + ", " + DESK.plural(h.asked, "person asked", "people asked") + '</span></div><button type="button" class="btn btn-ghost" data-office-open="listing|' + esc(h.id) + '">Open</button></li>').join("") + "</ul>" : "<p>No listing was opened on the website yet.</p>") + "</section>" +
+      pmsFold("result-from", "Where your leads come from", leadSourcesHTML()) + "</div>";
   }
   /* ---------- By developer: each developer, or agent when there is none, and what is still open ---------- */
   function devGroups() {
@@ -21458,7 +20726,7 @@ const ccBtn = e.target.closest("[data-cc-calc]");
     v.version = new Date().toISOString().slice(0, 7).replace("-", ".") + "." + Date.now().toString().slice(-4);
     v.approvedBy = (currentUser && (currentUser.email || currentUser.name)) || "super-admin";
     v.approvedAt = new Date().toISOString();
-    save(); render(); toast("Value Guide factors approved and saved");
+    save(); render(); toast("Saved. The website uses these numbers now");
     publishSiteSetting("valueGuide", v);
   }
   let adminHooked = false;
@@ -21514,6 +20782,9 @@ const ccBtn = e.target.closest("[data-cc-calc]");
           navigate("listings");
           return;
         }
+        const permit = e.target.closest("[data-permit-open]");
+        if (permit) { state.permitPick = permit.getAttribute("data-permit-open"); splitPick("#permit-results", "permits", permitResultsHTML); return; }
+        if (e.target.closest("[data-permit-back]")) { state.permitPick = null; save(); render(); return; }
         const ca = e.target.closest("[data-comp-add]");
         if (ca) { openComplianceModal(""); return; }
         const ce = e.target.closest("[data-comp-edit]");
@@ -21935,51 +21206,30 @@ const ccBtn = e.target.closest("[data-cc-calc]");
   }
 
   function renderSettings() {
-    const d = profileDetails();
-    const cloud = !!(SB && currentUser && currentUser.id && !currentUser.demo);
-    const demo = !!(currentUser && currentUser.demo);
-    const roleBadge = userBadge(userRole());
-    const statusChip = currentUser && currentUser.registrationStatus
-      ? '<span class="badge ' + (currentUser.registrationStatus === "approved" ? "green" : currentUser.registrationStatus === "rejected" ? "red" : "gold") + '">' + esc(currentUser.registrationStatus) + '</span>' : "";
-    const fields =
-      '<div class="grid grid-2">' +
-      '<div class="field"><label>Full name</label><input class="input" id="st-name" type="text" value="' + esc(d.name) + '"' + (settingsNameLocked() ? ' readonly aria-describedby="st-name-hint"' : "") + '>' + (settingsNameLocked() ? '<div class="field-hint" id="st-name-hint">Matches your verified licence. Ask a super-admin to change it.</div>' : "") + '</div>' +
-      '<div class="field"><label>Email</label><input class="input" id="st-email" type="email" autocomplete="email" value="' + esc(d.email) + '"' + (cloud ? " disabled" : "") + '><div class="field-hint">' + (cloud ? "Your login email is managed by Supabase and cannot be changed here." : "Demo mode: you can edit your email.") + "</div></div>" +
-      '<div class="field"><label>Phone</label><input class="input" id="st-phone" type="tel" autocomplete="tel" value="' + esc(d.phone) + '" placeholder="+63 ..."></div>' +
-      (userRole() === "owner" ? "" :
-      '<div class="field"><label>Agency / company</label><input class="input" id="st-agency" type="text" value="' + esc(d.agency) + '" placeholder="e.g. Villanueva & Co."></div>' +
-      '<div class="field"><label>PRC license no. (brokers)</label><input class="input" id="st-prc" type="text" value="' + esc(d.prc) + '" placeholder="12-digit PRC license"' + (settingsLicenceLocked() ? " readonly" : "") + '><div class="field-hint">' + (settingsLicenceLocked() ? "Verified when your account was approved. Ask a super-admin to change it." : "Required for brokers per RA 9646.") + '</div></div>' +
-      '<div class="field"><label>RESA accreditation no. (brokers)</label><input class="input" id="st-resa" type="text" value="' + esc(d.resa) + '" placeholder="e.g. RESA-2024-0881"' + (settingsLicenceLocked() ? " readonly" : "") + '></div>') +
-      "</div>";
-    let html = '<div class="hero"><div><h1>Settings</h1><p>Edit your profile details.</p></div></div>';
-    if (currentUser && currentUser.mustChangePassword) html += '<div class="notice-banner password-required">' + icon("shield", 22) + '<div><strong>Password change required.</strong><span>Your password was reset by an administrator. Change the temporary password below before continuing.</span></div></div>';
-    html += '<div class="user-card card card-pad"><div class="row" style="gap:12px;align-items:flex-start">' + leadAvatar(d.name, 44) +
-      '<div class="grow"><div class="lead-card-name">' + esc(d.name || d.email) + '</div><div class="dim tiny">' + esc(d.email || "") + '</div>' +
-      '<div class="row mt-8" style="gap:6px;flex-wrap:wrap">' + roleBadge + statusChip +
-      (cloud && roleIs("super-admin") ? '<span class="chip">Live Supabase</span>' : demo ? '<span class="chip">Demo data</span>' : "") + "</div></div></div>";
-    html += '<div class="card card-pad mt-16"><h3>Profile</h3>' + fields +
-      '<div class="row mt-16" style="gap:8px"><button class="btn btn-primary" data-settings-save>' + icon("check", 15) + " Save Profile</button></div></div>";
-    html += '<div class="card card-pad mt-16"><h3>Change password</h3><p class="dim">' + (cloud ? "Your login password is stored securely by Supabase." : "Demo mode: this updates the local demo password.") + '</p>' +
-      '<div class="grid grid-2 mt-8">' +
-      '<div class="field"><label>Current password</label><input class="input" id="st-pass-cur" type="password" autocomplete="current-password"></div>' +
-      '<div class="field"><label>New password</label><input class="input" id="st-pass-new" type="password" autocomplete="new-password"><div class="field-hint">At least 6 characters.</div></div>' +
-      '<div class="field"><label>Confirm new password</label><input class="input" id="st-pass-conf" type="password" autocomplete="new-password"></div>' +
-      "</div>" +
-      '<div class="row mt-16" style="gap:8px"><button class="btn btn-primary" data-settings-pass>' + icon("key", 15) + " Change Password</button></div></div>";
+    const d = profileDetails(), P = clientsPaint();
+    const cloud = !!(SB && currentUser && currentUser.id && !currentUser.demo), must = !!(currentUser && currentUser.mustChangePassword);
+    const wait = currentUser && currentUser.registrationStatus && currentUser.registrationStatus !== "approved" ? currentUser.registrationStatus === "rejected" ? "not allowed to sign in" : "waiting to be let in" : "";
+    const f = (id, label, input, hint) => '<div class="field"><label for="' + id + '">' + label + "</label>" + input + (hint ? '<div class="field-hint" id="' + id + '-hint">' + hint + "</div>" : "") + "</div>";
+    const pass = '<div class="office-pair">' + f("st-pass-cur", "Password now", '<input class="input" id="st-pass-cur" type="password" autocomplete="current-password">') + f("st-pass-new", "New password", '<input class="input" id="st-pass-new" type="password" autocomplete="new-password" aria-describedby="st-pass-new-hint">', "At least 6 letters or numbers.") +
+      f("st-pass-conf", "New password again", '<input class="input" id="st-pass-conf" type="password" autocomplete="new-password">') + '</div><div class="office-buttons"><button type="button" class="btn ' + (must ? "btn-primary" : "btn-ghost") + '" data-settings-pass>' + icon("key", 15) + " Change my password</button></div>";
+    let html = '<div class="office-clients office-narrow office-form"><div class="hero"><div><h1>Settings</h1><p>Your name, password and alerts.</p></div></div>';
+    if (must) html += '<div class="office-next password-required"><span>Next step</span><b>Choose your own password</b><p>The one you signed in with was made for you. Change it before you go on.</p>' + pass + "</div>";
+    html += '<div class="office-me">' + leadAvatar(d.name, 44) + "<div><b>" + esc(d.name || d.email) + "</b><span>" + esc([roleLabel(userRole()), wait].filter(Boolean).join(", ")) + "</span></div></div>" +
+      '<section><h2>About you</h2><div class="office-pair">' +
+      f("st-name", "Full name", '<input class="input" id="st-name" type="text" autocomplete="name" value="' + esc(d.name) + '"' + (settingsNameLocked() ? ' readonly aria-describedby="st-name-hint"' : "") + ">", settingsNameLocked() ? "Same as on your licence. Ask a Super Admin to change it." : "") +
+      f("st-email", "Email", '<input class="input" id="st-email" type="email" autocomplete="email" value="' + esc(d.email) + '"' + (cloud ? " disabled" : "") + ">", cloud ? "You sign in with it, so it cannot be changed here." : "") +
+      f("st-phone", "Phone", '<input class="input" id="st-phone" type="tel" autocomplete="tel" value="' + esc(d.phone) + '" placeholder="0917 000 0000">') +
+      (["owner", "tenant", "buyer"].indexOf(userRole()) >= 0 ? "" :
+        f("st-agency", "Company", '<input class="input" id="st-agency" type="text" value="' + esc(d.agency) + '">') +
+        f("st-prc", "PRC licence number", '<input class="input" id="st-prc" type="text" value="' + esc(d.prc) + '"' + (settingsLicenceLocked() ? " readonly" : "") + ">", settingsLicenceLocked() ? "Checked when you were let in. Ask a Super Admin to change it." : "Brokers must have one by law.") +
+        f("st-resa", "Accreditation number", '<input class="input" id="st-resa" type="text" value="' + esc(d.resa) + '"' + (settingsLicenceLocked() ? " readonly" : "") + ">")) +
+      '</div><div class="office-buttons"><button type="button" class="btn ' + (must ? "btn-ghost" : "btn-primary") + '" data-settings-save>' + icon("check", 15) + " Save</button></div></section>";
+    if (!must) html += P.fold("Change your password", pass);
     html += pushCardHtml();
-    if (roleIs("super-admin")) {
-      html += '<div class="card card-pad mt-16"><h3>' + icon("archive", 15) + ' Database backup</h3>' +
-        '<p class="dim mt-4">Download a portable snapshot of your workspace plus your cloud records — CRM leads, user profiles, listings — as a JSON file. Runs entirely in your browser and costs nothing.</p>' +
-        '<div class="row mt-12" style="gap:8px;flex-wrap:wrap">' +
-        '<button class="btn btn-primary" data-backup-json>' + icon("download", 15) + " Download full backup (.json)</button>" +
-        '<button class="btn btn-ghost" data-backup-leads-csv>' + icon("download", 14) + " Leads CSV</button>" +
-        '<button class="btn btn-ghost" data-backup-listings-csv>' + icon("download", 14) + " Listings CSV</button>" +
-        '<button class="btn btn-ghost" data-restore-json>' + icon("upload", 14) + " Restore workspace (.json)</button>" +
-        '<input type="file" id="st-restore-file" accept="application/json,.json" style="display:none">' +
-        "</div>" +
-        '<div class="dim tiny mt-8">The JSON backup also records a <b>storage manifest</b> listing every file in your <b>listing-photos</b> and <b>private-documents</b> buckets (file name, path, size, type, last-modified). Stored files are included as references, not bytes — use the manifest with Supabase Storage → Download to pull the actual files.</div></div>';
-    }
-    return html;
+    if (roleIs("super-admin")) html += P.fold("Keep a copy of your records", "<p>Saves your leads, people, listings and everything else here as one file on this device. Do it before a big change, and keep it somewhere safe.</p>" +
+      '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-backup-json>' + icon("download", 15) + ' Download everything</button><button type="button" class="btn btn-ghost" data-backup-leads-csv>' + icon("download", 15) + ' Only leads</button><button type="button" class="btn btn-ghost" data-backup-listings-csv>' + icon("download", 15) + ' Only listings</button><button type="button" class="btn btn-ghost" data-restore-json>' + icon("upload", 15) + ' Put a copy back</button><input type="file" id="st-restore-file" accept="application/json,.json" style="display:none"></div>' +
+      "<p>Photos and papers are only listed in it by name. The files themselves stay on the server.</p>");
+    return html + "</div>";
   }
   /* ================= PHONE ALERTS (web push) =================
    * A person turns alerts on in Settings; the phone's subscription is stored
@@ -22005,20 +21255,20 @@ const ccBtn = e.target.closest("[data-cc-calc]");
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent || "");
     const installed = !!(window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
     let status, action = "";
-    if (!pushCloud()) status = "Phone alerts work with a live account, not in the demo.";
+    if (!pushCloud()) status = "Phone alerts work with a real account, not in the demo.";
     else if (!pushState.supported) status = ios && !installed ? "On iPhone: tap Share, then Add to Home Screen. Open SEA ESTATES from the home screen and turn alerts on here." : "This browser can't show phone alerts. Use Chrome on Android, or the app added to your home screen.";
-    else if (!pushState.key) status = roleIs("super-admin") ? "Not set up yet: make the keys below first." : "Not set up yet. Ask a super-admin to set up phone alerts.";
-    else if (pushState.subscribed) { status = "On for this phone: new leads, leads assigned to you, rent reminders and tenant requests show up even when the app is closed."; action = '<button class="btn btn-ghost" data-push-off>' + icon("x", 14) + " Turn off on this phone</button>"; }
-    else { status = "Get new leads, leads assigned to you, rent reminders and tenant requests on this phone, even when the app is closed."; action = '<button class="btn btn-primary" data-push-on>' + icon("bell", 15) + " Turn on phone alerts</button>"; }
-    let h = '<div class="card card-pad mt-16" id="st-push"><h3>' + icon("bell", 15) + ' Phone alerts</h3><p class="dim mt-4">' + esc(status) + "</p>" +
-      (action ? '<div class="row mt-12" style="gap:8px;flex-wrap:wrap">' + action + "</div>" : "");
+    else if (!pushState.key) status = roleIs("super-admin") ? "Not set up yet. Make the keys below first." : "Not set up yet. Ask a Super Admin.";
+    else if (pushState.subscribed) { status = "On for this phone. New leads, rent reminders and tenant requests show even when the app is closed."; action = '<button class="btn btn-ghost" data-push-off>' + icon("x", 14) + " Turn off on this phone</button>"; }
+    else { status = "See new leads, rent reminders and tenant requests on this phone, even when the app is closed."; action = '<button class="btn btn-ghost" data-push-on>' + icon("bell", 15) + " Turn on phone alerts</button>"; }
+    let h = '<section id="st-push"><h2>Phone alerts</h2><p>' + esc(status) + "</p>" +
+      (action ? '<div class="office-buttons">' + action + "</div>" : "");
     if (roleIs("super-admin") && pushCloud()) {
-      h += '<details class="mt-16"' + (pushState.key && !extra ? "" : " open") + '><summary><b>Set up (super-admin)</b></summary>' +
+      h += '<details class="office-fold"' + (pushState.key && !extra ? "" : " open") + '><summary><span>Set up phone alerts</span></summary>' +
         '<p class="dim mt-8">' + (pushState.key ? "Keys are set. Making new keys turns alerts off on every phone until each person turns them on again." : "Make the alert keys once, here in your browser. The private key is shown once for you to store in GitHub; it isn't saved anywhere else.") + "</p>" +
         '<div class="row mt-8"><button class="btn btn-ghost" data-push-keys>' + icon("key", 14) + (pushState.key ? " Make new keys" : " Make keys") + "</button></div>" +
         '<div id="st-push-keys">' + (extra || "") + "</div></details>";
     }
-    return h + "</div>";
+    return h + "</section>";
   }
   function redrawPushCard(extra) {
     const card = document.getElementById("st-push");
