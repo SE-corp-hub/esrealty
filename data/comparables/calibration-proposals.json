@@ -80,24 +80,6 @@
    ]
   },
   {
-   "town": "PADRE GARCIA",
-   "records": 1,
-   "projects": 1,
-   "current": 1,
-   "townRatio": 0.699,
-   "weight": 0.091,
-   "proposed": 0.973,
-   "change": -0.027,
-   "status": "not enough records",
-   "projectDetail": [
-    {
-     "name": "MARMAINE",
-     "n": 1,
-     "ratio": 0.699
-    }
-   ]
-  },
-  {
    "town": "SAN PASCUAL",
    "records": 2,
    "projects": 1,

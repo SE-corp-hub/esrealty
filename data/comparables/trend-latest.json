@@ -10,7 +10,7 @@
   "REREVIEW_SHIFT": 0.02
  },
  "status": "proposed",
- "statusNote": "9 town row(s) with 3+ months of 5+ prices",
+ "statusNote": "10 town row(s) with 3+ months of 5+ prices",
  "towns": [
   {
    "town": "BATANGAS CITY",
@@ -20,9 +20,9 @@
    "from": "2026-10",
    "to": "2026-12",
    "first": 22523,
-   "last": 22564,
-   "changePct": 0.002,
-   "annualizedPct": 0.011,
+   "last": 19457,
+   "changePct": -0.136,
+   "annualizedPct": -0.584,
    "status": "proposed",
    "reviewedBy": "",
    "reviewedOn": "",
@@ -39,8 +39,8 @@
     },
     {
      "month": "2026-12",
-     "n": 20,
-     "median": 22564
+     "n": 9,
+     "median": 19457
     }
    ]
   },
@@ -116,9 +116,9 @@
    "from": "2026-10",
    "to": "2026-12",
    "first": 22367,
-   "last": 23934,
-   "changePct": 0.07,
-   "annualizedPct": 0.501,
+   "last": 23343,
+   "changePct": 0.044,
+   "annualizedPct": 0.292,
    "status": "proposed",
    "reviewedBy": "",
    "reviewedOn": "",
@@ -135,8 +135,8 @@
     },
     {
      "month": "2026-12",
-     "n": 116,
-     "median": 23934
+     "n": 61,
+     "median": 23343
     }
    ]
   },
@@ -180,9 +180,9 @@
    "from": "2026-10",
    "to": "2026-12",
    "first": 19730,
-   "last": 19133,
-   "changePct": -0.03,
-   "annualizedPct": -0.168,
+   "last": 17954,
+   "changePct": -0.09,
+   "annualizedPct": -0.432,
    "status": "proposed",
    "reviewedBy": "",
    "reviewedOn": "",
@@ -199,8 +199,40 @@
     },
     {
      "month": "2026-12",
-     "n": 27,
-     "median": 19133
+     "n": 21,
+     "median": 17954
+    }
+   ]
+  },
+  {
+   "town": "SAN PASCUAL",
+   "kind": "built",
+   "months": 2,
+   "points": 3,
+   "from": "2026-10",
+   "to": "2026-12",
+   "first": 10962,
+   "last": 14891,
+   "changePct": 0.358,
+   "annualizedPct": 5.284,
+   "status": "proposed",
+   "reviewedBy": "",
+   "reviewedOn": "",
+   "series": [
+    {
+     "month": "2026-10",
+     "n": 5,
+     "median": 10962
+    },
+    {
+     "month": "2026-11",
+     "n": 5,
+     "median": 43730
+    },
+    {
+     "month": "2026-12",
+     "n": 5,
+     "median": 14891
     }
    ]
   },
@@ -212,9 +244,9 @@
    "from": "2026-10",
    "to": "2026-12",
    "first": 25813,
-   "last": 29718,
-   "changePct": 0.151,
-   "annualizedPct": 1.329,
+   "last": 31753,
+   "changePct": 0.23,
+   "annualizedPct": 2.465,
    "status": "proposed",
    "reviewedBy": "",
    "reviewedOn": "",
@@ -231,8 +263,8 @@
     },
     {
      "month": "2026-12",
-     "n": 139,
-     "median": 29718
+     "n": 86,
+     "median": 31753
     }
    ]
   },
@@ -276,9 +308,9 @@
    "from": "2026-10",
    "to": "2026-12",
    "first": 29469,
-   "last": 29942,
-   "changePct": 0.016,
-   "annualizedPct": 0.1,
+   "last": 29381,
+   "changePct": -0.003,
+   "annualizedPct": -0.018,
    "status": "proposed",
    "reviewedBy": "",
    "reviewedOn": "",
@@ -295,8 +327,8 @@
     },
     {
      "month": "2026-12",
-     "n": 78,
-     "median": 29942
+     "n": 37,
+     "median": 29381
     }
    ]
   }
