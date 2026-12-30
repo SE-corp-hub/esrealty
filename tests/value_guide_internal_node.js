@@ -188,16 +188,14 @@ ok(/dataVersion/.test(PDF) && /calculationVersion/.test(PDF),
 ok(/disclaimer/.test(PDF), "the PDF prints the disclaimer");
 ok(/t\s*\+\s*"\[A-Za-z0-9\.\/_-]+\.pdf"/.test(PDF) || /\.pdf/.test(PDF), "a .pdf filename is produced");
 
-/* ---------- wizard chrome ---------- */
-section("wizard UI");
-ok(/\.vg-steps/.test(CSS) && /\.vg-figure-primary/.test(CSS), "wizard styles are defined");
-ok(/not interchangeable/.test(vgBlock ? vgBlock[0] : ""),
-  "the summary tells the reader the two figures are not interchangeable");
-ok(/data-vg-calc/.test(APP) && /data-vg-pdf/.test(APP), "calculate and download actions exist");
-ok(/Nothing is saved to the CRM and no email is sent/.test(vgBlock ? vgBlock[0] : ""),
-  "the UI states nothing is saved or sent");
-ok(/integrity\.ok \? "" : " disabled"/.test(vgBlock ? vgBlock[0] : ""),
-  "the PDF button is disabled when the integrity check fails");
+/* ---------- the page (js/office_guide.js; its own rules are in office_guide_node.js) ---------- */
+section("office page");
+const PAGE = L("js/office_guide.js");
+ok(/is used for taxes\. It is not what the property sells for/.test(PAGE), "the page tells the reader the two figures are not the same kind of number");
+ok(/data-vg-pdf/.test(PAGE) && !/data-vg-calc/.test(APP + PAGE), "the figure moves by itself, and the PDF can be downloaded");
+ok(/Nothing is sent to anyone/.test(PAGE), "the page says nothing is sent");
+ok(/if \(missing\(d\.form\)\.length \|\| d\.error \|\| !ok\(r\)\)/.test(PAGE) && /r\.integrity && r\.integrity\.ok/.test(PAGE) && /d\.error = "integrity-fail"/.test(APP),
+  "no figure and no PDF when the integrity check fails");
 
 /* ---------- transaction fee parity ---------- */
 section("transaction fee parity");

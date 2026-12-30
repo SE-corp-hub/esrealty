@@ -245,13 +245,11 @@ function pdfText(bytes) {
     assert.strictEqual(r.factorStack, null);
   });
 
-  /* ---- 8. the wizard shape ------------------------------------------- */
-  await check("wizard has exactly three stages", () => {
+  /* ---- 8. the office page ------------------------------------------- */
+  await check("the office guide is one page, not a wizard", () => {
     const APP = fs.readFileSync(path.join(ROOT, "js/app.js"), "utf8");
-    const m = APP.match(/const VG_STAGES = \[([\s\S]*?)\];/);
-    assert.ok(m, "VG_STAGES still present");
-    assert.strictEqual((m[1].match(/\{ n:/g) || []).length, 3);
-    assert.ok(/Location/.test(m[1]) && /Details/.test(m[1]) && /Report/.test(m[1]));
+    ["VG_STAGES", "function vgStage", "vgStepper"].forEach(n => assert.ok(APP.indexOf(n) < 0, n + " should be deleted"));
+    assert.ok(/ESREALTY_OFFICE_GUIDE/.test(APP), "its words and page come from js/office_guide.js");
   });
 
   await check("calculate routes through the flow module", () => {

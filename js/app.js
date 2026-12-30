@@ -22,6 +22,8 @@
   const DESK = window.ESREALTY_OFFICE_DESK || null;
   /* The Investment check (js/office_invest.js): its steps, its words and how its pages look. */
   const INVEST = window.ESREALTY_OFFICE_INVEST || null;
+  /* The office Value Guide (js/office_guide.js): its questions, its words and how the page looks. */
+  const GUIDE = window.ESREALTY_OFFICE_GUIDE || null;
   /* CRM Autopilot "What next" reasoning (js/agent_next.js) — falls back inline
    * so the raw harness and cold loads never depend on the script. */
   const NEXT = window.ESREALTY_NEXT || null;
@@ -3441,7 +3443,8 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     if (!officeRole() || showPublicLink()) return false;
     try { return localStorage.getItem(OFFICE_KEY) !== "old"; } catch (e) { return true; }
   }
-  function officeMay(part) { return navAllowed(part.view) && (part.view !== "admin" || adminTabAllowed(part.tabs[0])); }
+  /* Only brokers and agents have a public page of their own. */
+  function officeMay(part) { return navAllowed(part.view) && (part.view !== "admin" || adminTabAllowed(part.tabs[0])) && (part.view !== "website" || roleIs("broker") || roleIs("agent")); }
   function officePaint() { return OFFICE.painter({ esc: esc, icon: icon, lang: lang }); }
   function officeDaysTo(day) { const n = followUpDays(String(day || "").slice(0, 10)); return n == null ? 0 : n; }
   function officeAge(iso) { const t = new Date(iso || Date.now()); t.setHours(0, 0, 0, 0); const n = new Date(); n.setHours(0, 0, 0, 0); return Math.max(0, Math.round((n - t) / 86400000)) || 0; }
@@ -11292,7 +11295,7 @@ premise: "Fee Simple / As Improved",
   /* ============================================================
      VALUE GUIDE (internal)
      ============================================================
-     A four-stage flow over the SAME estimator the public guide uses, so
+     One page over the SAME estimator the public guide uses, so
      an operator and a website visitor get the same figure for the same
      property. Two deliberate differences from the public funnel:
 
@@ -11303,14 +11306,8 @@ premise: "Fee Simple / As Improved",
        2. Nothing is persisted. The result lives in state for the session
           and leaves as a downloaded PDF. That was an explicit decision.
 
-     Stage 1 location, stage 2 details, stage 3 the report.
+     The questions and the words are in js/office_guide.js.
      ============================================================ */
-
-  const VG_STAGES = [
-    { n: 1, label: "Location" },
-    { n: 2, label: "Details" },
-    { n: 3, label: "Report" }
-  ];
 
   /* Draft lives on state so it survives a re-render, but is deliberately NOT
      written to localStorage: this is an unsaved working draft, and persisting
@@ -11333,13 +11330,13 @@ premise: "Fee Simple / As Improved",
   function vgDraft() {
     if (!state.vg) {
       state.vg = {
-        stage: 1, result: null, busy: false, error: "",
-        preparedFor: "", preparedBy: "",
+        result: null, error: "",
+        preparedFor: "", preparedBy: (currentUser && currentUser.name) || "",
         form: {
           purpose: "Selling", type: "vacant_lot", saleStage: "",
           salePrice: "", saleContext: "private-resale", developerFees: "",
           landMethod: "factor",
-          municipality: "", barangay: "", streetKey: "", allOther: false,
+          municipality: "", barangay: "", streetKey: "", allOther: false, streetSkip: false,
           /* Defaults to Residential, matching the reference form. The four
              classifications are RR / CR / I / A50 and Residential is the default. */
           classification: "RR", area: "", corner: false,
@@ -11412,383 +11409,28 @@ function vgMigrateLegacy(f) {
       });
     }
 
-  function vgMissing() {
-    const f = vgDraft().form;
-    const missing = [];
-    if (!f.municipality) missing.push("municipality");
-    if (!f.barangay) missing.push("barangay");
-    /* Street is OPTIONAL, matching the reference form which labels it "(Optional)".
-       A street-less parcel resolves to the barangay's all-other-streets rate, so it
-       prices correctly without forcing the user through a fake "street not listed"
-       choice. All-other remains a real option for a parcel that genuinely has no
-       listed street. */
-    if (!f.classification) missing.push("classification");
-    /* coerce, because a numeric field can hold "200" (string) or a real number and
-       Number("") is 0. A blank-but-present value is still missing, so the
-       empty string is caught before the coercion matters. */
-    if (!(Number(f.area) > 0)) missing.push("lot area");
-    else f.area = Number(f.area);
-    if (f.salePrice != null && f.salePrice !== "" && (!Number.isFinite(Number(f.salePrice)) || Number(f.salePrice) < 0)) missing.push("valid price scenario");
-    return missing;
-  }
-
-  function vgStepper(d) {
-    return '<ol class="vg-steps">' + VG_STAGES.map(s => {
-      const cls = s.n === d.stage ? " is-current" : (s.n < d.stage ? " is-done" : "");
-      return '<li class="vg-step' + cls + '"><span class="vg-step-no">' + s.n + '</span>'
-        + '<span class="vg-step-label">' + esc(s.label) + '</span></li>';
-    }).join("") + "</ol>";
-  }
-
-  /* `span` is the width in the 12-column wizard grid. Without it every field
-     defaulted to a single column, which is what packed nine inputs into one
-     unusable row. Default is half-width, which is right for a paired select. */
-  function vgField(label, hint, control, span) {
-    return '<div class="field vg-col-' + (span || 6) + '"><label>' + esc(label) + '</label>' + control
-      + (hint ? '<div class="field-hint">' + esc(hint) + "</div>" : "") + "</div>";
-  }
-
-  /* The `selected` attribute only applies to a select that is written to the
-       document in one shot. These selects are re-rendered on every keystroke of
-       an earlier field, and a re-render that happens while the browser still
-       holds focus on the old node can drop the pending selection - the DOM then
-       shows a blank municipality while state believes it is set. Writing the
-       attribute AND restoring the value after insertion keeps them in step. */
-  function vgSelectField(label, hint, attr, options, value, placeholder, span) {
-    return vgField(label, hint, '<select class="input" ' + attr + "><option value=\"\">" + esc(placeholder) + "</option>"
-      + options.map(o => {
-        const v = o.value != null ? o.value : o;
-        const t = o.label != null ? o.label : o;
-        return '<option value="' + esc(v) + '"' + (String(v) === String(value) ? " selected" : "") + ">" + esc(t) + "</option>";
-      }).join("") + "</select>", span);
-  }
-
-  /* A titled block inside a wizard stage. One flat run of nine inputs gave no
-     hint about which fields feed the rate, so location is separated from the
-     description of the property. */
-  function vgGroup(title, note, body) {
-    return '<div class="vg-group"><h4 class="vg-group-title">' + esc(title) + "</h4>"
-      + (note ? '<p class="vg-group-note">' + esc(note) + "</p>" : "")
-      + '<div class="vg-form">' + body + "</div></div>";
-  }
-
-  function renderValueGuide() {
-    const d = vgDraft();
+  function vgPaint() {
     const EST = vgEst();
-    if (!EST) {
-      return '<div class="card card-pad"><h3>Value Guide unavailable</h3>'
-        + '<p class="dim">The estimator module did not load, so no reference data is available.</p></div>';
-    }
-
-    /* reference() is null until loadData() resolves, and the dataset is ~4 MB
-       of JSON. Rendering before it arrives threw "config is not defined" and
-       the view silently fell back to the previous screen, so the wizard looked
-       like it had not opened at all. Show an explicit loading state instead and
-       let the data arrival trigger the re-render. */
+    return GUIDE.painter({ esc, icon, money: v => C.money(v), n: v => C.fmtNum(v), title: titleCaseSafe, day: fmtDay, fold: clientsPaint().fold, facts: clientsPaint().facts, tools: window.ESREALTY_VG_TOOLS, est: EST });
+  }
+  /* The government list this town's rate comes from, and when it was last checked. */
+  function vgListStatus(d) {
+    const EST = vgEst(), config = (EST.reference() || {}).config || {}, row = EST.municipalityRow(d.form.municipality);
+    return { est: EST, status: EST.core.referenceTools.lookup(config.governmentReferenceRegister, row && row.rdo, d.form.municipality, new Date().toISOString().slice(0, 10)) };
+  }
+  function vgSending(d) { return !!(d.fromLead && d.pdfDoneAt && (state.leads || []).some(x => x.id === d.fromLead && vgRequestStatus(x) !== "sent")); }
+  function renderValueGuide() {
+    const d = vgDraft(), EST = vgEst(), hero = '<div class="hero"><div><h1>Value Guide</h1><p></p></div></div>', P = clientsPaint();
+    if (!EST) return hero + '<div class="office-clients">' + P.empty("The Value Guide did not load", "Check your internet, then open this page again.", "") + "</div>";
+    /* The price lists are about 4 MB, so they load the first time this page opens. */
     const ref = EST.reference();
     if (!ref || !ref.config) {
-      /* Kick the load once; the callback re-renders this view when it lands. */
-      EST.loadData().then(function () {
-        if (state.view === "value-guide") render();
-      }).catch(function () {});
-      return '<div class="card card-pad"><h3>Loading reference data…</h3>'
-        + '<p class="dim">Reading the Batangas BIR zonal schedules and the approved factor table.</p></div>';
+      EST.loadData().then(() => { vgFailed = false; if (state.view === "value-guide") render(); }).catch(() => { if (!vgFailed) { vgFailed = true; if (state.view === "value-guide") render(); } });
+      return hero + '<div class="office-clients">' + P.empty(vgFailed ? "The price lists did not load" : "Loading the price lists", vgFailed ? "Check your internet, then open this page again." : "The first time takes a few seconds.", "") + "</div>";
     }
-    const config = ref.config;
-    let body = "";
-
-    if (d.stage === 1) body = vgStage1(d, ref);
-    else if (d.stage === 2) body = vgStage2(d, config);
-    else body = vgStage3(d);
-
-    return '<div class="hero"><div><h1>Value Guide</h1><p>Batangas planning estimate from the official BIR zonal reference and the disclosed SEA ESTATES factors</p></div>'
-      + '<div class="actions"><button class="btn btn-ghost btn-sm" data-vg-reset>' + icon("edit", 14) + ' Start over</button></div></div>'
-      + '<div class="notice-banner">' + icon("shield", 14) + ' <span><b>Planning estimate.</b> This is not a certified appraisal, statutory assessment, tax determination or lending valuation. The BIR zonal reference is shown separately from the market guide estimate.</span></div>'
-      + vgStepper(d)
-      + '<div class="mt-16">' + body + '</div>'
-      + vgAccuracyLedgerHtml();
-  }
-
-  /* The four classes the form offers, labelled with the full BIR name so the
-       visitor sees what "RR" means. The old picker listed all 35 codes, which for
-       someone who does not work with BIR zonal values is a wall of agricultural
-       sub-classes. Codes outside these four still resolve in the lookup, so an old
-       saved draft keeps pricing. */
-function vgClasses() {
-    const list = (window.ESREALTY_VG_FLOW || {}).CLASSIFICATIONS || [];
-    const names = ((window.ESREALTY_EST || {}).reference() || {}).classifications || {};
-    return list.map(c => ({ value: c.value, label: c.label + " (" + c.value + " — " + (names[c.value] || c.label) + ")" }));
-}
-
-function vgStage1(d, ref) {
-    const f = d.form;
-    /* ref.config holds the approved factors; reference() returns it as `config`.
-       Reading a bare `config` here threw ReferenceError and took the whole view
-       down with it. */
-    const config = ref.config || {};
-    const munis = (ref.municipalities || []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
-    const classes = Object.keys(ref.classifications || {}).sort();
-    const cornerPct = config.cornerLotPct != null ? Math.round(config.cornerLotPct * 100) : 2.5;
-    let html = '<div class="card card-pad"><h3 class="mb-16">Property and location</h3>';
-
-    /* Location first: these three determine which BIR rate applies, so they are
-       grouped together rather than interleaved with the descriptive fields. */
-    html += vgGroup("Where is the property?",
-      "The street and classification select the BIR zonal rate. The estimate starts from that rate.",
-      vgSelectField("Municipality", "Batangas RDO 58 and 59 coverage.", "data-vg-set=\"municipality\"",
-        munis.map(m => ({ value: m.name, label: m.name })), f.municipality, "— choose a municipality —", 6)
-      + vgSelectField("Barangay", null, "data-vg-set=\"barangay\"",
-        (d.barangayOptions || []).map(b => ({ value: b, label: b })), f.barangay,
-        f.municipality ? "— choose a barangay —" : "choose a municipality first", 6)
-      + vgSelectField("Street (optional)", "A street-less parcel uses the barangay's all-other-streets rate.", "data-vg-set=\"streetKey\"",
-        (d.streetOptions || []).map(s => ({ value: s.key, label: s.name })), f.streetKey,
-        f.barangay ? "— choose a street —" : "choose a barangay first", 12)
-      + vgField("Street not listed", "Uses the all-other-streets rate for the barangay.",
-        '<div class="vg-choice"><label><input type="checkbox" data-vg-check="allOther"' + (f.allOther ? " checked" : "") + "> Use the all-other-streets rate</label></div>", 12));
-
-    /* Optional, and revealed once a purpose is picked, because "where are you in
-       the sale" only means something relative to why the estimate is wanted. It
-       never touches the calculation; it only tailors the report's framing. */
-    /* Shown only when the purpose is Selling, matching the reference form. The
-       reference asks "I'm just checking / getting ready to sell / already listed /
-       I already have a buyer" ONLY after you pick Selling; for Buying, Estate,
-       Loan, Other it never appears, because the stage of a sale is meaningless if
-       you are not selling. It never touches the calculation, only the report's
-       framing. */
-    if (f.purpose === "Selling") {
-      html += vgGroup("Where are you in the sale?",
-        "Optional. Tap to select, tap again to skip. This shapes the report, not the figure.",
-        '<div class="vg-choice">' + [
-          { value: "just_checking", label: "I&rsquo;m just checking my property&rsquo;s value" },
-          { value: "ready_to_sell", label: "I&rsquo;m getting ready to sell" },
-          { value: "already_listed", label: "My property is already listed" },
-          { value: "have_a_buyer", label: "I already have a buyer" }
-        ].map(o => '<label><input type="radio" name="vg-stage1-stage" data-vg-stage1-stage="'
-          + o.value + '"' + (f.saleStage === o.value ? " checked" : "") + "> " + o.label + "</label>").join("")
-          + "</div>", 12);
-    }
-
-    html += vgGroup("What is being valued?",
-      "Classification and lot area set the base rate and the amount it is applied to.",
-      vgSelectField("BIR classification", null, "data-vg-set=\"classification\"",
-        vgClasses(), f.classification, "— choose —", 6)
-      + vgField("Lot area (sqm)", "Required.", '<input class="input input-num" data-vg-set="area" inputmode="decimal" value="' + esc(f.area) + '" placeholder="e.g. 200">', 6)
-      + vgField("Property type", "Vacant lots carry no improvement component.",
-        '<div class="vg-choice">'
-        + [["vacant_lot", "Vacant lot"], ["house_lot", "House & lot"]].map(t =>
-          '<label><input type="radio" name="vg-type" data-vg-type="' + t[0] + '"' + (f.type === t[0] ? " checked" : "") + "> " + esc(t[1]) + "</label>").join("")
-        + "</div>", 6)
-      + vgField("Corner lot", "Frontage on more than one road (" + cornerPct + "% adjustment).",
-        '<div class="vg-choice"><label><input type="checkbox" data-vg-check="corner"' + (f.corner ? " checked" : "") + "> Corner lot</label></div>", 6));
-
-    html += vgGroup("Guide details", "These appear on the PDF. Nothing here is sent anywhere.",
-      vgField("Prepared for", "Optional. Printed on the PDF only; never transmitted.",
-        '<input class="input" data-vg-set="preparedFor" value="' + esc(d.preparedFor) + '" placeholder="Client or property name">', 6)
-      + vgSelectField("Purpose", null, "data-vg-set=\"purpose\"", config.purposes || [], f.purpose, "— choose —", 6)
-      + vgField("Asking / offer / selling price (PHP)", "Optional. Drives the tax illustration, never the property guide.",
-        '<input class="input" data-vg-set="salePrice" inputmode="decimal" value="' + esc(f.salePrice || "") + '">', 6)
-      + vgSelectField("Transaction type", "No universal CGT assumed for developer purchases.", "data-vg-set=\"saleContext\"", [{ value: "private-resale", label: "Qualifying capital-asset resale" }, { value: "developer", label: "Developer / ordinary-asset purchase" }, { value: "unknown", label: "Unknown, quotation required" }], f.saleContext || "private-resale", "— choose —", 6)
-      + vgField("Quoted developer charges (PHP)", "Outside price only; no double-counting included taxes.",
-        '<input class="input" data-vg-set="developerFees" inputmode="decimal" value="' + esc(f.developerFees || "") + '">', 6));
-
-    html += "</div>";
-
-    const missing = vgMissing();
-    /* Name exactly what is outstanding. A disabled button with no reason is
-       indistinguishable from a broken control. */
-    html += '<div class="vg-actions">'
-      + '<span class="vg-actions-note">' + (missing.length ? "Still needed: " + esc(missing.join(", ")) : "Ready to continue.") + "</span>"
-      + '<button class="btn btn-primary" data-vg-next="2"' + (missing.length ? " disabled" : "") + "> Next · Property details →</button></div>";
-    return html;
-  }
-
-  function vgStage2(d, config) {
-    const f = d.form;
-    const questions = (window.ESREALTY_VG_FLOW || {}).QUESTIONS || [];
-    let html = '<div class="card card-pad"><h3 class="mb-16">Describe your property</h3>';
-    html += '<p class="dim mb-16">' + questions.length + ' quick questions. Tap <b>Not sure</b> on anything you '
-      + "don't know &mdash; we would rather leave it unassessed than guess.</p>";
-
-    if (f.type === "house_lot") {
-      html += vgGroup("House and lot details",
-        "Valued on a replacement cost basis, separate from the land.",
-        vgSelectField("Construction style", "Replacement cost new basis.", "data-vg-set=\"construction\"",
-          (config.construction ? Object.keys(config.construction).map(k => ({ value: k, label: config.construction[k].label })) : []), f.construction, "— choose —", 6)
-        + vgSelectField("Storeys", null, "data-vg-set=\"floors\"", (config.floors || []).map(x => ({ value: x.key, label: x.label })), f.floors, "— choose —", 6)
-        + vgSelectField("Age band", "Straight-line depreciation, capped at " + Math.round(Number((config.depreciation || {}).maxPct || 0.95) * 100) + "%.",
-          "data-vg-set=\"ageBand\"", (config.ageBands || []).map(x => ({ value: x.key, label: x.label })), f.ageBand, "— choose —", 6)
-        + vgField("Floor area (sqm)", "Blank uses 60% of the lot as a guide.",
-          '<input class="input input-num" data-vg-set="floorArea" inputmode="decimal" value="' + esc(f.floorArea) + '" placeholder="auto">', 6)
-        + '<div class="field vg-col-12"><label>Improvements</label><div class="vg-feature-grid">'
-        + Object.keys(config.features || {}).map(k => {
-          const on = f.features.indexOf(k) >= 0;
-          return '<label class="vg-feature"><input type="checkbox" data-vg-feature="' + esc(k) + '"' + (on ? " checked" : "") + ">"
-            + "<span>" + esc(config.features[k].label) + "<small>+" + C.money(config.features[k].cost) + "</small></span></label>";
-        }).join("")
-        + "</div></div>");
-    } else {
-      /* Named explicitly, and with the type change reachable from this stage.
-         The type is chosen on stage 1, so a reader arriving here with a vacant
-         lot selected could otherwise not tell why no house fields appear. */
-      html += '<div class="vg-group"><div class="vg-callout">'
-        + "<div><b>Vacant lot.</b> Valued on land only, with no house component. "
-        + "To value a house and lot, go back to step 1 and change the property type.</div></div></div>";
-    }
-
-    /* The nine reference questions, rendered from QUESTIONS so a factor cannot be
-       scored without a control that sets it, and so adding a question is a change
-       to one list rather than to markup and code together. Every option shows the
-       adjustment it carries before it is chosen: a person who does not know what
-       "estate settled" is worth needs that, and it is why the answer is credible
-       rather than a black box. Not sure leaves the key unset, which the model reads
-       as unassessed and the report prints as such. */
-function vgQuestionGroups() {
-    const FLOW = window.ESREALTY_VG_FLOW || {};
-    const questions = FLOW.QUESTIONS || [];
-    return questions.map(q => {
-      const factor = (FLOW.FACTORS || []).filter(f => f.id === q.factorId)[0];
-      const options = factor ? factor.options : [];
-      const chosen = vgDraft().form[q.input];
-      const tiles = options.map(o =>
-        '<label class="vg-choice"><input type="radio" name="vg-q-' + esc(q.id) + '"'
-        + ' data-vg-set="' + esc(q.input) + '" value="' + esc(o.value) + '"'
-        + (chosen === o.value ? " checked" : "")
-        + ' data-vg-bp="' + esc(o.bp) + '"> '
-        + esc(o.label) + ' <small class="vg-bp">' + vgBpLabel(o.bp) + "</small></label>").join("");
-      const skip = '<label class="vg-choice"><input type="radio" name="vg-q-' + esc(q.id) + '"'
-        + ' data-vg-notsure="' + esc(q.id) + '"' + (chosen == null || chosen === "" ? " checked" : "")
-        + "> Not sure <small class=\"vg-bp\">not assessed</small></label>";
-      return vgGroup(q.label, q.help || null, tiles + skip, 12);
-    }).join("");
-  }
-
-  function vgBpLabel(bp) {
-    if (!bp) return "no change";
-    return (bp > 0 ? "+" : "") + (bp / 100).toFixed(2) + "%";
-  }
-
-    html += vgQuestionGroups();
-
-    /* The review list used to be its own step. Folded into Details so the flow
-       is three steps: an operator checks the inputs in the same screen they
-       edit them on, then calculates. */
-    html += vgGroup("Check the inputs", "Confirm these before calculating. Anything still wrong can be changed above.",
-      '<dl class="vg-summary">' + vgReviewRows(d).map(r =>
-        '<div class="vg-summary-row"><dt>' + esc(r[0]) + "</dt><dd>" + esc(r[1]) + "</dd></div>").join("") + "</dl>");
-
-    html += '<div class="vg-actions">'
-      + '<button class="btn btn-ghost" data-vg-next="1">← Back</button>'
-      + (d.error ? '<div class="notice-banner mt-16" style="border-color:#E5484D">' + icon("alert", 14) + " " + esc(d.error) + "</div>" : "")
-      + '<button class="btn btn-primary" data-vg-calc' + (d.busy ? " disabled" : "") + ">" + icon("spark", 14) + " Calculate value</button></div>";
-    return html + "</div>";
-  }
-
-  /* A label/value list, not a run of badges. As pills the label and value ran
-     together ("Lot area: 300 sqm" with no visual separation) and long values
-     wrapped under their own pill. */
-  function vgReviewRows(d) {
-    const f = d.form;
-    const row = vgEst().municipalityRow(f.municipality);
-    const config = (vgEst().reference() || {}).config || {};
-    const rows = [
-      ["Municipality", f.municipality + (row ? " (RDO " + row.rdo + ")" : "")],
-      ["Barangay", f.barangay],
-      ["Street", f.allOther ? "Street not listed (all-other-streets rate)" : (d.streetOptions || []).filter(s => s.key === f.streetKey).map(s => s.name)[0] || f.streetKey],
-      ["Classification", f.classification],
-      ["Type", f.type === "house_lot" ? "House & lot" : "Vacant lot"],
-      ["Lot area", C.fmtNum(Number(f.area)) + " sqm"],
-      ["Corner lot", f.corner ? "Yes" : "No"]
-    ];
-    if (f.type === "house_lot") {
-      rows.push(["Construction", (config.construction || {})[f.construction] ? config.construction[f.construction].label : f.construction]);
-      rows.push(["Storeys", (config.floors || []).filter(x => x.key === f.floors).map(x => x.label)[0] || f.floors]);
-      rows.push(["Age band", (config.ageBands || []).filter(x => x.key === f.ageBand).map(x => x.label)[0] || f.ageBand]);
-      if (f.features.length) rows.push(["Improvements", f.features.length + " selected"]);
-      rows.push(["Built-up area", (f.floorArea ? f.floorArea : Math.round(Number(f.area) * 0.6) + " (assumed)") + " sqm"]);
-    }
-    rows.push(["Transaction", f.saleContext || "private-resale"]);
-    rows.push(["Price scenario", f.salePrice || "Not supplied"]);
-/* The questions now write titled / estate_settled / occupancy, so reading the old
-       titleStatus / inheritanceStatus names here showed "unknown" for answers the
-       user had just given. Read each question through QUESTIONS so the summary
-       cannot name a field the form does not write, and print "Not assessed" for a
-       skipped one rather than a fabricated answer. */
-    const FLOW = window.ESREALTY_VG_FLOW || {};
-    const factors = FLOW.FACTORS || [];
-    FLOW.QUESTIONS.forEach(q => {
-      const factor = factors.filter(x => x.id === q.factorId)[0];
-      if (!factor) return;
-      const val = f[q.input];
-      const opt = (factor.options || []).filter(o => o.value === val)[0];
-      rows.push([q.label, opt ? opt.label : "Not assessed"]);
-    });
-    if (f.corner) rows.push(["Corner lot", "Yes"]);
-    return rows;
-  }
-
-  function vgStage3(d) {
-    const r = d.result;
-    if (!r) return '<div class="card card-pad"><h3>No result yet</h3><p class="dim">Run the calculation first.</p></div>';
-    if (!r.available) {
-      return '<div class="card card-pad"><h3>No estimate available</h3>'
-        + '<p class="dim">' + esc(d.error || "Check the location, classification and lot area.") + "</p>"
-        + '<div class="row mt-16"><button class="btn btn-ghost" data-vg-next="2">← Back to details</button></div></div>';
-    }
-    const integrity = r.integrity || {};
-    const config = (vgEst().reference() || {}).config || {};
-    const status = vgEst().core.referenceTools.lookup(config.governmentReferenceRegister,
-      vgEst().municipalityRow(d.form.municipality)?.rdo, d.form.municipality, new Date().toISOString().slice(0, 10));
-    const wrap = "<p><b>How to read these figures:</b> the BIR zonal reference is an official tax reference. The market guide estimate is a planning figure built from disclosed factors. They are not interchangeable, and comparable asking listings are context only — their prices are not calculation inputs.</p>";
-    let html = '<div class="card card-pad"><h3 class="mb-16">Estimated value</h3>'
-      + '<p class="vg-property-kind">' + (r.type === "house_lot" ? "🏠 House & lot" : "🌿 Vacant lot")
-      + ' · ' + esc(r.classificationLabel || r.classification) + ' · ' + C.fmtNum(Number(r.area)) + " sqm lot"
-      + (r.type === "house_lot" && r.floorArea ? " · " + C.fmtNum(Number(r.floorArea)) + " sqm floor" : "") + '</p>'
-      + '<div class="vg-figures">'
-      + '<div class="vg-figure vg-figure-primary"><span>Market guide estimate</span><b>' + C.money(r.marketGuideEstimate) + "</b>"
-      + "<small>Planning figure from the disclosed reference factors.</small></div>"
-      + '<div class="vg-figure"><span>Official BIR zonal reference</span><b>' + C.money(r.birZonalValue) + "</b>"
-      + "<small>" + C.money(r.birZonalRatePerSqm) + "/sqm · tax reference, separate from the estimate</small></div>"
-      + "</div>"
-      + '<div class="vg-components">'
-      + '<div class="vg-component"><span>Land value</span><b>' + C.money(r.landValue) + "</b>"
-      + "<small>BIR rate × market-indicator factor, plus the answered land factors</small></div>"
-      + (r.type === "house_lot"
-        ? '<div class="vg-component"><span>Building value</span><b>' + C.money(r.improvement) + "</b>"
-          + "<small>Replacement cost less depreciation, plus any features</small></div>"
-        : '<div class="vg-component vg-component-none"><span>Building value</span><b>—</b>'
-          + "<small>Vacant lot: no improvement component</small></div>")
-      + "</div>"
-      + '<div class="vg-callout" data-vg-reference-status><b>Government reference: ' + esc(status.label) + "</b>"
-      + "<p>Schedule effectivity, dataset generation and legal applicability are separate. "
-      + "Schedule effective " + esc(status.scheduleEffectiveDate || "not recorded")
-      + "; last successful verification: " + esc(status.successfullyVerifiedOn || "not verified") + ".</p></div>"
-      /* Accuracy plan items 2.4, 2.5 and 3.2: the same sentences the website
-         prints, carried on the result, so the two surfaces cannot disagree. */
-      + (r.evidence && r.evidence.level === "low" ? '<div class="notice-banner mt-16" data-vg-low-evidence>' + icon("alert", 14) + " <span><b>Low evidence.</b> " + esc(r.evidence.text) + "</span></div>" : "")
-      + '<dl class="vg-summary">'
-      + '<div class="vg-summary-row"><dt>Guide range</dt><dd>' + C.money(r.low) + " – " + C.money(r.high) + '</dd></div>'
-      + '<div class="vg-summary-row"><dt>Price per sqm</dt><dd>' + C.money(r.perSqm) + " /sqm</dd></div>"
-      + '<div class="vg-summary-row"><dt>Lot area</dt><dd>' + C.fmtNum(Number(r.area)) + " sqm · " + esc(r.classification) + " · RDO " + esc(r.rdo) + "</dd></div>"
-      + '<div class="vg-summary-row"><dt>Data coverage</dt><dd>' + Math.round(r.source.pct * 100) + "% · " + esc(r.source.label) + "</dd></div>"
-      + '<div class="vg-summary-row"><dt>Figures built from</dt><dd class="dim">' + esc(r.dataVersion) + " · " + esc(r.calculationVersion) + "</dd></div>"
-      + (r.evidence ? '<div class="vg-summary-row" data-vg-evidence="' + esc(r.evidence.level) + '"><dt>Checked against sales</dt><dd>' + esc(r.evidence.text) + "</dd></div>" : "")
-      + (r.trend ? '<div class="vg-summary-row" data-vg-trend><dt>Town trend</dt><dd>' + esc(r.trend.text) + "</dd></div>" : "")
-      + (r.validity ? '<div class="vg-summary-row" data-vg-valid><dt>Review after</dt><dd>' + esc(r.validity.reviewAfter) + ' <span class="dim">(bank data of ' + esc(r.validity.dataMonth) + " plus " + r.validity.days + " days)</span></dd></div>" : "")
-      + (r.hazard && r.hazard.taalZone ? '<div class="vg-summary-row" data-vg-hazard><dt>Hazard check</dt><dd>' + esc(r.hazard.note) + ' <a href="' + esc(r.hazard.url) + '" target="_blank" rel="noopener">HazardHunterPH</a></dd></div>' : "")
-      + "</dl>"
-      + '<div class="mt-16 dim small">' + wrap + "</div>"
-      + (integrity.ok ? '<div class="notice-banner mt-16">' + icon("check", 14) + " <span>Arithmetic reconciled: land + improvements, range and per-sqm all match.</span></div>"
-        : '<div class="notice-banner mt-16" style="border-color:#E5484D">' + icon("alert", 14) + " <span><b>Integrity check failed.</b> The figures did not reconcile; do not issue this guide. Re-check the inputs.</span></div>")
-      + window.ESREALTY_VG_FLOW.reportSections(r, vgEst(), d.comparables || [])
-      + '<div class="vg-actions">'
-      + '<button class="btn btn-ghost" data-vg-next="2">← Back to details</button>'
-      + '<button class="btn btn-ghost" data-vg-next="1">Edit inputs</button>'
-      + '<button class="btn btn-primary" data-vg-pdf' + (integrity.ok ? "" : " disabled") + ">" + icon("print", 14) + " Download PDF</button>"
-      + "</div>"
-      + (d.fromLead && (state.leads || []).some(x => x.id === d.fromLead) ? vgLeadFinishHtml(d)
-        : '<p class="dim tiny mt-8">Downloaded to this device as a PDF. Nothing is saved to the CRM and no email is sent.</p>')
-      + "</div>";
-    return html;
+    const G = vgPaint(), FLOW = window.ESREALTY_VG_FLOW;
+    return hero + '<div class="office-clients guide" data-guide><div class="guide-top"><p>What a lot or a house in Batangas is worth, from the same price list as the guide on the website.</p>' + (GUIDE.missing(d.form).length > 2 && !d.fromLead ? "" : '<button type="button" class="btn btn-ghost" data-vg-reset>Start over</button>') + "</div>" + vgLeadFinishHtml(d) +
+      '<div class="office-calc">' + G.form(d, ref, FLOW) + '<div class="office-answer" data-guide-answer>' + G.top(d) + '</div><div class="office-calc-more" data-guide-more>' + G.more(d, vgSending(d)) + '</div></div><div class="guide-why" data-guide-why>' + G.why(d, FLOW, vgListStatus(d)) + "</div>" + vgAccuracyLedgerHtml() + "</div>";
   }
 
   /* Load barangay + street options for the chosen location. Cached on the draft
@@ -11823,7 +11465,9 @@ function vgQuestionGroups() {
         if (!current()) return;
         d.streetOptions = s.streets;
         d.streetOther = s.other;
-        if (f.streetKey && !s.other && !s.streets.some(x => x.key === f.streetKey)) f.streetKey = "";
+        if (f.streetKey && !s.streets.some(x => x.key === f.streetKey)) f.streetKey = "";
+        /* One rate for the whole barangay, or no street named: there is nothing to choose. */
+        if (!s.streets.length) { f.allOther = !!s.other; f.streetSkip = !s.other; }
       });
     }).catch(() => {
       if (!current()) return;
@@ -11831,39 +11475,49 @@ function vgQuestionGroups() {
     });
   }
 
-  async function vgCalculate() {
-    const d = vgDraft();
-    d.busy = true; d.error = ""; save(); render();
+  let vgTurn = 0, vgWait = 0, vgFailed = false;
+  /* Work the figure out again, a moment after the last answer. */
+  function vgSoon() { clearTimeout(vgWait); vgWait = setTimeout(vgWork, 250); }
+  async function vgWork() {
+    const d = vgDraft(), turn = ++vgTurn, FLOW = window.ESREALTY_VG_FLOW;
+    d.error = "";
+    if (GUIDE.missing(d.form).length) { d.result = null; vgShow(); return; }
+    let r = null;
     try {
-      /* One calculation, from one module. The storefront estimator still owns
-         the BIR lookup, the coverage metadata and the ownership review; the
-         flow module owns the pricing on top of it. Own-listing comparables are
-         fetched alongside and attached as context only - they are never a
-         calculation input, and the module's tests freeze the totals across
-         them. Loading them here rather than on stage entry means the report is
-         rendered exactly once, so a re-render cannot start a second request. */
-      const [r, comps] = await Promise.all([
-window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
-      window.ESREALTY_VG_FLOW.loadComparables(vgModelOpts(), vgEst())
-      ]);
-      d.comparables = comps;
-      if (r && r.available) window.ESREALTY_VG_FLOW.applyComparables(r, comps, vgEst());
-      d.result = r;
-      if (r && r.available) {
-        d.error = "";
-        d.stage = 3;
-      } else {
-        d.error = r && r.reason === "no-area"
-          ? "Enter a lot area above zero."
-          : r && r.reason === "no-data"
-            ? "The BIR schedule publishes no rate for that classification, and no median stands in for it. Choose another classification or request an on-ground check."
-            : "Could not produce an estimate (" + ((r && r.reason) || "unknown") + "). Check the location, classification and lot area.";
-        d.stage = 2;
+      r = await FLOW.compute(vgModelOpts(), vgEst());
+      if (!r || !r.available) d.error = (r && r.reason) || "unknown";
+      else if (!r.integrity || !r.integrity.ok) d.error = "integrity-fail";
+    } catch (e) { d.error = "connection"; }
+    if (turn !== vgTurn || d !== state.vg) return;
+    d.result = r;
+    /* Our own ads near it are shown beside the figure and never change it. */
+    const near = d.form.municipality + "|" + d.form.type;
+    if (r && r.available) {
+      if (d.nearKey === near) { if (d.comparables) FLOW.applyComparables(r, d.comparables, vgEst()); }
+      else {
+        d.nearKey = near; d.comparables = null;
+        FLOW.loadComparables(vgModelOpts(), vgEst()).then(rows => {
+          if (d !== state.vg || d.nearKey !== near) return;
+          d.comparables = rows;
+          if (d.result && d.result.available) FLOW.applyComparables(d.result, rows, vgEst());
+          vgShow();
+        });
       }
-    } catch (e) {
-      d.error = (e && e.message) || "Could not run the calculation.";
     }
-    d.busy = false; save(); render();
+    vgShow();
+  }
+  /* Only the figure and what is under it are redrawn. The questions stay as they are, so nothing jumps while typing. */
+  function vgShow() {
+    const root = $("#content [data-guide]"), d = vgDraft();
+    if (!root) return;
+    const G = vgPaint(), put = (sel, html) => {
+      const el = root.querySelector(sel);
+      if (!el || el._html === html) return;
+      const open = $$("details[open] > summary", el).map(x => x.textContent);
+      el.innerHTML = el._html = html;
+      $$("details > summary", el).forEach(x => { if (open.indexOf(x.textContent) >= 0) x.parentElement.open = true; });
+    };
+    put("[data-guide-answer]", G.top(d)); put("[data-guide-more]", G.more(d, vgSending(d))); put("[data-guide-why]", G.why(d, window.ESREALTY_VG_FLOW, vgListStatus(d)));
   }
 
   async function vgDownloadPdf(btn) {
@@ -11871,9 +11525,9 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     const r = d.result;
     if (!r || !r.available) return;
     const pdfMod = window.ESREALTY_VG_PDF;
-    if (!pdfMod) { toast("PDF renderer unavailable", "err"); return; }
+    if (!pdfMod) { toast("The PDF maker did not load. Open this page again", "err"); return; }
     const original = btn ? btn.innerHTML : "";
-    if (btn) { btn.disabled = true; btn.innerHTML = "Building PDF…"; }
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Making the PDF'; }
     try {
       const lib = await window.ESREALTY_PDF_LIB.ensure();
       /* The tax reference is fetched here rather than baked into the renderer,
@@ -11915,7 +11569,7 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
       a.remove();
       /* Revoke on the next tick so the download has taken the blob. */
       setTimeout(() => URL.revokeObjectURL(url), 4000);
-      toast("Value Guide PDF downloaded");
+      toast("PDF downloaded");
       const fromLead = d.fromLead ? (state.leads || []).find(x => x.id === d.fromLead) : null;
       if (fromLead) {
         d.pdfDoneAt = new Date().toISOString();
@@ -11926,123 +11580,78 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
         syncLead(fromLead);
       }
     } catch (e) {
-      toast("Could not build the PDF: " + ((e && e.message) || e), "err");
+      toast("The PDF could not be made. Try again", "err");
     } finally {
       if (btn) { btn.disabled = false; btn.innerHTML = original; }
     }
   }
 
-  /* Set once: the delegated listeners must survive the re-renders they cause. */
-  let vgDelegated = false;
   function bindValueGuide() {
-    const d = vgDraft();
-    $$("#content [data-vg-finish-sent]").forEach(b => b.addEventListener("click", () => vgRequestStep(b.getAttribute("data-vg-finish-sent"), "sent")));
-    $$("#content [data-vg-back-lead]").forEach(b => b.addEventListener("click", () => { state.leadDetail = b.getAttribute("data-vg-back-lead"); navigate("leads"); }));
-    $$("#content [data-vg-next]").forEach(b => b.addEventListener("click", () => {
-      d.stage = Number(b.getAttribute("data-vg-next"));
-      d.error = "";
-      save(); render();
-    }));
-    $$("#content [data-vg-reset]").forEach(b => b.addEventListener("click", () => { vgReset(); render(); }));
-    $$("#content [data-vg-calc]").forEach(b => b.addEventListener("click", () => { vgCalculate(); }));
-    $$("#content [data-vg-pdf]").forEach(b => b.addEventListener("click", () => { vgDownloadPdf(b); }));
-    $$("#content [data-vg-feature]").forEach(el => {
-      el.addEventListener("change", () => {
-        const key = el.getAttribute("data-vg-feature");
-        const list = vgDraft().form.features;
-        const i = list.indexOf(key);
-        if (el.checked && i < 0) list.push(key);
-        if (!el.checked && i >= 0) list.splice(i, 1);
-        save();
-      });
+    const d = vgDraft(), f = d.form, root = $("#content [data-guide]");
+    if (!root) return;
+    $$("[data-vg-finish-sent]", root).forEach(b => b.addEventListener("click", () => vgRequestStep(b.getAttribute("data-vg-finish-sent"), "sent")));
+    $$("[data-vg-back-lead]", root).forEach(b => b.addEventListener("click", () => { state.leadDetail = b.getAttribute("data-vg-back-lead"); navigate("leads"); }));
+    const over = $("[data-vg-reset]", root); if (over) over.addEventListener("click", () => { vgReset(); render(); });
+    root.addEventListener("click", e => { const b = e.target.closest("[data-vg-pdf]"); if (b) vgDownloadPdf(b); });
+    const form = $("[data-guide-form]", root), G = vgPaint(), ref = vgEst().reference(), put = (sel, html) => { const el = $(sel, form); if (el) el.innerHTML = html; };
+    form.addEventListener("submit", e => e.preventDefault());
+    form.addEventListener("click", e => {
+      const kind = e.target.closest("[data-vg-type]"), extra = e.target.closest("[data-vg-feature]"), corner = e.target.closest("[data-vg-check]"), hit = e.target.closest("[data-guide-hit]");
+      const press = (b, on) => { b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); };
+      if (kind) { f.type = kind.dataset.vgType; $$("[data-vg-type]", form).forEach(b => press(b, b === kind)); put("[data-guide-house]", G.house(d, ref.config)); }
+      else if (extra) { const k = extra.dataset.vgFeature, i = f.features.indexOf(k); if (i < 0) f.features.push(k); else f.features.splice(i, 1); press(extra, i < 0); }
+      else if (corner) { f.corner = !f.corner; press(corner, f.corner); }
+      else if (hit) { vgTake((_vgHits || [])[+hit.dataset.guideHit]); return; }
+      else return;
+      vgSoon();
     });
-
-    /* DELEGATED, bound once to #content.
-     *
-     * Every stage change re-renders the view, which replaces every node inside
-     * #content. A listener bound directly to a field is discarded with that
-     * field, so the first keystroke was recorded and every one after it went
-     * nowhere - the lot area read as "" while the box on screen showed 200, and
-     * the wizard could never be completed. Delegation on the stable container is
-     * the only form that survives a re-render. */
-    if (!vgDelegated) {
-      vgDelegated = true;
-      const content = $("#content");
-
-      const record = ev => {
-        const el = ev.target;
-        const draft = vgDraft();
-        if (!el || !el.getAttribute) return;
-
-        /* The property-type radios and the two checkboxes carry their own
-           attributes rather than data-vg-set, so route them here instead of
-           binding a listener to each node (which a re-render would discard). */
-        if (el.hasAttribute("data-vg-type")) {
-          draft.form.type = el.getAttribute("data-vg-type");
-          save(); render(); return;
-        }
-        if (el.hasAttribute("data-vg-check")) {
-          draft.form[el.getAttribute("data-vg-check")] = el.checked;
-          save(); render(); return;
-        }
-        /* Not sure deletes the key rather than storing a sentinel. Storing
-           "not_sure" would make a skipped question indistinguishable from an
-           answered one, which is the ambiguity the model used to have. */
-        if (el.hasAttribute("data-vg-notsure")) {
-          const qid = el.getAttribute("data-vg-notsure");
-          const q = ((window.ESREALTY_VG_FLOW || {}).QUESTIONS || []).filter(x => x.id === qid)[0];
-          if (q) delete draft.form[q.input];
-          save(); render(); return;
-        }
-        if (el.hasAttribute("data-vg-stage1-stage")) {
-          const v = el.getAttribute("data-vg-stage1-stage");
-          if (draft.form.saleStage === v) delete draft.form.saleStage; else draft.form.saleStage = v;
-          save(); render(); return;
-        }
-        if (!el.hasAttribute("data-vg-set")) return;
-        const key = el.getAttribute("data-vg-set");
-        if (key === "preparedFor" || key === "preparedBy") { draft[key] = el.value; return; }
-        draft.form[key] = el.type === "checkbox" ? el.checked : el.value;
-        save();
-        if (key === "municipality") {
-          draft.form.barangay = ""; draft.form.streetKey = "";
-          vgRefreshLocation(draft).then(() => render());
-        } else if (key === "barangay") {
-          draft.form.streetKey = "";
-          vgRefreshLocation(draft).then(() => render());
-        } else if (key === "streetKey" || key === "classification" || key === "allOther") {
-          render();
-        }
-      };
-      content.addEventListener("change", record);
-      /* A <select> and a checkbox fire `input` as well as `change`, so a single
-         interaction arrived here twice - and for municipality/barangay that
-         started two concurrent location loads. `record` only acts on the
-         `change` event; `input` is still needed for text and number fields,
-         which fire no change event at all. */
-      content.addEventListener("input", ev => {
-        const el = ev.target;
-        if (el && el.tagName === "SELECT") return;
-        if (el && el.type === "checkbox") return;
-        if (el && el.type === "radio") return;
-        record(ev);
-      });
-
-      /* Numeric fields re-render on blur, so the Next button's gating is only
-         refreshed once focus leaves. Reading on every keystroke would tear the
-         field out from under the caret. */
-      content.addEventListener("blur", ev => {
-        const el = ev.target;
-        if (!el || el.tagName !== "INPUT") return;
-        const key = el.getAttribute("data-vg-set");
-        if (key !== "area" && key !== "floorArea") return;
-        const draft = vgDraft();
-        const n = Number(draft.form[key]);
-        if (isFinite(n)) draft.form[key] = n;
-        save();
-        render();
-      }, true);
-    }
+    const heard = e => {
+      const el = e.target, key = el.dataset && el.dataset.vgSet;
+      if (!key || (e.type === "input") === (el.tagName === "SELECT")) return;
+      if (key === "preparedFor" || key === "preparedBy") { d[key] = el.value; return; }
+      if (key === "streetKey") { f.allOther = el.value === "_other"; f.streetSkip = el.value === "_skip"; f.streetKey = /^_/.test(el.value) ? "" : el.value; }
+      else if (["area", "floorArea", "salePrice", "developerFees"].indexOf(key) >= 0) f[key] = el.value === "" ? "" : C.num(el.value, 0);
+      /* A question left at Not sure is taken away, so it can never look like an answer. */
+      else if (el.value === "" && window.ESREALTY_VG_FLOW.QUESTIONS.some(q => q.input === key)) delete f[key];
+      else f[key] = el.value;
+      if (key === "municipality") { f.barangay = ""; vgNoStreet(f); d.barangayOptions = []; put("[data-guide-lists]", G.lists(d)); }
+      if (key === "barangay") { vgNoStreet(f); d.streetOptions = []; }
+      if (key === "municipality" || key === "barangay") { vgRefreshLocation(d).then(() => { if (d !== state.vg) return; put(key === "barangay" ? "[data-guide-street]" : "[data-guide-lists]", key === "barangay" ? G.street(d) : G.lists(d)); vgWork(); }); vgSoon(); return; }
+      /* These two decide which question comes next, so their own group is drawn again. */
+      if (key === "saleContext" || key === "purpose") { const open = $$("details[open]", form).map(x => x.querySelector("summary").textContent); render(); $$("#content [data-guide-form] details").forEach(x => { if (open.indexOf(x.querySelector("summary").textContent) >= 0) x.open = true; }); }
+      vgSoon();
+    };
+    form.addEventListener("input", heard); form.addEventListener("change", heard);
+    const find = $("[data-guide-find]", form);
+    find.addEventListener("input", () => vgFind(find));
+    find.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); if (_vgHits && _vgHits[0]) vgTake(_vgHits[0]); } else if (e.key === "Escape") { find.value = ""; vgFind(find); } });
+    /* Opened from a request, or again after another page: the lists and the figure come back. */
+    if (f.municipality && !(d.barangayOptions || []).length) vgRefreshLocation(d).then(() => { if (d !== state.vg || state.view !== "value-guide") return; put("[data-guide-place]", G.place(d, ref)); vgWork(); });
+  }
+  function vgNoStreet(f) { f.streetKey = ""; f.allOther = false; f.streetSkip = false; }
+  /* Type part of a name: the same place finder, over the same list, as the guide on the website. */
+  let _vgHits = null, vgPlaces = null;
+  function vgFind(input) {
+    const typed = input.value.trim(), box = $("#content [data-guide-found]"), show = p => {
+      if (input.value.trim() !== typed || !box) return;
+      _vgHits = typed && p ? window.ESREALTY_VG_TOOLS.find(p, typed, 6) : [];
+      box.innerHTML = typed ? vgPaint().found(_vgHits, !!p) : "";
+    };
+    if (!typed || vgPlaces) { show(vgPlaces); return; }
+    vgEst().places().then(p => { vgPlaces = p; show(p); });
+  }
+  async function vgTake(hit) {
+    if (!hit) return;
+    const d = vgDraft(), f = d.form;
+    f.municipality = hit.town; f.barangay = hit.barangay || ""; vgNoStreet(f); d.barangayOptions = []; d.streetOptions = [];
+    await vgRefreshLocation(d);
+    if (d !== state.vg) return;
+    const street = hit.street && (d.streetOptions || []).find(s => s.name.toUpperCase() === hit.street.toUpperCase());
+    if (street) f.streetKey = street.key;
+    const box = $("#content [data-guide-place]"), input = $("#content [data-guide-find]"), found = $("#content [data-guide-found]");
+    if (box) box.innerHTML = vgPaint().place(d, vgEst().reference());
+    if (input) input.value = ""; if (found) found.innerHTML = ""; _vgHits = null;
+    vgWork();
   }
 
   const marketBusy = { homes: false };
@@ -15157,20 +14766,7 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
   }
   /* Guide vs final sale prices across closed Value Guide deals (plan item
      3.1), at the foot of the Value Guide view. Nothing here changes a price. */
-  function vgAccuracyLedgerHtml() {
-    const acc = AT ? AT.guideAccuracy(state.leads || []) : { n: 0, rows: [] };
-    const pct = v => (v >= 0 ? "+" : "") + Math.round(v * 100) + "%";
-    let html = '<div class="card card-pad mt-16" data-vg-ledger><h3>Guide vs final sale prices</h3>';
-    if (!acc.n) {
-      html += '<p class="dim tiny mt-8">No closed deal has a final sale price yet. When a lead that came through the Value Guide closes, record the final price on the lead; the error of the website figure against real sales shows here.</p>';
-      return html + "</div>";
-    }
-    html += '<p class="dim tiny mt-8">' + acc.n + " closed deal" + (acc.n === 1 ? "" : "s") + " with a recorded price: the guide was typically " + pct(acc.median) + " against the sale price (median), off by " + Math.round(acc.medianAbs * 100) + "% either way.</p>" +
-      '<div class="table-wrap mt-8"><table class="data"><thead><tr><th>Lead</th><th>Website guide</th><th>Sold for</th><th>Guide vs sale</th><th>Recorded</th></tr></thead><tbody>' +
-      acc.rows.slice(0, 30).map(x => "<tr><td>" + esc(x.name) + "</td><td>" + C.money(x.guide) + "</td><td>" + C.money(x.price) + "</td><td>" + pct(x.error) + "</td><td>" + esc(String(x.on).slice(0, 10)) + "</td></tr>").join("") +
-      "</tbody></table></div>";
-    return html + "</div>";
-  }
+  function vgAccuracyLedgerHtml() { return vgPaint().ledger(AT ? AT.guideAccuracy(state.leads || []) : { n: 0, rows: [] }); }
   function vgReportPlace(l) {
     const loc = ((l && l.fullReport) || {}).location || {};
     return [loc.town, loc.barangay, loc.address].filter(Boolean).map(x => titleCaseSafe(x)).join(" · ");
@@ -15186,18 +14782,8 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     const l = d && d.fromLead ? (state.leads || []).find(x => x.id === d.fromLead) : null;
     if (!l) return "";
     const sent = vgRequestStatus(l) === "sent";
-    return '<div class="card card-pad mt-16 vg-lead-finish" data-vg-lead-finish="' + esc(l.id) + '"><h3 style="margin:0">For ' + esc(l.name || "this request") + '</h3>' +
-      '<ol class="vg-request-steps mt-8">' +
-        '<li class="' + (d.pdfDoneAt ? "done" : "now") + '">Download the PDF</li>' +
-        '<li class="' + (sent ? "done" : d.pdfDoneAt ? "now" : "") + '">Attach it to the email and send</li>' +
-        '<li class="' + (sent ? "done" : "") + '">Mark the report sent</li></ol>' +
-      '<div class="row mt-8" style="gap:8px;flex-wrap:wrap">' +
-        (l.email ? gmailLink(l.email, VG_REPORT_SUBJECT, vgReportMailBody(l), "Email via Gmail", d.pdfDoneAt && !sent ? "btn btn-primary btn-sm" : "btn btn-ghost btn-sm") : '<span class="dim tiny">No email on this request: send the PDF by Viber or text.</span>') +
-        (sent ? '<span class="badge green">Report sent</span>'
-          : vgRequestStatus(l) !== "verified" ? '<span class="dim tiny">Call the customer first, then press Called &amp; verified on the lead.</span>'
-          : leadCanEdit(l) ? '<button class="btn btn-ghost btn-sm" data-vg-finish-sent="' + esc(l.id) + '">' + icon("check", 13) + " Mark report sent</button>" : "") +
-        '<button class="btn btn-ghost btn-sm" data-vg-back-lead="' + esc(l.id) + '">Back to the lead</button>' +
-      '</div></div>';
+    return vgPaint().request(l, { sent, verified: sent || vgRequestStatus(l) === "verified", pdfDone: !!d.pdfDoneAt, canEdit: leadCanEdit(l),
+      mail: l.email ? gmailLink(l.email, VG_REPORT_SUBJECT, vgReportMailBody(l), "Email it", vgSending(d) ? "btn btn-primary" : "btn btn-ghost") : "<p>There is no email on this request. Send the PDF by Viber or text.</p>" });
   }
   function titleCaseSafe(v) {
     return String(v || "").toLowerCase().replace(/\b([a-z])/g, m => m.toUpperCase())
@@ -15237,6 +14823,7 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     f.barangay = String(pick(inp.barangay, loc.barangay) || "").toUpperCase();
     f.streetKey = pick(inp.streetKey, "");
     f.allOther = !!inp.allOther;
+    f.streetSkip = !f.streetKey && !f.allOther;
     f.classification = pick(inp.classification, f.classification);
     f.area = pick(inp.area, prop.area) || "";
     f.corner = !!pick(inp.corner, prop.corner);
@@ -15249,11 +14836,10 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     if (inp.saleContext) f.saleContext = inp.saleContext;
     d.preparedFor = l.name || "";
     d.preparedBy = (currentUser && currentUser.name) || d.preparedBy || "";
-    d.stage = 1;
     d.fromLead = l.id;
     state.view = "value-guide";
     save(); render();
-    toast("Value Guide opened with " + (l.name || "the customer") + "'s details");
+    toast("Filled in from " + (l.name || "the customer") + "'s request");
   }
 
   /* ---- Team targets (F14) ----

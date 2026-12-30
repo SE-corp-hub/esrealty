@@ -77,6 +77,7 @@ const SHELL = [
   "./js/office_records.js",
   "./js/office_desk.js",
   "./js/office_invest.js",
+  "./js/office_guide.js",
   "./js/app.min.js",
   "./404.html",
   "./manifest.webmanifest"
