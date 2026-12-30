@@ -157,7 +157,9 @@
 
 /* Pictures shared by the free numbers and the report: rings, tiles, thin bars, dots. */
 .lr-snap { display: grid; gap: 1rem; margin: 1rem 0 1.25rem; }
-@media (min-width: 720px) { .lr-snap { grid-template-columns: 20rem 1fr; align-items: start; } .lr-snap-light { grid-template-columns: 1fr; } }
+@media (min-width: 860px) { .lr-snap { grid-template-columns: 20rem 1fr; align-items: start; } .lr-snap-light { grid-template-columns: 1fr; } }
+/* Beside "Your report so far" the column is narrow at every width: the tiles go under the rings. */
+@media (min-width: 1000px) { .lr-cols .lr-snap { grid-template-columns: 1fr; } }
 .lr-hero { margin: 0; display: grid; justify-items: center; gap: .25rem; }
 .lr-hero figcaption { text-align: center; font-weight: 600; color: var(--sf-ink-soft); line-height: 1.4; }
 .lr-rings { width: 100%; max-width: 23rem; height: auto; display: block; margin: 0 auto; }
