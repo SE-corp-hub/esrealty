@@ -313,7 +313,7 @@
   }
 
   function defaultState() {
-    return { deals: [], current: null, view: "dashboard", wizardStep: 1, theme: "light", dealTab: "overview", appraisal: null, appraisalTab: "setup", appraisals: [], market: null, pms: { properties: [], units: [], owners: [], tenants: [], leases: [], payments: [], maintenance: [], expenses: [], documents: [] }, pmsTab: "properties", listings: [], favorites: [], listingFilters: {}, listingDetail: null, lsTab: "catalog", leads: [], leadFilters: {}, leadDetail: null, leadMode: "pipeline", leadCalendarMonth: "", lang: "en", users: [], transactions: [], financingScenarios: [], financingDraft: null, salesPlaybooks: [], playbookFilters: { q: "", stage: "", category: "", propertyType: "", status: "" }, commission: { settings: { grossPct: 3, brokerShare: 40, agentShare: 50, referralShare: 10 }, payouts: [] }, docVault: [], siteVisits: [], campaigns: [], listingStats: {}, valueGuide: valueGuideLiveDefaults(), siteContact: { eyebrow: "PROPERTY GUIDANCE", title: "What are you planning next?", description: "Tell SEA ESTATES whether you are buying, selling, renting, or reviewing a property. Include the location and any questions you would like us to help with.", phone: "0905 307 9119", email: "seaestate@gmail.com", address: "Batangas, Philippines", hours: "Monday–Saturday, 9:00 AM–6:00 PM" }, adminTab: "overview", txDetail: null, usersTab: "pending",
+    return { deals: [], current: null, view: "dashboard", wizardStep: 1, theme: "light", dealTab: "overview", appraisal: null, appraisalTab: "setup", appraisals: [], market: null, pms: { properties: [], units: [], owners: [], tenants: [], leases: [], payments: [], maintenance: [], expenses: [], documents: [] }, pmsTab: "rent", listings: [], favorites: [], listingFilters: {}, listingDetail: null, lsTab: "catalog", leads: [], leadFilters: {}, leadDetail: null, leadMode: "pipeline", leadCalendarMonth: "", lang: "en", users: [], transactions: [], financingScenarios: [], financingDraft: null, salesPlaybooks: [], playbookFilters: { q: "", stage: "", category: "", propertyType: "", status: "" }, commission: { settings: { grossPct: 3, brokerShare: 40, agentShare: 50, referralShare: 10 }, payouts: [] }, docVault: [], siteVisits: [], campaigns: [], listingStats: {}, valueGuide: valueGuideLiveDefaults(), siteContact: { eyebrow: "PROPERTY GUIDANCE", title: "What are you planning next?", description: "Tell SEA ESTATES whether you are buying, selling, renting, or reviewing a property. Include the location and any questions you would like us to help with.", phone: "0905 307 9119", email: "seaestate@gmail.com", address: "Batangas, Philippines", hours: "Monday–Saturday, 9:00 AM–6:00 PM" }, adminTab: "overview", txDetail: null, usersTab: "pending",
       portfolioAccounts: [], cashEntries: [], constructionProjects: [], constructionPhases: [], constructionVendors: [], constructionInvoices: [], changeOrders: [], portfolioTab: "overview", portfolioAuditEvents: [] };
   }
   function loadState() {
@@ -736,7 +736,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     if (target === pmsViewBook) return;
     await pmsFlush();
     pmsViewBook = target;
-    state.pmsTab = "properties"; state.pmsQuery = ""; state.pmsStatusFilter = ""; state.pmsPropertyFilter = ""; state.pmsExtraFilter = ""; state.pmsLeaseFilter = "";
+    state.pmsTab = "rent"; state.pmsQuery = ""; state.pmsStatusFilter = ""; state.pmsPropertyFilter = ""; state.pmsExtraFilter = ""; state.pmsLeaseFilter = "";
     try { await loadCloudPms(); }
     catch (e) { pmsViewBook = null; toast("Could not open that book: " + esc(friendlyErr(String((e && e.message) || e))), "err"); }
     render();
@@ -3638,7 +3638,8 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
    * "rentalfind|tab|words", "people|tab|words", "page|id". */
   function officeOpen(spec) {
     const b = String(spec).split("|"), kind = b[0], id = b[1];
-    const rentals = (tab, status, words) => { state.pmsTab = tab; state.pmsStatusFilter = status; state.pmsQuery = words; state.pmsPropertyFilter = ""; state.pmsExtraFilter = ""; state.pmsLeaseFilter = ""; };
+    const home = { payments: "rent", leases: "homes", tenants: "homes", properties: "homes", units: "homes", maintenance: "repairs" };
+    const rentals = (tab, status, words) => { state.pmsTabs4 = true; state.pmsTab = home[tab] || tab; state.pmsPick = {}; state.pmsStatusFilter = home[tab] ? "" : status; state.pmsQuery = words; state.pmsPropertyFilter = ""; state.pmsExtraFilter = ""; state.pmsLeaseFilter = ""; };
     if (kind === "page") officeGo(id);
     else if (kind === "lead") officeGo("leads", () => { state.leadDetail = id; });
     else if (kind === "listing") officeGo("listings", () => { state.listingDetail = id; });
@@ -4155,6 +4156,15 @@ document.addEventListener("change", e => {
       if (pgPrev) { e.preventDefault(); e.stopPropagation(); pagPageGo(pgPrev.getAttribute("data-pag-prev"), -1); return; }
       const pgNext = e.target.closest("[data-pag-next]");
       if (pgNext) { e.preventDefault(); e.stopPropagation(); pagPageGo(pgNext.getAttribute("data-pag-next"), 1); return; }
+      const adOpen = e.target.closest("[data-ad-open]");
+      if (adOpen) { state.adPick = adOpen.getAttribute("data-ad-open"); splitPick("#ads-results", "ads", adsListHTML); return; }
+      if (e.target.closest("[data-ad-back]")) { state.adPick = null; save(); render(); return; }
+      const adMore = e.target.closest("#ads-results [data-rows-more]");
+      if (adMore) { rowsShown[adMore.getAttribute("data-rows-more")] = true; splitRedraw("#ads-results", "ads", adsListHTML()); return; }
+      const adShow = e.target.closest("[data-ads-show]");
+      if (adShow) { state.adsShow = adShow.getAttribute("data-ads-show"); save(); render(); return; }
+      const adCopy = e.target.closest("[data-ad-copy]");
+      if (adCopy) { e.preventDefault(); copyAdWords(adCopy.getAttribute("data-ad-copy")); return; }
       const adPick = e.target.closest("[data-ad-pick]");
       if (adPick) { e.preventDefault(); e.stopPropagation(); adPickListing(); return; }
       const adFrom = e.target.closest("[data-ad-from-list]");
@@ -9393,11 +9403,11 @@ premise: "Fee Simple / As Improved",
   }
 
   /* ================= PMS (Property Management) ================= */
+  const PMS_PAGES = [["rent", "Rent"], ["homes", "Units and tenants"], ["repairs", "Repairs"], ["reports", "Reports"]];
   const PMS_TABS = [
     ["properties", "Properties"], ["units", "Units"], ["owners", "Owners"],
     ["tenants", "Tenants"], ["leases", "Leases"], ["payments", "Payments"],
-    ["maintenance", "Maintenance"], ["expenses", "Expenses"],
-    ["documents", "Documents"], ["reports", "Reports"]
+    ["maintenance", "Repairs"], ["expenses", "Expenses"], ["documents", "Papers"]
   ];
   const PMS_NEW = {
     properties: ["property", "Property"], units: ["unit", "Unit"], owners: ["owner", "Owner"],
@@ -9677,49 +9687,155 @@ premise: "Fee Simple / As Improved",
       return '<div class="hero"><div><h1>Property Management</h1><p>Your own rentals, owners and tenants.</p></div></div>' +
         '<div class="card card-pad empty">' + icon("home", 46) + '<h3>Coming soon for brokers</h3><p>Property Management for brokers starts after SEA ESTATES finishes a database update. Your records will be yours only: no other broker or agent can see them.</p></div>';
     }
-    const tab = state.pmsTab || "properties";
-    const canManage = pmsCan("manage");
-    const props = pmsActiveProperties(), units = pmsActiveUnits(), owners = pmsActiveOwners(),
-      tenants = pmsActiveTenants(), leases = pmsActiveLeases(), payments = pmsActivePayments();
-    const activeLeases = leases.filter(l => pmsLeaseLive(l));
-    const collected = pmsPaySum(payments, ["paid"]);
-    const thisMonth = pmsToday().slice(0, 7);
-    const collectedMonth = pmsPaySum(payments.filter(p => String(p.date || "").slice(0, 7) === thisMonth), ["paid"]);
-    const owing = leases.filter(l => pmsLeaseArrears(l) > 0);
-    const arrears = pmsArrearsFor(leases);
-    const ending = leases.filter(l => pmsAutoStatus(l) === "expiring");
-    const openWork = pmsActiveMaintenance().filter(m => m.status === "open" || m.status === "in progress");
-    const tenantAsks = pmsActiveMaintenance().filter(m => m.source === "tenant" && m.status === "open");
-    const sentPays = payments.filter(p => p.status === "submitted");
-    const occupied = units.filter(u => pmsUnitTenantCount(u.id) > 0).length;
-    const nb = PMS_NEW[tab];
-    // Phones see four figures, what needs doing, then the records (PMS analysis P1).
-    const sub = userRole() === "broker" && pmsBooks ? "Your own rentals, owners and tenants. Only you can see them." : "Manage properties, units, owners, tenants, leases, and finances.";
-    let html = '<div class="hero"><div><h1>Property Management</h1><p class="pms-hero-sub">' + sub + '</p></div>' +
-      (canManage && nb ? '<div class="actions"><button class="btn btn-primary" data-pms-new="' + nb[0] + '">' + icon("plus", 15) + " New " + nb[1] + "</button></div>" : "") + '</div>';
+    if (!state.pmsTabs4) { state.pmsTabs4 = true; state.pmsTab = "rent"; }
+    const tab = state.pmsTab || "rent", can = pmsCan("manage"), table = PMS_TABS.find(t => t[0] === tab), any = pmsActiveProperties().length > 0;
+    const rent = pmsRentRows(), fix = pmsActiveMaintenance().map(pmsRepairRow), n = { rent: rent.filter(r => ["check", "late"].indexOf(RECORDS.rentIn(r)) >= 0).length, repairs: fix.filter(m => RECORDS.repairIn(m) !== "done").length };
+    const add = { rent: ["payment", "Add a payment"], homes: ["unit", "Add a unit"], repairs: ["maintenance", "Add a repair"], reports: ["expense", "Add an expense"] }[tab] || (PMS_NEW[tab] ? [PMS_NEW[tab][0], "Add"] : null);
+    const others = [["property", "Property"], ["unit", "Unit"], ["owner", "Owner"], ["tenant", "Tenant"], ["lease", "Lease"], ["payment", "Payment"], ["maintenance", "Repair"], ["expense", "Expense"], ["document", "Paper"]].filter(x => !add || x[0] !== add[0]);
+    let html = '<div class="office-clients office-money"><div class="hero"><div><h1>Property Management</h1><p class="pms-hero-sub">' + (userRole() === "broker" && pmsBooks ? "Your own rentals, owners and tenants. Only you can see them." : "Who pays rent, who lives where and what needs fixing.") + '</p></div><div class="actions">' +
+      (can && any && add ? '<button class="btn btn-ghost" data-pms-new="' + add[0] + '">' + icon("plus", 15) + " " + add[1] + "</button>" : "") +
+      moreActions((can ? '<b class="office-menu-head">Add</b>' + others.map(x => '<button class="btn btn-ghost" data-pms-new="' + x[0] + '">' + icon("plus", 15) + " " + x[1] + "</button>").join("") : "") +
+        '<b class="office-menu-head">See all as a table</b>' + PMS_TABS.map(t => '<button class="btn btn-ghost" data-pmtab="' + t[0] + '">' + icon("layers", 15) + " " + t[1] + "</button>").join("")) + "</div></div>";
     html += pmsBookBar();
-    html += '<div class="grid grid-4 mb-16 pms-kpis">' +
-      kpi("Occupied", occupied + " / " + units.length, units.length === 1 ? "unit with a tenant today" : "units with a tenant today", "cyan", "check") +
-      kpi("Active Leases", activeLeases.length, "of " + leases.length + " leases", "green", "doc") +
-      kpi("Collected", C.money(collectedMonth), "this month · " + C.money(collected) + " all time", "green", "dollar") +
-      kpi("Overdue", C.money(arrears), owing.length ? owing.length + (owing.length === 1 ? " lease owes rent" : " leases owe rent") : "nobody is behind", arrears > 0 ? "red" : "green", "trending") + '</div>';
-    const attention = [
-      owing.length ? '<button type="button" class="pms-att red" data-pms-goto="payments:owed">' + icon("alert", 14) + " " + owing.length + (owing.length === 1 ? " lease owes rent" : " leases owe rent") + "</button>" : "",
-      sentPays.length ? '<button type="button" class="pms-att blue" data-pms-goto="payments:submitted">' + icon("dollar", 14) + " " + sentPays.length + (sentPays.length === 1 ? " payment sent by a tenant" : " payments sent by tenants") + " to confirm</button>" : "",
-      tenantAsks.length ? '<button type="button" class="pms-att gold" data-pms-goto="maintenance:from-tenant">' + icon("settings", 14) + " " + tenantAsks.length + (tenantAsks.length === 1 ? " repair request" : " repair requests") + " from tenants</button>" : "",
-      ending.length ? '<button type="button" class="pms-att gold" data-pms-goto="leases:expiring">' + icon("calendar", 14) + " " + ending.length + (ending.length === 1 ? " lease ends" : " leases end") + " within 30 days</button>" : "",
-      openWork.length ? '<button type="button" class="pms-att blue" data-pms-goto="maintenance:">' + icon("settings", 14) + " " + openWork.length + (openWork.length === 1 ? " repair open" : " repairs open") + "</button>" : ""
-    ].join("");
-    if (attention) html += '<div class="pms-attention mb-16" aria-label="Needs attention">' + attention + '</div>';
-    const counts = { properties: props.length, units: units.length, owners: owners.length, tenants: tenants.length, leases: leases.length, payments: owing.length, maintenance: openWork.length, expenses: pmsActiveExpenses().length, documents: pmsActiveDocuments().length };
-    const tabText = t => t[1] + (counts[t[0]] ? " (" + counts[t[0]] + (t[0] === "payments" ? " due" : t[0] === "maintenance" ? " open" : "") + ")" : "");
-    html += '<label class="pms-section-pick"><span>Section</span><select class="input" id="pms-section">' +
-      PMS_TABS.map(t => '<option value="' + t[0] + '"' + (tab === t[0] ? " selected" : "") + '>' + esc(tabText(t)) + '</option>').join("") + '</select></label>';
-    html += '<div class="tabs pms-tabs">' + PMS_TABS.map(t => '<button class="tab' + (tab === t[0] ? " active" : "") + '" data-pmtab="' + t[0] + '">' + t[1] +
-      (counts[t[0]] ? ' <span class="pms-tab-n' + ((t[0] === "payments" || t[0] === "maintenance") ? " hot" : "") + '">' + counts[t[0]] + "</span>" : "") + '</button>').join("") + '</div>';
-    html += renderPMSList();
+    if (!any) return html + clientsPaint().empty("No rentals yet", can ? "Add the building or house first. Then its units, the tenant and the lease." : "There is nothing here yet.", can ? '<button type="button" class="btn btn-primary" data-pms-new="property">' + icon("plus", 15) + " Add a property</button>" : "") + "</div>";
+    html += '<div class="office-shows" role="group" aria-label="Parts of Rentals">' + PMS_PAGES.map(t => '<button type="button" class="office-show' + (tab === t[0] ? " active" : "") + '" data-pmtab="' + t[0] + '" aria-pressed="' + (tab === t[0]) + '">' + t[1] + (n[t[0]] ? " <span>" + n[t[0]] + "</span>" : "") + "</button>").join("") + "</div>";
+    if (table) html += '<h2 class="office-table-title">' + esc(table[1]) + "</h2>";
+    return html + renderPMSList() + "</div>";
+  }
+
+  /* ---------- Rentals: rent, units and tenants, repairs. The list on the left, the chosen one on the right. ---------- */
+  function pmsTenantOf(l) { return pms().tenants.find(t => t.id === l.tenant_id) || {}; }
+  function pmsPlace(x) { return [pmsPropertyTitle(x.property_id), x.unit_id ? pmsUnitName(x.unit_id) : ""].filter(v => v && v !== "—").join(", "); }
+  // "3B" says little by itself; "Ground floor" does not need the word.
+  function pmsDoor(u) { const n = String(u.unit_number || "").trim(); return !n ? "No number yet" : n.length < 5 ? "Unit " + n : n; }
+  function pmsShortDay(iso) { const d = pmsDateObj(String(iso || "").slice(0, 10)); return d && !isNaN(d) ? officeWhen(String(iso).slice(0, 10) + "T00:00:00").replace(/^Today,.*/, "today") : ""; }
+  // Every unpaid month and charge of these leases, as rows of their own.
+  function pmsOwedRows(leases) {
+    const today = pmsToday(), out = [];
+    const put = (l, o) => out.push(Object.assign({ lease_id: l.id, property_id: l.property_id, unit_id: l.unit_id, tenant_id: l.tenant_id, method: "", notes: "", synthetic: true, createdAt: 0, archived: false }, o));
+    // B14: owed rows say plainly whether the due date has passed.
+    leases.forEach(l => { if (l.rent_type !== "lease" && (pmsLeaseLive(l) || pmsLeaseArrears(l) > 0)) pmsUnpaidMonths(l).forEach(u => put(l, { id: "due-" + l.id + "-" + u.key, amount: u.balance, date: u.due, month: u.key, status: u.due < today ? "overdue" : "due" })); });
+    leases.forEach(l => pmsChargesOwed(l).forEach(c => put(l, { id: "chg-" + l.id + "-" + c.id, amount: c.balance, date: c.due, month: c.period, charge_id: c.id, status: c.due && c.due < today ? "overdue" : "due" })));
+    return out;
+  }
+  function pmsRentRow(l) {
+    const owed = pmsOwedRows([l]).sort((a, b) => String(a.date || "").localeCompare(String(b.date || ""))), late = owed.filter(p => p.status === "overdue"), due = pmsLeaseDueInfo(l), sent = pmsActivePayments().find(p => p.lease_id === l.id && p.status === "submitted");
+    const sum = a => C.money(a.reduce((t, p) => t + C.num(p.amount, 0), 0)), next = owed.find(p => p.status === "due"), day = due.nextDue ? pmsShortDay(PL().today(due.nextDue)) : "";
+    const r = { id: l.id, name: pmsTenantName(l.tenant_id), sent: sent ? C.money(sent.amount) : "", sentId: sent ? sent.id : "", late: late.length ? sum(late) : "", bills: late.length, days: late.length ? PL().daysBetween(String(late[0].date).slice(0, 10), pmsToday()) : 0,
+      state: due.state === "due" && !next ? "paid" : due.state, due: next ? C.money(next.amount) : "", dueOn: next ? pmsShortDay(next.date) : "", nextOn: day, owed: owed };
+    return Object.assign(r, { title: r.name, side: r.late || r.due || (C.num(l.rent, 0) > 0 ? C.money(l.rent) : ""), sub: pmsPlace(l), flag: RECORDS.rentFlag(r), isLate: !!r.late });
+  }
+  function pmsRentRows() { return pmsActiveLeases().filter(l => pmsLeaseLive(l) || pmsLeaseArrears(l) > 0 || pmsChargesOwed(l).length || pmsActivePayments().some(p => p.lease_id === l.id && p.status === "submitted")).map(pmsRentRow).sort((a, b) => b.days - a.days || a.title.localeCompare(b.title)); }
+  function pmsRepairRow(m) {
+    const r = { id: m.id, status: m.status, tenant: m.source === "tenant", vendor: m.vendor || "" };
+    return Object.assign(r, { title: m.title || "No name yet", side: C.num(m.cost, 0) > 0 ? C.money(m.cost) : "", sub: [pmsPlace(m), pmsShortDay(m.date)].filter(Boolean).join(". "), flag: m.priority === "high" && RECORDS.repairIn(r) !== "done" ? "Urgent" : "", late: m.priority === "high" });
+  }
+  function pmsHomeRow(u) {
+    const used = pmsUnitTenantCount(u.id), leases = pmsActiveLeases().filter(l => l.unit_id === u.id && (pmsLeaseLive(l) || pmsLeaseArrears(l) > 0)), late = leases.reduce((t, l) => t + pmsOwedRows([l]).filter(p => p.status === "overdue").reduce((s, p) => s + C.num(p.amount, 0), 0), 0);
+    const end = leases.filter(l => pmsAutoStatus(l) === "expiring").map(l => Math.max(0, officeDaysTo(l.end)))[0], ad = pmsUnitListing(u), names = pmsUnitTenants(u.id).join(", ");
+    const r = { id: u.id, used: used, cap: pmsUnitCapacity(u), fixing: u.status === "maintenance", listing: ad ? (ad.isPublished === false ? "draft" : "live") : "", adId: ad ? ad.id : "", canList: listingCanManage(), late: late > 0 ? C.money(late) : "", days: end == null ? null : end, leases: leases };
+    return Object.assign(r, { title: pmsDoor(u), side: C.num(u.rent_amount, 0) > 0 ? C.money(u.rent_amount) : "", sub: names || "No tenant", flag: RECORDS.homeFlag(r) });
+  }
+  function pmsSplitHTML(tab) {
+    const R = recordsPaint(), P = clientsPaint(), q = String(state.pmsQuery || "").toLowerCase().trim(), hit = (...w) => !q || w.join(" ").toLowerCase().indexOf(q) >= 0, pick = state.pmsPick || {};
+    const none = q ? P.empty("Nothing matches", "Try another name or unit.", "") : "";
+    const draw = (groups, item, label) => {
+      const rows = groups.reduce((a, g) => a.concat(g.rows), []);
+      if (!rows.length) return none;
+      const mine = rows.find(r => r.id === pick[tab]), here = mine || rows[0];
+      return P.split(R.rowList(groups, { open: 'data-pms-row="' + tab + '" data-id', here: here.id, more: "data-rows-more", all: rowsShown }), item(here), !!mine, here.title || label);
+    };
+    if (tab === "rent") {
+      const rows = pmsRentRows().filter(r => hit(r.title, r.sub)).map(r => Object.assign(r, { flagLate: r.isLate }));
+      if (!rows.length && !q) return P.empty("No rent to collect", "Add a lease and its rent shows here each month.", pmsCan("manage") ? '<button type="button" class="btn btn-primary" data-pms-new="lease">' + icon("plus", 15) + " Add a lease</button>" : "");
+      return draw(RECORDS.grouped(rows, RECORDS.RENT_GROUPS, RECORDS.rentIn).map(g => Object.assign(g, { rows: g.rows.map(r => Object.assign({}, r, { owes: r.late, late: r.isLate })) })), r => pmsRentItem(r.id), "Rent");
+    }
+    if (tab === "repairs") {
+      const rows = pmsActiveMaintenance().slice().sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))).map(pmsRepairRow).filter(r => hit(r.title, r.sub, r.vendor));
+      if (!rows.length && !q) return P.empty("Nothing to fix", "Repairs you add and the ones tenants ask for show here.", pmsCan("manage") ? '<button type="button" class="btn btn-primary" data-pms-new="maintenance">' + icon("plus", 15) + " Add a repair</button>" : "");
+      return draw(RECORDS.grouped(rows, RECORDS.REPAIR_GROUPS, RECORDS.repairIn), r => pmsRepairItem(r.id), "Repair");
+    }
+    const groups = pmsVisibleProperties().map(p => {
+      const units = pmsActiveUnits().filter(u => u.property_id === p.id).sort((a, b) => String(a.unit_number).localeCompare(String(b.unit_number), undefined, { numeric: true })).map(pmsHomeRow).filter(r => hit(r.title, r.sub, p.title, p.address, p.city, pmsOwnerName(p.owner_id)));
+      return { id: p.id, title: p.title || "No name yet", rows: units.length ? units.map(r => Object.assign({}, r, { owes: r.late, late: !!r.late })) : q ? [] : [{ id: "p:" + p.id, title: "No units yet", sub: [p.barangay, p.city].filter(Boolean).join(", ") }] };
+    }).filter(g => g.rows.length);
+    return draw(groups, r => r.id.slice(0, 2) === "p:" ? pmsPropertyItem(r.id.slice(2)) : pmsHomeItem(r.id), "Unit");
+  }
+  function pmsFold(key, title, html, on) { return clientsPaint().fold(title, html, key in leadFolds ? leadFolds[key] : !!on, 'data-fold="' + key + '"'); }
+  function pmsBack(words) { return '<button type="button" class="btn btn-ghost office-back" data-pms-back>' + icon("back", 16) + " " + words + "</button>"; }
+  function pmsEditBtn(kind, id, words) { return pmsCan("manage") ? '<button type="button" class="btn btn-ghost" data-pms-edit="' + esc(kind + ":" + id) + '">' + icon("edit", 15) + " " + words + "</button>" : ""; }
+  function pmsArchiveBtn(kind, id, words) { return pmsCan("manage") ? '<button type="button" class="btn btn-ghost" data-pms-archive="' + esc(kind + ":" + id) + '">' + icon("archive", 15) + " " + words + "</button>" : ""; }
+  function pmsCall(phone) { const d = phone ? phNormalizeMobile(phone) : ""; return d ? '<a href="tel:' + esc(d.replace(/[^\d+]/g, "")) + '">' + esc(d) + "</a>" : ""; }
+  function pmsBills(rows, can) {
+    return '<ul class="office-bills">' + rows.map(p => '<li><div><b>' + esc(pmsPaymentFor(p) || "Rent") + "</b><span" + (p.status === "overdue" ? ' class="late"' : "") + ">" + esc(p.status === "overdue" ? pmsOverdueText(p.date).replace(/^./, c => c.toUpperCase()) : "Due " + pmsShortDay(p.date)) + "</span></div><b>" + C.money(p.amount) + "</b>" +
+      (can ? '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-pms-markpaid="' + esc(p.lease_id) + "|" + esc(p.month || "") + "|" + esc(String(p.amount || 0)) + "|" + esc(p.charge_id || "") + '" aria-label="' + esc((pmsPaymentFor(p) || "Rent") + " is paid") + '">' + icon("check", 15) + " It is paid</button></div>" : "") + "</li>").join("") + "</ul>";
+  }
+  function pmsPaidList(rows, can) {
+    return rows.length ? '<ul class="office-bills">' + rows.slice(0, 24).map(p => { const st = PAYMENT_STATUSES.find(x => x.value === p.status), wht = p.charge_id ? 0 : C.num(p.withheld, 0); return '<li><div><b>' + esc(pmsPaymentFor(p) || "Payment") + "</b><span>" + esc([p.status === "paid" ? "Paid " + pmsShortDay(p.date) : (st ? st.label : p.status) + " " + pmsShortDay(p.date), p.method, p.reference ? "ref " + p.reference : "", p.receipt_no].filter(Boolean).join(", ")) + (wht > 0 ? "<br>" + C.money(wht) + " tax withheld, " + (p.form2307 ? "Form 2307 received" : "Form 2307 to collect") : "") + (p.status === "rejected" && p.reject_reason ? "<br>" + esc(p.reject_reason) : "") + "</span></div><b>" + C.money(p.amount) + "</b>" +
+      '<div class="office-buttons">' + (pmsHasProof(p) ? pmsProofCell(p) : "") + (can ? (p.status === "paid" && p.receipt_no ? '<button type="button" class="btn btn-ghost" data-pms-print="receipt:' + esc(p.id) + '">' + icon("print", 15) + " Receipt</button>" : "") + pmsEditBtn("payment", p.id, "Change") : "") + "</div></li>"; }).join("") + "</ul>" + (rows.length > 24 ? '<button type="button" class="office-more" data-pms-paylink="' + esc(rows[0].lease_id) + '">See all ' + rows.length + " payments</button>" : "") : '<p class="dim">No payment yet.</p>';
+  }
+  /* One tenant's rent: what to do, what is owed, what was paid, and the lease behind it. */
+  function pmsRentItem(id) {
+    const l = pms().leases.find(x => x.id === id); if (!l) return "";
+    const P = clientsPaint(), R = recordsPaint(), can = pmsCan("manage"), row = pmsRentRow(l), next = RECORDS.rentNext(row), t = pmsTenantOf(l), first = row.owed[0], paid = pmsActivePayments().filter(p => p.lease_id === l.id && p.status !== "submitted").sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))), sent = pmsActivePayments().filter(p => p.lease_id === l.id && p.status === "submitted");
+    const act = next.act === "confirm" ? 'data-pms-confirm="' + esc(row.sentId) + '"' : next.act === "paid" && first ? 'data-pms-markpaid="' + esc(l.id) + "|" + esc(first.month || "") + "|" + esc(String(first.amount || 0)) + "|" + esc(first.charge_id || "") + '"' : "", lateFees = can ? PL().lateFeesDue(l, pmsActivePayments(), pmsToday()).length : 0;
+    let html = pmsBack("Back to rent") + '<div class="office-item-head"><div><h2>' + esc(row.name) + "</h2><p>" + esc(row.sub) + "</p></div></div>" +
+      R.next(next, can && act ? '<button type="button" class="btn btn-primary" ' + act + ">" + esc(next.label) + "</button>" + (next.act === "confirm" ? '<button type="button" class="btn btn-ghost" data-pms-reject="' + esc(row.sentId) + '">It did not come in</button>' + pmsProofCell(sent[0] || {}).replace(/^<span.*/, "") : first ? pmsReminderLinks(first) + pmsEmailButton(first) : "") : "");
+    if (row.owed.length > 1 || (row.sent && row.owed.length)) html += "<h3>What is owed</h3>" + pmsBills(row.owed, can) + (can && row.sent ? '<p class="office-hint">Remind ' + esc(row.name) + '</p><div class="office-buttons">' + pmsReminderLinks(first) + pmsEmailButton(first) + "</div>" : "");
+    if (lateFees) html += '<p class="office-hint" data-pms-late-badge>' + (lateFees === 1 ? "Late fee to add" : lateFees + " late fees to add") + '. <button type="button" class="office-chip" data-pms-charges="' + esc(l.id) + '">Open the charges</button></p>';
+    html += pmsFold("rent-paid", "Paid so far (" + paid.length + ")", pmsPaidList(paid, can), row.owed.length < 2);
+    html += pmsFold("rent-lease", "The lease and the tenant", pmsLeaseFacts(l, t) + '<div class="office-buttons">' + pmsLeaseButtons(l) + (l.unit_id ? '<button type="button" class="btn btn-ghost" data-pms-row="homes" data-id="' + esc(l.unit_id) + '">' + icon("home", 15) + " Open the unit</button>" : "") + "</div>", true);
     return html;
   }
+  function pmsLeaseFacts(l, t) {
+    const st = LEASE_STATUSES.find(x => x.value === pmsAutoStatus(l)), due = pmsDueDay(l);
+    return clientsPaint().facts([["Phone", pmsCall(t.phone)], ["Email", t.email ? '<a href="mailto:' + esc(t.email) + '">' + esc(t.email) + "</a>" : ""], ["Rent", C.num(l.rent, 0) > 0 ? C.money(l.rent) + (l.rent_type === "lease" ? " for the whole lease" : " a month") : ""], ["Due every month on day", due ? String(due) : ""],
+      ["Deposit", C.num(l.deposit, 0) > 0 ? C.money(l.deposit) + ", " + esc(String(pmsDepositState(l)).toLowerCase()) : ""], ["From", esc(pmsShortDay(l.start))], ["Until", esc(pmsShortDay(l.end) || "No end date")], ["Lease is", esc(st ? st.label.toLowerCase() : l.status || "")], ["Work", esc(t.employment || "")], ["Tenant portal", t.accountStatus ? esc(t.accountStatus === "approved" ? "Has a login" : "Login " + t.accountStatus) : ""]]);
+  }
+  function pmsLeaseButtons(l) {
+    const can = pmsCan("manage"), id = esc(l.id);
+    return '<button type="button" class="btn btn-ghost" data-pms-print="lease:' + id + '">' + icon("print", 15) + " Statement</button>" + (can ? '<button type="button" class="btn btn-ghost" data-pms-charges="' + id + '">' + icon("plus", 15) + " Water, power and other charges</button>" : "") + pmsEditBtn("lease", l.id, "Change the lease") + pmsEditBtn("tenant", l.tenant_id, "Change the tenant");
+  }
+  /* One unit: who lives there, what to do, then the unit, its building, its owner, papers and repairs. */
+  function pmsHomeItem(id) {
+    const u = pms().units.find(x => x.id === id); if (!u) return "";
+    const P = clientsPaint(), R = recordsPaint(), can = pmsCan("manage"), row = pmsHomeRow(u), next = RECORDS.homeNext(row), live = row.leases, eid = esc(u.id), old = pmsActiveLeases().filter(l => l.unit_id === u.id && live.indexOf(l) < 0), first = live[0];
+    const owing = live.find(l => pmsOwedRows([l]).some(p => p.status === "overdue")), ending = live.find(l => pmsAutoStatus(l) === "expiring");
+    const act = { rent: owing ? 'data-pms-row="rent" data-id="' + esc(owing.id) + '"' : "", renew: ending ? 'data-pms-edit="lease:' + esc(ending.id) + '"' : "", unit: 'data-pms-edit="unit:' + eid + '"', listing: 'data-pms-unit-listing="' + esc(row.adId) + '"', lease: 'data-pms-new="lease"', list: 'data-pms-list-unit="' + eid + '"' }[next.act];
+    let html = pmsBack("Back to units") + '<div class="office-item-head"><div><h2>' + esc(row.title) + "</h2><p>" + esc(pmsPropertyTitle(u.property_id)) + "</p></div></div>" +
+      '<div class="office-tags"><span>' + (row.used ? row.cap > 1 ? row.used + " of " + row.cap + " places taken" : "Rented" : row.fixing ? "Being fixed" : "Empty") + "</span>" + (C.num(u.rent_amount, 0) > 0 ? "<span>" + C.money(u.rent_amount) + " a month</span>" : "") + "</div>" + R.next(next, can && act ? '<button type="button" class="btn btn-primary" ' + act + ">" + esc(next.label) + "</button>" : "");
+    live.forEach((l, i) => { const t = pmsTenantOf(l); html += pmsFold("home-tenant-" + i, t.name || "Tenant", pmsLeaseFacts(l, t) + '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-pms-row="rent" data-id="' + esc(l.id) + '">' + icon("dollar", 15) + " See the rent</button>" + pmsLeaseButtons(l) + pmsArchiveBtn("lease", l.id, "Archive the lease") + "</div>", i === 0); });
+    html += pmsFold("home-unit", "The unit", P.facts([["Bedrooms", C.num(u.bedrooms, 0) > 0 ? esc(u.bedrooms) : ""], ["Bathrooms", C.num(u.bathrooms, 0) > 0 ? esc(u.bathrooms) : ""], ["Size", C.num(u.size, 0) > 0 ? C.numFmt(u.size) + " sqm" : ""], ["Tenants it can take", row.cap > 1 ? String(row.cap) : ""]]) + '<div class="office-buttons">' + (row.adId ? '<button type="button" class="btn btn-ghost" data-pms-unit-listing="' + esc(row.adId) + '">' + icon("home", 15) + (row.listing === "draft" ? " Listing (draft)" : " Its listing") + "</button>" : "") +
+      (can && row.used < row.cap && next.act !== "lease" ? '<button type="button" class="btn btn-ghost" data-pms-new="lease">' + icon("plus", 15) + " Add a lease</button>" : "") + pmsEditBtn("unit", u.id, "Change the unit") + pmsArchiveBtn("unit", u.id, "Archive the unit") + "</div>", !row.used);
+    return html + pmsPropertyFolds(u.property_id, u.id) + (old.length ? pmsFold("home-old", "Past leases (" + old.length + ")", '<ul class="office-bills">' + old.map(l => "<li><div><b>" + esc(pmsTenantName(l.tenant_id)) + "</b><span>" + esc([pmsShortDay(l.start), pmsShortDay(l.end)].filter(Boolean).join(" to ")) + '</span></div><div class="office-buttons"><button type="button" class="btn btn-ghost" data-pms-paylink="' + esc(l.id) + '">Payments</button>' + pmsEditBtn("lease", l.id, "Change") + "</div></li>").join("") + "</ul>") : "");
+  }
+  function pmsPropertyItem(id) {
+    const p = pms().properties.find(x => x.id === id); if (!p) return "";
+    return pmsBack("Back to units") + '<div class="office-item-head"><div><h2>' + esc(p.title || "No name yet") + "</h2><p>" + esc([p.barangay, p.city, p.province].filter(Boolean).join(", ")) + "</p></div></div>" +
+      recordsPaint().next({ title: "Add its units", text: "A house is one unit. A building has one for each door you rent out." }, pmsCan("manage") ? '<button type="button" class="btn btn-primary" data-pms-new="unit">' + icon("plus", 15) + " Add a unit</button>" : "") + pmsPropertyFolds(id, "", true);
+  }
+  function pmsPropertyFolds(pid, uid, open) {
+    const p = pms().properties.find(x => x.id === pid) || {}, o = pms().owners.find(x => x.id === p.owner_id), P = clientsPaint(), can = pmsCan("manage"), sc = PROPERTY_STATUSES.find(x => x.value === p.status);
+    const fixes = pmsActiveMaintenance().filter(m => uid ? m.unit_id === uid : m.property_id === pid).map(pmsRepairRow), papers = pmsActiveDocuments().filter(d => uid ? d.unit_id === uid || (d.property_id === pid && !d.unit_id) : d.property_id === pid);
+    let html = "";
+    if (fixes.length) html += pmsFold("home-fixes", "Repairs (" + fixes.length + ")", '<ul class="office-bills">' + fixes.map(m => "<li><div><b>" + esc(m.title) + "</b><span>" + esc(RECORDS.REPAIR_GROUPS.find(g => g[0] === RECORDS.repairIn(m))[1]) + '</span></div><button type="button" class="btn btn-ghost" data-pms-row="repairs" data-id="' + esc(m.id) + '">Open</button></li>').join("") + "</ul>");
+    html += pmsFold("home-papers", "Papers (" + papers.length + ")", (papers.length ? '<ul class="office-bills">' + papers.map(d => "<li><div><b>" + esc(d.name || "No name") + "</b><span>" + esc([d.category, pmsShortDay(d.date), d.notes].filter(Boolean).join(", ")) + "</span></div>" + pmsEditBtn("document", d.id, "Change") + "</li>").join("") + "</ul>" : '<p class="dim">No paper noted yet.</p>') + (can ? '<button type="button" class="btn btn-ghost" data-pms-new="document">' + icon("plus", 15) + " Add a paper</button>" : ""));
+    html += pmsFold("home-place", "The building", P.facts([["Name", esc(p.title || "")], ["Address", esc([p.address, p.barangay, p.city, p.province].filter(Boolean).join(", "))], ["Kind", esc(p.type || "")], ["Status", esc(sc ? sc.label : p.status || "")], ["Price", C.num(p.price, 0) > 0 ? C.money(p.price) : ""], ["About", esc(p.description || "")]]) +
+      '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-pms-printrep="property:' + esc(pid) + '">' + icon("print", 15) + " Print a report</button>" + pmsEditBtn("property", pid, "Change the building") + pmsArchiveBtn("property", pid, "Archive the building") + "</div>", open);
+    html += pmsFold("home-owner", o ? "The owner, " + o.name : "The owner", o ? P.facts([["Company", esc(o.company || "")], ["Phone", pmsCall(o.phone)], ["Email", esc(o.email || "")], ["Pay into", o.bank && o.account_number ? esc(o.bank + ", " + o.account_number) : ""], ["Owner portal", o.accountStatus ? esc(o.accountStatus === "approved" ? "Has a login" : "Login " + o.accountStatus) : ""]]) +
+      '<div class="office-buttons">' + (can ? '<button type="button" class="btn btn-ghost" data-pms-ownerstmt="' + esc(o.id) + '">' + icon("print", 15) + " Statement for the owner</button>" : "") + pmsEditBtn("owner", o.id, "Change the owner") + "</div>" : '<p class="dim">No owner written yet.</p>' + pmsEditBtn("property", pid, "Choose the owner"));
+    return html;
+  }
+  function pmsRepairItem(id) {
+    const m = pms().maintenance.find(x => x.id === id); if (!m) return "";
+    const row = pmsRepairRow(m), next = RECORDS.repairNext(row), can = pmsCan("manage"), pc = MAINT_PRIORITIES.find(x => x[0] === m.priority), t = m.tenant_id ? pmsTenantOf(m) : {}, eid = esc(m.id);
+    return pmsBack("Back to repairs") + '<div class="office-item-head"><div><h2>' + esc(row.title) + "</h2><p>" + esc(pmsPlace(m)) + "</p></div></div>" +
+      recordsPaint().next(next, can && next.act ? '<button type="button" class="btn btn-primary" data-pms-repair="' + eid + ":" + next.act + '">' + esc(next.label) + "</button>" : "") +
+      (m.request ? '<blockquote class="office-quote">' + esc(m.request) + "<span>" + esc(t.name || "The tenant") + (m.date ? ", " + esc(pmsShortDay(m.date)) : "") + "</span></blockquote>" : "") +
+      clientsPaint().facts([["Asked by", m.source === "tenant" ? esc(t.name || "The tenant") : ""], ["Tenant's phone", pmsCall(t.phone)], ["Kind", esc(m.category || "")], ["How urgent", pc ? esc(pc[1]) : ""], ["Who fixes it", esc(m.vendor || "")], ["Quote", C.num(m.quote, 0) > 0 ? C.money(m.quote) : ""], ["Cost", C.num(m.cost, 0) > 0 ? C.money(m.cost) : ""], ["Reported", esc(pmsShortDay(m.date))], ["Finished", esc(pmsShortDay(m.completedAt))], ["Repeats", C.num(m.repeatMonths, 0) > 0 ? (m.repeatMonths === 1 ? "Every month" : m.repeatMonths === 12 ? "Every year" : "Every " + m.repeatMonths + " months") : ""], ["Notes for the office", esc(m.notes || "")]]) +
+      '<div class="office-buttons">' + pmsEditBtn("maintenance", m.id, "Change") + (m.unit_id ? '<button type="button" class="btn btn-ghost" data-pms-row="homes" data-id="' + esc(m.unit_id) + '">' + icon("home", 15) + " Open the unit</button>" : "") + pmsArchiveBtn("maintenance", m.id, "Archive") + "</div>";
+  }
+  function pmsRedraw() { scopedRender("#pms-list", renderPMSListInner()); splitDrawn("#pms-list", "pms-" + state.pmsTab); }
 
   // Super-admins: which book is on screen. Broker books are view only.
   function pmsBookBar() {
@@ -9734,8 +9850,12 @@ premise: "Fee Simple / As Improved",
   }
 
   function renderPMSList() {
-    const tab = state.pmsTab || "properties";
+    const tab = state.pmsTab || "rent";
     if (tab === "reports") return '<div id="pms-list">' + pmsReports() + '</div>';
+    if (PMS_PAGES.some(t => t[0] === tab)) {
+      const many = { rent: pmsActiveLeases().length, homes: pmsActiveUnits().length, repairs: pmsActiveMaintenance().length }[tab];
+      return (many > 6 || state.pmsQuery ? '<div class="field office-seek"><label>Search</label><input class="input" id="pms-search" type="search" enterkeyhint="search" placeholder="' + (tab === "repairs" ? "Repair, unit or contractor" : "Tenant, unit or building") + '" value="' + esc(state.pmsQuery || "") + '"></div>' : "") + '<div id="pms-list">' + pmsSplitHTML(tab) + "</div>";
+    }
     // On a phone the drop-downs fold behind "Filters"; active ones show as chips.
     const active = [["property", state.pmsPropertyFilter, "pms-filter-property"], ["status", state.pmsStatusFilter, "pms-filter-status"], ["extra", state.pmsExtraFilter, "pms-filter-extra"]].filter(f => f[1]);
     let bar = '<div class="pms-bar' + (filtersOpen.pms ? " filters-open" : "") + '">' +
@@ -9774,7 +9894,8 @@ premise: "Fee Simple / As Improved",
   }
 
   function renderPMSListInner() {
-    const tab = state.pmsTab || "properties";
+    const tab = state.pmsTab || "rent";
+    if (["rent", "homes", "repairs"].indexOf(tab) >= 0) return pmsSplitHTML(tab);
     if (tab === "properties") return pmsListProperties();
     if (tab === "units") return pmsListUnits();
     if (tab === "owners") return pmsListOwners();
@@ -9971,38 +10092,7 @@ premise: "Fee Simple / As Improved",
     const sf = state.pmsStatusFilter || "";
     const pf = state.pmsPropertyFilter || "";
     const lf = state.pmsLeaseFilter || "";
-    const today = pmsToday();
-    let list = pmsActivePayments();
-    pmsActiveLeases().forEach(l => {
-      if (l.rent_type === "lease" || (!pmsLeaseLive(l) && pmsLeaseArrears(l) <= 0)) return;
-      pmsUnpaidMonths(l).forEach(u => {
-        list.push({
-          id: "due-" + l.id + "-" + u.key,
-          lease_id: l.id,
-          property_id: l.property_id,
-          unit_id: l.unit_id,
-          tenant_id: l.tenant_id,
-          amount: u.balance,
-          date: u.due,
-          month: u.key,
-          method: "",
-          // B14: owed rows say plainly whether the due date has passed.
-          status: u.due < today ? "overdue" : "due",
-          notes: "",
-          synthetic: true,
-          createdAt: 0,
-          archived: false
-        });
-      });
-    });
-    // Utilities and other charges still owed, as rows of their own.
-    pmsActiveLeases().forEach(l => {
-      pmsChargesOwed(l).forEach(c => {
-        list.push({ id: "chg-" + l.id + "-" + c.id, lease_id: l.id, property_id: l.property_id, unit_id: l.unit_id, tenant_id: l.tenant_id,
-          amount: c.balance, date: c.due, month: c.period, charge_id: c.id, method: "", status: c.due && c.due < today ? "overdue" : "due",
-          notes: "", synthetic: true, createdAt: 0, archived: false });
-      });
-    });
+    let list = pmsActivePayments().concat(pmsOwedRows(pmsActiveLeases()));
     list.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
     if (sf === "owed") list = list.filter(p => p.synthetic);
     else if (sf === "form2307") list = list.filter(p => !p.synthetic && p.status === "paid" && !p.charge_id && C.num(p.withheld, 0) > 0 && !p.form2307);
@@ -10163,76 +10253,26 @@ premise: "Fee Simple / As Improved",
   function pmsReports() {
     const props = pmsActiveProperties(), units = pmsActiveUnits(), leases = pmsActiveLeases(),
       payments = pmsActivePayments(), expenses = pmsActiveExpenses();
-    const occupied = units.filter(u => pmsUnitTenantCount(u.id) > 0).length;
-    const paid = pmsPaySum(payments, ["paid"]);
-    const arrears = pmsArrearsFor(leases);
-    const money = pmsMoneyFor(props.map(p => p.id));
-    const totalExp = money.spent;
-    const occPct = units.length ? Math.round(occupied / units.length * 100) : 0;
-    let html = '<div class="grid grid-4 mb-24">' +
-      kpi("Occupancy", occPct + "%", occupied + " of " + units.length + " units", occPct >= 80 ? "green" : occPct >= 50 ? "gold" : "red", "check") +
-      kpi("Collected", C.money(paid), "all-time rent paid", "green", "dollar") +
-      kpi("Arrears", C.money(arrears), "overdue rent", arrears > 0 ? "red" : "green", "trending") +
-      kpi("Spending", C.money(totalExp), "expenses + finished repairs", "gold", "briefcase") + '</div>';
-    if (!props.length) {
-      html += '<div class="card card-pad empty">' + icon("chart", 46) + "<h3>No data to report yet</h3><p>Add properties, leases, and payments to see occupancy and income reports.</p></div>";
-      return html;
-    }
-    html += '<div class="card card-pad mb-24"><h3 class="mb-16">Occupancy by Property</h3><div class="table-wrap"><table class="data"><tr><th>Property</th><th class="num">Units</th><th class="num">Occupied</th><th class="num">Vacant</th><th class="num">Occupancy</th></tr>';
-    props.forEach(p => {
-      const u = pmsActiveUnits().filter(x => x.property_id === p.id);
-      const oc = u.filter(x => pmsUnitTenantCount(x.id) > 0).length;
-      const pct = u.length ? Math.round(oc / u.length * 100) : 0;
-      html += '<tr><td>' + esc(p.title) + '</td><td class="num">' + u.length + '</td><td class="num">' + oc + '</td><td class="num">' + (u.length - oc) + '</td><td class="num">' + pct + '%</td></tr>';
-    });
-    html += '</table></div></div>';
-    html += '<div class="card card-pad mb-24"><h3 class="mb-16">Income Summary by Property</h3><div class="table-wrap"><table class="data"><tr><th>Property</th><th class="num">Monthly Rent</th><th class="num">Collected</th><th class="num">Arrears</th><th class="num">Spending</th><th class="num">Net</th></tr>';
-    props.forEach(p => {
-      const monthly = leases.filter(l => l.property_id === p.id && pmsLeaseLive(l) && l.rent_type !== "lease").reduce((s, l) => s + C.num(l.rent, 0), 0);
-      const m = pmsMoneyFor([p.id]);
-      const arr = pmsArrearsFor(leases.filter(x => x.property_id === p.id));
-      html += '<tr><td>' + esc(p.title) + '</td><td class="num">' + C.money(monthly) + '</td><td class="num">' + C.money(m.collected) + '</td><td class="num">' + C.money(arr) + '</td><td class="num">' + C.money(m.spent) + '</td><td class="num"><b>' + C.money(m.net) + '</b></td></tr>';
-    });
-    html += '</table></div></div>';
+    const occupied = units.filter(u => pmsUnitTenantCount(u.id) > 0).length, arrears = pmsArrearsFor(leases), late = pmsRentRows().filter(r => r.late).length;
+    const money = pmsMoneyFor(props.map(p => p.id)), R = recordsPaint(), none = '<span class="dim">none</span>';
+    const table = (cls, heads, rows) => '<div class="table-wrap"><table class="data' + cls + '"><tr>' + heads.map((h, i) => "<th" + (i ? ' class="num"' : "") + ">" + h + "</th>").join("") + "</tr>" + rows.map(r => "<tr>" + r.map((c, i) => "<td" + (i ? ' class="num"' : "") + ">" + c + "</td>").join("") + "</tr>").join("") + "</table></div>";
+    let html = R.figures([["Units with a tenant", occupied + " of " + units.length, units.length > occupied ? RECORDS.plural(units.length - occupied, "empty unit") : units.length ? "All full" : ""],
+      ["Late rent", C.money(arrears), late ? "From " + RECORDS.plural(late, "tenant") : "Nobody is late", arrears > 0], ["Rent received", C.money(pmsPaySum(payments, ["paid"])), "Since the start"], ["Spent", C.money(money.spent), "Expenses and finished repairs"]]);
     // I11: how late the unpaid rent is, and what each property earned on its price in the last year.
-    const ageAll = pmsAgeing(leases);
-    html += '<div class="card card-pad mb-24 pms-ageing"><h3>Unpaid rent by age, and yield</h3><p class="dim tiny mb-16">Overdue rent grouped by how long it has been overdue. Yield is rent and charges received in the last 12 months divided by the property price (add the price on the property to see it).</p>' +
-      '<div class="table-wrap"><table class="data"><tr><th>Property</th><th class="num">0\u201330 days</th><th class="num">31\u201360</th><th class="num">61\u201390</th><th class="num">Over 90</th><th class="num">Received, last 12 months</th><th class="num">Yield</th></tr>';
-    props.forEach(p => {
-      const a = pmsAgeing(leases.filter(x => x.property_id === p.id)), y = pmsYearFor(p);
-      html += '<tr><td>' + esc(p.title) + "</td>" + a.map((v, i) => '<td class="num' + (v > 0 && i >= 2 ? " neg" : "") + '">' + (v > 0 ? C.money(v) : "\u2014") + "</td>").join("") +
-        '<td class="num">' + C.money(y.received) + '</td><td class="num">' + (y.yieldPct == null ? '<span class="dim tiny">no price</span>' : y.yieldPct + "%") + "</td></tr>";
-    });
-    html += '<tr><td><b>Total</b></td>' + ageAll.map(v => '<td class="num"><b>' + (v > 0 ? C.money(v) : "\u2014") + "</b></td>").join("") + '<td class="num"><b>' + C.money(props.reduce((t, p) => t + pmsYearFor(p).received, 0)) + "</b></td><td></td></tr>";
-    html += "</table></div></div>";
+    html += '<section class="card card-pad mb-24"><h2>Each property</h2>' + table("", ["Property", "Units with a tenant", "Rent a month", "Received", "Late", "Spent", "Left after costs"], props.map(p => {
+      const u = units.filter(x => x.property_id === p.id), mine = leases.filter(l => l.property_id === p.id), m = pmsMoneyFor([p.id]), late1 = pmsArrearsFor(mine);
+      return [esc(p.title), u.length ? u.filter(x => pmsUnitTenantCount(x.id) > 0).length + " of " + u.length : none, C.money(mine.filter(l => pmsLeaseLive(l) && l.rent_type !== "lease").reduce((t, l) => t + C.num(l.rent, 0), 0)), C.money(m.collected), late1 > 0 ? '<span class="neg">' + C.money(late1) + "</span>" : none, C.money(m.spent), "<b>" + C.money(m.net) + "</b>"];
+    })) + '<h3>Print a report</h3><div class="office-buttons">' + props.map(p => '<button type="button" class="btn btn-ghost" data-pms-printrep="property:' + esc(p.id) + '">' + icon("print", 15) + " " + esc(p.title || "No name yet") + "</button>").join("") + "</div></section>";
+    const cell = v => v > 0 ? C.money(v) : none, ageAll = pmsAgeing(leases);
+    html += '<section class="card card-pad mb-24 pms-ageing"><h2>How late the rent is</h2>' + (arrears > 0 ? table("", ["Property", "Up to 30 days", "31 to 60 days", "61 to 90 days", "More than 90 days"], props.map(p => [esc(p.title)].concat(pmsAgeing(leases.filter(x => x.property_id === p.id)).map((v, i) => v > 0 && i >= 2 ? '<span class="neg">' + C.money(v) + "</span>" : cell(v)))).concat(props.length > 1 ? [["<b>All</b>"].concat(ageAll.map(v => v > 0 ? "<b>" + C.money(v) + "</b>" : none))] : [])) : "<p>Nobody is late.</p>") + "</section>";
+    html += '<section class="card card-pad mb-24"><h2>What each property earns in a year</h2><p class="dim">Rent and charges received in the last 12 months, as a share of the property\'s price.</p>' + table("", ["Property", "Received in 12 months", "Share of the price"], props.map(p => { const y = pmsYearFor(p); return [esc(p.title), C.money(y.received), y.yieldPct == null ? '<span class="dim">Add its price to see this</span>' : y.yieldPct + "%"]; })) + "</section>";
     const vendors = pmsVendors();
     if (vendors.length) {
-      const avg = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length * 10) / 10 : null;
-      const allDays = vendors.reduce((a, v) => a.concat(v.days), []);
-      html += '<div class="card card-pad mb-24" data-pms-repairs><h3 class="mb-16">Repairs by contractor</h3>' +
-        '<p class="dim tiny">Days to fix runs from the work order date to when it was marked completed.' + (allDays.length ? " Overall: " + avg(allDays) + " days on average." : "") + "</p>" +
-        '<div class="table-wrap"><table class="data"><tr><th>Contractor</th><th class="num">Jobs</th><th class="num">Open</th><th class="num">Quoted</th><th class="num">Cost</th><th class="num">Avg. days to fix</th></tr>' +
-        vendors.map(v => "<tr><td>" + esc(v.name) + '</td><td class="num">' + v.jobs + '</td><td class="num">' + v.open + '</td><td class="num">' + (v.quoted ? C.money(v.quoted) : "—") + '</td><td class="num">' + C.money(v.cost) + '</td><td class="num">' + (avg(v.days) == null ? "—" : avg(v.days)) + "</td></tr>").join("") +
-        "</table></div></div>";
+      const avg = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length * 10) / 10 : null, days = avg(vendors.reduce((a, v) => a.concat(v.days), []));
+      html += '<section class="card card-pad mb-24" data-pms-repairs><h2>Who does the repairs</h2>' + (days == null ? "" : '<p class="dim">A repair takes ' + RECORDS.plural(days, "day") + " on average.</p>") +
+        table("", ["Contractor", "Jobs", "Not finished", "Quoted", "Cost", "Days to fix"], vendors.map(v => [esc(v.name), v.jobs, v.open || none, v.quoted ? C.money(v.quoted) : none, C.money(v.cost), avg(v.days) == null ? none : avg(v.days)])) + "</section>";
     }
-    html += '<div class="card card-pad mb-24"><h3 class="mb-16">Property Reports</h3><div class="table-wrap"><table class="data"><tr><th>Property</th><th class="num">Units</th><th class="num">Active Leases</th><th class="num">Collected</th><th class="num">Arrears</th><th>Actions</th></tr>';
-    props.forEach(p => {
-      const u = pmsActiveUnits().filter(x => x.property_id === p.id);
-      const lc = pmsActiveLeases().filter(x => x.property_id === p.id && pmsLeaseLive(x));
-      const pc = pmsMoneyFor([p.id]).collected;
-      const ac = pmsArrearsFor(pmsActiveLeases().filter(x => x.property_id === p.id));
-      html += '<tr><td>' + esc(p.title) + '</td><td class="num">' + u.length + '</td><td class="num">' + lc.length + '</td><td class="num">' + C.money(pc) + '</td><td class="num">' + C.money(ac) + '</td>' +
-        '<td><button class="btn btn-ghost btn-sm" data-pms-printrep="property:' + esc(p.id) + '">' + icon("print", 13) + " Print Report</button></td></tr>";
-    });
-    html += '</table></div></div>';
-    html += '<div class="row" style="gap:10px">' +
-      '<button class="btn btn-ghost btn-sm" data-pms-export="rentroll">' + icon("download", 13) + " Rent roll CSV</button>" +
-      '<button class="btn btn-ghost btn-sm" data-pms-export="ageing">' + icon("download", 13) + " Arrears ageing CSV</button>" +
-      '<button class="btn btn-ghost btn-sm" data-pms-export="payments">' + icon("download", 13) + " Payments CSV</button>" +
-      '<button class="btn btn-ghost btn-sm" data-pms-export="occupancy">' + icon("download", 13) + " Occupancy CSV</button>" +
-      '<button class="btn btn-ghost btn-sm" data-pms-export="income">' + icon("download", 13) + " Income CSV</button>" +
-      '</div>';
-    return html;
+    return html + '<section class="card card-pad"><h2>Download for Excel</h2><div class="office-buttons">' + [["rentroll", "Every lease"], ["ageing", "Late rent"], ["payments", "Payments"], ["occupancy", "Full and empty units"], ["income", "Income"]].map(x => '<button type="button" class="btn btn-ghost" data-pms-export="' + x[0] + '">' + icon("download", 15) + " " + x[1] + "</button>").join("") + "</div></section>";
   }
 
   function pmsReportsCSV(kind) {
@@ -13858,7 +13898,7 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
 
   let pmsHooked = false;
   function pmsGoTab(tab, status) {
-    state.pmsTab = tab; state.pmsQuery = ""; state.pmsStatusFilter = status || ""; state.pmsPropertyFilter = ""; state.pmsExtraFilter = ""; state.pmsLeaseFilter = "";
+    state.pmsTabs4 = true; state.pmsPick = {}; state.pmsTab = tab; state.pmsQuery = ""; state.pmsStatusFilter = status || ""; state.pmsPropertyFilter = ""; state.pmsExtraFilter = ""; state.pmsLeaseFilter = "";
     save(); render();
   }
   function bindPMS() {
@@ -13892,6 +13932,23 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     document.addEventListener("click", e => {
       const tabBtn = e.target.closest("[data-pmtab]");
       if (tabBtn) { pmsGoTab(tabBtn.getAttribute("data-pmtab")); return; }
+      const pr = e.target.closest("[data-pms-row]");
+      if (pr) {
+        const tab = pr.getAttribute("data-pms-row"), same = tab === state.pmsTab;
+        state.pmsPick = Object.assign({}, state.pmsPick, { [tab]: pr.getAttribute("data-id") });
+        if (same) splitPick("#pms-list", "pms-" + tab, () => pmsSplitHTML(tab)); else { state.pmsTab = tab; state.pmsQuery = ""; save(); render(); }
+        return;
+      }
+      if (e.target.closest("[data-pms-back]")) { state.pmsPick = {}; save(); render(); return; }
+      const pmore = e.target.closest("#pms-list [data-rows-more]");
+      if (pmore) { rowsShown[pmore.getAttribute("data-rows-more")] = true; pmsRedraw(); return; }
+      const rfix = e.target.closest("[data-pms-repair]");
+      if (rfix) {
+        const b = rfix.getAttribute("data-pms-repair").split(":");
+        if (b[1] === "fixed") { openPmsEditor("maintenance", b[0]); const st = $("#pms-maint-status"); if (st) st.value = "completed"; const cost = $("#pms-maint-cost"); if (cost && window.matchMedia("(hover: hover)").matches) cost.focus(); }
+        else { const m = pms().maintenance.find(x => x.id === b[0]); if (m && pmsCan("manage")) { m.status = "in progress"; m.completedAt = ""; m.updatedAt = Date.now(); state.pmsPick = Object.assign({}, state.pmsPick, { repairs: m.id }); save(); render({ keepScroll: true }); toast(m.source === "tenant" ? "Saved. The tenant sees that it is being fixed." : "Saved"); } }
+        return;
+      }
       const go = e.target.closest("[data-pms-goto]");
       if (go) {
         const parts = go.getAttribute("data-pms-goto").split(":");
@@ -14266,7 +14323,7 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
       '<div class="field"><label>Balcony</label><select class="input" id="ls-balcony">' + opt([["yes", "Yes"], ["no", "No"]], f.balcony) + "</select></div>" +
       '<div class="field" style="justify-content:flex-end"><label>&nbsp;</label><label class="ms-chk"><input type="checkbox" id="ls-drop"' + (f.dropOnly ? " checked" : "") + "> Price went down</label></div>" +
       "</div></div>";
-    html += '<div class="tabs-row mb-16">' + [["catalog", "Listings"], ["ads", "Ads &amp; Funnel"]].map(x => '<button class="tab-btn' + (state.lsTab === x[0] ? " on" : "") + '" data-ls-tab="' + x[0] + '">' + x[1] + "</button>").join("") + "</div>";
+    html += '<div class="tabs-row mb-16">' + [["catalog", "Listings"], ["ads", "Ads"]].map(x => '<button class="tab-btn' + (state.lsTab === x[0] ? " on" : "") + '" data-ls-tab="' + x[0] + '">' + x[1] + "</button>").join("") + "</div>";
     html += ads ? renderAds() : '<div id="ls-results">' + lsResultsHTML() + "</div>";
     return can ? '<div class="office-clients' + (ads ? " office-money" : "") + '">' + html + "</div>" : html;
   }
@@ -17793,10 +17850,10 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     ov.className = "modal-overlay"; ov.id = "ad-modal";
     ov.innerHTML = '<div class="modal-card modal-card-wide"><div class="modal-head"><h3>' + icon("target", 16) + " Ad for " + esc((l.title || "").slice(0, 34)) + '</h3><button class="icon-btn" data-ad-cancel title="Close">&times;</button></div>' +
       '<div class="modal-body" style="max-height:70vh;overflow:auto"><div class="grid grid-2">' +
-      '<div class="field"><label>Channel</label><select class="input" id="ad-channel">' + leadSelOpt(ADS_CHANNELS, "lamudi") + "</select></div>" +
-      '<div class="field"><label>Caption tone</label><select class="input" id="ad-tone">' + ["standard", "hook", "taglish"].map(st => '<option value="' + st + '">' + st.toUpperCase() + "</option>").join("") + "</select></div></div>" +
-      '<div class="field col-full mt-8"><label>Caption (editable — disclosure is appended automatically when publishing)</label><textarea class="input" id="ad-preview" rows="5">' + esc(listingAdCaption(l, "standard")) + "</textarea></div></div>" +
-      '<div class="modal-foot"><button class="btn btn-ghost" data-ad-cancel>Cancel</button><button class="btn btn-primary" data-ad-save>' + icon("check", 15) + " Save draft →</button></div></div>";
+      '<div class="field"><label>Where will you post it?</label><select class="input" id="ad-channel">' + leadSelOpt(ADS_CHANNELS, "lamudi") + "</select></div>" +
+      '<div class="field"><label>How should it sound?</label><select class="input" id="ad-tone">' + [["standard", "Plain"], ["hook", "Starts with a question"], ["taglish", "Taglish"]].map(st => '<option value="' + st[0] + '">' + st[1] + "</option>").join("") + "</select></div></div>" +
+      '<div class="field col-full mt-8"><label>The words. You can change them. Your broker details are added at the end.</label><textarea class="input" id="ad-preview" rows="5">' + esc(listingAdCaption(l, "standard")) + "</textarea></div></div>" +
+      '<div class="modal-foot"><button class="btn btn-ghost" data-ad-cancel>Cancel</button><button class="btn btn-primary" data-ad-save>' + icon("check", 15) + " Save the ad</button></div></div>";
     document.body.appendChild(ov);
     ov.addEventListener("click", e => { if (e.target === ov) ov.remove(); });
   }
@@ -17811,14 +17868,14 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     const listingId = state.adDraftListingId || "";
     const channel = $("#ad-channel").value;
     const caption = String(($("#ad-preview") || { value: "" }).value || "").trim();
-    if (!caption) { toast("Caption is required", "err"); return; }
+    if (!caption) { toast("Write the words of the ad first", "err"); return; }
     const l = (state.listings || []).find(x => x.id === listingId) || {};
     const rec = { id: "ad-" + Date.now() + "-" + Math.floor(Math.random() * 99999), listingId: listingId, listingTitle: l.title || "", channel: channel, caption: caption, status: "draft", url: "", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), perfViews: 0, perfInquiries: 0, owner: (currentUser && currentUser.name) || "" };
     if (!state.ads) state.ads = [];
-    state.ads.unshift(rec);
+    state.ads.unshift(rec); state.adPick = rec.id; state.adsShow = "ads";
     save(); ov.remove(); render();
     persistAdToCloud(rec);
-    toast("Ad draft saved — publish it to go live", "ok");
+    toast("Saved. Now copy the words and post them.", "ok");
   }
   function publishAd(id) {
     const a = (state.ads || []).find(x => x.id === id);
@@ -17830,55 +17887,65 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     if (a.caption && a.caption.indexOf("Listed by") === -1) a.caption = a.caption + "\n\n" + listingDisclosure(l);
     save(); render();
     persistAdToCloud(a);
-    toast("Ad published — disclosure appended", "ok");
+    toast("Marked as posted. Add its numbers after a few days.", "ok");
   }
   function delAd(id) {
-    if (!state.ads) return;
+    if (!state.ads || !confirm("Delete this ad and its numbers?")) return;
     state.ads = state.ads.filter(x => x.id !== id);
     save(); render();
     deleteAdFromCloud(id);
     toast("Ad deleted", "ok");
   }
+  /* ---------- Ads: what to post, how each ad is doing, and where the leads come from ---------- */
+  function adRowOf(a) {
+    const roi = AT && AT.adRoi ? AT.adRoi([a], brokerageLeads(), { visits: state.siteVisits || [] })[0] : { leads: 0, visits: 0, reservations: 0, closed: 0 }, seen = a.perfSyncedAt || a.perfLoggedAt, draft = a.status === "draft";
+    const r = Object.assign({}, roi, { id: a.id, draft: draft, channel: adChannelOf(a.id) || "the website you chose", views: C.num(a.perfViews, 0), asked: C.num(a.perfInquiries, 0), days: seen ? Math.max(0, Math.floor((Date.now() - new Date(seen).getTime()) / 864e5)) : null });
+    return Object.assign(r, { title: a.listingTitle || "No listing", side: r.asked ? r.asked + " asked" : "", sub: r.channel + (draft ? "" : ", posted " + officeWhen(a.postedAt || a.createdAt)), flag: RECORDS.adFlag(r) });
+  }
+  function adWords(a) {
+    const l = (state.listings || []).find(x => x.id === a.listingId), text = String(a.caption || "");
+    return text.indexOf("Listed by") >= 0 || !l ? text : text + "\n\n" + listingDisclosure(l);
+  }
+  function copyAdWords(id) {
+    const a = (state.ads || []).find(x => x.id === id); if (!a) return;
+    const text = adWords(a), done = () => toast("Copied. Paste it on " + (adChannelOf(id) || "the website") + ".", "ok");
+    const byHand = () => { const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); done(); } catch (e) { toast("Hold the words on the page to copy them.", "err"); } ta.remove(); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done).catch(byHand); else byHand();
+  }
+  function adItemHTML(r) {
+    const a = (state.ads || []).find(x => x.id === r.id), P = clientsPaint(), R = recordsPaint(), next = RECORDS.adNext(r), id = esc(a.id), l = (state.listings || []).find(x => x.id === a.listingId), url = /^https?:\/\//i.test(String(a.url || "")) ? String(a.url) : "";
+    const act = next.act === "posted" ? '<button type="button" class="btn btn-primary" data-ad-copy="' + id + '">' + icon("copy", 15) + ' Copy the words</button><button type="button" class="btn btn-ghost" data-ad-pub="' + id + '">' + next.label + "</button>" : next.act ? '<button type="button" class="btn btn-primary" data-ad-perf="' + id + '">' + next.label + "</button>" : "";
+    const share = (n, of, words) => of > 0 ? Math.round(100 * n / of) + "% of " + words : "";
+    let html = '<button type="button" class="btn btn-ghost office-back" data-ad-back>' + icon("back", 16) + ' Back to ads</button><div class="office-item-head"><div><h2>' + esc(r.title) + "</h2><p>" + esc(r.sub) + "</p></div></div>" + R.next(next, act);
+    if (!r.draft) html += R.figures([["Saw it", C.numFmt(r.views)], ["Asked about it", C.numFmt(r.asked), share(r.asked, r.views, "those who saw it")], ["Became leads", C.numFmt(r.leads), r.visits ? RECORDS.plural(r.visits, "viewing") : ""], ["Reserved or bought", C.numFmt(r.reservations), r.closed ? RECORDS.plural(r.closed, "sale") + " closed" : ""]]) +
+      (a.cost != null ? P.facts([["You spent", C.money(a.cost)], ["For each question", r.costPerInquiry == null ? "" : C.money(r.costPerInquiry)]]) : "");
+    html += pmsFold("ad-words", "The words", '<p class="office-words">' + esc(adWords(a)) + "</p>", r.draft);
+    return html + '<div class="office-buttons">' + (r.draft ? "" : '<button type="button" class="btn btn-ghost" data-ad-copy="' + id + '">' + icon("copy", 15) + " Copy the words</button>" + (next.act ? "" : '<button type="button" class="btn btn-ghost" data-ad-perf="' + id + '">' + icon("edit", 15) + " Change the numbers</button>")) +
+      (url ? '<a class="btn btn-ghost" target="_blank" rel="noopener noreferrer" href="' + esc(url) + '">' + icon("globe", 15) + " Open the post</a>" : "") + (l ? '<button type="button" class="btn btn-ghost" data-office-open="listing|' + esc(l.id) + '">' + icon("home", 15) + " Open the listing</button>" : "") +
+      '<button type="button" class="btn btn-ghost" data-ad-del="' + id + '">' + icon("trash", 15) + " Delete the ad</button></div>";
+  }
+  function adsListHTML() {
+    const rows = (state.ads || []).map(adRowOf), groups = RECORDS.grouped(rows, RECORDS.AD_GROUPS, RECORDS.adIn), mine = rows.find(r => r.id === state.adPick), here = mine || (groups[0] && groups[0].rows[0]);
+    if (!here) return clientsPaint().empty("No ads yet", "Choose a listing and the words are written for you. You post them on Facebook, Lamudi or TikTok yourself.", '<button type="button" class="btn btn-primary" data-ad-pick>' + icon("plus", 15) + " Write an ad</button>");
+    return clientsPaint().split(recordsPaint().rowList(groups, { open: "data-ad-open", here: here.id, more: "data-rows-more", all: rowsShown }), adItemHTML(here), !!mine, here.title);
+  }
   function renderAds() {
-    const ads = (state.ads || []).slice();
-    const live = ads.filter(a => a.status !== "draft");
-    const views = ads.reduce((s, a) => s + Number(a.perfViews || 0), 0);
-    const inq = ads.reduce((s, a) => s + Number(a.perfInquiries || 0), 0);
-    let html = '<div class="card card-pad mb-24"><div class="row spread"><h3>Ads &amp; Attribution</h3>' +
-      '<div class="row" style="gap:8px"><button class="btn btn-ghost btn-sm" data-ad-sync title="Pull views/inquiries from the market-scan ad-performance feed">' + icon("chart", 14) + " Sync performance</button>" +
-      '<button class="btn btn-primary btn-sm" data-ad-pick>' + icon("plus", 14) + " New ad</button></div></div>" +
-      '<p class="dim tiny mt-8">Each ad is tied to a listing and channel. Inquiries that quote the same listing get attributed to the ad; the funnel below rolls up by lead source. Track views and inquiries with <b>Log perf</b>, or sync them from the market-scan backend when a channel feed is connected.</p>' +
-      '<div class="row mt-8" style="gap:10px;flex-wrap:wrap">' + lsStat("Draft ads", ads.filter(a => a.status === "draft").length) + lsStat("Live ads", live.length) + lsStat("Tracked views", views) + lsStat("Ad inquiries", inq) + "</div></div>";
-    if (!ads.length) html += '<div class="card card-pad empty">' + icon("target", 40) + "<h3>No ads yet</h3><p>Open any listing and press <b>Copy ad</b> for a disclosure-ready caption, or create a tracked ad here.</p>" +
-      '<button class="btn btn-primary mt-16" data-ad-pick>' + icon("plus", 15) + " Create from listing</button></div>";
-    else html += '<div class="card card-pad"><div class="row spread"><h3>Ad posts</h3><button class="btn btn-primary btn-sm" data-ad-pick>' + icon("plus", 14) + " New ad</button></div>" +
-      '<div class="table-wrap mt-8"><table class="data"><thead><tr><th>Ad</th><th>Listing</th><th>Channel</th><th>Status</th><th class="num">Views</th><th class="num">Inquiries</th><th></th></tr></thead><tbody>' +
-      ads.map(a => {
-        const ch = (ADS_CHANNELS.find(c => c[0] === a.channel) || [a.channel, a.channel])[1];
-        return "<tr><td>" + esc((a.listingTitle || "").slice(0, 36)) + "<div class='dim tiny'>" + esc(String(a.caption || "").replace(/\n/g, " ").slice(0, 60)) + "</div></td><td>" + esc((a.listingTitle || "—").slice(0, 30)) + "</td><td>" + esc(ch) + "</td><td>" + (a.status === "draft" ? '<span class="badge gold">Draft</span>' : '<span class="badge green">Live</span>') + "</td><td class='num'>" + Number(a.perfViews || 0) + "</td><td class='num'>" + Number(a.perfInquiries || 0) + "</td>" +
-          "<td>" + (a.status === "draft" ? '<button class="btn btn-primary btn-sm" data-ad-pub="' + esc(a.id) + '">Publish</button>' : '<span class="dim tiny">' + (a.url ? esc(String(a.url).slice(0, 24)) : "posted " + new Date(a.postedAt || a.createdAt).toLocaleDateString()) + "</span>") +
-          ' <button class="btn btn-ghost btn-sm" data-ad-perf="' + esc(a.id) + '" title="Log tracked views and inquiries">' + icon("chart", 13) + " Perf</button>" +
-          ' <button class="btn btn-ghost btn-sm" data-ad-del="' + esc(a.id) + '" title="Delete">' + icon("trash", 13) + "</button></td></tr>";
-      }).join("") +
-      "</tbody></table></div></div>";
-    html += '<div class="card card-pad mt-24"><h3>Source Funnel</h3><div class="table-wrap mt-8">' + stackFunnelHtml() + "</div></div>";
-    html += adRoiCardHtml();
-    return html;
+    const n = (state.ads || []).length, from = state.adsShow === "from";
+    let html = '<div class="office-clients office-money" data-ads><div class="office-show-row">' + recordsPaint().shows("Parts of Ads", "data-ads-show", from ? "from" : "ads", [["ads", "Your ads", n], ["from", "Where leads come from", null, true]].map(x => x[0] === "ads" ? [x[0], x[1], n, true] : x)) +
+      (n ? '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-ad-pick>' + icon("plus", 15) + " Write an ad</button>" + moreActions('<button type="button" class="btn btn-ghost" data-ad-sync>' + icon("refresh", 15) + " Get the numbers from the ad websites</button>") + "</div>" : "") + "</div>";
+    return html + (from ? leadSourcesHTML() : '<div id="ads-results">' + adsListHTML() + "</div>") + "</div>";
+  }
+  // The same two tables as in Office > Results.
+  function leadSourcesHTML() {
+    return '<section class="card card-pad mb-24"><h2>Where your leads come from</h2>' + stackFunnelHtml() + "</section>" + adRoiCardHtml();
   }
   function adRoiCardHtml() {
-    const ads = state.ads || [];
     let rows = [];
-    try { rows = (AT && AT.adRoi) ? AT.adRoi(ads, brokerageLeads(), { visits: state.siteVisits || [] }) : []; } catch (e) { rows = []; }
-    if (!rows.length) return '<div class="card card-pad mt-24"><h3>Ad ROI</h3><p class="dim mt-8">No ad performance yet — create an ad, then log its views and inquiries (or connect a channel sync) to see cost-free conversion rates here.</p></div>';
-    const chLabel = ch => (ADS_CHANNELS.find(c => c[0] === ch) || [ch, ch])[1];
-    const pct = v => (v == null ? '<span class="dim">—</span>' : v + "%");
-    return '<div class="card card-pad mt-24"><h3>Ad ROI</h3><p class="dim tiny mt-8">Views and inquiries come from the ad record (manual log or channel sync). Leads, visits, reservations, and closed deals roll up from CRM leads stamped with that ad.</p>' +
-      '<div class="table-wrap mt-8"><table class="data"><thead><tr><th>Ad</th><th class="num">Views</th><th class="num">Inquiries</th><th class="num">View&rarr;Inq</th><th class="num">CRM leads</th><th class="num">Visits</th><th class="num">Reservations</th><th class="num">Closed</th><th class="num">Inq&rarr;Res</th><th class="num">Cost/Inq</th></tr></thead><tbody>' +
-      rows.map(r => "<tr><td>" + esc((r.title || "—").slice(0, 34)) + ' <span class="badge blue">' + esc(chLabel(r.channel)) + "</span></td>" +
-        "<td class='num'>" + r.views + "</td><td class='num'>" + r.inquiries + "</td><td class='num'>" + pct(r.viewToInquiry) + "</td>" +
-        "<td class='num'>" + r.leads + "</td><td class='num'>" + r.visits + "</td><td class='num'>" + r.reservations + "</td><td class='num'>" + r.closed + "</td>" +
-        "<td class='num'>" + pct(r.inquiryToReservation) + "</td><td class='num'>" + (r.costPerInquiry == null ? '<span class="dim">—</span>' : C.money(r.costPerInquiry)) + "</td></tr>").join("") +
-      "</tbody></table></div></div>";
+    try { rows = (AT && AT.adRoi) ? AT.adRoi(state.ads || [], brokerageLeads(), { visits: state.siteVisits || [] }) : []; } catch (e) { rows = []; }
+    const none = '<span class="dim">none</span>', n = v => v || none;
+    return '<section class="card card-pad mb-24" data-ad-roi><h2>What each ad brought</h2>' + (!rows.length ? '<p class="dim">Nothing yet. Write an ad, post it, then add how many saw it and how many asked.</p>' :
+      '<div class="table-wrap"><table class="data"><thead><tr><th>Ad</th><th class="num">Saw it</th><th class="num">Asked</th><th class="num">Leads</th><th class="num">Viewings</th><th class="num">Reserved</th><th class="num">Sold</th><th class="num">Cost for each question</th></tr></thead><tbody>' +
+      rows.map(r => "<tr><td><b>" + esc(r.title || "No listing") + "</b><br>" + esc((ADS_CHANNELS.find(c => c[0] === r.channel) || [0, r.channel])[1]) + "</td>" + [r.views, r.inquiries, r.leads, r.visits, r.reservations, r.closed].map(v => '<td class="num">' + n(v) + "</td>").join("") + '<td class="num">' + (r.costPerInquiry == null ? none : C.money(r.costPerInquiry)) + "</td></tr>").join("") + "</tbody></table></div>") + "</section>";
   }
   function openAdPerfModal(id) {
     const a = (state.ads || []).find(x => x.id === id);
@@ -17886,11 +17953,11 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     const old = $("#ad-perf-modal"); if (old) old.remove();
     const ov = document.createElement("div");
     ov.className = "modal-overlay"; ov.id = "ad-perf-modal";
-    ov.innerHTML = '<div class="modal-card"><div class="modal-head"><h3>' + icon("chart", 16) + " Ad performance</h3><button class=\"icon-btn\" data-ad-perf-cancel title=\"Close\">&times;</button></div>" +
-      '<div class="modal-body"><p class="dim tiny">Enter the totals reported by the channel for this ad. Leave blank to keep the current value.</p><div class="grid grid-2">' +
-      '<div class="field"><label>Tracked views</label><input class="input input-num" id="ad-perf-views" type="text" inputmode="numeric" value="' + Number(a.perfViews || 0) + '"></div>' +
-      '<div class="field"><label>Tracked inquiries</label><input class="input input-num" id="ad-perf-inquiries" type="text" inputmode="numeric" value="' + Number(a.perfInquiries || 0) + '"></div>' +
-      '<div class="field"><label>Ad spend (₱, optional)</label><input class="input input-num" id="ad-perf-cost" type="text" inputmode="decimal" value="' + (a.cost != null ? a.cost : "") + '"></div></div></div>' +
+    ov.innerHTML = '<div class="modal-card"><div class="modal-head"><h3>' + icon("chart", 16) + " How the ad is doing</h3><button class=\"icon-btn\" data-ad-perf-cancel title=\"Close\">&times;</button></div>" +
+      '<div class="modal-body"><p class="dim">Look on the website where you posted it, and write the totals so far.</p><div class="grid grid-2">' +
+      '<div class="field"><label>How many saw it</label><input class="input input-num" id="ad-perf-views" type="text" inputmode="numeric" value="' + Number(a.perfViews || 0) + '"></div>' +
+      '<div class="field"><label>How many asked about it</label><input class="input input-num" id="ad-perf-inquiries" type="text" inputmode="numeric" value="' + Number(a.perfInquiries || 0) + '"></div>' +
+      '<div class="field"><label>What you paid for it, in pesos (you can leave this empty)</label><input class="input input-num" id="ad-perf-cost" type="text" inputmode="decimal" value="' + (a.cost != null ? a.cost : "") + '"></div></div></div>' +
       '<div class="modal-foot"><button class="btn btn-ghost" data-ad-perf-cancel>Cancel</button><button class="btn btn-primary" data-ad-perf-save="' + esc(a.id) + '">' + icon("check", 15) + " Save</button></div></div>";
     document.body.appendChild(ov);
     ov.addEventListener("click", e => { if (e.target === ov) ov.remove(); });
@@ -17909,7 +17976,7 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     const m = $("#ad-perf-modal"); if (m) m.remove();
     save(); render();
     persistAdToCloud(a);
-    toast("Ad performance updated", "ok");
+    toast("Saved", "ok");
   }
   async function syncAdPerformance() {
     const btn = document.querySelector("[data-ad-sync]");
@@ -17921,7 +17988,7 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
       const r = await fetch(MS_CLOUD + "/api/ad-perf", { headers: Object.assign({ "Content-Type": "application/json" }, token ? { Authorization: "Bearer " + token } : {}) });
       const body = await r.json().catch(() => ({}));
       if (!body || !body.ok) throw new Error((body && (body.error || body.skipped)) || ("HTTP " + r.status));
-      if (body.skipped) { toast("Ad sync isn't configured yet — log views and inquiries with Log perf.", "info"); return; }
+      if (body.skipped) { toast("The ad websites are not connected yet. Add the numbers yourself.", "info"); return; }
       const list = Array.isArray(body.ads) ? body.ads : [];
       let n = 0;
       list.forEach(u => {
@@ -17936,9 +18003,9 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
         n++;
       });
       if (n) { save(); render(); }
-      toast(n ? "Synced performance for " + n + " ad(s)" : "No matching ads in the sync feed", n ? "ok" : "info");
+      toast(n ? "New numbers for " + RECORDS.plural(n, "ad") : "No new numbers for your ads", n ? "ok" : "info");
     } catch (e) {
-      toast("Could not sync ad performance: " + esc(friendlyErr(e.message)), "err");
+      toast("Could not get the numbers: " + esc(friendlyErr(e.message)), "err");
     } finally {
       if (btn) btn.disabled = false;
     }
@@ -17947,9 +18014,9 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     const opts = (state.listings || []).map(l => '<option value="' + esc(l.id) + '">' + esc((l.title || "").slice(0, 46)) + "</option>").join("");
     const ov = document.createElement("div");
     ov.className = "modal-overlay"; ov.id = "ad-pick-modal";
-    ov.innerHTML = '<div class="modal-card"><div class="modal-head"><h3>Pick a listing to advertise</h3><button class="icon-btn" data-ad-pick-cancel title="Close">&times;</button></div>' +
+    ov.innerHTML = '<div class="modal-card"><div class="modal-head"><h3>Which listing is the ad for?</h3><button class="icon-btn" data-ad-pick-cancel title="Close">&times;</button></div>' +
       '<div class="modal-body"><div class="field"><label>Listing</label><select class="input" id="ad-listing">' + opts + "</select></div></div>" +
-      '<div class="modal-foot"><button class="btn btn-ghost" data-ad-pick-cancel>Cancel</button><button class="btn btn-primary" data-ad-from-list>' + icon("target", 14) + " Continue →</button></div></div>";
+      '<div class="modal-foot"><button class="btn btn-ghost" data-ad-pick-cancel>Cancel</button><button class="btn btn-primary" data-ad-from-list>' + "Next</button></div></div>";
     document.body.appendChild(ov);
     ov.addEventListener("click", e => { if (e.target === ov) ov.remove(); });
   }
@@ -17965,10 +18032,10 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     return esc(label(r.source));
   }
   function funnelTableHtml(rows) {
-    if (!rows || !rows.length) return '<div class="dim">No leads yet — the funnel fills as leads flow in.</div>';
-    const head = '<tr><th>Source</th><th class="num">Leads</th><th class="num">Qualified</th><th class="num">Reservations</th><th class="num">Closed</th><th class="num">Qualify %</th><th class="num">⌀ First resp</th></tr>';
-    const body = rows.map(r => "<tr><td>" + funnelSourceCell(r) + "</td><td class='num'>" + r.total + "</td><td class='num'>" + r.qualified + "</td><td class='num'>" + r.reservations + "</td><td class='num'>" + r.closed + '</td><td class="num">' + r.pct + "%</td><td class='num'>" + (r.avgFirstResponse != null ? r.avgFirstResponse + "m" : "—") + "</td></tr>").join("");
-    return '<table class="data"><thead>' + head + "</thead><tbody>" + body + "</tbody></table>";
+    if (!rows || !rows.length) return '<p class="dim">No leads yet.</p>';
+    const none = '<span class="dim">none</span>';
+    return '<div class="table-wrap"><table class="data"><thead><tr><th>From</th><th class="num">Leads</th><th class="num">Good leads</th><th class="num">Reserved</th><th class="num">Sold</th><th class="num">First answer after</th></tr></thead><tbody>' +
+      rows.map(r => "<tr><td>" + funnelSourceCell(r) + '</td><td class="num">' + r.total + '</td><td class="num">' + (r.qualified ? r.qualified + " (" + r.pct + "%)" : none) + '</td><td class="num">' + (r.reservations || none) + '</td><td class="num">' + (r.closed || none) + '</td><td class="num">' + (r.avgFirstResponse != null ? RECORDS.minutes(r.avgFirstResponse) : '<span class="dim">not noted</span>') + "</td></tr>").join("") + "</tbody></table></div>";
   }
   function stackFunnelHtml() {
     if (AT && AT.sourceFunnel) return funnelTableHtml(AT.sourceFunnel(state.leads || [], { perAd: true }));
@@ -21310,32 +21377,34 @@ const ccBtn = e.target.closest("[data-cc-calc]");
   }
   function adminSourceFunnel() {
     const rows = AT && AT.sourceFunnel ? AT.sourceFunnel(brokerageLeads(), { perAd: true }) : [];
-    if (!rows.length) return '<div class="card card-pad mt-16"><h3>Source Funnel</h3><p class="dim mt-8">No leads yet — the funnel fills as leads flow in.</p></div>';
-    return '<div class="card card-pad mt-16"><h3>Source Funnel</h3><p class="dim mt-8">Per-ad rows sit under their parent source; ⌀ First resp = average minutes from lead creation to first reply. Ad-attributed leads are counted once under their ad.</p><div class="table-wrap mt-8">' + funnelTableHtml(rows) + "</div></div>";
+    return '<section class="card card-pad mb-24"><h2>Where the leads come from</h2>' + funnelTableHtml(rows) + "</section>";
+  }
+  /* ---------- By developer: each developer, or agent when there is none, and what is still open ---------- */
+  function devGroups() {
+    const by = {};
+    brokerageListings().forEach(l => {
+      const dev = String(l.developer || "").trim(), name = dev || String(l.agentName || "").trim() || "No name written", id = (dev ? "d:" : "a:") + name;
+      const g = by[id] = by[id] || { id: id, title: name, dev: !!dev, n: {}, list: [], open: 0 };
+      g.n[l.status || "available"] = (g.n[l.status || "available"] || 0) + 1; g.list.push(l);
+      if (l.status !== "sold" && l.dealType !== "rent") g.open += C.num(l.price, 0);
+    });
+    const rows = Object.keys(by).map(k => Object.assign(by[k], { side: String(by[k].list.length), sub: RECORDS.stockWords(by[k].n) })).sort((a, b) => b.list.length - a.list.length || a.title.localeCompare(b.title));
+    return RECORDS.grouped(rows, [["d", "Developers"], ["a", "No developer, by agent"]], g => g.dev ? "d" : "a");
+  }
+  function devResultsHTML() {
+    const groups = devGroups(), rows = groups.reduce((a, g) => a.concat(g.rows), []), mine = rows.find(r => r.id === state.devPick), here = mine || rows[0], n = here && here.n;
+    if (!here) return clientsPaint().empty("No listings yet", "Write the developer's name on a listing and it shows here.", listingCanManage() ? '<button type="button" class="btn btn-ghost" data-office-open="page|listings">Open Listings</button>' : "");
+    const open = l => l.status === "sold" ? 2 : l.status === "reserved" ? 1 : 0;
+    const item = '<button type="button" class="btn btn-ghost office-back" data-dev-back>' + icon("back", 16) + ' Back to the list</button><div class="office-item-head"><div><h2>' + esc(here.title) + "</h2><p>" + RECORDS.plural(here.list.length, "listing") + "</p></div></div>" +
+      recordsPaint().figures([["Still open", String((n.available || 0) + (n.rfo || 0) + (n["pre-selling"] || 0)), here.open ? C.money(here.open) + " in all" : ""], ["Reserved", String(n.reserved || 0)], ["Sold", String(n.sold || 0)]]) +
+      '<ul class="office-bills">' + here.list.slice().sort((a, b) => open(a) - open(b) || String(a.title).localeCompare(String(b.title))).map(l => { const r = lsRowOf(l); return "<li><div><b>" + esc(r.title) + "</b><span>" + esc([r.side, l.city, listStatusLabel(l.status || "available")].filter(Boolean).join(", ")) + '</span></div><button type="button" class="btn btn-ghost" data-office-open="listing|' + esc(l.id) + '">Open</button></li>'; }).join("") + "</ul>" +
+      '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-ls-dev="' + esc(here.title) + '">See them in Listings</button></div>';
+    return clientsPaint().split(recordsPaint().rowList(groups, { open: "data-dev-open", here: here.id, more: "data-rows-more", all: rowsShown }), item, !!mine, here.title);
   }
   function adminInventory() {
-    const byDev = {};
-    brokerageListings().forEach(l => {
-      const key = (l.developer || l.agentName || "Brokerage inventory").trim();
-      byDev[key] = byDev[key] || {};
-      byDev[key][l.status || "available"] = (byDev[key][l.status || "available"] || 0) + 1;
-    });
-    const statuses = ["available", "reserved", "sold", "rfo", "pre-selling"];
-    const labels = { available: "Available", reserved: "Reserved", sold: "Sold", rfo: "RFO", "pre-selling": "Pre-Selling" };
-    const devs = Object.keys(byDev);
-    const synced = state.invLastSynced ? new Date(state.invLastSynced).toLocaleString() : null;
-    let html = '<div class="card card-pad"><div class="inv-head">' +
-      '<div><h3>Developer Inventory Report</h3><p class="dim mt-8">Live from the shared catalog — units available / reserved / sold per project or developer.</p>' +
-      (synced ? '<p class="dim tiny mt-8">' + icon("check", 12) + ' Last synced: ' + synced + "</p>" : '<p class="dim tiny mt-8">' + icon("refresh", 12) + ' Opens with the latest cloud data.</p>') +
-      "</div>" +
-      '<button class="btn btn-ghost btn-sm" data-inv-refresh>' + icon("refresh", 13) + ' Refresh</button>' +
-        '<button class="btn btn-ghost btn-sm" onclick="__geoGo()" data-inv-geocode title="Find coordinates for listings missing them">Auto-locate</button>' +
-      "</div>" +
-      (devs.length ?
-      '<div class="table-wrap mt-8"><table class="data"><thead><tr><th>Developer / Project</th>' + statuses.map(s => "<th>" + labels[s] + "</th>").join("") + "<th>Total</th></tr></thead><tbody>" +
-      devs.map(d => { const total = statuses.reduce((s2, st) => s2 + (byDev[d][st] || 0), 0); return "<tr><td><a href=\"#\" class=\"link-btn\" data-ls-dev=\"" + esc(d) + "\">" + esc(d) + "</a></td>" + statuses.map(st => "<td>" + (byDev[d][st] || 0) + "</td>").join("") + "<td><b>" + total + "</b></td></tr>"; }).join("") +
-      "</tbody></table></div>" : '<div class="dim mt-8">No listings yet.</div>') + "</div>";
-    return html;
+    const noPin = (state.listings || []).filter(l => !(Number(l.lat) && Number(l.lng))).length;
+    return '<div class="office-clients office-money"><div id="dev-results">' + devResultsHTML() + '</div><div class="office-foot"><span>' + (state.invLastSynced ? "Read from the website " + esc(officeWhen(new Date(state.invLastSynced).toISOString()).replace(/^T/, "t")) + "." : "") + '</span><button type="button" class="btn btn-ghost" data-inv-refresh>' + icon("refresh", 15) + " Read again</button>" +
+      (noPin && listingCanManage() ? '<button type="button" class="btn btn-ghost" data-inv-geocode>' + icon("pin", 15) + " Find the map spot of " + RECORDS.plural(noPin, "listing") + "</button>" : "") + "</div></div>";
   }
   let adminInvRefreshing = false;
   async function refreshAdminInventory() {
@@ -21425,6 +21494,11 @@ const ccBtn = e.target.closest("[data-cc-calc]");
         if (more) { rowsShown[more.getAttribute("data-rows-more")] = true; splitRedraw("#com-results", "commission", comRowsHTML()); return; }
         const tl = e.target.closest("[data-tl-toggle]");
         if (tl) { toggleLang(); return; }
+        const dv = e.target.closest("[data-dev-open]");
+        if (dv) { state.devPick = dv.getAttribute("data-dev-open"); splitPick("#dev-results", "developers", devResultsHTML); return; }
+        if (e.target.closest("[data-dev-back]")) { state.devPick = null; save(); render(); return; }
+        const dm = e.target.closest("#dev-results [data-rows-more]");
+        if (dm) { rowsShown[dm.getAttribute("data-rows-more")] = true; splitRedraw("#dev-results", "developers", devResultsHTML()); return; }
         const ld = e.target.closest("[data-ls-dev]");
         if (ld) {
           e.preventDefault();

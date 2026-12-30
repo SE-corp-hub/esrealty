@@ -108,6 +108,65 @@
     return u.due && u.due.days < 0 ? "Payment late by " + plural(-u.due.days, "day") : "";
   }
 
+  /* ---------------- rentals ---------------- */
+  function late(days) { return days > 0 ? "late by " + plural(days, "day") : "due today"; }
+  /* A lease and its money. r: {name, sent: words for what the tenant says they paid, late: words for what is overdue,
+     bills: how many, days: how late the oldest is, state: from the ledger, due: words, dueOn: words, nextOn: words} */
+  var RENT_GROUPS = [["check", "To check"], ["late", "Late"], ["due", "Due this month"], ["ok", "Paid up"]];
+  function rentIn(r) { return r.sent ? "check" : r.late ? "late" : r.state === "due" ? "due" : "ok"; }
+  function rentFlag(r) { var g = rentIn(r); return g === "check" ? "Says " + r.sent + " was sent" : g === "late" ? late(r.days).replace(/^l/, "L").replace(/^d/, "D") : g === "due" ? "Due " + r.dueOn : ""; }
+  function rentNext(r) {
+    var g = rentIn(r);
+    if (g === "check") return { title: "Check the " + r.sent + " from " + r.name, text: "Look for the money in the account first.", act: "confirm", label: "The money came in" };
+    if (g === "late") return { title: "Collect " + r.late, text: plural(r.bills, "unpaid bill") + ", the oldest " + late(r.days) + ".", act: "paid", label: "It is paid" };
+    if (g === "due") return { title: r.due + " is due on " + r.dueOn, act: "paid", label: "It is paid" };
+    return { title: "Paid up", text: r.nextOn ? "The next rent is due on " + r.nextOn + "." : "" };
+  }
+  /* A unit. u: {used, cap, fixing, listing: "", "draft" or "live", canList, late: words, days: until the lease ends or null} */
+  function homeFlag(u) {
+    if (u.late) return "Owes " + u.late;
+    if (u.used && u.days != null) return "Lease ends in " + plural(u.days, "day");
+    if (!u.used) return u.fixing ? "Being fixed" : "Empty";
+    return u.used < u.cap ? "Room for " + (u.cap - u.used) + " more" : "";
+  }
+  function homeNext(u) {
+    if (u.late) return { title: "Collect " + u.late, act: "rent", label: "Open the rent" };
+    if (u.used && u.days != null) return { title: "The lease ends in " + plural(u.days, "day"), text: "Ask the tenant if they will stay, then write the new dates.", act: "renew", label: "Change the lease" };
+    if (u.used) return { title: "Rented and paid up" };
+    if (u.fixing) return { title: "Being fixed", text: "Set it to vacant when the work is done.", act: "unit", label: "Change the unit" };
+    if (u.listing === "draft") return { title: "Put its listing on the website", text: "The listing is written but nobody can see it yet.", act: "listing", label: "Open the listing" };
+    if (u.listing || !u.canList) return { title: "Waiting for a tenant", text: u.listing ? "It is on the website." : "", act: "lease", label: "A tenant is moving in" };
+    return { title: "Find a tenant", text: "Make a listing from this unit. You check it before anyone sees it.", act: "list", label: "List it for rent" };
+  }
+  /* A repair. m: {status, tenant: a tenant asked for it, vendor} */
+  var REPAIR_GROUPS = [["asked", "Asked by tenants"], ["open", "To do"], ["doing", "Being fixed"], ["done", "Finished"]];
+  function repairIn(m) { return m.status === "completed" || m.status === "closed" ? "done" : m.status === "in progress" ? "doing" : m.tenant ? "asked" : "open"; }
+  function repairNext(m) {
+    var g = repairIn(m);
+    if (g === "done") return { title: m.status === "closed" ? "Closed" : "Finished" };
+    if (g === "doing") return { title: (m.vendor || "Someone") + " is on it", text: "When it is fixed, write what it cost.", act: "fixed", label: "It is fixed" };
+    return { title: m.vendor ? "Ask " + m.vendor + " to come" : "Send someone to fix it", text: m.tenant ? "The tenant then sees \u201cBeing fixed\u201d in their portal." : "", act: "doing", label: "Someone is on it" };
+  }
+  /* An ad. a: {draft, channel: words, views, asked, days: since its numbers were last written, or null} */
+  var AD_GROUPS = [["draft", "Not posted yet"], ["out", "Posted"]];
+  function adIn(a) { return a.draft ? "draft" : "out"; }
+  function adFlag(a) { return a.draft ? "" : a.days == null && !a.views && !a.asked ? "No numbers yet" : a.days > 7 ? "Numbers are " + plural(a.days, "day") + " old" : ""; }
+  function adNext(a) {
+    if (a.draft) return { title: "Post it on " + a.channel, text: "Copy the words, post them there with the photos, then come back and press \u201cI posted it\u201d.", act: "posted", label: "I posted it" };
+    var old = adFlag(a);
+    if (old) return { title: a.days > 7 ? "Bring its numbers up to date" : "Write down how it is doing", text: "Look on " + a.channel + " for how many saw it and how many asked.", act: "numbers", label: a.days > 7 ? "Change the numbers" : "Add the numbers" };
+    if (a.views >= 100 && !a.asked) return { title: "Many saw it, nobody asked", text: "Try another first photo, or say the price and the town in the first line.", act: "numbers", label: "Change the numbers" };
+    return { title: "It is running", text: "Look at its numbers again next week." };
+  }
+  /* "3 for sale, 1 reserved, 2 sold" from {available, rfo, "pre-selling", reserved, sold} */
+  function stockWords(n) {
+    var open = (n.available || 0) + (n.rfo || 0) + (n["pre-selling"] || 0);
+    return [open ? open + " open" : "", n.reserved ? n.reserved + " reserved" : "", n.sold ? n.sold + " sold" : ""].filter(Boolean).join(", ");
+  }
+  function grouped(rows, groups, where) {
+    return groups.map(function (g) { return { id: g[0], title: g[1], rows: rows.filter(function (r) { return where(r) === g[0]; }) }; }).filter(function (g) { return g.rows.length; });
+  }
+
   /* ---------------- time in words ---------------- */
   function minutes(m) {
     m = Math.round(Number(m));
@@ -175,5 +234,6 @@
 
   return { STEPS: STEPS, stepAt: stepAt, saleNext: saleNext, saleFlag: saleFlag, SALE_SHOWS: SALE_SHOWS, saleShow: saleShow, saleGroups: saleGroups,
     payGroups: payGroups, payNext: payNext, LISTING_SHOWS: LISTING_SHOWS, listingLook: listingLook, listingIn: listingIn, listingCounts: listingCounts, listingNext: listingNext,
+    RENT_GROUPS: RENT_GROUPS, rentIn: rentIn, rentFlag: rentFlag, rentNext: rentNext, homeFlag: homeFlag, homeNext: homeNext, REPAIR_GROUPS: REPAIR_GROUPS, repairIn: repairIn, repairNext: repairNext, grouped: grouped, AD_GROUPS: AD_GROUPS, adIn: adIn, adFlag: adFlag, adNext: adNext, stockWords: stockWords,
     UNIT_SHOWS: UNIT_SHOWS, unitState: unitState, unitNext: unitNext, unitFlag: unitFlag, minutes: minutes, plural: plural, painter: painter };
 });
