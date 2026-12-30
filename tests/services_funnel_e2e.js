@@ -110,7 +110,8 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
 
     await go("#/property-value", 2200);
     chk("x-present", !!xRoot() && xBtns().length === 9, "buttons=" + xBtns().length);
-    chk("x-ctas-match-menu", xDetails().length === 9 && JSON.stringify(xDetails().map(d => (d.querySelector("a") || {}).getAttribute && d.querySelector("a").getAttribute("href"))) === JSON.stringify(menuHrefs), JSON.stringify(xDetails().map(d => d.querySelector("a") && d.querySelector("a").getAttribute("href"))));
+    /* The menu groups the nine by purpose, the explorer keeps its own order: same set, not same order. */
+    chk("x-ctas-match-menu", xDetails().length === 9 && JSON.stringify(xDetails().map(d => (d.querySelector("a") || {}).getAttribute && d.querySelector("a").getAttribute("href")).sort()) === JSON.stringify(menuHrefs.slice().sort()), JSON.stringify(xDetails().map(d => d.querySelector("a") && d.querySelector("a").getAttribute("href"))));
     chk("x-default-selling", xActive() === 2, "active=" + xActive());
     chk("x-one-detail-open", xDetails().filter(d => !d.hidden).length === 1 && !xDetails()[1].hidden, "open=" + xDetails().filter(d => !d.hidden).length);
     chk("x-roving-tabindex", xBtns().filter(b => b.tabIndex === 0).length === 1 && xBtns()[1].tabIndex === 0, "tabbable=" + xBtns().filter(b => b.tabIndex === 0).length);

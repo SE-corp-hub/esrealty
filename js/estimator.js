@@ -3504,6 +3504,37 @@ return {
     });
   }
 
+  /* The questions behind every starting figure on the home page (the quick card,
+     the example and the budget map): a typical barangay for the town (median
+     all-other-streets rate) with a 6-10-year-old house. The town-wide median
+     rate under-priced homes matched only at town level by about 30% against Oct
+     2026 bank prices, and "under 5 years" is younger than most homes for sale. */
+  function startingOptions(municipality, type, area) {
+    return {
+      purpose: "Selling", type: type, municipality: municipality, barangay: "", streetKey: "", typicalBarangay: true,
+      classification: "RR", area: area, landMethod: "factor", saleContext: "private-resale",
+      floorArea: 0, floors: "1", ageBand: "6-10", construction: "mixed_chb", features: []
+    };
+  }
+
+  /* The starting figure of every town at once, for the budget map: the same
+     calculation as the quick card. The town files are 4.5 MB together, so each
+     town's typical barangay comes ready made in js/batangas_map_data.js (typ:
+     name, rate for unlisted streets, middle of the listed streets) and stands in
+     for the file. tests/town_figures_node.js checks all 34 against the files. */
+  function townFigures(config, index, towns, type, area) {
+    var out = {};
+    towns.forEach(function (t) {
+      if (!t.typ) return;
+      var barangays = {}, streets = {};
+      if (t.typ[2] > 0) streets["LISTED STREETS"] = { classes: { RR: { value: t.typ[2] } } };
+      barangays[t.typ[0]] = { other: { RR: t.typ[1] }, streets: streets };
+      var r = core.computeEstimate(config, index, { barangays: barangays }, Object.assign(startingOptions(t.name, type, area), { barangay: t.typ[0], allOther: true }));
+      if (r.available !== false && r.marketGuideEstimate > 0) out[t.name] = quickRound(r.marketGuideEstimate);
+    });
+    return out;
+  }
+
   function runQuick() {
     var req = ++quick.request;
     if (!quick.municipality || !(quick.area >= 20 && quick.area <= 100000)) {
@@ -3512,15 +3543,7 @@ return {
     quick.loading = true;
     var box = document.querySelector("[data-est-quick] [data-quick-result]");
     if (box) box.classList.add("is-loading");
-    /* A typical barangay for the town (median all-other-streets rate) with a
-       6-10-year-old house: the town-wide median rate under-priced homes matched
-       only at town level by about 30% against Oct 2026 bank prices, and "under 5
-       years" is younger than most homes for sale. */
-    estimate({
-      purpose: "Selling", type: quick.type, municipality: quick.municipality, barangay: "", streetKey: "", typicalBarangay: true,
-      classification: "RR", area: quick.area, landMethod: "factor", saleContext: "private-resale",
-      floorArea: 0, floors: "1", ageBand: "6-10", construction: "mixed_chb", features: []
-    }).then(function (r) {
+    estimate(startingOptions(quick.municipality, quick.type, quick.area)).then(function (r) {
       if (req !== quick.request) return;
       quick.loading = false; quick.result = r; renderQuick(true);
     }).catch(function () {
@@ -3529,35 +3552,15 @@ return {
     });
   }
 
-  /* The home page's example report: a real run of the estimator for a fixed,
-     labelled example (150 sqm house and lot, Lipa City, town-wide reference). */
-  var SAMPLE = { municipality: "LIPA CITY", type: "house_lot", area: 150 };
-  var sampleResult = null;
-  function fillSample() {
-    var box = document.querySelector(".sf-guide-sample");
-    if (!box) return;
-    var paint = function (r) {
-      if (!r || r.available === false || !(r.marketGuideEstimate > 0)) { box.hidden = true; return; }
-      var set = function (k, v) { var el = box.querySelector('[data-sample="' + k + '"]'); if (el) el.textContent = v; };
-      set("value", money(quickRound(r.marketGuideEstimate)));
-      set("low", money(quickRound(r.low))); set("high", money(quickRound(r.high)));
-      set("land", money(quickRound(r.landValue))); set("house", money(quickRound(r.improvement)));
-      set("bir", r.birZonalRatePerSqm > 0 ? money(r.birZonalRatePerSqm) + "/sqm" : "—");
-      var recs = DATA && DATA.bankComparables && DATA.bankComparables.records || [];
-      set("listings", fmt(recs.filter(function (x) { return x.municipality === SAMPLE.municipality; }).length));
-      var pos = box.querySelector('[data-sample="pos"]'), span = r.high - r.low;
-      if (pos && span > 0) pos.style.left = Math.max(4, Math.min(96, (r.marketGuideEstimate - r.low) / span * 100)).toFixed(1) + "%";
-    };
-    if (sampleResult) { paint(sampleResult); return; }
-    estimate({
-      purpose: "Selling", type: SAMPLE.type, municipality: SAMPLE.municipality, barangay: "", streetKey: "", typicalBarangay: true,
-      classification: "RR", area: SAMPLE.area, landMethod: "factor", saleContext: "private-resale",
-      floorArea: 0, floors: "1", ageBand: "6-10", construction: "mixed_chb", features: []
-    }).then(function (r) { sampleResult = r; paint(r); }).catch(function () { box.hidden = true; });
+  /* The example on the home page (js/public_home.js draws it): a real run of
+     the estimator for a fixed, labelled home of 150 sqm in Lipa City. */
+  var sampleRun = null;
+  function sample() {
+    if (!sampleRun) sampleRun = estimate(startingOptions("LIPA CITY", "house_lot", 150)).catch(function (error) { sampleRun = null; throw error; });
+    return sampleRun;
   }
 
   function mountQuick() {
-    fillSample();
     var s = quickStats(), set = function (k, v) { var el = document.querySelector('[data-est-stat="' + k + '"]'); if (el) el.innerHTML = v; };
     set("towns", fmt(s.towns)); set("streets", fmt(s.streets));
     if (s.listings) { set("listings", fmt(s.listings)); set("listings-label", "bank &amp; Pag‑IBIG listings" + (s.month ? ", " + esc(s.month) : "")); }
@@ -3754,6 +3757,10 @@ return {
     updateGuideSettings: updateGuideSettings,
     loadMunicipality: loadMunicipality,
     estimate: estimate,
+    startingOptions: startingOptions,
+    sample: sample,
+    townFigures: townFigures,
+    startingFigures: function (towns, type, area) { return loadData().then(function (d) { return townFigures(d.config, d.index, towns, type, area); }); },
     reference: reference,
     municipalityRow: municipalityRow,
     barangays: barangays,

@@ -110,7 +110,8 @@ const HOUSE = { purpose: "Selling", type: "house_lot", municipality: "BAUAN", ba
     classification: "RR", area: 150, landMethod: "factor", saleContext: "private-resale", floorArea: 0, floors: "1", ageBand: "0-5", construction: "mixed_chb", features: [] });
   ok("a run without the flag still prices town-wide", townWide.source.depth === 3 && !townWide.typicalBarangay);
   ok("a given barangay wins over the flag", (await EST.estimate(Object.assign({}, HOUSE, { typicalBarangay: true }))).barangay === "POBLACION III");
-  ok("the home page quick form and example both use it", (ESTSRC.match(/typicalBarangay: true/g) || []).length >= 2 && /ageBand: "6-10", construction: "mixed_chb", features: \[\]\n    \}\)\.then\(function \(r\) \{\n      if \(req !== quick\.request\)/.test(ESTSRC));
+  const start = EST.startingOptions("BAUAN", "house_lot", 150);
+  ok("the home page quick form, its example and the budget map all ask that way", start.typicalBarangay === true && start.ageBand === "6-10" && start.construction === "mixed_chb" && (ESTSRC.match(/startingOptions\(/g) || []).length === 4);
   ok("the quick note names the barangay and the house age", /about 6–10 years old/.test(ESTSRC) && /typical barangay for/.test(ESTSRC) && !/under 5 years old/.test(ESTSRC));
 
   /* ---- the fit script reproduces the committed sections from the snapshot they were fitted on.

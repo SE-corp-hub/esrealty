@@ -185,7 +185,8 @@ const BP = 1024;
 
       /* ---------- accordions, and they must not close the panel ---------- */
       const accs = panel.querySelectorAll(".sf-menu-acc");
-      chk("accordions-present", accs.length === 2, "accordions=" + accs.length);
+      /* Only Services folds since 2026-12-30; Project B.T is a plain link. */
+      chk("accordions-present", accs.length === 1, "accordions=" + accs.length);
       const first = accs[0];
       if (first) {
         const sum = first.querySelector(".sf-menu-acc-sum");
