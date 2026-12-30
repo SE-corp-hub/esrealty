@@ -3548,30 +3548,80 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     return OFFICE.tasks(input);
   }
   function officeOrderPlace(o) { const p = o.place || {}; return typeof p === "string" ? p : [p.barangay, p.town, p.province].filter((x, i, all) => x && all.indexOf(x) === i).join(", "); }
-  function officeFigures() {
-    const month = calendarDateKey(new Date()).slice(0, 7), inMonth = v => v && !isNaN(new Date(v)) && calendarDateKey(new Date(v)).slice(0, 7) === month;
-    const out = [], n = (x, one, many) => x + " " + (x === 1 ? one : many);
-    if (navAllowed("leads")) {
-      const leads = leadScope(), open = leads.filter(l => l.status !== "closed" && l.status !== "lost").length;
-      out.push({ label: "New leads this month", value: String(leads.filter(l => inMonth(l.createdAt)).length), note: n(open, "open lead", "open leads") + " in all", open: ["page", "leads"] });
-    }
+  /* What the board on Today and the Results page draw from (js/office_board.js): plain rows, only what this
+   * person may see. Dates are local days. */
+  const BOARD = window.ESREALTY_BOARD, STATS = window.ESREALTY_STATS;
+  let boardArrived = "", boardTips = false;
+  function boardPaint() { return BOARD.painter({ esc: esc, icon: icon, money: n => C.money(n) }); }
+  function boardDay(v) { const d = v ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? v + "T00:00:00" : v) : null; return d && !isNaN(d) ? calendarDateKey(d) : ""; }
+  function boardTown(city, province, text) { const m = window.ESREALTY_MAP_DATA; return m ? STATS.townOf({ city: city, province: province, text: text }, m.towns) : null; }
+  function boardData() {
+    const d = { today: calendarDateKey(new Date()), span: state.boardSpan || "month", map: state.boardMap || "" }, homes = {};
+    (state.listings || []).forEach(l => { homes[l.id] = l; });
+    const at = (id, text) => { const l = homes[id]; return l ? boardTown(l.city, l.province, [l.barangay, l.address].join(" ")) : boardTown("", "", text); };
+    if (navAllowed("leads")) d.leads = leadScope().map(l => ({ on: boardDay(l.createdAt), status: l.status || "new", source: (LEAD_SOURCES.find(x => x[0] === l.source) || [0, l.source || "Not written"])[1], lost: l.status === "lost" ? leadLostLabel(l.lostReason) : "", town: at(l.listingId, [l.preferredLocation, l.propertyInterest, l.propertyLocation].filter(Boolean).join(" ")) }));
     if (navAllowed("transactions")) {
-      const live = transactionScope().filter(t => !t.voided && t.stage !== "done");
-      out.push({ label: "Sales in progress", value: String(live.length), note: C.money(live.reduce((s, t) => s + C.num(t.price, 0), 0)) + " in all", open: ["page", "sales"] });
+      d.fees = adminTabAllowed("commission");
+      d.pay = { pending: 0, approved: 0, paid: 0 };
+      d.sales = transactionScope().filter(t => !t.voided).map(t => {
+        const shut = t.stage === "doas" || t.stage === "done", fee = shut && d.fees ? commissionFor(t).gross : 0, st = comPayout(t).status || "pending";
+        if (fee) d.pay[st] += fee;
+        return { on: shut ? boardDay(COMX().closedOn(t)) : "", stage: t.stage || "reservation", value: C.num(t.price, 0), fee: fee, unpaid: st !== "paid", town: at(t.listingId, [t.title, t.propertyAddress].filter(Boolean).join(" ")) };
+      });
     }
     if (officeRentals()) {
-      const owed = pmsArrearsFor(pmsActiveLeases());
-      out.push({ label: "Rent collected this month", value: C.money(pmsPaySum(pmsActivePayments().filter(p => String(p.date || "").slice(0, 7) === month), ["paid"])), note: owed > 0 ? C.money(owed) + " still owed" : "Nobody is behind", open: ["page", "rentals"] });
+      const leases = pmsActiveLeases(), props = {};
+      pmsActiveProperties().forEach(p => { props[p.id] = p; });
+      d.rent = pmsActivePayments().filter(p => p.status === "paid").map(p => ({ on: boardDay(p.date), value: PL().credited(p) }));
+      d.spent = pmsActiveExpenses().map(e => ({ on: boardDay(e.date), value: C.num(e.amount, 0) })).concat(pmsActiveMaintenance().filter(m => m.status === "completed" && C.num(m.cost, 0) > 0).map(m => ({ on: boardDay(m.completedAt || m.date), value: C.num(m.cost, 0) })));
+      d.owed = pmsArrearsFor(leases); d.late = pmsRentRows().filter(r => r.late).length; d.ages = pmsAgeing(leases);
+      d.units = pmsActiveUnits().map(u => {
+        const p = props[u.property_id] || {}, mine = leases.filter(l => l.unit_id === u.id && pmsLeaseLive(l));
+        return { name: officePlace({ property_id: u.property_id, unit_id: u.id }), state: !mine.length ? "empty" : mine.some(l => pmsLeaseArrears(l) > 0) ? "late" : "full", note: pmsUnitTenants(u.id).join(", "), town: boardTown(p.city, p.province, [p.address, p.location].filter(Boolean).join(" ")) };
+      });
     }
-    if (navAllowed("listings")) out.push({ label: "Homes and lots listed", value: String((state.listings || []).filter(lsLive).length), note: officeInquiries().length ? n(officeInquiries().length, "inquiry", "inquiries") + " to answer" : "No inquiry waiting", open: ["page", "listings"] });
-    return out;
+    if (navAllowed("listings")) {
+      const seen = state.listingStats || {};
+      d.listings = (state.listings || []).map(l => ({ on: boardDay(l.createdAt), status: l.status || "available", kind: (LISTING_TYPES.find(x => x[0] === l.type) || [0, l.type || "Not written"])[1], value: l.dealType === "rent" ? 0 : C.num(l.price, 0), town: boardTown(l.city, l.province, [l.barangay, l.address].join(" ")) }));
+      d.inquiries = officeInquiries().length;
+      d.looks = (state.listings || []).map(l => ({ id: l.id, title: l.title || "No name yet", seen: (seen[l.id] || {}).views || 0, asked: (seen[l.id] || {}).inquiries || 0 })).filter(h => h.seen || h.asked).sort((a, b) => b.seen - a.seen || b.asked - a.asked);
+    }
+    return d;
+  }
+  // The board has a night and a bright look; the app's dark theme always takes the night one.
+  function boardLook() { return state.theme === "dark" ? "night" : state.boardLook || "night"; }
+  function boardClick(t) {
+    const pick = (attr, key) => { const b = t.closest("[" + attr + "]"); if (!b) return false; state[key] = b.getAttribute(attr); save(); render({ keepScroll: true }); const again = document.querySelector("[" + attr + '="' + state[key] + '"]'); if (again) again.focus({ preventScroll: true }); return true; };
+    if (pick("data-board-span", "boardSpan") || pick("data-board-map", "boardMap") || pick("data-board-sheet", "boardSheet")) return true;
+    if (t.closest("[data-board-look]")) { state.boardLook = t.closest("[data-board-look]").getAttribute("data-board-look"); save(); render({ keepScroll: true }); return true; }
+    const jump = t.closest("[data-board-jump]"), to = jump && document.querySelector('.office-group[data-level="' + jump.getAttribute("data-board-jump") + '"]');
+    if (to) { to.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); return true; }
+    if (t.closest("[data-board-print]")) { boardPrint(t.closest("[data-board-print]").getAttribute("data-board-print")); return true; }
+    return false;
+  }
+  // The charts of one page on paper: the same cards with their numbers open, under a title and the date.
+  function boardPrint(title) {
+    const cards = $$("#content .bd-cards .ch"); if (!cards.length) return;
+    const old = $("#board-print"); if (old) old.remove();
+    const el = document.createElement("div");
+    el.className = "print-root bd-print"; el.id = "board-print"; el.setAttribute("aria-hidden", "true");
+    el.innerHTML = "<h1>" + esc(title) + "</h1><p>SEA ESTATES. " + esc(new Date().toLocaleDateString("en-PH", { month: "long", day: "numeric", year: "numeric" })) + '.</p><div class="bd-cards">' + cards.map(c => c.outerHTML).join("") + "</div>";
+    el.querySelectorAll("details").forEach(x => { x.open = true; });
+    document.body.appendChild(el);
+    window.addEventListener("afterprint", () => el.remove(), { once: true });
+    window.print();
   }
   function renderOfficeToday() {
     officeLoad();
+    if (!boardTips) { boardTips = true; window.ESREALTY_CHARTS.bindTips(document); }
     const date = new Date().toLocaleDateString("en-PH", { weekday: "long", month: "long", day: "numeric" });
     // While the lists are on their way, or one never came, a zero would not be true.
-    const mine = recordsReal() && records.of === currentUser.id, waiting = recordsReal() && (!mine || (records.busy && !records.at)), gone = mine && !records.busy ? records.failed.filter(j => ["leads", "sales", "rentals", "listings"].indexOf(j) >= 0) : [];
-    return officePaint().today(officeTasks(), waiting || gone.length ? [] : officeFigures(), { date: date, note: officeOrdersNote, waiting: waiting, missing: gone.length ? SYNC.trouble(gone) + " Press Try again on top." : "" });
+    const mine = recordsReal() && records.of === currentUser.id, waiting = recordsReal() && (!mine || (records.busy && !records.at)), gone = mine && !records.busy ? records.failed.filter(j => ["leads", "sales", "commission", "rentals", "listings"].indexOf(j) >= 0) : [];
+    const B = boardPaint(), d = waiting || gone.length ? null : boardData(), who = String((currentUser && (currentUser.id || currentUser.email)) || "demo"), arriving = !!d && boardArrived !== who;
+    // The board arrives once after signing in, not each time the page is drawn.
+    if (arriving) { boardArrived = who; setTimeout(() => { const el = $(".office-today.is-arriving"); if (el) el.classList.remove("is-arriving"); }, 2200); }
+    return officePaint().today(officeTasks(), [], { date: date, note: officeOrdersNote, waiting: waiting, arriving: arriving, adds: officeAddItems(), missing: gone.length ? SYNC.trouble(gone) + " Press Try again on top." : "",
+      board: { deck: o => B.deck(d, Object.assign(o, { look: boardLook(), lookSwitch: state.theme !== "dark" })), cards: d ? B.todayCards(d) : "" } });
   }
   /* The lists that live on the server: accounts, inquiries and report orders. Fetched when Today
    * opens, at most every two minutes, and the page is redrawn only when something changed. */
@@ -3748,6 +3798,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       if (t.closest("[data-tperf-refresh]")) { teamPerfLoadedAt = 0; loadTeamPerformance().then(() => render()); return; }
       const go = t.closest("[data-office-go]");
       if (go) { officeGo(go.getAttribute("data-office-go")); return; }
+      if (boardClick(t)) return;
       const open = t.closest("[data-office-open]");
       if (open) { closeOfficeFind(); officeOpen(open.getAttribute("data-office-open")); return; }
       const more = t.closest("[data-office-more]");
@@ -9033,11 +9084,11 @@ premise: "Fee Simple / As Improved",
   function pmsReports() {
     const props = pmsActiveProperties(), units = pmsActiveUnits(), leases = pmsActiveLeases(),
       payments = pmsActivePayments();
-    const occupied = units.filter(u => pmsUnitTenantCount(u.id) > 0).length, arrears = pmsArrearsFor(leases), late = pmsRentRows().filter(r => r.late).length;
-    const money = pmsMoneyFor(props.map(p => p.id)), R = recordsPaint(), none = '<span class="dim">none</span>';
+    const arrears = pmsArrearsFor(leases), none = '<span class="dim">none</span>';
     const table = (cls, heads, rows) => '<div class="table-wrap"><table class="data' + cls + '"><tr>' + heads.map((h, i) => "<th" + (i ? ' class="num"' : "") + ">" + h + "</th>").join("") + "</tr>" + rows.map(r => "<tr>" + r.map((c, i) => "<td" + (i ? ' class="num"' : "") + ">" + c + "</td>").join("") + "</tr>").join("") + "</table></div>";
-    let html = R.figures([["Units with a tenant", occupied + " of " + units.length, units.length > occupied ? RECORDS.plural(units.length - occupied, "empty unit") : units.length ? "All full" : ""],
-      ["Late rent", C.money(arrears), late ? "From " + RECORDS.plural(late, "tenant") : "Nobody is late", arrears > 0], ["Rent received", C.money(pmsPaySum(payments, ["paid"])), "Since the start"], ["Spent", C.money(money.spent), "Expenses and finished repairs"]]);
+    const B = boardPaint(), d = Object.assign(boardData(), { at: "rentals" });
+    if (!units.length && !payments.length) return clientsPaint().empty("Nothing to add up yet", "Add a unit and its tenant, and the rent shows here.", "");
+    let html = '<div class="bd-filters">' + B.spans(d.span) + '<button type="button" class="btn btn-ghost" data-board-print="Rentals">' + icon("print", 15) + ' Print the charts</button></div><div class="bd-cards mb-24" data-sheet="rentals">' + B.cards(d, ["units", "rent", "left", "ages"]) + "</div>";
     // I11: how late the unpaid rent is, and what each property earned on its price in the last year.
     html += '<section class="card card-pad mb-24"><h2>Each property</h2>' + table("", ["Property", "Units with a tenant", "Rent a month", "Received", "Late", "Spent", "Left after costs"], props.map(p => {
       const u = units.filter(x => x.property_id === p.id), mine = leases.filter(l => l.property_id === p.id), m = pmsMoneyFor([p.id]), late1 = pmsArrearsFor(mine);
@@ -18911,8 +18962,8 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     if (!deals.length) return P.empty("No commission yet", "When a sale reaches the Deed of Sale, its commission shows here.", navAllowed("transactions") ? '<button type="button" class="btn btn-ghost" data-office-open="page|sales">Open Sales</button>' : "");
     const rows = deals.map(t => { const c = commissionFor(t), p = comPayout(t), bad = c.split && !c.split.ok; return { id: t.id, status: p.status || "pending", title: t.title || t.ref || "Sale", side: C.money(c.gross), sub: "Closed " + officeWhen(COMX().closedOn(t) + "T00:00:00") + (t.agentName ? ", " + t.agentName : ""), flag: bad ? "The shares do not add up" : p.status === "paid" ? (p.paidAt ? "Paid " + officeWhen(p.paidAt) : "Paid") : "", late: bad }; });
     const groups = RECORDS.payGroups(rows), here = pick || deals.find(t => t.id === groups[0].rows[0].id);
-    const sum = st => C.money(rows.filter(r => r.status === st).reduce((x, r) => x + commissionFor(deals.find(t => t.id === r.id)).gross, 0));
-    return '<div class="office-sums-row">' + R.figures([["To approve", sum("pending"), RECORDS.plural(rows.filter(r => r.status === "pending").length, "sale")], ["Approved, to pay", sum("approved"), RECORDS.plural(rows.filter(r => r.status === "approved").length, "sale")], ["Paid", sum("paid"), RECORDS.plural(rows.filter(r => r.status === "paid").length, "sale")]]) + "</div>" +
+    const part = (st, name, c) => { const mine = rows.filter(r => r.status === st); return { name: name, value: mine.reduce((x, r) => x + commissionFor(deals.find(t => t.id === r.id)).gross, 0), note: RECORDS.plural(mine.length, "sale"), c: c }; };
+    return '<div class="ch office-pay">' + window.ESREALTY_CHARTS.painter({ esc: esc }).split([part("pending", "To approve", "o1"), part("approved", "Approved, to pay", "o2"), part("paid", "Paid", "o4")], n => C.money(n)) + "</div>" +
       P.split(R.rowList(groups, { open: "data-com-open", here: here.id, more: "data-rows-more", all: rowsShown }), comItemHTML(here), !!pick, here.title || "Commission");
   }
   function comItemHTML(t) {
@@ -18938,7 +18989,8 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const fold = (key, title, html) => P.fold(title, html, !!leadFolds[key], 'data-fold="' + key + '"');
     const office = roleIs("super-admin"), own = comOn() && !office && !!comShared.shares[currentUser.id];
     const whose = !comOn() ? "Used for every sale that has no shares of its own." : office ? "The office's shares. They count for every sale that has no shares of its own and whose broker set none." : own ? "Your own shares. They count for your sales that have no shares of their own." : "These are the office's shares. Change and save them to have your own.";
-    return '<div class="office-clients"><div id="com-results">' + comRowsHTML() + '</div><div class="office-below">' +
+    const months = closedTransactions().length ? boardPaint().cards(boardData(), ["earned"]) : "";
+    return '<div class="office-clients"><div id="com-results">' + comRowsHTML() + '</div><div class="office-below">' + (months ? fold("com-months", "Commission by month", months) : "") +
       fold("com-statement", "Statement for one person", commissionStatementCard()) +
       (can("commission.manage") ? fold("com-usual", "The usual shares", '<p class="dim">' + whose + ' The three shares must add up to 100%. A commission that is approved or paid keeps its numbers. When nobody referred the buyer, that share goes to the brokerage.</p><div class="grid grid-3">' +
         box("com-gross", "Commission on the price (%)", s.grossPct) + box("com-broker", "Brokerage share (%)", s.brokerShare) + box("com-agent", "Agent share (%)", s.agentShare) + box("com-referral", "Referral share (%)", s.referralShare) +
@@ -19071,18 +19123,12 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   }
   function adminResults() {
     loadTeamPerformance();
-    const P = clientsPaint(), R = recordsPaint(), sum = list => list.reduce((s, t) => s + C.num(t.price, 0), 0), closed = closedTransactions(), all = brokerageTransactions(), going = all.filter(t => closed.indexOf(t) < 0);
-    const leads = brokerageLeads().filter(l => l.status !== "lost" && l.status !== "closed").length, earned = closed.reduce((s, t) => s + commissionFor(t).gross, 0);
-    const unpaid = closed.filter(t => comPayout(t).status !== "paid").reduce((s, t) => s + commissionFor(t).gross, 0);
-    const stats = state.listingStats || {}, homes = brokerageListings().map(l => ({ id: l.id, title: l.title || "No name yet", seen: (stats[l.id] || {}).views || 0, asked: (stats[l.id] || {}).inquiries || 0 })).filter(h => h.seen || h.asked).sort((a, b) => b.seen - a.seen || b.asked - a.asked);
-    const steps = TX_STAGES.map((s, i) => { const list = all.filter(t => t.stage === s.value && !t.voided); return { name: RECORDS.STEPS[i] ? RECORDS.STEPS[i][1] : s.label, n: list.length, worth: sum(list) }; }), most = Math.max.apply(null, steps.map(s => s.worth).concat(1)), people = resultPeople();
-    return '<div class="office-clients office-results"><p class="office-lead-in" data-result>' + esc(DESK.resultWords({ closed: closed.length, active: going.length, leads: leads })) + ".</p>" +
-      R.figures([["Sold", C.money(sum(closed)), DESK.plural(closed.length, "sale")], ["On the way", C.money(sum(going)), DESK.plural(going.length, "sale")], ["Commission earned", C.money(earned), unpaid > 0 ? C.money(unpaid) + " not paid out yet" : ""], ["Open leads", String(leads), ""]]) +
-      '<div class="office-two"><section><h2>Where each sale is</h2>' + (all.length ? '<ul class="office-bars">' + steps.map(s => "<li><span>" + esc(s.name) + "</span><b>" + (s.n ? C.money(s.worth) : "None") + "</b>" + (s.n ? "<em>" + DESK.plural(s.n, "sale") + "</em>" : "") + '<i style="width:' + Math.round(s.worth / most * 100) + '%"></i></li>').join("") + "</ul>" : "<p>No sale is written yet.</p>") + "</section>" +
-      "<section><h2>Who sold what</h2>" + (people.length ? '<ol class="office-ranks">' + people.slice(0, 10).map(p => "<li><div><b>" + esc(p.name) + "</b><span>" + esc([DESK.plural(p.sales, "sale"), p.leads ? p.won + " of " + DESK.plural(p.leads, "lead") + " won" : "", p.homes ? DESK.plural(p.homes, "listing") : ""].filter(Boolean).join(", ")) + "</span></div><b>" + C.money(p.worth) + "</b></li>").join("") + "</ol>" : "<p>Names show here after the first closed sale.</p>") +
-        '<button type="button" class="office-more" data-tperf-refresh>Read again</button></section></div>' +
-      "<section><h2>Homes people look at most</h2>" + (homes.length ? '<ul class="office-bills">' + homes.slice(0, 5).map(h => "<li><div><b>" + esc(h.title) + "</b><span>Opened " + DESK.plural(h.seen, "time") + ", " + DESK.plural(h.asked, "person asked", "people asked") + '</span></div><button type="button" class="btn btn-ghost" data-office-open="listing|' + esc(h.id) + '">Open</button></li>').join("") + "</ul>" : "<p>No listing was opened on the website yet.</p>") + "</section>" +
-      pmsFold("result-from", "Where your leads come from", leadSourcesHTML()) + "</div>";
+    const d = boardData(), closed = closedTransactions().length, open = brokerageLeads().filter(l => l.status !== "lost" && l.status !== "closed").length;
+    d.people = resultPeople();
+    if (!boardTips) { boardTips = true; window.ESREALTY_CHARTS.bindTips(document); }
+    const paint = boardPaint(), sheet = paint.sheetOf(d, state.boardSheet);
+    return '<div class="office-clients office-results"><p class="office-lead-in" data-result>' + esc(DESK.resultWords({ closed: closed, active: brokerageTransactions().length - closed, leads: open })) + ".</p>" + paint.sheet(d, sheet) +
+      (sheet === "leads" ? pmsFold("result-from", "What each ad brought", leadSourcesHTML()) : "") + "</div>";
   }
   /* ---------- By developer: each developer, or agent when there is none, and what is still open ---------- */
   function devGroups() {

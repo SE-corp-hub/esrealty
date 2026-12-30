@@ -99,7 +99,7 @@ c("a missing row does not throw", typeof x.text === "string", x.text);
 c("groups: everything, leads, money, listings, people", A.GROUPS.map(g => g.key).join() === "all,leads,money,listings,people", A.GROUPS.map(g => g.key).join());
 c("everything means no filter", A.typesInGroup("all").length === 0);
 c("leads group has the four lead events", A.typesInGroup("leads").sort().join() === "lead_assigned,lead_created,lead_deleted,lead_status", A.typesInGroup("leads").join());
-c("money group has cash, deal and rent payment events", A.typesInGroup("money").length === 9, String(A.typesInGroup("money").length));
+c("money group has cash, deal, commission and rent payment events", A.typesInGroup("money").length === 13, String(A.typesInGroup("money").length));
 c("every known event belongs to a listed group", Object.keys(A.EVENT_GROUP).every(t => A.GROUPS.some(g => g.key === A.EVENT_GROUP[t])));
 
 // 4. Coverage: every event type written by the database or the listing function is known here

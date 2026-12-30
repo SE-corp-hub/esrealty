@@ -46,8 +46,8 @@ const h1 = () => { const h = qa("#content h1").find(seen); return h ? h.textCont
 
     /* ---- Today ---- */
     check("Today opens first, with the date and a count", h1() === "Today" && /thing/.test(q(".office-hero p").textContent), q(".office-hero p").textContent);
-    const rows = qa(".office-task");
-    check("the first thing to do is on the first screen", rows.length > 0 && rows[0].getBoundingClientRect().bottom < window.innerHeight, rows.length && rows[0].getBoundingClientRect().bottom);
+    const rows = qa(".office-task"), first = q(".deck-next");
+    check("the first thing to do is on the first screen", rows.length > 0 && first && first.getBoundingClientRect().bottom < window.innerHeight && first.querySelector("b").textContent === rows[0].querySelector("b").textContent, first && first.getBoundingClientRect().bottom);
     const order = qa(".office-group[data-level]").map(g => g.dataset.level).join();
     check("late, then today, then coming up", ["late,today,soon", "late,today", "today,soon"].includes(order), order);
     const waiting = qa('.office-group[data-level="late"] .office-task, .office-group[data-level="today"] .office-task').length;

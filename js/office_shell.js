@@ -274,15 +274,22 @@
         mine.map(function (t, i) { return taskRow(t, i >= SHOWN); }).join("") + "</ul>" +
         (mine.length > SHOWN ? '<button type="button" class="office-more" data-office-more>Show ' + (mine.length - SHOWN) + " more</button>" : "") + "</section>";
     }
-    /* figures: {label, value, note, open}. loading: a list that is still being fetched. */
+    /* figures: {label, value, note, open}. opts.board: {deck, cards} drawn by js/office_board.js; without it the page is the
+       plain list. waiting: a list that is still being fetched. */
     function today(list, figures, opts) {
       opts = opts || {};
-      return '<div class="office-today"><div class="hero office-hero"><div><h1>' + (fil ? "Ngayon" : "Today") + "</h1><p>" + esc(opts.date || "") + (opts.date ? ". " : "") + esc(opts.waiting && !list.length ? (fil ? "Kinukuha ang mga tala mo." : "Getting your records.") : opts.missing && !list.length ? "" : summary(list, opts.waiting || opts.missing)) + "</p></div></div>" +
-        (!list.length && opts.waiting ? '<div class="office-clear" role="status"><b>Getting your records…</b><span>What needs you today shows here in a moment.</span></div>'
+      var words = opts.waiting && !list.length ? (fil ? "Kinukuha ang mga tala mo." : "Getting your records.") : opts.missing && !list.length ? "" : summary(list, opts.waiting || opts.missing);
+      var body = (!list.length && opts.waiting ? '<div class="office-clear" role="status"><b>Getting your records…</b><span>What needs you today shows here in a moment.</span></div>'
           : !list.length && opts.missing ? '<div class="office-clear"><b>We cannot tell yet what needs you.</b><span>' + esc(opts.missing) + "</span></div>"
           : list.length ? group("late", "Late", list) + group("today", "Do today", list) + group("soon", "Coming up", list)
           : '<div class="office-clear">' + icon("check", 28) + "<b>You are all caught up.</b><span>New leads, late rent, follow-ups and renewals show here as they come.</span></div>") +
-        (opts.note ? '<p class="office-note">' + esc(opts.note) + "</p>" : "") +
+        (opts.note ? '<p class="office-note">' + esc(opts.note) + "</p>" : "");
+      if (opts.board) {
+        var cards = opts.board.cards || "";
+        return '<div class="office-today is-board' + (opts.arriving ? " is-arriving" : "") + '">' + opts.board.deck({ title: fil ? "Ngayon" : "Today", date: opts.date || "", words: words, next: list[0], adds: opts.adds, levels: ["late", "today", "soon"].map(function (l) { return list.filter(function (t) { return t.level === l; }).length; }) }) +
+          '<div class="bd-main' + (cards ? list.length < 5 ? " is-few" : "" : " is-one") + '"><div class="bd-tasks">' + body + "</div>" + (cards ? '<div class="bd-cards">' + cards + "</div>" : "") + "</div></div>";
+      }
+      return '<div class="office-today"><div class="hero office-hero"><div><h1>' + (fil ? "Ngayon" : "Today") + "</h1><p>" + esc(opts.date || "") + (opts.date ? ". " : "") + esc(words) + "</p></div></div>" + body +
         (figures.length ? '<section class="office-group"><h2>' + esc(opts.figuresTitle || "The numbers") + '</h2><div class="office-figures">' + figures.map(function (f) {
           return '<button type="button" class="office-figure" data-office-open="' + esc(f.open.join("|")) + '"><span>' + esc(f.label) + "</span><b>" + esc(f.value) + "</b><em>" + esc(f.note || "") + "</em></button>";
         }).join("") + "</div></section>" : "") + "</div>";
