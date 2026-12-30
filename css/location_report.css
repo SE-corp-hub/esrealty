@@ -157,7 +157,7 @@
 
 /* Pictures shared by the free numbers and the report: rings, tiles, thin bars, dots. */
 .lr-snap { display: grid; gap: 1rem; margin: 1rem 0 1.25rem; }
-@media (min-width: 720px) { .lr-snap { grid-template-columns: 20rem 1fr; align-items: start; } }
+@media (min-width: 720px) { .lr-snap { grid-template-columns: 20rem 1fr; align-items: start; } .lr-snap-light { grid-template-columns: 1fr; } }
 .lr-hero { margin: 0; display: grid; justify-items: center; gap: .25rem; }
 .lr-hero figcaption { text-align: center; font-weight: 600; color: var(--sf-ink-soft); line-height: 1.4; }
 .lr-rings { width: 100%; max-width: 23rem; height: auto; display: block; margin: 0 auto; }
@@ -1306,6 +1306,14 @@ ul.lr-chips li { padding: .3rem .7rem; border: 1px solid var(--sf-line); border-
 .lr-steps .done span { display: inline-flex; align-items: center; gap: .3rem; }
 .lr-steps .done span::before { content: ""; flex: none; width: .28rem; height: .5rem; margin: -.15rem .1rem 0 .1rem; border-right: 2px solid var(--sf-ok); border-bottom: 2px solid var(--sf-ok); transform: rotate(42deg); }
 @media (max-width: 379px) { .lr-steps .done span::before { display: none; } }
+/* The Filipino names of the steps are longer. */
+@media (max-width: 439px) { .lr[lang="fil"] .lr-steps .done span::before { display: none; } }
+@media (max-width: 349px) {
+  .lr[lang="fil"] .lr-steps { grid-auto-columns: minmax(0, 1fr); }
+  .lr[lang="fil"] .lr-steps li:not(.now) span { width: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .lr[lang="fil"] .lr-steps li:last-child span { justify-self: end; }
+}
+.lr-icons span b, .lr-addlist li span { min-width: 0; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .lr-dw-new, .lr-sheet[open], .lr-sheet[open]::backdrop, .lr-found, .lr-picked .lr-chosen, .lr-chips input:checked + span::after { animation: none; } }
 @media (min-width: 1000px) { .lr-yourstep > h1 { margin-bottom: 1.25rem; } }
 .lr-findin input::-webkit-search-cancel-button { -webkit-appearance: none; width: 1.1rem; height: 1.1rem; background: var(--sf-ink-mute); clip-path: polygon(12% 0, 50% 38%, 88% 0, 100% 12%, 62% 50%, 100% 88%, 88% 100%, 50% 62%, 12% 100%, 0 88%, 38% 50%, 0 12%); cursor: pointer; }

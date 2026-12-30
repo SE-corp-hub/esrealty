@@ -156,9 +156,14 @@
     listError = ""; lastLoad = Date.now();
     return call("GET", "/admin/orders").then(function (d) { list = d; }, function (e) { listError = e.message; }).then(draw);
   }
+  /* The list stands beside the open order: its row follows what was done here, without asking for the whole list. */
+  function freshRow(o) {
+    var row = o && ((list && list.orders) || []).filter(function (x) { return x.id === o.id; })[0];
+    if (row) Object.keys(row).forEach(function (k) { if (k in o) row[k] = o[k]; });
+  }
   function loadOne(id) {
     openId = id; one = null; checked = null; draft = ""; byHand = ""; refundWhy = ""; draw();
-    return call("GET", "/admin/orders/" + id).then(function (d) { if (openId === id) one = d; }, function (e) { toast(e.message, "err"); openId = ""; }).then(draw);
+    return call("GET", "/admin/orders/" + id).then(function (d) { if (openId === id) one = d; freshRow(d.order); }, function (e) { toast(e.message, "err"); openId = ""; }).then(draw);
   }
 
   function ready(flag, yes, no) { return '<span class="badge ' + (flag ? "green" : "gold") + '">' + esc(flag ? yes : no) + '</span>'; }

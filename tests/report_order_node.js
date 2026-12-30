@@ -214,7 +214,7 @@ function goodReport(orderNo) {
     c("an ordinary signed-in account cannot", r.status === 403);
     on();
     r = await call("GET", "/config");
-    c("config: on, with a ready-by time and the notice version", r.body.enabled === true && !!r.body.ready_by && r.body.notice_version === logic.PRIVACY_NOTICE_VERSION);
+    c("config: on, with a ready-by time and the notice version", r.body.enabled === true && !!r.body.ready_by && Date.parse(r.body.pay_by) > Date.now() && Date.parse(r.body.pay_by) < Date.now() + 864e5 && r.body.notice_version === logic.PRIVACY_NOTICE_VERSION);
     for (const [name, patch, re] of [["a pin outside the Philippines", { lat: 35.6, lon: 139.7 }, /Philippines/], ["no consent", { consent: false }, /privacy/], ["no contact", { contact: {} }, /email or a mobile/], ["a bad email", { contact: { email: "nope" } }, /email/], ["an idea check with no idea", { goal: { mode: "idea", ideas: [] } }, /idea/]]) {
       r = await call("POST", "/orders", Object.assign({}, GOOD_ORDER, patch));
       c("order refused: " + name, r.status === 400 && re.test(r.body.error), JSON.stringify(r));
@@ -405,7 +405,7 @@ function goodReport(orderNo) {
     c("quick: after twenty minutes without one the page stops promising it", r.body.quick_coming === false && r.body.status === "paid");
     order.paid_at = new Date().toISOString(); order.quick_note = "The data is too thin";
     r = await call("GET", "/orders/" + order.order_no, null, { "x-report-code": code });
-    c("quick: an order left to a person is not promised a quick report, and the reason stays inside", r.body.quick_coming === false && JSON.stringify(r.body).indexOf("too thin") === -1);
+    c("quick: an order left to a person is not promised a quick report, and the reason stays inside", r.body.quick_coming === false && r.body.quick_missed === true && JSON.stringify(r.body).indexOf("too thin") === -1);
   }
   {
     const { call, on, db, net } = setup({ GITHUB_DISPATCH_TOKEN: "github_pat_x" });
@@ -418,10 +418,12 @@ function goodReport(orderNo) {
     net.calls.length = 0;
     await call("POST", "/webhook/paymongo", ev, { "paymongo-signature": signed(ev) });
     r = await call("GET", "/orders/" + order.order_no, null, { "x-report-code": code });
-    c("quick: switched off, a payment starts no job and the page promises none", order.status === "paid" && !net.calls.some((x) => /api\.github\.com/.test(x.url)) && r.body.quick_coming === false);
+    c("quick: switched off, a payment starts no job and the page promises none", order.status === "paid" && !net.calls.some((x) => /api\.github\.com/.test(x.url)) && r.body.quick_coming === false && r.body.quick_missed === false);
     const en = logic.noticeText("paid", "en", { orderNo: "LR-ABCDEFGH", link: "https://x/#/report/a", readyBy: "6 PM, Dec 28", quick: true });
     const plain = logic.noticeText("paid", "en", { orderNo: "LR-ABCDEFGH", link: "https://x/#/report/a", readyBy: "6 PM, Dec 28" });
-    c("quick: the paid notice says a quick report comes first and when the checked one is due", /quick report appears at the link within a few minutes/.test(en.text) && /checked by a person will be ready by 6 PM, Dec 28/.test(en.sms) && !/quick/.test(plain.text) && /It will be ready by 6 PM/.test(plain.text));
+    const sum = logic.noticeText("paid", "en", { orderNo: "LR-ABCDEFGH", link: "https://x/#/report/a", readyBy: "6 PM, Dec 28", quick: true, paid: 129900 }), suma = logic.noticeText("paid", "fil", { orderNo: "LR-ABCDEFGH", link: "https://x/#/report/a", paid: 49900 });
+    c("the paid notice says what was paid, and the text message stays in plain letters", /your payment of \u20b11,299 for/.test(sum.text) && /is paid \(P1,299\)\./.test(sum.sms) && /bayad na \u20b1499 para/.test(suma.text) && /\(P499\)/.test(suma.sms) && /^[\x20-\x7e]+$/.test(sum.sms + suma.sms) && !/of undefined|\(P\)/.test(en.text + en.sms));
+    c("quick: the paid notice says a quick report comes first and when the checked one is due", /quick report usually appears at the link within a few minutes/.test(en.text) && /checked by a person will be ready by 6 PM, Dec 28/.test(en.sms) && !/quick/.test(plain.text) && /It will be ready by 6 PM/.test(plain.text));
   }
 
   /* 9. Late payment, method fallback, PayMongo down, quote, counters, notices */
@@ -666,6 +668,7 @@ function goodReport(orderNo) {
     c("paid before 2 PM: ready by 6 PM the same day", s1.dueMs === manila(2026, 12, 28, 18));
     c("paid after 2 PM: ready by 12 noon the next day", s2.dueMs === manila(2026, 12, 29, 12));
     c("a full day moves the promise to the next day", s3.dueMs === manila(2026, 12, 29, 18));
+    c("the promise says until when it holds: the cut-off, and after it midnight", logic.slotEnds(manila(2026, 12, 28, 9)) === manila(2026, 12, 28, 14) && logic.slotEnds(manila(2026, 12, 28, 14)) === manila(2026, 12, 28, 24) && logic.slotEnds(manila(2026, 12, 31, 23)) === manila(2027, 1, 1, 0));
     const body = '{"a":1}', t = String(Math.floor(Date.now() / 1000));
     const good = await logic.verifyPaymongoSignature(signed(body, { t, live: true }), body, WEBHOOK_SECRET, Number(t));
     const tampered = await logic.verifyPaymongoSignature(signed(body, { t }), body + " ", WEBHOOK_SECRET, Number(t));

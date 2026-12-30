@@ -17,9 +17,9 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     const text = s => ((q(s) || {}).textContent || "").replace(/\s+/g, " ").trim();
     const NO = "LR-TEST0001", CODE = "Ab3_".repeat(10) + "xyz", ID = "11111111-2222-3333-4444-555555555555", HERE = "#/report/" + NO + "." + CODE;
     const saved = () => JSON.parse(localStorage.getItem("esrealty_lr_form_v1") || "{}");
-    let signal = false, price = 99900, sends = { email: true, sms: true }, answer = null, refuse = true;
+    let signal = false, readyBy = "2026-12-26T10:00:00.000Z", payBy = null, price = 99900, sends = { email: true, sms: true }, answer = null, refuse = true;
     const o = { order_no: NO, status: "awaiting_payment", product: "location-business-report", price_centavos: 99900, lat: 13.7925, lon: 121.0085, place: { town: "Bauan", province: "Batangas" }, goal: { mode: "best", ideas: [] }, lot: { sqm: "350" }, facts: {}, shops: [], lang: "en",
-      ready_by: "2026-12-26T10:00:00.000Z", created_at: "2026-12-26T04:58:00.000Z", report: null, report_version: 0, current_price_centavos: 99900, quick: null, quick_coming: false, quick_again: false, pay_asked: false, late: false, refund_asked: false, refund_state: null, refund_link: null, sent_to: "an***@example.com" };
+      ready_by: "2026-12-26T10:00:00.000Z", created_at: "2026-12-26T04:58:00.000Z", report: null, report_version: 0, quick: null, quick_coming: false, quick_again: false, pay_asked: false, late: false, refund_asked: false, refund_state: null, refund_link: null, sent_to: "an***@example.com" };
     const AREAS = { v: 1, release: "2026-12-16.0", made: "2026-12-27", borders: "test", lat0: 4, lon0: 116, step: 0.0025, towns: [["Batangas", "Bauan", [["Poblacion IV", 13.7925, 121.0085, [3916, 2002, 3, 3917, 2002, 3]], ["San Teodoro", 13.826, 121.003, [3930, 2000, 3]]]]] };
     window.fetch = function (url, init) {
       const u = new URL(String(url), location.href), method = (init && init.method) || "GET";
@@ -29,7 +29,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
       const path = u.pathname.replace(/^.*\/report-order/, ""), body = init && init.body ? JSON.parse(init.body) : null;
       if (!signal) return Promise.reject(new TypeError("Failed to fetch"));
       sent.push({ method, path, body, headers: (init && init.headers) || {} });
-      if (path === "/config") return reply(200, { enabled: true, paused: false, price_centavos: price, ready_by: "2026-12-26T10:00:00.000Z", seller: { name: "SEA ESTATES" }, notice_version: "2026-12-26", methods: ["qrph"], quick: true, sends });
+      if (path === "/config") return reply(200, { enabled: true, paused: false, price_centavos: price, ready_by: readyBy, pay_by: payBy, seller: { name: "SEA ESTATES" }, notice_version: "2026-12-26", methods: ["qrph"], quick: true, sends });
       if (path === "/orders" && method === "POST") { if (answer) { const a = answer; answer = null; return reply(a[0], a[1]); } return reply(201, { ok: true, order_no: NO, code: CODE, checkout_url: location.origin + location.pathname + HERE, price_centavos: price }); }
       if (/^\/orders\/LR-TEST000\d$/.test(path) && method === "GET") return reply(200, JSON.parse(JSON.stringify(o)));
       if (path === "/orders/" + NO + "/refund") { o.refund_asked = true; return reply(200, { ok: true }); }
@@ -68,6 +68,20 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     location.hash = "#/location-report?step=6"; await until(() => q("[data-lr-paybtn]") && !q("[data-lr-paybtn]").disabled);
     chk("with the answers right, Pay works, with the price on it", /999/.test(text("[data-lr-paybtn]")) && !q("[data-lr-pay] [data-lr-retry]"), text("[data-lr-paybtn]"));
     chk("every spot on the list gets the quick report first, about five minutes after paying", /about 5 minutes after you pay/.test(text(".lr-next")) && /Checked report/.test(text(".lr-next")), text(".lr-next"));
+
+    /* ---- the page stayed open past the cut-off ---- */
+    {
+      const realNow = Date.now, asked = () => sent.filter(s => s.path === "/config").length, was = asked();
+      q('[data-lr-pay] [name="email"]').value = "ana@example.com";
+      document.dispatchEvent(new Event("visibilitychange")); await wait(150);
+      chk("the order desk is not asked again at every glance", asked() === was && /6 PM/.test(text(".lr-next")), text(".lr-next"));
+      readyBy = "2026-12-27T04:00:00.000Z"; payBy = new Date(realNow() + 41 * 60000).toISOString();
+      Date.now = () => realNow() + 11 * 60000;
+      document.dispatchEvent(new Event("visibilitychange")); await until(() => /noon/.test(text(".lr-next")));
+      chk("a page left open asks again: the promised time is the new one, and what was typed stays", asked() === was + 1 && !/6 PM/.test(text(".lr-next")) && q('[data-lr-pay] [name="email"]').value === "ana@example.com", asked() - was + " " + text(".lr-next"));
+      chk("near the cut-off the page says until when that time holds", /if you pay before \d+ (AM|PM|noon|midnight)/.test(text(".lr-next")), text(".lr-next"));
+      Date.now = realNow;
+    }
 
     /* ---- pay: price, contact, an order paid elsewhere ---- */
     const pay = () => q("[data-lr-pay]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
@@ -108,13 +122,16 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
 
     /* ---- the order's page: no signal, wrong contact, late, refund ---- */
     location.hash = "#/report"; await until(() => q("[data-lr-resend]"));
-    signal = false; o.status = "paid"; o.late = true; location.hash = HERE.replace("TEST0001", "TEST0002"); await until(() => q("[data-lr-retry]")); // an order this page has not read yet
+    signal = false; o.status = "paid"; o.late = true; o.can_add_facts = true; o.quick_missed = true; location.hash = HERE.replace("TEST0001", "TEST0002"); await until(() => q("[data-lr-retry]")); // an order this page has not read yet
     chk("the order's page without a signal: the order is safe, and there is a way to try again", /Your order is safe/.test(text("[data-lr]")) && !q("[data-lr-resend]"), text("[data-lr]"));
     signal = true; q("[data-lr-retry]").click(); await until(() => q("[data-lr-refund]"));
     chk("Try again opens it", !!q("[data-lr-refund]"));
+    chk("a quick report that cannot be made is said, not left silent", /quick report could not be made by itself/.test(text("[data-lr]")), text("[data-lr]"));
+    chk("while the order waits, details can still be added", !!q("[data-lr-facts]"));
     chk("a late report: the page says sorry, keeps no old promise and offers the money back", /Your report is late/.test(text(".lr-late")) && !/ready by/.test(text("[data-lr]")), text(".lr-late"));
     q("[data-lr-refund]").click(); await until(() => /We got your request/.test(text(".lr-late")));
     chk("one tap asks for it, with the private code", sent.some(s => /\/refund$/.test(s.path) && s.headers["x-report-code"] === CODE) && !q("[data-lr-refund]"));
+    chk("who asked for the money back is not asked for more details", !q("[data-lr-facts]"));
     chk("the page shows where the link went, half hidden, and lets the customer put it right", /an\*\*\*@example\.com/.test(text(".lr-reach summary")) && q(".lr-reach").open === false, text(".lr-reach summary"));
     q(".lr-reach").open = true; q('[data-lr-contact] [name="email"]').value = "right@example.com"; q("[data-lr-contact]").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await until(() => /ri\*\*\*/.test(text(".lr-reach summary")));
@@ -128,6 +145,9 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     location.hash = HERE.replace("TEST0001", "TEST0003"); await until(() => q("[data-lr-payagain]"));
     q("[data-lr-payagain]").click(); await until(() => text("[data-lr-payagain-status]"));
     chk("the server's messages are read in Filipino too", /Hindi sumasagot ang PayMongo/.test(text("[data-lr-payagain-status]")), text("[data-lr-payagain-status]"));
+    chk("the page tells a screen reader that it is in Filipino", !!q('[data-lr][lang="fil"]'));
+    location.hash = "#/location-report?step=1"; await until(() => q(".lr-steps"));
+    { const bar = q(".lr-steps"), end = bar.parentElement.getBoundingClientRect().right + 1, out = [...bar.querySelectorAll("li span")].filter(x => x.getBoundingClientRect().right > end); chk("the longer Filipino names of the steps stay inside the page", !out.length, out.map(x => x.textContent).join(", ")); }
     q("[data-sf-lang]").click(); await wait(100);
 
     /* ---- staff ---- */
@@ -148,6 +168,8 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     await until(() => /Refunded/.test(text("[data-ro-root] .badge")), 8000);
     const byHand = sent.filter(s => /\/admin\/.*\/refund$/.test(s.path));
     chk("recorded as sent back by hand", byHand.length === 2 && byHand[0].body.by_hand === false && byHand[1].body.by_hand === true && /Refunded/.test(root()), JSON.stringify(byHand.map(x => x.body)));
+    await until(() => /refunded/i.test(text("[data-ro-open]")), 3000);
+    chk("the row in the list beside it follows at once", /refunded/i.test(text("[data-ro-open]")) && !/Wants the money back/.test(text("[data-ro-open]")), text("[data-ro-open]"));
   } catch (e) {
     chk("test ran without error", false, String(e && e.stack || e));
   } finally {

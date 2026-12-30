@@ -799,7 +799,47 @@
     "Tell us the business idea to check": "Sabihin ang ideya ng negosyo na titingnan",
     "The mobile number looks wrong. Write it like 0917 123 4567": "Mukhang mali ang numero ng mobile. Isulat nang ganito: 0917 123 4567",
     "Give an email or a mobile number so we can send the report link": "Magbigay ng email o numero ng mobile para maipadala namin ang link ng report",
-    "Add your email too. We cannot send a text to a number outside the Philippines": "Ilagay din ang email mo. Hindi kami makapag-text sa numerong nasa labas ng Pilipinas"
+    "Add your email too. We cannot send a text to a number outside the Philippines": "Ilagay din ang email mo. Hindi kami makapag-text sa numerong nasa labas ng Pilipinas",
+    // The names of the businesses (NOUN in js/location_idea.js), without an article. A name that Filipinos use in English stays.
+    "if you pay before {hour}": "kung magbabayad ka bago mag-{hour}",
+    "The quick report could not be made by itself for this spot. A person prepares your report.": "Hindi nagawa nang awtomatiko ang mabilis na report para sa puwestong ito. Tao ang gagawa ng report mo.",
+    "a food stall": "food stall",
+    "a fruit and vegetable stand": "tindahan ng prutas at gulay",
+    "a tailoring shop": "patahian",
+    "a convenience store or minimart": "convenience store o minimart",
+    "a meat, frozen goods or rice store": "tindahan ng karne, frozen goods o bigas",
+    "a bakery": "panaderya",
+    "a pharmacy": "botika",
+    "a salon or barber shop": "salon o barber shop",
+    "a printing or computer shop": "printing o computer shop",
+    "a tutorial or daycare centre": "tutorial o daycare center",
+    "an apartment or boarding house": "apartment o boarding house",
+    "an eatery": "kainan o karinderya",
+    "a milk tea or drinks shop": "tindahan ng milk tea o inumin",
+    "a clothing or shoe store": "tindahan ng damit o sapatos",
+    "a phone and gadget store": "tindahan ng cellphone at gadget",
+    "a furniture or appliance store": "tindahan ng muwebles o appliance",
+    "a pawnshop or lending office": "sanglaan o pautangan",
+    "a courier or cargo branch": "sangay ng courier o cargo",
+    "a medical clinic or laboratory": "klinika o laboratoryo",
+    "a spa or massage shop": "spa o masahe",
+    "a pet shop or vet clinic": "pet shop o vet clinic",
+    "a private school": "pribadong paaralan",
+    "a car or motorcycle dealer": "bilihan ng kotse o motor",
+    "a car or motorcycle repair shop": "talyer ng kotse o motor",
+    "a car or motorcycle parts store": "tindahan ng piyesa ng kotse o motor",
+    "a private pool or resort": "private pool o resort",
+    "a hotel or inn": "hotel o inn",
+    "a vacation rental or campsite": "paupahang bakasyunan o campsite",
+    "an amusement place": "pasyalan o libangan",
+    "a hospital": "ospital",
+    "a funeral home or memorial park": "punerarya o memorial park",
+    "a farm that takes visitors": "farm na may bisita",
+    "a storage space or warehouse": "storage o bodega",
+    "an agri supply or feeds store": "tindahan ng agri supply o feeds",
+    "a small factory": "maliit na pagawaan",
+    "a construction or contractor office": "opisina ng kontratista",
+    "a real estate office": "opisina ng real estate",
   };
   function lang() { return X && X.lang() === "fil" ? "fil" : "en"; }
   function T(text, vars) {
@@ -828,6 +868,12 @@
     var fil = lang() === "fil";
     return hour + (sameDay ? (fil ? " ngayong araw" : " today") : isTomorrow ? (fil ? " bukas" : " tomorrow") : ", " + months[t.getUTCMonth()] + " " + t.getUTCDate()) +
       (new Date(ms).getTimezoneOffset() === -480 ? "" : fil ? " (oras sa Pilipinas)" : " (Philippine time)");
+  }
+  /* Near the cut-off the promised time holds only for who pays before it: the payment page stays open for an hour. */
+  function payBefore() {
+    var ends = Date.parse((config && config.pay_by) || "") || 0, left = ends - Date.now(); if (!(left > 0 && left < 2 * 3600000)) return "";
+    var h = new Date(ends + 8 * 3600000).getUTCHours();
+    return ", " + E("if you pay before {hour}", { hour: h === 0 ? "12 midnight" : h === 12 ? "12 noon" : h < 12 ? h + " AM" : (h - 12) + " PM" });
   }
   function store(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage is optional */ } }
   function read(key, fallback) { try { var v = JSON.parse(localStorage.getItem(key) || "null"); return v == null ? fallback : v; } catch (e) { return fallback; } }
@@ -878,6 +924,21 @@
     call("GET", "/config").then(function (c) { config = c; return c.enabled ? "" : staffToken(); })
       .then(function (token) { preview = !!token; configState = "ready"; }, function () { configState = "error"; retryLater(); })
       .then(function () { if (configState === "ready") { loadWide(); if (areas && form.light) settle(); } if (configState !== was) redraw(); });
+  }
+  /* A page can stay open for hours. The promised time moves on at the cut-off (`pay_by`), and a price or the switch may
+   * change, so the desk is asked again when that moment has passed or its answer is ten minutes old. What somebody
+   * typed stays (redraw), and without an answer the page stays as it is. */
+  var freshTimer = null;
+  function freshConfig() {
+    if (configState !== "ready" || !config || !root || !root.isConnected || !routeNow || routeNow.path !== "location-report") return;
+    var ends = Date.parse(config.pay_by || "") || 0, now = Date.now(), old = now - configAt;
+    clearTimeout(freshTimer); if (ends > now) freshTimer = setTimeout(freshConfig, Math.min(ends - now + 2000, 3600000));
+    if (old < 600000 && !(ends && ends < now && configAt < ends)) return;
+    configAt = now; var was = JSON.stringify(config);
+    call("GET", "/config").then(function (c) {
+      if (JSON.stringify(c) === was) return;
+      return (c.enabled ? Promise.resolve("") : staffToken()).then(function (token) { config = c; preview = !!token; loadWide(); if (areas && form.light) settle(); redraw(); });
+    }).catch(function () {});
   }
   function loadSnapshot(now) {
     if (snapState === "loading" || snapState === "ready" || (snapState === "error" && !now && Date.now() - snapAt < 9000)) return;
@@ -996,6 +1057,7 @@
     window.addEventListener("online", retryNow);
     // Back from the payment page the browser may show this page as it was left, with a grey button that says "Opening".
     window.addEventListener("pageshow", function (ev) { if (ev.persisted) redraw(); });
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) freshConfig(); });
   }
   function retryButton() { return '<button type="button" class="lr-btn lr-btn-primary" data-lr-retry>' + E("Try again") + '</button>'; }
   /* Why nothing can be ordered right now, in one line. */
@@ -1497,7 +1559,7 @@
     var facts = !b[5] ? "" : '<li class="lr-tile" data-lr-in>' + ico("people") + '<b data-lr-count="' + b[5] + '">' + esc(num(b[5])) + '</b><span>' + E("people within 1 km of where most of {place} lives", { place: b[0] }) + '</span></li>' +
       '<li class="lr-tile" data-lr-in>' + ico("shop") + '<b data-lr-count="' + b[6] + '">' + esc(num(b[6])) + '</b><span>' + E(b[6] === 1 ? "kind of small business with enough people there" : "kinds of small business with enough people there") + '</span>' +
       (b[7] ? '<small>' + E(b[7] === 1 ? "One more is on the low side." : "{n} more are on the low side.", { n: b[7] }) + '</small>' : "") + '</li>';
-    return '<div class="lr-snap"><ul class="lr-tiles">' + facts + '<li class="lr-tile lr-tile-wide lr-strength">' + ico("signal") + '<h3>' + E("Our map of shops is thin here") + ' ' + dots(1) + '</h3><small>' +
+    return '<div class="lr-snap lr-snap-light"><ul class="lr-tiles">' + facts + '<li class="lr-tile lr-tile-wide lr-strength">' + ico("signal") + '<h3>' + E("Our map of shops is thin here") + ' ' + dots(1) + '</h3><small>' +
       E("So this spot gets the lighter report. It sorts businesses by the people who live within a walk, and it does not compare the shops nearby.") + '</small></li></ul>' +
       (facts ? '<p class="lr-fine">' + E("Counted where most of the barangay lives. Your report counts from your pin.") + '</p>' : "") + '</div>';
   }
@@ -1942,7 +2004,7 @@
     var seller = config && config.seller && config.seller.name ? '<p class="lr-fine">' + E("Sold by") + ' ' + esc(config.seller.name) + (config.seller.address ? ", " + esc(config.seller.address) : "") + (config.seller.tin ? ". TIN " + esc(config.seller.tin) : "") + '</p>' : "";
     var fast = !!(config && config.quick);
     var next = [["wallet", E("You pay"), "QR Ph, GCash, Maya, " + E("Card")]].concat(fast ? [["clock", E("Quick report"), E("about 5 minutes after you pay")]] : [])
-      .concat(config && config.ready_by ? [["check", E(fast ? "Checked report" : "Ready"), E("by {time}", { time: manilaTime(config.ready_by) })]] : []);
+      .concat(config && config.ready_by ? [["check", E(fast ? "Checked report" : "Ready"), E("by {time}", { time: manilaTime(config.ready_by) }) + payBefore()]] : []);
     var after = '<h2>' + E("What happens next") + '</h2><ol class="lr-next">' + next.map(function (x) { return '<li>' + ico(x[0]) + '<span><b>' + x[1] + '</b><small>' + x[2] + '</small></span></li>'; }).join("") + '</ol>' +
       '<ul class="lr-promises">' + (fast ? '<li>' + ico("check") + '<span>' + E("The quick report is automatic. The report checked by a person is the final one, and it may change the answer.") + '</span></li>' : "") + '<li>' + ico("check") + '<span>' + E(lightNow() ? "Full refund if no report can be made for this spot or the report is late." : "Full refund if the data is too thin or the report is late.") + '</span></li>' +
       '<li>' + ico("check") + '<span>' + E("A wrong detail is corrected free.") + '</span></li></ul>' +
@@ -2058,7 +2120,7 @@
     return m ? { no: m[1], code: m[2] } : null;
   }
   /* What makes the page worth drawing again when an answer comes. The reports themselves are known by their number and time. */
-  function lookOf(o) { return [o.status, o.report_version, !!o.quick, o.quick_coming, o.quick_again, o.quick_at, o.can_change_pin, o.lat, o.lon, o.ready_by, o.late, o.refund_asked, o.refund_state, o.pay_asked, o.sent_to].join("|"); }
+  function lookOf(o) { return [o.status, o.report_version, !!o.quick, o.quick_coming, o.quick_missed, o.quick_again, o.quick_at, o.can_change_pin, o.lat, o.lon, o.ready_by, o.late, o.refund_asked, o.refund_state, o.pay_asked, o.sent_to].join("|"); }
   var orderAt = 0;
   function loadOrder(k, quiet) {
     if (!quiet) { orderState = "loading"; order = null; }
@@ -2164,9 +2226,9 @@
     // Where it is, what is happening now, then when the checked one comes.
     return '<section class="lr-step lr-waiting">' + spotMap(o.lat, o.lon, { h: 190 }) + '<h1>' + E("We are preparing your report") + '</h1>' +
       '<p class="lr-where">' + ico("pin") + '<span>' + esc(placeLabel(o.place || {}) || (o.place || {}).label || "") + '<small>' + E("Your order {no}", { no: o.order_no }) + '</small></span></p>' + lateBox(o) +
-      (o.quick_coming ? '<div class="lr-quickwait" role="status"><span class="lr-pulse" aria-hidden="true"></span><p><b>' + E("Your quick report is being made.") + '</b> ' + E("It usually takes about 5 minutes. This page shows it by itself.") + '</p></div>' : "") + statusLine(o) +
+      (o.quick_coming ? '<div class="lr-quickwait" role="status"><span class="lr-pulse" aria-hidden="true"></span><p><b>' + E("Your quick report is being made.") + '</b> ' + E("It usually takes about 5 minutes. This page shows it by itself.") + '</p></div>' : o.quick_missed ? '<p class="lr-note">' + E("The quick report could not be made by itself for this spot. A person prepares your report.") + '</p>' : "") + statusLine(o) +
       (o.ready_by && !o.late ? '<p class="lr-eta">' + ico("clock") + '<span>' + E(o.quick_coming ? "The report checked by a person will be ready by {time}." : "Your report will be ready by {time}.", { time: manilaTime(o.ready_by) }) + '</span></p>' : "") +
-      linkBox(o) + (o.can_add_facts ? waitForm(o) : "") + '</section>';
+      linkBox(o) + (o.can_add_facts && !o.refund_asked ? waitForm(o) : "") + '</section>';
   }
 
   /* The quick report: the same page as the checked one, under a notice that says what it is. */
@@ -2177,7 +2239,7 @@
       '<p>' + E("Made automatically from the map a few minutes after you paid. A person has not checked it yet.") + ' ' + E("The checked report is the final one, and it may change the answer.") + '</p>' + statusLine(o) +
       (notes.length ? '<h3>' + E("What the quick report left out") + '</h3>' + list(notes) : "") + '</details>' +
       reportPage(o.quick, o, false, true) + shopForm(o, o.quick) +
-      '<section class="lr-step lr-quick-after">' + linkBox(o) + (o.can_add_facts ? waitForm(o) : "") + '</section>';
+      '<section class="lr-step lr-quick-after">' + linkBox(o) + (o.can_add_facts && !o.refund_asked ? waitForm(o) : "") + '</section>';
   }
 
   /* Which shops were left out or added, and how many of the rest may have closed. */
@@ -2412,7 +2474,7 @@
   function wire() {
     var r = routeNow, step = r.params.get("step") || "1";
     if (r.path === "location-report") {
-      loadConfig(); loadSnapshot(); loadAreas(); loadWide();
+      loadConfig(); loadSnapshot(); loadAreas(); loadWide(); freshConfig();
       if (step !== "1") loadIdea();
       if (step === "5" || step === "6") { loadShops(); paintChecks(); }
       map = null;
@@ -2685,7 +2747,7 @@
       kept = root && root.isConnected && at(route) === at(routeNow) ? capture() : null;
       var moving = route.path === "location-report" && route.params.get("change");
       if (moving && !swap) { swap = form; form = blank(); } else if (!moving && swap) { form = swap; swap = null; }
-      ensureCss(); routeNow = route; return '<div class="lr" data-lr>' + inner() + '</div>';
+      ensureCss(); routeNow = route; return '<div class="lr" data-lr' + (lang() === "fil" ? ' lang="fil"' : "") + '>' + inner() + '</div>';
     },
     bind: function (el, route) {
       if (!el) return;

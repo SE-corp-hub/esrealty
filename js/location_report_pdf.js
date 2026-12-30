@@ -115,7 +115,7 @@
            * first exhibit needs, so a headline never sits alone at the foot of a page. */
           function section(s, min) {
             if (y < TOP - 4) y -= tight ? 12 : 18;
-            need((min || 120) + 40);
+            need((min || 120) + 40 + (wrap(s, B, 15, W - 2 * M).length - 1) * 18.75);
             page.drawRectangle({ x: M, y: y - 3, width: 26, height: 3, color: accent }); y -= 12;
             text(s, { bold: true, size: 15, lh: 1.25, after: 8 });
           }
@@ -167,6 +167,8 @@
             if (o.caption) { y -= 5; note(o.caption); } else y -= 8;
             return total;
           }
+          /* A headline and its table: the headline asks for the height the table really has. */
+          function sectionTable(s, cols, rows, opt) { section(s, Math.min(BODY - 60, table(cols, rows, opt, "height"))); table(cols, rows, opt); }
           /* Pictures: a rounded bar, a tick, and the score dial (an arc of three quarters of a circle). */
           function bar(x, yy, w, frac, color, from) {
             var h = 5, f = Math.max(0, Math.min(1, frac || 0)), a = Math.max(0, Math.min(f, from || 0));
@@ -267,8 +269,7 @@
           function moneyPart() {
             var all = S.sideBySide(r, no, lot), known = all.filter(function (x) { return x.low; }), scale = known.length ? S.tens(known) : null;
             var b = S.bizOf(r, no), i = S.inputsOf(r, no, lot, b), c = C.calc(i, b), m = C.money(i), plan = c.cases[1], risk = C.risks(r, b, i, lot), P = function (v) { return S.peso(v); }, own = (my.calc || {})[b.name], back = function (x) { return c.partial ? "" : x.left > 0 ? "Money back " + S.months(x).toLowerCase() : "The money does not come back"; };
-            section("What it takes to start, and what you risk", 40 + all.length * 26);
-            table([{ label: "Business", w: 130, bold: true }, { label: "", w: full - 430 }, { label: "Startup cost", w: 130, align: "r" }, { label: "Covers its bills at", w: 115, align: "r" }, { label: "Risk", w: 55, align: "r" }],
+            sectionTable("What it takes to start, and what you risk", [{ label: "Business", w: 130, bold: true }, { label: "", w: full - 430 }, { label: "Startup cost", w: 130, align: "r" }, { label: "Covers its bills at", w: 115, align: "r" }, { label: "Risk", w: 55, align: "r" }],
               all.map(function (x) { return [nice(x.name), { bar: x.low ? Math.max(0.02, scale.at(x.high)) : 0, from: x.low ? scale.at(x.low) : 0 }, x.cost, x.possible ? x.even : "Not at this price", levelText(x.level)]; }),
               { title: "Cost and risk of each business", caption: (scale ? "The bars run from " + P(scale.ticks[0]) + " to " + P(scale.ticks[scale.ticks.length - 1]) + "; each step is ten times the one before. " : "") + "Sales and risk use the calculator's example figures" + (own ? ", and your own for " + nice(b.name).toLowerCase() : "") + "." });
 
@@ -532,7 +533,7 @@
             table(cols, rows, { top: 0, title: "The businesses by the people within a walk", caption: "People here: those living within the distance shown. Usual for one: the people a shop of this kind usually has around it in places like this. On our map: the shops our map holds (list: a government licence list as well; about: the likely number). Our map misses shops here, so nothing is compared. Map release " + clean(a.map_release) + "." });
           }
           /* The count sheet: what to count on foot, with a box for each number. */
-          function countSheet() {
+          function countSheet(ask) {
             var all = r.count_sheet || []; if (!all.length) return;
             var cols = [{ label: "Business", w: 176, bold: true }, { label: "Walk", w: 48, align: "r" }, { label: "People here", w: 62, align: "r" }, { label: "Usual for one", w: 66, align: "r" }, { label: "Known", w: 78, align: "r" }, { label: "  Your count", w: 69.28 }];
             var rows = all.map(function (x) { return [nice(x.name) + (x.level === 1 ? " *" : ""), reach(x.radius_km), num(x.people_here), num(x.people_typical), x.from === "likely" ? "about " + num(x.likely) : num(x.here) + (x.from === "list" ? " (list)" : " on our map"), "  ________"]; });
@@ -547,6 +548,7 @@
               if (h <= BODY) fits = h;
               return fits;
             });
+            if (ask) return !fits || y - fits >= FOOT + 8;
             if (fits) need(fits); else { delete opt.pad; need(Math.min(rows.length, 6) * 20.8 + 110); }
             sub("Count sheet");
             text(lead, { size: 10, color: mute, after: 6 });
@@ -576,7 +578,7 @@
           var cells = S ? S.peopleCells((r.scene || {}).people) : [], near = (maps || {}).near, nearBy = near ? near.half_m : 1150;
           if (pics.photo || (maps && (maps.close || near))) {
             // The photo follows the comparison when the page has room for it.
-            if (!IN || y - FOOT < (pics.photo ? 390 : 330)) newPage(); section("See the location", 200);
+            if (!IN || y - FOOT < (pics.photo ? 390 : 330)) newPage(); section("See the location", pics.photo ? 200 : (full - 16) / 2 + 36); // two maps side by side, or the photo
             if (pics.photo) {
               var ph = S.photoOf(r);
               var pt = Math.min(300, y - FOOT - 44);
@@ -653,8 +655,8 @@
           var inFloor = S && D ? D.floorOf(lot) : null, floors = inFloor ? D.floorRows(r, lot) : [];
           if (inFloor) {
             var most = floors.reduce(function (t, x) { return x.why === "ground" ? t : Math.max(t, x.usual); }, inFloor.sqm), noRoom = D.kinds(lot).no;
-            section(D.floorHead(lot), 60 + floors.length * 20);
-            if (floors.length) table([{ label: "Business", w: 150, bold: true }, { label: "", w: full - 400 }, { label: "Smallest", w: 70, align: "r" }, { label: "Usual", w: 70, align: "r" }, { label: "In your space", w: 110, align: "r" }],
+            if (!floors.length) section(D.floorHead(lot), 60);
+            else sectionTable(D.floorHead(lot), [{ label: "Business", w: 150, bold: true }, { label: "", w: full - 400 }, { label: "Smallest", w: 70, align: "r" }, { label: "Usual", w: 70, align: "r" }, { label: "In your space", w: 110, align: "r" }],
               floors.map(function (x) { return [nice(x.key) + (x.asked ? " (your idea)" : ""), { bar: x.why === "ground" ? 0 : x.usual / most, color: x.level === 0 ? grey : accent }, D.say(x.least), D.say(x.usual), x.why === "ground" ? "Needs open ground" : { text: ["Too big", "Tight", "Fits"][x.level] || "-", color: [bad, ink, ok][x.level] || ink, bold: true }]; }),
               { title: "Floor space each business takes", caption: "Your space: " + D.roomText(lot) + ". Space: published shop and fit-out sizes where they exist, else our estimate. This checks space only, not which use is best." });
             if (noRoom.length) text("No room here for: " + noRoom.map(function (q) { return nice(q).toLowerCase(); }).join(", ") + ".", { size: 9.5, color: mute, after: 8 });
@@ -693,7 +695,8 @@
           section(Hd.biz, 200);
           text((lighter ? "This lighter report sorts businesses by the people who live within a walk. It does not compare the shops nearby: count them on foot with the count sheet that follows." : "A business ranks high when few like it are nearby and families nearby spend enough on it.") + (SH && bizAll.some(function (b) { return b.may_close; }) ? " " + SH.SLOW : ""), { size: 10, color: mute, after: 8 });
           if (bizAll.length && !cmpDone) compare();
-          if (lighter) countSheet();
+          // Where the sheet needs a page of its own, the businesses come first: no page holds a headline and one line.
+          var sheetNow = lighter && (!cmpDone || countSheet(true)); if (sheetNow) countSheet();
           bizAll.forEach(function (b, i) {
             var rivals = (b.rivals || []).slice(0, 8).map(function (x, k) { return (S && S.spot(x.at) ? (k + 1) + ". " : "") + (clean(x.name).trim() || "(name not in Latin letters)") + " " + x.km + " km" + (x.rating ? " (rated " + x.rating + ")" : "") + (SH && SH.tag(x) ? " (" + SH.tag(x) + ")" : ""); }).join("; ");
             var known = SH ? clean(SH.lines(b, true).join(" ")).trim() : "";
@@ -733,6 +736,7 @@
             if (costs) text("Costs we assumed: " + costs, { size: 9.5, indent: 24, color: mute, after: 1 });
             y -= tight ? 3 : 6; if (i < bizAll.length - 1) page.drawLine({ start: { x: M, y: y }, end: { x: W - M, y: y }, thickness: 0.4, color: line }); y -= tight ? 5 : 8;
           });
+          if (lighter && !sheetNow) countSheet();
 
           /* Where the rivals stand: a large map of the customer's own idea (or the best one), its rivals
            * listed beside it, and the other businesses as small maps under it. */
@@ -794,8 +798,7 @@
 
           var D = window.ESREALTY_LR_DEMAND || null, dRows = S && D ? S.demandRows(r, no, lot) : [];
           if (dRows.length) {
-            section(D.head(dRows, nice), Math.min(BODY - 60, 110 + dRows.length * 24));
-            table([{ label: "Business", w: full - 5 * 76, bold: true }].concat(D.SIGNS.map(function (q) { return { label: q[1], w: 76 }; }), [{ label: "Together", w: 76 }]),
+            sectionTable(D.head(dRows, nice), [{ label: "Business", w: full - 5 * 76, bold: true }].concat(D.SIGNS.map(function (q) { return { label: q[1], w: 76 }; }), [{ label: "Together", w: 76 }]),
               dRows.map(function (x) { return [nice(x.name) + (x.asked ? " (your idea)" : "")].concat(D.SIGNS.map(function (q) { return { sig: x.s[q[0]].level }; }), [{ sig: x.s.level }]); }),
               { title: "Signs of demand for each business", top: dRows.map(function (x) { return x.asked; }).indexOf(true),
                 caption: "Searches: how often its word is typed into Google in the province. Money: what families in reach spend, shared between the shops there are, against what your plan sells. Room: how many there are against similar places. People: for a neighbourhood shop, the people within a walk against what shops of its kind usually have around them; for the others, a through road or crowd makers. Together is their plain average; it needs two signs or more." + (D.outside(r) ? " Buyers from outside the area are in none of these figures." : "") });
@@ -826,9 +829,9 @@
 
           var tr = r.traffic, tRows = S && tr ? S.trafficRows(r) : null;
           if (tRows && (tRows.rows.length || ((tr.draws || []).length && !draws.length && !r.access))) {
-            section(S.trafficHead(r), 160);
-            if (tRows.rows.length) {
-              table([{ label: "Road", w: 140, bold: true }, { label: "", w: 105 }, { label: "", w: full - 415 }, { label: "Vehicles a day", w: 90, align: "r" }, { label: "In the busiest hour", w: 80, align: "r" }],
+            if (!tRows.rows.length) section(S.trafficHead(r), 160);
+            else {
+              sectionTable(S.trafficHead(r), [{ label: "Road", w: 140, bold: true }, { label: "", w: 105 }, { label: "", w: full - 415 }, { label: "Vehicles a day", w: 90, align: "r" }, { label: "In the busiest hour", w: 80, align: "r" }],
                 tRows.rows.map(function (x) { var one = x.low === x.high; return [x.name, { text: x.sub, color: mute }, { bar: x.basis === "none" ? 0 : Math.max(0.02, x.high / tRows.top), from: one ? 0 : x.low / tRows.top, color: x.road ? accent : grey }, { text: x.basis === "none" ? "Not published" : x.text.replace(/ a day$/, ""), bold: true }, x.rush || "-"]; }),
                 { title: "Average traffic", caption: (tRows.rows.some(function (x) { return !x.road; }) ? "Grey bars are real counts on national roads, to compare with. " : "") + (tRows.rows.some(function (x) { return x.rush; }) ? "A busy hour holds about 7% to 12% of a day." : "") });
               var once = {}, how = tRows.rows.map(function (x) { return x.source; }).filter(function (t) { return t && !once[t] && (once[t] = 1); }).map(function (t) { return t.replace(" Count it yourself below.", ""); });

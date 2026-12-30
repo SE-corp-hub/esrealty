@@ -48,7 +48,8 @@
       if (r.name.length === own) score += 3; if (!r.barangay) score += 2;
       hits.push([score, at, r]);
     });
-    hits.sort(function (a, b) { return b[0] - a[0] || a[1] - b[1]; });
+    // Two places of the same name: the one in Batangas first, where most customers are.
+    hits.sort(function (a, b) { return b[0] - a[0] || (b[2].province === "Batangas") - (a[2].province === "Batangas") || a[1] - b[1]; });
     return hits.slice(0, most || 7).map(function (h) { return { province: h[2].province, town: h[2].town, barangay: h[2].barangay }; });
   }
   return { open: open, search: search, words: words };

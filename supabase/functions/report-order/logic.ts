@@ -200,6 +200,12 @@ export function readySlot(nowMs: number, cutoffHour = 14, extraDays = 0): { dueM
   return { dueMs: dayStartMs + dueHour * 3600000, dayStartMs, dayEndMs: dayStartMs + 24 * 3600000 };
 }
 
+// The moment the promise for an order paid now stops holding: the cut-off, and after it midnight.
+export function slotEnds(nowMs: number, cutoffHour = 14): number {
+  const p = manilaParts(nowMs);
+  return Date.UTC(p.y, p.m, p.d, p.hour < cutoffHour ? cutoffHour : 24) - MANILA_OFFSET_MS;
+}
+
 // ---- The order form ----------------------------------------------------------------------------
 
 export function inPhilippines(lat: number, lon: number): boolean {
@@ -676,15 +682,19 @@ export function numberGuard(report: any, extraAllowed: number[] = []): Problem[]
 
 // ---- Notices -----------------------------------------------------------------------------------
 
-export function noticeText(kind: "paid" | "ready" | "refunded" | "link", lang: string, v: { orderNo: string; link: string; readyBy?: string; quick?: boolean; claim?: string }): { subject: string; text: string; sms: string } {
+export function noticeText(kind: "paid" | "ready" | "refunded" | "link", lang: string, v: { orderNo: string; link: string; readyBy?: string; quick?: boolean; claim?: string; paid?: number }): { subject: string; text: string; sms: string } {
   const fil = lang === "fil";
-  // With the quick report on, the page behind the link shows a first, unchecked report within minutes.
-  const due = (v.quick ? (fil ? " Lalabas sa link ang mabilis na report sa loob ng ilang minuto." : " A quick report appears at the link within a few minutes.") : "")
+  // With the quick report on, the page behind the link shows a first, unchecked report within minutes. Where the map
+  // holds too little it does not come, so it is not promised.
+  const due = (v.quick ? (fil ? " Karaniwang lalabas sa link ang mabilis na report sa loob ng ilang minuto." : " A quick report usually appears at the link within a few minutes.") : "")
     + (v.readyBy ? (fil ? (v.quick ? " Ang report na sinuri ng tao ay handa bago mag-" : " Handa ito bago mag-") + v.readyBy + "." : (v.quick ? " The report checked by a person will be ready by " : " It will be ready by ") + v.readyBy + ".") : "");
   if (kind === "paid") {
+    // What was paid, as on the pay page. A text with the peso sign in it is sent, and charged, as more messages.
+    const sum = v.paid ? String(Math.round(v.paid / 100)).replace(/\B(?=(\d{3})+$)/g, ",") : "";
+    const of = sum ? (fil ? " na \u20b1" : " of \u20b1") + sum : "", smsOf = sum ? " (P" + sum + ")" : "";
     return fil
-      ? { subject: "Natanggap ang bayad: " + v.orderNo, text: "Salamat. Natanggap namin ang bayad para sa Location Business Report " + v.orderNo + "." + due + "\n\nTingnan ang status dito (pribadong link, huwag ibahagi sa hindi dapat makakita):\n" + v.link + "\n\nSEA ESTATES", sms: "SEA ESTATES: Bayad na ang report " + v.orderNo + "." + due + " Status: " + v.link }
-      : { subject: "Payment received: " + v.orderNo, text: "Thank you. We received your payment for Location Business Report " + v.orderNo + "." + due + "\n\nFollow it here (a private link, share it only with people who should see the report):\n" + v.link + "\n\nSEA ESTATES", sms: "SEA ESTATES: Report " + v.orderNo + " is paid." + due + " Status: " + v.link };
+      ? { subject: "Natanggap ang bayad: " + v.orderNo, text: "Salamat. Natanggap namin ang bayad" + of + " para sa Location Business Report " + v.orderNo + "." + due + "\n\nTingnan ang status dito (pribadong link, huwag ibahagi sa hindi dapat makakita):\n" + v.link + "\n\nSEA ESTATES", sms: "SEA ESTATES: Bayad na ang report " + v.orderNo + smsOf + "." + due + " Status: " + v.link }
+      : { subject: "Payment received: " + v.orderNo, text: "Thank you. We received your payment" + of + " for Location Business Report " + v.orderNo + "." + due + "\n\nFollow it here (a private link, share it only with people who should see the report):\n" + v.link + "\n\nSEA ESTATES", sms: "SEA ESTATES: Report " + v.orderNo + " is paid" + smsOf + "." + due + " Status: " + v.link };
   }
   if (kind === "ready") {
     return fil

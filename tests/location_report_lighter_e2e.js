@@ -37,7 +37,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     const lot = { tenure: "Mine", use_now: "Empty", work: "Build new", area: "200 to 500 sqm", sqm: "350", road: "Barangay road" };
     const publicOrder = () => ({ order_no: NO, status, product: "location-business-report", price_centavos: newPrice, lat: 14.01625, lon: 121.09625, place: { barangay: "Poblacion", town: "Balete", province: "Batangas", report: "lighter" }, goal: { mode: "best", ideas: [] }, lot, facts: {}, lang: "en",
       ready_by: "2026-12-29T10:00:00.000Z", paid_at: "2026-12-28T05:00:00.000Z", created_at: "2026-12-28T04:58:00.000Z", can_change_pin: status === "paid", can_add_facts: status === "paid", question_asked: false, rating: null,
-      report: status === "ready" ? report : null, report_version: status === "ready" ? 1 : 0, current_price_centavos: 99900, quick: null, quick_coming: status === "paid", quick_again: false, shops: [], google_key: null });
+      report: status === "ready" ? report : null, report_version: status === "ready" ? 1 : 0, quick: null, quick_coming: status === "paid", quick_again: false, shops: [], google_key: null });
     window.fetch = function (url, init) {
       const u = new URL(String(url), location.href), p = u.pathname, method = (init && init.method) || "GET";
       const reply = (code, body) => Promise.resolve(new Response(JSON.stringify(body), { status: code, headers: { "Content-Type": "application/json" } }));

@@ -1,7 +1,7 @@
 import {
   cleanFacts, cleanMobile, cleanNoted, cleanPlace, cleanShops, contactMatches, atHome, DEFAULT_HOME_LIGHT_PRICE_CENTAVOS, DEFAULT_HOME_PRICE_CENTAVOS, DEFAULT_LIGHT_PRICE_CENTAVOS, DEFAULT_PRICE_CENTAVOS, priceFor, type Prices, reportFor, inPhilippines, isLinkCode, isOrderNo, isPhMobile, linkCode,
   looksLikeEmail, looksLikePhone, manilaLabel, maskContact, mergeShops, noticeText, numberGuard, ORDER_EXPIRES_MS, orderNoFrom,
-  NOT_COVERED, PRIVACY_NOTICE_VERSION, PRODUCT, readPaidEvent, readRefundEvent, readSession, readySlot, refundRefusal, sameOrder, sameText, sha256Hex, SHOPS_MOST, str, sureAt, validateOrder,
+  NOT_COVERED, PRIVACY_NOTICE_VERSION, PRODUCT, readPaidEvent, readRefundEvent, readSession, readySlot, slotEnds, refundRefusal, sameOrder, sameText, sha256Hex, SHOPS_MOST, str, sureAt, validateOrder,
   validateReport, verifyPaymongoSignature, wrongSpot, type SessionPay,
 } from "./logic.ts";
 
@@ -205,7 +205,7 @@ const QUICKLY = () => AbortSignal.timeout(4000);
 
 // Email and SMS are best-effort: the link always shows on the customer's screen as well.
 async function notify(order: any, kind: "paid" | "ready" | "refunded" | "link", code: string, quick = false): Promise<{ email: boolean; sms: boolean }> {
-  const msg = noticeText(kind, order.lang, { orderNo: order.order_no, link: reportUrl(order.order_no, code), readyBy: order.ready_by && kind === "paid" ? manilaLabel(Date.parse(order.ready_by)) : undefined, quick, claim: order.refund_state === "claim" ? order.refund_link : undefined });
+  const msg = noticeText(kind, order.lang, { orderNo: order.order_no, link: reportUrl(order.order_no, code), readyBy: order.ready_by && kind === "paid" ? manilaLabel(Date.parse(order.ready_by)) : undefined, quick, paid: Number(order.price_centavos) || 0, claim: order.refund_state === "claim" ? order.refund_link : undefined });
   const post = async (what: string, url: string, headers: Record<string, string>, body: unknown) => {
     try {
       const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body), signal: QUICKLY() });
@@ -339,7 +339,7 @@ async function customerOrder(ctx: Ctx, req: Request, orderNo: string): Promise<a
 // How long the order page says "your quick report is being made" before it stops promising one.
 const QUICK_WAIT_MS = 20 * 60 * 1000;
 
-function publicView(o: any, s: { priceCentavos: number; quick: boolean }) {
+function publicView(o: any, s: { quick: boolean }) {
   const waiting = o.status === "paid" || o.status === "preparing", asks: string[] = o.asks || [];
   // The job was asked at the payment, and again after a change.
   const asked = Math.max(Date.parse(o.paid_at || "") || 0, Date.parse(o.quick_asked_at || "") || 0), soon = asked > 0 && Date.now() - asked < QUICK_WAIT_MS;
@@ -355,6 +355,8 @@ function publicView(o: any, s: { priceCentavos: number; quick: boolean }) {
     // The quick report shows only until the checked one is published.
     quick: waiting && o.quick_report ? o.quick_report : null,
     quick_coming: waiting && !o.quick_report && !o.quick_note && s.quick && soon,
+    // Promised at the payment and not made: the map holds too little here, or the job did not answer in time.
+    quick_missed: waiting && s.quick && !o.quick_report && (!!o.quick_note || !soon),
     // The shops were corrected, so the quick report is being counted again. The old one stays until then.
     quick_again: waiting && !!o.quick_report && o.quick_again === true && soon,
     quick_at: waiting && o.quick_report ? o.quick_at : null,
@@ -367,7 +369,6 @@ function publicView(o: any, s: { priceCentavos: number; quick: boolean }) {
     refund_state: o.status === "refunded" ? o.refund_state || "sent" : null,
     refund_link: o.status === "refunded" && o.refund_state === "claim" ? o.refund_link : null,
     sent_to: maskContact(o.contact_email, o.contact_phone),
-    current_price_centavos: s.priceCentavos,
     // Only with a report to show it in.
     google_key: GOOGLE_MAPS_BROWSER_KEY && (o.status === "ready" || (waiting && o.quick_report)) ? GOOGLE_MAPS_BROWSER_KEY : null,
   };
@@ -429,6 +430,8 @@ async function getConfig(ctx: Ctx) {
     home_price_centavos: s.homePriceCentavos,
     home_light_price_centavos: s.homeLightPriceCentavos,
     ready_by: due ? new Date(due).toISOString() : null,
+    // Until when that time holds. The page asks again after it, and says it when it is near.
+    pay_by: due ? new Date(slotEnds(Date.now(), s.cutoffHour)).toISOString() : null,
     seller: { name: s.sellerName, address: s.sellerAddress, tin: s.sellerTin },
     notice_version: PRIVACY_NOTICE_VERSION,
     methods: PAYMONGO_METHODS,

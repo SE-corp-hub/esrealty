@@ -74,6 +74,10 @@ Function secrets (Supabase > Edge Functions > Secrets):
 With no email or SMS key the customer still sees the link on screen after paying, and staff can
 fetch it with "Get the customer's link".
 
+`/config` also answers `pay_by`: until when the promised time holds (the cut-off, and after it midnight). The page asks
+again once it has passed, or when its answer is ten minutes old, so a page left open never shows an old promise or an
+old price. In the last two hours it says "if you pay before 2 PM".
+
 ## Not confirmed without a PayMongo key
 
 Written from PayMongo's public guide on 2026-12-26 and tested against a stand-in only:
@@ -198,6 +202,10 @@ How the quick report decides, so nobody has to guess:
 In Report orders, "Start from the quick report" puts it in the box as the starting point of the
 checked report. Publishing removes its "not yet checked" mark.
 
+When no quick report can be made, the order carries `quick_missed` and the customer's page says that a person prepares
+the report. The paid notice says "usually", because of these. The paid notice also states what was paid: with the peso
+sign in the email, as "P499" in the text message, where the sign would make one message count as several.
+
 ## Making a report
 
 ```
@@ -232,6 +240,8 @@ and take their names and section headings from one file, `js/location_idea.js`:
   numbers to the right, the unit once in the heading. Four columns on the page, so it fits a phone.
 - The customer never reads the calculator's own names: `title()` and `group()` turn
   "tutorial/daycare" and "housing+utilities" into plain names.
+- In the PDF a headline never stands alone at the foot of a page: `sectionTable()` measures the table before it
+  draws the headline. Do not guess the height.
 - In the PDF a table stays on one page when it can fit and repeats its heading row when it cannot;
   a title never sits alone at the foot of a page; what the customer told us, how to read the
   figures, the limits and the sources come last. If the last page would hold only a few lines, the
