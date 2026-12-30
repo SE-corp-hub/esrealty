@@ -31,7 +31,15 @@ All of them put land closer to its BIR rate than we did (2.5x falling slowly to
    others: the middle of the barangay's own streets, not of the whole town.
 5. **Matching**: addresses naming two barangays, subdivisions listed under two
    names, and a road named after a subdivision now find the right BIR rate.
-6. The monthly check leaves each price out of its own test and reports places
+   A street named after its barangay ("Sampaguita Homes" in Sampaguita) is matched
+   only when the address spells it out; before, every address in the barangay
+   took that street's rate (58 prices moved to the right rate).
+6. The town factor no longer counts lots in a barangay that has its own check,
+   so one estate cannot set the factor for a whole town (the standing Lipa
+   proposal falls away).
+7. The 12 RCBC houses and one LandBank lot are kept as a permanent exam
+   (`tests/fixtures/comparables/exam-2026-09.json`), never part of a fit.
+8. The monthly check leaves each price out of its own test and reports places
    with and without prices nearby apart. The result page quotes the one that fits.
 
 ## Before and after
@@ -40,15 +48,15 @@ Error against the likely sale price (bank price x 1.10), December 2026 prices.
 
 | | Before | After |
 |---|---|---|
-| Houses within 20% | 62% | 74% |
+| Houses within 20% | 62% | 72% |
 | Empty lots within 20% | 5% | 84% |
 | Empty lots, middle development against the bank price (aim +10%) | +38% | +13% |
-| 12 RCBC houses never used: typical miss | 18% | 18% |
+| 12 RCBC houses never used: typical miss | 18% | 16% |
 | The same 12: average miss | 22% | 20% |
 
 What a visitor sees, over every barangay and listed street (4,795 places, a
 150 sqm lot, a 70 sqm house): empty lots 17% lower in the middle case (0 to 33%
-lower for most), houses the same in the middle case (15% lower to 16% higher for
+lower for most), houses 6% higher in the middle case (12% lower to 24% higher for
 most).
 
 ## What to keep in mind
@@ -56,6 +64,8 @@ most).
 - 45 of the 77 lot prices are one development (Plantacion Meridienne, Lipa).
   Where a lot has no bank price nearby, the figure can still miss by 40% or
   more, beach and golf resorts most of all.
+- Eleven broker adverts for houses sit 16% from the guide in the middle case
+  (12.5% before), still centred on them. The bank prices carry more weight.
 - Nine broker adverts for empty lots (Bauan, San Pascual, Batangas City, Lemery)
   ask more than the guide now says: the middle one is 33% under its asking
   price, where the old guide matched them (-2%). Bank prices and adverts disagree;

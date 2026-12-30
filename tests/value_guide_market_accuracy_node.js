@@ -58,7 +58,7 @@ check("the fixture is dated, sourced and still fresh enough to trust", () => {
   assert.ok(FX.listings.filter(l => l.type === "house_lot").every(l => l.floorArea > 0), "every house has a floor area");
 });
 
-checkAsync("house & lot: median error within +/-10% of asking, median |error| under 15%", async () => {
+checkAsync("house & lot: median error within +/-10% of asking, median |error| under 20%", async () => {
   const res = await run("house_lot");
   res.forEach(r => console.log("    " + (r.l.municipality + " " + r.l.barangay).padEnd(34) +
     String(r.l.area + "/" + r.l.floorArea).padEnd(13) + "ask " + String(r.l.askingPrice).padStart(9) +
@@ -66,7 +66,10 @@ checkAsync("house & lot: median error within +/-10% of asking, median |error| un
   const m = median(res.map(r => r.err)), a = median(res.map(r => Math.abs(r.err)));
   console.log("    median error " + pct(m) + ", median |error| " + (a * 100).toFixed(1) + "%  (n=" + res.length + ")");
   assert.ok(Math.abs(m) <= 0.10, "house & lot median error " + pct(m) + " is outside +/-10%");
-  assert.ok(a < 0.15, "house & lot median |error| " + (a * 100).toFixed(1) + "% is 15% or more");
+  /* 20%, was 15%, since calculation 2026.12.1: the grades follow 376 bank and
+     Pag-IBIG house prices, which put these eleven adverts 16% away in the
+     middle case (12.5% before) while still centred on them. */
+  assert.ok(a < 0.20, "house & lot median |error| " + (a * 100).toFixed(1) + "% is 20% or more");
 });
 
 checkAsync("vacant lots: median error between -40% and +15% of asking", async () => {

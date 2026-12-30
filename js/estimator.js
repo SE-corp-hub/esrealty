@@ -254,7 +254,7 @@
     var row = rows[normKey(municipality) + "|" + normKey(barangay)];
     if (!row) return null;
     var st = depth === 1 && row.streets ? row.streets[normKey(streetKey)] : null, hit = st || row;
-    if (!st && depth === 1 && !/^ALL STREETS$/.test(normKey(streetKey))) return null;
+    if (!st && depth === 1 && !/^ALL STREETS?$/.test(normKey(streetKey))) return null;
     var f = Number(hit.factor);
     if (!(f >= 0.4 && f <= 2.5)) return null;
     return { level: st ? "street" : "barangay", factor: f, records: hit.records || 0, projects: st ? 1 : row.projects || 0, month: places.month || "" };
@@ -405,7 +405,7 @@
     if (!e) return "";
     var what = e.kind === "vacant_lot" ? "lots" : "houses";
     if (e.level === "checked") {
-      return "Monthly check (" + monthLabel(e.month) + "): " + what + (e.nearby === true ? " checked against prices nearby" : e.nearby === false ? " with no check against prices nearby" : "") + " were typically within " + Math.round((e.medianAbs || 0) * 100) + "% of bank and Pag-IBIG prices" +
+      return "Monthly check (" + monthLabel(e.month) + "): " + what + (e.nearby === true ? " with bank prices nearby" : e.nearby === false ? " with no bank prices nearby" : "") + " were typically within " + Math.round((e.medianAbs || 0) * 100) + "% of bank and Pag-IBIG prices" +
         (e.inBand != null ? ", and " + Math.round(e.inBand * 100) + "% of those prices fell inside the guide's range" : "") +
         (short ? "." : " (" + fmt(e.records) + " prices, " + fmt(e.projects) + " developments).");
     }
@@ -518,7 +518,7 @@
       Object.keys(muniData.barangays || {}).forEach(function (k) { if (!brRow && normKey(k) === normKey(opts.barangay)) brRow = muniData.barangays[k]; });
       var named = [];
       Object.keys((brRow && brRow.streets) || {}).forEach(function (k) {
-        if (normKey(k) === "ALL STREETS") return;
+        if (/^ALL STREETS?$/.test(normKey(k))) return;
         var c = brRow.streets[k].classes && brRow.streets[k].classes[cls];
         var v = c ? Number(c.value) : 0;
         if (v > 0) named.push(v);

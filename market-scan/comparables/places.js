@@ -21,7 +21,7 @@
 const RULES = { BANK_GAP: 0.10, PLACE_PRIOR: 1, STREET_PRIOR: 2, CAP: [0.4, 2.5], CLIP: [0.25, 8], MIN_RECORDS: 2 };
 const median = a => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const r3 = x => Math.round(x * 1000) / 1000;
-const isStreet = k => !!k && !/^all streets$/i.test(k);
+const isStreet = k => !!k && !/^all streets?$/i.test(k);
 const placeKey = r => r.municipality + "|" + r.barangay;
 
 /* what the land would have to be multiplied by, as a logarithm */

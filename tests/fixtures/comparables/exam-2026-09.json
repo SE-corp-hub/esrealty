@@ -1,0 +1,89 @@
+{
+ "note": "An exam for the Value Guide: bank houses and one lot that were never part of the monthly evidence or of any fit. Asking prices of bank-acquired properties, as is. Kept out of market-scan/comparables on purpose; tests/value_guide_places_node.js prices them and checks the miss. Do not add these to the inbox.",
+ "sources": [
+  "RCBC properties for sale, list of September 2026 (12 houses)",
+  "LandBank properties for sale, September 2026 (1 lot)"
+ ],
+ "collectedOn": "2026-12-30",
+ "ageBandAssumed": "6-10",
+ "rows": [
+  {
+   "address": "Existing Road, Brgy. Sta. Rita, Batangas City, Batangas",
+   "lotArea": 252,
+   "floorArea": 121,
+   "price": 3520000
+  },
+  {
+   "address": "De Claro-Punzalan Compound, Brgy. Alangilan, Batangas City, Batangas",
+   "lotArea": 80,
+   "floorArea": 66,
+   "price": 1340000
+  },
+  {
+   "address": "Glasgow St., Camella East Grove Ph. 6, Brgy. Balintawak, Lipa City, Batangas",
+   "lotArea": 110,
+   "floorArea": 108,
+   "price": 3660000
+  },
+  {
+   "address": "Leandro St., Valley Verde Villas, Brgy. Mabini, Lipa City, Batangas",
+   "lotArea": 80,
+   "floorArea": 90.26,
+   "price": 2590000
+  },
+  {
+   "address": "Eufemia Heights Subd., Brgy. San Antonio, Sto. Tomas, Batangas",
+   "lotArea": 100,
+   "floorArea": 77,
+   "price": 2020000
+  },
+  {
+   "address": "Camella Santo Tomas North Trails, Brgy. San Miguel, Sto. Tomas City, Batangas",
+   "lotArea": 44,
+   "floorArea": 36,
+   "price": 1270000
+  },
+  {
+   "address": "Siena St., Camella Frontiera Lessandra, Brgy. San Vicente, Sto. Tomas City, Batangas",
+   "lotArea": 42,
+   "floorArea": 36,
+   "price": 1360000
+  },
+  {
+   "address": "Milan St., Camella Frontiera South, Brgy. San Vicente, Sto. Tomas City, Batangas",
+   "lotArea": 88,
+   "floorArea": 53,
+   "price": 2100000
+  },
+  {
+   "address": "Venice St., Camella Homes Frontiera Heights, Brgy. San Vicente, Sto. Tomas City, Batangas",
+   "lotArea": 120,
+   "floorArea": 46,
+   "price": 2250000
+  },
+  {
+   "address": "Volterra St., Camella Frontiera Heights South, Brgy. San Vicente, Sto. Tomas City, Batangas",
+   "lotArea": 75,
+   "floorArea": 40,
+   "price": 1810000
+  },
+  {
+   "address": "Victorino St., Camella Frontiera South, Brgy. San Vicente, Sto. Tomas City, Batangas",
+   "lotArea": 122,
+   "floorArea": 66,
+   "price": 2910000
+  },
+  {
+   "address": "Volterra St., Camella Frontiera Lessandra, Brgy. San Vicente, Sto. Tomas, Batangas",
+   "lotArea": 75,
+   "floorArea": 40,
+   "price": 1600000
+  },
+  {
+   "address": "Reaville Subdivision, Bagong Bayan, Tanauan City, Batangas",
+   "lotArea": 291,
+   "floorArea": 0,
+   "price": 1310000
+  }
+ ]
+}

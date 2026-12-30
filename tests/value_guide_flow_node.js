@@ -64,17 +64,17 @@ function pdfText(bytes) {
     /* land = public estimator land 1,610,000 (BIR x 1.4, the end of the
        residential descent since 2026.12.1) x (1 + net -0.5%); building = 16,000 x 120 x (1 - 8/40).
        2026-11: the rate is graded by house size (data/calibration.json
-       houseSize fitted on the Dec 2026 snapshot, 80-149 sqm x 1.475 ->
-       23,600/sqm): 23,600 x 120 x 0.8 = 2,265,600; the range is the measured
-       residential house band (0.90-1.36) rather than the 0.85-1.30 scenarios. */
+       houseSize fitted on the Dec 2026 snapshot, 80-149 sqm x 1.47 ->
+       23,520/sqm): 23,520 x 120 x 0.8 = 2,257,920; the range is the measured
+       residential house band (0.88-1.30) rather than the 0.85-1.30 scenarios. */
     assert.strictEqual(r.landValue, 1601950);
-    assert.strictEqual(r.improvement, 2265600);
-    assert.strictEqual(r.total, 3867550);
-    assert.strictEqual(r.low, Math.round(3867550 * r.rangeLowFactor));
-    assert.strictEqual(r.high, Math.round(3867550 * r.rangeHighFactor));
-    assert.strictEqual(r.rangeLowFactor, 0.9);
-    assert.strictEqual(r.rangeHighFactor, 1.36);
-    assert.strictEqual(r.perSqm, 38676);
+    assert.strictEqual(r.improvement, 2257920);
+    assert.strictEqual(r.total, 3859870);
+    assert.strictEqual(r.low, Math.round(3859870 * r.rangeLowFactor));
+    assert.strictEqual(r.high, Math.round(3859870 * r.rangeHighFactor));
+    assert.strictEqual(r.rangeLowFactor, 0.88);
+    assert.strictEqual(r.rangeHighFactor, 1.3);
+    assert.strictEqual(r.perSqm, 38599);
   });
 
   /* ---- 2. vacant-lot vector ------------------------------------------- */
@@ -184,7 +184,7 @@ function pdfText(bytes) {
 
   await check("the land net never touches the building component", async () => {
     const r = await flow().compute(OPTS, EST);
-    assert.strictEqual(r.improvement, 2265600);
+    assert.strictEqual(r.improvement, 2257920);
   });
 
   /* ---- 6. additive net ------------------------------------------------ */
@@ -206,7 +206,7 @@ function pdfText(bytes) {
   /* The golden fixture answers roadAccess +50 and carries the 2022-07-23 schedule
      date js/app.js passes, which derives zonalRecency -100 (between one and two
      years old, not yet "materially stale"), for -50 bp overall. Both surviving
-     factors are land-bound, so the building figure is unchanged at 2265600 -
+     factors are land-bound, so the building figure is unchanged at 2257920 -
      which is the proof the building was never in the net. */
   await check("the golden fixture lands on the net of -50 bp", async () => {
     const r = await flow().compute(OPTS, EST);

@@ -129,17 +129,28 @@ function streetNames(name) {
   return [name].concat(bare !== name ? [bare] : [], bare.indexOf("/") >= 0 ? bare.split("/") : []);
 }
 
+/* A name whose only telling words are the barangay's own ("Sampaguita Homes" in
+   Sampaguita) is in every address there, so the address must also carry the word
+   after them: "SAMPAGUITA HOMES", not "Sampaguita West, Sampaguita". */
+function ownPhrase(name, own, a) {
+  const w = norm(name).trim().split(" ");
+  const first = w.findIndex(x => own.has(x)), last = w.length - 1 - [...w].reverse().findIndex(x => own.has(x));
+  return first >= 0 && last + 1 < w.length && a.indexOf(" " + w.slice(first, last + 2).join(" ") + " ") >= 0;
+}
+
 /* A named subdivision beats a road that only carries its name ("Canyon Woods Subd"
    over "Laurel-Canyon Woods Road"). */
 const ROAD_NAME = /\b(ROAD|RD|HIGHWAY|AVENUE|AVE)\b/i;
 
 function findStreet(brgy, address) {
   const a = norm(address);
+  const own = new Set([].concat(...(brgy.variants || [brgy.name]).map(v => norm(v).trim().split(" "))));
   let best = null;
   Object.keys(brgy.data.streets || {}).forEach(key => {
     const st = brgy.data.streets[key];
-    const words = streetNames(st.name || key).map(distinctive)
-      .filter(w => w.length && w.every(x => a.indexOf(" " + x + " ") >= 0)).sort((x, y) => y.length - x.length)[0];
+    const words = streetNames(st.name || key).map(n => ({ n, w: distinctive(n) }))
+      .filter(c => c.w.length && c.w.every(x => a.indexOf(" " + x + " ") >= 0) && (c.w.some(x => !own.has(x)) || ownPhrase(c.n, own, a)))
+      .map(c => c.w).sort((x, y) => y.length - x.length)[0];
     if (!words) return;
     const road = ROAD_NAME.test(st.name || key);
     if (!best || (best.road && !road) || (best.road === road && words.length > best.n)) best = { key, st, n: words.length, road };

@@ -154,7 +154,7 @@
       to("index", "Yearly change you entered", r.timeIndex ? pct(r.timeIndex.annualPct) + " a year for " + fmt(r.timeIndex.elapsedYears) + " years" : "", r.landValue);
     } else {
       to("bir", "BIR zonal value of the land", fmt(r.area) + " sqm at " + money(r.birZonalRatePerSqm) + " per sqm. This is a tax rate, not a selling price.", r.birZonalValue, "start");
-      if (r.planningReference) to("street", "Typical listed street here", "Without a listed street, the middle rate of the " + fmt(r.planningReference.streets) + " listed streets here is used", r.planningReference.ratePerSqm * r.area);
+      if (r.planningReference) to("street", "Typical listed street here", "Without a listed street, the " + (r.planningReference.streets === 1 ? "rate of the one listed street" : "middle rate of the " + fmt(r.planningReference.streets) + " listed streets") + " here is used", r.planningReference.ratePerSqm * r.area);
       var corner = r.corner && r.corner.applied ? 1 + r.corner.pct : 1, before = r.landBeforeAdjustments;
       to("market", "From tax rate to market level", "The step from the tax rate to what buyers pay. It is a planning factor, not a record of sales.", before / corner);
       if (corner > 1) to("corner", "Corner lot", pct(r.corner.pct * 100) + " for two road fronts", before);
@@ -221,7 +221,8 @@
     var what = r.type === "vacant_lot" ? "lots" : "houses", off = Math.round((e.medianAbs || 0) * 100), check = 0;
     if (e.level === "checked") {
       check = off <= 20 ? 2 : off <= 35 ? 1 : 0;
-      rows.push({ key: "check", ok: check === 2, text: "Half of the " + fmt(e.records) + " " + what + " we checked were " + (check === 2 ? "within " + off + "% of their bank or Pag-IBIG price" : "more than " + off + "% away from their bank or Pag-IBIG price") });
+      var near = r.placeCalibration;
+      rows.push({ key: "check", ok: check === 2, text: (near ? "We corrected it with " + fmt(near.records) + " bank and Pag-IBIG " + (near.records === 1 ? "price" : "prices") + (near.level === "street" ? " on this street or subdivision" : " in this barangay") + ". " : "") + "Half of the " + fmt(e.records) + " " + what + " we checked " + (near ? "this way " : e.nearby === false ? "without prices nearby " : "") + "were " + (check === 2 ? "within " + off + "% of their bank or Pag-IBIG price" : "more than " + off + "% away from their bank or Pag-IBIG price") });
     } else rows.push({ key: "check", ok: false, text: e.level === "low" ? "We found too few prices of this kind of land to check it against" : "Not yet checked against real prices" });
     var skipped = ["titleStatus", "occupancy", "inheritanceStatus"].filter(function (k) { return !a[k] || a[k] === "not_sure"; }).length;
     rows.push({ key: "owner", ok: !skipped, screen: 2, label: "Answer the title questions", text: skipped ? "You skipped " + (skipped === 3 ? "the 3 questions" : skipped + " of 3 questions") + " on the title and who lives there. They can lower the price" : "You told us about the title and who lives there" });

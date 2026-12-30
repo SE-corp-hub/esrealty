@@ -353,7 +353,7 @@
   },
   {
    "month": "2026-12",
-   "generatedOn": "2026-12-30",
+   "generatedOn": "2026-12-18",
    "records": 487,
    "matchRate": 0.926,
    "bySource": {
@@ -536,7 +536,7 @@
     }
    ],
    "accuracy": {
-    "house_lot": 0.075,
+    "house_lot": 0.084,
     "vacant_lot": 0.125
    },
    "accuracyCalculationVersion": "2026.12.1"

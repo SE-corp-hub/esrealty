@@ -158,7 +158,8 @@ async function fitModel(opts) {
   const references = fs.existsSync(refFile) ? places.referenceRecords(JSON.parse(fs.readFileSync(refFile, "utf8")), today) : [];
   const all = await run(usable), refs = await run(references);
   const evidenceRow = x => ({ x, kind: x.kind, place: places.placeKey(x.r), street: x.r.streetKey || "", project: x.project, n: x.r.n || 1, res: places.residual(x.r.price, x.e.landValue, x.e.improvement) });
-  const evidence = all.concat(refs).filter(x => !x.derived).map(evidenceRow);
+  /* the estimator applies the factor only where the BIR rate itself was found (depth 1 or 2) */
+  const evidence = all.concat(refs).filter(x => !x.derived && x.e.source.depth <= 2).map(evidenceRow);
   const placeRows = places.placesFrom(evidence);
   const currentPlaces = current.places || {};
   const placeChanges = [];

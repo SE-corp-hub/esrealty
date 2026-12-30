@@ -7,43 +7,43 @@
   "house_lot": {
    "n": 410,
    "projects": 96,
-   "projectWeightedMedian": 0.075,
-   "median": 0.065,
-   "medianAbs": 0.135,
+   "projectWeightedMedian": 0.084,
+   "median": 0.074,
+   "medianAbs": 0.137,
    "likelySale": {
-    "median": -0.032,
-    "medianAbs": 0.108,
-    "within20": 0.737
+    "median": -0.024,
+    "medianAbs": 0.111,
+    "within20": 0.72
    },
-   "inBand": 0.685,
-   "inBandByProject": 0.653,
+   "inBand": 0.678,
+   "inBandByProject": 0.657,
    "nearby": {
     "n": 336,
     "projects": 57,
-    "projectWeightedMedian": 0.079,
-    "median": 0.084,
-    "medianAbs": 0.127,
+    "projectWeightedMedian": 0.09,
+    "median": 0.087,
+    "medianAbs": 0.129,
     "likelySale": {
-     "median": -0.015,
-     "medianAbs": 0.095,
-     "within20": 0.789
+     "median": -0.012,
+     "medianAbs": 0.094,
+     "within20": 0.774
     },
     "inBand": 0.711,
-    "inBandByProject": 0.656
+    "inBandByProject": 0.682
    },
    "elsewhere": {
     "n": 410,
     "projects": 96,
-    "projectWeightedMedian": 0.034,
-    "median": 0.036,
-    "medianAbs": 0.139,
+    "projectWeightedMedian": 0.041,
+    "median": 0.053,
+    "medianAbs": 0.155,
     "likelySale": {
-     "median": -0.058,
-     "medianAbs": 0.134,
-     "within20": 0.693
+     "median": -0.043,
+     "medianAbs": 0.127,
+     "within20": 0.676
     },
-    "inBand": 0.68,
-    "inBandByProject": 0.667
+    "inBand": 0.668,
+    "inBandByProject": 0.672
    }
   },
   "vacant_lot": {
@@ -95,13 +95,13 @@
    "kind": "house_lot",
    "n": 20,
    "projects": 8,
-   "projectWeightedMedian": 0.116,
-   "median": 0.127,
-   "medianAbs": 0.157,
+   "projectWeightedMedian": 0.119,
+   "median": 0.133,
+   "medianAbs": 0.188,
    "likelySale": {
-    "median": 0.024,
-    "medianAbs": 0.137,
-    "within20": 0.6
+    "median": 0.03,
+    "medianAbs": 0.146,
+    "within20": 0.55
    },
    "inBand": 0.55,
    "inBandByProject": 0.488
@@ -127,28 +127,28 @@
    "kind": "house_lot",
    "n": 4,
    "projects": 3,
-   "projectWeightedMedian": -0.006,
-   "median": 0.107,
-   "medianAbs": 0.24,
+   "projectWeightedMedian": 0.026,
+   "median": 0.114,
+   "medianAbs": 0.222,
    "likelySale": {
-    "median": 0.006,
-    "medianAbs": 0.127,
+    "median": 0.013,
+    "medianAbs": 0.111,
     "within20": 0.75
    },
-   "inBand": 0.5,
-   "inBandByProject": 0.5
+   "inBand": 0.75,
+   "inBandByProject": 0.667
   },
   {
    "town": "CALACA",
    "kind": "house_lot",
    "n": 1,
    "projects": 1,
-   "projectWeightedMedian": 0.078,
-   "median": 0.078,
-   "medianAbs": 0.078,
+   "projectWeightedMedian": 0.084,
+   "median": 0.084,
+   "medianAbs": 0.084,
    "likelySale": {
-    "median": -0.02,
-    "medianAbs": 0.02,
+    "median": -0.015,
+    "medianAbs": 0.015,
     "within20": 1
    },
    "inBand": 1,
@@ -175,12 +175,12 @@
    "kind": "house_lot",
    "n": 1,
    "projects": 1,
-   "projectWeightedMedian": 0.25,
-   "median": 0.25,
-   "medianAbs": 0.25,
+   "projectWeightedMedian": 0.278,
+   "median": 0.278,
+   "medianAbs": 0.278,
    "likelySale": {
-    "median": 0.136,
-    "medianAbs": 0.136,
+    "median": 0.162,
+    "medianAbs": 0.162,
     "within20": 1
    },
    "inBand": 0,
@@ -191,16 +191,16 @@
    "kind": "house_lot",
    "n": 116,
    "projects": 28,
-   "projectWeightedMedian": 0.069,
-   "median": 0.083,
-   "medianAbs": 0.134,
+   "projectWeightedMedian": 0.087,
+   "median": 0.098,
+   "medianAbs": 0.146,
    "likelySale": {
-    "median": -0.015,
-    "medianAbs": 0.114,
-    "within20": 0.793
+    "median": -0.002,
+    "medianAbs": 0.123,
+    "within20": 0.75
    },
-   "inBand": 0.707,
-   "inBandByProject": 0.675
+   "inBand": 0.69,
+   "inBandByProject": 0.638
   },
   {
    "town": "LIPA CITY",
@@ -223,12 +223,12 @@
    "kind": "house_lot",
    "n": 3,
    "projects": 3,
-   "projectWeightedMedian": -0.039,
-   "median": -0.039,
-   "medianAbs": 0.169,
+   "projectWeightedMedian": -0.032,
+   "median": -0.032,
+   "medianAbs": 0.243,
    "likelySale": {
-    "median": -0.126,
-    "medianAbs": 0.126,
+    "median": -0.12,
+    "medianAbs": 0.13,
     "within20": 0.667
    },
    "inBand": 0.667,
@@ -239,12 +239,12 @@
    "kind": "house_lot",
    "n": 1,
    "projects": 1,
-   "projectWeightedMedian": 0.139,
-   "median": 0.139,
-   "medianAbs": 0.139,
+   "projectWeightedMedian": 0.208,
+   "median": 0.208,
+   "medianAbs": 0.208,
    "likelySale": {
-    "median": 0.035,
-    "medianAbs": 0.035,
+    "median": 0.098,
+    "medianAbs": 0.098,
     "within20": 1
    },
    "inBand": 1,
@@ -303,29 +303,29 @@
    "kind": "house_lot",
    "n": 6,
    "projects": 3,
-   "projectWeightedMedian": 0.059,
-   "median": 0.074,
-   "medianAbs": 0.074,
+   "projectWeightedMedian": 0.043,
+   "median": 0.058,
+   "medianAbs": 0.07,
    "likelySale": {
-    "median": -0.024,
-    "medianAbs": 0.064,
+    "median": -0.038,
+    "medianAbs": 0.08,
     "within20": 1
    },
-   "inBand": 1,
-   "inBandByProject": 1
+   "inBand": 0.833,
+   "inBandByProject": 0.667
   },
   {
    "town": "SAN JOSE",
    "kind": "house_lot",
    "n": 27,
    "projects": 1,
-   "projectWeightedMedian": 0.099,
-   "median": 0.099,
-   "medianAbs": 0.106,
+   "projectWeightedMedian": 0.101,
+   "median": 0.101,
+   "medianAbs": 0.108,
    "likelySale": {
-    "median": -0.001,
-    "medianAbs": 0.01,
-    "within20": 0.889
+    "median": 0.001,
+    "medianAbs": 0.017,
+    "within20": 0.926
    },
    "inBand": 0.926,
    "inBandByProject": 0.926
@@ -335,12 +335,12 @@
    "kind": "house_lot",
    "n": 1,
    "projects": 1,
-   "projectWeightedMedian": 0.168,
-   "median": 0.168,
-   "medianAbs": 0.168,
+   "projectWeightedMedian": 0.166,
+   "median": 0.166,
+   "medianAbs": 0.166,
    "likelySale": {
-    "median": 0.062,
-    "medianAbs": 0.062,
+    "median": 0.06,
+    "medianAbs": 0.06,
     "within20": 1
    },
    "inBand": 1,
@@ -367,12 +367,12 @@
    "kind": "house_lot",
    "n": 4,
    "projects": 3,
-   "projectWeightedMedian": -0.235,
-   "median": -0.235,
-   "medianAbs": 0.235,
+   "projectWeightedMedian": -0.195,
+   "median": -0.195,
+   "medianAbs": 0.195,
    "likelySale": {
-    "median": -0.304,
-    "medianAbs": 0.304,
+    "median": -0.268,
+    "medianAbs": 0.268,
     "within20": 0.25
    },
    "inBand": 0.25,
@@ -399,12 +399,12 @@
    "kind": "house_lot",
    "n": 1,
    "projects": 1,
-   "projectWeightedMedian": -0.394,
-   "median": -0.394,
-   "medianAbs": 0.394,
+   "projectWeightedMedian": -0.395,
+   "median": -0.395,
+   "medianAbs": 0.395,
    "likelySale": {
-    "median": -0.449,
-    "medianAbs": 0.449,
+    "median": -0.45,
+    "medianAbs": 0.45,
     "within20": 0
    },
    "inBand": 0,
@@ -415,16 +415,16 @@
    "kind": "house_lot",
    "n": 139,
    "projects": 25,
-   "projectWeightedMedian": 0.075,
-   "median": 0.045,
-   "medianAbs": 0.134,
+   "projectWeightedMedian": 0.073,
+   "median": 0.038,
+   "medianAbs": 0.13,
    "likelySale": {
-    "median": -0.05,
-    "medianAbs": 0.116,
-    "within20": 0.712
+    "median": -0.056,
+    "medianAbs": 0.11,
+    "within20": 0.705
    },
-   "inBand": 0.676,
-   "inBandByProject": 0.697
+   "inBand": 0.655,
+   "inBandByProject": 0.712
   },
   {
    "town": "STO. TOMAS CITY",
@@ -448,31 +448,31 @@
    "n": 7,
    "projects": 3,
    "projectWeightedMedian": 0.136,
-   "median": 0.023,
-   "medianAbs": 0.12,
+   "median": 0.047,
+   "medianAbs": 0.13,
    "likelySale": {
-    "median": -0.07,
-    "medianAbs": 0.143,
-    "within20": 1
+    "median": -0.048,
+    "medianAbs": 0.124,
+    "within20": 0.857
    },
-   "inBand": 0.429,
-   "inBandByProject": 0.556
+   "inBand": 0.714,
+   "inBandByProject": 0.778
   },
   {
    "town": "TANAUAN CITY",
    "kind": "house_lot",
    "n": 78,
    "projects": 13,
-   "projectWeightedMedian": 0.075,
-   "median": 0.04,
-   "medianAbs": 0.14,
+   "projectWeightedMedian": 0.101,
+   "median": 0.024,
+   "medianAbs": 0.134,
    "likelySale": {
-    "median": -0.055,
-    "medianAbs": 0.117,
+    "median": -0.069,
+    "medianAbs": 0.113,
     "within20": 0.654
    },
    "inBand": 0.667,
-   "inBandByProject": 0.717
+   "inBandByProject": 0.788
   },
   {
    "town": "TANAUAN CITY",
@@ -495,23 +495,23 @@
   "bdo": {
    "n": 93,
    "projects": 22,
-   "projectWeightedMedian": 0.073,
-   "median": 0.153,
+   "projectWeightedMedian": 0.028,
+   "median": 0.151,
    "medianAbs": 0.178,
    "likelySale": {
-    "median": 0.048,
+    "median": 0.046,
     "medianAbs": 0.071,
-    "within20": 0.839
+    "within20": 0.828
    },
-   "inBand": 0.828,
-   "inBandByProject": 0.653
+   "inBand": 0.839,
+   "inBandByProject": 0.637
   },
   "bpi": {
    "n": 13,
    "projects": 11,
    "projectWeightedMedian": -0.104,
    "median": -0.104,
-   "medianAbs": 0.149,
+   "medianAbs": 0.208,
    "likelySale": {
     "median": -0.185,
     "medianAbs": 0.217,
@@ -523,16 +523,16 @@
   "pagibig": {
    "n": 381,
    "projects": 80,
-   "projectWeightedMedian": 0.079,
-   "median": 0.075,
-   "medianAbs": 0.135,
+   "projectWeightedMedian": 0.095,
+   "median": 0.081,
+   "medianAbs": 0.137,
    "likelySale": {
-    "median": -0.022,
-    "medianAbs": 0.103,
-    "within20": 0.743
+    "median": -0.017,
+    "medianAbs": 0.107,
+    "within20": 0.727
    },
-   "inBand": 0.698,
-   "inBandByProject": 0.664
+   "inBand": 0.688,
+   "inBandByProject": 0.673
   }
  },
  "bySize": [
@@ -540,76 +540,76 @@
    "band": "under 30 sqm",
    "n": 79,
    "projects": 20,
-   "projectWeightedMedian": 0.076,
-   "median": 0.073,
-   "medianAbs": 0.084,
+   "projectWeightedMedian": 0.08,
+   "median": 0.051,
+   "medianAbs": 0.081,
    "likelySale": {
-    "median": -0.025,
+    "median": -0.044,
     "medianAbs": 0.087,
     "within20": 0.937
    },
    "inBand": 0.861,
-   "inBandByProject": 0.661
+   "inBandByProject": 0.754
   },
   {
    "band": "30-49 sqm",
    "n": 189,
    "projects": 48,
-   "projectWeightedMedian": 0.097,
-   "median": 0.057,
-   "medianAbs": 0.165,
+   "projectWeightedMedian": 0.104,
+   "median": 0.073,
+   "medianAbs": 0.154,
    "likelySale": {
-    "median": -0.039,
-    "medianAbs": 0.135,
-    "within20": 0.677
+    "median": -0.024,
+    "medianAbs": 0.125,
+    "within20": 0.672
    },
-   "inBand": 0.651,
-   "inBandByProject": 0.648
+   "inBand": 0.646,
+   "inBandByProject": 0.631
   },
   {
    "band": "50-79 sqm",
    "n": 108,
    "projects": 34,
-   "projectWeightedMedian": 0.054,
-   "median": 0.082,
-   "medianAbs": 0.138,
+   "projectWeightedMedian": 0.085,
+   "median": 0.116,
+   "medianAbs": 0.156,
    "likelySale": {
-    "median": -0.016,
-    "medianAbs": 0.095,
-    "within20": 0.713
+    "median": 0.015,
+    "medianAbs": 0.114,
+    "within20": 0.676
    },
-   "inBand": 0.648,
-   "inBandByProject": 0.618
+   "inBand": 0.63,
+   "inBandByProject": 0.649
   },
   {
    "band": "80-149 sqm",
    "n": 21,
    "projects": 14,
-   "projectWeightedMedian": 0.027,
-   "median": 0.021,
-   "medianAbs": 0.155,
+   "projectWeightedMedian": 0.015,
+   "median": 0,
+   "medianAbs": 0.13,
    "likelySale": {
-    "median": -0.072,
-    "medianAbs": 0.13,
-    "within20": 0.714
+    "median": -0.091,
+    "medianAbs": 0.124,
+    "within20": 0.667
    },
-   "inBand": 0.571,
-   "inBandByProject": 0.56
+   "inBand": 0.619,
+   "inBandByProject": 0.595
   },
   {
    "band": "150 sqm and up",
    "n": 13,
    "projects": 12,
-   "projectWeightedMedian": 0.053,
+   "projectWeightedMedian": 0.023,
    "median": 0.01,
-   "medianAbs": 0.138,
+   "medianAbs": 0.148,
    "likelySale": {
     "median": -0.082,
     "medianAbs": 0.185,
-    "within20": 0.615
+    "within20": 0.538
    },
-   "inBand": 0.615,
-   "inBandByProject": 0.667
+   "inBand": 0.538,
+   "inBandByProject": 0.583
   }
  ],
  "projects": [
@@ -629,7 +629,7 @@
    "n": 1,
    "birRate": 3000,
    "matchLevel": "street",
-   "medianError": -0.608
+   "medianError": -0.603
   },
   {
    "kind": "vacant_lot",
@@ -647,7 +647,7 @@
    "n": 1,
    "birRate": 7000,
    "matchLevel": "street",
-   "medianError": -0.578
+   "medianError": -0.564
   },
   {
    "kind": "house_lot",
@@ -656,7 +656,7 @@
    "n": 1,
    "birRate": 2000,
    "matchLevel": "barangay",
-   "medianError": -0.394
+   "medianError": -0.395
   },
   {
    "kind": "house_lot",
@@ -665,7 +665,7 @@
    "n": 1,
    "birRate": 3000,
    "matchLevel": "street",
-   "medianError": -0.377
+   "medianError": -0.355
   },
   {
    "kind": "house_lot",
@@ -674,7 +674,7 @@
    "n": 20,
    "birRate": 3500,
    "matchLevel": "barangay",
-   "medianError": -0.346
+   "medianError": -0.322
   },
   {
    "kind": "house_lot",
@@ -683,7 +683,7 @@
    "n": 1,
    "birRate": 2500,
    "matchLevel": "barangay",
-   "medianError": -0.337
+   "medianError": -0.306
   },
   {
    "kind": "house_lot",
@@ -692,25 +692,7 @@
    "n": 4,
    "birRate": 4500,
    "matchLevel": "barangay",
-   "medianError": -0.286
-  },
-  {
-   "kind": "house_lot",
-   "town": "TANAUAN CITY",
-   "name": "TANAUAN PARC",
-   "n": 18,
-   "birRate": null,
-   "matchLevel": "municipality",
-   "medianError": -0.267
-  },
-  {
-   "kind": "house_lot",
-   "town": "BATANGAS CITY",
-   "name": "MERCEDES PARCEL",
-   "n": 1,
-   "birRate": null,
-   "matchLevel": "municipality",
-   "medianError": -0.265
+   "medianError": -0.255
   },
   {
    "kind": "vacant_lot",
@@ -723,30 +705,30 @@
   },
   {
    "kind": "house_lot",
+   "town": "TANAUAN CITY",
+   "name": "TANAUAN PARC",
+   "n": 18,
+   "birRate": null,
+   "matchLevel": "municipality",
+   "medianError": -0.243
+  },
+  {
+   "kind": "house_lot",
+   "town": "BATANGAS CITY",
+   "name": "MERCEDES PARCEL",
+   "n": 1,
+   "birRate": null,
+   "matchLevel": "municipality",
+   "medianError": -0.223
+  },
+  {
+   "kind": "house_lot",
    "town": "SAN PASCUAL",
    "name": "ECOVERDE SAHAIA",
    "n": 2,
    "birRate": 2500,
    "matchLevel": "barangay",
-   "medianError": -0.235
-  },
-  {
-   "kind": "house_lot",
-   "town": "LIPA CITY",
-   "name": "CAMELLA LIPA",
-   "n": 3,
-   "birRate": 6000,
-   "matchLevel": "street",
-   "medianError": -0.197
-  },
-  {
-   "kind": "house_lot",
-   "town": "LIPA CITY",
-   "name": "CASA FELIZ",
-   "n": 1,
-   "birRate": 4500,
-   "matchLevel": "street",
-   "medianError": -0.189
+   "medianError": -0.195
   },
   {
    "kind": "house_lot",
@@ -760,11 +742,29 @@
   {
    "kind": "house_lot",
    "town": "LIPA CITY",
+   "name": "CAMELLA LIPA",
+   "n": 3,
+   "birRate": 7000,
+   "matchLevel": "barangay",
+   "medianError": -0.176
+  },
+  {
+   "kind": "house_lot",
+   "town": "LIPA CITY",
+   "name": "CASA FELIZ",
+   "n": 1,
+   "birRate": 4500,
+   "matchLevel": "street",
+   "medianError": -0.153
+  },
+  {
+   "kind": "house_lot",
+   "town": "LIPA CITY",
    "name": "ROQUE",
    "n": 1,
-   "birRate": 5000,
-   "matchLevel": "street",
-   "medianError": -0.171
+   "birRate": 4000,
+   "matchLevel": "barangay",
+   "medianError": -0.134
   },
   {
    "kind": "house_lot",
@@ -773,34 +773,7 @@
    "n": 1,
    "birRate": 2500,
    "matchLevel": "barangay",
-   "medianError": -0.165
-  },
-  {
-   "kind": "house_lot",
-   "town": "STO. TOMAS CITY",
-   "name": "ALDEA MONTE",
-   "n": 2,
-   "birRate": 8000,
-   "matchLevel": "barangay",
-   "medianError": -0.136
-  },
-  {
-   "kind": "house_lot",
-   "town": "TANAUAN CITY",
-   "name": "TIERRA VERDE PARCHOMES",
-   "n": 1,
-   "birRate": null,
-   "matchLevel": "barangay",
-   "medianError": -0.127
-  },
-  {
-   "kind": "house_lot",
-   "town": "TANAUAN CITY",
-   "name": "HACIENDA SOL",
-   "n": 1,
-   "birRate": 3500,
-   "matchLevel": "barangay",
-   "medianError": -0.114
+   "medianError": -0.125
   },
   {
    "kind": "vacant_lot",
@@ -813,21 +786,12 @@
   },
   {
    "kind": "house_lot",
-   "town": "LIPA CITY",
-   "name": "NEXTASIA LIPA",
-   "n": 1,
-   "birRate": 4000,
+   "town": "STO. TOMAS CITY",
+   "name": "ALDEA MONTE",
+   "n": 2,
+   "birRate": 8000,
    "matchLevel": "barangay",
-   "medianError": -0.105
-  },
-  {
-   "kind": "house_lot",
-   "town": "TANAUAN CITY",
-   "name": "GRANDVIEW",
-   "n": 6,
-   "birRate": null,
-   "matchLevel": "municipality",
-   "medianError": -0.104
+   "medianError": -0.107
   },
   {
    "kind": "house_lot",
@@ -837,24 +801,6 @@
    "birRate": 12000,
    "matchLevel": "street",
    "medianError": -0.104
-  },
-  {
-   "kind": "house_lot",
-   "town": "LIPA CITY",
-   "name": "MONTE CARLO",
-   "n": 1,
-   "birRate": 4000,
-   "matchLevel": "barangay",
-   "medianError": -0.1
-  },
-  {
-   "kind": "house_lot",
-   "town": "LIPA CITY",
-   "name": "NUVISTA LIPA",
-   "n": 1,
-   "birRate": 6000,
-   "matchLevel": "street",
-   "medianError": -0.09
   },
   {
    "kind": "vacant_lot",
@@ -867,12 +813,66 @@
   },
   {
    "kind": "house_lot",
+   "town": "TANAUAN CITY",
+   "name": "TIERRA VERDE PARCHOMES",
+   "n": 1,
+   "birRate": null,
+   "matchLevel": "barangay",
+   "medianError": -0.085
+  },
+  {
+   "kind": "house_lot",
+   "town": "TANAUAN CITY",
+   "name": "HACIENDA SOL",
+   "n": 1,
+   "birRate": 3500,
+   "matchLevel": "barangay",
+   "medianError": -0.082
+  },
+  {
+   "kind": "house_lot",
+   "town": "LIPA CITY",
+   "name": "MONTE CARLO",
+   "n": 1,
+   "birRate": 4000,
+   "matchLevel": "barangay",
+   "medianError": -0.078
+  },
+  {
+   "kind": "house_lot",
    "town": "LIPA CITY",
    "name": "NUVISTA LIPA BELLE",
    "n": 2,
    "birRate": 7500,
    "matchLevel": "street",
-   "medianError": -0.086
+   "medianError": -0.077
+  },
+  {
+   "kind": "house_lot",
+   "town": "LIPA CITY",
+   "name": "NEXTASIA LIPA",
+   "n": 1,
+   "birRate": 4000,
+   "matchLevel": "barangay",
+   "medianError": -0.073
+  },
+  {
+   "kind": "house_lot",
+   "town": "LIPA CITY",
+   "name": "NUVISTA LIPA",
+   "n": 1,
+   "birRate": 5000,
+   "matchLevel": "street",
+   "medianError": -0.072
+  },
+  {
+   "kind": "house_lot",
+   "town": "TANAUAN CITY",
+   "name": "GRANDVIEW",
+   "n": 6,
+   "birRate": null,
+   "matchLevel": "municipality",
+   "medianError": -0.071
   },
   {
    "kind": "house_lot",
@@ -890,7 +890,7 @@
    "n": 5,
    "birRate": 4000,
    "matchLevel": "street",
-   "medianError": -0.045
+   "medianError": -0.04
   },
   {
    "kind": "house_lot",
@@ -899,7 +899,7 @@
    "n": 1,
    "birRate": null,
    "matchLevel": "municipality",
-   "medianError": -0.039
+   "medianError": -0.032
   },
   {
    "kind": "vacant_lot",
@@ -912,48 +912,30 @@
   },
   {
    "kind": "house_lot",
+   "town": "STO. TOMAS CITY",
+   "name": "MOUBREZA",
+   "n": 4,
+   "birRate": 5500,
+   "matchLevel": "street",
+   "medianError": -0.015
+  },
+  {
+   "kind": "house_lot",
    "town": "TAAL",
    "name": "CAMELLA TAAL",
    "n": 3,
    "birRate": 8500,
    "matchLevel": "street",
-   "medianError": -0.024
+   "medianError": -0.007
   },
   {
    "kind": "house_lot",
    "town": "STO. TOMAS CITY",
-   "name": "MOUBREZA",
-   "n": 4,
+   "name": "CAMELLA TOMAS",
+   "n": 1,
    "birRate": 11000,
    "matchLevel": "street",
-   "medianError": -0.02
-  },
-  {
-   "kind": "house_lot",
-   "town": "STO. TOMAS CITY",
-   "name": "MERCEDES",
-   "n": 2,
-   "birRate": 2500,
-   "matchLevel": "barangay",
-   "medianError": -0.01
-  },
-  {
-   "kind": "house_lot",
-   "town": "BAUAN",
-   "name": "LUMINA BAUAN",
-   "n": 1,
-   "birRate": 3000,
-   "matchLevel": "street",
-   "medianError": -0.006
-  },
-  {
-   "kind": "house_lot",
-   "town": "STO. TOMAS CITY",
-   "name": "SOUTH SPRING",
-   "n": 1,
-   "birRate": 5500,
-   "matchLevel": "street",
-   "medianError": -0.006
+   "medianError": 0
   },
   {
    "kind": "house_lot",
@@ -962,7 +944,16 @@
    "n": 5,
    "birRate": 4000,
    "matchLevel": "street",
-   "medianError": 0.001
+   "medianError": 0.004
+  },
+  {
+   "kind": "house_lot",
+   "town": "STO. TOMAS CITY",
+   "name": "MERCEDES",
+   "n": 2,
+   "birRate": 2500,
+   "matchLevel": "barangay",
+   "medianError": 0.01
   },
   {
    "kind": "house_lot",
@@ -980,79 +971,16 @@
    "n": 5,
    "birRate": 4000,
    "matchLevel": "barangay",
-   "medianError": 0.014
+   "medianError": 0.015
   },
   {
    "kind": "house_lot",
-   "town": "STO. TOMAS CITY",
-   "name": "CAMELLA TOMAS",
+   "town": "BAUAN",
+   "name": "LUMINA BAUAN",
    "n": 1,
-   "birRate": 11000,
-   "matchLevel": "street",
-   "medianError": 0.021
-  },
-  {
-   "kind": "house_lot",
-   "town": "STO. TOMAS CITY",
-   "name": "SOUTHGROVE POINTE",
-   "n": 8,
-   "birRate": 2500,
-   "matchLevel": "barangay",
-   "medianError": 0.025
-  },
-  {
-   "kind": "house_lot",
-   "town": "LIPA CITY",
-   "name": "LYNVILLE LIPA",
-   "n": 2,
-   "birRate": 4500,
-   "matchLevel": "street",
-   "medianError": 0.029
-  },
-  {
-   "kind": "house_lot",
-   "town": "BATANGAS CITY",
-   "name": "NON",
-   "n": 2,
    "birRate": 3000,
-   "matchLevel": "barangay",
-   "medianError": 0.033
-  },
-  {
-   "kind": "house_lot",
-   "town": "SAN PASCUAL",
-   "name": "GAVINA VILLE",
-   "n": 1,
-   "birRate": 5000,
    "matchLevel": "street",
-   "medianError": 0.035
-  },
-  {
-   "kind": "house_lot",
-   "town": "ROSARIO",
-   "name": "BATANGAS",
-   "n": 1,
-   "birRate": 8000,
-   "matchLevel": "barangay",
-   "medianError": 0.045
-  },
-  {
-   "kind": "house_lot",
-   "town": "LIPA CITY",
-   "name": "QUEZON ECONOMIC",
-   "n": 1,
-   "birRate": 5000,
-   "matchLevel": "street",
-   "medianError": 0.051
-  },
-  {
-   "kind": "house_lot",
-   "town": "STO. TOMAS CITY",
-   "name": "VALLE PIO",
-   "n": 19,
-   "birRate": 5000,
-   "matchLevel": "street",
-   "medianError": 0.057
+   "medianError": 0.026
   },
   {
    "kind": "house_lot",
@@ -1061,16 +989,61 @@
    "n": 4,
    "birRate": 4000,
    "matchLevel": "street",
-   "medianError": 0.059
+   "medianError": 0.026
+  },
+  {
+   "kind": "house_lot",
+   "town": "BATANGAS CITY",
+   "name": "NON",
+   "n": 2,
+   "birRate": 3000,
+   "matchLevel": "barangay",
+   "medianError": 0.03
+  },
+  {
+   "kind": "house_lot",
+   "town": "STO. TOMAS CITY",
+   "name": "SOUTH SPRING",
+   "n": 1,
+   "birRate": 5500,
+   "matchLevel": "street",
+   "medianError": 0.038
+  },
+  {
+   "kind": "house_lot",
+   "town": "ROSARIO",
+   "name": "BATANGAS",
+   "n": 1,
+   "birRate": 8000,
+   "matchLevel": "barangay",
+   "medianError": 0.043
+  },
+  {
+   "kind": "house_lot",
+   "town": "STO. TOMAS CITY",
+   "name": "SOUTHGROVE POINTE",
+   "n": 8,
+   "birRate": 2500,
+   "matchLevel": "barangay",
+   "medianError": 0.049
+  },
+  {
+   "kind": "house_lot",
+   "town": "STO. TOMAS CITY",
+   "name": "ANTONIO",
+   "n": 2,
+   "birRate": 11000,
+   "matchLevel": "street",
+   "medianError": 0.057
   },
   {
    "kind": "house_lot",
    "town": "LIPA CITY",
-   "name": "BELLAVITA LIPA",
+   "name": "LYNVILLE LIPA",
    "n": 2,
-   "birRate": 3500,
-   "matchLevel": "barangay",
-   "medianError": 0.063
+   "birRate": 4500,
+   "matchLevel": "street",
+   "medianError": 0.058
   },
   {
    "kind": "house_lot",
@@ -1079,52 +1052,25 @@
    "n": 15,
    "birRate": 4000,
    "matchLevel": "barangay",
-   "medianError": 0.063
+   "medianError": 0.062
   },
   {
    "kind": "house_lot",
    "town": "LIPA CITY",
-   "name": "BATANGAS",
-   "n": 3,
-   "birRate": null,
-   "matchLevel": "municipality",
-   "medianError": 0.074
+   "name": "BELLAVITA LIPA",
+   "n": 2,
+   "birRate": 3500,
+   "matchLevel": "barangay",
+   "medianError": 0.07
   },
   {
    "kind": "house_lot",
    "town": "STO. TOMAS CITY",
-   "name": "REGINAROSA",
-   "n": 2,
-   "birRate": 4000,
-   "matchLevel": "barangay",
-   "medianError": 0.075
-  },
-  {
-   "kind": "house_lot",
-   "town": "TANAUAN CITY",
-   "name": "LUMINA TANAUAN",
-   "n": 1,
-   "birRate": null,
-   "matchLevel": "municipality",
-   "medianError": 0.075
-  },
-  {
-   "kind": "house_lot",
-   "town": "CALACA",
-   "name": "ALEGRIA",
-   "n": 1,
+   "name": "VALLE PIO",
+   "n": 19,
    "birRate": 5000,
    "matchLevel": "street",
-   "medianError": 0.078
-  },
-  {
-   "kind": "house_lot",
-   "town": "LIPA CITY",
-   "name": "AZALEA VISTA",
-   "n": 4,
-   "birRate": 5000,
-   "matchLevel": "street",
-   "medianError": 0.078
+   "medianError": 0.073
   },
   {
    "kind": "house_lot",
@@ -1133,52 +1079,52 @@
    "n": 17,
    "birRate": 5500,
    "matchLevel": "street",
-   "medianError": 0.079
-  },
-  {
-   "kind": "house_lot",
-   "town": "LIPA CITY",
-   "name": "SOUTHRIDGE VILLAS",
-   "n": 1,
-   "birRate": 4000,
-   "matchLevel": "barangay",
-   "medianError": 0.092
-  },
-  {
-   "kind": "house_lot",
-   "town": "TANAUAN CITY",
-   "name": "DECA",
-   "n": 1,
-   "birRate": 4500,
-   "matchLevel": "street",
-   "medianError": 0.092
-  },
-  {
-   "kind": "house_lot",
-   "town": "SAN JOSE",
-   "name": "GREEN MEADOWS",
-   "n": 27,
-   "birRate": 1200,
-   "matchLevel": "barangay",
-   "medianError": 0.099
-  },
-  {
-   "kind": "house_lot",
-   "town": "TANAUAN CITY",
-   "name": "ECOVERDE ESPACIO TANAUAN",
-   "n": 17,
-   "birRate": 5500,
-   "matchLevel": "street",
-   "medianError": 0.099
+   "medianError": 0.073
   },
   {
    "kind": "house_lot",
    "town": "STO. TOMAS CITY",
-   "name": "CASA ISABEL",
-   "n": 15,
-   "birRate": 3500,
+   "name": "REGINAROSA",
+   "n": 2,
+   "birRate": 4000,
+   "matchLevel": "barangay",
+   "medianError": 0.076
+  },
+  {
+   "kind": "house_lot",
+   "town": "CALACA",
+   "name": "ALEGRIA",
+   "n": 1,
+   "birRate": 5000,
    "matchLevel": "street",
-   "medianError": 0.102
+   "medianError": 0.084
+  },
+  {
+   "kind": "house_lot",
+   "town": "LIPA CITY",
+   "name": "QUEZON ECONOMIC",
+   "n": 1,
+   "birRate": 4000,
+   "matchLevel": "barangay",
+   "medianError": 0.084
+  },
+  {
+   "kind": "house_lot",
+   "town": "SAN PASCUAL",
+   "name": "GAVINA VILLE",
+   "n": 1,
+   "birRate": 5000,
+   "matchLevel": "street",
+   "medianError": 0.087
+  },
+  {
+   "kind": "house_lot",
+   "town": "LIPA CITY",
+   "name": "AZALEA VISTA",
+   "n": 4,
+   "birRate": 5000,
+   "matchLevel": "street",
+   "medianError": 0.09
   },
   {
    "kind": "house_lot",
@@ -1187,7 +1133,16 @@
    "n": 4,
    "birRate": 3500,
    "matchLevel": "barangay",
-   "medianError": 0.102
+   "medianError": 0.1
+  },
+  {
+   "kind": "house_lot",
+   "town": "SAN JOSE",
+   "name": "GREEN MEADOWS",
+   "n": 27,
+   "birRate": 1200,
+   "matchLevel": "barangay",
+   "medianError": 0.101
   },
   {
    "kind": "house_lot",
@@ -1196,16 +1151,34 @@
    "n": 22,
    "birRate": 4500,
    "matchLevel": "street",
+   "medianError": 0.101
+  },
+  {
+   "kind": "house_lot",
+   "town": "TANAUAN CITY",
+   "name": "DECA",
+   "n": 1,
+   "birRate": 4500,
+   "matchLevel": "street",
+   "medianError": 0.101
+  },
+  {
+   "kind": "house_lot",
+   "town": "TANAUAN CITY",
+   "name": "ECOVERDE ESPACIO TANAUAN",
+   "n": 17,
+   "birRate": 5500,
+   "matchLevel": "street",
    "medianError": 0.103
   },
   {
    "kind": "house_lot",
-   "town": "LIPA CITY",
-   "name": "MABINI",
-   "n": 6,
-   "birRate": 5000,
+   "town": "STO. TOMAS CITY",
+   "name": "CASA ISABEL",
+   "n": 15,
+   "birRate": 3500,
    "matchLevel": "street",
-   "medianError": 0.104
+   "medianError": 0.105
   },
   {
    "kind": "house_lot",
@@ -1219,20 +1192,29 @@
   {
    "kind": "house_lot",
    "town": "LIPA CITY",
-   "name": "SAMPAGUITA WEST",
-   "n": 43,
-   "birRate": 6000,
+   "name": "MABINI",
+   "n": 6,
+   "birRate": 5000,
    "matchLevel": "street",
    "medianError": 0.106
   },
   {
    "kind": "house_lot",
-   "town": "STO. TOMAS CITY",
-   "name": "PRIMERA",
+   "town": "TANAUAN CITY",
+   "name": "LUMINA TANAUAN",
    "n": 1,
-   "birRate": 5000,
-   "matchLevel": "street",
-   "medianError": 0.117
+   "birRate": null,
+   "matchLevel": "municipality",
+   "medianError": 0.11
+  },
+  {
+   "kind": "house_lot",
+   "town": "LIPA CITY",
+   "name": "SAMPAGUITA WEST",
+   "n": 43,
+   "birRate": 4000,
+   "matchLevel": "barangay",
+   "medianError": 0.122
   },
   {
    "kind": "vacant_lot",
@@ -1246,47 +1228,11 @@
   {
    "kind": "house_lot",
    "town": "BATANGAS CITY",
-   "name": "MERCEDES SOROSORO",
-   "n": 1,
-   "birRate": null,
-   "matchLevel": "municipality",
-   "medianError": 0.126
-  },
-  {
-   "kind": "house_lot",
-   "town": "BATANGAS CITY",
    "name": "MEGA",
    "n": 4,
    "birRate": 5500,
    "matchLevel": "street",
-   "medianError": 0.127
-  },
-  {
-   "kind": "house_lot",
-   "town": "STO. TOMAS CITY",
-   "name": "ANTONIO",
-   "n": 2,
-   "birRate": 11000,
-   "matchLevel": "street",
-   "medianError": 0.129
-  },
-  {
-   "kind": "house_lot",
-   "town": "LIPA CITY",
-   "name": "MONTE CLARO",
-   "n": 4,
-   "birRate": 4500,
-   "matchLevel": "street",
-   "medianError": 0.131
-  },
-  {
-   "kind": "house_lot",
-   "town": "LIPA CITY",
-   "name": "LUMINA LIPA",
-   "n": 8,
-   "birRate": 5000,
-   "matchLevel": "street",
-   "medianError": 0.135
+   "medianError": 0.133
   },
   {
    "kind": "house_lot",
@@ -1308,30 +1254,30 @@
   },
   {
    "kind": "house_lot",
-   "town": "NASUGBU",
-   "name": "BATANGAS",
-   "n": 1,
-   "birRate": 4500,
-   "matchLevel": "barangay",
+   "town": "LIPA CITY",
+   "name": "LUMINA LIPA",
+   "n": 8,
+   "birRate": 5000,
+   "matchLevel": "street",
    "medianError": 0.139
   },
   {
    "kind": "house_lot",
    "town": "LIPA CITY",
-   "name": "CITA VILLE",
-   "n": 1,
-   "birRate": 5500,
-   "matchLevel": "street",
-   "medianError": 0.145
+   "name": "BATANGAS",
+   "n": 3,
+   "birRate": null,
+   "matchLevel": "municipality",
+   "medianError": 0.14
   },
   {
    "kind": "house_lot",
    "town": "LIPA CITY",
-   "name": "NUVISTA LIPA ALDEA",
-   "n": 4,
-   "birRate": 7500,
-   "matchLevel": "street",
-   "medianError": 0.152
+   "name": "SOUTHRIDGE VILLAS",
+   "n": 1,
+   "birRate": 4000,
+   "matchLevel": "barangay",
+   "medianError": 0.14
   },
   {
    "kind": "house_lot",
@@ -1340,16 +1286,34 @@
    "n": 5,
    "birRate": 4500,
    "matchLevel": "street",
-   "medianError": 0.153
+   "medianError": 0.144
   },
   {
    "kind": "house_lot",
    "town": "LIPA CITY",
    "name": "NUVISTA",
    "n": 4,
-   "birRate": 6000,
+   "birRate": 5000,
    "matchLevel": "street",
-   "medianError": 0.159
+   "medianError": 0.148
+  },
+  {
+   "kind": "house_lot",
+   "town": "LIPA CITY",
+   "name": "MONTE CLARO",
+   "n": 4,
+   "birRate": 4500,
+   "matchLevel": "street",
+   "medianError": 0.153
+  },
+  {
+   "kind": "house_lot",
+   "town": "LIPA CITY",
+   "name": "NUVISTA LIPA ALDEA",
+   "n": 4,
+   "birRate": 7500,
+   "matchLevel": "street",
+   "medianError": 0.156
   },
   {
    "kind": "vacant_lot",
@@ -1362,12 +1326,12 @@
   },
   {
    "kind": "house_lot",
-   "town": "LIPA CITY",
-   "name": "BON GIORNO",
-   "n": 7,
-   "birRate": 5500,
+   "town": "STO. TOMAS CITY",
+   "name": "PRIMERA",
+   "n": 1,
+   "birRate": 5000,
    "matchLevel": "street",
-   "medianError": 0.165
+   "medianError": 0.164
   },
   {
    "kind": "house_lot",
@@ -1376,16 +1340,7 @@
    "n": 1,
    "birRate": 3000,
    "matchLevel": "barangay",
-   "medianError": 0.168
-  },
-  {
-   "kind": "house_lot",
-   "town": "MALVAR",
-   "name": "LYNVILLE MALVAR",
-   "n": 1,
-   "birRate": 5000,
-   "matchLevel": "street",
-   "medianError": 0.169
+   "medianError": 0.166
   },
   {
    "kind": "vacant_lot",
@@ -1398,12 +1353,12 @@
   },
   {
    "kind": "house_lot",
-   "town": "STO. TOMAS CITY",
-   "name": "STONEWELL ACACIA",
-   "n": 1,
-   "birRate": 5000,
+   "town": "LIPA CITY",
+   "name": "BON GIORNO",
+   "n": 7,
+   "birRate": 5500,
    "matchLevel": "street",
-   "medianError": 0.196
+   "medianError": 0.185
   },
   {
    "kind": "house_lot",
@@ -1412,16 +1367,16 @@
    "n": 2,
    "birRate": 3500,
    "matchLevel": "barangay",
-   "medianError": 0.215
+   "medianError": 0.187
   },
   {
    "kind": "house_lot",
    "town": "BATANGAS CITY",
-   "name": "MERCEDES",
-   "n": 4,
+   "name": "MERCEDES SOROSORO",
+   "n": 1,
    "birRate": null,
    "matchLevel": "municipality",
-   "medianError": 0.223
+   "medianError": 0.189
   },
   {
    "kind": "house_lot",
@@ -1430,16 +1385,16 @@
    "n": 1,
    "birRate": 3500,
    "matchLevel": "barangay",
-   "medianError": 0.236
+   "medianError": 0.193
   },
   {
    "kind": "house_lot",
-   "town": "TANAUAN CITY",
-   "name": "PLAIN CREST",
-   "n": 2,
-   "birRate": 3500,
+   "town": "NASUGBU",
+   "name": "BATANGAS",
+   "n": 1,
+   "birRate": 4500,
    "matchLevel": "barangay",
-   "medianError": 0.238
+   "medianError": 0.208
   },
   {
    "kind": "house_lot",
@@ -1448,34 +1403,16 @@
    "n": 2,
    "birRate": 3000,
    "matchLevel": "street",
-   "medianError": 0.24
+   "medianError": 0.222
   },
   {
    "kind": "house_lot",
-   "town": "ROSARIO",
-   "name": "ECOVERDE",
+   "town": "LIPA CITY",
+   "name": "CITA VILLE",
    "n": 1,
-   "birRate": 4000,
+   "birRate": 5500,
    "matchLevel": "street",
-   "medianError": 0.248
-  },
-  {
-   "kind": "house_lot",
-   "town": "LEMERY",
-   "name": "LYNVILLE LEMERY",
-   "n": 1,
-   "birRate": 6000,
-   "matchLevel": "street",
-   "medianError": 0.25
-  },
-  {
-   "kind": "house_lot",
-   "town": "STO. TOMAS CITY",
-   "name": "IMPERIAL SOUTH MEADOWS",
-   "n": 7,
-   "birRate": 4000,
-   "matchLevel": "street",
-   "medianError": 0.253
+   "medianError": 0.224
   },
   {
    "kind": "house_lot",
@@ -1484,7 +1421,34 @@
    "n": 3,
    "birRate": 8500,
    "matchLevel": "street",
-   "medianError": 0.257
+   "medianError": 0.236
+  },
+  {
+   "kind": "house_lot",
+   "town": "STO. TOMAS CITY",
+   "name": "STONEWELL ACACIA",
+   "n": 1,
+   "birRate": 5000,
+   "matchLevel": "street",
+   "medianError": 0.237
+  },
+  {
+   "kind": "house_lot",
+   "town": "MALVAR",
+   "name": "LYNVILLE MALVAR",
+   "n": 1,
+   "birRate": 5000,
+   "matchLevel": "street",
+   "medianError": 0.243
+  },
+  {
+   "kind": "house_lot",
+   "town": "TANAUAN CITY",
+   "name": "PLAIN CREST",
+   "n": 2,
+   "birRate": 3500,
+   "matchLevel": "barangay",
+   "medianError": 0.268
   },
   {
    "kind": "house_lot",
@@ -1497,21 +1461,48 @@
   },
   {
    "kind": "house_lot",
+   "town": "ROSARIO",
+   "name": "ECOVERDE",
+   "n": 1,
+   "birRate": 4000,
+   "matchLevel": "street",
+   "medianError": 0.277
+  },
+  {
+   "kind": "house_lot",
+   "town": "LEMERY",
+   "name": "LYNVILLE LEMERY",
+   "n": 1,
+   "birRate": 6000,
+   "matchLevel": "street",
+   "medianError": 0.278
+  },
+  {
+   "kind": "house_lot",
+   "town": "BATANGAS CITY",
+   "name": "MERCEDES",
+   "n": 4,
+   "birRate": null,
+   "matchLevel": "municipality",
+   "medianError": 0.288
+  },
+  {
+   "kind": "house_lot",
+   "town": "STO. TOMAS CITY",
+   "name": "IMPERIAL SOUTH MEADOWS",
+   "n": 7,
+   "birRate": 4000,
+   "matchLevel": "street",
+   "medianError": 0.323
+  },
+  {
+   "kind": "house_lot",
    "town": "STO. TOMAS CITY",
    "name": "CAMELLA TOMAS LESSANDRA",
    "n": 1,
    "birRate": 11000,
    "matchLevel": "street",
-   "medianError": 0.325
-  },
-  {
-   "kind": "house_lot",
-   "town": "TANAUAN CITY",
-   "name": "REAVILLE",
-   "n": 2,
-   "birRate": null,
-   "matchLevel": "municipality",
-   "medianError": 0.365
+   "medianError": 0.329
   },
   {
    "kind": "vacant_lot",
@@ -1524,30 +1515,30 @@
   },
   {
    "kind": "house_lot",
+   "town": "TANAUAN CITY",
+   "name": "REAVILLE",
+   "n": 2,
+   "birRate": null,
+   "matchLevel": "municipality",
+   "medianError": 0.404
+  },
+  {
+   "kind": "house_lot",
+   "town": "LIPA CITY",
+   "name": "QUEZON",
+   "n": 1,
+   "birRate": 4000,
+   "matchLevel": "barangay",
+   "medianError": 0.429
+  },
+  {
+   "kind": "house_lot",
    "town": "LIPA CITY",
    "name": "MATTHEWS",
    "n": 1,
    "birRate": null,
    "matchLevel": "municipality",
-   "medianError": 0.412
-  },
-  {
-   "kind": "house_lot",
-   "town": "STO. TOMAS CITY",
-   "name": "HIGHLAND",
-   "n": 2,
-   "birRate": 3500,
-   "matchLevel": "barangay",
-   "medianError": 0.466
-  },
-  {
-   "kind": "house_lot",
-   "town": "STO. TOMAS CITY",
-   "name": "BATANGAS",
-   "n": 1,
-   "birRate": 11000,
-   "matchLevel": "street",
-   "medianError": 0.518
+   "medianError": 0.456
   },
   {
    "kind": "house_lot",
@@ -1560,12 +1551,21 @@
   },
   {
    "kind": "house_lot",
-   "town": "LIPA CITY",
-   "name": "FIRST WORLD",
-   "n": 7,
-   "birRate": 4500,
+   "town": "STO. TOMAS CITY",
+   "name": "HIGHLAND",
+   "n": 2,
+   "birRate": 3500,
+   "matchLevel": "barangay",
+   "medianError": 0.524
+  },
+  {
+   "kind": "house_lot",
+   "town": "STO. TOMAS CITY",
+   "name": "BATANGAS",
+   "n": 1,
+   "birRate": 11000,
    "matchLevel": "street",
-   "medianError": 0.527
+   "medianError": 0.543
   },
   {
    "kind": "vacant_lot",
@@ -1579,11 +1579,11 @@
   {
    "kind": "house_lot",
    "town": "LIPA CITY",
-   "name": "QUEZON",
-   "n": 1,
-   "birRate": 5000,
+   "name": "FIRST WORLD",
+   "n": 7,
+   "birRate": 4500,
    "matchLevel": "street",
-   "medianError": 0.606
+   "medianError": 0.646
   },
   {
    "kind": "vacant_lot",

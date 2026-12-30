@@ -66,7 +66,7 @@ test("a barangay with listed streets but no rate for others uses its own middle 
   index.municipalities.forEach(m => {
     const md = read("data/bir-batangas/municipalities/" + m.slug + ".json");
     Object.entries(md.barangays).forEach(([name, b]) => {
-      const rates = Object.entries(b.streets || {}).filter(([k]) => !/^all streets$/i.test(k.trim())).map(([, s]) => Number(s.classes && s.classes.RR && s.classes.RR.value)).filter(v => v > 0);
+      const rates = Object.entries(b.streets || {}).filter(([k]) => !/^all streets?$/i.test(k.trim())).map(([, s]) => Number(s.classes && s.classes.RR && s.classes.RR.value)).filter(v => v > 0);
       if (!rates.length || (b.other && b.other.RR > 0)) return;
       const r = core.computeEstimate(config, index, md, { type: "vacant_lot", municipality: m.name, barangay: name, streetKey: "", classification: "RR", area: 200, landMethod: "factor", features: [] });
       assert.ok(r.planningReference.ratePerSqm >= Math.min(...rates) && r.planningReference.ratePerSqm <= Math.max(...rates), m.name + " " + name);
@@ -79,6 +79,20 @@ test("a subdivision listed under two names answers to either; a phase in bracket
   const bir = MATCH.loadBir(ROOT);
   assert.strictEqual(MATCH.matchAddress(bir, "Lot 10 Blk. 40 Phase 1 LUMINA HOMES SAN VICENTE, CITY OF STO. TOMAS, BATANGAS", "house_lot").streetKey, "lumina homes bria homes");
 });
+test("a street named after its barangay is matched only when the address spells it out", () => {
+  const bir = MATCH.loadBir(ROOT), key = a => MATCH.matchAddress(bir, a, "house_lot").streetKey;
+  assert.strictEqual(key("Lot 14 Blk. 10 MABINI HEIGHTS SUBDIVISION MABINI, CITY OF LIPA, BATANGAS"), "mabini heights");
+  assert.strictEqual(key("Lot 6 Blk. 10 SAMPAGUITA WEST SAMPAGUITA, CITY OF LIPA, BATANGAS"), null);
+  assert.strictEqual(key("Lot 3 Blk. 13 NUVISTA HOMES KAYUMANGGI, CITY OF LIPA, BATANGAS"), "nuvista homes");
+  assert.strictEqual(key("Lot 27 Blk. 12 LE MOUBREZA SAN ANTONIO, CITY OF STO. TOMAS, BATANGAS"), "le moubreza");
+  assert.strictEqual(key("Lot 6 Blk. 10 SAN ROQUE HEIGHTS QUEZON, CITY OF LIPA, BATANGAS"), null);
+});
+test("a barangay with its own check against prices nearby stays out of the town factor", () => {
+  const src = fs.readFileSync(path.join(ROOT, "market-scan/comparables/calibrate.js"), "utf8");
+  assert.ok(/if \(nearby\[r\.municipality \+ "\|" \+ r\.barangay\]\) continue;/.test(src));
+  const lipa = read("data/comparables/calibration-proposals.json").towns.find(t => t.town === "LIPA CITY");
+  assert.ok(!lipa || lipa.status !== "proposed", "one estate in Cumba no longer sets the factor for all of Lipa");
+});
 test("only dated bank lists feed the check, never Batangas City's proposed values, and old lists drop out", () => {
   const ref = read("data/comparables/land-references.json");
   assert.ok(P.referenceRecords(ref, "2026-12-30").length > 0);
@@ -90,6 +104,24 @@ test("the monthly check quoted beside a figure is the one that fits it, one esta
   const near = core.evidenceLevel(cfg, "residential", "vacant_lot", true), not = core.evidenceLevel(cfg, "residential", "vacant_lot", false), v = acc.overall.vacant_lot;
   assert.strictEqual(near.records, v.nearby.n); assert.strictEqual(not.medianAbs, v.elsewhere.medianAbs);
   assert.strictEqual(not.inBand, Math.min(v.elsewhere.inBand, v.elsewhere.inBandByProject));
-  assert.ok(/with no check against prices nearby/.test(not.text) && /checked against prices nearby/.test(near.text));
+  assert.ok(/lots with no bank prices nearby were/.test(not.text) && /lots with bank prices nearby were/.test(near.text));
 });
-console.log("ALL GREEN (" + n + " checks)");
+(async () => {
+  /* The exam: houses the fit has never seen. The bound is loose on purpose (twelve
+     houses, half of them one subdivision); it is here to catch a fit that drifts. */
+  const exam = read("tests/fixtures/comparables/exam-2026-09.json"), bir = MATCH.loadBir(ROOT);
+  const seen = new Set(read("data/comparables/batangas-latest.json").records.map(r => r.address));
+  assert.ok(exam.rows.every(x => !seen.has(x.address)), "an exam row has entered the monthly evidence");
+  const LIVE = require("../market-scan/comparables/accuracy.js").loadEstimator(ROOT), miss = [];
+  for (const x of exam.rows.filter(x => x.floorArea > 0)) {
+    const m = MATCH.matchAddress(bir, x.address, "house_lot");
+    const e = await LIVE.estimate({ purpose: "selling", type: "house_lot", municipality: m.municipality, barangay: m.barangay, streetKey: m.streetKey || "", allOther: !m.streetKey, classification: "RR", area: x.lotArea,
+      saleContext: "private-resale", landMethod: "factor", features: [], floorArea: x.floorArea, construction: "mixed_chb", floors: "1", ageBand: exam.ageBandAssumed });
+    assert.ok(e.total > 0, x.address);
+    miss.push(Math.abs(e.total / (x.price * 1.1) - 1));
+  }
+  const mean = miss.reduce((a, b) => a + b, 0) / miss.length;
+  assert.ok(miss.length === 12 && mean < 0.30, "average miss on the exam houses is " + Math.round(mean * 100) + "%");
+  n++; console.log("[PASS] exam: 12 bank houses never used in a fit, average miss " + Math.round(mean * 100) + "% of the likely sale price");
+  console.log("ALL GREEN (" + n + " checks)");
+})().catch(e => { console.error(e.stack || e); process.exit(1); });
