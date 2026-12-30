@@ -1,7 +1,7 @@
 /* The Tools and Office pages of the back office: who may sign in, what must be renewed, how the
  * team is doing, and the sums behind the loan page. Rules only: nothing here touches the page or
  * the records. UMD: the browser gets window.ESREALTY_OFFICE_DESK, Node gets module.exports, so the
- * words staff read are the words tests/office_desk_node.js checks. */
+ * words staff read are the words tests/office_tools_node.js checks. */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
   else root.ESREALTY_OFFICE_DESK = factory();
