@@ -434,6 +434,7 @@
     "Continue": "Magpatuloy",
     "Area": "Paligid",
     "Pay": "Bayad",
+    "Result": "Resulta",
     "Here": "Dito",
     "Usual": "Karaniwan",
     "Trees": "Mga puno",
@@ -1176,7 +1177,8 @@
   /* The steps behind the customer can be tapped to go back to them. */
   function progress(n) {
     return '<ol class="lr-steps" data-lr-in aria-label="' + E("Step {n} of 6", { n: n }) + '">' + STEPS.map(function (s, i) {
-      var name = '<i></i><span>' + E(s) + '</span>';
+      // With the free first result on, nothing is paid at the last step, so it is not called "Pay".
+      var name = '<i></i><span>' + (i === 5 && seeFirst() ? E("Result") : E(s)) + '</span>';
       return '<li class="' + (i + 1 < n ? "done" : i + 1 === n ? "now" : "") + '"' + (i + 1 === n ? ' aria-current="step"' : "") + '>' + (i + 1 < n ? '<a href="#/location-report?step=' + (i + 1) + '">' + name + '</a>' : name) + '</li>';
     }).join("") + '</ol>';
   }

@@ -59,6 +59,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d =
     location.hash = "#/location-report?step=6";
     await until(() => q("[data-lr-pay]") && q("[data-lr-paybtn]") && /See my free result/.test(text("[data-lr-paybtn]")));
     chk("the last step asks to see the result, not to pay", text("[data-lr] h1") === "Review and see your result" && text("[data-lr-paybtn]") === "See my free result" && q("[data-lr-paybtn]").type === "submit", text("[data-lr] h1") + " | " + text("[data-lr-paybtn]"));
+    chk("the step bar does not call this step \"Pay\"", text(".lr-steps li.now") === "Result" && !/Pay/.test(text(".lr-steps")), text(".lr-steps"));
     const now = q("[data-lr-paynow]");
     chk("it says that nothing is paid now, and keeps paying at once as a second choice", /Nothing to pay now\./.test(text(".lr-dock")) && !!now && /Or pay ₱499 now/.test(now.textContent) && now.getBoundingClientRect().height >= 44, text(".lr-dock"));
     chk("Enter in a field can never open a payment: the only button that sends the form is the free one", !!now && now.type === "button" && qa('[data-lr-pay] button[type="submit"], [data-lr-pay] button:not([type])').length === 1 && q('[data-lr-pay] button[type="submit"]') === q("[data-lr-paybtn]"));
