@@ -26,7 +26,7 @@
     listing_created: "listings", listing_price: "listings", listing_published: "listings", listing_status: "listings", listing_deleted: "listings",
     role_changed: "people", registration_approved: "people", registration_rejected: "people", assign_broker: "people",
     manual_create: "people", reset_password: "people", cancel_password_reset: "people", pms_find_login: "people", pms_transfer_book: "people",
-    deal_created: "money", deal_stage: "money", deal_deleted: "money", pms_payment_added: "money", pms_payment_changed: "money",
+    deal_created: "money", deal_stage: "money", deal_deleted: "money", commission_approved: "money", commission_paid: "money", commission_pending: "money", commission_shares: "money", pms_payment_added: "money", pms_payment_changed: "money",
     cobroke_proposed: "listings", cobroke_status: "listings",
     announcement_sent: "people"
   };
@@ -111,6 +111,14 @@
         text = "Moved a deal from " + stage(d.from) + " to " + stage(d.to) + (d.price ? " (" + money(d.price) + ")" : ""); break;
       case "deal_deleted":
         text = "Deleted a deal" + (d.stage ? " at " + stage(d.stage) : ""); break;
+      case "commission_approved":
+        text = d.from === "paid" ? "Marked a commission as not paid yet" : "Approved a commission"; break;
+      case "commission_paid":
+        text = "Marked a commission as paid"; break;
+      case "commission_pending":
+        text = "Took back the approval of a commission"; break;
+      case "commission_shares":
+        text = "Set the usual commission shares" + (d.gross != null ? ": " + d.gross + "% of the price, split " + [d.broker, d.agent, d.referral].join(", ") : ""); break;
       case "pms_payment_added":
         text = "Recorded a " + money(d.amount) + " rent payment" + (d.month ? " for " + d.month : "") + (d.status ? " (" + word(d.status) + ")" : ""); break;
       case "pms_payment_changed":
@@ -125,7 +133,7 @@
         text = cap(word(type)) || "Unknown change";
     }
     var record = "";
-    if (/^(lead|cash|listing|deal|pms_payment|cobroke)_/.test(type)) record = short(target);
+    if (/^(lead|cash|listing|deal|pms_payment|cobroke|commission)_/.test(type)) record = short(target);
     return {
       id: row ? row.id : null,
       when: row ? row.created_at : "",

@@ -35,7 +35,7 @@ const k = R.keepNewer([{ id: "1", updatedAt: at(5), who: "me" }, { id: "2", upda
 same("newer here, waiting and just added are kept; removed elsewhere is gone", [k.list.map(x => x.id + (x.who || "")), Object.keys(k.kept).sort()], [["4waiting", "fresh", "1me", "2", "3waiting"], ["1", "3", "4", "fresh"]]);
 
 // Words.
-same("which list a page needs", [["leads"], ["pms"], ["admin", "commission"], ["admin", "compliance"], ["settings"]].map(x => R.jobOf(x[0], x[1])), ["leads", "rentals", "sales", "", ""]);
+same("which list a page needs", [["leads"], ["pms"], ["admin", "commission"], ["admin", "compliance"], ["settings"]].map(x => R.jobOf(x[0], x[1])), ["leads", "rentals", "commission", "", ""]);
 same("what could not be loaded, by name", [R.trouble(["leads"]), R.trouble(["leads", "sales", "rentals"]), R.trouble([])], ["We could not load your leads.", "We could not load your leads, sales and rentals.", "We could not load your records."]);
 
 // The app keeps to it.

@@ -210,6 +210,7 @@ async function probeTable(entry) {
 // Database functions the app calls. Visitors must be refused (401/403); 404
 // means the function is missing (run the SQL named in the note).
 const REST_RPCS = [
+  { fn: "commission_move", note: "approve and pay a commission for the whole office (migrations/0027)", pending: "0027", body: { p_sale: "x", p_from: "pending", p_to: "approved", p_terms: {} } },
   { fn: "presell_unit_board", note: "pre-selling units without the buyers' names (migrations/0025)", pending: "0025" },
   { fn: "pms_books", note: "super-admin list of books (pms_v3_books.sql)" },
   { fn: "pms_find_login", note: "brokers link owner/tenant logins (pms_v3_books.sql)", body: { p_email: "x@x.ph", p_role: "owner" } },

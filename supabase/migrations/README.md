@@ -93,6 +93,10 @@ and the empty table `"es realty"` dropped) follows `0022`. No function deploy de
 shared-deals list, a Super Admin may share a listing, the buyer's email on a pre-selling unit, and
 buyers' names on units for Super Admins and the buyer only; everyone else reads
 `presell_unit_board()`) follows `0024`. Apply it **after** the app version with sw.js v105 is live.
+`0027_commissions.sql` (one shared record of commissions, 2026-12-30: approvals, payments and the usual
+shares in `commission_payouts` and `commission_shares`, changed only through `commission_move()` and
+`commission_shares_save()`; what people had saved privately is copied over) follows `0025` and does not
+depend on `0026`. The app works before and after it.
 
 ## What the tests run on
 `tests/db/00_supabase_stub.sql` stands in for the Supabase parts the schema uses
