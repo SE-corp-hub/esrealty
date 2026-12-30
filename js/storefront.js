@@ -28,6 +28,7 @@
    * defaults are what actually renders - so the closed shophouse campaign was
    * still the homepage's call to action. The shophouse and Project B.T pages are
    * parked and must not leak their copy into the live site. */
+  var MAP = window.ESREALTY_MAP; // js/batangas_map.js, loaded before this file
   var AGENT_DIR = window.SEA_AGENT_DIRECTORY; // js/agent_directory.js, loaded before this file
 
   /* The paid Location Business Report (js/location_report.js). The page code is fetched only when
@@ -164,12 +165,12 @@
    * homepage services section renders from this same array.
    * ------------------------------------------------------------------ */
   var NAV = [
-    { href: "#/home", label: "Home" },
     /* No hard-coded ?state=Batangas here. That link pointed the primary nav at a
      * query that excluded every live listing, so "Properties" always rendered
      * "No properties found". The state filter is still available in the form and
      * as a removable chip; it just must not be applied silently. */
     { href: "#/search", label: "Properties" },
+    { href: "#/prices", label: "Town prices" },
     /* The calculator itself (scrolls to it on Home). The contact page it used to
        open is "Talk to our team", reached from Services. */
     { href: "#/home", label: "Free Value Guide", cta: true, est: true }
@@ -187,8 +188,7 @@
     { href: "#/property-value?service=finance", label: "Financing / Pag-IBIG & bank", note: "Explore bank and developer financing options." }
   ];
 
-  /* Home redesign glyphs: one stroke icon per service card and per
-     guide-summary card, same 24px grid and 1.7 stroke as the FAQ icons.
+  /* Home redesign glyphs: one stroke icon per service, same 24px grid and 1.7 stroke as the FAQ icons.
      Decorative only - every card still carries its title and note as text. */
   var SERVICE_ICONS = [
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-3.8-3.8"/></svg>',
@@ -201,19 +201,17 @@
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5V8h4"/><path d="M9 12h6M9 15.5h6"/></svg>',
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 9.5 12 4l8.5 5.5"/><path d="M5 10v8M9.7 10v8M14.3 10v8M19 10v8"/><path d="M3.5 20.5h17"/></svg>'
   ];
-  var GSUM_ICONS = [
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.4-6.5-10.2A6.5 6.5 0 0 1 12 4a6.5 6.5 0 0 1 6.5 6.8C18.5 15.6 12 21 12 21z"/><circle cx="12" cy="10.6" r="2.4"/></svg>',
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12.5h4l2.5-6 4 11 2.5-5h4"/></svg>',
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>'
+  /* The nine services under the three things people come for. The numbers point into SERVICES; the Services menu, the
+   * phone menu and the homepage all list them in this order. */
+  var SERVICE_GROUPS = [
+    { title: "Buy or rent", items: [0, 2, 8] },
+    { title: "Sell", items: [1, 3, 5] },
+    { title: "Own and look after", items: [4, 6, 7] }
   ];
 
-  /* Shophouse and Project B.T are temporarily closed and are presented as one
-   * "Project B.T" destination. Both entries resolve to the coming-soon page so
-   * no project detail is exposed. */
-  var PROJECT_BT = [
-    { href: "#/project-bt", label: "Project B.T" },
-    { href: "#/project-bt", label: "Shophouses" }
-  ];
+  /* Shophouse and Project B.T are temporarily closed: one "Project B.T" link to the coming-soon page, so no project
+   * detail is exposed. */
+  var PROJECT_BT = { href: "#/project-bt", label: "Project B.T" };
 
   /* Find an agent joins the menu once an agent has published a page, so the link never opens an
    * empty directory. The directory itself works at any count. */
@@ -221,7 +219,7 @@
   var publishedAgents = 0;
   function navItems() {
     if (publishedAgents < AGENT_NAV_MIN) return NAV;
-    return NAV.slice(0, 2).concat([{ href: "#/agents", label: "Find an agent" }], NAV.slice(2));
+    return NAV.slice(0, 1).concat([{ href: "#/agents", label: "Find an agent" }], NAV.slice(1));
   }
   function loadAgentCount() {
     if (!API || !API.agentCount) return;
@@ -235,8 +233,8 @@
     }).catch(function () { /* the menu stays as it is */ });
   }
 
-  function navLink(item) {
-    return '<a href="' + esc(item.href) + '"' + (item.cta ? ' class="sf-nav-cta"' : "") + (item.est ? ' data-est-services' : "") + '>' + esc(T(item.label)) + '</a>';
+  function navLink(item, here) {
+    return '<a href="' + esc(item.href) + '"' + (here && item.href === "#/" + here ? ' aria-current="page"' : "") + (item.cta ? ' class="sf-nav-cta"' : "") + (item.est ? ' data-est-services' : "") + '>' + esc(T(item.label)) + '</a>';
   }
 
   function navChevron() {
@@ -252,43 +250,43 @@
       (cls === "sf-drop-cta" ? '<small>' + esc(SERVICES_TOUR.note) + '</small>' : '') + '</span></a>';
   }
 
-  function dropDown(label, items, extraClass, first) {
-    return '<details class="sf-drop ' + (extraClass || "") + '" data-sf-drop><summary class="sf-drop-summary">' +
-      esc(label) + navChevron() + '</summary><div class="sf-drop-panel">' + (first || "") +
-      items.map(function (item) {
-        return '<a href="' + esc(item.href) + '"' + (item.cta ? ' class="sf-drop-cta"' : "") + '><span>' + esc(item.label) +
-          (item.note ? '<small>' + esc(item.note) + '</small>' : '') + '</span></a>';
-      }).join("") + '</div></details>';
+  function serviceGroups(cls) {
+    return SERVICE_GROUPS.map(function (group) {
+      return '<div class="' + cls + '-group"><p class="' + cls + '-title">' + esc(T(group.title)) + '</p>' + group.items.map(function (i) {
+        var item = SERVICES[i];
+        return '<a href="' + esc(item.href) + '"><span>' + esc(item.label) + '<small>' + esc(item.note) + '</small></span></a>';
+      }).join("") + '</div>';
+    }).join("");
   }
 
-  /* Mobile menu groups are accordions, not flat lists.
-   *
-   * A flat list put 12 rows on screen with no hierarchy, and the auth buttons at
-   * the bottom were unreachable on a 667px-tall phone. <details> is the same
-   * primitive the desktop dropdowns already use, so the existing
-   * closeDrops / outside-click / Escape handlers apply unchanged and the two
-   * surfaces cannot drift apart.
-   *
-   * Uses .sf-menu-acc-* rather than .sf-drop-* so the desktop panel's absolute
-   * positioning does not leak in. */
-  function menuGroup(title, items, first) {
-    return '<details class="sf-menu-acc" data-sf-drop>' +
-      '<summary class="sf-menu-acc-sum">' + esc(title) + navChevron() + '</summary>' +
-      '<div class="sf-menu-acc-body">' + (first || "") + items.map(navLink).join("") + '</div>' +
-      '</details>';
+  function servicesDrop() {
+    return '<details class="sf-drop" data-sf-drop><summary class="sf-drop-summary">Services' + navChevron() + '</summary>' +
+      '<div class="sf-drop-panel sf-drop-wide">' + serviceGroups("sf-drop") + '<div class="sf-drop-foot">' + tourLink("sf-drop-cta") + reportLink("sf-drop-cta") + '</div></div></details>';
+  }
+
+  /* The phone menu: the same links as the bar, big enough to tap. Services stay folded so everything else is in view
+   * at once. <details> is the same primitive the bar uses, so closeDrops, outside clicks and Escape work on both. */
+  function servicesFold() {
+    return '<details class="sf-menu-acc" data-sf-drop><summary class="sf-menu-acc-sum">Services' + navChevron() + '</summary>' +
+      '<div class="sf-menu-acc-body">' + serviceGroups("sf-menu") + tourLink("sf-menu-tour") + reportLink("sf-nav-cta") + '</div></details>';
+  }
+
+  function brand(tag) {
+    return '<' + (tag || "a") + ' class="sf-brand"' + (tag ? '' : ' href="#/home" aria-label="SEA ESTATES home"') + '>' +
+      '<span class="sf-brand-mark">S.E</span><span><b>SEA ESTATES</b></span></' + (tag || "a") + '>';
   }
 
   function header() {
-    return '<header class="sf-header"><a class="sf-brand" href="#/home" aria-label="SEA ESTATES home">' +
-      '<span class="sf-brand-mark">S.E</span><span><b>SEA ESTATES</b><small>Property &amp; local guidance.</small></span></a>' +
-      '<nav class="sf-nav" aria-label="Primary">' + navItems().map(navLink).join("") +
-      dropDown("Services", SERVICES, "", tourLink("sf-drop-cta") + reportLink("sf-drop-cta")) + dropDown("Project B.T", PROJECT_BT) + '</nav>' +
+    var links = navItems(), here = route().path;
+    var link = function (item) { return navLink(item, here); };
+    var plain = links.filter(function (l) { return !l.cta; }), cta = links.filter(function (l) { return l.cta; });
+    return '<header class="sf-header">' + brand() +
+      '<nav class="sf-nav" aria-label="Primary">' + plain.map(link).join("") + servicesDrop() + link(PROJECT_BT) + cta.map(link).join("") + '</nav>' +
       /* No public Sign in / Create account: visitors need no account. Agents sign
          in from the footer. */
       '<div class="sf-header-actions">' + langToggle() +
       '<button class="sf-menu-btn" data-sf-menu aria-label="Open menu" aria-expanded="false"><span></span><span></span><span></span></button></div>' +
-      '<div class="sf-menu" data-sf-menu-panel>' + navItems().map(navLink).join("") +
-      menuGroup("Services", SERVICES, tourLink("sf-nav-cta") + reportLink("sf-nav-cta")) + menuGroup("Project B.T", PROJECT_BT) + '</div></header>';
+      '<div class="sf-menu" data-sf-menu-panel>' + plain.map(link).join("") + servicesFold() + link(PROJECT_BT) + cta.map(link).join("") + '</div></header>';
   }
 
   /* English / Filipino for the public pages (the back office has its own switch in Settings). */
@@ -299,12 +297,27 @@
       '<span' + (fil ? "" : ' class="on"') + '>EN</span><span' + (fil ? ' class="on"' : "") + '>FIL</span></button>';
   }
 
+  /* The closing band sits on the footer as one dark block: who to call first, then every page of the site by group. */
+  function closeBand(button) {
+    return '<section class="sf-close" id="sf-contact"><div class="sf-close-in"><div><h2>Questions? Talk to our team.</h2>' +
+      '<p>Buying, selling or checking a value: send the location and your plans. A specialist replies within one business day.</p></div>' +
+      '<div class="sf-close-act"><div class="sf-contact-details">' + contactDetails() + '</div>' + button + '</div></div></section>';
+  }
+
   function footer() {
-    return '<footer class="sf-footer"><div class="sf-brand"><span class="sf-brand-mark">S.E</span><span><b>SEA ESTATES</b><small>Property &amp; local guidance.</small></span></div>' +
-      '<p>Browse properties, review a value guide, and plan your next step. <span class="sf-copyright">&copy; SEA ESTATES ' + new Date().getFullYear() + '</span><br><small>Serving Batangas province · Independent of the BIR · BIR values are tax references.</small></p>' +
-      '<div>' + (siteContact.phone ? '<a href="tel:' + encodeURIComponent(telHref(siteContact.phone)) + '">' + esc(siteContact.phone) + '</a>' : '') +
-      (siteContact.email ? '<a href="mailto:' + encodeURIComponent(siteContact.email) + '">' + esc(siteContact.email) + '</a>' : '') +
-      '<a href="#/search">Browse properties</a><a href="#/prices">' + esc(T("Batangas price trends")) + '</a><a href="#/privacy">Privacy notice</a><button data-sf-auth="signin">Agent sign in</button></div></footer>';
+    var col = function (title, links) {
+      return '<div class="sf-foot-col"><h2>' + esc(title) + '</h2>' + links.join("") + '</div>';
+    };
+    var link = function (href, label, extra) { return '<a href="' + esc(href) + '"' + (extra || "") + '>' + esc(label) + '</a>'; };
+    var service = function (i) { return link(SERVICES[i].href, SERVICES[i].label); };
+    return '<footer class="sf-footer"><div class="sf-foot-in"><div class="sf-foot-about">' + brand("div") +
+      '<p>Browse properties, review a value guide, and plan your next step in Batangas.</p>' +
+      '<p class="sf-foot-contact">' + (siteContact.phone ? '<a href="tel:' + encodeURIComponent(telHref(siteContact.phone)) + '">' + esc(siteContact.phone) + '</a>' : '') +
+      (siteContact.email ? '<a href="mailto:' + encodeURIComponent(siteContact.email) + '">' + esc(siteContact.email) + '</a>' : '') + '</p></div>' +
+      col("Explore", [link("#/search", "Browse properties"), link("#/home", "Free Value Guide", " data-est-services"), link("#/prices", T("Batangas price trends")), link("#/project-bt", "Project B.T")]) +
+      col("Services", [service(1), service(2), service(4), service(5), link(SERVICES_TOUR.href, SERVICES_TOUR.label)]) +
+      col("SEA ESTATES", [link("#/agents?check=1", "Check an agent\u2019s licence"), link("#/property-value?go=form", "Contact our team"), link("#/privacy", "Privacy notice"), '<button data-sf-auth="signin">Agent sign in</button>']) +
+      '</div><p class="sf-foot-legal"><span class="sf-copyright">&copy; SEA ESTATES ' + new Date().getFullYear() + '</span> <span>Serving Batangas province. Independent of the BIR. BIR values are tax references.</span></p></footer>';
   }
 
   function shell(content) {
@@ -312,7 +325,7 @@
   }
 
   function privacyPage() {
-    return shell('<section class="sf-section sf-privacy-page"><div class="sf-section-head"><div><p class="sf-eyebrow">YOUR INFORMATION</p><h1>Privacy notice</h1></div><p>How SEA ESTATES handles information submitted through this website.</p></div>' +
+    return shell('<section class="sf-section sf-privacy-page"><div class="sf-section-head"><div><h1>Privacy notice</h1></div><p>How SEA ESTATES handles information submitted through this website.</p></div>' +
       '<div class="sf-privacy-content">' +
       '<p><b>Who is responsible?</b> SEA ESTATES operates this website and handles the inquiries submitted through it. For a privacy-related request, <a href="#/property-value?go=form">contact our team</a> and write “Privacy request” in your message.</p>' +
       '<h2>Information used by the property guide</h2><p>The guide uses property details you enter, such as municipality, barangay, street, BIR classification, lot area, property type, and optional house, ownership, and selling details. The estimate is calculated in your browser. To look for available listing context, the selected municipality and property type may be queried through the Vercel-hosted market-search service; your name and contact details are not needed for that search.</p>' +
@@ -593,7 +606,7 @@
          address is this page, so the CTA scrolls to the form instead. */
       details += '<div class="sf-pv-x-detail" data-sf-x-detail="' + n + '" style="--n:' + n + '"' + (on ? "" : " hidden") + '>' +
         '<p class="sf-pv-x-note">' + esc(s.note) + '</p>' +
-        '<a class="sf-pv-x-cta" href="' + esc(s.href) + '"' + (key && key === service ? ' data-sf-scroll="sf-pv-form"' : "") + '>' + esc(cta) + ' <span aria-hidden="true">→</span></a>' +
+        '<a class="sf-pv-x-cta" href="' + esc(s.href) + '"' + (key && key === service ? ' data-sf-scroll="sf-pv-form"' : "") + '>' + esc(cta) + '</a>' +
         '<span class="sf-pv-x-track" aria-hidden="true"><i></i></span></div>';
       dots += "<i></i>";
     });
@@ -603,7 +616,7 @@
     }).join("");
     return '<section class="sf-pv-x" id="sf-pv-explorer" data-sf-explorer data-active="' + start + '" data-auto="off" data-paused="false" aria-labelledby="sf-pv-x-title">' +
       '<div class="sf-pv-x-wrap">' +
-      '<header class="sf-pv-x-head"><p class="sf-eyebrow">How we can help</p>' +
+      '<header class="sf-pv-x-head">' +
       '<h2 class="sf-pv-h2" id="sf-pv-x-title"><span class="sf-pv-x-line">One property.</span> <span class="sf-pv-x-line">Nine ways we can help.</span></h2>' +
       '<p class="sf-pv-x-sub">Choose a service to see what it covers, then go straight to the next step.</p></header>' +
       '<div class="sf-pv-x-body">' +
@@ -767,14 +780,6 @@
     }).join("") + '</div>';
   }
 
-  /* Same band as the homepage, so the contact details come from the same
-     place (contactDetails() reads siteContact, which applyContact() refreshes
-     when the back-office settings arrive). Nothing is typed in here. */
-  function pvCloseBand() {
-    return '<section class="sf-cta sf-cta-short sf-pv-endband" id="sf-contact"><div class="sf-cta-band"><div><h2>Questions? Talk to our team.</h2><p>Buying, selling, renting or reviewing a property? Send the location and your plans, and a specialist replies within one business day.</p><div class="sf-contact-details">' + contactDetails() + '</div></div>' +
-      '<a class="sf-hero-btn sf-cta-go" href="#sf-pv-form" data-sf-scroll="sf-pv-form">Message our team</a></div></section>';
-  }
-
   function propertyValuePage(params) {
     var service = String((params && params.get("service")) || "").toLowerCase();
     var copy = PV_SERVICES[service] || PV_DEFAULT;
@@ -792,7 +797,6 @@
     return shell('<section class="sf-pv sf-pv--hero">' +
       '<div class="sf-pv-hero">' +
       '<div class="sf-pv-hero-copy">' +
-      '<p class="sf-eyebrow sf-reveal sf-reveal-up">' + esc(copy.eyebrow) + '</p>' +
       '<h1 class="sf-reveal sf-reveal-up">' + pvHeadline(copy) + '</h1>' +
       '<p class="sf-pv-lede sf-reveal sf-reveal-up">' + esc(copy.lede) + '</p>' +
       '<div class="sf-pv-actions sf-reveal sf-reveal-up"><a class="sf-primary-btn" href="#sf-pv-form" data-sf-scroll="sf-pv-form">' + esc(copy.cta) + '</a>' +
@@ -896,7 +900,7 @@
       '</div></section>' +
 
       /* Closing band: the same contact band as the homepage. */
-      pvCloseBand());
+      closeBand('<a class="sf-hero-btn sf-cta-go" href="#sf-pv-form" data-sf-scroll="sf-pv-form">Message our team</a>'));
   }
 
   /* Contact details arrive asynchronously. They used to trigger a full
@@ -1069,7 +1073,7 @@
   }
 
   function compareTray() {
-    return '<div data-sf-compare-tray class="sf-compare-tray"><div><h2>Compare two properties</h2><p>' + compareIds.length + ' of 2 selected. Select Compare on a property to add it.</p></div><div class="sf-compare-selected">' + compareIds.map(function (id) {
+    return '<div data-sf-compare-tray class="sf-compare-tray" data-count="' + compareIds.length + '"><div><h2>Compare two properties</h2><p>' + compareIds.length + ' of 2 selected. Select Compare on a property to add it.</p></div><div class="sf-compare-selected">' + compareIds.map(function (id) {
       return '<button type="button" data-sf-compare-remove="' + esc(id) + '" aria-label="Remove ' + esc((compareRecords[id] || {}).title || "property") + ' from comparison">' + esc((compareRecords[id] || {}).title || "Selected property") + ' ×</button>';
     }).join("") + '</div><div class="sf-compare-actions"><button type="button" class="sf-primary-btn" data-sf-compare-open' + (compareIds.length === 2 ? "" : " disabled") + '>Compare properties</button>' + (compareIds.length ? '<button type="button" class="sf-outline-btn" data-sf-compare-clear>Clear selection</button>' : "") + '</div></div>';
   }
@@ -1092,7 +1096,7 @@
   }
 
   function comparisonPage() {
-    var content = '<section class="sf-compare-page"><a class="sf-back" href="' + esc(compareReturn) + '">← Back to properties</a><p class="sf-eyebrow">PROPERTY COMPARISON</p><h1 tabindex="-1" data-sf-compare-heading>Compare your two properties.</h1><p>Listing-supplied details side by side. Confirm prices and missing information with the listing agent.</p>' + compareTray() + '<p role="status" aria-live="polite" data-sf-compare-status>' + esc(compareMessage) + '</p>';
+    var content = '<section class="sf-compare-page"><a class="sf-back" href="' + esc(compareReturn) + '">← Back to properties</a><h1 tabindex="-1" data-sf-compare-heading>Compare your two properties.</h1><p>Listing-supplied details side by side. Confirm prices and missing information with the listing agent.</p>' + compareTray() + '<p role="status" aria-live="polite" data-sf-compare-status>' + esc(compareMessage) + '</p>';
     if (viewState.loading) return shell(content + '<p role="status">Refreshing selected properties…</p></section>');
     if (compareIds.length !== 2) return shell(content + '<p>Select two properties to see their comparison.</p></section>');
     var records = compareIds.map(function (id) { return compareErrors[id] ? null : compareRecords[id]; });
@@ -1337,22 +1341,18 @@
   }
 
   function servicesSection() {
-    return '<section class="sf-section sf-services" id="sf-services"><div class="sf-section-head sf-reveal"><div>' +
-      '<p class="sf-eyebrow">HOW WE CAN HELP</p><h2 class="sf-blur"><span>Help</span> <span>with</span> <span>your</span> <span>next</span> <span>property</span> <span>move.</span></h2></div>' +
-      '<p>Buying, selling, renting or managing a property? Choose the support you need.</p></div>' +
-      /* The three most asked-for services show (one row); the rest open on request, so the
-         section stays short on a phone. */
-      '<div class="sf-services-grid">' + SERVICES.slice(0, 3).map(serviceCard).join("") + '</div>' +
-      '<details class="sf-services-more"><summary>See all ' + SERVICES.length + ' services</summary>' +
-      '<div class="sf-services-grid">' + SERVICES.slice(3).map(function (item, i) { return serviceCard(item, i + 3); }).join("") + '</div></details>' +
+    return '<section class="sf-section sf-services" id="sf-services"><div class="sf-section-head"><h2>Help with your next property move.</h2>' +
+      '<p>Nine services, one team. Choose the support you need.</p></div>' +
+      '<div class="sf-services-cols">' + SERVICE_GROUPS.map(function (group) {
+        return '<div class="sf-services-col"><h3>' + esc(T(group.title)) + '</h3>' + group.items.map(serviceCard).join("") + '</div>';
+      }).join("") + '</div>' +
       '<p class="sf-services-tour"><a class="sf-outline-btn" href="' + esc(SERVICES_TOUR.href) + '">Open the full services page</a></p></section>';
   }
 
-  function serviceCard(item, i) {
-    return '<a class="sf-service-card" href="' + esc(item.href) + '">' +
-      '<span class="sf-service-ico">' + (SERVICE_ICONS[i] || "") + '</span>' +
-      '<span class="sf-service-num">' + (i < 9 ? "0" : "") + (i + 1) + '</span>' +
-      '<h3>' + esc(item.label) + '</h3><p>' + esc(item.note) + '</p></a>';
+  function serviceCard(i) {
+    var item = SERVICES[i];
+    return '<a class="sf-service-card" href="' + esc(item.href) + '"><span class="sf-service-ico">' + SERVICE_ICONS[i] + '</span>' +
+      '<span><b>' + esc(item.label) + '</b><small>' + esc(item.note) + '</small></span></a>';
   }
 
   /* Obvious placeholder rows - a bare number like "321321", or "sample3" - are
@@ -1384,8 +1384,7 @@
       ? skeletons(3)
       : '<div class="sf-property-grid sf-featured-grid">' + live.slice(0, 6).map(card).join("") + '</div>';
 
-    return '<section class="sf-section sf-featured" id="sf-featured"><div class="sf-section-head sf-reveal"><div>' +
-      '<p class="sf-eyebrow">PROPERTIES</p><h2 class="sf-blur"><span>Explore</span> <span>available</span> <span>properties.</span></h2></div>' +
+    return '<section class="sf-section sf-featured" id="sf-featured"><div class="sf-section-head"><h2>Explore available properties.</h2>' +
       '<p>Compare locations and asking prices. Our team can confirm the details before you decide.</p></div>' + body +
       '<div class="sf-featured-more"><a class="sf-outline-btn" href="#/search">See all properties</a></div></section>';
   }
@@ -1394,9 +1393,9 @@
    * Copy (eyebrow, question, one-line promise) and a quick-estimate card that
    * shows a town-wide starting figure the moment a town is chosen; its "Start
    * My Value Guide" button carries the answers into the full calculator below.
-   * Live counts from the data files back the promise. Browsing is a quiet
-   * text link, so the hero has one primary action. On wide screens the copy
-   * and proof sit left of the card; on phones the card follows the headline. */
+   * The map of Batangas is the same question asked as a picture: tapping a town
+   * picks it in the card (bindHomeMap). Live counts from the data files back the
+   * promise. Browsing is a quiet text link, so the hero has one primary action. */
   function homeHero() {
     var EST = typeof window.ESREALTY_EST === "object" ? window.ESREALTY_EST : null;
     var calculator = typeof window.ESREALTY_GUIDE_UI === "object" && window.ESREALTY_GUIDE_UI.publicMarkup
@@ -1407,16 +1406,16 @@
       : '<div class="sf-hero-actions sf-est-hero-actions"><a class="sf-hero-btn" href="#sf-estimator" data-est-services>Start My Value Guide</a></div>';
     var stats = EST && EST.quickStatsHtml ? EST.quickStatsHtml() : '<li><b>Free</b><span>planning guide</span></li><li><b>No account</b><span>needed to start</span></li><li><b>BIR</b><span>reference shown separately</span></li>';
     return '<section class="sf-est-hero" id="sf-intro"><div class="sf-est-hero-grid">' +
-      '<div class="sf-est-hero-copy sf-reveal">' +
-      '<p class="sf-eyebrow">BATANGAS VALUE GUIDE</p>' +
-      '<h1>What could your <em>property be worth?</em></h1>' +
+      '<div class="sf-est-hero-copy">' +
+      '<h1>What could your property be worth?</h1>' +
       '<p class="sf-est-hero-lede">Pick your town for an instant starting figure. The free full guide adds your street’s BIR zonal value, a planning range and nearby bank listings.</p>' +
       '</div>' +
+      (MAP ? '<div class="sf-hero-map">' + MAP.html("bir") + '</div>' : '') +
       quick +
       '<div class="sf-est-hero-proof">' +
       '<ul class="sf-est-proof" aria-label="What the guide is built on">' + stats + '</ul>' +
-      '<p class="sf-est-hero-bir-note">Current guide coverage: Batangas. SEA ESTATES is independent of the BIR.<span class="sf-home-disclaimer">A planning guide, not a certified appraisal.</span></p>' +
-      '<p class="sf-est-hero-browse">Looking to buy instead? <a href="#/search">Browse properties →</a></p>' +
+      '<div class="sf-est-hero-notes"><p class="sf-est-hero-browse">Looking to buy instead? <a href="#/search">Browse properties</a></p>' +
+      '<p class="sf-est-hero-bir-note">Current guide coverage: Batangas. SEA ESTATES is independent of the BIR. <span class="sf-home-disclaimer">A planning guide, not a certified appraisal.</span></p></div>' +
       '</div>' +
       '</div>' + calculator + '</section>';
   }
@@ -1432,7 +1431,7 @@
       ["A practical next step", "Ask our team a question, compare nearby listings or request a formal appraisal."]
     ];
     var sample =
-      '<figure class="sf-guide-sample sf-reveal" aria-labelledby="sf-sample-cap">' +
+      '<figure class="sf-guide-sample" aria-labelledby="sf-sample-cap">' +
       '<div class="sf-sample-card" aria-hidden="true">' +
       '<div class="sf-sample-top"><span class="sf-sample-tag">Example report</span><span class="sf-sample-for" data-sample="for">150 sqm house &amp; lot · Lipa City</span></div>' +
       '<span class="sf-sample-label">Estimated property value</span>' +
@@ -1447,14 +1446,14 @@
       '<figcaption id="sf-sample-cap">Example only, for a 150 sqm house and lot in Lipa City using the town-wide BIR reference. Your street and house change the figures.</figcaption>' +
       '</figure>';
     return '<section class="sf-section sf-guide-summary" id="sf-guide-summary"><div class="sf-guide-split">' +
-      '<div class="sf-guide-copy sf-reveal">' +
-      '<p class="sf-eyebrow">YOUR VALUE GUIDE</p><h2>What your guide includes.</h2>' +
+      '<div class="sf-guide-copy">' +
+      '<h2>What your guide includes.</h2>' +
       '<p class="sf-guide-lede">One clear page, every number explained. Three short steps: location, house details, report.</p>' +
       '</div>' +
       sample +
-      '<div class="sf-guide-body sf-reveal">' +
-      '<ul class="sf-guide-points">' + points.map(function (p, i) {
-        return '<li><span class="sf-gsum-ico" aria-hidden="true">' + GSUM_ICONS[i] + '</span><div><h3>' + p[0] + '</h3><p>' + p[1] + '</p></div></li>';
+      '<div class="sf-guide-body">' +
+      '<ul class="sf-guide-points">' + points.map(function (p) {
+        return '<li><h3>' + p[0] + '</h3><p>' + p[1] + '</p></li>';
       }).join("") + '</ul>' +
       '<div class="sf-guide-cta"><a class="sf-hero-btn" href="#sf-estimator" data-est-services>Start My Value Guide</a><span>Free · about 2 minutes</span></div>' +
       '</div>' +
@@ -1470,8 +1469,7 @@
 
       /* A short closing band instead of a second long form: the full request
          form lives on the Talk to our team page. */
-      '<section class="sf-cta sf-cta-short" id="sf-contact"><div class="sf-cta-band"><div><h2>Questions? Talk to our team.</h2><p>Buying, selling, renting or reviewing a property? Send the location and your plans, and a specialist replies within one business day.</p><div class="sf-contact-details">' + contactDetails() + '</div></div>' +
-      '<a class="sf-hero-btn sf-cta-go" href="#/property-value?go=form">Message our team</a></div></section>'
+      closeBand('<a class="sf-hero-btn sf-cta-go" href="#/property-value?go=form">Message our team</a>')
     );
   }
 
@@ -1506,8 +1504,8 @@
     var page = Number(result.page || 1), pages = Number(result.total_pages || 0);
     var nothingListed = !viewState.loading && !rows.length && !activeFilters(params).length && !compareIds.length;
     var pager = pages > 1 ? '<div class="sf-pager"><button data-sf-page="' + (page - 1) + '"' + (page <= 1 ? " disabled" : "") + '>' + esc(T("Previous")) + '</button><span>' + (X && X.lang() === "fil" ? "Pahina " + page + " sa " + pages : "Page " + page + " of " + pages) + '</span><button data-sf-page="' + (page + 1) + '"' + (page >= pages ? " disabled" : "") + '>' + esc(T("Next")) + '</button></div>' : "";
-     return shell('<section class="sf-search-page"><div class="sf-search-intro"><p class="sf-eyebrow">' + esc(T("PROPERTY SEARCH")) + '</p><h1>' + esc(T("Find a property that fits.")) + '</h1><p>' + esc(T("Browse the properties SEA ESTATES has listed for sale or rent. The free Value Guide covers Batangas province.")) +
-      ' <a href="#/prices">' + esc(T("Batangas price trends")) + ' →</a></p></div>' +
+     return shell('<section class="sf-search-page"><div class="sf-search-intro"><h1>' + esc(T("Find a property that fits.")) + '</h1><p>' + esc(T("Browse the properties SEA ESTATES has listed for sale or rent. The free Value Guide covers Batangas province.")) +
+      ' <a href="#/prices">' + esc(T("Batangas price trends")) + '</a></p></div>' +
       '<div class="sf-filter-stick">' + searchFields(params, true) + '</div>' + understoodNote() + activeFilterChips(params) + saveSearchBox(params) +
       /* With nothing listed, compare, sort and view switches have nothing to act
          on: the empty state alone explains the page. */
@@ -1813,20 +1811,22 @@
   function pricesPage() {
     var fil = X && X.lang() === "fil";
     var data = viewState.result && viewState.result.prices;
-    var intro = '<section class="sf-prices"><p class="sf-eyebrow">' + esc(T("Batangas price trends")).toUpperCase() + '</p><h1>' + (fil ? "Presyo ng property sa bawat bayan." : "What property costs in each Batangas town.") + '</h1>' +
+    var intro = '<section class="sf-prices"><div class="sf-prices-top"><div class="sf-prices-copy"><h1>' + (fil ? "Presyo ng property sa bawat bayan." : "What property costs in each Batangas town.") + '</h1>' +
       '<p>' + (fil
         ? "Median na presyo bawat sqm ng lote, mula sa mga property na ibinebenta ng bangko at ng Pag-IBIG sa Batangas. Ina-update bawat buwan. Hindi ito presyo ng natapos na bentahan, at karaniwang mas mababa ang presyo ng bangko kaysa sa resale."
         : "Median price per square metre of lot, from the properties banks and Pag-IBIG are selling in Batangas. Updated every month. These are asking and minimum-bid prices, not completed sales, and bank prices usually sit below resale.") + '</p>';
-    if (viewState.loading) return shell(intro + '<p role="status">Loading prices…</p></section>');
-    if (!data || !data.rows.length) return shell(intro + '<p>' + esc(viewState.error || "Prices are not available right now.") + '</p></section>');
+    var shut = '</div></div>';
+    if (viewState.loading) return shell(intro + shut + '<p role="status">Loading prices…</p></section>');
+    if (!data || !data.rows.length) return shell(intro + shut + '<p>' + esc(viewState.error || "Prices are not available right now.") + '</p></section>');
     var pct = function (c) { return c == null ? '<span class="sf-muted">—</span>' : '<span class="' + (c < 0 ? "down" : c > 0 ? "up" : "") + '">' + (c > 0 ? "+" : "") + Math.round(c * 1000) / 10 + '%</span>'; };
     var cell = function (k) { return k ? '<b>' + esc(money(k.median)) + '</b><small>' + esc(k.n) + (fil ? " presyo" : k.n === 1 ? " price" : " prices") + '</small>' : '<span class="sf-muted">—</span>'; };
     var rows = data.rows.map(function (r) {
       var town = X.titleTown(r.town), city = town.replace(/ City$/, "").replace(/^Sto\. /, "");
-      return '<tr><th scope="row">' + esc(town) + '</th><td>' + cell(r.built) + '</td><td>' + pct(r.built && r.built.change) + '</td><td>' + cell(r.vacant) + '</td><td>' + pct(r.vacant && r.vacant.change) + '</td>' +
-        '<td><a href="#/search?city=' + encodeURIComponent(city) + '">' + (fil ? "Tingnan" : "Listings") + ' →</a></td></tr>';
+      return '<tr data-town="' + esc(r.town) + '"><th scope="row">' + esc(town) + '</th><td>' + cell(r.built) + '</td><td>' + pct(r.built && r.built.change) + '</td><td>' + cell(r.vacant) + '</td><td>' + pct(r.vacant && r.vacant.change) + '</td>' +
+        '<td><a href="#/search?city=' + encodeURIComponent(city) + '">' + (fil ? "Tingnan" : "Listings") + '</a></td></tr>';
     }).join("");
-    return shell(intro + '<p class="sf-prices-asof">' + (fil ? "Buwan: " : "Month: ") + esc(data.month) + (data.previous ? (fil ? " · ikinumpara sa " : " · change compared with ") + esc(data.previous) : "") + '</p>' +
+    return shell(intro + '<p class="sf-prices-asof">' + (fil ? "Buwan: " : "Month: ") + esc(data.month) + (data.previous ? (fil ? " · ikinumpara sa " : " · change compared with ") + esc(data.previous) : "") + '</p></div>' +
+      (MAP ? '<div class="sf-prices-map">' + MAP.html("bank", data.rows) + '</div>' : '') + '</div>' +
       '<div class="sf-prices-wrap"><table class="sf-prices-table"><thead><tr><th scope="col">' + (fil ? "Bayan" : "Town") + '</th><th scope="col">' + (fil ? "Bahay at lupa, ₱/sqm ng lote" : "House & lot, ₱ per sqm of lot") + '</th><th scope="col">' + (fil ? "Pagbabago" : "Change") + '</th><th scope="col">' + (fil ? "Bakanteng lote, ₱/sqm" : "Vacant lot, ₱ per sqm") + '</th><th scope="col">' + (fil ? "Pagbabago" : "Change") + '</th><th scope="col"><span class="sf-visually-hidden">Listings</span></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
       '<p class="sf-prices-note">' + (fil ? "Ipinapakita lang ang pagbabago kapag may 10 o higit pang presyo sa parehong buwan." : "A change shows only when both months have 10 or more prices; with fewer, one or two properties can swing the median.") + '</p>' +
       '<div class="sf-empty-actions"><a class="sf-primary-btn" href="#/home" data-est-services>' + (fil ? "Alamin ang halaga ng property mo" : "Check your own property's value") + '</a><a class="sf-outline-btn" href="#/search">' + esc(T("Search properties")) + '</a></div></section>');
@@ -1842,9 +1842,9 @@
       ld.textContent = JSON.stringify({ "@context": "https://schema.org", "@type": "RealEstateListing", name: listing.title, description: (listing.description || "").slice(0, 300), image: images.filter(function (x) { return /^https:/.test(x); }).slice(0, 5), address: { "@type": "PostalAddress", addressLocality: listing.city, addressRegion: listing.province, addressCountry: "PH" }, offers: { "@type": "Offer", priceCurrency: "PHP", price: Number(listing.price || 0), availability: "https://schema.org/InStock" } });
       document.head.appendChild(ld);
     } catch (ldErr) {}
-    return shell('<section class="sf-detail"><button class="sf-back" data-sf-back>' + esc(T("← Back to properties")) + '</button>' + compareTray() + '<p role="status" aria-live="polite" data-sf-compare-status></p>' + compareButton(listing) + gallery +
-      '<div class="sf-detail-layout"><article class="sf-detail-copy"><p class="sf-eyebrow">' + esc(typeLabel(listing.property_type)) + ' · ' + esc(listing.offer_type === "rent" ? "FOR RENT" : "FOR SALE") + '</p>' +
-      '<h1>' + esc(listing.title) + '</h1><p class="sf-detail-location">' + esc(locationText(listing)) + '</p><div class="sf-key-stats">' + propertyFacts(listing, true) + '</div>' +
+    return shell('<section class="sf-detail"><div class="sf-detail-bar"><button class="sf-back" data-sf-back>' + esc(T("← Back to properties")) + '</button>' + compareButton(listing) + '</div>' + compareTray() + '<p class="sf-compare-status" role="status" aria-live="polite" data-sf-compare-status></p>' + gallery +
+      '<div class="sf-detail-layout"><article class="sf-detail-copy"><p class="sf-detail-kind">' + esc(typeLabel(listing.property_type)) + ' ' + esc(listing.offer_type === "rent" ? "for rent" : "for sale") + '</p>' +
+      '<h1>' + esc(listing.title) + '</h1><p class="sf-detail-price">' + esc(money(listing.display_price, listing.offer_type === "rent" ? "/mo" : "")) + '</p><p class="sf-detail-location">' + esc(locationText(listing)) + '</p><div class="sf-key-stats">' + propertyFacts(listing, true) + '</div>' +
       '<section><h2>' + esc(T("About this property")) + '</h2><p class="sf-description">' + esc(listing.description || "Contact the listing agent for complete property information.") + '</p></section>' +
       trustBadges(listing) + mediaSection(listing) + paymentBox(listing) + priceHistory(listing) +
       (listing.details && listing.details.license_to_sell ? '<section class="sf-dhsud"><span class="sf-badge">' + esc(listing.details.license_to_sell) + '</span> DHSUD License to Sell number for this property' +
@@ -1967,6 +1967,32 @@
     } catch (e) { /* noop */ }
   }
 
+  /* The hero map and the town list pick the same town: a tap on the map sets the list, which runs the quick figure
+   * (js/estimator.js), and a choice in the list marks the map. */
+  function bindHomeMap() {
+    var figure = host.querySelector(".sf-hero-map .bm");
+    if (!figure) return;
+    var list = function () { return host.querySelector("[data-quick-muni]"); };
+    var map = MAP.bind(figure, null, function (town) {
+      var el = list();
+      if (!el) return;
+      el.value = town.name;
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    if (list() && list().value) map.select(list().value);
+    host.querySelector(".sf-est-hero-grid").addEventListener("change", function (event) {
+      if (event.target.matches("[data-quick-muni]")) map.select(event.target.value);
+    });
+  }
+
+  /* Tapping a town on the price map shows its row in the table. */
+  function bindPriceMap() {
+    var rows = viewState.result && viewState.result.prices && viewState.result.prices.rows;
+    MAP.bind(host.querySelector(".sf-prices-map .bm"), rows, function (town) {
+      Array.prototype.forEach.call(host.querySelectorAll(".sf-prices-table tr[data-town]"), function (tr) { tr.classList.toggle("is-on", tr.getAttribute("data-town") === town.name); });
+    });
+  }
+
   function patchFeatured() {
     if (!host || !host.querySelector(".sf-est-hero")) return false;
     var old = host.querySelector("#sf-featured");
@@ -2006,6 +2032,7 @@
     else if (isReportRoute(current.path)) host.innerHTML = shell(LR ? LR.html(current) : '<div class="sf-section" role="status"><p>' + esc(T("Loading…")) + '</p></div>');
     else host.innerHTML = home();
     setTitle(current.path, current.params);
+    if (MAP) { bindHomeMap(); if (current.path === "prices") bindPriceMap(); }
     if (isReportRoute(current.path)) { if (LR) LR.bind(host.querySelector("[data-lr]"), current); else ensureReportModule(); }
     if (current.path.indexOf("agents/") === 0) bindAgentPage();
     if (current.path === "agents") loadAgentFont();

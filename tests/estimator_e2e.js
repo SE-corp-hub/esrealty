@@ -55,7 +55,7 @@ function setInput(sel, v) { const e = q(sel); e.value = v; e.dispatchEvent(new E
     await waitFor(() => estApi() && q('[data-est-muni]') && q('[data-est-screen="1"]'), 60, ESP);
     const pt = q('[data-est-muni]') ? q('[data-est-muni]').options.length : 0;
     chk("sf-estimator-section-present", !!q('#sf-estimator') && !!q('[data-est-card]') && !!q('.sf-est'), "root ok");
-    chk("funnel-brand-eyebrow", /BATANGAS VALUE GUIDE/.test(document.body.innerText), "");
+    chk("funnel-brand-eyebrow", /Free Value Guide/.test(document.body.innerText), "");
     chk("homepage-primary-estimate-cta", !!q('.sf-est-hero-actions [data-est-services]') && /Start My Value Guide/.test(q('.sf-est-hero-actions [data-est-services]').textContent), "");
     /* Was: a[href*="state=Batangas"] on the hero. That link applied a filter the
        filter form did not expose, so it always rendered "No properties found"

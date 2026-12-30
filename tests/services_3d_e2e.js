@@ -47,7 +47,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
       chk("phone: a menu button in the header", !!mb && mb.offsetWidth >= 44 && mb.offsetHeight >= 44 && mb.getAttribute("aria-expanded") === "false" && mp.hidden);
       mb.click(); await wait(300);
       const links = Array.from(mp.querySelectorAll("a")).map(a => a.textContent.trim());
-      chk("phone: the menu opens with every page and the Value Guide", mb.getAttribute("aria-expanded") === "true" && !mp.hidden && ["Home", "Properties", "Services", "Project B.T", "Free Value Guide"].every(t => links.indexOf(t) !== -1), links.join(", "));
+      chk("phone: the menu opens with every page and the Value Guide", mb.getAttribute("aria-expanded") === "true" && !mp.hidden && ["Properties", "Town prices", "Services", "Project B.T", "Free Value Guide"].every(t => links.indexOf(t) !== -1), links.join(", "));
       chk("phone: menu links are easy to tap", Array.from(mp.querySelectorAll("a")).every(a => a.getBoundingClientRect().height >= 44));
       d.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(200);
       chk("phone: Escape closes the menu and returns to the button", mp.hidden && mb.getAttribute("aria-expanded") === "false" && d.activeElement === mb);
