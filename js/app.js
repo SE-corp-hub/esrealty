@@ -4502,7 +4502,7 @@ function bindPerView() {
     if (!d) return null;
     m = m || C.model(d); rec = rec || C.recommend(d);
     const r = m.returns, a = m.acquisition, loc = rec.loc;
-    return { missing: INVEST.missing(d), mode: d.sales.saleMode, profit: r.profit, roi: r.roi, irr: r.irr, spend: r.investment, rent: r.noi, sells: r.grossRevenue, cash: a.equity, loan: a.loanAmount, monthly: a.monthly, short: a.isLoan ? a.loanShortfall : 0, most_loan: a.loanEligible,
+    return { missing: INVEST.missing(d), mode: d.sales.saleMode, profit: r.profit, roi: r.roi, irr: r.irr, spend: r.investment, rent: r.noi, sells: r.grossRevenue, /* All of it that the loan does not pay: the part to buy it, and the rest to build. */ cash: Math.max(0, r.investment - a.loanAmount), toBuy: a.equity, loan: a.loanAmount, monthly: a.monthly, short: a.isLoan ? a.loanShortfall : 0, most_loan: a.loanEligible,
       grade: rec.grade, total: rec.total, pass: rec.pass, place: loc.locationScore, demand: loc.demandScore, shops: loc.commercialScore, invest: loc.investmentScore, safe: rec.risk.score, risks: rec.risk.risks, high: rec.risk.risks.filter(x => x.level === "high").map(x => x.name),
       fees: a.acquisitionCost > 0 ? a.totalFees / a.acquisitionCost : 0, rentRate: r.capRate, offer: rec.suggestedOffer, most: rec.maxPrice };
   }
@@ -13896,7 +13896,7 @@ function vgMigrateLegacy(f) {
       if (error && isNetworkError(error)) { cloudWaiting.leads[rec.id] = rec; showNetState(); return; }
       if (error) {
         if (String(error.message || "").match(/does not exist|schema cache|querying schema|relation "public.crm_leads"/i)) {
-          toast("Leads sync needs the crm_leads table — run supabase/archive/crm_leads.sql in the SQL Editor.", "err");
+          toast(notReady("Sharing leads with your team", "crm_leads"), "err");
         } else {
           toast("Could not sync lead: " + esc(friendlyErr(error.message)), "err");
         }
@@ -13950,7 +13950,7 @@ function vgMigrateLegacy(f) {
       const { error } = await SB.from("ad_posts").upsert(row, { onConflict: "id" });
       if (error) {
         if (String(error.message || "").match(/does not exist|schema cache|querying schema|relation "public.ad_posts"/i)) {
-          toast("Ads sync needs the ad_posts table — run supabase/archive/ad_posts.sql in the SQL Editor.", "err");
+          toast(notReady("Sharing ads with your team", "ad_posts"), "err");
         } else {
           toast("Could not sync ad: " + esc(friendlyErr(error.message)), "err");
         }
