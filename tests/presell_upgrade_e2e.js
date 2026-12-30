@@ -11,13 +11,13 @@
     localStorage.clear();
     document.querySelector("#auth-role").value="super-admin";
     document.querySelector("#auth-test").click(); await wait(500);
-    document.querySelector('[data-view="presell"]').click(); await wait(650);
+    window.__ESREALTY_GO('presell'); await wait(650);
     // Create project
     document.querySelector("[data-ps-new-project]").click(); await wait(350);
     setv("#psf-name","FinCalc Test"); saveModal(); await wait(800);
     // Open detail
     var card=document.querySelector("[data-ps-open]"); if(card) card.click(); await wait(800);
-    checks.push({name:"detail", ok:/Add Unit/.test(document.querySelector("#content").innerHTML), detail:""});
+    checks.push({name:"detail", ok:!!document.querySelector("[data-ps-add-unit]") && /FinCalc Test/.test(document.querySelector("#content").textContent), detail:""});
     // Add unit
     document.querySelector("[data-ps-add-unit]").click(); await wait(350);
     setv("#psf-unit-no","201");
@@ -25,6 +25,8 @@
     html=document.querySelector("#content").innerHTML;
     checks.push({name:"unit created", ok:/201/.test(html), detail:""});
     // RESERVE the unit (needed for schedule)
+    var openUnit=async function(){ var u=Array.from(document.querySelectorAll("[data-ps-unit]")).find(function(b){return /201/.test(b.textContent);}); if(u&&!document.querySelector("[data-ps-reserve-btn],[data-ps-sched]")){ u.click(); await wait(400); } };
+    await openUnit();
     var resBtn=document.querySelector("[data-ps-reserve-btn]");
     if(resBtn){ resBtn.click(); await wait(350);
       setv("#psf-res-name","Test Buyer");
@@ -53,7 +55,7 @@
     var closeB=sm?sm.querySelector("[data-ps-save]"):null; if(closeB) closeB.click(); await wait(400);
     // Check inline payment summary on unit row
     html=document.querySelector("#content").innerHTML;
-    checks.push({name:"inline pay summary", ok:/₱0 \/ ₱6,450,000|next/.test(html.replace(/&nbsp;/g," ")), detail:(html.match(/next <b>.*?<\/b>/)||["no next"])[0].slice(0,60)});
+    checks.push({name:"inline pay summary", ok:/(Next payment: |Collect )₱[\d,]+/.test(document.querySelector("[data-next]").textContent), detail:document.querySelector("[data-next]").textContent.slice(0,80)});
     ok=checks.every(c=>c.ok)&&checks.length>0;
   } catch(e){ log.push("ERR:"+e.message); ok=false; }
   window.__msChecks=checks; window.__msOk=ok; window.__msDone=true;

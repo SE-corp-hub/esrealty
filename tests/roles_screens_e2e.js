@@ -32,13 +32,11 @@ window.addEventListener("error", e => { if (e && e.error) errors.push(String(e.e
       if (!rs) { check("role switcher present", false); break; }
       rs.value = role; rs.dispatchEvent(new Event("change", { bubbles: true }));
       await wait(700);
-      const views = [...new Set(qa("#nav [data-view]:not(.nav-hidden)").map(b => b.getAttribute("data-view")))];
+      const views = window.__ESREALTY_MENU();
       if (!views.length) problems.push(role + ": empty menu");
       for (const v of views) {
         const before = errors.length;
-        const btn = q('#nav [data-view="' + v + '"]:not(.nav-hidden)');
-        if (!btn) continue;
-        btn.click();
+        window.__ESREALTY_GO(v);
         await wait(650);
         screens++;
         const content = q("#content");

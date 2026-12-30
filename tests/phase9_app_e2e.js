@@ -9,12 +9,12 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     const wait = ms => new Promise(r => setTimeout(r, ms));
     const q = s => document.querySelector(s), qa = s => Array.from(document.querySelectorAll(s));
     const setVal = (sel, v) => { const el = q(sel); el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); };
-    const tab = async name => { const t = q('[data-pmtab="' + name + '"]'); if (t && t.offsetParent !== null) t.click(); else { const s = q("#pms-section"); s.value = name; s.dispatchEvent(new Event("change", { bubbles: true })); } await wait(500); };
+    const tab = async name => { const t = q('[data-pmtab="' + name + '"]'); t.click(); await wait(500); };
     window.confirm = () => true;
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     q("#auth-role").value = "super-admin";
     q("#auth-test").click(); await wait(700);
-    q('#nav [data-view="pms"]').click(); await wait(900);
+    window.__ESREALTY_GO('pms'); await wait(900);
     const H = window.__ESREALTY_TEST_HELPERS, S = H.getState(), L = window.ESPMSLEDGER;
     const lease = S.pms.leases.find(l => l.id === "l-seed-1");
     chk("the demo lease exists", !!lease);
@@ -57,7 +57,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     q("[data-ls-save]").click(); await wait(1500);
     const made = (S.listings || []).find(x => x.pmsUnitId === "u-test-vac");
     chk("the saved listing remembers its unit and stays a draft", !!made && made.isPublished === false && made.dealType === "rent", made ? JSON.stringify({ id: made.id, pub: made.isPublished }) : "none");
-    q('#nav [data-view="pms"]').click(); await wait(800);
+    window.__ESREALTY_GO('pms'); await wait(800);
     await tab("units");
     const ul = q("[data-pms-unit-listing]");
     chk("the unit now shows its draft listing", !!ul && /Listing \(draft\)/.test(ul.textContent) && !q('[data-pms-list-unit="u-test-vac"]'));
@@ -73,7 +73,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     chk("finish panel: Mark report sent and Back to the lead", !!box.querySelector("[data-vg-finish-sent]") && !!box.querySelector("[data-vg-back-lead]"));
     S.leads[S.leads.length - 1].reportStatus = "";
     box.innerHTML = H.vgLeadFinishHtml({ fromLead: "lead-vg-test" });
-    chk("before the call: no Mark sent, says to call first", !box.querySelector("[data-vg-finish-sent]") && /Call the customer first/.test(box.textContent));
+    chk("before the call: no Mark sent, says to call first", !box.querySelector("[data-vg-finish-sent]") && /Call them first/.test(box.textContent));
     chk("no panel without a request", H.vgLeadFinishHtml({}) === "");
   } catch (e) { window.__msChecks.push({ name: "runner", ok: false, detail: (e && e.stack || e.message || e) + "" }); }
   window.__msOk = window.__msChecks.every(c => c.ok);

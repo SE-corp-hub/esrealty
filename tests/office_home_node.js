@@ -1,0 +1,67 @@
+/* The words and pages of the people the office serves (js/office_home.js): a tenant's rent, an owner's
+ * rentals, a buyer's or seller's list, and the short menu each of them gets. No browser. */
+const fs = require("fs"), path = require("path");
+const H = require(path.join(__dirname, "..", "js", "office_home.js")), O = require(path.join(__dirname, "..", "js", "office_shell.js"));
+let n = 0, bad = 0;
+const ok = (name, good, detail) => { n++; if (!good) bad++; console.log((good ? "[PASS] " : "[FAIL] ") + name + (good || detail == null ? "" : ": " + JSON.stringify(detail))); };
+const same = (name, a, b) => ok(name, JSON.stringify(a) === JSON.stringify(b), a);
+const read = f => fs.readFileSync(path.join(__dirname, "..", f), "utf8"), app = read("js/app.js");
+
+// A tenant's rent, in one sentence.
+same("one late bill", H.rentWords({ state: "late", owes: "₱5,000", since: "5 Dec", days: 25 }), { late: true, title: "You owe ₱5,000", text: "It was due on 5 Dec, 25 days ago." });
+same("several late bills name the oldest", H.rentWords({ state: "late", owes: "₱9,000", since: "5 Nov", days: 1, many: true }).text, "The oldest was due on 5 Nov, 1 day ago.");
+same("rent that is coming", H.rentWords({ state: "due", amount: "₱5,000", on: "5 Jan" }).title, "₱5,000 is due on 5 Jan");
+same("rent that is paid", H.rentWords({ state: "paid", on: "5 Feb" }), { title: "Your rent is paid", text: "The next rent is due on 5 Feb." });
+same("a lease that has not started", H.rentWords({ state: "upcoming", starts: "1 Feb", on: "1 Feb" }).title, "Your lease starts on 1 Feb");
+ok("money still owed on an ended lease is said", H.rentWords({ state: "ended", owes: "₱2,000" }).late === true && !H.rentWords({ state: "ended" }).late);
+
+// Payments and repairs.
+same("payments in words", [{ status: "submitted" }, { status: "rejected", reason: "The photo is blurred" }, { status: "rejected" }, { status: "paid" }].map(H.paymentWords), ["The office is checking it", "Not accepted: The photo is blurred", "Not accepted", ""]);
+same("repairs in words", ["open", "in progress", "completed", "closed", undefined].map(H.repairWords), ["The office has it", "Being fixed", "Fixed", "Closed", "The office has it"]);
+same("which repairs are still open", ["open", "in progress", "completed", "closed"].map(H.repairOpen), [true, true, false, false]);
+
+// An owner's month.
+same("a quiet month", H.ownerWords({ month: "₱20,000" }), "₱20,000 came in this month.");
+same("a busy one", H.ownerWords({ month: "", late: 1, empty: 2, repairs: 1 }), "No rent came in yet this month. 1 tenant is late. 2 units are empty. 1 repair is open.");
+
+// A buyer's list holds only what is theirs.
+const units = [{ id: "a", status: "reserved", reserved_by: "me" }, { id: "b", status: "sold", client_email: "Me@Example.com" }, { id: "c", status: "available", client_email: "me@example.com" }, { id: "d", status: "reserved", reserved_by: "other" }, { id: "e", status: "blocked", reserved_by: "me" }];
+same("only reserved and sold units of this person", H.mineOnly(units, "me", "me@example.com").map(u => u.id), ["a", "b"]);
+same("nobody's units without an account", H.mineOnly(units.concat({ id: "f", status: "reserved", client_email: "" }), "", "").map(u => u.id), []);
+ok("an unknown answer still reads as waiting", H.askWords("what") === H.askWords("new") && /answered/.test(H.askWords("contacted")));
+
+// Drawing.
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const D = H.painter({ esc, icon: () => "" }), evil = '<img src=x onerror="1">', office = { phone: "0917 000 0000", tel: "+639170000000", email: "office@example.com" };
+const primary = html => (html.match(/btn-primary/g) || []).length;
+const drawn = D.mine({ units: [{ title: evil, side: evil, sub: evil, flag: evil, open: evil }], saved: [], asks: [{ title: evil }], contact: { phone: evil, tel: evil, email: evil } }) +
+  D.tenant({ leases: [{ id: evil, place: evil, words: { title: evil, text: evil }, bills: [{ name: evil, due: evil, amount: evil }, { name: evil, due: evil, amount: evil }], sent: evil, facts: "", send: true }], payments: [], repairs: [], past: [], contact: office }) +
+  D.owner({ words: evil, figures: "", tenants: [{ title: evil }], homes: [], payments: [], repairs: [], spent: [], papers: [], paidTo: evil, contact: office, folds: {} });
+ok("words people typed are never run as code", drawn.indexOf("<img") < 0);
+const empty = D.mine({ units: [], saved: [], asks: [], contact: office });
+ok("an empty list says what to do first, with one main button", /tap the star/.test(empty) && primary(empty) === 1);
+ok("while the list is fetched it does not say it is empty", /One moment/.test(D.mine({ units: [], saved: [], asks: [], contact: office, looking: true })) && !/Nothing here yet/.test(D.mine({ units: [], saved: [], asks: [], contact: office, looking: true })));
+ok("a seller is asked about selling, a buyer is not", /sell or rent out/.test(D.mine({ units: [], saved: [], asks: [], contact: office, seller: true })) && !/sell or rent out/.test(empty));
+const lease = (id, main) => ({ id, place: "Unit " + id, words: { title: "Paid", text: "" }, bills: [{ name: "Rent", due: "5 Jan", amount: "₱1" }], facts: "", send: true, main });
+const two = D.tenant({ leases: [lease("1", true), lease("2", false)], payments: [], repairs: [], past: [], contact: office });
+ok("two leases still have one main button, and one bill is not repeated as a list", primary(two) === 1 && !/data-home="bills"/.test(two));
+ok("a tenant without a lease is told who adds it", /The office adds it/.test(D.tenant({ leases: [], payments: [], repairs: [], past: [], contact: office })));
+const many = D.rows("Paid", Array.from({ length: 9 }, (_, i) => ({ title: "P" + i })), 6, "payments");
+ok("older rows are folded and counted", /Show 3 older/.test(many) && !/Show 1 older/.test(D.rows("Paid", Array.from({ length: 7 }, (_, i) => ({ title: "P" + i })), 6, "payments")));
+ok("no contact details still tells them whom to ask", /Ask our office\./.test(D.help({}, "Questions?")) && /Call <a href="tel:\+639170000000"/.test(D.help(office, "Questions?")));
+
+// The short menus.
+const pages = role => O.menuFor(() => true, role).map(a => a.pages.map(p => p.id).join("+"));
+same("a buyer's menu", pages("buyer"), ["mine", "listings", "presell", "loan", "account"]);
+same("a seller has the same one", pages("seller"), pages("buyer"));
+same("an owner's menu", pages("owner"), ["rentals", "account"]);
+same("a tenant's menu", pages("tenant"), ["rentals", "account"]);
+ok("every name in it has a Filipino one", ["buyer", "seller", "owner", "tenant"].every(r => O.OWN[r].every(a => a.fil && a.pages.every(p => p.fil))));
+ok("the names on the phone's bar are short", ["buyer", "seller", "owner", "tenant"].every(r => O.OWN[r].every(a => (a.short || a.label).length <= 12)), O.OWN.buyer.map(a => a.short || a.label));
+
+// Shipped, and the old pages are gone.
+ok("index.html and the offline copy both have the file", /js\/office_home\.js" defer/.test(read("index.html")) && /"\.\/js\/office_home\.js"/.test(read("sw.js")));
+ok("the old portals and the old menu are gone", !/My Buyer Portal|Tenant Portal|Owner Portal/.test(app) && !/id="nav"/.test(read("index.html")) && !/esrealty_office_menu/.test(app));
+ok("a buyer is not sent other buyers' names", /psCanManage\(\) \? "\*" : "id,project_id,unit_no,tower,floor,unit_type,price,total_contract_price,status,reserved_by,reserved_at"/.test(app));
+console.log(bad ? bad + " of " + n + " FAILED" : "ALL " + n + " PASSED");
+process.exit(bad ? 1 : 0);

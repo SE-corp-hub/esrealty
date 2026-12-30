@@ -6,7 +6,7 @@
    - P4: every row button says what it does;
    - B25: a unit or lease whose lease has ended can be archived;
    - B26: the owner portal's net matches the reports tab;
-   - P8 / B28: the tenant portal says what is owed in words, from the ledger;
+   - P8 / B28: a tenant's page says what is owed in words, from the ledger;
    - S6: a receipt photo stored as a private file opens from a "Photo" button;
    - S8: drop-down values are escaped. */
 window.__msChecks = [];
@@ -19,7 +19,7 @@ const qa = s => Array.from(document.querySelectorAll(s));
 const phone = window.innerWidth <= 760;
 const visible = el => !!el && el.offsetParent !== null && getComputedStyle(el).display !== "none";
 const tab = async name => { const t = q('[data-pmtab="' + name + '"]'); if (t) t.click(); await wait(450); };
-const setRole = async role => { const rs = q("#user-role-select"); if (rs) { rs.value = role; rs.dispatchEvent(new Event("change", { bubbles: true })); await wait(600); } const n = q('#nav [data-view="pms"]'); if (n) n.click(); await wait(600); };
+const setRole = async role => { const rs = q("#user-role-select"); if (rs) { rs.value = role; rs.dispatchEvent(new Event("change", { bubbles: true })); await wait(600); } window.__ESREALTY_GO('pms'); await wait(600); };
 
 (async () => {
   try {
@@ -31,29 +31,26 @@ const setRole = async role => { const rs = q("#user-role-select"); if (rs) { rs.
     q("#auth-test").click();
     await until(() => q("#content") && q("#content").children.length > 0);
     await wait(400);
-    q('#nav [data-view="pms"]').click();
+    window.__ESREALTY_GO('pms');
     await wait(800);
     const S = window.__ESREALTY_TEST_HELPERS.getState();
     const L = window.ESPMSLEDGER;
 
-    // P1: the header
-    check("four summary figures", qa(".pms-kpis .kpi").length === 4, qa(".pms-kpis .kpi").length);
-    const owe = q('[data-pms-goto="payments:owed"]');
+    // P1: four parts, and the rent of each tenant first
+    check("four parts, Rent first", qa(".office-show[data-pmtab]").map(b => b.dataset.pmtab).join() === "rent,homes,repairs,reports" && !!q('.office-show.active[data-pmtab="rent"]'), qa(".office-show[data-pmtab]").map(b => b.textContent).join());
+    const owe = q('#pms-list [data-group="late"] .office-row');
     // The sample lease has nothing overdue for a day or two each time its start date falls just after a due day.
     const behind = S.pms.leases.some(l => !l.archived && L.ledger(l, S.pms.payments, L.today()).overdue > 0);
-    check("needs-attention shows who owes rent", behind ? !!owe && /lease owes rent|leases owe rent/.test(owe.textContent) : !owe, (owe ? owe.textContent : "none") + " behind=" + behind);
-    if (phone) {
-      check("phone: section list instead of ten tabs", visible(q("#pms-section")) && !visible(q(".pms-tabs")));
-    } else {
-      check("desktop: tabs shown, section list hidden", visible(q(".pms-tabs")) && !visible(q("#pms-section")));
-    }
-    check("sections carry counts", /\(\d+/.test(q("#pms-section").textContent) && !!q(".pms-tab-n"));
-    const sel = q("#pms-section");
-    sel.value = "tenants"; sel.dispatchEvent(new Event("change", { bubbles: true })); await wait(450);
-    check("choosing a section opens it", S.pmsTab === "tenants" && !!q('.pms-tabs .tab.active[data-pmtab="tenants"]'));
-    if (behind) { q('[data-pms-goto="payments:owed"]').click(); await wait(500); }
-    else { await tab("payments"); const f = q("#pms-filter-status"); f.value = "owed"; f.dispatchEvent(new Event("change", { bubbles: true })); await wait(400); }
-    check("the attention chip opens the rent that is owed", !behind || S.pmsTab === "payments" && S.pmsStatusFilter === "owed" && qa("[data-pms-markpaid]").length > 0 && qa("#pms-list [data-pms-edit]").length === 0);
+    check("a late tenant stands under Late, with the days", behind ? !!owe && /Late by \d+ days?/.test(owe.textContent) : !owe, (owe ? owe.textContent : "none") + " behind=" + behind);
+    q('[data-pms-row="rent"]').click(); await wait(400);
+    check("a tenant opens with what to do, the lease and the payments", !!q(".office-item [data-next]") && /The lease and the tenant/.test(q(".office-item").textContent) && /Paid so far/.test(q(".office-item").textContent));
+    check(phone ? "phone: the tenant has the whole screen" : "desktop: the list stays beside it", phone ? !visible(q(".office-list")) && visible(q("[data-pms-back]")) : visible(q(".office-list")) && !visible(q("[data-pms-back]")));
+    if (phone) { q("[data-pms-back]").click(); await wait(400); }
+    // Every table is still there, under More.
+    await tab("tenants");
+    check("choosing a table opens it", S.pmsTab === "tenants" && /Tenants/.test(q(".office-table-title").textContent) && !!q("#pms-list table"));
+    await tab("payments"); const f = q("#pms-filter-status"); f.value = "owed"; f.dispatchEvent(new Event("change", { bubbles: true })); await wait(400);
+    check("the payments table can show only what is owed", S.pmsStatusFilter === "owed" && (!behind || qa("[data-pms-markpaid]").length > 0) && qa("#pms-list [data-pms-edit]").length === 0);
 
     // P1: filters fold on a phone, with chips for what is active
     const statusSel = q("#pms-filter-status");
@@ -92,30 +89,29 @@ const setRole = async role => { const rs = q("#user-role-select"); if (rs) { rs.
     await tab("reports");
     const lease = S.pms.leases.find(l => l.id === "l-seed-1");
     const propTitle = (S.pms.properties.find(p => p.id === lease.property_id) || {}).title;
-    const incomeRow = qa("#pms-list tr").find(tr => tr.cells.length === 6 && tr.cells[0].textContent === propTitle);
-    const reportNet = incomeRow ? incomeRow.cells[5].textContent.replace(/[^0-9-]/g, "") : "";
+    const incomeRow = qa("#pms-list tr").find(tr => tr.cells.length === 7 && tr.cells[0].textContent === propTitle);
+    const reportNet = incomeRow ? incomeRow.cells[6].textContent.replace(/[^0-9-]/g, "") : "";
 
-    // P8 / B28: tenant portal
+    // P8 / B28: what a tenant reads first
     await setRole("tenant");
-    const led = L.ledger(lease, S.pms.payments.filter(p => !p.archived), L.today());
-    const status = q(".pms-rent-status");
-    check("tenant: rent card shows what is overdue", !!status && (led.overdue > 0 ? status.textContent.replace(/[^0-9]/g, "").indexOf(String(led.overdue)) === 0 && /overdue/.test(status.textContent) : /Paid up|due/.test(status.textContent)), status ? status.textContent : "none");
-    const owedRows = qa(".pms-owed-row").length;
-    const wantRows = led.months.filter(m => m.balance > 0 && (m.due <= L.today() || m.key === L.today().slice(0, 7))).length;
-    check("tenant: lists each month still owed", owedRows === wantRows, owedRows + " vs " + wantRows);
-    check("tenant: statement button", !!q('.pms-rent-card [data-pms-print="lease:l-seed-1"]'));
-    check("tenant: no demo wording for a linked tenant", !/demo account/i.test(q("#content").textContent));
+    const led = L.ledger(lease, S.pms.payments.filter(p => !p.archived), L.today()), peso = v => "₱" + Number(v).toLocaleString("en-US");
+    const says = q('[data-home="rent"]');
+    check("tenant: the first box says what is late, in words", !!says && (led.overdue > 0 ? says.textContent.indexOf("You owe " + peso(led.overdue)) >= 0 && /due on/.test(says.textContent) : /due on|is paid/.test(says.textContent)), says ? says.textContent : "none");
+    const wantRows = led.months.filter(m => m.balance > 0 && (m.due <= L.today() || m.key === L.today().slice(0, 7))).length, owedRows = qa('[data-home="bills"] li').length;
+    check("tenant: several unpaid months are listed one by one", owedRows === (wantRows > 1 ? wantRows : 0), owedRows + " vs " + wantRows);
+    check("tenant: statement button", !!q('.office-lease [data-pms-print="lease:l-seed-1"]'));
+    check("tenant: one main button", qa("#content .btn-primary").filter(visible).length === 1);
+    check("tenant: no demo wording for a linked tenant", !/demo account|test account/i.test(q("#content").textContent));
     check("tenant: no sideways scroll", document.documentElement.scrollWidth <= window.innerWidth + 2, document.documentElement.scrollWidth);
 
-    // P8 / B26: owner portal
+    // P8 / B26: what an owner reads first
     await setRole("owner");
-    check("owner: four figures", qa(".pms-kpis .kpi").length === 4, qa(".pms-kpis .kpi").length);
-    const netTile = qa(".pms-kpis .kpi").find(k => /Net/i.test(k.querySelector(".k-label").textContent));
-    const ownerNet = netTile ? netTile.querySelector(".k-value").textContent.replace(/[^0-9-]/g, "") : "";
-    check("owner: net matches the reports tab", !!ownerNet && ownerNet === reportNet, ownerNet + " vs " + reportNet);
-    const secs = qa("details.pms-sec");
-    check("owner: long sections fold", secs.length >= 5 && secs.some(d => !d.open) && secs.some(d => d.open), secs.map(d => (d.open ? "+" : "-") + d.querySelector(".pms-sec-title").textContent).join(","));
-    check("owner: bank account is masked", !/\b\d{8,}\b/.test((q(".pms-owner-line") || {}).textContent || ""));
+    const sums = qa("#content .office-sums > *");
+    check("owner: four figures", sums.length === 4, sums.length);
+    check("owner: what is left matches the reports", !!reportNet && sums.some(k => k.textContent.replace(/[^0-9-]/g, "").indexOf(reportNet) >= 0), sums.map(k => k.textContent).join(" | ") + " vs " + reportNet);
+    const secs = qa("#content details.office-fold[data-fold]");
+    check("owner: the long lists are folded, tenants are not", secs.length >= 3 && secs.some(d => !d.open) && !!q('[data-home="tenants"]') && !q('[data-home="tenants"]').closest("details"), secs.map(d => (d.open ? "+" : "-") + d.querySelector("summary").textContent).join(" "));
+    check("owner: bank account is masked", !/\b\d{8,}\b/.test(q("#content").textContent) && /account ending in \d{4}/.test(q("#content").textContent));
     check("owner: no sideways scroll", document.documentElement.scrollWidth <= window.innerWidth + 2, document.documentElement.scrollWidth);
 
     // S6: a receipt stored as a private file

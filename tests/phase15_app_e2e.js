@@ -35,7 +35,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     location.hash = "";
     q("#auth-role").value = "super-admin";
     q("#auth-test").click(); await wait(700);
-    q('#nav [data-view="listings"]').click(); await wait(900);
+    window.__ESREALTY_GO('listings'); await wait(900);
     q("[data-ls-new]").click(); await wait(600);
     const ex = q("#ls-exclusive"), dc = q("#ls-docs-checked");
     chk("the editor asks about exclusivity and documents, unticked", !!ex && !!dc && !ex.checked && !dc.checked);

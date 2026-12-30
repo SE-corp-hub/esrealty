@@ -8,12 +8,12 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     const wait = ms => new Promise(r => setTimeout(r, ms));
     const q = s => document.querySelector(s), qa = s => Array.from(document.querySelectorAll(s));
     const setVal = (sel, v) => { const el = q(sel); el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); };
-    const tab = async name => { const t = q('[data-pmtab="' + name + '"]'); if (t && t.offsetParent !== null) t.click(); else { const s = q("#pms-section"); s.value = name; s.dispatchEvent(new Event("change", { bubbles: true })); } await wait(500); };
+    const tab = async name => { const t = q('[data-pmtab="' + name + '"]'); t.click(); await wait(500); };
     window.confirm = () => true;
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     q("#auth-role").value = "super-admin";
     q("#auth-test").click(); await wait(700);
-    q('#nav [data-view="pms"]').click(); await wait(900);
+    window.__ESREALTY_GO('pms'); await wait(900);
     const H = window.__ESREALTY_TEST_HELPERS, S = H.getState(), L = window.ESPMSLEDGER;
     const lease = S.pms.leases.find(l => l.id === "l-seed-1");
     const back = new Date(); back.setMonth(back.getMonth() - 6); lease.start = L.today(back);

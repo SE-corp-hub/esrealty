@@ -34,13 +34,11 @@
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     document.querySelector("#auth-role").value = "super-admin";
     document.querySelector("#auth-test").click(); await wait(1500);
-    var views = Array.from(new Set(Array.prototype.map.call(document.querySelectorAll("#nav [data-view]"), n => n.dataset.view)));
+    var views = window.__ESREALTY_MENU();
     checks.push({ name: "found the back-office screens", ok: views.length >= 10, detail: views.join(",") });
     var tabSel = "#content .tab, #content [role=tab]";
     for (var v of views) {
-      var nav = document.querySelector('#nav [data-view="' + v + '"]');
-      if (!nav) continue;
-      nav.click(); await wait(900);
+      window.__ESREALTY_GO(v); await wait(900);
       var p = problems();
       checks.push({ name: v + ": fits the screen", ok: p.length === 0, detail: p.slice(0, 4).join(" | ") });
       var n = Array.prototype.filter.call(document.querySelectorAll(tabSel), t => t.offsetParent).length;
@@ -67,8 +65,9 @@
         }
       }
     }
-    // Lead cards: the snooze / edit buttons and contact buttons stay inside the card
+    // Leads as a board: the snooze / edit buttons and contact buttons stay inside the card
     await tap('#office-nav [data-office-go="leads"]'); await wait(400);
+    document.querySelector('[data-lead-view="board"]').click(); await wait(400);
     var bad = Array.prototype.filter.call(document.querySelectorAll(".lead-card"), function (card) {
       var c = card.getBoundingClientRect();
       return Array.prototype.some.call(card.querySelectorAll("button, a"), b => { var r = b.getBoundingClientRect(); return r.width && (r.right > c.right + 1 || b.scrollWidth > b.clientWidth + 2); });

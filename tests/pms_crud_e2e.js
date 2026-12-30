@@ -19,7 +19,7 @@
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     document.querySelector("#auth-role").value="super-admin";
     document.querySelector("#auth-test").click(); await wait(500);
-    document.querySelector('[data-view="pms"]').click(); await wait(700);
+    window.__ESREALTY_GO('pms'); await wait(700);
 
     // PROPERTY
     checks.push({name:"add-property btn", ok:!!document.querySelector('[data-pms-new="property"]'), detail:""});
@@ -29,6 +29,7 @@
       setv("#pms-prop-city","Imus"); setv("#pms-prop-address","12 Poblacion St"); setv("#pms-prop-type","Apartment")||setv("#pms-prop-type","Residential");
       saveModal(); await wait(550); }
     html=document.querySelector("#content").innerHTML + ((document.querySelector("#pms-list")||{}).innerHTML||"");
+    await gotoTab("properties"); html=document.querySelector("#content").innerHTML;
     checks.push({name:"property created", ok:/Sunrise Residences/.test(html), detail:""});
 
     // UNIT
@@ -80,16 +81,15 @@
     checks.push({name:"lease created", ok:leasesNow.length===leasesBefore+1 && leasesNow.some(function(l){return Number(l.rent)===18000;}) && /Juan Dela Cruz|Unit 101/.test(listHtml), detail:leasesBefore+"->"+leasesNow.length});
     // PAYMENT tab renders
     await gotoTab("payments");
-    var activeTab=document.querySelector('.pms-tabs .tab.active');
+    var activeTab=document.querySelector('.office-table-title');
     var payList=document.querySelector("#pms-list");
-    checks.push({name:"payments tab renders", ok:!!activeTab && activeTab.getAttribute("data-pmtab")==="payments" && !!payList && !!payList.querySelector("table, .empty"), detail:(activeTab?activeTab.getAttribute("data-pmtab"):"none")});
-    // back to super-admin later; buyer portal
+    checks.push({name:"payments tab renders", ok:!!activeTab && activeTab.textContent==="Payments" && !!payList && !!payList.querySelector("table, .empty"), detail:(activeTab?activeTab.textContent:"none")});
+    // what a buyer sees first
     var rs=document.querySelector("#user-role-select");
     if(rs){ rs.value="buyer"; rs.dispatchEvent(new Event("change",{bubbles:true})); await wait(600); }
-    var portal=document.querySelector('[data-view="portal"]');
-    if(portal){ portal.click(); await wait(650); }
+    window.__ESREALTY_GO('portal'); await wait(650);
     html=document.querySelector("#content").innerHTML;
-    checks.push({name:"buyer portal renders", ok:/My Buyer Portal/.test(html)&&/Reserved Units/.test(html), detail:html.length+"c"});
+    checks.push({name:"a buyer sees their list", ok:/My list/.test(html)&&/Your units/.test(html), detail:html.length+"c"});
     if(rs){ rs.value="super-admin"; rs.dispatchEvent(new Event("change",{bubbles:true})); await wait(400); }
     ok=checks.every(function(c){return c.ok;})&&checks.length>0;
   } catch(e){ log.push("ERR:"+e.message); ok=false; }

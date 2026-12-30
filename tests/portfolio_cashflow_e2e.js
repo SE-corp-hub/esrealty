@@ -20,21 +20,21 @@
     document.querySelector("#auth-test").click();
     await wait(700);
     // Seed presell sample by visiting the presell view first
-    document.querySelector('[data-view="presell"]').click();
+    window.__ESREALTY_GO('presell');
     await wait(600);
-    document.querySelector('[data-view="portfolio"]').click();
+    window.__ESREALTY_GO('portfolio');
     await wait(500);
 
     // ── Cash Command Center renders ──
     document.querySelector('[data-ptab="cashflow"]').click();
     await wait(500);
     var html = content();
-    check("command center renders cells", /Cash Command Center/.test(html) && /Opening cash/.test(html) && /Closing cash/.test(html), "cc");
-    check("basis badges present (Posted/Committed/etc)", /Posted/.test(html) && /Committed/.test(html) && /Projected/.test(html), "badges");
+    check("the cash plan shows its figures", /Cash plan/.test(html) && /Cash now/.test(html) && /Cash at the start/.test(html) && /Left after what you agreed to pay/.test(html), "cc");
+    check("real money, agreed money and forecasts are told apart", /Posted in the cash book/.test(html) && /Agreed with builders, not paid yet/.test(html) && /a forecast/.test(html), "words");
     check("cashflow filters render", !!document.querySelector("#pf-cf-from") && !!document.querySelector("#pf-cf-account") && !!document.querySelector("#pf-cf-project") && !!document.querySelector("#pf-cf-presell") && !!document.querySelector("[data-pf-cf-clear]"), "filters");
     check("go-ledger buttons present", document.querySelectorAll("[data-pf-go-ledger]").length >= 4, "n=" + document.querySelectorAll("[data-pf-go-ledger]").length);
-    check("actual-vs-future notice banner", /Posted \/ Committed \/ Receivable \/ Payable/.test(html), "notice");
-    check("monthly rollup table", /Monthly Rollup/.test(html) && /Opening/.test(html), "rollup");
+    check("it says a forecast is never added to cash", /A forecast is never added to it/.test(html), "notice");
+    check("monthly rollup table", /Month by month/.test(html) && /At the start/.test(html), "rollup");
 
     // seed a couple of ledger entries first, then check the numbers move
     document.querySelector('[data-ptab="ledger"]').click();
@@ -83,22 +83,22 @@
     if (presellSel) fill("#pf-presell-cf-sel", "psp-seed-1");
     await wait(500);
     html = content();
-    check("presell panel shows contract/collected", /Contracted value/.test(html) && /Collected \(paid schedules\)/.test(html), "panel");
-    check("presell expected-by-month table", /Expected Collections by Month/.test(html), "months");
-    check("presell projected margin banner", /Expected margin/.test(html), "margin");
+    check("presell panel shows contract/collected", /Sold for/.test(html) && /Still to collect/.test(html), "panel");
+    check("presell expected-by-month table", /What buyers should pay, month by month/.test(html), "months");
+    check("presell projected margin banner", /Expected profit, about/.test(html), "margin");
 
     // ── Asset Cash-Flow Timeline ──
     document.querySelector('[data-ptab="assets"]').click();
     await wait(500);
     html = content();
-    check("asset timeline card renders", /Asset Cash-Flow Timeline/.test(html), "atl");
+    check("asset timeline card renders", /The cash of one property, by date/.test(html), "atl");
     check("asset actual/estimated basis badges", /Actual/.test(html) && /Estimated/.test(html), "basis");
 
     // ── Record Pre-Selling Collection (exact-once) ──
     document.querySelector('[data-ptab="cashflow"]').click();
     await wait(500);
     html = content();
-    check("collect card renders", /Record Pre-Selling Collection/.test(html) && !!document.querySelector("[data-pf-collect-post]"), "collect");
+    check("collect card renders", /A pre-selling buyer paid/.test(html) && !!document.querySelector("[data-pf-collect-post]"), "collect");
     // select account (default is pre-selected; ensure a real one) project/unit/payment
     var acc = document.getElementById("pf-collect-account");
     if (acc && acc.options.length > 1) fill("#pf-collect-account", acc.options[1].value);
@@ -121,19 +121,21 @@
     document.querySelector("[data-pf-collect-post]").click();
     await wait(600);
     html = content();
-    check("collection posted with toast", /Collection posted/.test(html) || /posted/.test(content()), "post");
+    check("collection posted with toast", /is in the cash book and the payment is marked paid/.test(document.body.textContent), "post");
     // Try to re-post the same — exact-once should refuse (select is remounted, so re-fill)
     fill("#pf-collect-project", "psp-seed-1");
     await wait(400);
     fill("#pf-collect-unit", "psu-psp-seed-1-1206");
     await wait(400);
-    var paySel3 = document.getElementById("pf-collect-payment");
-    if (paySel3 && paySel3.options.length) fill("#pf-collect-payment", paySel3.options[1].value);
-    await wait(300);
+    var paySel3 = document.getElementById("pf-collect-payment"), acc3 = document.getElementById("pf-collect-account");
+    check("a paid payment is no longer in the list", !!paySel3 && !Array.prototype.some.call(paySel3.options, function (o) { return o.value === payId; }), payId);
+    // Even when the old one is sent again, it is refused.
+    paySel3.add(new Option("again", payId)); paySel3.value = payId;
+    if (acc3 && acc3.options.length > 1) acc3.value = acc3.options[1].value;
     var postBtn = document.querySelector("[data-pf-collect-post]");
     if (postBtn) postBtn.click();
     await wait(400);
-    check("exact-once refuses double posting", /already/.test(content()), "guard");
+    check("exact-once refuses double posting", /so it was not saved twice/.test(document.body.textContent), "guard");
 
     // Verify a linked ledger entry exists: the presell panel's ledger footprint
     // must reflect the freshly posted collection, and the payment must now be paid.
@@ -141,7 +143,7 @@
     if (document.getElementById("pf-presell-cf-sel")) fill("#pf-presell-cf-sel", "psp-seed-1");
     await wait(500);
     html = content();
-    check("presell ledger footprint reflects collection", /Ledger footprint/.test(html), "footprint");
+    check("presell ledger footprint reflects collection", /In the cash book/.test(html), "footprint");
 
     check("no horizontal overflow on cashflow", document.documentElement.scrollWidth <= window.innerWidth + 2, "sw=" + document.documentElement.scrollWidth + " vw=" + window.innerWidth);
   } catch (error) {

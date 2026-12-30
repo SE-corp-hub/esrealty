@@ -78,6 +78,12 @@
 <script src="js/xlsx_lite.js" defer></script>
   <script src="js/agent_next.js" defer></script>
 <script src="js/office_shell.js" defer></script>
+<script src="js/office_clients.js" defer></script>
+<script src="js/office_records.js" defer></script>
+<script src="js/office_home.js" defer></script>
+<script src="js/office_desk.js" defer></script>
+<script src="js/office_invest.js" defer></script>
+<script src="js/office_guide.js" defer></script>
 <script src="js/app.min.js" defer></script>
   <script>(function(){var t=0;var intv=setInterval(function(){t+=500;if(window.__ESREALTY_READY){clearInterval(intv);return;}if(t>12000){document.body.classList.remove("preload");clearInterval(intv);}},500);})();</script>
 </head>
@@ -189,85 +195,10 @@
       </div>
     </div>
 
-<nav class="nav" id="nav">
-      <button class="nav-item active" data-view="dashboard"><span class="nav-ic" data-ic="dashboard"></span>Dashboard</button>
-      <button class="nav-item accent" data-view="wizard"><span class="nav-ic" data-ic="plus"></span>New Investment</button>
-      
-      <div class="nav-section" data-section="ANALYSIS">ANALYSIS</div>
-      <div class="nav-dropdown">
-        <button class="nav-item nav-dropdown-trigger" data-dropdown="analysis" aria-expanded="false" aria-controls="nav-menu-analysis">
-          <span class="nav-ic" data-ic="chart"></span>
-          <span>Analysis</span>
-          <span class="nav-chevron" data-ic="chevron-down"></span>
-        </button>
-        <div class="nav-dropdown-menu" id="nav-menu-analysis" data-dropdown-menu="analysis">
-          <button class="nav-dropdown-item" data-view="deal"><span class="nav-ic" data-ic="chart"></span>Deal Analysis</button>
-          <button class="nav-dropdown-item" data-view="appraisal"><span class="nav-ic" data-ic="scale"></span>Appraisal</button>
-          <!-- Value Guide reuses the public estimator's calculation and the
-               appraisal.view capability, so it appears exactly where Appraisal
-               does rather than under a new permission. -->
-          <button class="nav-dropdown-item" data-view="value-guide"><span class="nav-ic" data-ic="doc"></span>Value Guide</button>
-          <button class="nav-dropdown-item" data-view="market"><span class="nav-ic" data-ic="search"></span>Market Scan</button>
-        </div>
-      </div>
-
-      <div class="nav-section" data-section="WORKSPACE">WORKSPACE</div>
-      <div class="nav-dropdown">
-        <button class="nav-item nav-dropdown-trigger" data-dropdown="workspace" aria-expanded="false" aria-controls="nav-menu-workspace">
-          <span class="nav-ic" data-ic="layers"></span>
-          <span>Workspace</span>
-          <span class="nav-chevron" data-ic="chevron-down"></span>
-        </button>
-        <div class="nav-dropdown-menu" id="nav-menu-workspace" data-dropdown-menu="workspace">
-          <button class="nav-dropdown-item" data-view="leads"><span class="nav-ic" data-ic="users"></span>CRM / Leads</button>
-          <button class="nav-dropdown-item" data-view="listings"><span class="nav-ic" data-ic="home"></span>Listings</button>
-          <button class="nav-dropdown-item" data-view="presell"><span class="nav-ic" data-ic="layers"></span>Pre-Selling</button>
-          <button class="nav-dropdown-item" data-view="transactions"><span class="nav-ic" data-ic="file"></span>Transactions</button>
-          <button class="nav-dropdown-item" data-view="financing"><span class="nav-ic" data-ic="dollar"></span>Financing</button>
-          <button class="nav-dropdown-item" data-view="portfolio"><span class="nav-ic" data-ic="briefcase"></span>Portfolio</button>
-          <button class="nav-dropdown-item" data-view="pms"><span class="nav-ic" data-ic="layers"></span>Property Manager</button>
-          <button class="nav-dropdown-item" data-view="assistant"><span class="nav-ic" data-ic="chat"></span>AI Assistant</button>
-          <button class="nav-dropdown-item" data-view="reports"><span class="nav-ic" data-ic="file"></span>Reports</button>
-        </div>
-      </div>
-
-      <div class="nav-section" data-section="BROKERAGE">BROKERAGE</div>
-      <div class="nav-dropdown">
-        <button class="nav-item nav-dropdown-trigger" data-dropdown="brokerage" aria-expanded="false" aria-controls="nav-menu-brokerage">
-          <span class="nav-ic" data-ic="target"></span>
-          <span>Brokerage</span>
-          <span class="nav-chevron" data-ic="chevron-down"></span>
-        </button>
-        <div class="nav-dropdown-menu" id="nav-menu-brokerage" data-dropdown-menu="brokerage">
-          <button class="nav-dropdown-item" data-view="playbook"><span class="nav-ic" data-ic="target"></span>Sales Playbook</button>
-          <button class="nav-dropdown-item" data-view="users"><span class="nav-ic" data-ic="users"></span>Users & Access</button>
-          <button class="nav-dropdown-item" data-view="admin"><span class="nav-ic" data-ic="briefcase"></span>Brokerage Admin</button>
-        </div>
-      </div>
-
-      <div class="nav-section" data-section="ACCOUNT">ACCOUNT</div>
-      <div class="nav-dropdown">
-        <button class="nav-item nav-dropdown-trigger" data-dropdown="account" aria-expanded="false" aria-controls="nav-menu-account">
-          <span class="nav-ic" data-ic="users"></span>
-          <span>Account</span>
-          <span class="nav-chevron" data-ic="chevron-down"></span>
-        </button>
-        <div class="nav-dropdown-menu" id="nav-menu-account" data-dropdown-menu="account">
-          <button class="nav-dropdown-item" data-view="portal"><span class="nav-ic" data-ic="star"></span>My Buyer Portal</button>
-          <button class="nav-dropdown-item" data-view="website"><span class="nav-ic" data-ic="globe"></span>My website</button>
-          <button class="nav-dropdown-item" data-view="settings"><span class="nav-ic" data-ic="settings"></span>Settings</button>
-        </div>
-      </div>
-    </nav>
-    <!-- The six-item menu (js/office_shell.js). When it is on, #nav above is hidden, not removed. -->
+<!-- The menu, drawn per person by js/office_shell.js. -->
     <nav class="office-nav hidden" id="office-nav" aria-label="Main menu"></nav>
 
     <div class="sidebar-footer">
-      <button class="link-btn office-switch hidden" id="office-switch" type="button">Use the old menu</button>
-      <div class="loan-mini">
-        <div class="loan-mini-head">Portfolio Value</div>
-        <div class="loan-mini-val" id="side-portfolio-value">₱0</div>
-      </div>
       <div class="user-row">
         <div class="user-avatar" id="user-avatar">?</div>
         <div class="user-meta">
@@ -295,7 +226,7 @@
   <main class="main" data-module="app-shell">
     <header class="topbar">
       <button class="icon-btn menu-btn" id="menu-btn" type="button" title="Toggle menu" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false"><span data-ic="menu"></span></button>
-      <div class="topbar-title" id="topbar-title" data-testid="topbar-title">Dashboard</div>
+      <div class="topbar-title" id="topbar-title" data-testid="topbar-title">SEA ESTATES</div>
       <div class="topbar-actions">
         <div class="office-tools hidden" id="office-tools">
           <button class="office-search" id="office-search" type="button" aria-label="Search the back office"><span data-ic="search"></span><span class="office-search-text">Search name, phone or address</span></button>
@@ -315,8 +246,6 @@
         <div class="topbar-extra" id="topbar-extra">
           <div class="tb-more-row"><span class="tb-more-label">Language</span><button class="icon-btn" id="language-toggle" type="button" title="Switch to Filipino">EN</button></div>
           <div class="tb-more-row"><span class="tb-more-label">Light or dark</span><div class="theme-toggle" id="theme-toggle" role="button" tabindex="0" title="Toggle light/dark mode" aria-label="Toggle light or dark mode"><span data-ic="sun"></span></div></div>
-          <div class="deal-picker" id="deal-picker" title="Current deal">No deal loaded</div>
-          <button class="btn btn-primary" id="tb-new-deal" data-testid="tb-new-deal"><span class="ic-sm" data-ic="plus"></span>New Investment</button>
         </div>
       </div>
     </header>
@@ -324,9 +253,7 @@
     <div class="offline-banner hidden" id="offline-banner" role="status">You are offline. Changes you make now may not be saved until your connection is back.</div>
     <div class="office-tabs hidden" id="office-tabs"></div>
     <div class="content" id="content" data-module="view" data-testid="content"></div>
-    <!-- Bottom tab bar on phones: built per role by renderTabbar() in js/app.js;
-         buttons carry data-tab-view (not data-view) so the sidebar stays the
-         first [data-view] match for scripts and tests. -->
+    <!-- Bottom tab bar on phones: built per role by renderTabbar() in js/app.js. -->
     <nav class="tabbar hidden" id="tabbar" aria-label="Main sections"></nav>
   </main>
 

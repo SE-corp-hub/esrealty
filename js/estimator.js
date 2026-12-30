@@ -3729,6 +3729,9 @@ return {
     });
   }
 
+  /* Every town, barangay and street by name, for a place finder (value_guide_tools.js find). null when it did not load. */
+  function places() { return fetch("data/vg-places.json").then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); }
+
   /* Short disclosure strings for the PDF, same source as the emailed report. */
   function provenance() {
     return provenancePayload();
@@ -3764,6 +3767,7 @@ return {
     streets: streets,
     classificationsFor: classificationsFor,
     provenance: provenance,
+    places: places,
     setAgent: setAgent,
     useAgent: useAgent,
     agent: vgAgent,

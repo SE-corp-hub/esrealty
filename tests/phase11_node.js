@@ -50,7 +50,7 @@ c("the documents module is loaded and cached", /<script src="js\/doc_templates\.
 // app wiring
 const app = read("js/app.js");
 c("settings refuse shares that do not add to 100", /const problems = COMX\(\) \? COMX\(\)\.checkShares\(next\) : \[\];\s+if \(problems\.length\) \{ toast\(problems\[0\], "err"\); return; \}/.test(app));
-c("payout buttons follow pending, approved, paid", /st === "pending" \? b\("approved", "Approve", "btn-primary"\) : st === "approved" \? b\("paid", "Mark paid", "btn-primary"\)/.test(app));
+c("payout buttons follow pending, approved, paid", (R => R.payNext("pending", true).to === "approved" && R.payNext("approved", true).to === "paid" && !R.payNext("pending", false).to)(require("../js/office_records.js")) && /next\.to && can\("payout\.approve"\)/.test(app));
 c("a deal's split is saved on the deal (synced with the deal)", /t\.commission = o;/.test(app) && /await persistTransactionToCloud\(t\)/.test(app));
 c("the module is loaded and cached", /<script src="js\/commission\.js" defer><\/script>/.test(read("index.html")) && /"\.\/js\/commission\.js"/.test(read("sw.js")));
 c("phase 11 browser test is in CI", /-Test phase11_app_e2e/.test(read(".github/workflows/tests.yml")));

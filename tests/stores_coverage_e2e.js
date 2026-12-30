@@ -13,7 +13,7 @@
   function resultsDone(){
     var r=resultsArea();
     if(!r) return false;
-    return !!r.querySelector("[data-sc-chain]") || /notice-banner/.test(r.innerHTML) && /\bchain\b/.test(r.textContent);
+    return !document.querySelector("[data-stores-busy]") && !!r.querySelector("[data-store-read],[data-stores-failed]");
   }
   function waitResults(timeoutMs){
     return new Promise(function(resolve){
@@ -34,8 +34,8 @@
       },400);
     });
   }
-  var mid = "\u00B7";
-  function coverageLine(){ var r=resultsArea(); if(!r) return ""; var m=r.textContent.match(/Checked \d+ chains? in OpenStreetMap[^]*/); return m?m[0]:""; }
+  /* The list of every chain that was looked for: "name:status:branches" for each. */
+  function coverageLine(){ return Array.prototype.map.call(document.querySelectorAll("#ms-stores-results [data-cov]"), function(c){ return c.getAttribute("data-cov")+":"+c.getAttribute("data-cov-status")+":"+c.querySelector(":scope > b").textContent; }).join(", "); }
   function noRightOverflow(){
     var c=document.querySelector("#ms-stores-card");
     if(!c) return false;
@@ -48,7 +48,8 @@
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     document.querySelector("#auth-role").value="super-admin";
     document.querySelector("#auth-test").click(); await wait(500);
-    document.querySelector('[data-view="market"]').click(); await wait(700);
+    window.__ESREALTY_GO('market'); await wait(700);
+    document.querySelector('[data-market-show="stores"]').click(); await wait(500);
     var card=document.querySelector("#ms-stores-card");
     checks.push({name:"store locator card present", ok:!!card, detail:card?"yes":"missing"});
     setSel("#ms-stores-region","NCR"); await wait(250);
@@ -62,8 +63,8 @@
     await wait(400);
     var cov1=coverageLine();
     log.push("cov1="+cov1);
-    checks.push({name:"mini run reports zero chains honestly", ok:got1&&/Checked 2 chains/.test(cov1)&&/Dali Discount Store/.test(cov1)&&/O!Save/.test(cov1), detail:cov1||"no coverage line"});
-    checks.push({name:"zero chain listed with mapped count", ok:got1&&hasResultsText("Dali Discount Store")&&hasResultsText("0 branches"), detail:cov1?cov1:""});
+    checks.push({name:"mini run reports zero chains honestly", ok:got1&&cov1.split(", ").length===2&&/Dali Discount Store/.test(cov1)&&/O!Save/.test(cov1), detail:cov1||"no coverage line"});
+    checks.push({name:"zero chain listed with mapped count", ok:got1&&/Dali Discount Store:zero:None|Dali Discount Store:[a-z-]+:\d+/.test(cov1), detail:cov1?cov1:""});
     log.push("mini below-min (stubbed)");
     var realFetch = window.fetch;
     window.fetch = function(url){
@@ -72,14 +73,14 @@
       }
       return realFetch.apply(this, arguments);
     };
-    minb.value="3"; minb.dispatchEvent(new Event("input",{bubbles:true})); await wait(150);
+    minb=document.querySelector("#ms-stores-minb"); minb.value="3"; minb.dispatchEvent(new Event("input",{bubbles:true})); await wait(150);
     clickFind();
-    var got1b = await waitFor(function(){ return hasResultsText("No mini chain") && hasResultsText("Checked: Dali Discount Store"); }, 15000);
+    var got1b = await waitFor(function(){ return !!document.querySelector("[data-stores-none]") && hasResultsText("No chain with 3 branches or more") && /Dali Discount Store/.test(coverageLine()); }, 15000);
     await wait(200);
     window.fetch = realFetch;
     var mtx="";
     var rr=resultsArea();
-    if(rr){ var mm=rr.textContent.match(/No [^.\n]+\.\s*Checked:[^.\n]*/); if(mm) mtx=mm[0]; }
+    if(rr){ var mm=rr.textContent.match(/No chain with[^.\n]*/); if(mm) mtx=mm[0]; }
     log.push("notice="+got1b);
     checks.push({name:"all-below-min shows notice with checked coverage", ok:!!got1b, detail:mtx||"notice text missing"});
     var cinf="";
@@ -89,16 +90,16 @@
     var statusEl=document.querySelector("#ms-stores-status");
     checks.push({name:"status region announced", ok:!!statusEl&&(statusEl.getAttribute("role")==="status"||statusEl.getAttribute("aria-live")==="polite"), detail:"role="+(statusEl?statusEl.getAttribute("role"):"none")});
     var minEl=document.querySelector("#ms-stores-minb");
-    checks.push({name:"min branches input explained", ok:!!minEl&&!!minEl.getAttribute("aria-label")&&!!minEl.getAttribute("title"), detail:minEl?(minEl.getAttribute("aria-label")+" / "+minEl.getAttribute("title")):""});
+    checks.push({name:"min branches input explained", ok:!!minEl&&!!document.querySelector('label[for="ms-stores-minb"]'), detail:(document.querySelector('label[for="ms-stores-minb"]')||{}).textContent});
     log.push("convenience find");
-    cat.value="convenience"; cat.dispatchEvent(new Event("change",{bubbles:true})); await wait(150);
-    minb.value="3"; minb.dispatchEvent(new Event("input",{bubbles:true})); await wait(150);
+    cat=document.querySelector("#ms-stores-cat"); cat.value="convenience"; cat.dispatchEvent(new Event("change",{bubbles:true})); await wait(150);
+    minb=document.querySelector("#ms-stores-minb"); minb.value="3"; minb.dispatchEvent(new Event("input",{bubbles:true})); await wait(150);
     clickFind();
     var got2=await waitResults(85000);
     await wait(400);
     var cov2=coverageLine();
     log.push("cov2="+cov2);
-    checks.push({name:"coverage lists all scanned chains with status", ok:got2&&/Checked 6 chains/.test(cov2)&&Object.keys(cov2).length>0, detail:cov2||"no coverage line"});
+    checks.push({name:"coverage lists all scanned chains with status", ok:got2&&cov2.split(", ").length===6, detail:cov2||"no coverage line"});
     checks.push({name:"below-minimum chain clearly labelled", ok:got2&&/Alfamart/.test(cov2)&&/(below-min|zero|found)/.test(cov2), detail:cov2?cov2:""});
     var mapsHref="";
     var mapLink=document.querySelector('#ms-stores-results a[href*="maps"]');
@@ -106,7 +107,7 @@
     log.push("maps="+mapsHref);
     checks.push({name:"branch links scope to the selected city", ok:got2&&mapsHref.indexOf("Makati")!==-1, detail:mapsHref||"no maps link"});
     var filterEl=document.querySelector("#ms-stores-q");
-    checks.push({name:"branch filter labelled", ok:!!filterEl, detail:filterEl?"aria-label="+filterEl.getAttribute("aria-label"):"missing"});
+    checks.push({name:"branch filter labelled", ok:!!filterEl&&!!document.querySelector('label[for="ms-stores-q"]'), detail:filterEl?"yes":"missing"});
     ok=checks.every(c=>c.ok)&&checks.length>0;
   } catch(e){ log.push("ERR:"+e.message); ok=false; }
   window.__msChecks=checks; window.__msOk=ok; window.__msDone=true;

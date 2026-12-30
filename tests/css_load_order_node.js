@@ -101,21 +101,13 @@ chk("mobile-nav-present-in-a-storefront-sheet",
  * The "My Property Space" dashboard used to render .sf-eyebrow and .sf-empty and
  * patch them with .listing-dashboard-hero / .account-listing-section overrides.
  * That meant the back-office's appearance depended on public marketing CSS, and
- * those storefront rules could not be moved out of styles.css. The dashboard now
- * uses .ls-eyebrow / .ls-empty, which the app owns.
+ * those storefront rules could not be moved out of styles.css. That dashboard is gone.
  *
- * This asserts the decoupling STICKS. If someone reverts app.js to the
- * storefront classes, or deletes the .ls-* rules, it fails here. */
+ * This asserts the decoupling STICKS: it fails if app.js goes back to the storefront classes. */
 const appJs = fs.readFileSync(path.join(ROOT, "js", "app.js"), "utf8");
 ["sf-eyebrow", "sf-empty"].forEach(c => {
   chk("admin-does-not-borrow-" + c, appJs.indexOf('"' + c) === -1 && appJs.indexOf(" " + c) === -1,
     "js/app.js still references the storefront class ." + c);
-});
-["ls-eyebrow", "ls-empty"].forEach(c => {
-  chk("admin-owns-" + c, new RegExp("\\." + c + "\\s*\\{").test(styles),
-    "." + c + " is not defined in css/styles.css");
-  chk("admin-uses-" + c, new RegExp('class="[^"]*\\b' + c + '\\b').test(appJs),
-    "js/app.js does not render ." + c);
 });
 
 const failed = checks.filter(c => !c.ok);

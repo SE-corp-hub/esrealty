@@ -46,7 +46,7 @@
     document.querySelector("#auth-role").value = "super-admin";
     document.querySelector("#auth-test").click();
     await wait(700);
-    document.querySelector('[data-view="portfolio"]').click();
+    window.__ESREALTY_GO('portfolio');
     await wait(500);
     document.querySelector('[data-ptab="ledger"]').click();
     await wait(400);
@@ -58,6 +58,7 @@
     check("count shows 2 of 2", /^Showing 2 of 2 entries$/.test(countText()), countText());
 
     var searchInput = document.getElementById("pf-search");
+    document.querySelector('[data-fold="cash-find"]').open = true;
     searchInput.focus();
     fill("#pf-search", "seed second cashin");
     await wait(200);
