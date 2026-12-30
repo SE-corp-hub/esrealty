@@ -50,6 +50,17 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == 
   const form = (o) => (k) => o[k];
   c("settings: pesos become centavos", RO.settingsFromForm(form({ enabled: true, price: "1299", cap: "5", cutoff: "14", sellerName: " SEA ESTATES " })).value.priceCentavos === 129900 && RO.settingsFromForm(form({ enabled: true, price: "1299", cap: "5", cutoff: "14", sellerName: " SEA ESTATES " })).value.sellerName === "SEA ESTATES");
   c("settings: a silly price, cap or hour is refused", RO.settingsFromForm(form({ price: "5", cap: "500", cutoff: "23" })).problems.length === 3);
+  // The owner's choice of 2026-12-30 for every page of the site: the seller pays the documentary stamp tax.
+  const planSrc = L("js/location_plan.js"), briefSrc = L("js/location_brief.js");
+  c("a buyer is told of the transfer tax only, and that the seller usually pays the stamp tax unless they agree otherwise", /var BUY_TAX = 0\.0075, STAMP_TAX = 0\.015;/.test(planSrc) && /The seller usually pays the 1\.5% documentary stamp tax\. Buyer and seller can agree otherwise\./.test(planSrc) && /The seller usually pays the 1\.5% documentary stamp tax, unless you agree otherwise\./.test(briefSrc) && !/2\.25%/.test(planSrc + briefSrc));
+  const looked = { order_no: "L", status: "awaiting_payment", look_asked_at: "2026-12-26T05:00:00Z", created_at: "2026-12-26" };
+  c("someone who saw the free first result and has not paid is told apart, a paid one is not", RO.sawFirst(looked) && RO.sawFirst({ ...looked, status: "expired" }) && !RO.sawFirst({ ...looked, status: "paid" }) && !RO.sawFirst({ status: "awaiting_payment" }) && !RO.sawFirst(null));
+  c("staff may contact them only when they ticked that a broker may", RO.mayCall({ ...looked, broker_followup: true }) && !RO.mayCall(looked) && !RO.mayCall({ ...looked, broker_followup: "yes" }) && !RO.mayCall({ status: "awaiting_payment", broker_followup: true }));
+  const lookQ = RO.sortQueue([{ order_no: "D", status: "awaiting_payment", created_at: "2026-12-26" }, looked, { order_no: "B", status: "paid", ready_by: "2026-12-26T10:00:00Z" }, { order_no: "E", status: "ready", asks: ["question"], created_at: "2026-12-01" }]).map((o) => o.order_no).join("");
+  c("in the queue they come after paid work and waiting customers, before other unpaid orders", lookQ === "BELD", lookQ);
+  const lookSet = (o) => RO.settingsFromForm(form({ enabled: true, price: "999", cap: "5", cutoff: "14", ...o }));
+  c("settings: the free first result is on only when its box is ticked, with 40 a day unless another number is typed", lookSet({}).value.seeFirst === false && lookSet({ seeFirst: "on" }).value.seeFirst === false && lookSet({ seeFirst: true }).value.seeFirst === true && lookSet({}).value.lookCap === 40 && lookSet({ lookCap: "12" }).value.lookCap === 12 && lookSet({ lookCap: "0" }).value.lookCap === 0, JSON.stringify([lookSet({}).value.seeFirst, lookSet({}).value.lookCap]));
+  c("settings: a silly number of free first results a day is refused", lookSet({ lookCap: "501" }).problems.length === 1 && lookSet({ lookCap: "-1" }).problems.length === 1 && lookSet({ lookCap: "abc" }).problems.length === 1 && lookSet({ lookCap: "40" }).problems.length === 0, JSON.stringify(lookSet({ lookCap: "abc" }).problems));
   c("settings: the switch is on only when the box is ticked", RO.settingsFromForm(form({ enabled: "on", price: "999", cap: "5", cutoff: "14" })).value.enabled === false);
 
   /* ---- the late-order check ---- */

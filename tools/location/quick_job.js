@@ -12,7 +12,11 @@
 // With an ANTHROPIC_API_KEY, Claude reads the shop list and the first businesses before the report is saved
 // (claude_check.js). Without one, or when that check fails, the report goes out as the rules made it.
 //
-// Uses public.report_quick_waiting / _claim / _save / _skip (migration 0024). The repository is
+// "See first" (migration 0026): an unpaid order that asked for a free first result is counted the same way, after the
+// paid ones. Claude is not asked for it, so a free result costs nothing, and its teaser (look_teaser.js) is saved with
+// the report: the teaser is all the order page shows before payment.
+//
+// Uses public.report_quick_waiting / _claim / _save / _skip (migrations 0024 and 0026). The repository is
 // public, so the log shows counts only: no order numbers, pins, answers or report text.
 "use strict";
 const fs = require("fs");
@@ -22,6 +26,7 @@ const { pathToFileURL } = require("url");
 const { runSql, dollarTag } = require("../supabase_sql.js");
 const { quick } = require("./quick_report.js");
 const claude = require("./claude_check.js");
+const { teaser } = require("./look_teaser.js");
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -60,14 +65,14 @@ async function main(argv, deps = {}) {
     let n = 0;
     try { const rows = await run("select public.report_quick_waiting() as n"); n = Number(rows && rows[0] && rows[0].n) || 0; }
     catch (e) { if (!notSetUp(e)) throw e; out("Not set up yet: apply migration 0024 (Actions > Apply database migration). Nothing was checked."); }
-    out("Paid orders waiting for a quick report: " + n + ".");
+    out("Orders waiting for a quick report: " + n + ".");
     if (process.env.GITHUB_OUTPUT && !deps.run) fs.appendFileSync(process.env.GITHUB_OUTPUT, "waiting=" + n + "\n");
     return { waiting: n };
   }
   let rows;
   try { rows = await run("select * from public.report_quick_claim(3)"); }
   catch (e) { if (!notSetUp(e)) throw e; out("Not set up yet: apply migration 0024. Nothing was made."); return { made: 0, skipped: 0, failed: 0 }; }
-  const tally = { made: 0, skipped: 0, failed: 0 };
+  const tally = { made: 0, skipped: 0, failed: 0, looks: 0 };
   let ai = null;
   if (Array.isArray(rows) && rows.length) try { ai = deps.ai !== undefined ? deps.ai : claude.client(); } catch (e) { out("Claude check: its tools are not installed, so it was left out."); }
   const skip = (id, why) => { const t = dollarTag(why); return run("select public.report_quick_skip('" + id + "'::uuid, " + t + why + t + ") as ok"); };
@@ -78,18 +83,22 @@ async function main(argv, deps = {}) {
       const record = await figures(o.lat, o.lon), copy = () => JSON.parse(JSON.stringify(record));
       let res = quick(copy(), order, today);
       if (res.skip) { await skip(o.id, res.skip); tally.skipped++; continue; }
-      if (ai) res = await second(ai, record, order, res, { today, check, out });
+      const look = o.look === true;
+      if (ai && !look) res = await second(ai, record, order, res, { today, check, out });
       const problems = await check(res.report, o.order_no);
       if (problems.length) {
         out("A quick report did not pass the checks (" + problems.length + "): " + problems.slice(0, 5).map((p) => p.where).join(", "));
         await skip(o.id, "The automatic report did not pass the checks");
         tally.skipped++; continue;
       }
-      const save = (report) => run("select public.report_quick_save('" + o.id + "'::uuid, convert_from(decode('" + Buffer.from(JSON.stringify(report), "utf8").toString("base64") + "', 'base64'), 'utf8')::jsonb) as ok");
+      const json = (v) => "convert_from(decode('" + Buffer.from(JSON.stringify(v), "utf8").toString("base64") + "', 'base64'), 'utf8')::jsonb";
+      // Not paid yet: the teaser goes with the report, and the order page shows the teaser alone.
+      const first = look ? teaser(res.report, order) : null;
+      const save = (report) => run("select public.report_quick_save('" + o.id + "'::uuid, " + json(report) + (first ? ", " + json(first) : "") + ") as ok");
       // The pictures are most of the size. If the database will not take them, the customer still gets the report.
       try { await save(res.report); }
       catch (e) { if (!res.report.scene) throw e; const { scene, ...plain } = res.report; await save(plain); out("One quick report was saved without its pictures."); }
-      tally.made++;
+      tally.made++; if (look) tally.looks++;
     } catch (e) {
       tally.failed++;
       out("One quick report failed: " + String(e && e.message).slice(0, 120));
@@ -97,7 +106,7 @@ async function main(argv, deps = {}) {
       if (Number(o.tries) >= 2) { try { await skip(o.id, "The automatic job failed twice"); } catch (_e) { /* the next run reports it */ } }
     }
   }
-  out("Quick reports made: " + tally.made + ". Left to a person: " + tally.skipped + ". Failed: " + tally.failed + ".");
+  out("Quick reports made: " + tally.made + (tally.looks ? " (" + tally.looks + " of them free first results)" : "") + ". Left to a person: " + tally.skipped + ". Failed: " + tally.failed + ".");
   return tally;
 }
 

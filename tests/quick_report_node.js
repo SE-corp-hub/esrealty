@@ -203,6 +203,23 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail == 
   c("job: the report is saved for its order, packed so no text can break the statement", t.made === 1 && t.failed === 0 && save.indexOf("'" + row.id + "'::uuid") !== -1 && !!saved && saved.about.order_no === NO && saved.about.quick === true);
   const log = f.lines.join("\n");
   c("job: the public log shows counts only", /Quick reports made: 1/.test(log) && log.indexOf(NO) === -1 && log.indexOf("13.826") === -1 && !/Bauan|refill|piggery/i.test(log), log);
+  /* "See first": an unpaid order that asked for a free first result. No Claude, and a teaser saved beside the report. */
+  f = fake([{ ...row, look: true }]); f.deps.ai = { used: true }; t = await job.main(["--run"], f.deps);
+  const lookSave = f.sql.find((q) => /report_quick_save/.test(q)) || "", lookParts = lookSave.match(/decode\('([A-Za-z0-9+/=]+)', 'base64'\)/g) || [];
+  const lookUnpack = (x) => JSON.parse(Buffer.from(/'([A-Za-z0-9+/=]+)'/.exec(x)[1], "base64").toString("utf8")), tease = lookParts.length === 2 ? lookUnpack(lookParts[1]) : null, lookWhole = lookParts.length ? lookUnpack(lookParts[0]) : null;
+  c("job: a free first result is saved with its teaser, and Claude is not asked", t.made === 1 && t.looks === 1 && !!tease && !f.lines.some((x) => /Claude check/.test(x)) && /free first result/.test(f.lines.join(" ")), f.lines.join(" | "));
+  const lookTold = JSON.stringify(tease || {});
+  c("job: the teaser holds the score, two answers and the titles of the rest, in a small space", !!tease && tease.v === 1 && tease.score === lookWhole.verdict.score && tease.open.length === 2 && tease.open.every((x) => x.a && x.level) && tease.locked.length >= 8 && tease.locked.every((x) => x.q && !x.a && !x.level) && lookTold.length < 3000, lookTold.slice(0, 300));
+  c("job: no shop, competitor count or money figure of the report is in the teaser", !!tease && !(lookWhole.businesses || []).some((b) => (b.rivals || []).some((r) => r.name && lookTold.includes(r.name))) && !(lookWhole.verdict.reasons || []).some((r) => r.topic !== "people" && lookTold.includes(r.text)) && !lookTold.includes(lookWhole.verdict.sentence) && !/\u20b1/.test(lookTold));
+  f = fake([row]); f.deps.ai = { used: true }; t = await job.main(["--run"], f.deps);
+  c("job: a paid order still gets the Claude check and no teaser", t.made === 1 && t.looks === 0 && f.lines.some((x) => /Claude check/.test(x)) && ((f.sql.find((q) => /report_quick_save/.test(q)) || "").match(/decode\(/g) || []).length === 1, f.lines.join(" | "));
+  const TEASE = require("../tools/location/look_teaser.js");
+  const bestTease = TEASE.teaser(quick(data(), { ...idea, goal: { mode: "best" } }, "2026-12-26").report, { order_no: NO, goal: { mode: "best" }, lot: small });
+  c("job: when the customer asked which business is best, no business name leaves before payment", bestTease.mode === "best" && bestTease.idea === "" && bestTease.ranked > 1 && !/refill|hardware|bakery|laundry|pharmac|sari/i.test(JSON.stringify(bestTease)), JSON.stringify(bestTease).slice(0, 400));
+  // The browser test of the free first result shows this program's own teaser of the sample report, not a hand-made one.
+  const shownTease = JSON.parse(fs.readFileSync(PATH.join(__dirname, "fixtures", "location-look-teaser.json"), "utf8")), sampleReport = JSON.parse(fs.readFileSync(PATH.join(__dirname, "..", "data", "location-snapshot", "sample-report.json"), "utf8"));
+  c("the teaser of the browser test is the one cut from the sample report", JSON.stringify(shownTease) === JSON.stringify(TEASE.teaser(sampleReport, { order_no: "LR-TEST0003", goal: { mode: "best" }, lot: { tenure: "Mine", use_now: "Empty", work: "Build new", area: "200 to 500 sqm", sqm: "350", road: "Barangay road" } })));
+  c("job: a report with nothing to read still gives a teaser that can be shown", (() => { const e = TEASE.teaser({}, {}); return e.v === 1 && e.score === null && e.open.length === 0 && e.counts === null; })());
   f = fake([row], { calc: async () => thin }); t = await job.main(["--run"], f.deps);
   c("job: thin data is handed to a person with the reason", t.skipped === 1 && t.made === 0 && f.sql.some((q) => /report_quick_skip\('0a000000-0000-0000-0000-000000000001'::uuid, \$j\$The data is too thin/.test(q)));
   f = fake([row], { check: async () => [{ where: "verdict.sentence", problem: "x" }] }); t = await job.main(["--run"], f.deps);

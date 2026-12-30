@@ -1,0 +1,70 @@
+{
+ "v": 1,
+ "tier": "full",
+ "mode": "best",
+ "idea": "",
+ "score": 85,
+ "people_1km": 23000,
+ "groups": null,
+ "lead": "Looks good on most points",
+ "counts": {
+  "good": 6,
+  "careful": 2,
+  "problem": 0,
+  "check": 3
+ },
+ "open": [
+  {
+   "id": "access",
+   "q": "Can customers get there?",
+   "level": "good",
+   "a": "Yes, by Binay Street, 103 m from F. Mangobos Street."
+  },
+  {
+   "id": "people",
+   "q": "Are enough customers close by?",
+   "level": "good",
+   "a": "About 5,900 people live within 500 m. One of this kind usually has about 3,300 around it."
+  }
+ ],
+ "locked": [
+  {
+   "id": "want",
+   "q": "Do people want it?"
+  },
+  {
+   "id": "room",
+   "q": "Is there room for one more?"
+  },
+  {
+   "id": "crowd",
+   "q": "What brings people here?"
+  },
+  {
+   "id": "start",
+   "q": "Can you afford to open?"
+  },
+  {
+   "id": "bills",
+   "q": "Can it pay its own bills?"
+  },
+  {
+   "id": "land",
+   "q": "Does the land suit it?"
+  },
+  {
+   "id": "allowed",
+   "q": "Is it allowed there?"
+  },
+  {
+   "id": "economy",
+   "q": "Is the economy helping?"
+  },
+  {
+   "id": "ready",
+   "q": "Are you ready to run it?"
+  }
+ ],
+ "ranked": 6,
+ "made_on": "2026-12-27"
+}

@@ -339,6 +339,31 @@
 .lr-quick > :not(summary) { margin-inline: 1rem; }
 .lr-quick .lr-stages { margin-block: .5rem; }
 .lr-quick-after { margin-top: 1rem; }
+/* "See first": the customer's own first result before payment. The score and two answers are open; the rest of the
+ * eleven stand as locked rows, so what the payment opens is seen, not described. */
+.lr-first-top { --tone: var(--sf-accent); display: grid; gap: 1.1rem; justify-items: center; margin: 1.25rem 0 .6rem; padding: 1.5rem 1.25rem; border: 1px solid var(--sf-line); border-radius: var(--sf-r-lg); background: var(--sf-paper); }
+.lr .lr-first-dial { margin: 0; box-shadow: none; }
+.lr-first-sum { min-width: 0; width: 100%; }
+.lr .lr-first-sum h2 { margin: 0 0 .25rem; }
+.lr .lr-first-sum p { margin: .6rem 0 0; }
+.lr-first-sum .lr-fine:empty { display: none; }
+.lr-first-sum .lr-tally { margin-top: .8rem; }
+@media (min-width: 640px) { .lr-first-top { grid-template-columns: auto minmax(0, 1fr); justify-items: start; align-items: center; gap: 1.75rem; padding: 1.75rem; } }
+.lr-first-lines { margin: 1rem 0 .6rem; }
+.lr-first-lines li { display: flex; gap: .8rem; align-items: center; min-height: 56px; padding: .65rem 1rem; }
+.lr-first-lines li > .lr-ico { flex: none; box-sizing: border-box; width: 2rem; height: 2rem; padding: .45rem; border-radius: 50%; background: color-mix(in srgb, var(--q) 12%, #fff); color: var(--q); stroke-width: 2.75; }
+.lr-first-lines li > span:not(.lr-sr) { flex: 1; min-width: 0; line-height: 1.35; }
+.lr-first-lines b { display: block; }
+.lr .lr-first-lines small { display: block; color: var(--sf-ink-soft); }
+.lr-first-lines em { font-style: normal; font-weight: 700; color: var(--q); }
+.lr-first-lock { --q: var(--sf-ink-mute); position: relative; background: var(--sf-paper-warm); }
+.lr-first-lock > .lr-ico { stroke-width: 2.25; }
+.lr-first-lock b { font-weight: 600; color: var(--sf-ink-soft); }
+.lr .lr-first > h2 { margin-top: 1.75rem; }
+.lr .lr-first .lr-dock-row .lr-btn-primary { flex: 1 1 16rem; }
+.lr .lr-first .lr-dock + p { margin-top: 1.25rem; }
+@media (min-width: 640px) { .lr .lr-first .lr-dock-row .lr-btn-primary { flex: 0 1 auto; } }
+.lr .lr-paynow { min-height: 44px; padding: .25rem .1rem; }
 .lr-quickwait { display: flex; gap: .8rem; align-items: center; padding: .9rem 1rem; border-radius: var(--sf-r); border: 1px solid var(--sf-accent-line); background: var(--sf-paper); margin-bottom: .75rem; }
 .lr-quickwait p { margin: 0; }
 .lr-pulse { flex: none; width: .8rem; height: .8rem; border-radius: 50%; background: var(--sf-accent); }

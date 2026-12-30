@@ -3336,7 +3336,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     if (canManageUsers()) jobs.push(loadCloudProfiles());
     if (SB && currentUser && currentUser.id && !currentUser.demo) {
       if (listingCanManage()) jobs.push(loadListingInquiries());
-      if (adminTabAllowed("report-orders")) jobs.push(window.ESREALTY_UTIL.loadScriptOnce("js/report_orders.js?v=7", "ESREALTY_REPORT_ORDERS")
+      if (adminTabAllowed("report-orders")) jobs.push(window.ESREALTY_UTIL.loadScriptOnce("js/report_orders.js?v=8", "ESREALTY_REPORT_ORDERS")
         .then(() => window.ESREALTY_REPORT_ORDERS.peek())
         .then(d => { if (officeLoadedFor === who) { officeOrders = (d && d.orders) || []; officeOrdersNote = ""; } },
           () => { if (officeLoadedFor === who) officeOrdersNote = "Report orders could not be checked just now. Open Clients, then Report orders, to see them."; }));
@@ -18582,7 +18582,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   function adminReportOrders() {
     const RO = window.ESREALTY_REPORT_ORDERS;
     if (RO) return RO.html();
-    window.ESREALTY_UTIL.loadScriptOnce("js/report_orders.js?v=7", "ESREALTY_REPORT_ORDERS").then(() => {
+    window.ESREALTY_UTIL.loadScriptOnce("js/report_orders.js?v=8", "ESREALTY_REPORT_ORDERS").then(() => {
       if (window.ESREALTY_REPORT_ORDERS && state.view === "admin" && state.adminTab === "report-orders") render();
     });
     return '<div class="card card-pad" role="status">Loading the report orders…</div>';

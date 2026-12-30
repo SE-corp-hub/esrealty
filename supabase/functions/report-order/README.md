@@ -54,7 +54,9 @@ The switch, price, daily cap, cut-off hour, seller details and the quick report 
 of `site_settings` (key `locationReport`), edited in Brokerage > Report orders. No row means the
 page is off. The quick report is on unless the row says `quick: false`. The lighter report for spots outside
 the sure areas has its own switch and price in the same row (`lighter`, `lightPriceCentavos`), off unless the row
-says `lighter: true` (see "The lighter report").
+says `lighter: true` (see "The lighter report"). The free first result before payment has its switch and its
+daily limit there too (`seeFirst`, `lookCap`), off unless the row says `seeFirst: true` (see "A free first result
+before payment").
 
 Function secrets (Supabase > Edge Functions > Secrets):
 
@@ -205,6 +207,45 @@ checked report. Publishing removes its "not yet checked" mark.
 When no quick report can be made, the order carries `quick_missed` and the customer's page says that a person prepares
 the report. The paid notice says "usually", because of these. The paid notice also states what was paid: with the peso
 sign in the email, as "P499" in the text message, where the sign would make one message count as several.
+
+## A free first result before payment
+
+Off unless the settings row says `seeFirst: true` (Report orders > Settings, "Free first result before payment"),
+and only while the quick report is on. With it on, the last step of the form asks "See my free result" and nothing is
+paid there; "Or pay now" stays beside it as a second choice. Why: a customer who has seen their own spot counted is
+asked to pay for something they can judge, not for a sample of another place.
+
+- The order is saved unpaid with `look_asked_at`, no PayMongo page is opened, and the quick report job is started.
+  The customer gets one notice with the link (email; a text message only when there is no email).
+- The job (`tools/location/quick_job.js`) counts paid orders first, then these. It makes the whole report, saves it,
+  and cuts the teaser from it (`tools/location/look_teaser.js`). No Claude check is spent on an unpaid order.
+- Before payment the order service sends only the teaser (`look` in the order's answer), never the report:
+
+  | Free | Only in the paid report |
+  | --- | --- |
+  | The score, or for the lighter report the people within 1 km | The other nine answers |
+  | How the eleven answers came out, as counts | Every shop and competitor, and the map of them |
+  | Two answers in full: the way in, and the people close by | The kinds of business compared, with their names |
+  | The questions of the other nine, with a lock | The money figures, the calculator, the PDF and the spreadsheet |
+
+  When the customer asked which business is best, no business is named before payment.
+- Paying uses the order's own "Open the full report" button (`POST /orders/:no/pay`). Once paid, the count that was
+  made opens at once and the order is counted again as a paid order, with the Claude check, then a person checks it.
+- Limits, so the free count cannot be used up: 6 an hour from one connection, 3 a day for one email or number, and
+  `lookCap` a day in all (40 unless the settings say otherwise, 0 to 500). The same press twice keeps one order; changed
+  answers count again. Over a limit the page says so and offers to order the report as before.
+- A spot the computer cannot count is told so plainly ("If you order, a person prepares your report"), and staff are
+  not alerted for an unpaid order. An order whose PayMongo page was never opened does not expire after an hour.
+- Staff see these people in Report orders under "Saw the free result, not paid". They may be contacted only when they
+  ticked that a broker may contact them; the row says which. Like every unpaid order, theirs is deleted after 7 days,
+  as the privacy notice promises.
+- The page promises nothing new: the result is "a first count by computer", the refund rule and the data-report
+  disclaimer stand beside the button, and no price is crossed out.
+
+To turn it on: merge, apply migration `0026_report_see_first.sql`, deploy `report-order`, then tick the box. To turn
+it off, untick it: a form that is open at that moment says the free result is not offered and offers to pay.
+Tests: `tests/report_order_node.js` (section 13), `tests/quick_report_node.js`, `tests/db/test_report_see_first.sql`,
+`tests/location_report_see_first_e2e.js`.
 
 ## Making a report
 

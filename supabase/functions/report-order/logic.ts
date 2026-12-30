@@ -12,6 +12,8 @@ export const HOME_PROVINCE = "Batangas";
 export const DEFAULT_HOME_PRICE_CENTAVOS = 49900;
 export const DEFAULT_HOME_LIGHT_PRICE_CENTAVOS = 29900;
 export const ORDER_EXPIRES_MS = 60 * 60 * 1000;
+// "See first": the most free first results in one day unless the owner sets another number.
+export const DEFAULT_LOOK_CAP = 40;
 export const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000;
 export const STATUSES = ["awaiting_payment", "paid", "preparing", "ready", "refunded", "expired"];
 
@@ -364,6 +366,26 @@ export function sameOrder(a: any, b: any): boolean {
   return d <= 60 && ask(a) === ask(b);
 }
 
+// The answers the count rests on, compared whatever order their keys come in (the database sorts them its own way).
+// A free first result is counted again only when one of them changed.
+export function sameAnswers(a: any, b: any): boolean {
+  const flat = (v: unknown): string => Array.isArray(v) ? "[" + v.map(flat).join(",") + "]"
+    : v && typeof v === "object" ? "{" + Object.keys(v as Record<string, unknown>).sort().filter((k) => (v as Record<string, unknown>)[k] != null).map((k) => JSON.stringify(k) + ":" + flat((v as Record<string, unknown>)[k])).join(",") + "}"
+    : JSON.stringify(v ?? null);
+  const of = (o: any) => flat([Number(o.lat).toFixed(5), Number(o.lon).toFixed(5), o.goal || {}, o.lot || {}]);
+  return of(a) === of(b);
+}
+
+// What the order page may show of a count before payment: the teaser the job saved, and where the count stands.
+//   ready   the teaser is there            coming  asked less than `waitMs` ago, the job is counting
+//   late    not there yet, it may still come          none    it cannot be made for this spot
+export function lookView(o: any, quickOn: boolean, nowMs: number, waitMs: number): { state: "ready" | "coming" | "late" | "none"; teaser: unknown; asked_at: string } | null {
+  if (!o || !o.look_asked_at || (o.status !== "awaiting_payment" && o.status !== "expired")) return null;
+  const asked = Date.parse(o.look_asked_at) || 0;
+  const state = o.look_teaser ? "ready" : o.quick_note || !quickOn ? "none" : nowMs - asked < waitMs ? "coming" : nowMs - asked < 24 * 3600 * 1000 ? "late" : "none";
+  return { state, teaser: o.look_teaser || null, asked_at: o.look_asked_at };
+}
+
 export function contactMatches(order: { contact_email?: string | null; contact_phone?: string | null }, typed: string): boolean {
   const t = str(typed, 254).toLowerCase();
   if (!t) return false;
@@ -682,7 +704,7 @@ export function numberGuard(report: any, extraAllowed: number[] = []): Problem[]
 
 // ---- Notices -----------------------------------------------------------------------------------
 
-export function noticeText(kind: "paid" | "ready" | "refunded" | "link", lang: string, v: { orderNo: string; link: string; readyBy?: string; quick?: boolean; claim?: string; paid?: number }): { subject: string; text: string; sms: string } {
+export function noticeText(kind: "paid" | "ready" | "refunded" | "link" | "look", lang: string, v: { orderNo: string; link: string; readyBy?: string; quick?: boolean; claim?: string; paid?: number }): { subject: string; text: string; sms: string } {
   const fil = lang === "fil";
   // With the quick report on, the page behind the link shows a first, unchecked report within minutes. Where the map
   // holds too little it does not come, so it is not promised.
@@ -695,6 +717,12 @@ export function noticeText(kind: "paid" | "ready" | "refunded" | "link", lang: s
     return fil
       ? { subject: "Natanggap ang bayad: " + v.orderNo, text: "Salamat. Natanggap namin ang bayad" + of + " para sa Location Business Report " + v.orderNo + "." + due + "\n\nTingnan ang status dito (pribadong link, huwag ibahagi sa hindi dapat makakita):\n" + v.link + "\n\nSEA ESTATES", sms: "SEA ESTATES: Bayad na ang report " + v.orderNo + smsOf + "." + due + " Status: " + v.link }
       : { subject: "Payment received: " + v.orderNo, text: "Thank you. We received your payment" + of + " for Location Business Report " + v.orderNo + "." + due + "\n\nFollow it here (a private link, share it only with people who should see the report):\n" + v.link + "\n\nSEA ESTATES", sms: "SEA ESTATES: Report " + v.orderNo + " is paid" + smsOf + "." + due + " Status: " + v.link };
+  }
+  // A free first result, asked for before paying. It says what it is, and that nothing was charged.
+  if (kind === "look") {
+    return fil
+      ? { subject: "Ang libreng unang resulta mo: " + v.orderNo, text: "Ito ang pribadong link ng libreng unang resulta ng lugar mo (order " + v.orderNo + "). Karaniwang lalabas ito sa loob ng ilang minuto:\n" + v.link + "\n\nUnang bilang ito ng computer mula sa mapa, hindi pa nasusuri ng tao. Wala kang binayaran. Bubukas ang buong report kapag nagbayad ka.\n\nKung hindi ikaw ang humiling nito, huwag pansinin ang mensaheng ito.\n\nSEA ESTATES", sms: "SEA ESTATES: Libreng unang resulta ng lugar mo, " + v.orderNo + ": " + v.link }
+      : { subject: "Your free first result: " + v.orderNo, text: "Here is the private link to the free first result for your spot (order " + v.orderNo + "). It usually appears within a few minutes:\n" + v.link + "\n\nIt is a first count by computer from the map, not yet checked by a person. You paid nothing. The full report opens when you pay.\n\nIf you did not ask for this, ignore this message.\n\nSEA ESTATES", sms: "SEA ESTATES: Free first result for your spot, " + v.orderNo + ": " + v.link };
   }
   if (kind === "ready") {
     return fil
