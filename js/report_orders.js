@@ -326,7 +326,7 @@
   function tryGoogle() {
     var util = win.ESREALTY_UTIL, key = list && list.google_key; if (!key) return;
     util.loadScriptOnce("js/location_google.js?v=3", "ESREALTY_LR_GOOGLE").then(function () {
-      if (!document.querySelector('link[href^="css/location_report.css"]')) { var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/location_report.css?v=21"; document.head.appendChild(l); }
+      if (!document.querySelector('link[href^="css/location_report.css"]')) { var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/location_report.css?v=22"; document.head.appendChild(l); }
       var say = function (text, v) { return text.replace(/\{(\w+)\}/g, function (_m, k) { return v && v[k]; }); };
       var page = win.ESREALTY_LR_GOOGLE.page({ E: function (x, v) { return esc(say(x, v)); }, T: say, nice: function (n) { return n; }, lang: function () { return "en"; }, reach: function (km) { return km + " km"; } });
       var box = document.createElement("dialog");

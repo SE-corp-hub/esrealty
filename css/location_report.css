@@ -1312,11 +1312,17 @@ ul.lr-chips li { padding: .3rem .7rem; border: 1px solid var(--sf-line); border-
 
 /* ---- Everything that proves the answer waits behind one button ---- */
 .lr .lr-all { margin-top: 2.25rem; padding: 0; border: 0; }
-.lr .lr-all > summary { min-height: 76px; padding: .9rem 1.25rem; border: 1px solid #A39A92; border-radius: var(--sf-r-lg); background: var(--sf-paper); transition: transform .12s var(--sf-ease); }
-.lr .lr-all > summary:active { transform: scale(.99); }
-.lr-all > summary b { display: block; font-size: 1.125rem; }
-.lr .lr-all > summary small { font-weight: 400; color: var(--sf-ink-soft); }
-@media (hover: hover) and (pointer: fine) { .lr .lr-all > summary:hover { background: var(--sf-paper-sunk); } }
+/* The one solid button of the page: everything else waits behind it, so it must not look like one more card. */
+.lr .lr-all > summary { min-height: 88px; padding: 1.1rem 1.25rem; gap: 1rem; border: 0; border-radius: var(--sf-r-lg); background: var(--sf-accent); color: #fff; box-shadow: var(--sf-shadow); transition: transform .12s var(--sf-ease); }
+.lr .lr-all > summary:active { transform: scale(.98); }
+.lr-all > summary > i { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: #fff; color: var(--sf-accent); }
+.lr-all > summary > i .lr-ico { width: 1.5rem; height: 1.5rem; }
+.lr-all > summary > span { flex: 1; min-width: 0; }
+.lr-all > summary b { display: block; font-size: 1.375rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.25; }
+.lr .lr-all > summary small { font-size: 1rem; font-weight: 400; color: #fff; }
+.lr .lr-all > summary::after { border-color: #fff; }
+.lr .lr-all > summary:focus-visible { outline: 3px solid var(--sf-ink); outline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) { .lr .lr-all > summary:hover { background: var(--sf-accent-hover); } }
 .lr .lr-limit { margin: 1.5rem 0 0; }
 
 /* ---- The start-up calculator (js/location_calc.js) ---- */
