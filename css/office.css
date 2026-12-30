@@ -3,11 +3,10 @@
  * other roles and the public site are untouched. Loads after styles.css. Markup comes from
  * js/office_shell.js and the OFFICE SHELL block of js/app.js. */
 
-.office-nav.hidden, .office-tools.hidden, .office-tabs.hidden, .office-switch.hidden, .office-add.hidden, .office-add-menu.hidden { display: none; }
+.office-nav.hidden, .office-tools.hidden, .office-tabs.hidden, .office-add.hidden, .office-add-menu.hidden { display: none; }
 
 /* ---- side menu ---- */
 body.office-new #nav { display: none; }
-body.office-new .loan-mini { display: none; }
 .office-nav { flex: 1; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; padding: 4px 4px 10px; }
 .office-nav-item { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 10px 12px; border: 0; border-radius: 10px; background: none; color: var(--text); font: 600 16px/1.3 var(--font-sans); text-align: left; cursor: pointer; }
 .office-nav-item svg { flex: none; color: var(--text-dim); }
@@ -17,10 +16,7 @@ body.office-new .loan-mini { display: none; }
 .office-nav-item.active svg { color: inherit; }
 .office-count { flex: none; min-width: 26px; padding: 3px 7px; border-radius: 13px; background: var(--surface-2); color: var(--text); font-size: 14px; line-height: 1.4; text-align: center; font-variant-numeric: tabular-nums; }
 .office-nav-item.active .office-count { background: var(--surface); }
-.office-switch { min-height: 44px; padding: 0 4px; font-size: 14px; text-align: left; }
-.office-new .office-nav-item:focus-visible, .office-page:focus-visible, .office-part:focus-visible, .office-search:focus-visible, .office-add:focus-visible,
-.office-add-item:focus-visible, .office-more:focus-visible, .office-figure:focus-visible, .office-hit:focus-visible, .office-find-close:focus-visible,
-.office-task-open:focus-visible, .office-task-call:focus-visible, .office-fold summary:focus-visible, .office-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.office-new .office-nav-item:focus-visible, .office-page:focus-visible, .office-part:focus-visible, .office-search:focus-visible, .office-add:focus-visible, .office-add-item:focus-visible, .office-more:focus-visible, .office-figure:focus-visible, .office-hit:focus-visible, .office-find-close:focus-visible, .office-task-open:focus-visible, .office-task-call:focus-visible, .office-fold summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* ---- top bar ---- */
 .office-tools { display: flex; align-items: center; gap: 10px; }
@@ -123,10 +119,10 @@ body.office-new .content > .hero p, body.office-new .content section > .hero p, 
 .office-show.active span { color: inherit; }
 .office-filters { margin: 0 0 14px; }
 .office-filters .filters-toggle-field { display: flex; }
-.office-filters .filters-toggle { min-height: 44px; white-space: nowrap; }
+.office-filters .filters-toggle { min-height: 48px; white-space: nowrap; }
 .office-filters .field { margin: 0; }
 .office-filters .field label { font-size: 14px; }
-.office-filters .input { min-height: 44px; font-size: 16px; }
+.office-filters .input { min-height: 48px; font-size: 16px; }
 .office-filters:not(.filters-open) .field:not(.filter-keep) { display: none; }
 .office-filters > .grid { gap: 12px; align-items: end; }
 .office-filters:not(.filters-open) > .grid { grid-template-columns: minmax(0, 420px) auto; justify-content: start; }
@@ -354,6 +350,21 @@ body .office-money :is(.field > span, .pf-ledger-summary span, .pf-ledger-summar
 body.office-new .sidebar:not(.open) { box-shadow: none; }
 .office-clients .ls-card :is(.ls-loc, .ls-ppsqm, .ls-meta, .ls-meta span, .ls-feat, .ls-foot .tiny, .chip, .ls-photo-ph span) { font-size: 14px !important; }
 .office-clients .ls-photo-top .badge { background: var(--surface); font-size: 14px; }
+.office-clients .ls-photo-top { right: 64px; }
+.office-clients .ls-pick { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 10px; background: var(--surface); cursor: pointer; }
+.office-clients .ls-foot { flex-wrap: wrap; justify-content: flex-start; gap: 2px 14px; margin-top: 0; color: var(--text-dim); font-size: 14px; }
+.office-clients .ls-price .dim { font-size: 14px !important; }
+/* One home or lot, as a buyer sees it. */
+.office-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 16px 0 0; }
+.office-price b { font-size: 26px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; }
+.office-price span { color: var(--text-dim); }
+.office-about { margin: 20px 0 0; max-width: 68ch; font-size: 16px; line-height: 1.55; }
+div.office-about { max-width: none; }
+.office-ask-form { margin: 28px 0 0; padding-top: 20px; border-top: 1px solid var(--stroke); scroll-margin-top: 84px; }
+.office-ask-form h2 { margin: 0 0 4px; font-size: 18px; font-weight: 700; }
+.office-ask-form .grid { margin-top: 14px; }
+.office-ask-long { grid-column: 1 / -1; }
+.office-consent { min-height: 44px; margin-top: 8px; }
 
 .office-item .ls-map { height: 280px; border-radius: 12px; overflow: hidden; }
 .office-clients { --green: #0e7a45; }
@@ -716,6 +727,7 @@ body.office-new #content .office-switch-row, body.office-new #content .office-sw
   .office-figure { padding: 14px; }
   .office-figure:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .office-figure b { font-size: 21px; }
+  .office-about .office-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
   .office-filters { padding: 0; }
   .office-shows { gap: 5px; }
   .office-show { padding: 0 9px; }

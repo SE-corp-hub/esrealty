@@ -12019,7 +12019,7 @@ function vgMigrateLegacy(f) {
   }
   function listingCard(l) {
     const img = listingMainPhoto(l);
-    const canBulk = lsPicking && listingCanManage();
+    const staff = listingCanManage(), canBulk = lsPicking && staff;
     const ppsm = listingPriceSqm(l);
     const dropAmt = (C.num(l.previousPrice, 0) > 0 && C.num(l.price, 0) > 0 && C.num(l.price, 0) < C.num(l.previousPrice, 0)) ? (C.num(l.previousPrice, 0) - C.num(l.price, 0)) : 0;
     const ageDays = Math.floor((Date.now() - new Date(l.createdAt || Date.now()).getTime()) / 86400000);
@@ -12033,7 +12033,9 @@ function vgMigrateLegacy(f) {
       '<div class="ls-photo">' +
         '<div class="ls-photo-ph">' + icon("home", 30) + "<span>" + esc(listTypeLabel(l.propertyType)) + "</span></div>" +
         (img ? '<img class="ls-photo-img" ' + thumbAttrs(img, "this.remove()") + ' alt="" loading="lazy">' : "") +
-        '<div class="ls-photo-top">' + (canBulk ? '<label style="margin-right:6px;background:#fff;border:1px solid #cbd4df;border-radius:5px;padding:2px 5px;cursor:pointer" title="Select for bulk actions"><input type="checkbox" data-ls-bulk="' + esc(l.id) + '"' + ((window._lsBulkSel || []).indexOf(l.id) >= 0 ? " checked" : "") + '></label>' : "") + listStatusBadge(l.status) + (l.isPublished === false ? '<span class="badge gold">Draft</span>' : "") + (dropAmt > 0 ? '<span class="badge green" title="Price reduced">▼ ' + esc(C.money(dropAmt)) + '</span>' : "") + (isStale ? '<span class="badge red" title="' + (l.autoUnpublishedAt ? "Auto-drafted after 90 days — refresh to republish" : "Not updated for " + idleDays + " days — open it and save, or mark it sold or rented") + '">' + idleDays + 'd' + (l.autoUnpublishedAt ? " auto-drafted" : " stale") + '</span>' : (ageDays >= 30 ? '<span class="badge gold">' + ageDays + 'd listed</span>' : "")) + (l.furnishing ? '<span class="badge blue" title="Furnishing">' + esc(({ bare: "Bare", semi: "Semi-Furn", full: "Fully Furn." })[l.furnishing] || l.furnishing) + '</span>' : "") + (l.petFriendly === "yes" ? '<span class="badge purple" title="Pet-friendly">Pets OK</span>' : "") + (l.balcony === "yes" ? '<span class="badge cyan">Balcony</span>' : "") + "</div>" +
+        '<div class="ls-photo-top">' + (canBulk ? '<label class="ls-pick"><input type="checkbox" data-ls-bulk="' + esc(l.id) + '" aria-label="Choose this listing"' + ((window._lsBulkSel || []).indexOf(l.id) >= 0 ? " checked" : "") + "></label>" : "") +
+          (staff || ["reserved", "sold", "pre-selling"].indexOf(l.status) >= 0 ? listStatusBadge(l.status) : "") + (l.isPublished === false ? '<span class="badge gold">Not on the website</span>' : "") + (dropAmt > 0 ? '<span class="badge green">' + esc(C.money(dropAmt)) + " lower</span>" : "") +
+          (staff && isStale ? '<span class="badge red">' + (l.autoUnpublishedAt ? "Taken off after 90 days" : "Not updated for " + idleDays + " days") + "</span>" : staff && ageDays >= 30 ? '<span class="badge gold">Listed ' + ageDays + " days</span>" : "") + "</div>" +
         (l.featured ? '<div class="ls-feat">' + icon("star", 12) + " Featured</div>" : "") +
         '<button class="ls-fav' + (lsFav(l.id) ? " on" : "") + '" data-ls-fav="' + esc(l.id) + '" aria-pressed="' + lsFav(l.id) + '" aria-label="Save to my list" title="Save to my list">' + icon("star", 17) + "</button>" +
       "</div>" +
@@ -12042,12 +12044,13 @@ function vgMigrateLegacy(f) {
         '<div class="ls-loc dim">' + icon("pin", 12) + " " + esc([l.city, l.province].filter(Boolean).join(", ") || "Philippines") + "</div>" +
         '<div class="ls-price">' + listingDisplayPrice(l) + (ppsm > 0 ? '<span class="ls-ppsqm">' + C.money(Math.round(ppsm)) + "/sqm</span>" : "") + "</div>" +
         '<div class="ls-meta">' +
-          (C.num(l.bedrooms, 0) > 0 ? "<span>" + icon("home", 13) + " " + esc(RECORDS.plural(C.num(l.bedrooms, 0), "bedroom")) + "</span>" : "") +
-          (C.num(l.bathrooms, 0) > 0 ? "<span>" + icon("target", 13) + " " + esc(RECORDS.plural(C.num(l.bathrooms, 0), "bathroom")) + "</span>" : "") +
+          (C.num(l.bedrooms, 0) > 0 ? "<span>" + esc(RECORDS.plural(C.num(l.bedrooms, 0), "bedroom")) + "</span>" : "") +
+          (C.num(l.bathrooms, 0) > 0 ? "<span>" + esc(RECORDS.plural(C.num(l.bathrooms, 0), "bathroom")) + "</span>" : "") +
           (area ? "<span>" + esc(area) + "</span>" : "") +
+          [({ bare: "Bare", semi: "Semi-furnished", full: "Fully furnished" })[l.furnishing], l.petFriendly === "yes" ? "Pets allowed" : "", l.balcony === "yes" ? "Balcony" : ""].filter(Boolean).map(x => "<span>" + x + "</span>").join("") +
         "</div>" +
-        '<div class="ls-foot"><span class="chip">' + esc(listTypeLabel(l.propertyType)) + "</span><span class='dim tiny'>" + esc(l.ref || "") + "</span>" +
-          (roleIs("super-admin") ? '<span class="dim tiny">Created by ' + esc(listingCreator(l)) + "</span>" : "") +
+        '<div class="ls-foot"><span>' + esc(listTypeLabel(l.propertyType)) + (l.dealType === "rent" ? ", for rent" : ", for sale") + "</span><span>" + esc(l.ref || "") + "</span>" +
+          (roleIs("super-admin") ? "<span>Added by " + esc(listingCreator(l)) + "</span>" : "") +
         "</div>" +
       "</div></div>";
   }
@@ -17527,16 +17530,16 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   function loanDraft() { return Object.assign({}, LOAN_START, state.financingDraft || (state.financingScenarios || [])[0] || {}); }
   /* The answer, drawn again at every key: what to pay each month, and whether it suits the family. */
   function loanAnswerHTML(d) {
-    const c = finCompute(d), cash = d.finType === "cash", fit = DESK.loanFit({ loan: c.loan, monthly: c.monthly, kind: d.finType, income: d.monthlyIncome });
+    const mine = !officeStaff(), c = finCompute(d), cash = d.finType === "cash", fit = DESK.loanFit({ loan: c.loan, monthly: c.monthly, kind: d.finType, income: d.monthlyIncome });
     if (!(c.price > 0)) return { top: "<span>Every month</span><b>Type the price</b>", more: "" };
     const down = C.money(c.dpTotal) + " down" + (c.dpMonths > 1 ? ", or " + C.money(c.dpMonthly) + " a month for " + c.dpMonths + " months" : "");
     const top = cash ? "<span>To pay</span><b>" + C.money(c.price) + "</b><em>In cash, with no loan</em>"
       : "<span>Every month</span><b>" + C.money(c.monthly) + "</b><em>For " + DESK.plural(c.years, "year") + ", after " + (c.dpTotal > 0 ? down : "nothing down") + "</em>";
     let say = "";
     if (fit && fit.over) say = "<b>" + fit.title + "</b><p>Pag-IBIG lends " + C.money(fit.over) + " at most. This loan is " + C.money(c.loan) + ". Raise the down payment, or use a bank.</p>";
-    else if (fit && fit.ok === null) say = "<b>Income needed: about " + C.money(fit.need) + " a month</b><p>Lenders like the loan to take 35% of the family’s income or less.</p>";
-    else if (fit && fit.ok) say = "<b>" + fit.title + "</b><p>The loan takes " + Math.round(c.monthly / d.monthlyIncome * 100) + "% of the income. Lenders like 35% or less.</p>";
-    else if (fit) say = "<b>" + fit.title + "</b><p>At 35% of the income they can pay " + C.money(fit.can) + " a month. That carries a loan of about " + C.money(DESK.loanFrom(fit.can, c.rate, c.years)) + ".</p>";
+    else if (fit && fit.ok === null) say = "<b>Income needed: about " + C.money(fit.need) + " a month</b><p>Lenders like the loan to take 35% of " + (mine ? "your" : "the") + " family’s income or less.</p>";
+    else if (fit && fit.ok) say = "<b>" + (mine ? "Your income can carry it" : fit.title) + "</b><p>The loan takes " + Math.round(c.monthly / d.monthlyIncome * 100) + "% of the income. Lenders like 35% or less.</p>";
+    else if (fit) say = "<b>" + fit.title + "</b><p>At 35% of the income " + (mine ? "you" : "they") + " can pay " + C.money(fit.can) + " a month. That carries a loan of about " + C.money(DESK.loanFrom(fit.can, c.rate, c.years)) + ".</p>";
     return { top: top, more: (say ? '<div class="office-now' + (fit.ok === false ? " is-late" : "") + '" data-loan-fit="' + (fit.ok === null ? "need" : fit.ok ? "yes" : "no") + '">' + say + "</div>" : "") +
       (cash ? "" : clientsPaint().facts([["Down payment", C.money(c.dpTotal)], ["Loan", C.money(c.loan)], ["Interest over " + DESK.plural(c.years, "year"), C.money(c.totalInterest)], ["All loan payments", C.money(c.totalPayment)]])) };
   }
@@ -17562,13 +17565,13 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       recordsPaint().shows("Loan calculator", "data-loan-show", part, [["month", "Monthly payment", null], ["fees", "Taxes and fees of a sale", null], ["saved", "Saved", saved.length]]);
     if (part === "month") {
       const cash = d.finType === "cash";
-      html += calcHTML(f("fin-price", "Price of the home", num("fin-price", d.price ? C.fmtNum(d.price) : "")) + f("fin-type", "How will they pay?", pick("fin-type", DESK.LOAN_KINDS, d.finType)) +
+      html += calcHTML(f("fin-price", "Price of the home", num("fin-price", d.price ? C.fmtNum(d.price) : "")) + f("fin-type", officeStaff() ? "How will they pay?" : "How will you pay?", pick("fin-type", DESK.LOAN_KINDS, d.finType)) +
         '<div class="office-pair" data-loan-only' + (cash ? " hidden" : "") + ">" +
         f("fin-dppct", "Down payment, %", num("fin-dppct", d.dpPct)) + f("fin-dpmon", "Months to pay it", num("fin-dpmon", d.dpMonths)) +
         f("fin-rate", "Interest a year, %", num("fin-rate", d.rate)) + f("fin-years", "Years to pay the loan", num("fin-years", d.years)) +
-        f("fin-income", "Family income a month", num("fin-income", d.monthlyIncome ? C.fmtNum(d.monthlyIncome) : "", "If you know it")) + "</div>" +
+        f("fin-income", officeStaff() ? "Family income a month" : "Your family’s income a month", num("fin-income", d.monthlyIncome ? C.fmtNum(d.monthlyIncome) : "", officeStaff() ? "If you know it" : "")) + "</div>" +
         '<div class="office-buttons"><button type="button" class="btn btn-primary" data-fin-save>' + icon("check", 15) + ' Save this</button><button type="button" class="btn btn-ghost" data-fin-new>Start over</button></div>',
-        loanAnswerHTML(d), "This is an estimate. The lender decides the rate and the amount, so ask them before you promise anything.");
+        loanAnswerHTML(d), "This is an estimate. The lender decides the rate and the amount, so ask them before you " + (officeStaff() ? "promise" : "sign or pay") + " anything.");
     } else if (part === "fees") {
       const o = Object.assign({ price: 0, type: "house-lot", metro: false, who: "std", brandNew: false, commission: 0 }, state.feesDraft || {});
       html += calcHTML(f("cc-price", "Selling price", num("cc-price", o.price ? C.fmtNum(o.price) : "", "5,000,000")) +
@@ -17580,7 +17583,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         feesAnswerHTML(o), "City rates differ a little. The BIR and the Registry of Deeds give the final amounts.");
     } else html += saved.length ? '<ul class="office-ranks is-saved">' + saved.map(s => { const c = finCompute(s), cash = s.finType === "cash"; return '<li data-loan="' + esc(s.id) + '"><div><b>' + C.money(s.price) + ", " + loanKind(s.finType).toLowerCase() + "</b><span>" + (cash ? "Paid in cash" : C.money(c.monthly) + " a month for " + DESK.plural(c.years, "year") + ", " + c.dpPct + "% down") + (s.createdAt ? ". Saved " + esc(officeWhen(s.createdAt)) : "") + "</span></div>" +
         '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-fin-open="' + esc(s.id) + '">Open</button><button type="button" class="btn btn-ghost" data-fin-vault="' + esc(s.id) + '">' + icon("folder", 15) + ' Papers</button><button type="button" class="btn btn-ghost danger" data-fin-del="' + esc(s.id) + '">Delete</button></div></li>'; }).join("") + "</ul>"
-      : clientsPaint().empty("Nothing saved yet", "Work out a monthly payment and press Save this. It stays here for the next call.", '<button type="button" class="btn btn-primary" data-loan-show="month">Work one out</button>');
+      : clientsPaint().empty("Nothing saved yet", "Work out a monthly payment and press Save this. It stays here" + (officeStaff() ? " for the next call." : "."), '<button type="button" class="btn btn-primary" data-loan-show="month">Work one out</button>');
     return html + "</div>";
   }
   function finFromForm() {
@@ -19688,7 +19691,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     return '<section class="office-ask-form" id="ls-inq"><h2>Ask about it</h2><p class="dim">Our office answers you by phone or email.</p><div class="grid grid-2">' +
       field("lq-name", "Your name", "text", me.name, ' autocomplete="name"') + field("lq-phone", "Mobile number", "tel", me.phone, ' autocomplete="tel" placeholder="0917 000 0000"') + field("lq-email", "Email, if you want", "email", me.email, ' autocomplete="email"') +
       '<div class="field"><label for="lq-type">You want to</label><select class="input" id="lq-type">' + [["buyer", "Buy it"], ["renter", "Rent it"], ["investor", "Buy it as an investment"], ["seller", "Sell one like it"]].map(x => '<option value="' + x[0] + '"' + (x[0] === (l.dealType === "rent" ? "renter" : "buyer") ? " selected" : "") + ">" + x[1] + "</option>").join("") + "</select></div>" +
-      '<div class="field col-full"><label for="lq-msg">Your question</label><textarea class="input" id="lq-msg" rows="3" placeholder="Is it still free? Can I see it on Saturday?"></textarea></div></div>' +
+      '<div class="field office-ask-long"><label for="lq-msg">Your question</label><textarea class="input" id="lq-msg" rows="3" placeholder="Is it still free? Can I see it on Saturday?"></textarea></div></div>' +
       '<label class="ms-chk office-consent"><input type="checkbox" id="lq-consent"> <span>SEA ESTATES may use my details to answer me (Data Privacy Act of 2012).</span></label>' +
       '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-ls-inquire="' + esc(l.id) + '">' + icon("mail", 16) + " Send my question</button></div></section>";
   }
