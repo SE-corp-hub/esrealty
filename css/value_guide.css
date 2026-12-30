@@ -427,6 +427,7 @@
 .vgs-stack i { flex: 1 1 0; min-width: 4px; }
 :is(.vgs-stack, .vgs-parts, .vgs-ledger, .vgs-two) i.ink { background: #0F6270; }
 :is(.vgs-stack, .vgs-parts, .vgs-ledger, .vgs-two) i.accent { background: var(--e-accent); }
+:is(.vgs-stack, .vgs-parts, .vgs-ledger, .vgs-two) i.deep { background: #7A3B12; }
 :is(.vgs-stack, .vgs-parts, .vgs-ledger, .vgs-two) i.light { background: #F0A75F; }
 :is(.vgs-stack, .vgs-parts, .vgs-ledger, .vgs-two) i.tan { background: #A9C6CC; }
 :is(.vgs-parts, .vgs-ledger) dt { display: flex; align-items: baseline; gap: 10px; }
