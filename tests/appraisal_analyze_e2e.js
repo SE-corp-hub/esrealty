@@ -43,7 +43,7 @@
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     var role = document.querySelector("#auth-role"); if (role) role.value = "super-admin";
     click("#auth-test"); await wait(500);
-    click("#tb-new-deal"); await wait(500);
+    window.__ESREALTY_GO("wizard"); await wait(500);
     click('[data-step="2"]'); await wait(3000);
     log.push("coords-before: " + ((document.querySelector("#wz-map-coords")||{}).textContent||"").slice(0,60));
     setv("#wz-map-q", "Manila City Hall");
@@ -73,9 +73,9 @@
         await wait(2000);
         finalStatus = ((document.querySelector("#wz-ai-loc-status")||{}).textContent)||"";
         log.push("t+" + ((i+1)*2) + "s: " + finalStatus);
-        if (/Scan complete|Last scan|no nearby|outside/i.test(finalStatus)) break;
+        if (/^Done|did not|outside/i.test(finalStatus)) break;
       }
-      checks.push({ name: "scan finished", ok: /Scan complete|Last scan/i.test(finalStatus), detail: finalStatus });
+      checks.push({ name: "scan finished", ok: /^Done\. \d+ kinds? of place/i.test(finalStatus), detail: finalStatus });
       var brgy = document.querySelector('[data-g="property.barangay"]');
       var region = document.querySelector("#wz-region");
       log.push("region=" + (region?region.value:"?") + " barangay=" + (brgy?brgy.value:"?"));

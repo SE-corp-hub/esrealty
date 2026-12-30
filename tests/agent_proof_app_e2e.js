@@ -18,8 +18,8 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
       q("#auth-role").value = role;
       q("#auth-test").click(); await wait(900);
     };
-    const go = async view => { q('#nav [data-view="' + view + '"]').click(); await wait(900); };
-    const tab = async name => { q('[data-users-tab="' + name + '"]').click(); await wait(700); };
+    const go = async view => { window.__ESREALTY_GO(view); await wait(900); };
+    const tab = async name => { (q('[data-users-tab="' + name + '"]') || q('.office-page[data-office-go="' + ({ routing: "sharing", reviews: "website" })[name] + '"]')).click(); await wait(700); };
 
     // Sign-up: brokers and agents give their licence number; agents also name their broker.
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
@@ -63,14 +63,16 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     await signIn("super-admin");
     await go("users");
     await tab("approved");
+    const openPerson = async id => { const row = q('[data-person-open="' + id + '"]'); if (row) row.click(); await wait(400); };
+    await openPerson("demo-approved-1");
     q('[data-licence-check="demo-approved-1"]').click(); await wait(300);
     chk("the licence check offers the two Verified checks, unticked", !!q("#lc-id") && !!q("#lc-phone") && !q("#lc-id").checked && !q("#lc-phone").checked && /Do not keep a copy of the ID/.test(text("#lc-modal")));
     q("#lc-no").value = "0012345"; q("#lc-name").value = "Ana M. Lopez"; q("#lc-until").value = "2027-08-31";
     const bk = q("#lc-broker"); if (bk) bk.checked = true;
     q("#lc-id").checked = true;
     q("[data-lc-save]").click(); await wait(700);
-    const card = () => (q('[data-licence-check="demo-approved-1"]') || document.body).closest(".user-card");
-    chk("one check alone does not make Verified", /Licence checked, valid until 2027-08-31/.test(card().textContent) && !card().querySelector("[data-verified-chip]"));
+    const card = () => q(".office-item");
+    chk("one check alone does not make Verified", /Good until .*2027/.test(text("[data-licence-chip]")) && !card().querySelector("[data-verified-chip]"));
     q('[data-licence-check="demo-approved-1"]').click(); await wait(300);
     chk("the ID check stays ticked when the box opens again", q("#lc-id").checked === true);
     q("#lc-phone").checked = true;
@@ -78,18 +80,21 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     chk("both checks show Verified on the account", !!card().querySelector("[data-verified-chip]"));
 
     await tab("pending");
-    chk("a pending broker's sign-up licence number shows on their card", /Licence no\. given at sign-up: 0098765/.test(text('.user-grid')));
+    const withNumber = qa("[data-person-open]").map(x => x.getAttribute("data-person-open"));
+    let given = "";
+    for (const id of withNumber) { await openPerson(id); given = given || text("[data-signup-prc]"); }
+    chk("a pending broker's sign-up licence number shows on their page", given === "0098765", given);
 
     // Reviews: the published rule, then publish one.
     await tab("reviews");
-    chk("Reviews shows the published rule", /Our review rule\./.test(text("#reviews")) && /never decline a review because it is critical/.test(text("#reviews")));
-    chk("a sent review waits for a Super Admin", /Waiting for you \(1\)/.test(text("#reviews")) && /Published \(0\)/.test(text("#reviews")));
+    chk("Reviews shows the published rule", /Our review rule/.test(text("#reviews")) && /never decline a review because it is critical/.test(text("#reviews")));
+    chk("a sent review waits for a Super Admin", /Waiting for you/.test(text("#reviews")) && qa('[data-review-moderate="approved"]').length === 1 && !/On the website/.test(text("#reviews")));
     q('[data-review-moderate="approved"]').click(); await wait(700);
-    chk("publishing moves it to Published", /Waiting for you \(0\)/.test(text("#reviews")) && /Published \(1\)/.test(text("#reviews")) && !!q('[data-review-moderate="rejected"]'));
+    chk("publishing moves it to Published", /No review is waiting/.test(text("#reviews")) && /On the website \(1\)/.test(text("#reviews")) && !!q('[data-review-moderate="rejected"]'));
 
     // Lead routing: a town rule.
     await tab("routing");
-    chk("Lead routing has town rules for Value Guide requests", /Town rules for Value Guide requests/.test(text("#routing")) && /No town rules yet/.test(text("#routing")));
+    chk("Lead routing has town rules for Value Guide requests", /One town, its own people/.test(text("#routing")) && !q(".rt-town-list"));
     q("#rt-town").value = "lipa-city"; q("#rt-town").dispatchEvent(new Event("change", { bubbles: true }));
     const person = q('[data-rt-town-person][value="demo-approved-1"]');
     person.checked = true;
@@ -114,7 +119,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     q("#tx-show-deal").checked = false; q("#tx-show-price").checked = true;
     q("[data-tx-save]").click(); await wait(700);
     chk("the deal shows both agents, counted but not listed (price alone is not enough)",
-      /Buyer's agent\s*Ana Lopez/.test(text(".hero ~ .grid")) && /Seller's agent\s*Marco Villanueva/.test(text(".hero ~ .grid")) && /Counted, not listed/.test(text(".hero ~ .grid")), text(".hero ~ .grid").slice(0, 400));
+      /Buyer's agent\s*Ana Lopez/.test(text(".office-item")) && /Seller's agent\s*Marco Villanueva/.test(text(".office-item")) && /Counted, not listed/.test(text(".office-item")), text(".office-item").slice(0, 400));
     chk("an open deal has no review link", !q("[data-tx-review]"));
     ["title", "taxdec", "authority"].forEach(k => { const box = q('[data-tx-chk="tx-seed-2"][data-chk-key="' + k + '"]'); if (box && !box.checked) box.click(); });
     await wait(300);
@@ -127,7 +132,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     q("[data-tx-edit]").click(); await wait(400);
     q("#tx-kind").value = "rental";
     q("[data-tx-save]").click(); await wait(700);
-    chk("a rental says so and names the tenant's and landlord's agents", /Deal type\s*Rental \(lease\)/.test(text(".hero ~ .grid")) && /Tenant's agent\s*Ana Lopez/.test(text(".hero ~ .grid")) && /Landlord's agent\s*Marco Villanueva/.test(text(".hero ~ .grid")));
+    chk("a rental says so and names the tenant's and landlord's agents", /Rental/.test(text(".office-item")) && /Tenant's agent\s*Ana Lopez/.test(text(".office-item")) && /Landlord's agent\s*Marco Villanueva/.test(text(".office-item")));
     chk("no sideways scroll", document.documentElement.scrollWidth <= window.innerWidth + 2, document.documentElement.scrollWidth + " > " + window.innerWidth);
   } catch (e) {
     chk("test ran without error", false, String(e && e.stack || e));

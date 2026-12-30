@@ -8,13 +8,13 @@
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     document.querySelector("#auth-role").value="super-admin";
     document.querySelector("#auth-test").click(); await wait(500);
-    document.querySelector('[data-view="leads"]').click(); await wait(700);
+    window.__ESREALTY_GO('leads'); await wait(700);
     // SEARCH
     setv("#lf-q","a"); await wait(400);
-    var before=Array.from(document.querySelectorAll(".lead-col")).map(c=>c.querySelectorAll("[data-lead-open]").length).reduce((a,b)=>a+b,0);
+    var before=document.querySelectorAll(".office-list [data-lead-open]").length;
     setv("#lf-q","zzzznotfound"); await wait(400);
-    var after=Array.from(document.querySelectorAll(".lead-col")).map(c=>c.querySelectorAll("[data-lead-open]").length).reduce((a,b)=>a+b,0);
-    checks.push({name:"search filters board", ok: before>0 && after===0, detail:before+"->"+after});
+    var after=document.querySelectorAll(".office-list [data-lead-open]").length;
+    checks.push({name:"search filters the list", ok: before>0 && after===0, detail:before+"->"+after});
     setv("#lf-q",""); await wait(350);
     // OVERDUE stat + badge: create a lead with yesterday followup via edit modal on first card
     var ed=document.querySelector("[data-lead-edit]");
@@ -26,8 +26,8 @@
       if(sb) sb.click(); await wait(450);
     }
     var html=document.querySelector("#content").innerHTML;
-    checks.push({name:"overdue badge", ok:/Overdue \d+d/.test(html), detail:(html.match(/Overdue \d+d/)||["none"])[0]});
-    checks.push({name:"followups-due stat", ok:/Follow-ups due/.test(html), detail:(html.match(/ls-stat-v"[^>]*>\d+<\/div><div class="ls-stat-l dim">Follow-ups due/)||["?"])[0].slice(-40)});
+    checks.push({name:"overdue badge", ok:/Follow-up \d+ days? late/.test(html), detail:(html.match(/Follow-up \d+ days? late/)||["none"])[0]});
+    checks.push({name:"it counts under To do now", ok:/data-lead-show="todo"[^>]*>To do now <span>[1-9]/.test(html), detail:(html.match(/To do now <span>\d+/)||["?"])[0]});
     // MARK LOST from detail
     var card=document.querySelector("[data-lead-open]");
     if(card) card.click(); await wait(400);

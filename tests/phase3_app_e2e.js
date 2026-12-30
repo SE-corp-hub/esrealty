@@ -34,7 +34,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     chk("a lead already at a stage can be saved again", H.leadStageProblem({ status: "offer" }, "offer") === "");
     chk("reason labels", H.leadLostLabel("financing") === "Financing fell through" && H.leadLostLabel("") === "");
 
-    q('[data-view="leads"]').click(); await wait(900);
+    window.__ESREALTY_GO('leads'); await wait(900);
     chk("lost reasons are counted on the leads page", /Why leads were lost: Price or budget 1/.test((q(".lead-lost-why") || {}).textContent || ""), (q(".lead-lost-why") || {}).textContent);
 
     // Editor: a new lead without contact cannot start at Offer; Lost needs a reason.

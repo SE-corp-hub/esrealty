@@ -27,8 +27,8 @@ row = complianceRow({ id: "cmp-4", name: "x" });
 ok("missing fields get the same defaults as the table", row.type === "broker_license" && row.status === "active" && row.number === "" && row.notes === "");
 
 // ---- wiring ------------------------------------------------------------------------------------
-ok("saving a record copies it after the screen is updated", /toast\("Compliance record saved", "ok"\);\s*mirrorCompliance\(rec\);/.test(app));
-ok("deleting a record removes the copy", /toast\("Compliance record deleted", "ok"\);\s*unmirrorCompliance\(id\);/.test(app));
+ok("saving a record copies it after the screen is updated", /render\(\);\s*toast\("Saved", "ok"\);\s*mirrorCompliance\(rec\);/.test(app));
+ok("deleting a record removes the copy", /render\(\);\s*toast\("Deleted", "ok"\);\s*unmirrorCompliance\(id\);/.test(app));
 ok("sample rows (cmp-seed-...) are never copied", /filter\(r => r && r\.id && !\/\^cmp-seed-\/\.test\(String\(r\.id\)\)\)/.test(app));
 ok("editing a sample row gives it its own id first", /if \(\/\^cmp-seed-\/\.test\(String\(rec\.id\)\)\) rec\.id = "cmp-" \+ Date\.now\(\)/.test(app));
 ok("a sample row's delete is not sent to the table", /\|\| !id \|\| \/\^cmp-seed-\/\.test\(String\(id\)\)\) return false;/.test(app));

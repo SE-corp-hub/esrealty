@@ -141,10 +141,11 @@ const INDUSTRIAL = { purpose: "Selling", type: "vacant_lot", municipality: "BATA
   ok("the PDF builds its lines from the result, not its own wording", /r\.evidence\.text/.test(PDFSRC) && /r\.validity\.text/.test(PDFSRC) && /r\.hazard\.text/.test(PDFSRC) && !/Monthly check \(/.test(PDFSRC));
 
   /* ---- the back office prints them, and keeps the sales ledger ---- */
-  ok("the back-office result shows the check, the review date and a low-evidence banner", /data-vg-evidence="' \+ esc\(r\.evidence\.level\)/.test(APPSRC) && /data-vg-valid/.test(APPSRC) && /data-vg-low-evidence/.test(APPSRC) && /data-vg-hazard/.test(APPSRC) && /data-vg-trend/.test(APPSRC));
-  ok("a closed Value Guide lead offers a final sale price to record", /function leadFinalPriceCard/.test(APPSRC) && /html \+= leadFinalPriceCard\(l, can\);/.test(APPSRC) && /data-lead-final-price-input/.test(APPSRC) && /l\.status !== "closed" && !l\.finalSalePrice\)\) return ""/.test(APPSRC));
+  const PAGESRC = fs.readFileSync(path.join(ROOT, "js/office_guide.js"), "utf8");
+  ok("the back-office result shows the check, the review date, the danger zone and the town trend", ["data-vg-evidence", "data-vg-valid", "data-vg-hazard", "data-vg-trend"].every(k => PAGESRC.includes(k)) && /T\.sure\(r, a/.test(PAGESRC));
+  ok("a closed Value Guide lead offers a final sale price to record", /function leadFinalPriceCard/.test(APPSRC) && /final = leadFinalPriceCard\(l, can\)/.test(APPSRC) && /request \+ final;/.test(APPSRC) && /data-lead-final-price-input/.test(APPSRC) && /l\.status !== "closed" && !l\.finalSalePrice\)\) return ""/.test(APPSRC));
   ok("saving it is logged on the lead and synced", /function leadRecordFinalPrice/.test(APPSRC) && /Final sale price recorded: /.test(APPSRC) && /l\.finalSaleOn = new Date\(\)\.toISOString\(\);\n\s+l\.updatedAt = l\.finalSaleOn;[\s\S]{0,600}syncLead\(l\);/.test(APPSRC) && /closest\("\[data-lead-final-price\]"\)/.test(APPSRC));
-  ok("the Value Guide view ends with the guide-vs-sale ledger", /\+ vgAccuracyLedgerHtml\(\);\n  \}/.test(APPSRC) && /data-vg-ledger/.test(APPSRC));
+  ok("the Value Guide view ends with the guide-vs-sale ledger", /\+ vgAccuracyLedgerHtml\(\) \+ "<\/div>";\n  \}/.test(APPSRC) && /data-vg-ledger/.test(PAGESRC));
   const acc = ATTR.guideAccuracy([
     { id: "a", name: "Ana", status: "closed", fullReport: { estimate: { marketGuideEstimate: 2000000 } }, finalSalePrice: 2100000, finalSaleOn: "2026-11-02T00:00:00Z" },
     { id: "b", name: "Ben", status: "closed", fullReport: { estimate: { marketGuideEstimate: 3000000 } }, finalSalePrice: 2700000, finalSaleOn: "2026-11-01T00:00:00Z" },

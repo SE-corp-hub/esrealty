@@ -19,11 +19,11 @@
     document.querySelector("#auth-role").value = "super-admin";
     document.querySelector("#auth-test").click();
     await wait(700);
-    document.querySelector('[data-view="portfolio"]').click();
+    window.__ESREALTY_GO('portfolio');
     await wait(500);
     document.querySelector('[data-ptab="ledger"]').click();
     await wait(400);
-    check("ledger heading renders", /Cash Ledger/.test(document.querySelector("#content").textContent), "ledger");
+    check("ledger heading renders", /Cash book/.test(document.querySelector("#content").textContent), "ledger");
     check("ledger summary renders", document.querySelectorAll(".pf-ledger-summary > div").length === 4, "summary");
     check("ledger filters render", !!document.querySelector("#pf-filter-acc") && !!document.querySelector("#pf-search"), "filters");
 

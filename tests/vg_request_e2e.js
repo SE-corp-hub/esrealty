@@ -38,7 +38,7 @@ const q = s => document.querySelector(s);
     };
     st.leads = (st.leads || []).filter(l => l.id !== lead.id).concat([lead]);
     st.view = "leads"; st.leadDetail = null;
-    document.querySelector('#nav [data-view="leads"]').click();
+    window.__ESREALTY_GO('leads');
     await wait(700);
 
     const card = q('[data-lead-open="lead-vg-fixture"]');
@@ -69,10 +69,10 @@ const q = s => document.querySelector(s);
     check("report is prepared for the customer", s2.vg && s2.vg.preparedFor === "Maria Santos");
 
     s2.view = "leads"; s2.leadDetail = lead.id;
-    document.querySelector('#nav [data-view="leads"]').click();
+    window.__ESREALTY_GO('leads');
     await wait(500);
     s2.leadDetail = lead.id;
-    document.querySelector('#nav [data-view="leads"]').click();
+    window.__ESREALTY_GO('leads');
     await until(() => q("[data-vg-sent]"));
     q("[data-vg-sent]").click();
     await wait(300);

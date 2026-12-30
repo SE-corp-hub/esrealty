@@ -10,7 +10,7 @@ const check = (name, ok, detail = "") => window.__msChecks.push({ name, ok: !!ok
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function until(fn, tries = 60) { for (let i = 0; i < tries; i++) { if (fn()) return true; await wait(100); } return !!fn(); }
 const q = s => document.querySelector(s);
-const pmsInMenu = () => !!q('#nav [data-view="pms"]:not(.nav-hidden)');
+const pmsInMenu = () => window.__ESREALTY_MENU().includes("pms");
 
 async function loginAs(role) {
   const out = q("#btn-signout");
@@ -29,9 +29,8 @@ async function loginAs(role) {
     window.confirm = () => true;
     await loginAs("broker");
     check("broker: Property Manager is in the menu", pmsInMenu());
-    const nav = q('#nav [data-view="pms"]');
-    if (nav) { nav.click(); await wait(700); }
-    check("broker: opens the management screen, not a portal", !!q(".pms-kpis") && !/Owner Portal|Tenant Portal/.test(q("#content").textContent));
+    window.__ESREALTY_GO("pms"); await wait(700);
+    check("broker: opens the management screen, not a portal", !!q("[data-pmtab]") && !/Owner Portal|Tenant Portal/.test(q("#content").textContent));
     check("broker: can add records", !!q("[data-pms-new]"));
     for (const role of ["agent", "buyer", "seller"]) {
       await loginAs(role);

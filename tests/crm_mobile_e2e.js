@@ -7,12 +7,14 @@
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     document.querySelector("#auth-role").value="super-admin";
     document.querySelector("#auth-test").click(); await wait(500);
-    document.querySelector('[data-view="leads"]').click(); await wait(700);
+    window.__ESREALTY_GO('leads'); await wait(700);
     checks.push({name:"no h-scroll", ok:document.documentElement.scrollWidth<=window.innerWidth+2, detail:"sw="+document.documentElement.scrollWidth+" vw="+window.innerWidth});
-    // board single/2-col on mobile
-    var col=document.querySelector(".lead-col");
-    if(col){var w=col.getBoundingClientRect().width;
-      checks.push({name:"board columns fit", ok:w<=window.innerWidth, detail:"colW="+Math.round(w)});}
+    // the list fits, and so does each column of the board
+    var fits=function(sel,name){var el=document.querySelector(sel), w=el?el.getBoundingClientRect().width:0; checks.push({name:name, ok:w>0&&w<=window.innerWidth, detail:"w="+Math.round(w)});};
+    fits(".office-list .office-row","list rows fit");
+    document.querySelector('[data-lead-view="board"]').click(); await wait(400);
+    fits(".lead-col","board columns fit");
+    document.querySelector('[data-lead-view="list"]').click(); await wait(400);
     // Add lead modal fits
     document.querySelector("[data-lead-new]").click(); await wait(350);
     var mc=document.querySelector("#ld-modal .modal-card");

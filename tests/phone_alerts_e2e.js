@@ -25,7 +25,7 @@ const q = s => document.querySelector(s);
     if (link) { link.click(); await wait(900); }
     const card = q("#st-push");
     check("it opens Settings at the Phone alerts card", !!card && /Phone alerts/.test(card.textContent));
-    check("demo: says alerts need a live account, no buttons", !!card && /live account/.test(card.textContent) && !card.querySelector("[data-push-on]"));
+    check("demo: says alerts need a live account, no buttons", !!card && /real account/.test(card.textContent) && !card.querySelector("[data-push-on]"));
     check("no sideways scroll", document.documentElement.scrollWidth <= window.innerWidth + 2, document.documentElement.scrollWidth);
   } catch (e) {
     check("runner", false, e && e.stack ? e.stack : String(e));

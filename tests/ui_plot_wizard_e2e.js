@@ -15,8 +15,7 @@ async function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
     const tBtn = document.querySelector("#auth-test");
     if (tBtn) { tBtn.click(); await wait(1500); }
     document.querySelector("#auth-role").value = "super-admin";
-    const nd = document.querySelector("#tb-new-deal");
-    if (nd) nd.click();
+    window.__ESREALTY_GO("wizard");
     await wait(800);
     const step2 = document.querySelector('[data-step="2"]');
     if (step2) step2.click();

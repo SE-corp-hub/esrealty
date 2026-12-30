@@ -13,10 +13,10 @@ c("the change log gets counts, not personal data", /'person_erased', 'person', '
 c("visitors cannot call them", /revoke all on function public\.admin_person_find\(text\) from public, anon, authenticated;/.test(mig));
 c("the account list keeps its fields and adds last sign-in", /'created_at', p\.created_at::text,\s+'last_sign_in_at'/.test(mig) && /'added_by_role'/.test(mig));
 const app = read("js/app.js");
-c("Find a person is a Super Admin tab", /\(roleIs\("super-admin"\) \? '<button class="tab' \+ \(tab === "person"/.test(app));
+c("Find a person is a Super Admin tab", /roleIs\("super-admin"\) \? '<button type="button" class="btn btn-ghost" data-users-tab="person"/.test(app));
 c("erase needs ERASE typed and shows what will go", /typeToConfirm: "ERASE"/.test(app) && /p_dry_run: true/.test(app));
 c("a name search does not offer download or erase", /const exact = \/@\/\.test\(personQuery\) \|\| String\(personQuery\)\.replace\(\/\\D\/g, ""\)\.length >= 7;/.test(app));
-c("last sign-in shows on approved accounts", /data-last-signin/.test(app) && /Never signed in/.test(app));
+c("last sign-in shows on approved accounts", /data-last-signin/.test(app) && /Never signed in/.test(read("js/office_desk.js")));
 c("listing unit link is sent to the server", /pms_unit_id: rec\.pmsUnitId \|\| ""/.test(app));
 c("and kept by the listing function", /pmsUnitId: stringValue\(details\.pms_unit_id \?\? oldPayload\.pmsUnitId, 80, "details\.pms_unit_id"\)/.test(read("supabase/functions/listing-api/index.ts")));
 c("health check knows the new function", /fn: "admin_person_find".*pending: "0013"/.test(read("supabase/check-backend.js")));

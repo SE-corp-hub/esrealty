@@ -15,19 +15,19 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     const H = window.__ESREALTY_TEST_HELPERS;
 
     // ---- K2
-    q('[data-view="users"]').click(); await wait(800);
+    window.__ESREALTY_GO('users'); await wait(800);
     const rt = q('[data-users-tab="roles"]');
-    chk("Users & Access has a 'Who can do what' tab", !!rt, "");
+    chk("People leads to what each role may do", !!rt, "");
     rt.click(); await wait(600);
-    const table = q(".role-matrix table");
-    chk("the matrix shows a column per role", !!table && table.querySelectorAll("thead th").length === 8, table && table.querySelectorAll("thead th").length);
-    const rowOf = label => qa(".role-matrix tbody tr").find(tr => tr.querySelector("th").textContent === label);
-    const yes = (tr, col) => !!tr.children[col].querySelector('[role="img"][aria-label="Yes"]');
-    const users = rowOf("Users, access and change log"), pms = rowOf("Property management"), leadsM = rowOf("Add and change leads");
-    chk("only Super Admin manages users", users && yes(users, 1) && [2, 3, 4, 5, 6, 7].every(i => !yes(users, i)), users && users.textContent);
-    chk("owners and tenants see property management", pms && yes(pms, 6) && yes(pms, 7), pms && pms.textContent);
-    chk("brokers and agents change leads, buyers do not", leadsM && yes(leadsM, 2) && yes(leadsM, 3) && !yes(leadsM, 4), leadsM && leadsM.textContent);
-    chk("yes and no are named for screen readers, not only shown as icons", !!users.querySelector('[role="img"][aria-label="Yes"]') && !!users.querySelector('[role="img"][aria-label="No"]'));
+    const folds = qa(".role-matrix [data-role]");
+    chk("there is one part for each role", folds.length === 7, folds.length);
+    const may = (role, label) => qa('.role-matrix [data-role="' + role + '"] .may-yes li').some(li => li.textContent.trim() === label);
+    const mayNot = (role, label) => qa('.role-matrix [data-role="' + role + '"] .may-no li').some(li => li.textContent.trim() === label);
+    const users = "Users, access and change log", others = ["broker", "agent", "buyer", "seller", "owner", "tenant"];
+    chk("only Super Admin manages users", may("super-admin", users) && others.every(r => mayNot(r, users)));
+    chk("owners and tenants see property management", may("owner", "Property management") && may("tenant", "Property management"));
+    chk("brokers and agents change leads, buyers do not", may("broker", "Add and change leads") && may("agent", "Add and change leads") && mayNot("buyer", "Add and change leads"));
+    chk("may and may not are written, not only shown as icons", qa(".role-matrix [data-role=\"agent\"] h3").map(h => h.textContent).join() === "May,May not");
 
     // ---- J3
     chk("closing needs the core papers", H.txClosingMissing({ stage: "cts", checklist: ["id", "tin"] }, "doas").length === 3, H.txClosingMissing({ stage: "cts", checklist: ["id", "tin"] }, "doas").join(" | "));
@@ -36,7 +36,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     chk("a deal already at Deed of Sale is not blocked again", H.txClosingMissing({ stage: "doas", checklist: [] }, "done").length === 0);
 
     // ---- F6 bulk update
-    q('[data-view="leads"]').click(); await wait(900);
+    window.__ESREALTY_GO('leads'); await wait(900);
     chk("leads page offers Bulk update and Import CSV", !!q("[data-lead-bulk]") && !!q("[data-lead-import]"), "");
     const before = (H.getState().leads || []).length;
     q("[data-lead-bulk]").click(); await wait(400);
