@@ -694,13 +694,13 @@
         var dot = function (tone) { return tone ? '<i class="' + tone + '" aria-hidden="true"></i>' : ""; };
         return stack(bar) + '<div class="vgs-ledger" data-vg-side="' + kind + '"><dl>' + (kind === "seller" && !buys ? "" : "<div><dt>" + dot(first) + "Price</dt><dd>" + money(price) + "</dd></div>") + rows.map(function (x) { return "<div><dt>" + dot(x.tone) + x.name + "</dt><dd>" + signed(x.value) + "</dd></div>"; }).join("") + '<div class="end"><dt>' + dot(endTone) + endLabel + "</dt><dd>" + money(end) + "</dd></div></dl></div>";
       }
-      var sells = table("seller", [{ name: "Capital gains tax, 6%", value: -t.cgt, tone: "accent" }, { name: "Broker, " + fmt(t.brokerPct * 100) + "%", value: -t.broker, tone: "light" }, { name: "Notary, as quoted", value: -t.notarial, tone: "tan" }], "", t.projectedNetProceeds, buys ? "The seller keeps" : "You keep", "ink");
-      var pays = table("buyer", [{ name: "Documentary stamp tax", value: t.dst, tone: "accent" }, { name: "Transfer tax", value: t.transfer, tone: "light" }, { name: "Registration", value: t.registration, tone: "tan" }], "ink", t.buyerTotal, buys ? "You pay in all" : "The buyer pays in all", "");
+      var sells = table("seller", [{ name: "Capital gains tax, 6%", value: -t.cgt, tone: "accent" }, { name: "Documentary stamp tax, 1.5%", value: -t.dst, tone: "deep" }, { name: "Broker, " + fmt(t.brokerPct * 100) + "%", value: -t.broker, tone: "light" }, { name: "Notary, as quoted", value: -t.notarial, tone: "tan" }], "", t.projectedNetProceeds, buys ? "The seller keeps" : "You keep", "ink");
+      var pays = table("buyer", [{ name: "Transfer tax", value: t.transfer, tone: "accent" }, { name: "Registration", value: t.registration, tone: "tan" }], "ink", t.buyerTotal, buys ? "You pay in all" : "The buyer pays in all", "");
       box.querySelector("[data-vg-price-text]").textContent = money(price);
       input.style.setProperty("--at", 100 * (raw - input.min) / (input.max - input.min) + "%"); input.setAttribute("aria-valuetext", money(price));
       box.querySelector("[data-vg-money-body]").innerHTML = buys ? pays : sells;
       box.querySelector("[data-vg-money-other]").innerHTML = buys ? sells : pays;
-      var title = buys ? "You would pay about " + T.short(t.buyerTotal) + " in all" : "You would keep about " + T.short(t.projectedNetProceeds), line = buys ? "The price plus the taxes and fees a buyer usually pays. Move the price to see." : "What is left after the tax and the broker's fee. Move the price to see.";
+      var title = buys ? "You would pay about " + T.short(t.buyerTotal) + " in all" : "You would keep about " + T.short(t.projectedNetProceeds), line = buys ? "The price plus the taxes and fees a buyer usually pays. Move the price to see." : "What is left after the two taxes a seller usually pays and the broker's fee. Move the price to see.";
       var out = box.querySelector("[data-vg-loan]"), l = lenderNow();
       if (out && l) {
         loan.down = Number(box.querySelector("[data-vg-down]").value);

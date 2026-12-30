@@ -74,7 +74,8 @@
     var registration = registrationMethod === "lra-schedule" ? lraRegistrationFee(base) : Math.round(base * rate(t.registrationPct, .001));
     var brokerPct = rate(opts.brokerPct, rate(t.brokerPct, .03)), broker = Math.round(projected * brokerPct);
     var notarial = Math.round(positive(opts.notarial));
-    var allocation = Object.assign({ cgt: "seller", dst: "buyer", transfer: "buyer", registration: "buyer", broker: "seller", notarial: "seller" }, opts.costAllocation || {});
+    // Owner's choice, 2026-12-30: the seller pays the stamp tax too. The two can agree on another split.
+    var allocation = Object.assign({ cgt: "seller", dst: "seller", transfer: "buyer", registration: "buyer", broker: "seller", notarial: "seller" }, opts.costAllocation || {});
     var items = { cgt: cgt, dst: dst, transfer: transfer, registration: registration, broker: broker, notarial: notarial };
     var sellerCosts = 0, buyerCosts = 0;
     Object.keys(items).forEach(function (key) { if (allocation[key] === "buyer") buyerCosts += items[key]; else sellerCosts += items[key]; });
