@@ -52,7 +52,7 @@ async function calibrate(opts) {
   for (const r of snap.records) {
     if (r.kind !== "vacant_lot" || r.carriedOver || !(r.matchLevel === "barangay" || r.matchLevel === "street")) continue;
     const e = await EST.estimate({
-      purpose: "selling", type: "vacant_lot", municipality: r.municipality, barangay: r.barangay,
+      skipPlaceCheck: true, purpose: "selling", type: "vacant_lot", municipality: r.municipality, barangay: r.barangay,
       streetKey: r.streetKey || "", allOther: !r.streetKey, classification: "RR", area: r.lotArea,
       saleContext: "private-resale", landMethod: "factor", features: []
     });

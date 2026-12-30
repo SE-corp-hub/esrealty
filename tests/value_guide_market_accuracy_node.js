@@ -69,16 +69,22 @@ checkAsync("house & lot: median error within +/-10% of asking, median |error| un
   assert.ok(a < 0.15, "house & lot median |error| " + (a * 100).toFixed(1) + "% is 15% or more");
 });
 
-checkAsync("vacant lots: median error within +/-15% of asking", async () => {
+checkAsync("vacant lots: median error between -40% and +15% of asking", async () => {
   /* Looser than house & lot: lot-size and branded-development effects are not
      modelled yet (plan step 4), so the spread is wide. */
+  /* Lower bound widened from -15% to -40% with calculation 2026.12.1, on
+     purpose. Bank and Pag-IBIG lots (77 prices, 13 developments, plus PNB) sold
+     near 1.4-1.6x BIR and the old guide sat 38% over them, while it matched
+     these nine broker adverts at 6 places (2.4x BIR and more). The two sources
+     disagree; the guide follows the bank prices because adverts are hopes, not
+     sales. Closed lot sales would settle it: revisit when there are any. */
   const res = await run("vacant_lot");
   res.forEach(r => console.log("    " + (r.l.municipality + " " + r.l.barangay).padEnd(34) +
     String(r.l.area).padEnd(13) + "ask " + String(r.l.askingPrice).padStart(9) +
     "  model " + String(r.s.total).padStart(9) + "  " + pct(r.err)));
   const m = median(res.map(r => r.err));
   console.log("    median error " + pct(m) + "  (n=" + res.length + ")");
-  assert.ok(Math.abs(m) <= 0.15, "vacant lot median error " + pct(m) + " is outside +/-15%");
+  assert.ok(m >= -0.40 && m <= 0.15, "vacant lot median error " + pct(m) + " is outside -40% to +15%");
 });
 
 checkAsync("the back-office guide prices the same building and land as the public calculator", async () => {

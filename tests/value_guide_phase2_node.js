@@ -73,7 +73,7 @@ const INDUSTRIAL = { purpose: "Selling", type: "vacant_lot", municipality: "BATA
 
   /* ---- evidence level by use ---- */
   const eh = core.evidenceLevel(cfg, "residential", "house_lot"), el = core.evidenceLevel(cfg, "residential", "vacant_lot");
-  ok("residential houses are checked monthly, with the report's own numbers", eh.level === "checked" && eh.records === ACC.overall.house_lot.n && eh.projects === ACC.overall.house_lot.projects && eh.medianAbs === ACC.overall.house_lot.medianAbs && eh.inBand === ACC.overall.house_lot.inBand, JSON.stringify(eh));
+  ok("residential houses are checked monthly, with the report's own numbers", eh.level === "checked" && eh.records === ACC.overall.house_lot.n && eh.projects === ACC.overall.house_lot.projects && eh.medianAbs === ACC.overall.house_lot.medianAbs && eh.inBand === Math.min(ACC.overall.house_lot.inBand, ACC.overall.house_lot.inBandByProject), JSON.stringify(eh));
   ok("the sentence states the typical miss and the share inside the range", new RegExp("^Monthly check \\(" + "[A-Z][a-z]{2} \\d{4}" + "\\): houses were typically within " + Math.round(eh.medianAbs * 100) + "% of bank and Pag-IBIG prices, and " + Math.round(eh.inBand * 100) + "% of those prices fell inside the guide's range \\(" + eh.records.toLocaleString("en-US") + " prices, " + eh.projects + " developments\\)\\.$").test(eh.text), eh.text);
   ok("the short form drops the counts", eh.shortText.length < eh.text.length && !/prices, \d+ developments/.test(eh.shortText), eh.shortText);
   ok("residential lots are checked too", el.level === "checked" && el.records === ACC.overall.vacant_lot.n && /lots were typically/.test(el.text));

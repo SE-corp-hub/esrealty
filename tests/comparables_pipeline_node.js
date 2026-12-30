@@ -131,7 +131,7 @@ test("match: towns, barangays and subdivisions from free-text bank addresses", (
     ["Lot 32, Block 5, GC Berberabe Subdivision, Brgy. Pallocan East, Batangas City, Batangas", "BATANGAS CITY", "PALLOCAN SILANGAN (EAST)"],
     ["Lot 1 Block 4 Pontefino Prime Residences Barangay Gulod Labak Batangas City Batangas", "BATANGAS CITY", "GULOD LABAC"],
     ["No. 103 (Lot 12306 M), Brgy. Poblacion E, Rosario, Batangas", "ROSARIO", "BARANGAY E"],
-    ["Lot 9, Block 48, Canyon Woods Residential Resort, Phase 2, Brgy. San Gabriel / San Gregorio, Laurel City, Batangas", "LAUREL", "SAN GABRIEL"],
+    ["Lot 9, Block 48, Canyon Woods Residential Resort, Phase 2, Brgy. San Gabriel / San Gregorio, Laurel City, Batangas", "LAUREL", "SAN GREGORIO"],
     ["Lot 269, Lopez Jaena St., Brgy. Poblacion 2, Batangas City, Batangas", "BATANGAS CITY", "BARANGAY 2"]
   ];
   cases.forEach(([a, muni, brgy]) => {
@@ -289,7 +289,7 @@ test("accuracy: project-weighted, banded, and a month-over-month alert", async (
   const ACC = require(path.join(ROOT, "market-scan/comparables/accuracy.js"));
   const EST = ACC.loadEstimator(ROOT); /* installs the file-system fetch the estimator loads its data with */
   const opts = area => ({ purpose: "selling", type: "vacant_lot", municipality: "LIPA CITY", barangay: "CUMBA", streetKey: "", allOther: true,
-    classification: "RR", area, saleContext: "private-resale", landMethod: "factor", features: [], floorArea: 0, construction: "mixed_chb", floors: "1", ageBand: "6-10" });
+    classification: "RR", area, saleContext: "private-resale", landMethod: "factor", features: [], floorArea: 0, construction: "mixed_chb", floors: "1", ageBand: "6-10", skipPlaceCheck: true });
   const model = (await EST.estimate(opts(200))).total;
   assert.ok(model > 0);
   const lot = (project, factor, i) => ({ id: "t:" + project + i, source: "bdo", kind: "vacant_lot", municipality: "LIPA CITY", barangay: "CUMBA", streetKey: null,
@@ -307,7 +307,7 @@ test("accuracy: project-weighted, banded, and a month-over-month alert", async (
     fs.writeFileSync(path.join(ws.out, "history.json"), JSON.stringify(h));
   };
   let m = month(2, "2026-10-14"); write(m);
-  let res = await ACC.accuracy({ root: ROOT, dir: ws.out, today: m.today });
+  let res = await ACC.accuracy({ skipNearby: true, root: ROOT, dir: ws.out, today: m.today });
   const o = res.report.overall.vacant_lot;
   assert.strictEqual(o.n, 15);
   assert.strictEqual(o.projects, 6);
@@ -318,7 +318,7 @@ test("accuracy: project-weighted, banded, and a month-over-month alert", async (
   assert.ok(fs.existsSync(path.join(ws.out, "accuracy-latest.json")));
   /* next month every project is priced 40% under the guide: out of band and a big move */
   m = month(1 / 0.6, "2026-11-01"); m.snap.records.forEach(r => { r.price = Math.round(model * 0.6); }); write(m);
-  res = await ACC.accuracy({ root: ROOT, dir: ws.out, today: m.today });
+  res = await ACC.accuracy({ skipNearby: true, root: ROOT, dir: ws.out, today: m.today });
   assert.ok(res.problems.some(p => /vacant_lot guide vs bank prices \+67%.*outside -15% to \+35%/.test(p)), JSON.stringify(res.problems));
   assert.ok(res.problems.some(p => /vacant_lot moved from \+0% last month to \+67%/.test(p)), JSON.stringify(res.problems));
 });
@@ -328,7 +328,7 @@ test("calibration: proposals are project-weighted, shrunk, and reach the estimat
   const CAL = require(path.join(ROOT, "market-scan/comparables/calibrate.js"));
   const EST = ACC.loadEstimator(ROOT);
   const base = { purpose: "selling", type: "vacant_lot", municipality: "LIPA CITY", barangay: "CUMBA", streetKey: "", allOther: true,
-    classification: "RR", area: 200, saleContext: "private-resale", landMethod: "factor", features: [] };
+    classification: "RR", area: 200, saleContext: "private-resale", landMethod: "factor", features: [], skipPlaceCheck: true };
   const live = await EST.estimate(base); /* includes whatever town factor data/calibration.json holds */
   const land = live.landValue / (live.townCalibration ? live.townCalibration.factor : 1);
   /* every record priced so that price x 1.10 / guide land = 0.80 */

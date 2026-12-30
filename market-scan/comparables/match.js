@@ -113,14 +113,36 @@ function distinctive(name) {
   return norm(name).trim().split(" ").filter(w => w.length >= 3 && !GENERIC.has(w) && !/^\d+$/.test(w));
 }
 
+/* "Brgy. San Gabriel / San Gregorio": the other barangays written beside the first
+   one, up to the next comma. */
+function barangaysNamed(muni, address) {
+  const part = (String(address).match(/\b(?:BRGY|BARANGAY|BGY)\b\.?([^,]*(?:\/|&|\band\b)[^,]*)/i) || [])[1];
+  if (!part) return [];
+  const names = part.split(/\/|&|\band\b/i).map(x => norm(x.replace(/\([^)]*\)/g, " ")));
+  return muni.barangays.filter(b => b.variants.some(v => names.indexOf(v) >= 0));
+}
+
+/* "LUMINA HOMES/BRIA HOMES" answers to either name, and "BASE VIEW HOMES (PHASE1)" also
+   without its bracket. */
+function streetNames(name) {
+  const bare = name.replace(/\([^)]*\)*/g, " ");
+  return [name].concat(bare !== name ? [bare] : [], bare.indexOf("/") >= 0 ? bare.split("/") : []);
+}
+
+/* A named subdivision beats a road that only carries its name ("Canyon Woods Subd"
+   over "Laurel-Canyon Woods Road"). */
+const ROAD_NAME = /\b(ROAD|RD|HIGHWAY|AVENUE|AVE)\b/i;
+
 function findStreet(brgy, address) {
   const a = norm(address);
   let best = null;
   Object.keys(brgy.data.streets || {}).forEach(key => {
     const st = brgy.data.streets[key];
-    const words = distinctive(st.name || key);
-    if (!words.length) return;
-    if (words.every(w => a.indexOf(" " + w + " ") >= 0) && (!best || words.length > best.n)) best = { key, st, n: words.length };
+    const words = streetNames(st.name || key).map(distinctive)
+      .filter(w => w.length && w.every(x => a.indexOf(" " + x + " ") >= 0)).sort((x, y) => y.length - x.length)[0];
+    if (!words) return;
+    const road = ROAD_NAME.test(st.name || key);
+    if (!best || (best.road && !road) || (best.road === road && words.length > best.n)) best = { key, st, n: words.length, road };
   });
   return best;
 }
@@ -136,13 +158,16 @@ function matchAddress(bir, address, kind) {
   if (!m) return out;
   out.municipality = m.name;
   out.matchLevel = "municipality";
-  const b = findBarangay(m, address);
+  let b = findBarangay(m, address);
   if (!b) return out;
+  const cls = out.birClass;
+  const priced = x => { const f = findStreet(x, address); return f && f.st.classes && f.st.classes[cls] && f.st.classes[cls].value > 0 ? f : null; };
+  let s = priced(b);
+  /* the address names two barangays and the subdivision is listed under the other one */
+  if (!s) for (const x of barangaysNamed(m, address)) { const f = priced(x); if (f) { b = x; s = f; break; } }
   out.barangay = b.name;
   out.matchLevel = "barangay";
-  const cls = out.birClass;
-  const s = findStreet(b, address);
-  if (s && s.st.classes && s.st.classes[cls] && s.st.classes[cls].value > 0) {
+  if (s) {
     out.streetKey = s.key;
     out.matchLevel = "street";
     out.birRate = Number(s.st.classes[cls].value);

@@ -126,6 +126,9 @@ jobs:
             if (f.proposals.indexOf("range") >= 0) lines.push("", "**Measured range** (where 68% of developments fell relative to the guide; merging changes the range shown with every residential figure):", "",
               "| Segment | Prices | Developments | Band now | Proposed | Prices inside |", "|---|---|---|---|---|---|",
               ...f.range.segments.map(s => "| " + s.kind + " | " + s.records + " | " + s.projects + " | " + (s.current ? s.current.lowFactor + "-" + s.current.highFactor : "none") + " | " + (s.lowFactor == null ? "-" : s.lowFactor + "-" + s.highFactor) + " | " + (s.inBand == null ? "-" : Math.round(s.inBand * 100) + "%") + (s.status === "proposed" ? "" : " (" + s.status + ")") + " |"));
+            if (f.proposals.indexOf("places") >= 0) lines.push("", "**Check against prices nearby** (land factor by barangay, from bank and Pag-IBIG prices in the same barangay; merging changes residential land values there):", "",
+              "| Kind | Barangay | Prices | Factor now | Proposed |", "|---|---|---|---|---|",
+              ...f.places.changes.map(c => "| " + (c.kind === "house_lot" ? "house" : "lot") + " | " + c.place.replace("|", ", ") + " | " + c.records + " | " + c.current + " | " + c.proposed + " |"));
             if (f.proposals.length) lines.push("", "Details: data/comparables/model-fit-proposals.json");
             require("fs").writeFileSync("/tmp/cal.md", lines.join("\n"));
           '

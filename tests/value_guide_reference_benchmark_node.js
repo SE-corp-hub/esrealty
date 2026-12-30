@@ -124,8 +124,8 @@ checkAsync("the land multiplier choice, and nothing else, explains the residual 
   const f = FX.inputs, v = FX.reported;
   return EST.estimate(guideOpts(f)).then((storefront) => {
     /* Land: BIR base x the RAMPED residential band (Binay St is 11,500/sqm, so
-       2.5 descends toward the 1.4 floor: 2.0457). */
-    const rampMid = (mid, rate) => rate <= 2000 ? mid : rate >= 25000 ? 1.4 : mid - ((rate - 2000) / 23000) * (mid - 1.4);
+       past the 10,000 end of the residential descent: 1.4). */
+    const rampMid = (mid, rate) => rate <= 2000 ? mid : rate >= 10000 ? 1.4 : (mid * 2000 + (14000 - mid * 2000) * (rate - 2000) / 8000) / rate;
     const expected = Math.round(FX.reported.birBase * rampMid(2.5, FX.reported.birZonalRatePerSqm));
     assert.strictEqual(expected, storefront.landValue,
       "the storefront land is not BIR base x the ramped band (" + expected + " vs " + storefront.landValue + ")");

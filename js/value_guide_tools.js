@@ -161,10 +161,11 @@
       var size = Number(r.lotSizeFactor) || 1, site = r.siteAdjustment || { pct: 0 };
       to("size", "Large lot", "Bigger lots sell for less per sqm", before * size);
       to("site", "Road, flood, shape and services", "Your answers about the land come to " + pct(site.pct || 0) + (site.clamped ? ", the most this guide allows" : ""), before * size * (1 + (site.pct || 0) / 100));
-      to("town", "Check for this town", "Corrected from bank and Pag-IBIG lot prices in the town", r.landValue);
+      var near = r.placeCalibration;
+      to("town", near ? "Check against prices nearby" : "Check for this town", near ? "Corrected from " + fmt(near.records) + " bank and Pag-IBIG " + (r.type === "vacant_lot" ? "lot" : "house") + (near.records === 1 ? " price" : " prices") + (near.level === "street" ? " on this street or subdivision" : " in this barangay") : "Corrected from bank and Pag-IBIG lot prices in the town", r.landValue);
       /* a peso of rounding belongs to the step before it, not to a step of its own */
-      if (now !== r.landValue || (list.length > 1 && list[list.length - 1].key === "town" && !r.townCalibration)) {
-        if (list[list.length - 1].key === "town" && !r.townCalibration) { list.pop(); now = list[list.length - 1].to; }
+      if (now !== r.landValue || (list.length > 1 && list[list.length - 1].key === "town" && !r.townCalibration && !near)) {
+        if (list[list.length - 1].key === "town" && !r.townCalibration && !near) { list.pop(); now = list[list.length - 1].to; }
         var last = list[list.length - 1];
         last.to = r.landValue; last.add = last.to - last.from; now = r.landValue;
       }
@@ -209,9 +210,9 @@
     rows.push({ key: "place", ok: where === 2, screen: 1, label: where === 2 || say.streets === "none" ? "Change the place" : "Pick the street", at: where < 2 && say.streets === "many" ? "street" : "",
       text: where === 2 ? say.streets === "one" ? "Matched to " + barangay + ", where one rate covers every street" : "Matched to your street" + (r.streetName ? ", " + say.titleCase(r.streetName) : "")
         : where === 1 && why ? why + ", so we used " + (r.planningReference ? "the middle rate of the streets in " + barangay : say.streets === "none" ? "the rate for the whole barangay" : "the rate for other streets in " + barangay)
-        : where === 0 && why ? why + ", so we used the middle rate of " + (depth === 3 ? town : "the province")
+        : where === 0 && why ? why + ", so we used the middle rate of " + (r.planningReference ? "the streets in " + barangay : depth === 3 ? town : "the province")
         : where === 1 ? "Matched to " + barangay + ", not to a street" + (r.planningReference ? ". We used the middle rate of its listed streets" : a.allOther ? ". We used its rate for streets that are not listed" : "")
-        : "Matched to " + (depth === 3 ? town : "the province") + " only, because the tax list has no rate for this kind of land in " + barangay });
+        : r.planningReference ? "Matched to " + barangay + ", not to a street. We used the middle rate of its listed streets" : "Matched to " + (depth === 3 ? town : "the province") + " only, because the tax list has no rate for this kind of land in " + barangay });
     var known = true;
     if (r.improvement > 0) {
       known = Number(a.floorArea) > 0 && !(a.assumed && a.assumed.floorArea);

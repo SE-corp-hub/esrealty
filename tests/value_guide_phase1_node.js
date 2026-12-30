@@ -37,7 +37,7 @@ const HOUSE = { purpose: "Selling", type: "house_lot", municipality: "BAUAN", ba
   ok("...each inside the fit script's caps", hs.bands.every(b => b.factor >= FIT.RULES.CAP[0] && b.factor <= FIT.RULES.CAP[1]), JSON.stringify(hs.bands.map(b => b.factor)));
   ok("...with the band edges the estimator and the fit script agree on", hs.bands.map(b => b.to).join(",") === FIT.RULES.BANDS.map(b => b.to).join(","));
   ok("...each fitted band names its evidence", hs.bands.filter(b => b.factor !== 1).every(b => b.records >= FIT.RULES.MIN_RECORDS && b.projects >= FIT.RULES.MIN_PROJECTS));
-  ok("the grade raises the rate for 30-79 sqm homes and lowers it under 30 and over 150", hs.bands[1].factor > 1 && hs.bands[2].factor > 1 && hs.bands[0].factor < 1 && hs.bands[4].factor < 1, JSON.stringify(hs.bands.map(b => b.factor)));
+  ok("homes of 30-79 sqm carry the highest grade, under 30 and over 150 the lowest", [0, 4].every(i => [1, 2].every(j => hs.bands[i].factor < hs.bands[j].factor)), JSON.stringify(hs.bands.map(b => b.factor)));
   ok("calibration.json carries a measured range for houses and lots", rg && rg.segments && rg.segments.house_lot && rg.segments.vacant_lot);
   ["house_lot", "vacant_lot"].forEach(k => {
     const s = rg.segments[k];
@@ -122,15 +122,18 @@ const HOUSE = { purpose: "Selling", type: "house_lot", municipality: "BAUAN", ba
   const fitSnapshot = path.join(ROOT, "tests/fixtures/comparables/batangas-" + hs.month + ".json");
   ok("a frozen copy of the snapshot the committed grades were fitted on is kept", fs.existsSync(fitSnapshot), fitSnapshot);
   fs.copyFileSync(fitSnapshot, path.join(tmp, "out/batangas-latest.json"));
+  fs.copyFileSync(path.join(ROOT, "data/comparables/land-references.json"), path.join(tmp, "out/land-references.json"));
   fs.copyFileSync(path.join(ROOT, "data/calibration.json"), path.join(tmp, "calibration.json"));
-  const out = await FIT.fitModel({ root: ROOT, dir: path.join(tmp, "out"), calibrationFile: path.join(tmp, "calibration.json"), today: "2026-11-01" });
+  const out = await FIT.fitModel({ root: ROOT, dir: path.join(tmp, "out"), calibrationFile: path.join(tmp, "calibration.json"), today: "2026-12-30" });
   ok("the fit script writes its proposals file", fs.existsSync(path.join(tmp, "out/model-fit-proposals.json")) && out.snapshotMonth === hs.month);
   out.houseSize.bands.forEach((b, i) => {
     ok("re-fitting the " + b.label + " band from the same snapshot returns the committed grade", Math.abs(b.factor - hs.bands[i].factor) <= 0.002 && b.records === hs.bands[i].records && b.projects === hs.bands[i].projects, JSON.stringify([b.factor, hs.bands[i].factor, b.records, b.projects]));
   });
   ok("...so nothing is proposed", out.proposals.length === 0 && out.houseSize.bands.every(b => b.status === "no change needed"), JSON.stringify(out.proposals));
   out.range.segments.forEach(sg => {
-    ok("re-measuring the " + sg.kind + " band returns the committed one", sg.lowFactor === seg[sg.kind].lowFactor && sg.highFactor === seg[sg.kind].highFactor && sg.status === "no change needed", JSON.stringify(sg));
+    const near = / \(prices nearby\)$/.test(sg.kind), kind = sg.kind.replace(" (prices nearby)", ""), was = near ? seg[kind].nearby : seg[kind];
+    if (sg.status === "not enough records") return ok(sg.kind + ": too few prices for a range of its own, so none is committed", !was);
+    ok("re-measuring the " + sg.kind + " band returns the committed one", sg.lowFactor === was.lowFactor && sg.highFactor === was.highFactor && sg.status === "no change needed", JSON.stringify(sg));
   });
   ok("the committed calibration file was not touched by a run without --write-calibration", JSON.stringify(read("data/calibration.json")) === JSON.stringify(CAL));
   ok("the fit script restores the live calibration after measuring", JSON.stringify((await EST.loadData()).config.townCalibration) === JSON.stringify(CAL));
@@ -149,7 +152,7 @@ const HOUSE = { purpose: "Selling", type: "house_lot", municipality: "BAUAN", ba
   ok("the three bands with 70+ prices sit within 10% of the likely sale price", ACC.bySize.filter(b => b.n >= 70).length === 3 && ACC.bySize.filter(b => b.n >= 70).every(b => Math.abs(b.projectWeightedMedian - 0.10) <= 0.10), JSON.stringify(ACC.bySize.map(b => [b.n, b.projectWeightedMedian])));
 
   /* ---- versions move together */
-  ok("the calculation version advanced for the model change", config.calculationVersion === "2026.11.2");
+  ok("the calculation version advanced for the model change", config.calculationVersion === "2026.12.1");
   ok("the monthly workflow runs the fit script and includes it in the calibration pull request", (() => { const y = fs.readFileSync(path.join(ROOT, ".github/workflows/comparables-monthly.yml"), "utf8"); return /fit-model\.js\n/.test(y) && /fit-model\.js --write-calibration/.test(y) && /model-fit-proposals\.json/.test(y); })());
 
   console.log("\nvalue_guide_phase1_node: " + n + " checks passed");
