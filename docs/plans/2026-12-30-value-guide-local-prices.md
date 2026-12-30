@@ -66,4 +66,4 @@ most).
 - Town-wide land factors showed no gain once 1 and 2 were in, so the old Lipa
   factor (0.959) was dropped. The monthly run may propose one again.
 
-This answers issues #49, #50 and #54.
+This answers issues #49, #50, #54 and #62.
