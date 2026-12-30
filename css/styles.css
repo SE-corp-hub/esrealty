@@ -114,7 +114,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 /* Agent pages and the agent directory colour their own headings (css/storefront.css). */
-:is(h1, h2, h3, h4, h5, h6):not(:where(.ag, .agd) *) { color: var(--text) !important; }
+:is(h1, h2, h3, h4, h5, h6):not(:where(.ag, .agd, .sf-site) *) { color: var(--text) !important; }
 
 .app-bg {
   position: fixed;
@@ -832,21 +832,12 @@ body .modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding:
 .auth-close:hover { color: var(--text); background: var(--stroke); }
 .main.public-main { margin-left: 0; width: 100%; min-height: 100vh; min-height: 100dvh; }
 
-.sf-section-head { display: flex; justify-content: space-between; align-items: end; gap: 24px; margin-bottom: 32px; }
-.sf-section-head h2, .sf-values h2 { margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: clamp(32px, 4vw, 54px); font-weight: 400; letter-spacing: -.035em; line-height: 1.05; overflow-wrap: anywhere; text-wrap: balance; }
-
-.sf-property-grid.list { grid-template-columns: 1fr; }
 
 .sf-car-btn.next::before { transform: rotate(135deg); }
 .sf-car-btn.prev { left: 8px; }
 .sf-car-btn.next { right: 8px; }
 
 .sf-car-dots button.active { background: #fff; transform: scale(1.25); }
-
-.sf-card-tags .featured { background: #a87942; color: #fff; }
-
-.sf-property-card.is-list { display: grid; grid-template-columns: minmax(260px, 34%) 1fr; }
-.sf-property-card.is-list .sf-card-media { aspect-ratio: 16 / 10; }
 
 .sf-cta-form .sf-form-status.success { color: #e0d0ae; }
 
@@ -863,13 +854,6 @@ body .modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding:
  * These are the same visual treatment, owned by the app. Values are copied
  * from what the admin actually resolved to, so nothing moves visually.
  */
-
-.sf-results-bar button.active { border-color: #1e2a3a; background: #1e2a3a; color: #fff; }
-
-.sf-empty.compact { min-height: 210px; }
-
-.sf-thumbs button.active { border-color: #1e2a3a; opacity: 1; }
-.sf-gallery.empty { display: grid; min-height: 420px; place-items: center; border-radius: 6px; background: #e3e5e6; color: #718076; font-family: Georgia, serif; font-size: 34px; }
 
 .sf-form-status.success { color: #9a6d3a; }
 .sf-form-status.error { color: #b53b37; }
@@ -890,28 +874,11 @@ body .modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding:
 @media (max-width: 760px) {
   .sf-header { height: 66px; padding: 0 17px; }
   .sf-brand small, .sf-link-btn { display: none; }
-  .sf-primary-btn { padding: 10px 13px; font-size: 11px; }
-  .sf-section, .sf-values, .sf-search-page, .sf-detail { padding-left: 17px; padding-right: 17px; }
+  .sf-section, .sf-values { padding-left: 17px; padding-right: 17px; }
   .sf-section { padding-top: 62px; padding-bottom: 62px; }
-  .sf-section-head { align-items: flex-start; flex-direction: column; }
-  .sf-property-grid { grid-template-columns: 1fr; }
-  .sf-property-card.is-list { grid-template-columns: 1fr; }
   .sf-values { grid-template-columns: 1fr; padding-top: 65px; padding-bottom: 65px; }
   .sf-values > div { grid-column: auto; }
   .sf-values article { border-top: 1px solid rgba(255, 255, 255, .15); border-left: 0; }
-  .sf-filter-stick { position: static; }
-  .sf-results-bar { align-items: flex-start; gap: 12px; flex-direction: column; }
-  .sf-gallery-stage { aspect-ratio: 4 / 3; }
-  .sf-thumbs button { width: 68px; height: 52px; }
-  .sf-detail-layout { grid-template-columns: 1fr; margin-top: 35px; }
-  .sf-key-stats { grid-template-columns: repeat(2, 1fr); }
-  .sf-contact-card { position: static; }
-  .sf-footer { grid-template-columns: 1fr; }
-  .sf-footer > div:last-child { justify-content: flex-start; }
-  .sf-hero-actions { flex-direction: column; align-items: stretch; }
-  .sf-hero-btn, .sf-hero-link { width: 100%; }
-  .sf-process, .sf-cta { padding-left: 17px; padding-right: 17px; }
-  .sf-process-steps { grid-template-columns: 1fr; }
   .sf-cta-band { padding: 42px 22px; }
 }
 
@@ -1103,7 +1070,7 @@ body.preload .topbar { visibility: hidden !important; }
   }
   
   /* Buttons and interactive elements - minimum touch targets */
-  .btn, .btn-sm, .btn-block, .btn-primary, .btn-ghost, .btn-danger, .sf-primary-btn, .sf-link-btn, .sf-hero-btn, .sf-cta-form button, .sf-search-form button, .auth-tab, .auth-submit, .auth-test, .tab, .tab-btn, .opt, .ms-chk, .icon-btn, .menu-btn, .theme-toggle, .sf-menu-btn, .ls-car-nav, .sf-car-btn, .ls-car-dot, .sf-car-dot {
+  .btn, .btn-sm, .btn-block, .btn-primary, .btn-ghost, .btn-danger, .sf-link-btn, .sf-cta-form button, .auth-tab, .auth-submit, .auth-test, .tab, .tab-btn, .opt, .ms-chk, .icon-btn, .menu-btn, .theme-toggle, .sf-menu-btn, .ls-car-nav, .sf-car-btn, .ls-car-dot, .sf-car-dot {
     min-height: 44px;
     min-width: 44px;
   }
@@ -1184,7 +1151,6 @@ body.preload .topbar { visibility: hidden !important; }
   .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr !important; }
   .ms-grid { grid-template-columns: 1fr !important; }
   .ls-grid { grid-template-columns: 1fr !important; }
-  .sf-property-grid { grid-template-columns: 1fr !important; }
   
   /* Form grids - stack fields */
   body .col-4, body .col-6, body .col-12 { grid-column: span 12 !important; }
@@ -1222,7 +1188,7 @@ body.preload .topbar { visibility: hidden !important; }
      touch-size rule below still applies to public and back-office forms. */
   
   /* Mobile input fixes - ensure 16px font size to prevent zoom */
-  .sf-search-form input, .sf-search-form select, .sf-cta-form input, .sf-cta-form textarea, .sf-contact-card input, .sf-contact-card textarea, .sf-contact-card select, .sf-consent input:not([type="checkbox"]), .sf-consent input:not([type="checkbox"]), .input, select.input, textarea.input, .auth-tab, .role-select {
+  .sf-cta-form input, .sf-cta-form textarea, .sf-consent input:not([type="checkbox"]), .sf-consent input:not([type="checkbox"]), .input, select.input, textarea.input, .auth-tab, .role-select {
     font-size: 16px !important;
     min-height: 48px !important;
     padding: 14px 16px !important;
@@ -1234,7 +1200,7 @@ body.preload .topbar { visibility: hidden !important; }
   }
   
   /* Mobile button fixes */
-  .btn, .btn-sm, .btn-block, .btn-primary, .btn-ghost, .btn-danger, .sf-primary-btn, .sf-link-btn, .sf-hero-btn, .sf-cta-form button, .sf-search-form button, .auth-tab, .auth-submit, .auth-test, .tab, .tab-btn, .opt, .ms-chk, .icon-btn, .menu-btn, .theme-toggle, .sf-menu-btn, .ls-car-nav, .sf-car-btn, .ls-car-nav, .ls-car-dot, .sf-car-dot {
+  .btn, .btn-sm, .btn-block, .btn-primary, .btn-ghost, .btn-danger, .sf-link-btn, .sf-cta-form button, .auth-tab, .auth-submit, .auth-test, .tab, .tab-btn, .opt, .ms-chk, .icon-btn, .menu-btn, .theme-toggle, .sf-menu-btn, .ls-car-nav, .sf-car-btn, .ls-car-nav, .ls-car-dot, .sf-car-dot {
     min-height: 44px !important;
     min-width: 44px !important;
     font-size: 16px !important;
@@ -1262,14 +1228,10 @@ body.preload .topbar { visibility: hidden !important; }
   .hero .actions .btn { flex: 1 1 100%; justify-content: center; }
   .modal-foot .btn { flex: 1 1 100%; }
   .btn-sm { padding: 10px 14px; font-size: 15px; }
-  .sf-property-grid.list { grid-template-columns: 1fr; }
 }
 /* Ultra small - 320-414 */
 @media (max-width: 430px) {
   .content { padding: 12px 8px 40px !important; }
-  @media (max-width: 380px) {
-    .sf-header .sf-primary-btn { display: none !important; }
-  }
   .notice-banner { padding: 8px 10px !important; flex-wrap: wrap !important; }
   .topbar { padding: 8px 10px !important; }
   .row { gap: 8px !important; margin: 0 !important; }
@@ -1278,9 +1240,9 @@ body.preload .topbar { visibility: hidden !important; }
   #pf-construction-modal .modal-body label, #pf-phase-modal .modal-body label, #pf-vendor-modal .modal-body label, #pf-invoice-modal .modal-body label, #pf-change-modal .modal-body label { width: 100% !important; }
 }
 
-body .sf-search-form label, body .sf-filter-label, body .sf-eyebrow, body .sf-kicker, body small.tiny, body .tiny { font-size: 12px !important; }
+body .sf-filter-label, body .sf-kicker, body small.tiny, body .tiny { font-size: 12px !important; }
 body input, body select, body textarea { font-size: 16px !important; }
-body button, body a, body [role="button"], body .tab, body .tab-btn, body .opt, body .ms-chk, body .chip, body .sf-nav a, body .sf-link-btn, body .sf-primary-btn { min-height: 44px !important; min-width: 44px !important; }
+body button, body a, body [role="button"], body .tab, body .tab-btn, body .opt, body .ms-chk, body .chip, body .sf-nav a, body .sf-link-btn { min-height: 44px !important; min-width: 44px !important; }
 body .brand-mark { color: #1e2a3a !important; }
 [data-theme="light"] .brand-mark { background-image: linear-gradient(135deg, #F97316, #EA580C) !important; color: #1e2a3a !important; }
 [data-theme="dark"] .brand-mark { background-color: #EA580C !important; background-image: linear-gradient(135deg, #F97316, #EA580C) !important; color: #1e2a3a !important; }
@@ -1310,7 +1272,7 @@ body .badge.green, body .badge.gold, body .badge.red { filter: brightness(0.85);
 [data-theme="dark"] .notice-banner.warn { background: #451A03 !important; border-color: #9A3412 !important; color: #FFEDD5 !important; }
 [data-theme="dark"] .brand-mark { background-color: #EA580C !important; background-image: linear-gradient(135deg, #F97316, #EA580C) !important; color: #fff !important; }
 [data-theme="dark"] .user-avatar { background-color: #C2410C !important; background-image: none !important; color: #fff !important; }
-[data-theme="dark"] .sf-eyebrow, [data-theme="dark"] .eyebrow { color: #FDBA74 !important; }
+[data-theme="dark"] .eyebrow { color: #FDBA74 !important; }
 body .chip, body .sf-chip { font-size: 12px !important; }
 
 /* Focus visible for keyboard navigation */
@@ -1337,7 +1299,7 @@ body .chip, body .sf-chip { font-size: 12px !important; }
   .sf-link-btn { min-height: 48px !important; padding: 12px 16px !important; display: inline-flex; align-items: center; }
   
   /* Buttons - ensure 44px minimum */
-  .btn, .btn-sm, .btn-block, .btn-primary, .btn-ghost, .btn-danger, .sf-primary-btn, .sf-link-btn, .sf-hero-btn, .sf-cta-form button, .sf-search-form button, .auth-tab, .auth-submit, .auth-test, .tab, .tab-btn, .opt, .ms-chk, .icon-btn, .menu-btn, .theme-toggle, .sf-menu-btn, .ls-car-nav, .sf-car-btn, .ls-car-nav, .ls-car-dot, .sf-car-dot {
+  .btn, .btn-sm, .btn-block, .btn-primary, .btn-ghost, .btn-danger, .sf-link-btn, .sf-cta-form button, .auth-tab, .auth-submit, .auth-test, .tab, .tab-btn, .opt, .ms-chk, .icon-btn, .menu-btn, .theme-toggle, .sf-menu-btn, .ls-car-nav, .sf-car-btn, .ls-car-nav, .ls-car-dot, .sf-car-dot {
     min-height: 48px !important;
     min-width: 44px !important;
     font-size: 16px !important;
@@ -1354,11 +1316,10 @@ body .chip, body .sf-chip { font-size: 12px !important; }
   
   /* Carousel dots */
   .sf-car-dot { width: 12px !important; height: 12px !important; }
-  .sf-thumbs button { width: 80px !important; height: 56px !important; }
 }
 
 /* Global button minimum touch targets */
-.btn, .btn-sm, .btn-block, .btn-primary, .btn-ghost, .btn-danger, .sf-primary-btn, .sf-link-btn, .sf-hero-btn, .sf-cta-form button, .sf-search-form button, .auth-tab, .auth-submit, .auth-test, .tab, .tab-btn, .opt, .ms-chk, .icon-btn, .menu-btn, .theme-toggle, .sf-menu-btn, .ls-car-nav, .sf-car-btn, .ls-car-nav, .ls-car-dot, .sf-car-dot {
+.btn, .btn-sm, .btn-block, .btn-primary, .btn-ghost, .btn-danger, .sf-link-btn, .sf-cta-form button, .auth-tab, .auth-submit, .auth-test, .tab, .tab-btn, .opt, .ms-chk, .icon-btn, .menu-btn, .theme-toggle, .sf-menu-btn, .ls-car-nav, .sf-car-btn, .ls-car-nav, .ls-car-dot, .sf-car-dot {
   min-height: 44px;
   min-width: 44px;
 }
@@ -1388,44 +1349,24 @@ body .chip, body .sf-chip { font-size: 12px !important; }
 /* ============ STOREFRONT MOBILE FIXES ============ */
 @media (max-width: 760px) {
   /* Storefront text sizes - raise minimums */
-  .sf-eyebrow { font-size: 12px !important; }
-  .sf-section-head h2, .sf-values h2 { font-size: clamp(32px, 6vw, 48px) !important; }
-  .sf-card-type { font-size: 11px !important; }
-  .sf-card-copy h3 { font-size: 24px !important; }
-  .sf-card-copy h4 { font-size: 15px !important; }
-  .sf-card-location { font-size: 13px !important; }
-  .sf-card-meta { font-size: 12px !important; }
+  .sf-values h2 { font-size: clamp(32px, 6vw, 48px) !important; }
   .sf-quote blockquote { font-size: 18px !important; line-height: 1.6 !important; }
   .sf-quote figcaption { font-size: 13px !important; }
-  .sf-process-step { font-size: 15px !important; padding: 20px !important; }
-  .sf-process-step h3 { font-size: 20px !important; }
-  .sf-process-step p { font-size: 14px !important; line-height: 1.6 !important; }
   .sf-cta-form label { font-size: 13px !important; }
   .sf-cta-form input, .sf-cta-form textarea { font-size: 16px !important; padding: 14px !important; }
   /* Search filter fields and action sizing are owned by storefront.css. */
-  .sf-hero-btn, .sf-hero-link, .sf-primary-btn { font-size: 16px !important; min-height: 48px !important; padding: 14px 24px !important; }
+  .sf-hero-link { font-size: 16px !important; min-height: 48px !important; padding: 14px 24px !important; }
   .sf-nav a { font-size: 15px !important; padding: 10px 8px !important; }
   .sf-brand small { font-size: 10px !important; }
   .sf-hero-proof { font-size: 12px !important; }
-  .sf-contact-card > p { font-size: 12px !important; }
-  .sf-contact-card > h2 { font-size: 28px !important; }
   .sf-agent small { font-size: 12px !important; }
-  .sf-outline-btn { font-size: 14px !important; padding: 12px !important; }
-  .sf-contact-card form label:not(.sf-consent) { font-size: 12px !important; }
-  .sf-contact-card input, .sf-contact-card textarea { font-size: 16px !important; padding: 12px !important; }
   .sf-consent:not(:where(.sf-review) *) { font-size: 11px !important; line-height: 1.5 !important; }
   .sf-form-status { font-size: 12px !important; }
-  .sf-detail-copy h1 { font-size: clamp(38px, 7vw, 58px) !important; }
-  .sf-key-stats span { font-size: 12px !important; }
-  .sf-key-stats b { font-size: 22px !important; }
-  .sf-detail-copy section h2 { font-size: 26px !important; }
   .sf-description { font-size: 15px !important; line-height: 1.7 !important; }
-  .sf-back { font-size: 14px !important; }
-  .sf-thumbs button { width: 80px !important; height: 56px !important; }
   .sf-car-btn { width: 48px !important; height: 48px !important; }
   
   /* Storefront inputs and selects */
-  .sf-search-form input, .sf-search-form select, .sf-cta-form input, .sf-cta-form textarea, .sf-contact-card input, .sf-contact-card textarea, .sf-contact-card select, .sf-consent input:not([type="checkbox"]), .sf-consent input:not([type="checkbox"]) {
+  .sf-cta-form input, .sf-cta-form textarea, .sf-consent input:not([type="checkbox"]), .sf-consent input:not([type="checkbox"]) {
     font-size: 16px !important;
     min-height: 48px !important;
     padding: 14px 16px !important;
@@ -1433,7 +1374,7 @@ body .chip, body .sf-chip { font-size: 12px !important; }
   }
   
   /* Storefront buttons */
-  .sf-primary-btn, .sf-hero-btn, .sf-hero-link, .sf-search-form button, .sf-cta-form button, .sf-outline-btn, .sf-car-btn, .sf-car-nav, .ls-car-nav {
+  .sf-hero-link, .sf-cta-form button, .sf-car-btn, .sf-car-nav, .ls-car-nav {
     min-height: 48px !important;
     min-width: 48px !important;
     font-size: 16px !important;
@@ -1445,8 +1386,8 @@ body .chip, body .sf-chip { font-size: 12px !important; }
   .sf-link-btn { min-height: 48px !important; padding: 12px 16px !important; display: inline-flex; align-items: center; }
   
   /* Storefront form labels (other than Search's component-owned labels) */
-  .sf-cta-form label, .sf-contact-card label { font-size: 13px !important; display: grid; gap: 6px; margin-bottom: 6px !important; }
-  .sf-cta-form .sf-consent, .sf-contact-card .sf-consent { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 6px !important; }
+  .sf-cta-form label { font-size: 13px !important; display: grid; gap: 6px; margin-bottom: 6px !important; }
+  .sf-cta-form .sf-consent { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 6px !important; }
   
   /* Header menu button: moved to css/storefront.css (.sf-mnav), which owns the
    * mobile navigation outright. It was stranded here for the same reason as the
@@ -1456,7 +1397,6 @@ body .chip, body .sf-chip { font-size: 12px !important; }
   
   /* Carousel dots and thumbs */
   .sf-car-dot { width: 12px !important; height: 12px !important; }
-  .sf-thumbs button { width: 80px !important; height: 56px !important; }
   
   /* Share buttons */
   .sf-contact-details a { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 12px; }
@@ -1487,8 +1427,6 @@ body .chip, body .sf-chip { font-size: 12px !important; }
   font-size: 11px !important;
 }
 
-.sf-card-tags .featured, [data-theme="light"] .sf-card-tags .featured { background: #7A4A1A !important; color: #fff !important; }
-
 
 /* Light theme: semantic badge/pill text sits on near-white tinted surfaces. The light
    accent values were too dim there (2.5-3.5:1), so the tokens themselves were
@@ -1510,7 +1448,7 @@ body .chip, body .sf-chip { font-size: 12px !important; }
    near-invisible on dark surfaces. Raise them to the readable app text color. Muted
    hierarchy (p/span/div with .dim/.tiny/etc.) is intentionally left as-is. */
 [data-theme="dark"] body { color: var(--text) !important; }
-[data-theme="dark"] body :is(h1,h2,h3,h4,h5):not(:where(.ag, .agd) *) { color: var(--text) !important; }
+[data-theme="dark"] body :is(h1,h2,h3,h4,h5):not(:where(.ag, .agd, .sf-site) *) { color: var(--text) !important; }
 [data-theme="dark"] body :is(h1,h2,h3,h4,h5).dim,
 [data-theme="dark"] body :is(h1,h2,h3,h4,h5).tiny { color: var(--text-dim) !important; }
 [data-theme="dark"] .lead-card-name { color: var(--text) !important; }

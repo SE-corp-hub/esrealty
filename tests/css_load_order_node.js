@@ -39,6 +39,7 @@ const iLegacy = order.indexOf("css/storefront-legacy.css");
 const iStyles = order.indexOf("css/styles.css");
 const iEstimator = order.indexOf("css/estimator.css");
 const iStorefront = order.indexOf("css/storefront.css");
+const iPublic = order.indexOf("css/public.css");
 
 chk("stylesheet-order-found", iLegacy > -1 && iStyles > -1,
   "legacy index=" + iLegacy + " styles index=" + iStyles);
@@ -47,7 +48,8 @@ chk("storefront-legacy-before-styles", iLegacy > -1 && iStyles > -1 && iLegacy <
 chk("styles-before-estimator", iStyles > -1 && iEstimator > -1 && iStyles < iEstimator, "order=" + order.join(" > "));
 chk("estimator-before-storefront", iEstimator > -1 && iStorefront > -1 && iEstimator < iStorefront,
   "order=" + order.join(" > "));
-chk("storefront-css-is-last", iStorefront === order.length - 1, "order=" + order.join(" > "));
+/* public.css (2026-12-30) is the look every public page shares; it builds on the tokens in storefront.css. */
+chk("storefront-before-public-which-is-last", iStorefront > -1 && iStorefront < iPublic && iPublic === order.length - 1, "order=" + order.join(" > "));
 
 /* The extracted file must still carry the base rule the override layer expects,
    and the override must still live in styles.css. If either moves, the pairing

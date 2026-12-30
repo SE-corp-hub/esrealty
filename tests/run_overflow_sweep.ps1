@@ -33,7 +33,8 @@ $test = Join-Path $here "ui_no_overflow_e2e.js"
 if (-not (Test-Path $test)) { Write-Error "missing $test (here='$here')"; exit 1 }
 if (-not (Test-Path $driver)) { Write-Error "missing $driver (here='$here')"; exit 1 }
 
-# 320 is where both overflow defects reproduced. 360/390 are common phones.
+# 320 is where both overflow defects reproduced. 360/390 are common phones, 430
+# is the largest phones, just past the 420 rules that hold smaller ones in place.
 # 600/601 and 900/901 straddle the Search filter's one/two/five-column
 # breakpoints, 768 samples tablet layout, 1024 the nav collapse breakpoint,
 # and 1280 the desktop baseline.
@@ -41,6 +42,7 @@ $widths = @(
   @{ w = 320;  h = 667  },
   @{ w = 360;  h = 740  },
   @{ w = 390;  h = 844  },
+  @{ w = 430;  h = 932  },
   @{ w = 600;  h = 900  },
   @{ w = 601;  h = 900  },
   @{ w = 768;  h = 1024 },

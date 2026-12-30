@@ -67,14 +67,12 @@ const ROUTES = ["#/home", "#/search", "#/property-value", "#/project-bt"];
         "not left-aligned: " + axes.offAxisSections.slice(0, 3).join(", "));
     }
 
-    /* ---- the display accent must be a real italic, not a synthesised skew ---- */
+    /* ---- one voice in the headline: no word picked out in italics or colour (2026-12-30) ---- */
     await go("#/home", 2800);
-    const em = await page_displayEm();
-    chk("display-italic-is-inter", em.family.indexOf("Inter") === 0, "family: " + em.family);
-    chk("display-italic-requested", em.style === "italic", "style: " + em.style);
+    chk("hero-headline-is-inter-and-plain", page_headline(), "h1 is not Inter, or part of it is styled apart");
     /* The italic axis must actually be requested, or the browser synthesises. */
     chk("italic-axis-loaded", await page_italicFaceDeclared(),
-      "Inter's italic axis is not in the font request, so the display <em> is a synthesised oblique");
+      "Inter's italic axis is not in the font request, so italic text (the water names on the map) is a synthesised oblique");
     chk("font-synthesis-disabled", await page_synthesisDisabled(), "font-synthesis is not none on .sf-site");
 
     /* ---- the storefront must not pad the hero into a dead zone ---- */
@@ -256,11 +254,9 @@ function page_alignmentAxes() {
   return out;
 }
 
-function page_displayEm() {
-  const em = document.querySelector(".sf-est-hero h1 em");
-  if (!em) return { family: "(none)", style: "(none)" };
-  const c = getComputedStyle(em);
-  return { family: c.fontFamily, style: c.fontStyle };
+function page_headline() {
+  const h1 = document.querySelector(".sf-est-hero h1");
+  return !!h1 && !h1.children.length && getComputedStyle(h1).fontFamily.replace(/"/g, "").indexOf("Inter") === 0;
 }
 
 function page_italicFaceDeclared() {
