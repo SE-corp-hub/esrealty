@@ -58,6 +58,7 @@
     check("count shows 2 of 2", /^Showing 2 of 2 entries$/.test(countText()), countText());
 
     var searchInput = document.getElementById("pf-search");
+    document.querySelector('[data-fold="cash-find"]').open = true;
     searchInput.focus();
     fill("#pf-search", "seed second cashin");
     await wait(200);

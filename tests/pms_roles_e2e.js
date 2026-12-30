@@ -31,7 +31,7 @@ async function loginAs(role) {
     check("broker: Property Manager is in the menu", pmsInMenu());
     const nav = q('#nav [data-view="pms"]');
     if (nav) { nav.click(); await wait(700); }
-    check("broker: opens the management screen, not a portal", !!q(".pms-kpis") && !/Owner Portal|Tenant Portal/.test(q("#content").textContent));
+    check("broker: opens the management screen, not a portal", !!q("[data-pmtab]") && !/Owner Portal|Tenant Portal/.test(q("#content").textContent));
     check("broker: can add records", !!q("[data-pms-new]"));
     for (const role of ["agent", "buyer", "seller"]) {
       await loginAs(role);

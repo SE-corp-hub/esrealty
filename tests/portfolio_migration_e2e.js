@@ -46,9 +46,10 @@
       var hit = kvals.filter(function (x) { return x.indexOf(label + " =") === 0; })[0] || "";
       return hit.slice(label.length + 3);
     };
-    check("overview cash balance reflects migrated collection", card("Cash Balance") === "\u20B12,595,000", card("Cash Balance"));
-    check("overview cash in/out records the collection", card("Cash In / Out") === "\u20B195,000 / \u20B10", card("Cash In / Out"));
-    check("overview receivables unchanged (paid already collected)", card("Receivables") === "\u20B1190,000", card("Receivables"));
+    var over = document.querySelector("#content").textContent.replace(/\s+/g, " ");
+    check("overview cash has the collection", /Cash you have\u20B12,595,000/.test(over), over.slice(0, 400));
+    check("the account shows it came in", /In \u20B195,000, out \u20B10/.test(over), "in");
+    check("what buyers still owe is unchanged (it was already paid)", /still owe you \u20B1190,000/.test(over), "owe");
 
     document.querySelector('[data-ptab="ledger"]').click();
     await wait(400);

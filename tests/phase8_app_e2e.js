@@ -49,7 +49,8 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     chk("a listing card exists", !!lc, "");
     lc.click(); await wait(900);
     const perf = q("[data-ls-perf]");
-    chk("the listing shows its performance to staff", !!perf && /Page views/.test(perf.textContent) && /Inquiry rate/.test(perf.textContent) && /Days on market/.test(perf.textContent), perf ? perf.textContent.slice(0, 120) : "none");
+    const fig = (q(".office-item .office-sums") || {}).textContent || "";
+    chk("the listing shows how it is doing to staff", !!perf && /Page views/.test(fig) && /Inquiries/.test(fig) && /Days listed/.test(fig), fig || "none");
     const pg = perf && perf.querySelector("a[data-gmail]");
     chk("with an Email the owner via Gmail link holding the summary", !!pg && /Page views: \d+/.test(new URL(pg.href).searchParams.get("body")), "");
     const pf = H.listingPerformance({ id: "x", views: 200, inquiries: 5, createdAt: "2026-10-01T00:00:00Z", price: 900, previousPrice: 1000 }, Date.parse("2026-10-15T00:00:00Z"));
@@ -58,9 +59,9 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     const ag = H.pmsAgeing([]);
     chk("rent ageing has four buckets", Array.isArray(ag) && ag.length === 4, JSON.stringify(ag));
     q('#nav [data-view="pms"]').click(); await wait(800);
-    const rt = q('[data-pmtab="reports"]'); if (rt && rt.offsetParent !== null) rt.click(); else { const s = q("#pms-section"); if (s) { s.value = "reports"; s.dispatchEvent(new Event("change", { bubbles: true })); } }
+    q('[data-pmtab="reports"]').click();
     await wait(700);
-    chk("reports show unpaid rent by age and yield", /Unpaid rent by age/.test(document.body.textContent), "");
+    chk("reports show unpaid rent by age and yield", /How late the rent is/.test(q("#pms-list").textContent) && /What each property earns in a year/.test(q("#pms-list").textContent), "");
   } catch (e) { window.__msChecks.push({ name: "runner", ok: false, detail: (e && e.message || e) }); }
   window.__msOk = window.__msChecks.every(c => c.ok);
   window.__msDone = true;

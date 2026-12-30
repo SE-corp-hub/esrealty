@@ -33,37 +33,37 @@
       { id: "calendar", label: "Calendar", fil: "Kalendaryo", about: "Viewings, calls and meetings with your clients.", parts: [{ view: "leads", key: "leadMode", tabs: ["calendar"] }] },
       { id: "inquiries", label: "Inquiries", fil: "Mga tanong", about: "Questions people sent from a listing. Make each one a lead so nobody is forgotten.", parts: [{ view: "inquiries" }] },
       { id: "report-orders", label: "Report orders", fil: "Mga order ng report", about: "Location reports customers paid for, the one due soonest on top.", parts: [admin("report-orders")] },
-      { id: "scripts", label: "Sales scripts", fil: "Mga sales script", about: "What to say at each step of a sale.", parts: [{ view: "playbook" }] }
+      { id: "scripts", label: "Sales scripts", fil: "Mga sales script", words: "playbook", about: "What to say at each step of a sale.", parts: [{ view: "playbook" }] }
     ] },
     { id: "properties", label: "Properties", fil: "Mga ari-arian", icon: "home", pages: [
       { id: "listings", label: "Listings", fil: "Mga listing", about: "Homes and lots for sale or rent.", parts: [{ view: "listings", key: "lsTab", tabs: ["catalog"] }] },
       { id: "presell", label: "Pre-selling", fil: "Pre-selling", parts: [{ view: "presell" }] },
-      { id: "rentals", label: "Rentals", fil: "Mga paupahan", about: "Your rental units, tenants, leases, payments and repairs.", parts: [{ view: "pms" }] },
-      { id: "developers", label: "By developer", fil: "Ayon sa developer", about: "How many listings each developer has, and what is still for sale.", parts: [admin("inventory")] },
-      { id: "ads", label: "Ads", fil: "Mga ad", about: "Where each ad ran, what it cost and the leads it brought.", firstOnly: true, parts: [admin("ads"), { view: "listings", key: "lsTab", tabs: ["ads"] }] }
+      { id: "rentals", label: "Rentals", fil: "Mga paupahan", words: "property management pms leases tenants owners units maintenance expenses", about: "Your rental units, tenants, leases, payments and repairs.", parts: [{ view: "pms" }] },
+      { id: "developers", label: "By developer", fil: "Ayon sa developer", words: "inventory stock", about: "How many listings each developer has, and what is still for sale.", parts: [admin("inventory")] },
+      { id: "ads", label: "Ads", fil: "Mga ad", words: "adverts posts facebook lamudi tiktok sources funnel", about: "Where each ad ran, what it cost and the leads it brought.", firstOnly: true, parts: [admin("ads"), { view: "listings", key: "lsTab", tabs: ["ads"] }] }
     ] },
     { id: "money", label: "Money", fil: "Pera", icon: "dollar", pages: [
-      { id: "sales", label: "Sales", fil: "Mga benta", about: "Every sale from reservation to the final deed.", parts: [{ view: "transactions" }] },
-      { id: "commission", label: "Commission", fil: "Komisyon", about: "Who gets what from each closed sale, and what is still to approve or pay.", firstOnly: true, parts: [admin("commission"), admin("payouts")] },
-      { id: "cobroke", label: "Co-broker deals", fil: "Mga co-broker", about: "Sales shared with another broker.", parts: [admin("cobroke")] },
-      { id: "investments", label: "My investments", fil: "Mga puhunan ko", about: "What you own, the cash behind it and what it earns.", parts: [{ view: "portfolio" }] }
+      { id: "sales", label: "Sales", fil: "Mga benta", words: "transactions deals reservation", about: "Every sale from reservation to the final deed.", parts: [{ view: "transactions" }] },
+      { id: "commission", label: "Commission", fil: "Komisyon", words: "payouts splits statement", about: "Who gets what from each closed sale, and what is still to approve or pay.", firstOnly: true, parts: [admin("commission"), admin("payouts")] },
+      { id: "cobroke", label: "Co-broker deals", fil: "Mga co-broker", words: "co-broke share", about: "Sales shared with another broker.", parts: [admin("cobroke")] },
+      { id: "investments", label: "My investments", fil: "Mga puhunan ko", words: "portfolio cash flow receipts building", about: "What you own, the cash behind it and what it earns.", parts: [{ view: "portfolio" }] }
     ] },
     { id: "tools", label: "Tools", fil: "Mga gamit", icon: "scale", pages: [
       { id: "value-guide", label: "Value Guide", fil: "Gabay sa halaga", parts: [{ view: "value-guide" }] },
       { id: "appraisal", label: "Appraisal", fil: "Pagtatasa", parts: [{ view: "appraisal" }] },
       { id: "market", label: "Market search", fil: "Hanap sa merkado", parts: [{ view: "market" }] },
       { id: "loan", label: "Loan calculator", fil: "Kalkulador ng utang", parts: [{ view: "financing" }] },
-      { id: "invest", label: "Investment check", fil: "Suri ng puhunan", parts: [
+      { id: "invest", label: "Investment check", fil: "Suri ng puhunan", words: "feasibility deal", parts: [
         { view: "wizard", label: "Enter the numbers", fil: "Ilagay ang mga numero" },
         { view: "deal", label: "See the result", fil: "Tingnan ang resulta" },
         { view: "reports", label: "Save as a file", fil: "I-save bilang file" }] },
       { id: "assistant", label: "Assistant", fil: "Katulong", parts: [{ view: "assistant" }] }
     ] },
     { id: "office", label: "Office", fil: "Opisina", icon: "briefcase", pages: [
-      { id: "people", label: "People", fil: "Mga tao", about: "Who can sign in, and what each person may do.", parts: [users(["pending", "approved", "rejected", "all", "person", "roles"])] },
+      { id: "people", label: "People", fil: "Mga tao", words: "users accounts roles team", about: "Who can sign in, and what each person may do.", parts: [users(["pending", "approved", "rejected", "all", "person", "roles"])] },
       { id: "sharing", label: "Lead sharing", fil: "Hatian ng lead", about: "Which agent gets the next new lead.", parts: [users(["routing"])] },
-      { id: "permits", label: "Licences and permits", fil: "Mga lisensya at permit", about: "What must be renewed, and when.", parts: [admin("compliance")] },
-      { id: "results", label: "Results", fil: "Mga resulta", about: "How the team is doing.", parts: [admin("overview", "Summary", "Buod"), admin("analytics", "Charts", "Mga tsart")] },
+      { id: "permits", label: "Licences and permits", fil: "Mga lisensya at permit", words: "compliance prc", about: "What must be renewed, and when.", parts: [admin("compliance")] },
+      { id: "results", label: "Results", fil: "Mga resulta", words: "analytics reports", about: "How the team is doing.", parts: [admin("overview", "Summary", "Buod"), admin("analytics", "Charts", "Mga tsart")] },
       { id: "website", label: "Website", fil: "Website", soloLabel: true, about: "What visitors see on the public site.", parts: [
         users(["announce"], "Announcement", "Anunsyo"), users(["reviews"], "Reviews", "Mga review"),
         { view: "site-contact", label: "Contact details", fil: "Mga contact" }, admin("value-guide", "Value Guide numbers", "Mga numero ng Value Guide"),

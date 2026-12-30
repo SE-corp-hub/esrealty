@@ -151,14 +151,15 @@ async function go(view) {
     /* 6) transaction select box and stat tiles */
     await login("super-admin");
     await go("transactions");
-    const box = q(".tx-bulk-label");
+    await until(() => q("[data-sale-choose]")); q("[data-sale-choose]").click();
+    const box = q(".office-tick");
     check("transaction select box is a 44 px target", !!box && rect(box).width >= 44 && rect(box).height >= 44, box ? Math.round(rect(box).width) + "x" + Math.round(rect(box).height) : "none");
     if (phone) {
       const st = Math.round(rect(q(".topbar")).height);
       check("super-admin header is one row too", st <= 64, st + "px");
     }
     await go("portfolio");
-    const tiles = Array.prototype.find.call(document.querySelectorAll("#content .grid"), g => g.querySelector(":scope > .kpi"));
+    const tiles = Array.prototype.find.call(document.querySelectorAll("#content .grid"), g => g.querySelector(":scope > .kpi")) || q("#content .office-sums");
     const cols = tiles ? getComputedStyle(tiles).gridTemplateColumns.split(" ").filter(Boolean).length : 0;
     check(phone ? "stat tiles sit two per row on a phone" : "stat tiles sit in a row on desktop", phone ? cols === 2 : cols >= 2, cols + " columns");
 

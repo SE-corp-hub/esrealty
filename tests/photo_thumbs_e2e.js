@@ -35,6 +35,11 @@ const loaded = img => img && img.complete && img.naturalWidth > 0;
     const mk = (id, title, photo) => Object.assign(JSON.parse(JSON.stringify(base)), { id, title, photos: [photo], isPublished: true, featured: true, createdAt: new Date().toISOString() });
     S.listings.unshift(mk("ls-thumb-a", "Thumb test A", withCopy), mk("ls-thumb-b", "Thumb test B", noCopy));
     q('[data-view="listings"]').click(); await wait(800);
+    // The list the office works in uses the small copies too.
+    await until(() => loaded(q('.office-list [data-ls-open="ls-thumb-a"] img')), 30);
+    const inRow = q('.office-list [data-ls-open="ls-thumb-a"] img');
+    check("list: shows the small copy", !!inRow && /a-thumb\.jpg$/.test(inRow.currentSrc || inRow.src), inRow ? inRow.src : "no row");
+    q("[data-ls-photos]").click(); await wait(600);
     const card = id => q('.ls-card[data-ls-open="' + id + '"] img.ls-photo-img');
     await until(() => loaded(card("ls-thumb-a")) && loaded(card("ls-thumb-b")), 50);
     const a = card("ls-thumb-a"), b = card("ls-thumb-b");
@@ -43,7 +48,7 @@ const loaded = img => img && img.complete && img.naturalWidth > 0;
 
     // The listing's own page keeps the full photo.
     q('.ls-card[data-ls-open="ls-thumb-a"]').click(); await wait(700);
-    const big = q(".ls-photo-big img.ls-photo-img, #ls-carousel img.ls-car-img");
+    const big = q(".office-photos img");
     await until(() => loaded(big), 30);
     check("listing page: the full photo", !!big && /a-full\.png$/.test(big.currentSrc || big.src), big ? big.src : "none");
     const back = q("[data-ls-back]") || q('[data-view="listings"]'); if (back) back.click(); await wait(600);

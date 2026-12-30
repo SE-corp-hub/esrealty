@@ -114,7 +114,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     q("#tx-show-deal").checked = false; q("#tx-show-price").checked = true;
     q("[data-tx-save]").click(); await wait(700);
     chk("the deal shows both agents, counted but not listed (price alone is not enough)",
-      /Buyer's agent\s*Ana Lopez/.test(text(".hero ~ .grid")) && /Seller's agent\s*Marco Villanueva/.test(text(".hero ~ .grid")) && /Counted, not listed/.test(text(".hero ~ .grid")), text(".hero ~ .grid").slice(0, 400));
+      /Buyer's agent\s*Ana Lopez/.test(text(".office-item")) && /Seller's agent\s*Marco Villanueva/.test(text(".office-item")) && /Counted, not listed/.test(text(".office-item")), text(".office-item").slice(0, 400));
     chk("an open deal has no review link", !q("[data-tx-review]"));
     ["title", "taxdec", "authority"].forEach(k => { const box = q('[data-tx-chk="tx-seed-2"][data-chk-key="' + k + '"]'); if (box && !box.checked) box.click(); });
     await wait(300);
@@ -127,7 +127,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     q("[data-tx-edit]").click(); await wait(400);
     q("#tx-kind").value = "rental";
     q("[data-tx-save]").click(); await wait(700);
-    chk("a rental says so and names the tenant's and landlord's agents", /Deal type\s*Rental \(lease\)/.test(text(".hero ~ .grid")) && /Tenant's agent\s*Ana Lopez/.test(text(".hero ~ .grid")) && /Landlord's agent\s*Marco Villanueva/.test(text(".hero ~ .grid")));
+    chk("a rental says so and names the tenant's and landlord's agents", /Rental/.test(text(".office-item")) && /Tenant's agent\s*Ana Lopez/.test(text(".office-item")) && /Landlord's agent\s*Marco Villanueva/.test(text(".office-item")));
     chk("no sideways scroll", document.documentElement.scrollWidth <= window.innerWidth + 2, document.documentElement.scrollWidth + " > " + window.innerWidth);
   } catch (e) {
     chk("test ran without error", false, String(e && e.stack || e));

@@ -16,7 +16,7 @@ const q = s => document.querySelector(s);
 const qa = s => Array.from(document.querySelectorAll(s));
 const phone = window.innerWidth <= 760;
 const noSideways = () => document.documentElement.scrollWidth <= window.innerWidth + 2;
-const tab = async name => { const t = q('[data-pmtab="' + name + '"]'); if (t) t.click(); else { const s = q("#pms-section"); s.value = name; s.dispatchEvent(new Event("change", { bubbles: true })); } await wait(450); };
+const tab = async name => { const t = q('[data-pmtab="' + name + '"]'); t.click(); await wait(450); };
 const setRole = async role => { const rs = q("#user-role-select"); if (rs) { rs.value = role; rs.dispatchEvent(new Event("change", { bubbles: true })); await wait(600); } const n = q('#nav [data-view="pms"]'); if (n) n.click(); await wait(600); };
 const setVal = (sel, v) => { const el = q(sel); el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); };
 
@@ -117,10 +117,13 @@ const setVal = (sel, v) => { const el = q(sel); el.value = v; el.dispatchEvent(n
 
     // Manager: what tenants sent
     await setRole("super-admin");
-    const payChip = q('[data-pms-goto="payments:submitted"]'), fixChip = q('[data-pms-goto="maintenance:from-tenant"]');
-    check("manager: needs-attention shows payments sent by tenants", !!payChip && /1 payment sent by a tenant/.test(payChip.textContent), payChip ? payChip.textContent : "none");
-    check("manager: needs-attention shows repair requests", !!fixChip && /1 repair request/.test(fixChip.textContent), fixChip ? fixChip.textContent : "none");
-    payChip.click(); await wait(500);
+    const openRent = async () => { await tab("rent"); const r = q('[data-pms-row="rent"][data-id="' + lease.id + '"]'); if (r) { r.click(); await wait(400); } return r; };
+    await tab("rent");
+    const toCheck = q('#pms-list [data-group="check"]');
+    check("manager: a payment a tenant sent stands under To check", !!toCheck && /Says ₱[\d,]+ was sent/.test(toCheck.textContent), toCheck ? toCheck.textContent : "none");
+    await tab("repairs");
+    check("manager: what a tenant asked for stands under Asked by tenants", /Leaking faucet/.test((q('#pms-list [data-group="asked"]') || {}).textContent || ""), (q("#pms-list") || {}).textContent.slice(0, 200));
+    await openRent();
     const cbtn = q('[data-pms-confirm="' + sent.id + '"]');
     check("manager: the sent payment can be confirmed or not accepted", !!cbtn && !!q('[data-pms-reject="' + sent.id + '"]') && !q('#pms-list [data-pms-edit="payment:' + sent.id + '"]'));
     cbtn.click(); await wait(400);
@@ -134,7 +137,7 @@ const setVal = (sel, v) => { const el = q(sel); el.value = v; el.dispatchEvent(n
     q("#pms-tenant-pay [data-td-ok]").click(); await wait(500);
     const bad = S.pms.payments.find(p => p.reference === "WRONG-1");
     await setRole("super-admin");
-    q('[data-pms-goto="payments:submitted"]').click(); await wait(500);
+    await openRent();
     q('[data-pms-reject="' + bad.id + '"]').click(); await wait(300);
     q('[data-pms-save="reject"]').click(); await wait(200);
     check("manager: not accepting needs a reason", bad.status === "submitted" && !!q("#pms-modal"));
@@ -142,9 +145,9 @@ const setVal = (sel, v) => { const el = q(sel); el.value = v; el.dispatchEvent(n
     q('[data-pms-save="reject"]').click(); await wait(400);
     check("manager: the payment is marked not accepted, with the reason", bad.status === "rejected" && bad.reject_reason === "Not in our GCash account" && !bad.receipt_no);
     // The repair request
-    q('[data-pms-goto="maintenance:from-tenant"]').click(); await wait(500);
-    const reqRow = qa("#pms-list tr").find(tr => /Leaking faucet/.test(tr.textContent));
-    check("manager: the request shows as from the tenant, with their words", !!reqRow && /From tenant/.test(reqRow.textContent) && /Kitchen sink drips all night/.test(reqRow.textContent));
+    await tab("repairs"); q('[data-pms-row="repairs"][data-id="' + req.id + '"]').click(); await wait(400);
+    const reqRow = q(".office-item");
+    check("manager: the request shows who asked, with their words", !!reqRow && /Asked by/.test(reqRow.textContent) && /Kitchen sink drips all night/.test(reqRow.textContent));
     q('[data-pms-edit="maintenance:' + req.id + '"]').click(); await wait(300);
     check("manager: the work order shows the tenant's request", /Request from/.test((q(".pms-sent-note") || {}).textContent || ""));
     setVal("#pms-maint-status", "in progress");

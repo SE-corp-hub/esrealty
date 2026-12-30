@@ -13,7 +13,7 @@ const phone = window.innerWidth <= 760;
 const errors = [];
 window.addEventListener("error", e => { if (e && e.error) errors.push(String(e.error.stack || e.message).slice(0, 300)); });
 const role = async r => { const s = q("#user-role-select"); s.value = r; s.dispatchEvent(new Event("change", { bubbles: true })); await wait(400); };
-const AREA = { "report-orders": "leads", log: "people", commission: "sales", payouts: "sales", website: "people" };
+const AREA = { "report-orders": "leads", log: "people", commission: "sales", cobroke: "sales", website: "people" };
 const go = async id => { const area = AREA[id.split(":")[0]]; if (area && !q('.office-page[data-office-go="' + id.split(":")[0] + '"]')) { q('#office-nav [data-office-go="' + area + '"]').click(); await wait(250); } if (id.includes(":")) { const p = q('.office-page[data-office-go="' + id.split(":")[0] + '"]'); if (p) { p.click(); await wait(250); } } const b = qa('[data-office-go="' + id + '"]').find(seen) || q('[data-office-go="' + id + '"]'); if (b) b.click(); await wait(250); return !!b; };
 const h1 = () => { const h = qa("#content h1").find(seen); return h ? h.textContent.trim() : ""; };
 
@@ -62,7 +62,7 @@ const h1 = () => { const h = qa("#content h1").find(seen); return h ? h.textCont
     history.back(); await wait(600);
     check("Back returns to Today", h1() === "Today", h1());
     const rent = qa(".office-task-open").find(b => /Collect rent/.test(b.textContent));
-    if (rent) { rent.click(); await wait(400); check("late rent opens the payments that are owed", h1() === "Rentals" && /Payments/.test((q('[data-pmtab].active, [data-pmtab].on') || {}).textContent || "Payments"), h1()); await go("today"); }
+    if (rent) { rent.click(); await wait(400); check("late rent opens the payments that are owed", h1() === "Rentals" && !!q('.office-show.active[data-pmtab="rent"]') && !!q('#pms-list [data-group="late"], #pms-list [data-group="check"]'), h1()); await go("today"); }
 
     /* ---- every page opens, named once, nothing pushed sideways ---- */
     const problems = []; let pages = 0;
@@ -91,7 +91,7 @@ const h1 = () => { const h = qa("#content h1").find(seen); return h ? h.textCont
     check("the page carries its own name", h1() === "Report orders", h1());
     await go("log");
     check("Change log is a page of its own", h1() === "Change log" && !seen(q(".users-directory")), h1());
-    await go("commission"); await go("payouts"); history.back(); await wait(600);
+    await go("commission"); await go("cobroke"); history.back(); await wait(600);
     check("Back steps between two pages of one old screen", h1() === "Commission", h1());
     await go("website:2");
     check("the site's contact details have a page", !!q("#edit-site-contact") && seen(q("#edit-site-contact")));
@@ -116,7 +116,7 @@ const h1 = () => { const h = qa("#content h1").find(seen); return h ? h.textCont
     check("the / key opens it", !!q("#office-find"));
     const i2 = q("#office-find-q"); i2.value = "payouts"; i2.dispatchEvent(new Event("input", { bubbles: true }));
     i2.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); await wait(300);
-    check("Enter opens the first result", h1() === "Payouts" && !q("#office-find"), h1());
+    check("an old name still finds its page, and Enter opens it", h1() === "Commission" && !q("#office-find"), h1());
 
     /* ---- Add ---- */
     q("#office-add").click(); await wait(100);

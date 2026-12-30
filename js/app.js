@@ -3671,7 +3671,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     const rows = [], put = (type, title, sub, more, phone, open) => rows.push({ type: type, title: title || "No name", sub: sub || "", more: more || "", phone: phone || "", open: open });
     const paint = officePaint();
     officeMenu.forEach(a => a.pages.forEach(p => {
-      put("page", paint.name(p), a.pages.length > 1 ? paint.name(a) : "", [p.label, p.about].join(" "), "", ["page", p.id]);
+      put("page", paint.name(p), a.pages.length > 1 ? paint.name(a) : "", [p.label, p.about, p.words].join(" "), "", ["page", p.id]);
       if (p.parts.length > 1) p.parts.forEach((x, i) => put("page", paint.name(x), paint.name(a) + ", " + paint.name(p), x.label, "", ["page", p.id + ":" + i]));
     }));
     if (navAllowed("leads")) leadScope().forEach(l => put("lead", l.name, [leadTypeLabel(l.type), (leadStatusCfg(l.status) || [])[1], l.phone].filter(Boolean).join(", "), [l.ref, l.email, l.propertyInterest, l.preferredLocation, l.assignedTo].join(" "), l.phone, ["lead", l.id]));
@@ -6831,7 +6831,7 @@ function pfAudit(action, refId, refLabel, detail){
     if(!modal) return;
     const editId=modal.dataset.editId;
     const accountId=document.getElementById("pf-ledger-account").value;
-    if(!accountId) return toast("Account required","err");
+    if(!accountId) return toast("Choose the account the money went into","err");
     const entry_date=document.getElementById("pf-ledger-date").value;
     if(!entry_date) return toast("Date required","err");
     const direction=document.getElementById("pf-ledger-direction").value;
@@ -7068,15 +7068,15 @@ function pfGoLedgerFromCashflow(dir){
   function pfCollectPost(){
     if(!pfCanWrite()) return toast("Admin only","err");
     const accountId=(document.getElementById("pf-collect-account")||{}).value||"";
-    if(!accountId) return toast("Account required","err");
+    if(!accountId) return toast("Choose the account first","err");
     const projId=(document.getElementById("pf-collect-project")||{}).value||"";
     const unitId=(document.getElementById("pf-collect-unit")||{}).value||"";
     const payId=(document.getElementById("pf-collect-payment")||{}).value||"";
-    if(!projId||!unitId||!payId) return toast("Select project, unit, and payment schedule","err");
+    if(!projId||!unitId||!payId) return toast("Choose the project, the unit and the payment","err");
     const pay=(state.presellPayments||[]).find(p=>String(p.id)===payId);
-    if(!pay) return toast("Payment schedule not found","err");
-    if(pay.status!=="pending") return toast("Schedule is already "+pay.status+" — cannot collect twice","err");
-    if((state.cashEntries||[]).some(e=> e.status==="posted" && String(e.linked_presell_payment_id||"")===payId)) return toast("Payment already linked to a posted cash entry — exact-once prevents double posting","err");
+    if(!pay) return toast("That payment is not on the plan any more. Choose it again.","err");
+    if(pay.status!=="pending") return toast("This payment is already marked "+pay.status+", so it was not saved twice","err");
+    if((state.cashEntries||[]).some(e=> e.status==="posted" && String(e.linked_presell_payment_id||"")===payId)) return toast("This payment is already in the cash book, so it was not saved twice","err");
     const amt=Number(String((document.getElementById("pf-collect-amount")||{}).value||"").replace(/,/g,""))||0;
     if(!(amt>0)) return toast("Amount must be positive","err");
     const entry_date=(document.getElementById("pf-collect-date")||{}).value||new Date().toISOString().slice(0,10);
@@ -7106,7 +7106,7 @@ function pfGoLedgerFromCashflow(dir){
     }
     pfAudit("entry_posted", entry.id, description, "presell collection "+payId+" ("+method+")");
     pfAudit("presell_collection_posted", payId, (u&&u.unit_no)||"", C.money(amt)+" collected via ledger entry "+entry.id);
-    save(); render(); toast("Collection posted — "+C.money(amt)+" credited and schedule marked paid","ok");
+    save(); render(); toast(C.money(amt)+" is in the cash book and the payment is marked paid","ok");
   }
   function pfCollectReset(){
     ["pf-collect-project","pf-collect-unit","pf-collect-payment","pf-collect-amount","pf-collect-ref","pf-collect-party"].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=""; });
@@ -14251,6 +14251,11 @@ window.ESREALTY_VG_FLOW.compute(vgModelOpts(), vgEst()),
     const patch = { publish: { isPublished: true }, draft: { isPublished: false }, fresh: {} }[what] || { status: what };
     const list = (state.listings || []).filter(l => ids.indexOf(l.id) >= 0 && listingCanEdit(l)), before = list.map(l => Object.assign({}, l)), local = IS_LOCAL_DEV && !currentUser.registrationStatus;
     if (!list.length) { toast("You can only change listings you added", "err"); return; }
+    if (what === "publish") {
+      // The server refuses a published pre-selling listing without a License to Sell that is still good (migration 0017).
+      const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10), no = list.find(l => l.status === "pre-selling" && (!l.licenseToSell || !l.licenseToSellUntil || l.licenseToSellUntil < today));
+      if (no) { toast((no.title || "A pre-selling listing") + " needs its License to Sell number and date first", "err"); if (list.length === 1) openListingEditor(no.id); return; }
+    }
     list.forEach(l => { Object.assign(l, patch, { updatedAt: new Date().toISOString() }); if (what === "publish" || what === "fresh") delete l.autoUnpublishedAt; });
     window._lsBulkSel = []; lsPicking = false; save(); render({ keepScroll: true });
     const bad = [];

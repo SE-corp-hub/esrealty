@@ -22,7 +22,7 @@
     document.querySelector('[data-ptab="construction"]').click();
     await wait(300);
 
-    check("construction tab renders", /Construction Projects/.test(contentText()), "tab");
+    check("construction tab renders", /Building projects/.test(contentText()), "tab");
     document.querySelector("[data-pf-new-proj]").click();
     await wait(200);
     var modal = document.querySelector("#pf-construction-modal");

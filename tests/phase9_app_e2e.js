@@ -9,7 +9,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     const wait = ms => new Promise(r => setTimeout(r, ms));
     const q = s => document.querySelector(s), qa = s => Array.from(document.querySelectorAll(s));
     const setVal = (sel, v) => { const el = q(sel); el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); };
-    const tab = async name => { const t = q('[data-pmtab="' + name + '"]'); if (t && t.offsetParent !== null) t.click(); else { const s = q("#pms-section"); s.value = name; s.dispatchEvent(new Event("change", { bubbles: true })); } await wait(500); };
+    const tab = async name => { const t = q('[data-pmtab="' + name + '"]'); t.click(); await wait(500); };
     window.confirm = () => true;
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     q("#auth-role").value = "super-admin";

@@ -34,8 +34,10 @@
     checks.push({ name: "ads sub-tab re-queried after add", ok: !!adsFresh, detail: adsFresh ? "tab" : "missing" });
     if (adsFresh) adsFresh.click(); await wait(900);
     checks.push({ name: "ads empty state renders", ok: /No ads yet/.test(txt("#content")) && has("[data-ad-pick]"), detail: "empty + create button" });
-    checks.push({ name: "source funnel table renders", ok: /Source Funnel/.test(txt("#content")) && !!document.querySelector("#content table.data"), detail: "funnel with seeded leads" });
-    checks.push({ name: "source funnel shows avg first response column", ok: /First resp/.test(txt("#content")), detail: "Avg first-response column present" });
+    document.querySelector('[data-ads-show="from"]').click(); await wait(500);
+    checks.push({ name: "where the leads come from is a table", ok: /Where your leads come from/.test(txt("#content")) && !!document.querySelector("#content table.data"), detail: "sample leads" });
+    checks.push({ name: "it shows how long the first answer took, in words", ok: /First answer after/.test(txt("#content")) && /\d+ (minute|hour|day)s?/.test(txt("#content table.data")), detail: txt("#content table.data").slice(0, 200) });
+    document.querySelector('[data-ads-show="ads"]').click(); await wait(500);
     document.querySelector("[data-ad-pick]").click(); await wait(500);
     checks.push({ name: "ad picker modal opens", ok: has("#ad-pick-modal") && has("#ad-listing"), detail: "picker" });
     var pickOpts = Array.prototype.slice.call(document.querySelectorAll("#ad-listing option")).length;
@@ -51,12 +53,12 @@
     checks.push({ name: "tone switch regenerates caption", ok: /Looking for/.test(document.querySelector("#ad-preview").value), detail: "hook caption generated" });
     document.querySelector("#ad-channel").value = "lamudi";
     document.querySelector("[data-ad-save]").click(); await wait(900);
-    checks.push({ name: "draft saved to repo", ok: /Draft/.test(txt("#content")) && has("[data-ad-pub]"), detail: "draft row + publish button" });
+    checks.push({ name: "draft saved to repo", ok: /Not posted yet/.test(txt("#content")) && has("[data-ad-pub]") && has("[data-ad-copy]") && document.querySelectorAll("#content .btn-primary").length === 1, detail: "the words to copy, then I posted it" });
     document.querySelector("[data-ad-pub]").click(); await wait(900);
     var stLive = stored();
     var pubAd = (stLive.ads || [])[0] || {};
-    log.push("afterPublish status=" + pubAd.status + " live=" + /Live/.test(txt("#content")) + " disclosure=" + /Listed by/.test(String(pubAd.caption || "")));
-    checks.push({ name: "publish appends legal disclosure + goes live", ok: pubAd.status === "posted" && /Live/.test(txt("#content")) && /Listed by/.test(String(pubAd.caption || "")), detail: "live + disclosure appended to caption" });
+    log.push("afterPublish status=" + pubAd.status + " posted=" + /Posted/.test(txt("#content")) + " disclosure=" + /Listed by/.test(String(pubAd.caption || "")));
+    checks.push({ name: "publish appends legal disclosure + goes live", ok: pubAd.status === "posted" && /Posted/.test(txt(".office-list")) && /Listed by/.test(String(pubAd.caption || "")), detail: "live + disclosure appended to caption" });
     checks.push({ name: "ads persist to localStorage", ok: Array.isArray(stLive.ads) && (stLive.ads || []).length >= 1, detail: "ads array saved" });
     var catalogTab = lsCatTab();
     if (catalogTab) catalogTab.click(); await wait(800);
@@ -67,12 +69,18 @@
     if (firstCard) {
       firstCard.click(); await wait(1000);
       var detailTxt = txt("#content");
-      checks.push({ name: "disclosure footer in detail", ok: /Disclosure:/.test(detailTxt) && /Listed by/.test(detailTxt), detail: "brokerage disclosure line" });
+      checks.push({ name: "the broker line is in what visitors read", ok: /What visitors read/.test(detailTxt) && /Listed by/.test(detailTxt), detail: "brokerage disclosure line" });
       checks.push({ name: "copy-ad button in detail", ok: has("[data-ls-ad-copy]"), detail: "copy button" });
       if (has("[data-ls-ad-copy]")) { document.querySelector("[data-ls-ad-copy]").click(); await wait(500); checks.push({ name: "copy-ad works", ok: /copied|Azumi Cascadia/i.test(document.body.textContent), detail: "toast or fallback caption shown" }); }
+      // The WhatsApp button is for buyers: the office sees its own page for the listing.
+      var asRole = async function (r) { var s = document.querySelector("#user-role-select"); s.value = r; s.dispatchEvent(new Event("change", { bubbles: true })); await wait(700); };
+      await asRole("buyer");
+      document.querySelector('#nav [data-view="listings"]').click(); await wait(700);
+      var buyerCard = document.querySelector('[data-ls-open="' + wid + '"]'); if (buyerCard) { buyerCard.click(); await wait(800); }
       var wa = document.querySelector('[data-listing-contact="whatsapp"]');
       checks.push({ name: "click-to-chat whatsapp button", ok: !!wa && (wa.getAttribute("href") || "").indexOf("wa.me/639171234567") >= 0, detail: wa ? wa.getAttribute("href").slice(0, 60) : "missing" });
       if (wa) { wa.click(); await wait(900); }
+      await asRole("super-admin");
       var st = stored();
       var taps = st.listingStats && st.listingStats[wid] ? st.listingStats[wid].waTaps : 0;
       var liveAd = (st.ads || []).find(a => a.listingId === wid && a.status !== "draft");
@@ -96,7 +104,9 @@
       var perfAd = (stPerf.ads || []).find(a => a.listingId === wid && a.status !== "draft") || {};
       log.push("perfViews=" + perfAd.perfViews + " perfInquiries=" + perfAd.perfInquiries);
       checks.push({ name: "ad perf saved to repo", ok: Number(perfAd.perfViews) === 120 && Number(perfAd.perfInquiries) === 6, detail: "views=" + perfAd.perfViews + " inq=" + perfAd.perfInquiries });
-      checks.push({ name: "Ad ROI card renders in ads tab", ok: /Ad ROI/.test(txt("#content")) && /CRM leads/.test(txt("#content")), detail: "roi card" });
+      checks.push({ name: "the ad shows how it did", ok: /Saw it\s*120/.test(txt(".office-item")) && /Asked about it\s*6\s*5% of those who saw it/.test(txt(".office-item")), detail: txt(".office-item").slice(0, 300) });
+      document.querySelector('[data-ads-show="from"]').click(); await wait(500);
+      checks.push({ name: "what each ad brought is a table", ok: has("[data-ad-roi] table") && /Lamudi/.test(txt("[data-ad-roi]")), detail: txt("[data-ad-roi]").slice(0, 200) });
     }
     var leadCountBefore = (stored().leads || []).length;
     document.querySelector('#nav [data-view="leads"]').click(); await wait(900);
@@ -131,11 +141,12 @@
       if (backBtn) backBtn.click(); await wait(600);
       var adsTab2 = lsAdsTab();
       if (adsTab2) adsTab2.click(); await wait(900);
+      if (!has("#content table.data")) { document.querySelector('[data-ads-show="from"]').click(); await wait(500); }
       var funnelTxt = txt("#content");
       var badg2 = Array.prototype.slice.call(document.querySelectorAll("#content td .badge.blue")).map(b => b.textContent);
       log.push("funnelBadges=" + badg2.join("|") + " leads=" + (stored().leads || []).length);
       checks.push({ name: "funnel shows per-ad channel row", ok: badg2.indexOf("Lamudi") >= 0, detail: "badge=" + badg2.join("|") });
-      checks.push({ name: "funnel avg first response persists", ok: /First resp/.test(funnelTxt), detail: "column header present" });
+      checks.push({ name: "funnel avg first response persists", ok: /First answer after/.test(funnelTxt), detail: "column header present" });
     }
     // Phase 0.3 acceptance: pre-selling listings always carry the DHSUD footer on copy/publish
     document.querySelector('#nav [data-view="listings"]').click(); await wait(800);
@@ -165,12 +176,13 @@
       var psOpen = document.querySelector('[data-ls-open="' + psWid + '"]') || psCard;
       if (psOpen) { psOpen.click(); await wait(1000); }
       var psDet = txt("#content");
-      checks.push({ name: "pre-selling detail shows DHSUD LTS row", ok: /DHSUD License to Sell/i.test(psDet) && /LTS-6622-01/.test(psDet), detail: "LTS row on detail" });
-      checks.push({ name: "pre-selling disclosure carries DHSUD footer", ok: /Disclosure:/.test(psDet) && /DHSUD License-to-Sell LTS-6622-01/.test(psDet) && /Pre-selling shown for information only; not an offer to sell/.test(psDet), detail: "DHSUD + disclaimer in disclosure" });
+      checks.push({ name: "pre-selling detail shows DHSUD LTS row", ok: /License to Sell/i.test(psDet) && /LTS-6622-01/.test(psDet), detail: "LTS row on detail" });
+      checks.push({ name: "pre-selling disclosure carries DHSUD footer", ok: /DHSUD License-to-Sell LTS-6622-01/.test(psDet) && /Pre-selling shown for information only; not an offer to sell/.test(psDet), detail: "DHSUD + disclaimer in disclosure" });
       var backPs2 = document.querySelector("[data-ls-back]");
       if (backPs2) backPs2.click(); await wait(600);
       var adsPsTab = lsAdsTab();
       if (adsPsTab) adsPsTab.click(); await wait(800);
+      document.querySelector('[data-ads-show="ads"]').click(); await wait(400);
       if (has("[data-ad-pick]")) { document.querySelector("[data-ad-pick]").click(); await wait(500); }
       var pickPs = document.querySelector("#ad-listing");
       if (pickPs) { pickPs.value = psWid; document.querySelector("[data-ad-from-list]").click(); await wait(700); }
@@ -184,9 +196,10 @@
     document.querySelector('#nav [data-view="admin"]').click(); await wait(900);
     var adminAds = Array.prototype.slice.call(document.querySelectorAll("[data-admin-tab]")).find(t => t.getAttribute("data-admin-tab") === "ads");
     checks.push({ name: "admin ads tab present", ok: !!adminAds, detail: adminAds ? "tab" : "missing" });
-    if (adminAds) { adminAds.click(); await wait(900); checks.push({ name: "admin ads tab renders funnel", ok: /Source Funnel/.test(txt("#admin-body")), detail: "admin ads body" });
+    if (adminAds) { adminAds.click(); await wait(900); checks.push({ name: "the Ads page opens from the brokerage screen too", ok: /Your ads/.test(txt("#admin-body")), detail: "admin ads body" });
+      document.querySelector('[data-ads-show="from"]').click(); await wait(500);
       var admBody = txt("#admin-body");
-      checks.push({ name: "admin ads tab renders Ad ROI", ok: /Ad ROI/.test(admBody) && /CRM leads/.test(admBody) && /Cost\/Inq/.test(admBody), detail: "roi card" }); }
+      checks.push({ name: "and has both tables", ok: /Where your leads come from/.test(admBody) && /What each ad brought/.test(admBody) && /Cost for each question/.test(admBody), detail: "roi card" }); }
     ok = checks.every(c => c.ok) && checks.length > 8;
   } catch (e) { log.push("ERR:" + e.message); ok = false; }
   window.__msChecks = checks; window.__msOk = ok; window.__msDone = true;

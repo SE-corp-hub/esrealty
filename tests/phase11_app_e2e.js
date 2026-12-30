@@ -28,8 +28,8 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     chk("shares that do not add up to 100 are refused", Number(S.commission.settings.agentShare) === 50, String(S.commission.settings.agentShare));
     setVal("#com-agent", "50"); setVal("#com-wht", "10"); q("[data-com-save]").click(); await wait(500);
     chk("withholding is saved", Number(S.commission.settings.withholdingPct) === 10);
-    const row = qa("table.data tr").find(r => /Test house/.test(r.textContent));
-    chk("the register shows the deal with its parts", !!row && /150,000/.test(row.textContent) && /60,000/.test(row.textContent) && /75,000/.test(row.textContent) && /15,000/.test(row.textContent), row ? row.textContent : "none");
+    const row = q(".office-item");
+    chk("the sale shows who gets what", !!row && /Test house/.test(row.textContent) && /150,000/.test(row.textContent) && /60,000/.test(row.textContent) && /75,000/.test(row.textContent) && /15,000/.test(row.textContent), row ? row.textContent : "none");
     // Per-deal split with a co-broke partner.
     q('[data-com-split="' + t.id + '"]').click(); await wait(400);
     chk("the split editor opens with a preview", !!q("#com-modal") && !!q("#cs-preview table"));
@@ -37,13 +37,12 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     chk("the preview shows the co-broke share and withholding", /XYZ Realty/.test(q("#cs-preview").textContent) && /75,000/.test(q("#cs-preview").textContent) && /7,500/.test(q("#cs-preview").textContent), q("#cs-preview").textContent.slice(0, 200));
     q("[data-com-split-save]").click(); await wait(600);
     chk("the deal keeps its own split", t.commission && t.commission.cobrokeName === "XYZ Realty" && t.commission.cobrokePct === 50, JSON.stringify(t.commission));
-    const row2 = qa("table.data tr").find(r => /Test house/.test(r.textContent));
-    chk("the register marks it and shows the co-broke amount", !!row2 && /own split/.test(row2.textContent) && /75,000/.test(row2.textContent));
+    const row2 = q(".office-item");
+    chk("the sale says it has its own shares and shows the other broker's", !!row2 && /Has its own shares/.test(row2.textContent) && /75,000/.test(row2.textContent));
     // Payouts: pending -> approved -> paid.
     const pt = q('[data-admin-tab="payouts"]'); pt.click(); await wait(600);
-    const gen = q("[data-payouts-generate]"); if (gen && !gen.disabled) { gen.click(); await wait(800); }
     const po = () => (S.commission.payouts || []).find(p => p.transactionId === t.id);
-    chk("a pending payout is made for the closed deal", po() && po().status === "pending");
+    chk("a closed sale waits for approval", !po() && /To approve/.test(q(".office-list").textContent) && /Check the shares, then approve/.test(q("[data-next]").textContent), q(".office-list").textContent.slice(0, 200));
     chk("paying is not offered before approval", !q('[data-payout="' + t.id + '"][data-payout-status="paid"]') && !!q('[data-payout="' + t.id + '"][data-payout-status="approved"]'));
     q('[data-payout="' + t.id + '"][data-payout-status="approved"]').click(); await wait(500);
     chk("approval records who and when", po().status === "approved" && !!po().approvedBy && !!po().approvedAt, JSON.stringify(po()));

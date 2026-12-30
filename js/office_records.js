@@ -158,7 +158,7 @@
     if (a.views >= 100 && !a.asked) return { title: "Many saw it, nobody asked", text: "Try another first photo, or say the price and the town in the first line.", act: "numbers", label: "Change the numbers" };
     return { title: "It is running", text: "Look at its numbers again next week." };
   }
-  /* "3 for sale, 1 reserved, 2 sold" from {available, rfo, "pre-selling", reserved, sold} */
+  /* "3 open, 1 reserved, 2 sold" from {available, rfo, "pre-selling", reserved, sold} */
   function stockWords(n) {
     var open = (n.available || 0) + (n.rfo || 0) + (n["pre-selling"] || 0);
     return [open ? open + " open" : "", n.reserved ? n.reserved + " reserved" : "", n.sold ? n.sold + " sold" : ""].filter(Boolean).join(", ");

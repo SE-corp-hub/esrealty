@@ -29,6 +29,7 @@
       setv("#pms-prop-city","Imus"); setv("#pms-prop-address","12 Poblacion St"); setv("#pms-prop-type","Apartment")||setv("#pms-prop-type","Residential");
       saveModal(); await wait(550); }
     html=document.querySelector("#content").innerHTML + ((document.querySelector("#pms-list")||{}).innerHTML||"");
+    await gotoTab("properties"); html=document.querySelector("#content").innerHTML;
     checks.push({name:"property created", ok:/Sunrise Residences/.test(html), detail:""});
 
     // UNIT
@@ -80,9 +81,9 @@
     checks.push({name:"lease created", ok:leasesNow.length===leasesBefore+1 && leasesNow.some(function(l){return Number(l.rent)===18000;}) && /Juan Dela Cruz|Unit 101/.test(listHtml), detail:leasesBefore+"->"+leasesNow.length});
     // PAYMENT tab renders
     await gotoTab("payments");
-    var activeTab=document.querySelector('.pms-tabs .tab.active');
+    var activeTab=document.querySelector('.office-table-title');
     var payList=document.querySelector("#pms-list");
-    checks.push({name:"payments tab renders", ok:!!activeTab && activeTab.getAttribute("data-pmtab")==="payments" && !!payList && !!payList.querySelector("table, .empty"), detail:(activeTab?activeTab.getAttribute("data-pmtab"):"none")});
+    checks.push({name:"payments tab renders", ok:!!activeTab && activeTab.textContent==="Payments" && !!payList && !!payList.querySelector("table, .empty"), detail:(activeTab?activeTab.textContent:"none")});
     // back to super-admin later; buyer portal
     var rs=document.querySelector("#user-role-select");
     if(rs){ rs.value="buyer"; rs.dispatchEvent(new Event("change",{bubbles:true})); await wait(600); }

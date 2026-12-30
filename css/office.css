@@ -329,7 +329,7 @@ body .office-money :is(.field > span, .pf-ledger-summary span, .pf-ledger-summar
 .office-photos { margin: 14px 0; border-radius: 14px; overflow: hidden; }
 .office-photos .ls-photo, .office-photos .ls-carousel { border-radius: 14px; }
 .office-photos :is(.ls-photo-top, .ls-car-dots) { display: none; }
-.office-photos .ls-car-count { font-size: 14px; }
+.office-photos .ls-car-count, .office-photos .ls-photo-ph { font-size: 14px; }
 .office-photos :is(.ls-photo, .ls-carousel) { width: 100%; height: clamp(200px, 32vw, 340px); aspect-ratio: auto; }
 .office-photos .ls-car-track, .office-photos .ls-car-slide { height: 100%; }
 .office-item > .office-chip { margin-bottom: 14px; }

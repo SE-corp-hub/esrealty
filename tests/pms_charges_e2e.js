@@ -12,7 +12,7 @@ async function until(fn, tries = 60) { for (let i = 0; i < tries; i++) { if (fn(
 const q = s => document.querySelector(s);
 const qa = s => Array.from(document.querySelectorAll(s));
 const noSideways = () => document.documentElement.scrollWidth <= window.innerWidth + 2;
-const tab = async name => { const t = q('[data-pmtab="' + name + '"]'); if (t && t.offsetParent !== null) t.click(); else { const s = q("#pms-section"); s.value = name; s.dispatchEvent(new Event("change", { bubbles: true })); } await wait(450); };
+const tab = async name => { const t = q('[data-pmtab="' + name + '"]'); t.click(); await wait(450); };
 const setRole = async role => { const rs = q("#user-role-select"); if (rs) { rs.value = role; rs.dispatchEvent(new Event("change", { bubbles: true })); await wait(600); } const n = q('#nav [data-view="pms"]'); if (n) n.click(); await wait(600); };
 const setVal = (sel, v) => { const el = q(sel); el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); };
 const num = s => Number(String(s || "").replace(/[^0-9.-]/g, ""));
