@@ -125,9 +125,7 @@ async function pagesOf(bytes) {
 
     chk("the value guide nav item is reachable as super-admin", !!q('#nav [data-view="value-guide"]'), "");
     if (!q('#nav [data-view="value-guide"]')) { finish(); return; }
-    q('#nav [data-dropdown="analysis"]').click();
-    await wait(200);
-    q('#nav [data-view="value-guide"]').click();
+        q('#nav [data-view="value-guide"]').click();
     await waitFor(function () { return q('[data-vg-set="municipality"]'); }, 80, 150);
     chk("the wizard opened", !!q('[data-vg-set="municipality"]'), "");
 
@@ -142,7 +140,7 @@ async function pagesOf(bytes) {
     await waitFor(function () {
       return qa('[data-vg-set="streetKey"] option').length > 1;
     }, 80, 150);
-    var street = qa('[data-vg-set="streetKey"] option').map(function (o) { return o.value; }).filter(Boolean)[0];
+    var street = qa('[data-vg-set="streetKey"] option').map(function (o) { return o.value; }).filter(function (v) { return v && v[0] !== "_"; })[0];
     setv('[data-vg-set="streetKey"]', street);
     var cls = qa('[data-vg-set="classification"] option').map(function (o) { return o.value; }).filter(Boolean)[0];
     setv('[data-vg-set="classification"]', cls);
@@ -152,27 +150,17 @@ async function pagesOf(bytes) {
     area.focus(); area.value = "200";
     area.dispatchEvent(new Event("input", { bubbles: true }));
     q('[data-vg-set="barangay"]').focus();
-    await waitFor(function () { var b2 = q('[data-vg-next="2"]'); return b2 && !b2.disabled; }, 40, 150);
-    chk("stage 1 gates open", q('[data-vg-next="2"]') && !q('[data-vg-next="2"]').disabled, "");
-
-    q('[data-vg-next="2"]').click();
-    /* Three steps: step 2 (Details) carries the calculate button directly. */
-    await waitFor(function () { return q("[data-vg-calc]"); }, 40, 150);
-    q("[data-vg-calc]").click();
-    await waitFor(function () { return q("[data-vg-pdf]") || /No estimate available/.test(q("#content").textContent); }, 120, 200);
+    /* One page: the figure and the PDF button come by themselves once the last answer is in. */
+    await waitFor(function () { return q("[data-guide-total]") && q("[data-vg-pdf]"); }, 120, 200);
     chk("a result was produced", !!q("[data-vg-pdf]"), "");
     if (!q("[data-vg-pdf]")) { finish(); return; }
 
-    /* Capture the on-screen total exactly as the reader sees it, so the PDF can be
-       checked against it. The HTML prints the market-guide estimate in the primary
-       figure; the PDF must print the same number, because a report whose PDF does
-       not match its own screen is worse than a wrong estimate. */
-    var onScreenTotal = (function () {
-      var node = q(".vg-figure-primary b");
-      return node ? node.textContent.trim() : "";
-    })();
-    chk("the on-screen total was captured", /\u20b1/.test(onScreenTotal) && /\d/.test(onScreenTotal),
-      onScreenTotal);
+    /* The on-screen total, so the PDF can be checked against it: a report whose PDF does not match its own
+       screen is worse than a wrong estimate. The big figure is shortened ("7.23 million"), so the full one is
+       read from "All together" under "How we got it". */
+    var onScreenTotal = qa("[data-guide-why] .office-ranks li").filter(function (li) { return /All together/.test(li.textContent); })
+      .map(function (li) { return li.lastElementChild.textContent.trim(); })[0] || "";
+    chk("the on-screen total was captured", /\u20b1/.test(onScreenTotal) && Number(q("[data-guide-total]").getAttribute("data-guide-total")) === Number(onScreenTotal.replace(/[^0-9.]/g, "")), onScreenTotal);
 
     var captured = { bytes: null, name: null };
     var ORIG_CREATE = URL.createObjectURL;

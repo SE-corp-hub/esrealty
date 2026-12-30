@@ -11429,7 +11429,7 @@ function vgMigrateLegacy(f) {
       return hero + '<div class="office-clients">' + P.empty(vgFailed ? "The price lists did not load" : "Loading the price lists", vgFailed ? "Check your internet, then open this page again." : "The first time takes a few seconds.", "") + "</div>";
     }
     const G = vgPaint(), FLOW = window.ESREALTY_VG_FLOW;
-    return hero + '<div class="office-clients guide" data-guide><div class="guide-top"><p>What a lot or a house in Batangas is worth, from the same price list as the guide on the website.</p>' + (GUIDE.missing(d.form).length > 2 && !d.fromLead ? "" : '<button type="button" class="btn btn-ghost" data-vg-reset>Start over</button>') + "</div>" + vgLeadFinishHtml(d) +
+    return hero + '<div class="office-clients guide" data-guide><div class="guide-top"><p>What a lot or a house in Batangas is worth, from the same price list as the guide on the website.</p>' + '<button type="button" class="btn btn-ghost" data-vg-reset' + (vgEmpty(d) ? " hidden" : "") + '>Start over</button>' + "</div>" + vgLeadFinishHtml(d) +
       '<div class="office-calc">' + G.form(d, ref, FLOW) + '<div class="office-answer" data-guide-answer>' + G.top(d) + '</div><div class="office-calc-more" data-guide-more>' + G.more(d, vgSending(d)) + '</div></div><div class="guide-why" data-guide-why>' + G.why(d, FLOW, vgListStatus(d)) + "</div>" + vgAccuracyLedgerHtml() + "</div>";
   }
 
@@ -11510,6 +11510,7 @@ function vgMigrateLegacy(f) {
   function vgShow() {
     const root = $("#content [data-guide]"), d = vgDraft();
     if (!root) return;
+    const over = $("[data-vg-reset]", root); if (over) over.hidden = vgEmpty(d);
     const G = vgPaint(), put = (sel, html) => {
       const el = root.querySelector(sel);
       if (!el || el._html === html) return;
@@ -11586,6 +11587,8 @@ function vgMigrateLegacy(f) {
     }
   }
 
+  /* Nothing to start over from yet. */
+  function vgEmpty(d) { return !d.fromLead && !d.form.municipality && !d.form.area; }
   function bindValueGuide() {
     const d = vgDraft(), f = d.form, root = $("#content [data-guide]");
     if (!root) return;

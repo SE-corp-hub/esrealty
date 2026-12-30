@@ -73,7 +73,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     chk("finish panel: Mark report sent and Back to the lead", !!box.querySelector("[data-vg-finish-sent]") && !!box.querySelector("[data-vg-back-lead]"));
     S.leads[S.leads.length - 1].reportStatus = "";
     box.innerHTML = H.vgLeadFinishHtml({ fromLead: "lead-vg-test" });
-    chk("before the call: no Mark sent, says to call first", !box.querySelector("[data-vg-finish-sent]") && /Call the customer first/.test(box.textContent));
+    chk("before the call: no Mark sent, says to call first", !box.querySelector("[data-vg-finish-sent]") && /Call them first/.test(box.textContent));
     chk("no panel without a request", H.vgLeadFinishHtml({}) === "");
   } catch (e) { window.__msChecks.push({ name: "runner", ok: false, detail: (e && e.stack || e.message || e) + "" }); }
   window.__msOk = window.__msChecks.every(c => c.ok);
