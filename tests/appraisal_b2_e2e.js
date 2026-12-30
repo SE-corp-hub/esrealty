@@ -18,7 +18,7 @@
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     document.querySelector("#auth-role").value = "super-admin";
     document.querySelector("#auth-test").click(); await wait(500);
-    document.querySelector('[data-view="appraisal"]').click(); await wait(700); log.push("nav");
+    window.__ESREALTY_GO('appraisal'); await wait(700); log.push("nav");
     document.querySelector("#ap-reset").click(); await wait(300);
     setv("#ap-name","E2E B2"); await wait(200);
     // Setup compliance fields
@@ -41,7 +41,7 @@
     setv("#apc-bldg","100"); setv("#apc-rcn","25000"); setv("#apc-soft","10"); setv("#apc-site","50000"); setv("#apc-inc","0"); setv("#apc-depE","0"); setv("#apc-depF","0");
     await wait(500);
     var html=document.querySelector("#content").innerHTML;
-    var mSoft=html.match(/Soft costs[\s\S]{0,120}?<b>(?:₱)?([\d,\.]+)/);
+    var mSoft=((document.querySelector('[data-line="soft"] > b')||{}).textContent||"").match(/([\d,\.]+)/);
     checks.push({name:"soft=250k shown", ok: !!(mSoft && mSoft[1]==="250,000"), detail:mSoft?mSoft[1]:"none"});
     // Reconcile + report
     document.querySelector('[data-atab="reconcile"]').click(); await wait(500);

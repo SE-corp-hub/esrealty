@@ -25,16 +25,13 @@ const shown = e => !!e && e.getClientRects().length > 0 && getComputedStyle(e).v
 const rect = e => e.getBoundingClientRect();
 async function login(role) {
   localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
-  /* This suite checks the old menu, which stays one tap away. tests/office_shell_e2e.js checks the new one. */
-  localStorage.setItem("esrealty_office_menu", "old");
   q("#auth-role").value = role;
   q("#auth-test").click();
   await until(() => q("#content") && q("#content").children.length > 0);
   await wait(400);
 }
 async function go(view) {
-  const b = q('#nav [data-view="' + view + '"]');
-  if (b) b.click();
+  window.__ESREALTY_GO(view);
   await wait(700);
   window.scrollTo(0, 0);
 }
@@ -70,10 +67,8 @@ async function go(view) {
       menuBtn.click(); await wait(200);
       check("menu button reports the drawer open", menuBtn.getAttribute("aria-expanded") === "true", menuBtn.getAttribute("aria-expanded"));
     }
-    const agentViews = Array.prototype.filter.call(document.querySelectorAll("#nav [data-view]"), b => !b.classList.contains("nav-hidden"));
-    const visibleViews = agentViews.filter(shown);
-    check("agent sees every screen without opening a group", agentViews.length >= 7 && visibleViews.length === agentViews.length, visibleViews.length + "/" + agentViews.length);
-    check("menu groups report their state", Array.prototype.every.call(document.querySelectorAll("#nav .nav-dropdown-trigger"), t => /^(true|false)$/.test(t.getAttribute("aria-expanded") || "") && !!document.getElementById(t.getAttribute("aria-controls"))));
+    const areas = Array.prototype.slice.call(document.querySelectorAll("#office-nav [data-office-go]"));
+    check("the whole menu is in sight, nothing to unfold", areas.length >= 5 && areas.every(shown), areas.filter(shown).length + "/" + areas.length);
     if (phone) {
       menuBtn.click(); await wait(200);
       check("menu button reports the drawer closed", menuBtn.getAttribute("aria-expanded") === "false");
@@ -81,7 +76,7 @@ async function go(view) {
 
     /* 3) CRM layout */
     await go("leads");
-    await until(() => q(".lead-card"));
+    await until(() => q(".office-row"));
     const moreBtn = q("#content .actions-more-btn");
     check("CRM keeps Add Lead as the main button", shown(q("[data-lead-new]")));
     if (phone) {
@@ -96,27 +91,30 @@ async function go(view) {
       q('[data-filters-toggle="lf"]').click(); await wait(150);
       check("Filters button folds them again", !shown(q("#lf-type")));
       window.scrollTo(0, 0); await wait(100);
-      const firstY = Math.round(rect(q(".lead-card")).top + window.scrollY);
+      const firstY = Math.round(rect(q(".office-row")).top + window.scrollY);
       check("first lead is on the first screen", firstY < window.innerHeight, firstY + "px of " + window.innerHeight);
     } else {
-      check("desktop shows CRM actions inline", !shown(moreBtn) && shown(q("[data-lead-csv]")));
-      check("desktop shows every filter", shown(q("#lf-type")) && !shown(q('[data-filters-toggle="lf"]')));
+      check("the rarely used actions are folded under More", shown(moreBtn) && !shown(q("[data-lead-csv]")));
+      check("the list and one lead stand side by side", shown(q(".office-list")) && shown(q(".office-item")) && rect(q(".office-item")).left > rect(q(".office-list")).left + 200);
     }
 
     /* 4) contact buttons */
-    const card = Array.prototype.find.call(document.querySelectorAll(".lead-card"), c => c.querySelector("[data-lead-contact]"));
-    check("lead cards carry contact buttons", !!card);
+    const card = Array.prototype.find.call(document.querySelectorAll(".office-row"), c => c.querySelector("[data-lead-contact]"));
+    check("rows of the list carry a call button", !!card);
     if (card) {
       const links = card.querySelectorAll("[data-lead-contact]");
       const call = card.querySelector('[data-lead-contact="call"]');
-      check("Call, WhatsApp and Viber on the card", links.length === 3, links.length);
       check("Call dials an international number", /^tel:\+\d{10,15}$/.test(call.getAttribute("href")), call.getAttribute("href"));
-      if (phone) check("contact buttons are 44 px tall", Array.prototype.every.call(links, a => rect(a).height >= 44), Array.prototype.map.call(links, a => Math.round(rect(a).height)).join(","));
+      if (phone) check("the call button is 44 px tall", Array.prototype.every.call(links, a => rect(a).height >= 44), Array.prototype.map.call(links, a => Math.round(rect(a).height)).join(","));
       const stop = e => e.preventDefault();
       document.addEventListener("click", stop, true);
       call.click(); await wait(300);
       document.removeEventListener("click", stop, true);
-      check("tapping Call does not open the lead", !q("[data-lead-back]") && !!q(".lead-card"));
+      check("tapping Call does not open the lead", !shown(q("[data-lead-back]")) && shown(q(".office-row")));
+      card.querySelector("[data-lead-open]").click(); await wait(400);
+      const more = Array.prototype.filter.call(document.querySelectorAll(".office-item .office-contact [data-lead-contact]"), shown);
+      check("Call, WhatsApp and Viber are on the lead, 44 px tall", more.length === 3 && more.every(a => rect(a).height >= 44), more.map(a => Math.round(rect(a).height)).join(","));
+      if (phone) { check("on a phone the open lead has the screen to itself", shown(q("[data-lead-back]")) && !shown(q(".office-list"))); q("[data-lead-back]").click(); await wait(400); }
     }
 
     /* 5) Add Lead pop-up */
@@ -148,20 +146,22 @@ async function go(view) {
     /* 6) transaction select box and stat tiles */
     await login("super-admin");
     await go("transactions");
-    const box = q(".tx-bulk-label");
+    await until(() => q("[data-sale-choose]")); q("[data-sale-choose]").click();
+    const box = q(".office-tick");
     check("transaction select box is a 44 px target", !!box && rect(box).width >= 44 && rect(box).height >= 44, box ? Math.round(rect(box).width) + "x" + Math.round(rect(box).height) : "none");
     if (phone) {
       const st = Math.round(rect(q(".topbar")).height);
       check("super-admin header is one row too", st <= 64, st + "px");
     }
     await go("portfolio");
-    const tiles = Array.prototype.find.call(document.querySelectorAll("#content .grid"), g => g.querySelector(":scope > .kpi"));
+    const tiles = Array.prototype.find.call(document.querySelectorAll("#content .grid"), g => g.querySelector(":scope > .kpi")) || q("#content .office-sums");
     const cols = tiles ? getComputedStyle(tiles).gridTemplateColumns.split(" ").filter(Boolean).length : 0;
     check(phone ? "stat tiles sit two per row on a phone" : "stat tiles sit in a row on desktop", phone ? cols === 2 : cols >= 2, cols + " columns");
 
     /* ---- Phase 6 ---- */
     /* 7) wide tables become cards on a phone and stay tables on desktop */
-    await go("portal");
+    await go("pms");
+    q('[data-pmtab="payments"]').click(); await wait(500);
     const wide = q("#content .table-wrap table.tbl-stack");
     check("wide tables are marked for the card layout", !!wide);
     if (wide) {
@@ -174,35 +174,34 @@ async function go(view) {
     }
     check("offline banner hidden while online", !shown(q("#offline-banner")));
 
-    /* 8) agent: bottom tab bar, Today home, Back gesture, filter chips */
+    /* 8) agent: bottom bar, Today, Back gesture, filter chips (tests/office_shell_e2e.js checks what is in the bar) */
     await login("agent");
     await go("dashboard");
     const tabs = Array.prototype.slice.call(document.querySelectorAll("#tabbar .tabbar-item"));
     if (phone) {
-      check("bottom tab bar shows for agents", shown(q("#tabbar")) && tabs.map(t => t.textContent.trim()).join(",") === "Home,Leads,Listings,Deals,More", tabs.map(t => t.textContent.trim()).join(","));
-      check("tab bar marks the current screen", !!q('#tabbar [data-tab-view="dashboard"][aria-current="page"]'));
-      check("tab bar buttons are large touch targets", tabs.every(t => rect(t).height >= 48), tabs.map(t => Math.round(rect(t).height)).join(","));
-      check("menu button gives way to the More tab", !shown(q("#menu-btn")));
+      check("bottom bar marks the current area", shown(q("#tabbar")) && !!q('#tabbar [data-office-go="today"][aria-current="page"]'), q("#tabbar").textContent);
+      check("bottom bar buttons are large touch targets", tabs.length === 5 && tabs.every(t => rect(t).height >= 48), tabs.map(t => Math.round(rect(t).height)).join(","));
+      check("menu button gives way to More", !shown(q("#menu-btn")));
       q("#tabbar [data-tab-more]").click(); await wait(200);
-      check("More tab opens the drawer", q("#sidebar").classList.contains("open") && q("#tabbar [data-tab-more]").getAttribute("aria-expanded") === "true");
+      check("More opens the drawer", q("#sidebar").classList.contains("open") && q("#tabbar [data-tab-more]").getAttribute("aria-expanded") === "true");
       q("#sidebar").classList.remove("open"); await wait(150);
     } else {
-      check("no bottom tab bar on desktop", !shown(q("#tabbar")));
+      check("no bottom bar on desktop", !shown(q("#tabbar")));
     }
-    check("agent home starts with today's work", /Today/.test((q("#content h1") || {}).textContent || "") && /Follow-ups due/.test(q("#content").textContent) && /New leads/.test(q("#content").textContent));
+    check("an agent starts from Today", /Today/.test((q("#content h1") || {}).textContent || "") && !!q(".office-today"));
     if (phone) {
-      q('#tabbar [data-tab-view="leads"]').click();
-      await until(() => q(".lead-card"));
+      q('#tabbar [data-office-go="leads"]').click();
+      await until(() => q(".office-row"));
       history.back();
-      await until(() => q(".today-hero"), 40);
-      check("Back returns to the previous screen", !!q(".today-hero") && /Dashboard/.test(q("#topbar-title").textContent), q("#topbar-title").textContent);
+      await until(() => q(".office-today"), 40);
+      check("Back returns to the previous screen", !!q(".office-today") && q("#topbar-title").textContent === "Today", q("#topbar-title").textContent);
       history.forward();
-      await until(() => q(".lead-card"), 40);
+      await until(() => q(".office-row"), 40);
       const typeSel = q("#lf-type");
       typeSel.value = typeSel.options[1].value; typeSel.dispatchEvent(new Event("change", { bubbles: true }));
       await until(() => q(".filter-chip"));
       const chip = q(".filter-chip");
-      check("an active filter shows as a chip while filters are folded", shown(chip) && /Lead type/.test(chip.textContent), chip ? chip.textContent : "none");
+      check("an active filter shows as a chip while filters are folded", shown(chip) && /Kind of lead/.test(chip.textContent), chip ? chip.textContent : "none");
       if (chip) chip.click();
       await until(() => !q(".filter-chip"));
       check("the chip removes its filter", !q(".filter-chip") && q("#lf-type").value === "");

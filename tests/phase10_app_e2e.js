@@ -11,7 +11,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     q("#auth-role").value = "super-admin";
     q("#auth-test").click(); await wait(700);
-    q('#nav [data-view="leads"]').click(); await wait(900);
+    window.__ESREALTY_GO('leads'); await wait(900);
     const H = window.__ESREALTY_TEST_HELPERS, S = H.getState();
     const base = S.leads.find(l => l.phone) || S.leads[0];
     chk("demo leads exist", !!base && S.leads.length >= 2, String(S.leads.length));
@@ -26,9 +26,9 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     const twin = { id: "lead-twin-test", ref: "L-TWIN", name: (base.name || "Same") + " (again)", phone: (function () { const d = String(base.phone).replace(/\D/g, "").replace(/^63/, "").replace(/^0/, ""); return "0" + d.slice(0, 3) + "-" + d.slice(3); })(), email: "", source: "website", status: "new", type: base.type || "buyer",
       createdAt: new Date().toISOString(), activity: [{ date: new Date().toISOString(), text: "Lead created" }], notes: "Asked about parking", createdBy: base.createdBy || "", assignedTo: base.assignedTo || "" };
     S.leads.push(twin);
-    q('#nav [data-view="leads"]').click(); await wait(700);
+    window.__ESREALTY_GO('leads'); await wait(700);
     chk("the CRM finds the pair", H.leadDuplicateGroups().some(g => g.some(x => x.id === twin.id) && g.some(x => x.id === base.id)), JSON.stringify(H.leadDuplicateGroups().map(g => g.map(x => x.id))));
-    chk("the leads page says so", !!q("[data-lead-dup-summary]") && /share a phone number or email/.test(q("[data-lead-dup-summary]").textContent));
+    chk("the leads page says so", !!q("[data-lead-dup-summary]") && /in the list more than once/.test(q("[data-lead-dup-summary]").textContent));
     q('[data-lead-open="' + twin.id + '"]').click(); await wait(700);
     const ban = q("[data-lead-dup-banner]");
     chk("the lead shows who it may be the same as", !!ban && ban.textContent.indexOf(base.name) !== -1, ban ? ban.textContent.slice(0, 120) : "none");

@@ -13,9 +13,7 @@
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     document.querySelector("#auth-role").value="super-admin";
     document.querySelector("#auth-test").click(); await wait(500);
-    document.querySelector('[data-view="listings"]').click(); await wait(650);
-    checks.push({name:"attr filters render", ok:!!document.querySelector("#ls-furnishing")&&!!document.querySelector("#ls-pet")&&!!document.querySelector("#ls-balcony")&&!!document.querySelector("#ls-drop"), detail:""});
-    checks.push({name:"export btn", ok:!!document.querySelector("[data-ls-export]"), detail:""});
+    window.__ESREALTY_GO('listings'); await wait(650);
     // CREATE with attrs
     document.querySelector("[data-ls-new]").click(); await wait(400);
     setv("#ls-title","Condo Makati Ave");
@@ -26,6 +24,8 @@
     html=document.querySelector("#content").innerHTML;
     checks.push({name:"listing created", ok:/Condo Makati Ave/.test(html), detail:""});
     checks.push({name:"attr chips", ok:/Semi-Furn|Pets OK|Balcony/.test(html), detail:""});
+    checks.push({name:"attr filters render", ok:!!document.querySelector("#ls-furnishing")&&!!document.querySelector("#ls-pet")&&!!document.querySelector("#ls-balcony")&&!!document.querySelector("#ls-drop"), detail:""});
+    checks.push({name:"export btn", ok:!!document.querySelector("[data-ls-export]"), detail:""});
     // PRICE DROP via edit
     var card=Array.from(document.querySelectorAll("[data-ls-open]")).find(function(c){return /Condo Makati Ave/.test(c.textContent);});
     if(card) card.click(); await wait(450);
@@ -34,7 +34,7 @@
       setv("#ls-price","7200000");
       saveModal(); await wait(700); }
     html=document.querySelector("#content").innerHTML;
-    checks.push({name:"drop chip", ok:/Reduced from|▼/.test(html), detail:(html.match(/▼ [^<]*/)||["none"])[0]});
+    checks.push({name:"drop chip", ok:/was ₱/.test(html), detail:(html.match(/was ₱[^<]*/)||["none"])[0]});
     // Back to grid for CSV
     var backB=Array.from(document.querySelectorAll("#content button")).find(function(b){return /Back to listings/i.test(b.textContent);});
     log.push("backBtn="+(!!backB));

@@ -32,7 +32,7 @@
   function timeLeft(order, nowMs) {
     if (!order || !order.ready_by || ["paid", "preparing"].indexOf(order.status) === -1) return { text: "", late: false };
     var mins = Math.round((new Date(order.ready_by).getTime() - nowMs) / 60000), late = mins < 0, m = Math.abs(mins);
-    var words = m >= 120 ? Math.round(m / 60) + " hours" : m >= 60 ? "1 hour " + (m - 60) + " min" : m + " min";
+    var words = m >= 120 ? Math.round(m / 60) + " hours" : m >= 60 ? "1 hour" + (m > 60 ? " " + (m - 60) + " min" : "") : m + " min";
     return { text: late ? "Late by " + words : words + " left", late: late };
   }
 
@@ -192,41 +192,49 @@
   }
 
   function listHtml() {
-    if (listError) return '<div class="card card-pad"><h3>Report orders</h3><p class="mt-8">' + esc(listError) + '</p><p class="dim tiny mt-8">This view needs migration 0024 applied and the report-order function deployed.</p><button type="button" class="btn btn-sm mt-16" data-ro-reload>Try again</button></div>';
-    if (!list) return '<div class="card card-pad" role="status">Loading the report orders\u2026</div>';
+    if (listError) return { below: "", list: '<div class="office-clear"><b>The orders could not be loaded</b><span>' + esc(listError) + '</span><button type="button" class="btn btn-ghost" data-ro-reload>Try again</button></div>' };
+    if (!list) return { below: "", list: '<div class="card card-pad" role="status">Loading the report orders\u2026</div>' };
     var s = list.settings || {}, totals = funnelTotals(list.funnel), orders = sortQueue(list.orders || []);
     var due = orders.filter(function (o) { return o.status === "paid" || o.status === "preparing"; });
-    var html = '<div class="card card-pad mb-24"><div class="row spread"><div><h3>Location Business Report orders</h3><p class="dim mt-8">Paid orders are due at the time shown. Start an order, load the finished report, check it, then publish.</p></div>' +
-      '<span class="badge ' + (s.enabled ? "green" : "gold") + '">' + (s.enabled ? "Open to the public" : "Switched off") + '</span></div>' +
-      '<p class="mt-16" style="display:flex;flex-wrap:wrap;gap:8px">' + ready(list.payments_ready, "PayMongo key set", "No PayMongo key") + ready(list.webhook_ready, "Webhook secret set", "No webhook secret") + ready(list.email_ready, "Email notices on", "No email service") + ready(list.sms_ready, "SMS notices on", "No SMS service") + ready(list.google_ready, "Google Maps list on", "Google Maps list off") + '</p>' +
-      (list.google_key ? '<p class="mt-16"><button type="button" class="btn btn-sm" data-ro-google>Try the Google list</button></p>' : "") +
-      (!list.email_ready && !list.sms_ready ? '<p class="dim tiny mt-8">With no email or SMS service the customer still sees the link on screen after paying. Use \u201cGet the customer\u2019s link\u201d on an order to send it by hand.</p>' : "") + '</div>';
-    html += '<div class="ls-stat-row mb-24">' + stat("Due now", due.length) + stat("Customer waits for an answer", orders.filter(function (o) { return (o.asks || []).length || refundFailed(o); }).length) + FUNNEL.map(function (f) { return stat(f[1] + ", 30 days", totals[f[0]] || 0); }).join("") + '</div>';
-    html += '<div class="card card-pad mb-24"><h3>Queue</h3>';
-    if (!orders.length) html += '<p class="dim mt-8">No orders yet. When the page is off you can place a test order yourself: open the public site while signed in and go to #/location-report.</p>';
+    var waits = orders.filter(function (o) { return (o.asks || []).length || refundFailed(o); }).length;
+    var says = [due.length ? due.length + (due.length === 1 ? " report is due" : " reports are due") : "No report is due", waits ? waits + (waits === 1 ? " customer waits" : " customers wait") + " for an answer" : ""].filter(Boolean).join(", ") + ".";
+    var html = '<p class="office-tags"><span class="badge ' + (s.enabled ? "green" : "gold") + '">' + (s.enabled ? "Open to the public" : "The page is switched off") + '</span><span>' + esc(says) + '</span></p>';
+    if (!orders.length) html += '<div class="office-clear"><b>No orders yet</b><span>While the page is off you can place a test order yourself: stay signed in, open the public site and go to #/location-report.</span></div>';
     else {
-      html += '<div class="table-wrap mt-8"><table class="data"><tr><th>Order</th><th>Status</th><th>Due</th><th>Place</th><th>Question</th><th>Paid</th><th></th></tr>';
-      orders.forEach(function (o) {
-        var t = timeLeft(o, Date.now());
-        html += '<tr><td><b>' + esc(o.order_no) + '</b></td><td>' + badge(o) + askBadges(o) + (quickMissing(o, Date.now()) ? '<br><span class="dim tiny">No quick report yet</span>' : "") + '</td><td>' + (t.text ? '<span' + (t.late ? ' style="color:var(--red);font-weight:700"' : "") + '>' + esc(t.text) + '</span><br><span class="dim tiny">' + esc(manila(o.ready_by)) + '</span>' : esc(o.delivered_at ? "Sent " + manila(o.delivered_at) : "")) + '</td><td>' + esc(placeText(o)) + '</td><td>' + esc(question(o)) + '</td><td>' + esc(o.paid_at ? manila(o.paid_at) : "") + '</td><td><button type="button" class="btn btn-sm" data-ro-open="' + esc(o.id) + '">Open</button></td></tr>';
-      });
-      html += '</table></div>';
+      var groups = [["To do", []], ["Not paid yet", []], ["Finished", []]];
+      orders.forEach(function (o) { groups[o.status === "paid" || o.status === "preparing" || refundFailed(o) || (o.asks || []).length ? 0 : o.status === "awaiting_payment" ? 1 : 2][1].push(o); });
+      html += groups.map(function (g) { return g[1].length ? '<section class="office-rows"><h2>' + g[0] + ' <span>' + g[1].length + '</span></h2><ul>' + g[1].map(rowHtml).join("") + '</ul></section>' : ""; }).join("");
     }
-    html += '</div>' + settingsCard(s);
-    return html;
+    var setup = '<p>What works now:</p><p class="mt-8" style="display:flex;flex-wrap:wrap;gap:8px">' + ready(list.payments_ready, "PayMongo key set", "No PayMongo key") + ready(list.webhook_ready, "Webhook secret set", "No webhook secret") + ready(list.email_ready, "Email notices on", "No email service") + ready(list.sms_ready, "SMS notices on", "No SMS service") + ready(list.google_ready, "Google Maps list on", "Google Maps list off") + '</p>' +
+      (list.google_key ? '<p class="mt-16"><button type="button" class="btn btn-ghost" data-ro-google>Try the Google list</button></p>' : "") +
+      (!list.email_ready && !list.sms_ready ? '<p class="dim mt-8">With no email or SMS service the customer still sees the link on screen after paying. Use \u201cGet the customer\u2019s link\u201d on an order to send it by hand.</p>' : "");
+    return { list: html, below: fold("visits", "Visits to the page, last 30 days", '<div class="ls-stat-row">' + FUNNEL.map(function (f) { return stat(f[1], totals[f[0]] || 0); }).join("") + '</div>') + fold("setup", "Prices, settings and connections", setup + '<div class="mt-16">' + settingsCard(s) + '</div>') };
   }
+  function rowHtml(o) {
+    var t = timeLeft(o, Date.now()), flags = waitsFor(o).concat(refundFailed(o) ? ["Refund did not arrive"] : [], quickMissing(o, Date.now()) ? ["No quick report yet"] : []);
+    return '<li class="office-row' + (o.id === openId ? " on" : "") + '"><button type="button" class="office-row-open" data-ro-open="' + esc(o.id) + '"' + (o.id === openId ? ' aria-current="true"' : "") + '><span class="office-row-top"><b>' + esc(placeText(o)) + '</b><span' + (t.late ? ' class="office-row-flag late"' : "") + '>' + esc(t.text || (o.delivered_at ? "Sent " + manila(o.delivered_at) : "")) + '</span></span>' +
+      '<span class="office-row-sub">' + esc(question(o)) + '</span><span class="office-row-sub">' + esc(o.order_no) + ', ' + esc(String(STATUS[o.status] || o.status).toLowerCase()) + '</span>' + (flags.length ? '<span class="office-row-flag late">' + esc(flags.join(", ")) + '</span>' : "") + '</button></li>';
+  }
+  /* Parts that open and close. What a person opened stays open when the page is drawn again. */
+  var folds = {};
+  function fold(key, title, html, open) { return html ? '<details class="office-fold" data-ro-fold="' + key + '"' + ((key in folds ? folds[key] : open) ? " open" : "") + '><summary><span>' + esc(title) + '</span></summary>' + html + '</details>' : ""; }
 
   function detailHtml() {
     if (!one) return '<div class="card card-pad" role="status">Loading the order\u2026</div>';
     var o = one.order, t = timeLeft(o, Date.now()), paidWork = o.status === "paid" || o.status === "preparing", canReport = paidWork || o.status === "ready";
-    var kv = function (k, v) { return v ? '<tr><td class="dim">' + esc(k) + '</td><td>' + v + '</td></tr>' : ""; };
+    var kv = function (k, v) { return v ? '<div><dt>' + esc(k) + '</dt><dd>' + v + '</dd></div>' : ""; };
     var pairs = function (obj) { return Object.keys(obj || {}).filter(function (k) { return obj[k] !== "" && obj[k] != null; }).map(function (k) { return esc(k) + ": " + esc(Array.isArray(obj[k]) ? obj[k].join(", ") : obj[k]); }).join("<br>"); };
-    var html = '<button type="button" class="btn btn-ghost btn-sm mb-16" data-ro-back>Back to the queue</button>' +
-      '<div class="card card-pad mb-24"><div class="row spread"><h3>' + esc(o.order_no) + '</h3>' + badge(o) + '</div>' +
-      ((o.asks || []).length ? '<div class="mt-8" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">' + askBadges(o) + '<button type="button" class="btn btn-sm" data-ro-answered>Mark as answered</button></div>' : "") +
-      (quickMissing(o, Date.now()) ? '<p class="mt-8">No quick report after half an hour. Look at the run called \u201cLocation report - quick report\u201d on GitHub, or prepare this one by hand.</p>' : "") +
-      (t.text ? '<p class="mt-8"' + (t.late ? ' style="color:var(--red);font-weight:700"' : "") + '>' + esc(t.text) + ', due ' + esc(manila(o.ready_by)) + '</p>' : "") +
-      '<div class="table-wrap mt-16"><table class="data">' +
+    var next = refundFailed(o) ? ["The refund did not arrive", "Send it again below, under Invoice and refund."] : o.status === "paid" ? ["Start the report", "The customer paid and reads the quick report until yours is ready."] : o.status === "preparing" ? ["Load the checked report and publish it", "The steps are below."] : o.status === "ready" ? ["Nothing to do", "The customer has the report."] : o.status === "awaiting_payment" ? ["Wait for the payment", "Nothing to prepare yet."] : ["Nothing to do", "This order is closed."];
+    var html = '<button type="button" class="btn btn-ghost office-back" data-ro-back>Back to the orders</button>' +
+      '<div class="office-item-head"><div><h2>' + esc(placeText(o)) + '</h2><p>' + esc(o.order_no) + '</p></div>' + badge(o) + '</div>' +
+      '<div class="office-next"><span>Next step</span><b>' + esc((o.asks || []).length ? "Answer the customer" : next[0]) + '</b><p>' + ((o.asks || []).length ? askBadges(o) : esc(next[1])) + '</p>' +
+      (t.text ? '<p class="office-row-flag' + (t.late ? " late" : "") + '">' + esc(t.text) + ', due ' + esc(manila(o.ready_by)) + '</p>' : "") +
+      (quickMissing(o, Date.now()) ? '<p>No quick report after half an hour. Look at the run called \u201cLocation report - quick report\u201d on GitHub, or prepare this one by hand.</p>' : "") +
+      '<div class="office-buttons">' + ((o.asks || []).length ? '<button type="button" class="btn btn-ghost" data-ro-answered>Mark as answered</button>' : "") +
+      (o.status === "paid" ? '<button type="button" class="btn btn-primary" data-ro-start>Start work on it</button>' : "") +
+      (canReport ? '<button type="button" class="btn btn-ghost" data-ro-maker>Download the file for the report maker</button>' : "") +
+      (o.status !== "awaiting_payment" && o.status !== "expired" ? '<button type="button" class="btn btn-ghost" data-ro-link>Get the customer\u2019s link</button>' : "") + '</div>' +
+      '<p data-ro-link-out role="status" style="overflow-wrap:anywhere"></p></div>' + fold("order", "About the order", '<dl class="office-facts">' +
       kv("Spot", esc(placeText(o)) + ' <a href="https://www.google.com/maps?q=' + encodeURIComponent(o.lat + "," + o.lon) + '" target="_blank" rel="noopener">Open in Google Maps</a>') +
       kv("Pin", esc(o.lat + ", " + o.lon) + (o.pin_changes ? " (changed once by the customer)" : "")) +
       kv("Question", esc(question(o))) + kv("About the lot", pairs(o.lot)) + kv("Extra answers", pairs(o.facts)) + kv("Shops, the customer says", (o.shops || []).map(function (x) { return esc(x.name) + ": " + (x.state === "new" ? "missing from the map" + (x.kind ? " (" + esc(x.kind) + ")" : "") : esc(x.state)); }).join("<br>")) + kv("Follow-up question", esc(o.question || "")) +
@@ -236,16 +244,11 @@
       kv("Paid", o.paid_at ? esc(peso(o.price_centavos) + " on " + manila(o.paid_at) + (o.payment_method ? " by " + o.payment_method : "")) : "") +
       kv("Quick report", o.quick_at ? esc("Shown to the customer since " + manila(o.quick_at) + ", marked as not yet checked") : o.quick_note ? esc("Not made: " + o.quick_note + ". Prepare this one by hand.") : "") +
       kv("Delivered", o.delivered_at ? esc(manila(o.delivered_at) + ", version " + o.report_version + (o.first_opened_at ? ", opened " + manila(o.first_opened_at) : ", not opened yet")) : "") +
-      kv("Rating", o.rating ? esc(o.rating + " of 5") : "") + kv("Refund", o.refunded_at ? esc(manila(o.refunded_at) + ": " + (o.refund_reason || "") + (REFUND[o.refund_state] ? ". The money: " + REFUND[o.refund_state] : "")) + (o.refund_state === "claim" && o.refund_link ? '<br><a href="' + esc(o.refund_link) + '" target="_blank" rel="noopener">The customer\u2019s refund link</a>, if you need to send it by hand' : "") : "") + '</table></div>' +
-      '<div class="mt-16" style="display:flex;flex-wrap:wrap;gap:8px">' +
-      (o.status === "paid" ? '<button type="button" class="btn btn-primary btn-sm" data-ro-start>Start work on it</button>' : "") +
-      (canReport ? '<button type="button" class="btn btn-sm" data-ro-maker>Download the file for the report maker</button>' : "") +
-      (o.status !== "awaiting_payment" && o.status !== "expired" ? '<button type="button" class="btn btn-sm" data-ro-link>Get the customer\u2019s link</button>' : "") + '</div>' +
-      '<p class="mt-8" data-ro-link-out role="status" style="overflow-wrap:anywhere"></p></div>';
+      kv("Rating", o.rating ? esc(o.rating + " of 5") : "") + kv("Refund", o.refunded_at ? esc(manila(o.refunded_at) + ": " + (o.refund_reason || "") + (REFUND[o.refund_state] ? ". The money: " + REFUND[o.refund_state] : "")) + (o.refund_state === "claim" && o.refund_link ? '<br><a href="' + esc(o.refund_link) + '" target="_blank" rel="noopener">The customer\u2019s refund link</a>, if you need to send it by hand' : "") : "") + '</dl>', true);
 
-    if (canReport) html += aiHtml(o) + shopsHtml(o);
+    if (canReport) html += fold("ai", "What the AI check marked", aiHtml(o)) + fold("shops", "Shops to check", shopsHtml(o));
     if (canReport) {
-      html += '<div class="card card-pad mb-24"><h3>' + (o.status === "ready" ? "Publish a corrected report" : "Load the finished report") + '</h3>' +
+      html += fold("load", o.status === "ready" ? "Publish a corrected report" : "Load the finished report", '<div>' +
         '<p class="dim mt-8">Choose report.json or paste it below. The program checks its shape and refuses any figure in a sentence that the calculator did not produce.</p>' +
         (o.quick_report && o.status !== "ready" ? '<p class="mt-8"><button type="button" class="btn btn-sm" data-ro-from-quick>Start from the quick report</button> <span class="dim tiny">The customer is reading it now. Check it against Google Maps, correct the sentences, then publish.</span></p>' : "") +
         '<input type="file" class="mt-8" accept=".json,application/json" data-ro-file aria-label="Report file">' +
@@ -253,15 +256,15 @@
         '<div class="mt-8" style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" class="btn btn-sm" data-ro-check>Check the report</button>' +
         '<button type="button" class="btn btn-sm" data-ro-preview' + (checked && checked.ok ? "" : " disabled") + '>Preview as the customer sees it</button>' +
         '<button type="button" class="btn btn-primary btn-sm" data-ro-publish' + (checked && checked.ok ? "" : " disabled") + '>' + (o.status === "ready" ? "Publish the correction" : "Publish and tell the customer") + '</button></div>' +
-        '<div class="mt-8" data-ro-check-out role="status">' + checkHtml() + '</div><div data-ro-preview-out></div></div>';
+        '<div class="mt-8" data-ro-check-out role="status">' + checkHtml() + '</div><div data-ro-preview-out></div></div>', o.status === "preparing");
     }
-    html += '<div class="card card-pad mb-24"><h3>Invoice and refund</h3><div class="grid grid-2 mt-8">' +
+    html += fold("money", "Invoice and refund", '<div class="grid grid-2 mt-8">' +
       '<div class="field"><label for="ro-invoice">Invoice or receipt number</label><input class="input" id="ro-invoice" maxlength="60" value="' + esc(o.invoice_no || "") + '"><button type="button" class="btn btn-sm mt-8" data-ro-invoice>Save the number</button></div>' +
       (canReport || refundFailed(o) ? '<div class="field"><label for="ro-refund">' + (refundFailed(o) ? "Send the refund again: reason" : "Reason for a full refund of " + esc(peso(o.price_centavos))) + '</label><input class="input" id="ro-refund" maxlength="400" value="' + esc(refundWhy) + '" placeholder="for example: data too thin for this spot">' +
         '<label class="row mt-8" style="gap:8px;align-items:center;min-height:44px"><input type="checkbox" id="ro-refund-sure"> <span>Yes, send the money back now. This cannot be undone.</span></label><button type="button" class="btn btn-sm mt-8" data-ro-refund>Refund the customer</button>' +
         (byHand ? '<div class="mt-16" role="alert"><p><b>' + esc(byHand) + '</b></p><p class="dim mt-8">You can also send the money back yourself, in the PayMongo dashboard or by bank transfer, and only record it here. The customer is told that the money was sent.</p><button type="button" class="btn btn-sm mt-8" data-ro-byhand>I sent it back by hand</button></div>' : "") + '</div>' : "") +
-      '</div></div>';
-    html += '<div class="card card-pad"><h3>What happened</h3>' + ((one.events || []).length ? '<div class="table-wrap mt-8"><table class="data">' + one.events.map(function (e) { return '<tr><td class="dim">' + esc(manila(e.created_at)) + '</td><td>' + esc(String(e.kind).replace(/_/g, " ")) + '</td><td class="dim tiny">' + esc(e.detail && Object.keys(e.detail).length ? JSON.stringify(e.detail).slice(0, 200) : "") + '</td></tr>'; }).join("") + '</table></div>' : '<p class="dim mt-8">Nothing yet.</p>') + '</div>';
+      '</div>', refundFailed(o) || !!byHand);
+    html += fold("history", "What happened", ((one.events || []).length ? '<div class="table-wrap mt-8"><table class="data">' + one.events.map(function (e) { return '<tr><td class="dim">' + esc(manila(e.created_at)) + '</td><td>' + esc(String(e.kind).replace(/_/g, " ")) + '</td><td class="dim tiny">' + esc(e.detail && Object.keys(e.detail).length ? JSON.stringify(e.detail).slice(0, 200) : "") + '</td></tr>'; }).join("") + '</table></div>' : '<p class="dim mt-8">Nothing yet.</p>'));
     return html;
   }
   /* What the AI check left out of the counts and what it doubts (tools/location/claude_check.js), for a person to check. */
@@ -270,7 +273,7 @@
   function aiHtml(o) {
     var ai = ((o.quick_report || {}).about || {}).ai; if (!ai) return "";
     var out = ai.left_out || [], doubts = ai.doubts || [];
-    return '<div class="card card-pad mb-24"><h3>What the AI check marked</h3><p class="dim mt-8">Claude read ' + esc(ai.read) + ' shop names of the quick report. ' + (out.length ? "These entries are not in its counts. If one belongs there, correct the count before you publish." : "It left none out.") + '</p>' +
+    return '<div><p class="dim">Claude read ' + esc(ai.read) + ' shop names of the quick report. ' + (out.length ? "These entries are not in its counts. If one belongs there, correct the count before you publish." : "It left none out.") + '</p>' +
       (out.length ? '<div class="table-wrap mt-8"><table class="data"><tr><th>Shop</th><th>Left out of</th><th>Why</th></tr>' + out.map(function (x) { return '<tr><td>' + esc(x.name) + '</td><td>' + esc(x.kind) + '</td><td>' + esc(AI_WHY[x.why] || x.why) + '</td></tr>'; }).join("") + '</table></div>' : "") +
       (doubts.length ? '<h4 class="mt-16">Doubts about the first businesses</h4><ul class="mt-8">' + doubts.map(function (x) { return '<li><b>' + esc(x.name) + '</b>: ' + esc(AI_DOUBT[x.why] || x.why) + '</li>'; }).join("") + '</ul>' : "") + '</div>';
   }
@@ -282,10 +285,10 @@
     if (!rows.length) return "";
     var link = function (x) { var q = encodeURIComponent([x.name, area].filter(Boolean).join(", ")); return '<a href="https://www.google.com/maps/search/?api=1&query=' + q + '" target="_blank" rel="noopener">Google Maps</a>, <a href="https://www.facebook.com/search/pages/?q=' + encodeURIComponent([x.name, p.town].filter(Boolean).join(" ")) + '" target="_blank" rel="noopener">Facebook</a>'; };
     var pick = function (x) { return '<select class="input" data-ro-shop="' + esc(x.id) + '" aria-label="' + esc(x.name) + '" style="min-height:44px">' + [["", "Not checked"], ["open", "Open"], ["closed", "Closed"]].map(function (s) { return '<option value="' + s[0] + '"' + (x.state === s[0] ? " selected" : "") + '>' + s[1] + '</option>'; }).join("") + '</select>'; };
-    return '<div class="card card-pad mb-24"><h3>Shops to check</h3><p class="dim mt-8">Maps are slow to drop a closed shop. Call, look at the page or go there, then mark what you found. Google Maps and Facebook are for looking only: do not copy their text, photos or ratings into the report.</p>' +
+    return '<div><p class="dim">Maps are slow to drop a closed shop. Call, look at the page or go there, then mark what you found. Google Maps and Facebook are for looking only: do not copy their text, photos or ratings into the report.</p>' +
       '<div class="table-wrap mt-8"><table class="data"><tr><th>Shop</th><th>Away</th><th>Customer says</th><th>Look it up</th><th>What you found</th></tr>' +
       rows.map(function (x) { return '<tr><td><b>' + esc(x.name) + '</b><br><span class="dim tiny">' + esc(x.kind) + '</span></td><td>' + esc(Math.round(Number(x.km) * 1000)) + ' m</td><td>' + esc(x.said ? x.said.charAt(0).toUpperCase() + x.said.slice(1) : "") + '</td><td>' + link(x) + '</td><td>' + pick(x) + (x.on ? '<br><span class="dim tiny">checked ' + esc(x.on) + '</span>' : "") + '</td></tr>'; }).join("") + '</table></div>' +
-      '<div class="mt-16" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><label for="ro-how">How did you check?</label><select class="input" id="ro-how" style="min-height:44px;width:auto"><option value="visit">Went there</option><option value="call">Called</option><option value="page">Looked at its page</option><option value="map">Looked at Google Maps</option></select><button type="button" class="btn btn-primary btn-sm" data-ro-shops>Save what I found</button></div></div>';
+      '<div class="mt-16" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><label for="ro-how">How did you check?</label><select class="input" id="ro-how" style="min-height:44px;width:auto"><option value="visit">Went there</option><option value="call">Called</option><option value="page">Looked at its page</option><option value="map">Looked at Google Maps</option></select><button type="button" class="btn btn-ghost" data-ro-shops>Save what I found</button></div></div>';
   }
   function checkHtml() {
     if (!checked) return "";
@@ -295,7 +298,9 @@
 
   function draw() {
     if (!alive()) return;
-    el.innerHTML = openId ? detailHtml() : listHtml();
+    var side = el.querySelector(".office-list"), top = side ? side.scrollTop : 0, page = listHtml();
+    el.innerHTML = '<div class="office-clients">' + (openId ? '<div class="office-split has-pick"><div class="office-list">' + page.list + '</div><section class="office-item" aria-label="The order">' + detailHtml() + '</section></div>' : page.list + '<div class="office-below">' + page.below + '</div>') + '</div>';
+    if (openId) el.querySelector(".office-list").scrollTop = top;
     var box = el.querySelector("[data-ro-json]");
     if (box && draft) box.value = draft; // the pasted report survives a redraw
   }
@@ -438,7 +443,7 @@
       var next = host && host.querySelector("[data-ro-root]");
       if (!next) return;
       opts = options || {};
-      if (!hooked) { hooked = true; document.addEventListener("click", onClick); document.addEventListener("change", onChange); document.addEventListener("input", onInput); }
+      if (!hooked) { hooked = true; document.addEventListener("click", onClick); document.addEventListener("change", onChange); document.addEventListener("input", onInput); document.addEventListener("toggle", function (ev) { var k = ev.target && ev.target.getAttribute && ev.target.getAttribute("data-ro-fold"); if (k) folds[k] = ev.target.open; }, true); }
       el = next;
       if (openId && one) { draw(); return; }
       if (list || listError) draw();

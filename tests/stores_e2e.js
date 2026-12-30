@@ -7,7 +7,7 @@
     document.querySelector("#ms-stores-run").click();
     var poll=setInterval(function(){
       var r=document.querySelector("#ms-stores-results");
-      if(r && (r.querySelector("[data-sc-chain]") || r.querySelector(".notice-banner:not(#ms-stores-status .notice-banner)"))){
+      if(r && r.querySelector("[data-store-read],[data-stores-failed]")){
         clearInterval(poll); cb();
       }
     },400);
@@ -20,22 +20,20 @@
   }
   function chainRows(){ return document.querySelectorAll("#ms-stores-results [data-sc-chain]"); }
   function badgePairs(){
-    var t=document.querySelector("#ms-stores-results").textContent, arr=[];
-    t.replace(/([A-Za-z0-9'&. -]+) · (\d+) branches?/g, function(m,n,ct){ arr.push([n.trim(),parseInt(ct,10)]); });
-    return arr;
+    return Array.prototype.map.call(chainRows(), function(c){ return [c.getAttribute("data-sc-chain"), +c.getAttribute("data-branches")]; });
   }
   function visibleBranches(){
     return Array.prototype.filter.call(document.querySelectorAll("#ms-stores-results .ms-sc-branch"), function(b){ return b.style.display !== "none"; }).length;
   }
   function dirtyHintVisible(){
-    var r=document.querySelector("#ms-stores-results");
-    return !!r && /Location or filters changed/.test(r.textContent);
+    return !!document.querySelector('#ms-stores-results [data-stores-ask="changed"]');
   }
   try {
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     document.querySelector("#auth-role").value="super-admin";
     document.querySelector("#auth-test").click(); await wait(500);
-    document.querySelector('[data-view="market"]').click(); await wait(700);
+    window.__ESREALTY_GO('market'); await wait(700);
+    document.querySelector('[data-market-show="stores"]').click(); await wait(500);
     var card=document.querySelector("#ms-stores-card");
     checks.push({name:"store locator card present", ok:!!card, detail:card?"yes":"missing"});
     checks.push({name:"location cascade present", ok:!!document.querySelector("#ms-stores-region")&&!!document.querySelector("#ms-stores-province")&&!!document.querySelector("#ms-stores-city"), detail:""});
@@ -67,9 +65,8 @@
     var filteredVisible=visibleBranches();
     var matchText=document.querySelector("#ms-stores-match");
     checks.push({name:"filter narrows branch rows", ok:filteredVisible>0&&filteredVisible<totalVisible, detail:filteredVisible+"/"+totalVisible});
-    checks.push({name:"filter match count shown", ok:!!matchText&&/of \d+ branch rows match/.test(matchText.textContent), detail:matchText?matchText.textContent.replace(/[\u201C\u201D"]/g,"'"):""});
-    var clearBtn=document.querySelector("#ms-stores-qclear");
-    if(clearBtn) clearBtn.click();
+    checks.push({name:"filter match count shown", ok:!!matchText&&/^\d+ of \d+ branches$/.test(matchText.textContent), detail:matchText?matchText.textContent.replace(/[\u201C\u201D"]/g,"'"):""});
+    if(fq){ fq.value=""; fq.dispatchEvent(new Event("input",{bubbles:true})); }
     await wait(200);
     checks.push({name:"filter clear restores rows", ok:visibleBranches()===totalVisible, detail:visibleBranches()+"=="+totalVisible});
     // min branches 20 filters weaker chains (fresh input post-render)
@@ -95,8 +92,8 @@
         await wait(300);
         var r=document.querySelector("#ms-stores-results");
         if(r && r.querySelector("[data-sc-chain]")){ pdone=true; break; }
-        if(r && r.querySelector(".notice-banner.err")){ pdone=true; break; }
-        if(r && /No .* chain in OpenStreetMap/.test(r.textContent)){ await wait(300); break; }
+        if(r && r.querySelector("[data-stores-failed]")){ pdone=true; break; }
+        if(r && r.querySelector("[data-stores-none]")){ await wait(300); break; }
       }
     }
     await wait(400);
@@ -125,8 +122,8 @@
         await wait(300);
         var r2=document.querySelector("#ms-stores-results");
         if(r2 && r2.querySelector("[data-sc-chain]")){ pdone2=true; break; }
-        if(r2 && r2.querySelector(".notice-banner.err")){ pdone2=true; break; }
-        if(r2 && /No .* chain in OpenStreetMap/.test(r2.textContent)){ await wait(300); break; }
+        if(r2 && r2.querySelector("[data-stores-failed]")){ pdone2=true; break; }
+        if(r2 && r2.querySelector("[data-stores-none]")){ await wait(300); break; }
       }
     }
     await wait(400);

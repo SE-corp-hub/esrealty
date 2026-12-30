@@ -6,7 +6,8 @@
  * records in and does what a tap asks for. Page names here are only labels; the screens keep their
  * old names inside (data-view), so phone alerts, saved links and tests go on working.
  *
- * Super Admin, broker and agent get this menu. Everyone keeps "Use the old menu" for now.
+ * Super Admin, broker and agent get AREAS. A buyer, seller, owner or tenant gets a short menu of
+ * their own (OWN), without the Today list, the search and the Add button.
  *
  * UMD: the browser gets window.ESREALTY_OFFICE, Node gets the same object for the test. */
 (function (root, factory) {
@@ -33,52 +34,68 @@
       { id: "calendar", label: "Calendar", fil: "Kalendaryo", about: "Viewings, calls and meetings with your clients.", parts: [{ view: "leads", key: "leadMode", tabs: ["calendar"] }] },
       { id: "inquiries", label: "Inquiries", fil: "Mga tanong", about: "Questions people sent from a listing. Make each one a lead so nobody is forgotten.", parts: [{ view: "inquiries" }] },
       { id: "report-orders", label: "Report orders", fil: "Mga order ng report", about: "Location reports customers paid for, the one due soonest on top.", parts: [admin("report-orders")] },
-      { id: "scripts", label: "Sales scripts", fil: "Mga sales script", about: "What to say at each step of a sale.", parts: [{ view: "playbook" }] }
+      { id: "scripts", label: "Sales scripts", fil: "Mga sales script", words: "playbook", about: "What to say at each step of a sale.", parts: [{ view: "playbook" }] }
     ] },
     { id: "properties", label: "Properties", fil: "Mga ari-arian", icon: "home", pages: [
       { id: "listings", label: "Listings", fil: "Mga listing", about: "Homes and lots for sale or rent.", parts: [{ view: "listings", key: "lsTab", tabs: ["catalog"] }] },
       { id: "presell", label: "Pre-selling", fil: "Pre-selling", parts: [{ view: "presell" }] },
-      { id: "rentals", label: "Rentals", fil: "Mga paupahan", about: "Your rental units, tenants, leases, payments and repairs.", parts: [{ view: "pms" }] },
-      { id: "developers", label: "By developer", fil: "Ayon sa developer", about: "How many listings each developer has, and what is still for sale.", parts: [admin("inventory")] },
-      { id: "ads", label: "Ads", fil: "Mga ad", about: "Where each ad ran, what it cost and the leads it brought.", firstOnly: true, parts: [admin("ads"), { view: "listings", key: "lsTab", tabs: ["ads"] }] }
+      { id: "rentals", label: "Rentals", fil: "Mga paupahan", words: "property management pms leases tenants owners units maintenance expenses", about: "Your rental units, tenants, leases, payments and repairs.", parts: [{ view: "pms" }] },
+      { id: "developers", label: "By developer", fil: "Ayon sa developer", words: "inventory stock", about: "How many listings each developer has, and what is still for sale.", parts: [admin("inventory")] },
+      { id: "ads", label: "Ads", fil: "Mga ad", words: "adverts posts facebook lamudi tiktok sources funnel", about: "Where each ad ran, what it cost and the leads it brought.", firstOnly: true, parts: [admin("ads"), { view: "listings", key: "lsTab", tabs: ["ads"] }] }
     ] },
     { id: "money", label: "Money", fil: "Pera", icon: "dollar", pages: [
-      { id: "sales", label: "Sales", fil: "Mga benta", about: "Every sale from reservation to the final deed.", parts: [{ view: "transactions" }] },
-      { id: "commission", label: "Commission", fil: "Komisyon", about: "The commission on each sale and how it is shared.", parts: [admin("commission")] },
-      { id: "payouts", label: "Payouts", fil: "Mga bayad", about: "Commission to approve and pay out.", parts: [admin("payouts")] },
-      { id: "cobroke", label: "Co-broker deals", fil: "Mga co-broker", about: "Sales shared with another broker.", parts: [admin("cobroke")] },
-      { id: "investments", label: "My investments", fil: "Mga puhunan ko", about: "What you own, the cash behind it and what it earns.", parts: [{ view: "portfolio" }] }
+      { id: "sales", label: "Sales", fil: "Mga benta", words: "transactions deals reservation", about: "Every sale from reservation to the final deed.", parts: [{ view: "transactions" }] },
+      { id: "commission", label: "Commission", fil: "Komisyon", words: "payouts splits statement", about: "Who gets what from each closed sale, and what is still to approve or pay.", firstOnly: true, parts: [admin("commission"), admin("payouts")] },
+      { id: "cobroke", label: "Co-broker deals", fil: "Mga co-broker", words: "co-broke share", about: "Sales shared with another broker.", parts: [admin("cobroke")] },
+      { id: "investments", label: "My investments", fil: "Mga puhunan ko", words: "portfolio cash flow receipts building", about: "What you own, the cash behind it and what it earns.", parts: [{ view: "portfolio" }] }
     ] },
     { id: "tools", label: "Tools", fil: "Mga gamit", icon: "scale", pages: [
-      { id: "value-guide", label: "Value Guide", fil: "Gabay sa halaga", parts: [{ view: "value-guide" }] },
-      { id: "appraisal", label: "Appraisal", fil: "Pagtatasa", parts: [{ view: "appraisal" }] },
-      { id: "market", label: "Market search", fil: "Hanap sa merkado", parts: [{ view: "market" }] },
-      { id: "loan", label: "Loan calculator", fil: "Kalkulador ng utang", parts: [{ view: "financing" }] },
-      { id: "invest", label: "Investment check", fil: "Suri ng puhunan", parts: [
+      { id: "value-guide", label: "Value Guide", fil: "Gabay sa halaga", about: "A quick price for a lot or home in Batangas.", parts: [{ view: "value-guide" }] },
+      { id: "appraisal", label: "Appraisal", fil: "Pagtatasa", about: "A full valuation report, one step at a time.", parts: [{ view: "appraisal" }] },
+      { id: "market", label: "Market search", fil: "Hanap sa merkado", words: "portal scan facebook dotproperty stores price index sqm", about: "What others ask, which stores are near, and the price a square metre.", parts: [{ view: "market" }] },
+      { id: "loan", label: "Loan calculator", fil: "Kalkulador ng utang", words: "financing mortgage pag-ibig closing cost tax", about: "What a buyer pays each month, and the taxes of a sale.", parts: [{ view: "financing" }] },
+      { id: "invest", label: "Investment check", fil: "Suri ng puhunan", words: "feasibility deal assistant ask report", about: "Will this property earn? Put in the numbers and see.", parts: [
         { view: "wizard", label: "Enter the numbers", fil: "Ilagay ang mga numero" },
         { view: "deal", label: "See the result", fil: "Tingnan ang resulta" },
-        { view: "reports", label: "Save as a file", fil: "I-save bilang file" }] },
-      { id: "assistant", label: "Assistant", fil: "Katulong", parts: [{ view: "assistant" }] }
+        { view: "assistant", label: "Ask about it", fil: "Magtanong" },
+        { view: "reports", label: "Print or save", fil: "I-print o i-save" }] }
     ] },
     { id: "office", label: "Office", fil: "Opisina", icon: "briefcase", pages: [
-      { id: "people", label: "People", fil: "Mga tao", about: "Who can sign in, and what each person may do.", parts: [users(["pending", "approved", "rejected", "all", "person", "roles"])] },
+      { id: "people", label: "People", fil: "Mga tao", words: "users accounts roles team approve password", about: "Who can sign in, and what each person may do.", parts: [users(["pending", "approved", "rejected", "all", "person", "roles"])] },
       { id: "sharing", label: "Lead sharing", fil: "Hatian ng lead", about: "Which agent gets the next new lead.", parts: [users(["routing"])] },
-      { id: "permits", label: "Licences and permits", fil: "Mga lisensya at permit", about: "What must be renewed, and when.", parts: [admin("compliance")] },
-      { id: "results", label: "Results", fil: "Mga resulta", about: "How the team is doing.", parts: [admin("overview", "Summary", "Buod"), admin("analytics", "Charts", "Mga tsart")] },
+      { id: "notice", label: "Send a notice", fil: "Magpadala ng abiso", words: "announcement announce alert staff", about: "An alert for the people you choose.", parts: [users(["announce"])] },
+      { id: "permits", label: "Licences and permits", fil: "Mga lisensya at permit", words: "compliance prc", about: "What must be renewed, and when.", parts: [admin("compliance")] },
+      { id: "results", label: "Results", fil: "Mga resulta", words: "analytics reports", about: "What was sold, what is on the way and who sold it.", firstOnly: true, parts: [admin("overview"), admin("analytics")] },
       { id: "website", label: "Website", fil: "Website", soloLabel: true, about: "What visitors see on the public site.", parts: [
-        users(["announce"], "Announcement", "Anunsyo"), users(["reviews"], "Reviews", "Mga review"),
+        users(["reviews"], "Reviews", "Mga review"),
         { view: "site-contact", label: "Contact details", fil: "Mga contact" }, admin("value-guide", "Value Guide numbers", "Mga numero ng Value Guide"),
-        { view: "website", label: "My page", fil: "Aking pahina" }, { view: "portal", label: "Buyer's page", fil: "Pahina ng buyer" }] },
+        { view: "website", label: "My page", fil: "Aking pahina" }] },
       { id: "log", label: "Change log", fil: "Talaan ng pagbabago", about: "Who changed what, and when.", parts: [users(["log"])] },
       { id: "account", label: "My account", fil: "Aking account", parts: [{ view: "settings" }] }
     ] }
   ];
 
+  /* The people the office serves. Each page stands alone, so every area holds one. */
+  function own(id, label, fil, icon, view, about) { return { id: id, label: label, fil: fil, icon: icon, pages: [{ id: id, label: label, fil: fil, about: about, parts: [view === "listings" ? { view: view, key: "lsTab", tabs: ["catalog"] } : { view: view }] }] }; }
+  var HOMES = own("listings", "Homes and lots", "Mga bahay at lote", "home", "listings", "Homes and lots for sale or rent."),
+    PRESELL = own("presell", "Pre-selling", "Pre-selling", "layers", "presell", "Units sold while they are still being built."),
+    LOAN = own("loan", "Loan calculator", "Kalkulador ng utang", "scale", "financing", "What you would pay each month."),
+    ACCOUNT = own("account", "My account", "Aking account", "users", "settings", "Your name, password and alerts.");
+  /* The bar at the foot of a phone has room for one short word. */
+  HOMES.short = "Homes"; HOMES.shortFil = "Bahay"; LOAN.short = "Loan"; LOAN.shortFil = "Utang";
+  var MINE = ["mine", "My list", "Listahan ko", "star"], MINE_ABOUT = "What you reserved, saved and asked about.";
+  var OWN = {
+    buyer: [own.apply(null, MINE.concat("portal", MINE_ABOUT)), HOMES, PRESELL, LOAN, ACCOUNT],
+    seller: [own.apply(null, MINE.concat("dashboard", MINE_ABOUT)), HOMES, PRESELL, LOAN, ACCOUNT],
+    owner: [own("rentals", "My rentals", "Mga paupahan ko", "home", "pms", "Your units, the rent that came in and what was spent."), ACCOUNT],
+    tenant: [own("rentals", "My rent", "Upa ko", "home", "pms", "What you owe, what you paid and your repairs."), ACCOUNT]
+  };
+
   function copy(o, extra) { var r = {}, k; for (k in o) r[k] = o[k]; for (k in extra) r[k] = extra[k]; return r; }
 
   /* The menu one person gets. may(part) says if they can open that screen or tab. */
-  function menuFor(may) {
-    return AREAS.map(function (a) {
+  function menuFor(may, role) {
+    return (OWN[role] || AREAS).map(function (a) {
       var pages = a.pages.map(function (p) {
         var parts = p.parts.filter(may);
         if (!parts.length) return null;
@@ -159,7 +176,7 @@
       add("payment", "today", "Check the payment " + p.name + " sent", dot(p.amount, p.forWhat), "", 0, { open: ["rentals", "payments", "submitted"] });
     });
     (input.payouts || []).forEach(function (p) {
-      add("payout", "soon", (p.approved ? "Pay" : "Approve") + " the commission for " + p.title, p.approved ? "Approved, not paid yet" : "The sale is closed", "", 0, { open: ["page", "payouts"] });
+      add("payout", "soon", (p.approved ? "Pay" : "Approve") + " the commission for " + p.title, p.approved ? "Approved, not paid yet" : "The sale is closed", "", 0, { open: ["page", "commission"] });
     });
     (input.repairs || []).forEach(function (r) {
       add("repair", r.fromTenant ? "today" : "soon", "Repair: " + r.title, r.where, r.fromTenant ? "Tenant asked" : "Open", 0, { open: ["rentals", "maintenance", ""] });
@@ -216,6 +233,7 @@
   function painter(h) {
     var esc = h.esc, icon = h.icon, fil = h.lang === "fil";
     function name(x) { return fil && x.fil ? x.fil : x.label; }
+    function short(x) { return (fil ? x.shortFil : x.short) || name(x); }
 
     function nav(menu, here, waiting) {
       return menu.map(function (a) {
@@ -280,8 +298,8 @@
     function addMenu(items) {
       return items.map(function (x) { return '<button type="button" role="menuitem" class="office-add-item" data-office-add="' + x[0] + '">' + icon(x[2], 18) + "<span>" + esc(x[1]) + "</span></button>"; }).join("");
     }
-    return { name: name, nav: nav, rows: rows, today: today, results: results, addMenu: addMenu };
+    return { name: name, short: short, nav: nav, rows: rows, today: today, results: results, addMenu: addMenu };
   }
 
-  return { ROLES: ROLES, AREAS: AREAS, DEFAULTS: DEFAULTS, menuFor: menuFor, locate: locate, pageById: pageById, tasks: tasks, summary: summary, find: find, painter: painter };
+  return { ROLES: ROLES, AREAS: AREAS, OWN: OWN, DEFAULTS: DEFAULTS, menuFor: menuFor, locate: locate, pageById: pageById, tasks: tasks, summary: summary, find: find, painter: painter };
 });

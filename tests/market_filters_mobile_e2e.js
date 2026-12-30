@@ -14,7 +14,7 @@
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     document.querySelector("#auth-role").value="super-admin";
     document.querySelector("#auth-test").click(); await wait(500);
-    document.querySelector('[data-view="market"]').click(); await wait(700);
+    window.__ESREALTY_GO('market'); await wait(700);
     var vw=document.documentElement.clientWidth;
     var filters=document.querySelector(".ms-filters");
     checks.push({name:"market filter card present", ok:!!filters, detail:filters?"yes":"missing"});

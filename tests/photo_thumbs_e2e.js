@@ -24,7 +24,7 @@ const loaded = img => img && img.complete && img.naturalWidth > 0;
     await wait(400);
     const dir = new URL("tests/fixtures/photos/", location.href).href;
     const withCopy = dir + "a-full.png", noCopy = dir + "solo-full.png";
-    q('[data-view="listings"]').click(); await wait(600);
+    window.__ESREALTY_GO('listings'); await wait(600);
     const setv = (sel, v) => { const e = q(sel); if (e) { e.value = v; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); } };
     q("[data-ls-new]").click(); await wait(400);
     setv("#ls-title", "Thumb base"); setv("#ls-m-city", "Quezon City"); setv("#ls-price", "5000000"); setv("#ls-lot", "120"); setv("#ls-floor", "90"); setv("#ls-ed-status", "available");
@@ -34,7 +34,12 @@ const loaded = img => img && img.complete && img.naturalWidth > 0;
     check("the demo has a listing to copy", !!base);
     const mk = (id, title, photo) => Object.assign(JSON.parse(JSON.stringify(base)), { id, title, photos: [photo], isPublished: true, featured: true, createdAt: new Date().toISOString() });
     S.listings.unshift(mk("ls-thumb-a", "Thumb test A", withCopy), mk("ls-thumb-b", "Thumb test B", noCopy));
-    q('[data-view="listings"]').click(); await wait(800);
+    window.__ESREALTY_GO('listings'); await wait(800);
+    // The list the office works in uses the small copies too.
+    await until(() => loaded(q('.office-list [data-ls-open="ls-thumb-a"] img')), 30);
+    const inRow = q('.office-list [data-ls-open="ls-thumb-a"] img');
+    check("list: shows the small copy", !!inRow && /a-thumb\.jpg$/.test(inRow.currentSrc || inRow.src), inRow ? inRow.src : "no row");
+    q("[data-ls-photos]").click(); await wait(600);
     const card = id => q('.ls-card[data-ls-open="' + id + '"] img.ls-photo-img');
     await until(() => loaded(card("ls-thumb-a")) && loaded(card("ls-thumb-b")), 50);
     const a = card("ls-thumb-a"), b = card("ls-thumb-b");
@@ -43,13 +48,13 @@ const loaded = img => img && img.complete && img.naturalWidth > 0;
 
     // The listing's own page keeps the full photo.
     q('.ls-card[data-ls-open="ls-thumb-a"]').click(); await wait(700);
-    const big = q(".ls-photo-big img.ls-photo-img, #ls-carousel img.ls-car-img");
+    const big = q(".office-photos img");
     await until(() => loaded(big), 30);
     check("listing page: the full photo", !!big && /a-full\.png$/.test(big.currentSrc || big.src), big ? big.src : "none");
-    const back = q("[data-ls-back]") || q('[data-view="listings"]'); if (back) back.click(); await wait(600);
+    const back = q("[data-ls-back]"); if (back) back.click(); else window.__ESREALTY_GO("listings"); await wait(600);
 
     // Form previews
-    q('[data-view="listings"]').click(); await wait(500);
+    window.__ESREALTY_GO('listings'); await wait(500);
     q('.ls-card[data-ls-open="ls-thumb-a"]').click(); await wait(500);
     const ed = q('[data-ls-edit="ls-thumb-a"]'); if (ed) ed.click(); await wait(600);
     const prev = q("#ls-photo-previews .ls-photo-thumb img");

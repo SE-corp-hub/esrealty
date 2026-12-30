@@ -41,7 +41,7 @@
     // Contact Us
     document.querySelector('#office-nav [data-office-go="people"]').click(); await wait(300);
     document.querySelector('.office-page[data-office-go="website"]').click(); await wait(300);
-    document.querySelector('.office-part[data-office-go="website:2"]').click(); await wait(500);
+    document.querySelector('.office-part[data-office-go="website:1"]').click(); await wait(500);
     var edit = document.querySelector("#edit-site-contact");
     add("the Contact Us card is there", !!edit, "");
     edit.click(); await wait(300);
@@ -53,7 +53,7 @@
     add("... keyed on the setting name (one row per setting)", c.length === 1 && c[0].opts && c[0].opts.onConflict === "key", c.length ? JSON.stringify(c[0].opts) : "none");
 
     // Value Guide factors
-    document.querySelector('[data-view="admin"]').click(); await wait(500);
+    window.__ESREALTY_GO('admin'); await wait(500);
     var tab = document.querySelector('[data-admin-tab="value-guide"]');
     add("the Value Guide admin tab is there", !!tab, "");
     tab.click(); await wait(500);
@@ -66,7 +66,7 @@
 
     // After sign-in (the helper runs the same step): what the table has is adopted, what it lacks is copied.
     var H = window.__ESREALTY_TEST_HELPERS, st = H.getState();
-    document.querySelector('[data-view="dashboard"]').click(); await wait(300);
+    window.__ESREALTY_GO('dashboard'); await wait(300);
     writes.length = 0;
     rows = [{ key: "siteContact", value: { phone: "0999 111 2222", title: "From the table" } }];
     await H.syncSiteSettings(); await wait(300);

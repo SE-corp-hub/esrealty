@@ -16,7 +16,7 @@
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     var role = document.querySelector("#auth-role"); if (role) role.value = "super-admin";
     click("#auth-test"); await wait(500);
-    click("#tb-new-deal"); await wait(400);
+    window.__ESREALTY_GO("wizard"); await wait(400);
     click('[data-step="2"]'); await wait(5000);
     async function moveTo(place) {
       var prev = vals().coords;

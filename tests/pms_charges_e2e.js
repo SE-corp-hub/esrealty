@@ -3,7 +3,7 @@
    A charge (water, electricity, dues...) on a lease has an amount and a due
    date, shows as owed with its own Mark paid and reminders, is paid by a
    payment "For" that charge (with a receipt), never pays rent, and shows in the
-   tenant portal and the owner statement. */
+   tenant's page and the owner statement. */
 window.__msChecks = [];
 window.__msDone = false;
 const check = (name, ok, detail = "") => window.__msChecks.push({ name, ok: !!ok, detail: String(detail) });
@@ -12,8 +12,8 @@ async function until(fn, tries = 60) { for (let i = 0; i < tries; i++) { if (fn(
 const q = s => document.querySelector(s);
 const qa = s => Array.from(document.querySelectorAll(s));
 const noSideways = () => document.documentElement.scrollWidth <= window.innerWidth + 2;
-const tab = async name => { const t = q('[data-pmtab="' + name + '"]'); if (t && t.offsetParent !== null) t.click(); else { const s = q("#pms-section"); s.value = name; s.dispatchEvent(new Event("change", { bubbles: true })); } await wait(450); };
-const setRole = async role => { const rs = q("#user-role-select"); if (rs) { rs.value = role; rs.dispatchEvent(new Event("change", { bubbles: true })); await wait(600); } const n = q('#nav [data-view="pms"]'); if (n) n.click(); await wait(600); };
+const tab = async name => { const t = q('[data-pmtab="' + name + '"]'); t.click(); await wait(450); };
+const setRole = async role => { const rs = q("#user-role-select"); if (rs) { rs.value = role; rs.dispatchEvent(new Event("change", { bubbles: true })); await wait(600); } window.__ESREALTY_GO('pms'); await wait(600); };
 const setVal = (sel, v) => { const el = q(sel); el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); };
 const num = s => Number(String(s || "").replace(/[^0-9.-]/g, ""));
 
@@ -27,7 +27,7 @@ const num = s => Number(String(s || "").replace(/[^0-9.-]/g, ""));
     q("#auth-test").click();
     await until(() => q("#content") && q("#content").children.length > 0);
     await wait(400);
-    q('#nav [data-view="pms"]').click();
+    window.__ESREALTY_GO('pms');
     await wait(800);
     const S = window.__ESREALTY_TEST_HELPERS.getState();
     const L = window.ESPMSLEDGER;
@@ -97,9 +97,9 @@ const num = s => Number(String(s || "").replace(/[^0-9.-]/g, ""));
     check("owner statement: charges collected this month", (cp.date || "").slice(0, 7) !== today.slice(0, 7) || charges === 800, charges);
     const c4 = q("[data-pms-cancel]"); if (c4) c4.click(); await wait(200);
 
-    // Tenant portal
+    // The tenant's own page
     await setRole("tenant");
-    const owedBox = q(".pms-owed");
+    const owedBox = q('[data-home="bills"]');
     check("tenant: the unpaid electricity bill is in what they owe", !!owedBox && /Electricity/.test(owedBox.textContent) && /2,500/.test(owedBox.textContent));
     check("tenant: their history shows the water bill payment", /Water · /.test(q("#content").textContent));
   } catch (e) {

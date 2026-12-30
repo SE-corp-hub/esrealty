@@ -20,15 +20,15 @@ const c = (name, ok, detail) => checks.push({ name, ok: !!ok, detail: detail || 
   c("no late fee set: nothing", L.lateFeesDue(Object.assign({}, lease, { late_fee: 0 }), paidJuly, "2026-10-22").length === 0);
   c("grace days default to 5 and stay within 0 to 60", L.graceDays({}) === 5 && L.graceDays({ grace_days: 0 }) === 0 && L.graceDays({ grace_days: 99 }) === 60);
   c("a one-off lease total has no monthly late fee", L.lateFeesDue(Object.assign({}, lease, { rent_type: "lease" }), [], "2026-10-22").length === 0);
-  const app = read("js/app.js");
+  const app = read("js/app.js"), guide = read("js/office_guide.js");
   c("the lease form has the late fee, its kind and grace days", /pmsNum\("pms-lease-late"/.test(app) && /pmsSel\("pms-lease-latetype"/.test(app) && /pmsNum\("pms-lease-grace"/.test(app));
   c("late fees are added only with a press", /data-pms-latefees=/.test(app) && /function pmsAddLateFees\(leaseId\)/.test(app) && /"Late fee", "Other"\]/.test(app));
   // I9
   c("a vacant unit can be listed for rent as a private draft", /data-pms-list-unit=/.test(app) && /function pmsUnitListingDraft\(u\)/.test(app) && /dealType: "rent", status: "available"/.test(app) && /isPublished: false\n/.test(app));
   c("the listing remembers its unit", /rec\.pmsUnitId = m\.getAttribute\("data-pms-unit"\)/.test(app));
   // G1
-  c("Value Guide opened from a request ends with download, Gmail, mark sent", /function vgLeadFinishHtml\(d\)/.test(app) && /data-vg-finish-sent=/.test(app) && /Value Guide report PDF prepared: /.test(app));
-  c("marking sent still needs the call first", /vgRequestStatus\(l\) !== "verified" \? '<span class="dim tiny">Call the customer first/.test(app));
+  c("Value Guide opened from a request ends with download, Gmail, mark sent", /function vgLeadFinishHtml\(d\)/.test(app) && /data-vg-finish-sent=/.test(guide) && /Value Guide report PDF prepared: /.test(app));
+  c("marking sent still needs the call first", /!x\.verified \? "Call them first/.test(guide) && /\(x\.verified && !x\.sent && x\.canEdit \? '<button/.test(guide));
   // A4 / J4 in the app
   c("the reminder hint is honest about switching on", /once your Super Admin turns reminders on/.test(app) && !/we list the reminder in the dashboard/.test(app));
   c("bell links can open the Compliance tab", /lk\[0\] === "admin" && lk\[1\] && navAllowed\("admin"\) && adminTabAllowed\(lk\[1\]\)/.test(app));

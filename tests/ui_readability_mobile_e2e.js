@@ -149,7 +149,7 @@
     });
 
     var smallTouchTargets = [];
-    Array.prototype.slice.call(document.querySelectorAll("button,a,[role=button],.tab,.tab-btn,.nav-item,.opt,.check-line,.ms-chk,.chip")).forEach(function (el) {
+    Array.prototype.slice.call(document.querySelectorAll("button,a,[role=button],.tab,.tab-btn,.office-nav-item,.office-page,.opt,.ms-chk,.chip")).forEach(function (el) {
       if (!visible(el)) return;
       var r = el.getBoundingClientRect();
       if (r.width < 44 || r.height < 44) {
@@ -219,12 +219,9 @@
 
     var views = ["dashboard","wizard","deal","appraisal","market","leads","listings","presell","transactions","financing","portfolio","pms","assistant","reports","playbook","users","admin","settings"];
     for (var i = 0; i < views.length; i++) {
-      var nav = document.querySelector('[data-view="' + views[i] + '"]');
-      if (nav && !nav.classList.contains("nav-hidden")) {
-        nav.click();
-        await wait(300);
-        auditPage("internal " + views[i], allowedOverflow);
-      }
+      window.__ESREALTY_GO(views[i]);
+      await wait(300);
+      auditPage("internal " + views[i], allowedOverflow);
     }
 
     document.documentElement.setAttribute("data-theme", "dark");
