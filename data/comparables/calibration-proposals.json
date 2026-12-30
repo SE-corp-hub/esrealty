@@ -35,7 +35,7 @@
   },
   {
    "town": "LIPA CITY",
-   "records": 3,
+   "records": 5,
    "projects": 3,
    "current": 1,
    "townRatio": 0.804,
@@ -46,18 +46,18 @@
    "projectDetail": [
     {
      "name": "FIRST WORLD",
-     "n": 1,
+     "n": 2,
      "ratio": 0.591
+    },
+    {
+     "name": "MARCRIS",
+     "n": 2,
+     "ratio": 0.804
     },
     {
      "name": "HACIENDA MONICA",
      "n": 1,
      "ratio": 1.208
-    },
-    {
-     "name": "MARCRIS",
-     "n": 1,
-     "ratio": 0.804
     }
    ]
   },
@@ -76,6 +76,24 @@
      "name": "TERRAZAS PUNTA FUEGO",
      "n": 1,
      "ratio": 2.711
+    }
+   ]
+  },
+  {
+   "town": "PADRE GARCIA",
+   "records": 1,
+   "projects": 1,
+   "current": 1,
+   "townRatio": 0.699,
+   "weight": 0.091,
+   "proposed": 0.973,
+   "change": -0.027,
+   "status": "not enough records",
+   "projectDetail": [
+    {
+     "name": "MARMAINE",
+     "n": 1,
+     "ratio": 0.699
     }
    ]
   },

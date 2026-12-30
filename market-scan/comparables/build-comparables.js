@@ -16,6 +16,10 @@
  *       previous records are carried over once (marked carriedOver) so a site
  *       outage is not mistaken for every listing selling at once. A second
  *       failed month drops them.
+ *   data/comparables/evidence.json  every price seen in the last 183 days:
+ *       today's list plus the properties that have left it (see evidence.js).
+ *       The accuracy check and the proposals read this one, so a new Pag-IBIG
+ *       auction list adds to what is known instead of replacing it.
  *   data/comparables/history.json  one small summary per month (counts and
  *       median price per sqm by town and kind) - trends without keeping rows.
  *
@@ -28,6 +32,7 @@ const { parseBdoPdf } = require("./sources/bdo.js");
 const { parseBpiHtml } = require("./sources/bpi.js");
 const { parsePagibigJson } = require("./sources/pagibig.js");
 const { loadBir, matchAddress } = require("./match.js");
+const { EVIDENCE_DAYS, mergeEvidence } = require("./evidence.js");
 const SOURCES = require("./sources.json");
 
 const ROOT = path.resolve(__dirname, "../..");
@@ -143,7 +148,9 @@ async function build(opts) {
   const outDir = opts.out;
   const latestFile = path.join(outDir, "batangas-latest.json");
   const historyFile = path.join(outDir, "history.json");
+  const evidenceFile = path.join(outDir, "evidence.json");
   const prev = readJson(latestFile, null);
+  const prevEvidence = readJson(evidenceFile, null);
   const bir = loadBir(opts.root || ROOT);
   const problems = [];
   const sourceStatus = [];
@@ -272,8 +279,32 @@ async function build(opts) {
   };
   history.months = history.months.filter(m => m.month !== month).concat([entry]).sort((a, b) => a.month.localeCompare(b.month));
 
+  /* evidence: today's list plus the prices seen in the last EVIDENCE_DAYS that
+     are no longer listed. Older addresses are read again with today's matching
+     rules, so a fix to the matching reaches them too. The first run starts from
+     last month's snapshot. */
+  const rematch = r => {
+    const m = matchAddress(bir, r.address, r.kind);
+    if (!m.municipality) return r;
+    return Object.assign({}, r, {
+      municipality: m.municipality, barangay: m.barangay, streetKey: m.streetKey, matchLevel: m.matchLevel,
+      birClass: m.birClass, birRate: m.birRate, ratioToBir: m.birRate && r.pricePerSqmLot ? +(r.pricePerSqmLot / m.birRate).toFixed(2) : null
+    });
+  };
+  const earlier = ((prevEvidence && prevEvidence.records) || []).concat((prev && prev.records) || []);
+  const all = mergeEvidence(earlier, kept, today, rematch);
+  all.sort((a, b) => (a.municipality + a.barangay + a.address).localeCompare(b.municipality + b.barangay + b.address));
+  const evidence = {
+    note: "Every bank and Pag-IBIG price seen in the last " + EVIDENCE_DAYS + " days: the properties for sale today (listed: true) plus the ones that have left the lists (listed: false, observedOn = the day last seen). The Value Guide's accuracy check and proposals read this file; the website does not. Asking prices and minimum bids, not closed sales. No personal data.",
+    generatedOn: today, month, windowDays: EVIDENCE_DAYS,
+    summary: { records: all.length, listedNow: kept.length, noLongerListed: all.length - kept.length },
+    records: all
+  };
+  latest.summary.evidence = evidence.summary;
+
   fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(latestFile, JSON.stringify(latest, null, 1) + "\n");
+  fs.writeFileSync(evidenceFile, JSON.stringify(evidence, null, 1) + "\n");
   fs.writeFileSync(historyFile, JSON.stringify(history, null, 1) + "\n");
   return { ok: true, problems, sourceStatus, summary: latest.summary };
 }

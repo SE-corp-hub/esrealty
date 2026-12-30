@@ -61,7 +61,13 @@ const INDUSTRIAL = { purpose: "Selling", type: "vacant_lot", municipality: "BATA
   /* ---- the evidence context compacted at load ---- */
   ok("the config carries the evidence context from the bank snapshot", ev && ev.month === SNAP.month && ev.date === SNAP.generatedOn && ev.records === SNAP.records.length, JSON.stringify(ev && { month: ev.month, date: ev.date, records: ev.records }));
   ok("every snapshot record is counted under one use", ev.counts.house_lot + ev.counts.vacant_lot + ev.counts.agricultural + ev.counts.industrial + ev.counts.commercial === SNAP.records.length, JSON.stringify(ev.counts));
-  ok("houses and townhouses count as houses, the accuracy report's own count", ev.counts.house_lot === ACC.overall.house_lot.n, ev.counts.house_lot + " vs " + ACC.overall.house_lot.n);
+  /* The accuracy report reads the kept prices (data/comparables/evidence.json): today's list plus the
+     prices seen in the last 183 days that have left it. So it never holds fewer houses than today's list. */
+  const KEPT = read("data/comparables/evidence.json");
+  ok("the accuracy report counts the houses and townhouses in the kept prices, today's list included", KEPT.month === SNAP.month && KEPT.generatedOn === SNAP.generatedOn
+    && KEPT.records.filter(r => r.kind === "house_lot" || r.kind === "townhouse").length === ACC.overall.house_lot.n && ACC.overall.house_lot.n >= ev.counts.house_lot
+    && KEPT.records.filter(r => r.listed).length === SNAP.records.length && ACC.evidence && ACC.evidence.records === KEPT.records.length,
+    ev.counts.house_lot + " listed, " + ACC.overall.house_lot.n + " in the report");
   ok("the accuracy report rides along", ev.accuracy && ev.accuracy.calculationVersion === ACC.calculationVersion && ev.accuracy.house_lot.medianAbs === ACC.overall.house_lot.medianAbs);
   ok("a missing accuracy file or trend file leaves nulls, not a crash", (() => { const c = core.evidenceContext({ records: [] }, null, null, null); return c.accuracy === null && c.trend === null && c.records === 0 && c.date === ""; })());
 

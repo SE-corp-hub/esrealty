@@ -55,241 +55,246 @@
    {
     "label": "under 30 sqm",
     "to": 30,
-    "factor": 1.394,
-    "ratio": 1.503,
-    "records": 47,
-    "projects": 18,
-    "weight": 0.783,
+    "factor": 1.292,
+    "ratio": 1.353,
+    "records": 122,
+    "projects": 24,
+    "weight": 0.828,
     "current": 1.235,
-    "change": 0.129,
+    "change": 0.046,
     "status": "proposed",
     "projectDetail": [
      {
       "name": "SAMPAGUITA WEST",
-      "n": 13,
-      "ratio": 1.238
+      "n": 28,
+      "ratio": 1.264
      },
      {
       "name": "LUMINA",
-      "n": 7,
-      "ratio": 1.298
+      "n": 24,
+      "ratio": 1.439
      },
      {
       "name": "PRIMERAROSA",
-      "n": 5,
-      "ratio": 1.664
+      "n": 14,
+      "ratio": 1.586
      },
      {
       "name": "MABINI",
-      "n": 4,
-      "ratio": 1.649
-     },
-     {
-      "name": "REGINAROSA",
-      "n": 4,
-      "ratio": 1.518
-     },
-     {
-      "name": "NUVISTA",
-      "n": 2,
-      "ratio": 1.542
-     },
-     {
-      "name": "BATANGAS",
-      "n": 1,
-      "ratio": 5.641
+      "n": 8,
+      "ratio": 1.389
      },
      {
       "name": "LUMINA LIPA",
-      "n": 1,
-      "ratio": 1.429
+      "n": 8,
+      "ratio": 1.317
      },
      {
-      "name": "BELLAVITA ROSARIO",
-      "n": 1,
-      "ratio": 1.059
+      "name": "REGINAROSA",
+      "n": 6,
+      "ratio": 1.548
+     },
+     {
+      "name": "NUVISTA",
+      "n": 5,
+      "ratio": 1.562
+     },
+     {
+      "name": "BELA ROSA",
+      "n": 5,
+      "ratio": 1.93
      },
      {
       "name": "ECOVERDE ROSARIO",
-      "n": 1,
-      "ratio": 1.488
+      "n": 4,
+      "ratio": 1.441
      },
      {
-      "name": "GREEN MEADOWS",
-      "n": 1,
-      "ratio": 1.111
+      "name": "IMPERIAL SOUTH MEADOWS",
+      "n": 3,
+      "ratio": 0.91
+     },
+     {
+      "name": "BELLAVITA LIPA",
+      "n": 2,
+      "ratio": 0.776
      },
      {
       "name": "MOUBREZA",
-      "n": 1,
-      "ratio": 1.168
+      "n": 2,
+      "ratio": 1.304
      }
     ]
    },
    {
     "label": "30-49 sqm",
     "to": 50,
-    "factor": 1.617,
-    "ratio": 1.705,
-    "records": 102,
-    "projects": 35,
-    "weight": 0.875,
+    "factor": 1.664,
+    "ratio": 1.728,
+    "records": 249,
+    "projects": 52,
+    "weight": 0.912,
     "current": 1.779,
-    "change": -0.091,
+    "change": -0.065,
     "status": "proposed",
     "projectDetail": [
      {
       "name": "GREEN MEADOWS",
-      "n": 19,
-      "ratio": 1.491
+      "n": 41,
+      "ratio": 1.485
      },
      {
       "name": "CASA ISABEL",
-      "n": 15,
-      "ratio": 2.474
+      "n": 29,
+      "ratio": 1.958
      },
      {
       "name": "VIA VERDE",
-      "n": 10,
-      "ratio": 2.76
+      "n": 29,
+      "ratio": 3
      },
      {
       "name": "DECA TANAUAN",
-      "n": 8,
-      "ratio": 1.88
-     },
-     {
-      "name": "AZALEA VISTA",
-      "n": 4,
-      "ratio": 1.848
-     },
-     {
-      "name": "PRIMERAROSA",
-      "n": 4,
-      "ratio": 2.476
-     },
-     {
-      "name": "PLANTACION SOL",
-      "n": 4,
-      "ratio": 1.705
-     },
-     {
-      "name": "FIRST WORLD",
-      "n": 3,
-      "ratio": 0.687
-     },
-     {
-      "name": "BON GIORNO",
-      "n": 3,
-      "ratio": 1.274
+      "n": 26,
+      "ratio": 1.747
      },
      {
       "name": "SOUTHGROVE POINTE",
-      "n": 3,
-      "ratio": 1.97
+      "n": 10,
+      "ratio": 1.963
+     },
+     {
+      "name": "BON GIORNO",
+      "n": 9,
+      "ratio": 1.274
+     },
+     {
+      "name": "PRIMERAROSA",
+      "n": 9,
+      "ratio": 2.466
+     },
+     {
+      "name": "PLANTACION SOL",
+      "n": 9,
+      "ratio": 1.685
+     },
+     {
+      "name": "AZALEA VISTA",
+      "n": 8,
+      "ratio": 1.92
+     },
+     {
+      "name": "SAMPAGUITA WEST",
+      "n": 7,
+      "ratio": 1.266
      },
      {
       "name": "GRANDVIEW",
-      "n": 3,
+      "n": 5,
       "ratio": 2.221
      },
      {
-      "name": "NINO VILLA LIPA",
-      "n": 2,
-      "ratio": 1.344
+      "name": "FIRST WORLD",
+      "n": 4,
+      "ratio": 0.683
      }
     ]
    },
    {
     "label": "50-79 sqm",
     "to": 80,
-    "factor": 1.864,
-    "ratio": 2.08,
-    "records": 42,
-    "projects": 20,
-    "weight": 0.8,
+    "factor": 1.829,
+    "ratio": 1.951,
+    "records": 135,
+    "projects": 34,
+    "weight": 0.872,
     "current": 1.967,
-    "change": -0.052,
+    "change": -0.07,
     "status": "proposed",
     "projectDetail": [
      {
-      "name": "VALLE PIO",
-      "n": 7,
-      "ratio": 2.197
-     },
-     {
       "name": "SAMPAGUITA WEST",
-      "n": 4,
-      "ratio": 1.767
+      "n": 23,
+      "ratio": 1.673
      },
      {
-      "name": "MERCEDES",
-      "n": 4,
-      "ratio": 2.544
-     },
-     {
-      "name": "VALLE SANTANA",
-      "n": 4,
-      "ratio": 2.429
-     },
-     {
-      "name": "BATANGAS",
-      "n": 3,
-      "ratio": 1.572
-     },
-     {
-      "name": "NUVISTA LIPA BELLE",
-      "n": 2,
-      "ratio": 4.441
-     },
-     {
-      "name": "MABINI",
-      "n": 2,
-      "ratio": 1.963
-     },
-     {
-      "name": "ECOVERDE LIPA",
-      "n": 2,
-      "ratio": 4.074
-     },
-     {
-      "name": "IMPERIAL SOUTH MEADOWS",
-      "n": 2,
-      "ratio": 1.273
+      "name": "VALLE PIO",
+      "n": 23,
+      "ratio": 2.174
      },
      {
       "name": "ECOVERDE ESPACIO TANAUAN",
-      "n": 2,
-      "ratio": 1.888
+      "n": 19,
+      "ratio": 1.885
      },
      {
-      "name": "NONE",
-      "n": 1,
-      "ratio": 1.654
+      "name": "VALLE SANTANA",
+      "n": 8,
+      "ratio": 2.383
      },
      {
-      "name": "BETZAIDA",
-      "n": 1,
-      "ratio": 1.742
+      "name": "FIRST WORLD",
+      "n": 6,
+      "ratio": 0.642
+     },
+     {
+      "name": "MERCEDES",
+      "n": 6,
+      "ratio": 2.544
+     },
+     {
+      "name": "ECOVERDE LIPA",
+      "n": 5,
+      "ratio": 4.074
+     },
+     {
+      "name": "MEGA",
+      "n": 4,
+      "ratio": 1.394
+     },
+     {
+      "name": "NUVISTA LIPA BELLE",
+      "n": 4,
+      "ratio": 4.008
+     },
+     {
+      "name": "MABINI",
+      "n": 4,
+      "ratio": 1.959
+     },
+     {
+      "name": "BATANGAS",
+      "n": 4,
+      "ratio": 1.642
+     },
+     {
+      "name": "IMPERIAL SOUTH MEADOWS",
+      "n": 4,
+      "ratio": 1.273
      }
     ]
    },
    {
     "label": "80-149 sqm",
     "to": 150,
-    "factor": 1.451,
-    "ratio": 1.625,
-    "records": 21,
-    "projects": 13,
-    "weight": 0.722,
+    "factor": 1.497,
+    "ratio": 1.662,
+    "records": 28,
+    "projects": 15,
+    "weight": 0.75,
     "current": 1.47,
-    "change": -0.013,
+    "change": 0.018,
     "status": "no change needed",
     "projectDetail": [
      {
       "name": "BATANGAS",
+      "n": 5,
+      "ratio": 1.298
+     },
+     {
+      "name": "NON",
       "n": 4,
-      "ratio": 1.028
+      "ratio": 1.352
      },
      {
       "name": "BETZAIDA",
@@ -297,14 +302,19 @@
       "ratio": 2.023
      },
      {
-      "name": "NON",
-      "n": 2,
-      "ratio": 0.876
-     },
-     {
       "name": "CAMELLA LIPA",
       "n": 2,
       "ratio": 1.948
+     },
+     {
+      "name": "SAMPAGUITA WEST",
+      "n": 2,
+      "ratio": 1.67
+     },
+     {
+      "name": "BLUE ISLE",
+      "n": 2,
+      "ratio": 1.493
      },
      {
       "name": "VILLAS PUEBLO",
@@ -327,38 +337,28 @@
       "ratio": 1.94
      },
      {
+      "name": "PRISTINE VILLE",
+      "n": 1,
+      "ratio": 3.106
+     },
+     {
       "name": "ANTONIO",
       "n": 1,
       "ratio": 1.139
-     },
-     {
-      "name": "CAMELLA TOMAS",
-      "n": 1,
-      "ratio": 1.662
-     },
-     {
-      "name": "VALLE PIO",
-      "n": 1,
-      "ratio": 1.625
-     },
-     {
-      "name": "BLUE ISLE",
-      "n": 1,
-      "ratio": 1.433
      }
     ]
    },
    {
     "label": "150 sqm and up",
     "to": null,
-    "factor": 1.221,
-    "ratio": 1.344,
-    "records": 13,
-    "projects": 9,
-    "weight": 0.643,
+    "factor": 1.158,
+    "ratio": 1.237,
+    "records": 14,
+    "projects": 10,
+    "weight": 0.667,
     "current": 1.195,
-    "change": 0.022,
-    "status": "no change needed",
+    "change": -0.031,
+    "status": "proposed",
     "projectDetail": [
      {
       "name": "BATANGAS",
@@ -396,6 +396,11 @@
       "ratio": 1.061
      },
      {
+      "name": "TENNESSEE",
+      "n": 1,
+      "ratio": 1.131
+     },
+     {
       "name": "VILLA LOLITA",
       "n": 1,
       "ratio": 1.114
@@ -426,211 +431,190 @@
    "MIN_RECORDS": 2
   },
   "barangays": {
-   "house_lot": 33,
-   "vacant_lot": 8
+   "house_lot": 43,
+   "vacant_lot": 10
   },
   "changes": [
    {
     "kind": "house_lot",
     "place": "BATANGAS CITY|ALANGILAN",
     "current": 0.654,
-    "proposed": 1,
-    "records": 0
+    "proposed": 0.76,
+    "records": 4
    },
    {
     "kind": "house_lot",
     "place": "BATANGAS CITY|BANABA SOUTH (IBABA)",
     "current": 1.091,
-    "proposed": 1,
-    "records": 0
+    "proposed": 0.991,
+    "records": 3
    },
    {
     "kind": "house_lot",
     "place": "LIPA CITY|ANTIPOLO DEL NORTE",
     "current": 1.472,
-    "proposed": 1.629,
-    "records": 3
-   },
-   {
-    "kind": "house_lot",
-    "place": "LIPA CITY|INOSLUBAN",
-    "current": 2.1,
-    "proposed": 1,
-    "records": 0
-   },
-   {
-    "kind": "house_lot",
-    "place": "LIPA CITY|KAYUMANGGI",
-    "current": 1.334,
-    "proposed": 1.061,
-    "records": 2
-   },
-   {
-    "kind": "house_lot",
-    "place": "LIPA CITY|LATAG",
-    "current": 1.104,
-    "proposed": 1,
-    "records": 0
-   },
-   {
-    "kind": "house_lot",
-    "place": "LIPA CITY|MABINI",
-    "current": 1.004,
-    "proposed": 1.09,
-    "records": 7
+    "proposed": 1.612,
+    "records": 9
    },
    {
     "kind": "house_lot",
     "place": "LIPA CITY|MUNTING PULO",
     "current": 0.706,
-    "proposed": 0.82,
-    "records": 4
+    "proposed": 0.808,
+    "records": 11
    },
    {
     "kind": "house_lot",
     "place": "LIPA CITY|QUEZON",
     "current": 1.228,
-    "proposed": 1,
-    "records": 0
+    "proposed": 1.29,
+    "records": 3
    },
    {
     "kind": "house_lot",
     "place": "LIPA CITY|SAMPAGUITA",
     "current": 0.833,
-    "proposed": 0.903,
-    "records": 18
+    "proposed": 0.952,
+    "records": 61
+   },
+   {
+    "kind": "house_lot",
+    "place": "LIPA CITY|SAN LUCAS",
+    "current": 1,
+    "proposed": 0.775,
+    "records": 2
    },
    {
     "kind": "house_lot",
     "place": "LIPA CITY|STO. NINO",
     "current": 1,
-    "proposed": 0.729,
+    "proposed": 0.698,
     "records": 3
-   },
-   {
-    "kind": "house_lot",
-    "place": "LIPA CITY|TANGUAY",
-    "current": 0.966,
-    "proposed": 1,
-    "records": 0
    },
    {
     "kind": "house_lot",
     "place": "LIPA CITY|TIBIG",
     "current": 1.515,
-    "proposed": 1.355,
-    "records": 3
+    "proposed": 1.408,
+    "records": 4
    },
    {
     "kind": "house_lot",
     "place": "ROSARIO|QUILIB",
     "current": 0.882,
-    "proposed": 1,
-    "records": 0
+    "proposed": 0.929,
+    "records": 6
    },
    {
     "kind": "house_lot",
     "place": "SAN JOSE|AGUILA",
     "current": 1,
-    "proposed": 1.486,
-    "records": 5
+    "proposed": 1.475,
+    "records": 6
    },
    {
     "kind": "house_lot",
-    "place": "SAN PASCUAL|GELERANG KAWAYAN",
-    "current": 2.5,
-    "proposed": 1,
-    "records": 0
+    "place": "SAN JOSE|CALANSAYAN",
+    "current": 0.892,
+    "proposed": 0.938,
+    "records": 37
    },
    {
     "kind": "house_lot",
     "place": "SAN PASCUAL|SAMBAT",
     "current": 1,
-    "proposed": 0.588,
-    "records": 4
-   },
-   {
-    "kind": "house_lot",
-    "place": "STO. TOMAS CITY|SAN ANTONIO",
-    "current": 0.867,
-    "proposed": 0.748,
-    "records": 4
+    "proposed": 0.549,
+    "records": 5
    },
    {
     "kind": "house_lot",
     "place": "STO. TOMAS CITY|SAN FRANCISCO",
     "current": 1.189,
-    "proposed": 1.293,
-    "records": 3
+    "proposed": 1.253,
+    "records": 10
    },
    {
     "kind": "house_lot",
     "place": "STO. TOMAS CITY|SAN ISIDRO NORTH",
     "current": 1.793,
-    "proposed": 2.037,
-    "records": 19
-   },
-   {
-    "kind": "house_lot",
-    "place": "STO. TOMAS CITY|SAN PABLO",
-    "current": 1.039,
-    "proposed": 0.748,
-    "records": 9
+    "proposed": 2.036,
+    "records": 36
    },
    {
     "kind": "house_lot",
     "place": "STO. TOMAS CITY|SAN PEDRO",
     "current": 0.829,
-    "proposed": 1,
-    "records": 0
+    "proposed": 0.922,
+    "records": 2
    },
    {
     "kind": "house_lot",
     "place": "STO. TOMAS CITY|SAN VICENTE",
     "current": 0.717,
-    "proposed": 1.075,
-    "records": 23
+    "proposed": 0.855,
+    "records": 68
    },
    {
     "kind": "house_lot",
     "place": "STO. TOMAS CITY|STA. ANA",
     "current": 1.59,
-    "proposed": 1.764,
-    "records": 4
+    "proposed": 1.729,
+    "records": 8
    },
    {
     "kind": "house_lot",
     "place": "STO. TOMAS CITY|STA. ANASTACIA",
     "current": 1.286,
-    "proposed": 0.997,
-    "records": 3
+    "proposed": 1.011,
+    "records": 5
    },
    {
     "kind": "house_lot",
     "place": "STO. TOMAS CITY|STA. MARIA",
     "current": 1.038,
-    "proposed": 0.983,
-    "records": 3
-   },
-   {
-    "kind": "house_lot",
-    "place": "STO. TOMAS CITY|STA. TERESITA",
-    "current": 1.212,
-    "proposed": 1.112,
-    "records": 14
+    "proposed": 0.939,
+    "records": 5
    },
    {
     "kind": "house_lot",
     "place": "TANAUAN CITY|BALELE",
     "current": 0.962,
-    "proposed": 1.147,
-    "records": 8
+    "proposed": 1.09,
+    "records": 28
+   },
+   {
+    "kind": "house_lot",
+    "place": "TANAUAN CITY|BANJO EAST",
+    "current": 0.924,
+    "proposed": 1.049,
+    "records": 19
    },
    {
     "kind": "house_lot",
     "place": "TANAUAN CITY|HIDALGO",
     "current": 1,
-    "proposed": 1.161,
+    "proposed": 1.168,
+    "records": 2
+   },
+   {
+    "kind": "house_lot",
+    "place": "TANAUAN CITY|PAGASPAS",
+    "current": 1.095,
+    "proposed": 1.216,
+    "records": 12
+   },
+   {
+    "kind": "vacant_lot",
+    "place": "LIPA CITY|ANILAO",
+    "current": 1,
+    "proposed": 0.769,
+    "records": 2
+   },
+   {
+    "kind": "vacant_lot",
+    "place": "LIPA CITY|TIBIG",
+    "current": 1,
+    "proposed": 0.897,
     "records": 2
    }
   ]
@@ -640,18 +624,18 @@
   "segments": [
    {
     "kind": "house_lot",
-    "records": 225,
-    "projects": 67,
-    "lowFactor": 0.85,
-    "highFactor": 1.32,
-    "inBand": 0.68,
-    "medianRatio": 1.081,
-    "projectWeightedRatio": 1.044,
-    "inPlanningBand": 0.676,
+    "records": 548,
+    "projects": 94,
+    "lowFactor": 0.87,
+    "highFactor": 1.35,
+    "inBand": 0.732,
+    "medianRatio": 1.057,
+    "projectWeightedRatio": 1.041,
+    "inPlanningBand": 0.697,
     "derivedMatches": {
-     "records": 15,
-     "p16": 0.84,
-     "p84": 1.57
+     "records": 46,
+     "p16": 0.88,
+     "p84": 1.55
     },
     "current": {
      "lowFactor": 0.88,
@@ -661,14 +645,14 @@
    },
    {
     "kind": "house_lot (prices nearby)",
-    "records": 177,
-    "projects": 38,
-    "lowFactor": 0.82,
-    "highFactor": 1.19,
-    "inBand": 0.712,
-    "medianRatio": 1.02,
-    "projectWeightedRatio": 1.006,
-    "inPlanningBand": 0.774,
+    "records": 501,
+    "projects": 67,
+    "lowFactor": 0.88,
+    "highFactor": 1.25,
+    "inBand": 0.731,
+    "medianRatio": 1.011,
+    "projectWeightedRatio": 1.008,
+    "inPlanningBand": 0.802,
     "derivedMatches": {
      "records": 0,
      "p16": null,
@@ -682,14 +666,14 @@
    },
    {
     "kind": "vacant_lot",
-    "records": 74,
-    "projects": 11,
-    "lowFactor": 0.73,
+    "records": 77,
+    "projects": 12,
+    "lowFactor": 0.7,
     "highFactor": 1.65,
-    "inBand": 0.851,
+    "inBand": 0.883,
     "medianRatio": 0.872,
-    "projectWeightedRatio": 0.959,
-    "inPlanningBand": 0.662,
+    "projectWeightedRatio": 0.916,
+    "inPlanningBand": 0.636,
     "derivedMatches": {
      "records": 2,
      "p16": 4.93,
@@ -699,7 +683,7 @@
      "lowFactor": 0.7,
      "highFactor": 1.65
     },
-    "status": "proposed"
+    "status": "no change needed"
    },
    {
     "kind": "vacant_lot (prices nearby)",

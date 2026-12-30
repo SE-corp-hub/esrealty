@@ -78,7 +78,7 @@ function summarise(rows) {
 async function accuracy(opts) {
   const root = opts.root || ROOT;
   const dir = opts.dir || path.join(root, "data/comparables");
-  const snap = JSON.parse(fs.readFileSync(path.join(dir, "batangas-latest.json"), "utf8"));
+  const snap = require("./evidence.js").readEvidence(dir);   /* today's list plus the prices kept from earlier lists */
   const EST = loadEstimator(root);
   const rows = [], skipped = [];
   const known = [...new Set(snap.records.map(r => distinctive(r.project || "").join(" ")).filter(Boolean))];
@@ -126,9 +126,11 @@ async function accuracy(opts) {
   const bySize = {};
   (byKind.house_lot || []).forEach(x => { const k = sizeBand(x.r.floorArea || 0); (bySize[k] = bySize[k] || []).push(x); });
   const report = {
-    note: "Value Guide vs this month's bank listings (market-scan/comparables/accuracy.js). error = guide / bank price - 1. Bank 'as is' prices usually sit below resale, so +0% to +25% is expected; the guide aims at a likely sale price, taken as the bank price x 1.10 (likelySale). Headline = project-weighted median. inBand = share of likely sale prices (bank price x 1.10) inside the guide's own range. Every price is left out of its own check against prices nearby; nearby = places where other prices were found, elsewhere = the guide without that check. Report only: nothing here changes a price.",
+    note: "Value Guide vs the bank and Pag-IBIG prices seen in the last 183 days, today's list included (market-scan/comparables/accuracy.js). error = guide / bank price - 1. Bank 'as is' prices usually sit below resale, so +0% to +25% is expected; the guide aims at a likely sale price, taken as the bank price x 1.10 (likelySale). Headline = project-weighted median. inBand = share of likely sale prices (bank price x 1.10) inside the guide's own range. Every price is left out of its own check against prices nearby; nearby = places where other prices were found, elsewhere = the guide without that check. Report only: nothing here changes a price.",
     generatedOn: today,
     snapshotMonth: snap.month,
+    /* how many prices stand behind this report: today's list plus the ones kept from earlier lists */
+    evidence: snap.evidence || { records: snap.records.length, listedNow: snap.records.length, noLongerListed: 0 },
     calculationVersion: null,
     overall: Object.fromEntries(Object.keys(byKind).sort().map(k => [k, Object.assign(summarise(byKind[k]), used ? { nearby: summarise(byKind[k].filter(x => x.nearby)), elsewhere: summarise(byKind[k].map(x => x.plain)) } : {})])),
     byTown: Object.keys(byTown).sort().map(k => { const [town, kind] = k.split("|"); return Object.assign({ town, kind }, summarise(byTown[k])); }),
