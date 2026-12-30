@@ -43,6 +43,31 @@ function drawingOrder(towns, rings) {
   }
 }
 
+/* The water. A side that only one town has is the edge of the province. Those sides join into rings: the long one is the
+ * mainland, the one around Taal Volcano's island is the lake, the rest are islands. Only part of the mainland's ring is
+ * coast: from the north end of Nasugbu round the south to the north-east corner of San Juan. The rest borders Cavite,
+ * Laguna and Quezon, so no sea is drawn there. The ends stop short, because the wide sea lines reach past them. */
+function water(rings) {
+  const seen = {}, sides = [];
+  rings.forEach((r) => r.slice(0, -1).forEach((p, i) => { const a = p.join(" "), b = r[i + 1].join(" "), key = [a, b].sort().join("|"); seen[key] = (seen[key] || 0) + 1; sides.push([a, b, key]); }));
+  const next = {}, edge = sides.filter((e) => seen[e[2]] === 1), used = new Set(), loops = [];
+  edge.forEach((e) => (next[e[0]] = next[e[0]] || []).push(e));
+  edge.forEach((e) => { const loop = []; for (let at = e; at && !used.has(at); at = (next[at[1]] || []).find((x) => !used.has(x))) { used.add(at); loop.push(at[0].split(" ").map(Number)); } if (loop.length > 3) loops.push(loop); });
+  const within = ([x, y], r) => { let hit = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > y) !== (r[j][1] > y) && x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) hit = !hit; return hit; };
+  loops.sort((a, b) => b.length - a.length);
+  const main = loops[0], holes = loops.slice(1).filter((l) => within(l[0], main)), lake = holes[0], isles = loops.slice(1).filter((l) => !holes.includes(l));
+  const top = main.reduce((b, p, i) => (p[1] < main[b][1] ? i : b), 0), turned = main.slice(top).concat(main.slice(0, top));
+  const low = turned.reduce((b, p, i) => (p[1] > turned[b][1] ? i : b), 0);
+  // The corner with Quezon: the furthest east above the bay of San Juan.
+  const corner = turned.reduce((b, p, i) => (p[1] < 480 && p[0] > turned[b][0] ? i : b), 0);
+  let coast = low < corner ? turned.slice(0, corner + 1) : turned.slice(corner).concat([turned[0]]);
+  const trim = (l, far) => { let go = 0, i = 1; for (; i < l.length && go < far; i++) go += Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]); return l.slice(i - 1); };
+  coast = trim(trim(coast, 50).reverse(), 50);
+  const thin = (l) => l.reduce((out, p) => { const q = out[out.length - 1]; if (!q || Math.hypot(p[0] - q[0], p[1] - q[1]) >= 9) out.push(p); return out; }, []);
+  const line = (l) => "M" + l.map((p) => p.join(" ")).join("L");
+  return { sea: line(thin(coast)) + isles.map((l) => line(thin(l)) + "Z").join(""), lake: line(lake) + "Z" };
+}
+
 function build() {
   const topo = JSON.parse(fs.readFileSync(source, "utf8"));
   const [sx, sy] = topo.transform.scale, [tx, ty] = topo.transform.translate;
@@ -87,9 +112,10 @@ function build() {
   });
   drawingOrder(towns, towns.map((t) => shapes[plain(t.name)].rings));
   if (Object.keys(shapes).length !== towns.length) throw new Error("The borders and the BIR town files do not list the same towns");
+  const wet = water(towns.reduce((all, t) => all.concat(shapes[plain(t.name)].rings), []));
   return "/* Made by tools/batangas_map.js: do not edit by hand. Borders: faeldon/philippines-json-maps, MIT licence. */\n" +
     "(function (root, data) { if (typeof module === \"object\" && module.exports) module.exports = data; else root.ESREALTY_MAP_DATA = data; })(typeof window !== \"undefined\" ? window : this, {\n" +
-    "\"width\":" + WIDTH + ",\"height\":" + Math.round((north - south) * k) + ",\"towns\":[\n" + towns.map((t) => JSON.stringify(t)).join(",\n") + "\n]});\n";
+    "\"width\":" + WIDTH + ",\"height\":" + Math.round((north - south) * k) + ",\"sea\":" + JSON.stringify(wet.sea) + ",\"lake\":" + JSON.stringify(wet.lake) + ",\"towns\":[\n" + towns.map((t) => JSON.stringify(t)).join(",\n") + "\n]});\n";
 }
 module.exports = { build, out };
 if (require.main === module) {

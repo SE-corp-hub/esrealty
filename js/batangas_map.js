@@ -138,7 +138,7 @@
     var p = PLACED[t.slug] || [t.at[0], t.at[1] + 5];
     return "transform:translate(" + p[0] + "px," + (Math.round((p[1] * TILT - (p[2] ? 0 : (n + 1) * LAYER * TILT) + 6) * 10) / 10) + "px)";
   }
-  function dark(look) { return /bm-(s4|s5|yes)/.test(look); }
+  function dark(look) { return /bm-s5/.test(look); }
 
   var made = 0;
   function html(view) {
@@ -147,7 +147,7 @@
     var defs = order.map(function (t) {
       var runs = front(t.d);
       return '<g id="' + id + t.slug + '"><path d="' + runs.map(function (r) { return r.band; }).join("") + '"/><path class="bm-edge" d="' + runs.map(function (r) { return r.edge; }).join("") + '"/></g>';
-    }).join("");
+    }).join("") + (DATA.sea ? '<path id="' + id + 'sea" d="' + DATA.sea + '"/>' : "");
     var piece = function (t, cls, n) { return '<use href="#' + id + t.slug + '" class="' + cls + '" style="' + up(n) + '"/>'; };
     var shapes = order.map(function (t) {
       var n = high(view, t), at = pose(n, Math.max(10, Math.ceil(n)));
@@ -162,7 +162,7 @@
     }).join("");
     return '<figure class="bm" data-bm-root="' + view.id + '"><div class="bm-stage">' +
       '<svg viewBox="-14 -46 1028 ' + (Math.round(DATA.height * TILT) + 62) + '" aria-hidden="true" focusable="false"><defs>' + defs + '</defs>' +
-      '<g class="bm-land"><path class="bm-shade" d="' + order.map(function (t) { return t.d; }).join("") + '"/>' + shapes + '</g>' +
+      '<g class="bm-land">' + (DATA.sea ? [3, 2, 1].map(function (n) { return '<use href="#' + id + 'sea" class="bm-sea bm-sea-' + n + '"/>'; }).join("") + '<path class="bm-lake" d="' + DATA.lake + '"/>' : "") + '<path class="bm-shade" d="' + order.map(function (t) { return t.d; }).join("") + '"/>' + shapes + '</g>' +
       '<g class="bm-water"><text x="510" y="226">Taal</text><text x="510" y="243">Lake</text><text x="262" y="366">Balayan Bay</text></g><g class="bm-names">' + names + '</g></svg>' +
       '<div class="bm-read" data-bm-read>' + view.prompt + '</div></div><div class="bm-legend" aria-hidden="true">' + view.legend + '</div></figure>';
   }
