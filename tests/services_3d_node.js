@@ -67,7 +67,7 @@ c("nine chapters in order", chapters.length === 9 && chapters.every((x, k) => x.
 const norm = h => h.replace(/^\.\//, "").replace(/&amp;/g, "&").replace(/&go=form$/, "");
 c("each chapter button goes to the same place as its menu entry", chapters.length === 9 && chapters.every((x, k) => norm(x.href) === menu[k]), chapters.map((x, k) => norm(x.href) + " vs " + menu[k]).filter(s => s.split(" vs ")[0] !== s.split(" vs ")[1]).join(" | "));
 c("selling-type buttons open the form on arrival", chapters.filter((x, k) => /property-value/.test(menu[k])).every(x => /&amp;go=form$/.test(x.href)));
-const routes = ["home", "search", "project-bt", "privacy", "property-value"];
+const routes = ["home", "search", "prices", "project-bt", "privacy", "property-value"];
 const internal = [...html.matchAll(/href="\.\/#\/([a-z-]+)/g)].map(m => m[1]);
 const known = r => story.includes('"#/' + r) || story.includes('path === "' + r + '"') || story.includes('"' + r + '": ');
 c("every link back into the site targets a real route", internal.length >= 8 && [...new Set(internal)].every(r => routes.indexOf(r) >= 0 && known(r)), [...new Set(internal)].join());
@@ -99,7 +99,7 @@ c("vendor files are cache-first in the service worker", /pathname\.startsWith\(S
 
 // --- phones: a menu (logo + menu button), and the tour bar stays off the hero's buttons
 c("phone menu button says what it does and what it opens", /<button type="button" class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="menuPanel" aria-label="Open menu">/.test(html));
-c("phone menu lists every page and the Value Guide", /<nav class="menu-panel" id="menuPanel" aria-label="Menu" hidden>[\s\S]*Home[\s\S]*Properties[\s\S]*Services[\s\S]*Project B\.T[\s\S]*Free Value Guide[\s\S]*?<\/nav>/.test(html));
+c("phone menu lists every page and the Value Guide", /<nav class="menu-panel" id="menuPanel" aria-label="Menu" hidden>[\s\S]*Properties[\s\S]*Town prices[\s\S]*Services[\s\S]*Project B\.T[\s\S]*Free Value Guide[\s\S]*?<\/nav>/.test(html));
 c("the tour bar hides on phones while the hero's buttons show", /\.cta-visible \.hud\{opacity:0;/.test(html) && /root\.classList\.toggle\('cta-visible'/.test(html));
 c("the menu closes with Escape", /e\.key === 'Escape' && !panel\.hidden/.test(html));
 

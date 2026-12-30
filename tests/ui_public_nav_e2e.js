@@ -1,7 +1,7 @@
 "use strict";
 /* Cover for the Phase 2/3 public navigation restructure:
  *   - single-source nav generation (desktop + mobile must agree)
- *   - Services and Project B.T dropdowns
+ *   - the Services menu: nine services in three groups, and Project B.T as one plain link
  *   - #/shophouse redirecting to the coming-soon page
  *   - the coming-soon page exposing no project detail
  *   - the Get My Property Value page and its short form
@@ -22,10 +22,9 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
 
     /* ---- dropdowns exist ---- */
     const drops = Array.from(document.querySelectorAll(".sf-nav [data-sf-drop]"));
-    chk("nav-two-dropdowns", drops.length === 2, "count=" + drops.length);
+    chk("nav-one-dropdown", drops.length === 1, "count=" + drops.length);
     const labels = drops.map(d => (d.querySelector("summary") || {}).textContent || "");
     chk("nav-services-dropdown", labels.some(l => l.indexOf("Services") === 0), JSON.stringify(labels));
-    chk("nav-projectbt-dropdown", labels.some(l => l.indexOf("Project B.T") === 0), JSON.stringify(labels));
     chk("nav-dropdown-summary-not-de", !drops.some(d => d.querySelector("summary").hasAttribute("aria-disabled")), "unexpected aria-disabled");
     chk("nav-dropdown-chevron-decorative", !!drops[0].querySelector(".sf-chev[aria-hidden='true']"), "chev=" + !!drops[0].querySelector(".sf-chev"));
 
@@ -34,24 +33,23 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     const svcItems = svc ? Array.from(svc.querySelectorAll(".sf-drop-panel a:not(.sf-drop-all)")) : [];
     chk("nav-services-nine-items", svcItems.length === 9, "count=" + svcItems.length);
     const tour = svc && svc.querySelector(".sf-drop-panel a.sf-drop-all");
-    chk("nav-services-tour-first", !!tour && tour === svc.querySelector(".sf-drop-panel a") && tour.getAttribute("href") === "services-3d.html", tour ? tour.getAttribute("href") : "none");
+    chk("nav-services-three-groups", svc && Array.from(svc.querySelectorAll(".sf-drop-title")).map(e => e.textContent).join("|") === "Buy or rent|Sell|Own and look after", "");
+    chk("nav-services-tour-after-the-nine", !!tour && !!(svcItems[8].compareDocumentPosition(tour) & Node.DOCUMENT_POSITION_FOLLOWING) && tour.getAttribute("href") === "services-3d.html", tour ? tour.getAttribute("href") : "none");
     const svcLabels = svcItems.map(a => a.textContent.replace(/\s+/g, " ").trim());
-    ["Buying a property", "Selling a property", "Renting / leasing", "Pre-selling & developer projects", "Property appraisal & valuation", "Talk to a licensed broker", "Property management", "Title & documentation", "Financing / Pag-IBIG & bank"]
+    ["Buying a property", "Renting / leasing", "Financing / Pag-IBIG & bank", "Selling a property", "Pre-selling & developer projects", "Talk to a licensed broker", "Property appraisal & valuation", "Property management", "Title & documentation"]
       .forEach((label, i) => chk("nav-service-" + i + "-" + label.toLowerCase().replace(/[^a-z]/g, ""), (svcLabels[i] || "").indexOf(label) === 0, "got=" + svcLabels[i]));
     /* Every service must land somewhere real. Buying/Renting keep the listings
        search; everything else funnels through Get My Property Value with its
        own intro. None may bounce to the homepage services section. */
     const svcHrefList = svcItems.map(a => a.getAttribute("href"));
     chk("nav-services-no-homepage-bounce", svcHrefList.every(h => (h || "").indexOf("#/home?section=services") === -1), JSON.stringify(svcHrefList));
-    chk("nav-services-buying-renting-to-search", svcHrefList[0] === "#/search" && svcHrefList[2] === "#/search?offer_type=rent", JSON.stringify(svcHrefList.slice(0, 3)));
+    chk("nav-services-buying-renting-to-search", svcHrefList[0] === "#/search" && svcHrefList[1] === "#/search?offer_type=rent", JSON.stringify(svcHrefList.slice(0, 3)));
     chk("nav-services-funnel-to-property-value", svcHrefList.filter(h => h.indexOf("#/property-value?service=") === 0).length === 7, JSON.stringify(svcHrefList));
     chk("nav-services-broker-item", svcHrefList.indexOf("#/property-value?service=broker") === 5, "broker=" + svcHrefList[5]);
 
-    /* ---- Project B.T merges shophouse + project, both to coming soon ---- */
-    const bt = drops.find(d => (d.querySelector("summary").textContent || "").indexOf("Project B.T") === 0);
-    const btItems = bt ? Array.from(bt.querySelectorAll(".sf-drop-panel a:not(.sf-drop-all)")) : [];
-    chk("nav-bt-two-items", btItems.length === 2, "count=" + btItems.length);
-    chk("nav-bt-both-route-to-coming-soon", btItems.every(a => a.getAttribute("href") === "#/project-bt"), JSON.stringify(btItems.map(a => a.getAttribute("href"))));
+    /* ---- Project B.T: one plain link to the coming-soon page ---- */
+    const bt = Array.from(document.querySelectorAll(".sf-nav > a")).filter(a => a.textContent.trim() === "Project B.T");
+    chk("nav-bt-one-link", bt.length === 1 && bt[0].getAttribute("href") === "#/project-bt", "count=" + bt.length);
 
     /* ---- no separate Shophouse top-level link, and desktop/mobile agree ---- */
     chk("nav-no-standalone-shophouse", !desktop().includes("#/shophouse"), JSON.stringify(desktop()));
@@ -68,8 +66,6 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     summary.click();
     await wait(320);
     chk("nav-dropdown-opens", svc.open === true, "open=" + svc.open);
-    if (drops[1]) { drops[1].querySelector("summary").click(); await wait(320); }
-    chk("nav-only-one-open", svc.open === false && (drops[1] ? drops[1].open === true : true), "svc=" + svc.open + " bt=" + (drops[1] ? drops[1].open : "n/a"));
     document.body.click();
     await wait(320);
     chk("nav-dropdown-closes-on-outside-click", drops.every(x => !x.open), "open=" + drops.map(x => x.open).join(","));

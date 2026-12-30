@@ -1,6 +1,6 @@
 -- Shared deals and pre-selling buyers, from the back-office check of 2026-12-30. Safe to run twice.
 -- Apply with GitHub > Actions > Apply database migration (test, then apply), after 0024.
--- Apply it right after the app version that uses it is live (sw.js v103 or later): that version works
+-- Apply it right after the app version that uses it is live (sw.js v105 or later): that version works
 -- without it too, while an older one would show buyers and agents no units.
 --
 --   1. list_cobroke_partners also gives the partner's email. A shared deal is saved by the partner's

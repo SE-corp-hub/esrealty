@@ -53,9 +53,9 @@ c("each word is matched in title, description, address, barangay, city and refer
 c("the list endpoint applies one filter per word", /for \(const word of searchWords\(url\.searchParams\.get\("q"\)\)\) query = query\.or\(searchFilter\(word\)\);/.test(api));
 
 // ---- website form
-const sf = read("js/storefront.js"), css = read("css/storefront.css");
+const sf = read("js/storefront.js"), css = read("css/public.css");
 c("the search form has a Keyword field (q) shown as a chip like every filter", /\{ name: "q", label: "Keyword", kind: "text"[^}]*wide: true \}/.test(sf));
-c("the keyword field takes its own row", /\.sf-search-form label\.sf-search-wide \{ grid-column: 1 \/ -1;/.test(css));
+c("the keyword field takes its own row", /\.sf-search-form \.sf-search-wide \{ grid-column: 1 \/ -1;/.test(css));
 
 // ---- registrations
 c("the import script is loaded and cached", /<script src="js\/lead_import\.js" defer><\/script>/.test(read("index.html")) && /"\.\/js\/lead_import\.js"/.test(read("sw.js")));
