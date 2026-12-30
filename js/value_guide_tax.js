@@ -94,6 +94,8 @@
     var brokerMin = money(transactionPrice * (suppliedBroker != null ? suppliedBroker : num(brokerDef && brokerDef.ratePctMin) / 100));
     var brokerMax = money(transactionPrice * (suppliedBroker != null ? suppliedBroker : num(brokerDef && brokerDef.ratePctMax) / 100));
     var statutory = costs.total;
+    // What the seller pays besides the broker: CGT, DST and a quoted notary, unless another split was agreed.
+    var sellerBase = costs.sellerCosts - (costs.costAllocation.broker === "buyer" ? 0 : costs.broker);
 
     return {
       taxBase: money(taxBase),
@@ -102,6 +104,7 @@
       zonalValue: money(zonal),
       transactionPrice: transactionPrice,
       sellerCosts: costs.sellerCosts,
+      sellerBeforeBroker: money(sellerBase),
       buyerCosts: costs.buyerCosts,
 
       items: [
@@ -162,13 +165,13 @@
       netProceeds: {
         /* Both ends of the commission band, because commission is the one
            line the two parties actually negotiate. */
-        atLowCommission: money(transactionPrice - cgt - brokerMin - notarial),
-        atHighCommission: money(transactionPrice - cgt - brokerMax - notarial),
+        atLowCommission: money(transactionPrice - sellerBase - brokerMin),
+        atHighCommission: money(transactionPrice - sellerBase - brokerMax),
         beforeCommission: money(transactionPrice - statutory),
-        sellerBeforeCommission: money(transactionPrice - cgt - notarial)
+        sellerBeforeCommission: money(transactionPrice - sellerBase)
       },
 
-      direction: "Assumes a capital-asset sale. CGT, broker and quoted notarial costs are seller-paid; DST, transfer and registration buyer-paid. Allocation is negotiable. A higher selling price can raise CGT and DST; verify assessor FMV, exemptions and local fees.",
+      direction: "Assumes a capital-asset sale. CGT, DST, broker and quoted notarial costs are seller-paid; transfer and registration buyer-paid. The two parties can agree on another split. A higher selling price can raise CGT and DST; verify assessor FMV, exemptions and local fees.",
 
       available: costs.available
     };

@@ -233,7 +233,7 @@ async function pagesOf(bytes) {
     chk("ladder: central planning estimate", /CENTRAL PLANNING ESTIMATE/.test(all), "");
     chk("ladder: taxes and fees", /TAXES AND FEES/.test(all), "");
     chk("ladder: cash you would receive", /CASH YOU WOULD RECEIVE/.test(all), "");
-    chk("ladder: cost allocation separates seller and buyer", /Seller-paid CGT, broker/.test(all) && /buyer-paid/.test(all), "");
+    chk("ladder: cost allocation separates seller and buyer", /Seller-paid CGT, DST, broker/.test(all) && /buyer-paid/.test(all), "");
     chk("market analysis section present", /Market Analysis and Comparables/.test(all), "");
     chk("match level reported", /Match level/.test(all), "");
     chk("local distribution or an explicit gap", /25th percentile|No municipality distribution is published/.test(all), "");

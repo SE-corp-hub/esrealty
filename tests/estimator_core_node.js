@@ -165,7 +165,7 @@ eq(tax.registration, 5646, "tax registration from the LRA schedule: 3,396 + 90 x
 eq(tax.total, 85646, "tax total");
 eq(tax.base, 1000000, "tax fallback base uses guide total");
 eq(tax.baseBasis, "SEA ESTATES market guide estimate (illustrative)", "tax fallback basis is disclosed");
-eq(tax.sellerCosts, 60000, "seller costs default to CGT");
+eq(tax.sellerCosts, 75000, "seller costs default to CGT and DST (owner, 2026-12-30)");
 eq(tax.sellerNetProceeds, null, "seller net requires selling price");
 
 let saleTax = core.taxMath(config, 1000000, {
@@ -177,7 +177,7 @@ eq(saleTax.base, 2000000, "tax base uses highest selling price");
 eq(saleTax.baseBasis, "Selling price", "tax basis identifies selling price");
 eq(saleTax.cgt, 120000, "selling-price CGT");
 eq(saleTax.broker, 60000, "illustrative broker commission");
-eq(saleTax.sellerNetProceeds, 1820000, "seller net proceeds after CGT and broker");
+eq(saleTax.sellerNetProceeds, 1790000, "seller net proceeds after CGT, DST and broker");
 
 /* ---- determinism ---- */
 let r2 = core.computeEstimate(config, index, balayan, {
