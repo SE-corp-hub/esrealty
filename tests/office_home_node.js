@@ -73,6 +73,20 @@ ok("on a phone a row's buttons go under its words", /@media \(max-width: 560px\)
 const alerts = read("supabase/migrations/0028_rental_alerts.sql");
 ok("the tenant and the owner are told what the office did", /create trigger pms_payments_notices after insert or update/.test(alerts) && /create trigger pms_maintenance_notices after update/.test(alerts) && /Your payment was not accepted/.test(alerts) && /Rent came in/.test(alerts));
 
+// The every-role upgrade of 31 Dec 2026.
+const payBox = D.tenant({ leases: [Object.assign(lease("p", true), { pay: "GCash 0917 <b>x</b>" })], payments: [], repairs: [], past: [], contact: office });
+ok("a tenant reads how to pay, written safely", /data-home="pay"><b>How to pay<\/b> GCash 0917 &lt;b&gt;x&lt;\/b&gt;/.test(payBox));
+ok("no note on the lease, no empty How to pay", !/data-home="pay"/.test(sentBox));
+const guided = D.tenant({ guide: "<i id=g></i>", leases: [lease("g", true)], payments: [], repairs: [], past: [], contact: office });
+ok("the tenant's steps card comes after what they owe", guided.indexOf('data-home="rent"') > 0 && guided.indexOf('data-home="rent"') < guided.indexOf("<i id=g>"));
+ok("a buyer's steps card comes right under the title", /<\/div><i id=g><\/i>/.test(D.mine({ guide: "<i id=g></i>", units: [], saved: [], asks: [], contact: office })));
+ok("each of the seven roles has three steps of its own", ["super-admin", "broker", "agent", "buyer", "seller", "owner", "tenant"].every(r => new RegExp('(?:"' + r + '"|\\b' + r + '): \\["[^"]+", \\[\\[').test(app)) && /function howtoCard\(folded\)/.test(app));
+ok("hiding the card is kept on the device, not in the account's records", /localStorage\.setItem\(howtoKey\(\), "1"\)/.test(app) && !/state\.howto/.test(app));
+ok("a reminder says how the tenant pays", (app.match(/pmsPayHowSays\(/g) || []).length >= 3);
+ok("a rental is added step by step with the same forms", /function pmsGuideStart\(\)/.test(app) && /function savePmsFormNow\(kind\)/.test(app) && /data-pms-guide/.test(app));
+ok("the step strip has its green outside the page too", /\.office-guide-steps \{ --green: #0e7a45;/.test(read("css/office.css")));
+ok("printed statements use plain words", /<h1>Rent statement<\/h1>/.test(app) && !/Tenant Payable|Work Order|Occupancy %|>Arrears</.test(app));
+
 // Shipped, and the old pages are gone.
 ok("index.html and the offline copy both have the file", /js\/office_home\.js" defer/.test(read("index.html")) && /"\.\/js\/office_home\.js"/.test(read("sw.js")));
 ok("the old portals and the old menu are gone", !/My Buyer Portal|Tenant Portal|Owner Portal/.test(app) && !/id="nav"/.test(read("index.html")) && !/esrealty_office_menu/.test(app));
