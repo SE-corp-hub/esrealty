@@ -177,14 +177,7 @@ Deno.serve(async (req) => {
       }
       results.push({ leadgen_id: leadgenId, action: fetchProblem ? "created-without-answers" : "created" });
 
-      const note = await supabase.rpc("notify_user", {
-        target_user: assigneeId,
-        n_type: "lead",
-        n_title: "New Facebook lead: " + name,
-        n_body: [email, phone].filter(Boolean).join(" · ") || "Open CRM to view details.",
-        n_link: "leads",
-      });
-      if (note.error) console.error("fb-leads notify", leadgenId, note.error.message);
+      // Who gets them, and who hears about it, is the database's rule (crm_leads_route and notify_on_lead, migration 0033).
     }
   }
 

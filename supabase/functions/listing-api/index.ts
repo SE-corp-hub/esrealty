@@ -15,9 +15,10 @@ const PUBLIC_LISTING_COLUMNS = [
   "region", "postal_code", "latitude", "longitude", "bedrooms", "bathrooms",
   "floor_area_sqm", "floor_area_sqft", "lot_size_sqm", "lot_size_sqft", "year_built",
   "featured", "agent_id", "agent_name", "views", "inquiries", "published_at",
-  "updated_at", "images", "office_checked", "previous_price",
+  "updated_at", "images", "office_checked", "previous_price", "named_id", "broker_name",
 ].join(",");
-// office_checked and previous_price come from migration 0022: apply it before deploying this function.
+// office_checked and previous_price come from migration 0022, named_id (whom "Listed by" names) and broker_name
+// (who handles it) from 0033: apply them before deploying this function.
 
 const MANAGED_LISTING_COLUMNS = [
   "id", "ref", "title", "description", "property_type", "offer_type", "status",
@@ -25,6 +26,7 @@ const MANAGED_LISTING_COLUMNS = [
   "postal_code", "latitude", "longitude", "bedrooms", "bathrooms",
   "floor_area_sqm", "lot_size_sqm", "year_built", "featured", "is_published",
   "published_at", "owner_id", "payload", "views", "inquiries", "created_at", "updated_at",
+  "broker_id", "publish_asked_at",
 ].join(",");
 
 const DEFAULT_SITE_CONTACT = {
@@ -450,7 +452,7 @@ const getListing = async (req: Request, id: string, admin: SupabaseClient, peppe
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) throw new HttpError(404, "Listing not found");
-  const details = await publicDetails(admin, id, (data as JsonRecord).agent_id as string | null);
+  const details = await publicDetails(admin, id, (data as JsonRecord).named_id as string | null);
   // The site's Worker reads a listing to put its title and photo in the page for Facebook and
   // Google (?count=0). That read is not a visitor, so it does not count a view.
   if (new URL(req.url).searchParams.get("count") === "0") return json({ data: { ...(data as JsonRecord), details } });
@@ -528,11 +530,37 @@ const logListingChange = async (admin: SupabaseClient, actorId: string, event: s
   }
 };
 
+// What this person may do with this listing (migration 0033): the broker who handles it, the agent who wrote it while
+// they are on that team, and the office change it. An agent's listing goes on the website when the broker says so.
+type ListingRights = { broker: string | null; broker_name: string | null; edit: boolean; publish: boolean; remove: boolean };
+const listingRights = async (admin: SupabaseClient, userId: string, listingId: string | null): Promise<ListingRights> => {
+  const { data, error } = await admin.rpc("listing_rights", { p_user: userId, p_listing: listingId });
+  if (error || !data) throw new Error(error?.message || "listing_rights gave no answer");
+  return data as ListingRights;
+};
+const tell = async (admin: SupabaseClient, userId: string | null, title: string, text: string) => {
+  if (!userId) return;
+  const { error } = await admin.rpc("notify_user", { target_user: userId, n_type: "system", n_title: title, n_body: text, n_link: "listings" });
+  if (error) console.error("notice not sent", error.message);
+  await pushNow(admin, userId);
+};
+const personName = async (admin: SupabaseClient, userId: string) => {
+  const { data } = await admin.from("profiles").select("full_name").eq("id", userId).maybeSingle();
+  return String(data?.full_name || "").trim() || "An agent";
+};
+const askToPublish = async (admin: SupabaseClient, auth: AuthContext, rights: ListingRights, listing: JsonRecord) => {
+  await tell(admin, rights.broker, `${await personName(admin, auth.id)} asks you to publish a listing`, `${listing.title}. Check the price and the photos, then put it on the website.`);
+};
+const NO_BROKER = "You need a broker to put a listing on the website. Ask our office to choose one for you.";
+
 const createListing = async (req: Request, admin: SupabaseClient) => {
   const auth = await authenticate(req, admin) as AuthContext;
   requirePublisher(auth);
   const body = await parseBody(req);
-  const record = listingInput(body, null, auth.id, officeRoles.has(auth.role));
+  const record = listingInput(body, null, auth.id, officeRoles.has(auth.role)) as JsonRecord;
+  const rights = await listingRights(admin, auth.id, null);
+  const asks = record.is_published === true && !rights.publish;
+  if (asks) Object.assign(record, { is_published: false, publish_asked_at: rights.broker ? new Date().toISOString() : null });
   const { data, error } = await admin.from("shared_listings").insert(record).select(MANAGED_LISTING_COLUMNS).single();
   if (error) {
     console.error(error);
@@ -541,7 +569,8 @@ const createListing = async (req: Request, admin: SupabaseClient) => {
   await logListingChange(admin, auth.id, "listing_created", String(data.id), {
     price: Number(data.price), published: Boolean(data.is_published), status: data.status,
   });
-  return json({ data: { ...data, payload: undefined } }, 201);
+  if (asks && rights.broker) await askToPublish(admin, auth, rights, data as unknown as JsonRecord);
+  return json({ data: { ...data, payload: undefined }, ...(asks ? { waits_for: rights.broker_name, note: rights.broker ? undefined : NO_BROKER } : {}) }, 201);
 };
 
 const updateListing = async (req: Request, id: string, admin: SupabaseClient) => {
@@ -554,11 +583,13 @@ const updateListing = async (req: Request, id: string, admin: SupabaseClient) =>
     .maybeSingle();
   if (findError) throw new Error(findError.message);
   if (!existing) throw new HttpError(404, "Listing not found");
-  if (auth.role !== "super-admin" && existing.owner_id !== auth.id) {
-    throw new HttpError(403, "Only the listing owner or an administrator can update this listing");
-  }
+  const rights = await listingRights(admin, auth.id, id);
+  if (!rights.edit) throw new HttpError(403, "Only the broker who handles this listing, the agent who wrote it or our office can change it");
   const body = await parseBody(req);
-  const record = listingInput(body, existing, String(existing.owner_id), officeRoles.has(auth.role));
+  const record = listingInput(body, existing, String(existing.owner_id), officeRoles.has(auth.role)) as JsonRecord;
+  // On the website already: an agent's correction shows at once and the broker hears about it. Not yet: the broker is asked.
+  const asks = record.is_published === true && !existing.is_published && !rights.publish;
+  if (asks) Object.assign(record, { is_published: false, publish_asked_at: rights.broker ? existing.publish_asked_at || new Date().toISOString() : null });
   const { data, error } = await admin
     .from("shared_listings")
     .update(record)
@@ -579,7 +610,21 @@ const updateListing = async (req: Request, id: string, admin: SupabaseClient) =>
   if (String(existing.status) !== String(data.status)) {
     await logListingChange(admin, auth.id, "listing_status", id, { from: existing.status, to: data.status, owner_id: owner });
   }
-  return json({ data: { ...data, payload: undefined } });
+  if (asks && rights.broker && !existing.publish_asked_at) await askToPublish(admin, auth, rights, data as unknown as JsonRecord);
+  if (existing.is_published && auth.role === "agent" && rights.broker) {
+    const said = [
+      Number(existing.price) !== Number(data.price) ? `Price from ${Number(existing.price).toLocaleString("en-PH")} to ${Number(data.price).toLocaleString("en-PH")}` : "",
+      Number(existing.rent) !== Number(data.rent) ? `Rent from ${Number(existing.rent).toLocaleString("en-PH")} to ${Number(data.rent).toLocaleString("en-PH")}` : "",
+      existing.status !== data.status ? `Now ${String(data.status).replace(/-/g, " ")}` : "",
+      !data.is_published ? "Taken off the website" : "",
+      existing.title !== data.title ? "New title" : "",
+    ].filter(Boolean);
+    if (said.length) await tell(admin, rights.broker, `${await personName(admin, auth.id)} changed ${data.title}`, `${said.join(". ")}.`);
+  }
+  if (!existing.is_published && data.is_published && existing.publish_asked_at && owner !== auth.id) {
+    await tell(admin, String(owner), `${data.title} is on the website`, "Your broker published it.");
+  }
+  return json({ data: { ...data, payload: undefined }, ...(asks ? { waits_for: rights.broker_name, note: rights.broker ? undefined : NO_BROKER } : {}) });
 };
 
 const deleteListing = async (req: Request, id: string, admin: SupabaseClient) => {
@@ -592,8 +637,9 @@ const deleteListing = async (req: Request, id: string, admin: SupabaseClient) =>
     .maybeSingle();
   if (findError) throw new Error(findError.message);
   if (!existing) throw new HttpError(404, "Listing not found");
-  if (auth.role !== "super-admin" && existing.owner_id !== auth.id) {
-    throw new HttpError(403, "Only the listing owner or an administrator can delete this listing");
+  const rights = await listingRights(admin, auth.id, id);
+  if (!rights.remove) {
+    throw new HttpError(403, rights.edit ? "This listing is on the website. Ask your broker to take it down" : "Only the broker who handles this listing or our office can delete it");
   }
   const { error } = await admin.from("shared_listings").delete().eq("id", id);
   if (error) throw new Error(error.message);
@@ -625,7 +671,12 @@ const getManagedListings = async (req: Request, url: URL, admin: SupabaseClient)
   if (!Number.isInteger(perPage) || perPage < 1 || perPage > 50) throw new HttpError(400, "per_page must be between 1 and 50");
   const from = (page - 1) * perPage;
   let query = admin.from("shared_listings").select(MANAGED_LISTING_COLUMNS, { count: "exact" });
-  if (auth.role !== "super-admin") query = query.eq("owner_id", auth.id);
+  // A broker: what they handle. An agent: what they wrote and their team still has.
+  if (auth.role === "broker") query = query.or(`broker_id.eq.${auth.id},and(owner_id.eq.${auth.id},broker_id.is.null)`);
+  else if (auth.role !== "super-admin") {
+    const { broker } = await listingRights(admin, auth.id, null);
+    query = query.eq("owner_id", auth.id).or(broker ? `broker_id.is.null,broker_id.eq.${broker}` : "broker_id.is.null");
+  }
   const { data, error, count } = await query.order("updated_at", { ascending: false }).range(from, from + perPage - 1);
   if (error) throw new Error(error.message);
   const total = Number(count || 0);
@@ -832,7 +883,7 @@ const submitInquiry = async (req: Request, id: string, admin: SupabaseClient, pe
 
   const { data: listing, error: listingError } = await admin
     .from("public_listing_catalog")
-    .select("id,title,agent_id,agent_name")
+    .select("id,title")
     .eq("id", id)
     .maybeSingle();
   if (listingError) throw new Error(listingError.message);
@@ -861,9 +912,10 @@ const submitInquiry = async (req: Request, id: string, admin: SupabaseClient, pe
     .single();
   if (inquiryError) throw new Error(inquiryError.message);
 
-  // Route the inquiry to the representative attached to this listing while
-  // listing_inquiries remains the canonical public form submission. This is
-  // best-effort for projects without crm_leads.
+  // The customer record. Who gets them is decided by the database alone (crm_leads_route, migration 0033): the broker
+  // who handles the listing. listing_inquiries keeps the customer's own words.
+  const { data: office } = await admin.from("profiles").select("id").eq("role", "super-admin").order("created_at", { ascending: true }).limit(1).maybeSingle();
+  if (!office) throw new HttpError(500, "No super-admin account is configured");
   const leadId = `lead-${crypto.randomUUID()}`;
   const leadPayload = {
     id: leadId,
@@ -881,9 +933,7 @@ const submitInquiry = async (req: Request, id: string, admin: SupabaseClient, pe
     listingTitle: listing.title,
     notes: [message || "Inquiry from listing API.", application ? applicationSummary(application) : ""].filter(Boolean).join("\n\n"),
     ...(application ? { application, serviceRequested: "Rental application" } : {}),
-    assignedTo: listing.agent_name || "",
-    assignedToId: listing.agent_id,
-    createdBy: listing.agent_id,
+    createdBy: office.id,
     createdAt: created.created_at,
     updatedAt: created.created_at,
     activity: [{ date: created.created_at, text: `Inquiry submitted from listing: ${listing.title}` }],
@@ -892,21 +942,18 @@ const submitInquiry = async (req: Request, id: string, admin: SupabaseClient, pe
     id: leadId,
     ref: leadPayload.ref,
     name: fullName,
-    assigned_to: listing.agent_name || "",
-    assigned_to_id: listing.agent_id,
     payload: leadPayload,
-    created_by: listing.agent_id,
+    created_by: office.id,
   });
   if (leadError) {
-    // The inquiry itself is saved; only the CRM copy is missing. Say so in the function log.
+    // The inquiry itself is saved; only the customer record is missing. The office is told, so nobody waits unseen.
     console.error("listing inquiry saved but CRM lead failed", created.id, leadError.message);
+    await tell(admin, String(office.id), `New inquiry: ${listing.title}`, `${fullName}, ${phone}. It could not be saved under Leads. Open Inquiries.`);
   } else {
     const { error: linkError } = await admin.from("listing_inquiries").update({ crm_lead_id: leadId }).eq("id", created.id);
     if (linkError) console.error("listing inquiry not linked to its lead", created.id, linkError.message);
   }
-  await pushNow(admin, listing.agent_id as string | null);
-
-  return json({ id: created.id, message: "Inquiry submitted" }, 201);
+  return json({ id: created.id, message: "Inquiry submitted", ...(await afterLead(admin, leadId)) }, 201);
 };
 
 const submitContact = async (req: Request, admin: SupabaseClient, pepper: string) => {
@@ -1005,7 +1052,7 @@ const submitContact = async (req: Request, admin: SupabaseClient, pepper: string
     console.error(error);
   }
 
-  return json({ id: leadId, message: "Inquiry submitted" }, 201);
+  return json({ id: leadId, message: "Inquiry submitted", ...(await afterLead(admin, leadId)) }, 201);
 };
 
 const routeParts = (url: URL) => {
@@ -1062,9 +1109,31 @@ const pushNow = async (admin: SupabaseClient, userId: string | null) => {
   return sent;
 };
 
+// After a customer is saved: ring the phones of the people the database told, and say who will answer. A name shows only
+// when a broker or agent has them.
+const afterLead = async (admin: SupabaseClient, leadId: string): Promise<{ handled_by?: string }> => {
+  try {
+    const { data: lead } = await admin.from("crm_leads").select("assigned_to_id,broker_id").eq("id", leadId).maybeSingle();
+    if (!lead) return {};
+    if (!lead.assigned_to_id) {
+      const { data: office } = await admin.from("profiles").select("id").eq("role", "super-admin").eq("registration_status", "approved").limit(5);
+      for (const p of office || []) await pushNow(admin, String(p.id));
+      return {};
+    }
+    await pushNow(admin, String(lead.assigned_to_id));
+    if (lead.broker_id && lead.broker_id !== lead.assigned_to_id) await pushNow(admin, String(lead.broker_id));
+    const { data: who } = await admin.from("profiles").select("full_name,role").eq("id", lead.assigned_to_id).maybeSingle();
+    const name = String(who?.full_name || "").trim();
+    return name && who?.role !== "super-admin" ? { handled_by: name.slice(0, 120) } : {};
+  } catch (e) {
+    console.error("after a lead", (e as Error).message);
+    return {};
+  }
+};
+
 // Agent pages, directory, check-an-agent and reviews: see agents.ts.
 const { getAgent, recordAgentTap, submitAgentInquiry, listAgents, checkAgent, getReview, submitReview } = agentRoutes({
-  HttpError, json, stringValue, phoneValue, enumValue, parseBody, callerAddress, sha256, pushNow, limit, firstToday,
+  HttpError, json, stringValue, phoneValue, enumValue, parseBody, callerAddress, sha256, pushNow, afterLead, limit, firstToday,
   MAX_FORM_BODY, PRIVACY_NOTICE_VERSION, PUBLIC_CACHE,
 });
 

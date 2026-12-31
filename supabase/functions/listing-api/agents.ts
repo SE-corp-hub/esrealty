@@ -16,13 +16,14 @@ export type AgentDeps = Limits & {
   callerAddress: (req: Request) => string;
   sha256: (value: string) => Promise<string>;
   pushNow: (admin: SupabaseClient, userId: string | null) => Promise<number>;
+  afterLead: (admin: SupabaseClient, leadId: string) => Promise<{ handled_by?: string }>;
   MAX_FORM_BODY: number;
   PRIVACY_NOTICE_VERSION: string;
   PUBLIC_CACHE: Record<string, string>;
 };
 
 export const agentRoutes = (deps: AgentDeps) => {
-  const { HttpError, json, stringValue, phoneValue, enumValue, parseBody, callerAddress, sha256, pushNow, limit, firstToday,
+  const { HttpError, json, stringValue, phoneValue, enumValue, parseBody, callerAddress, sha256, pushNow, afterLead, limit, firstToday,
     MAX_FORM_BODY, PRIVACY_NOTICE_VERSION, PUBLIC_CACHE } = deps;
 
   // Agent pages (agent websites plan, Phase 1). The database decides who is public: public_agent()
@@ -121,7 +122,8 @@ export const agentRoutes = (deps: AgentDeps) => {
     const agentName = String(agent.name || "");
     const interest = listing ? `${AGENT_WANTS[want]}: ${listing.title}` : AGENT_WANTS[want];
     // Who answers. A question about a listing goes to the broker who handles it (the owner's rule of 31 December);
-    // anything else to the person whose page this is. Before migration 0032 every message went to that person.
+    // anything else to the person whose page this is. The database has the last word (crm_leads_route, migration 0033):
+    // somebody who is away or has no access is passed over.
     let toId = agentId, toName = agentName;
     if (listing) {
       const { data: handler } = await admin.rpc("agent_message_to", { p_agent: agentId, p_listing: listing.id });
@@ -185,19 +187,20 @@ export const agentRoutes = (deps: AgentDeps) => {
     if (leadError) throw new Error(leadError.message);
     const { error: countError } = await admin.rpc("agent_page_count", { p_agent: agentId, p_kind: "message" });
     if (countError) console.error(countError);
-    if (toId !== agentId) {
+    // Rings the right phones, and says who has the client now.
+    const { handled_by: has } = await afterLead(admin, leadId);
+    if (has !== agentName) {
       // The person whose page it is hears that their page brought a client, without the client's details.
       const { error: tellError } = await admin.rpc("notify_user", {
         target_user: agentId, n_type: "lead", n_title: `A client asked about ${listing?.title || "a listing"}`,
-        n_body: `Through your website. ${toName} handles this listing and has the message.`, n_link: "website",
+        n_body: `Through your website. ${has ? `${has} handles this listing and` : "Our office"} has the message.`, n_link: "website",
       });
       if (tellError) console.error(tellError);
       await pushNow(admin, agentId);
     }
-    await pushNow(admin, toId);
     // Who will answer, as the page already names them: the person, or their supervising broker.
     const broker = (agent.broker || {}) as JsonRecord;
-    return json({ id: leadId, ref, message: "Sent", answered_by: toId === agentId ? agentName : String(broker.name || toName) }, 201);
+    return json({ id: leadId, ref, message: "Sent", answered_by: !has ? "Our office" : has === toName && toId !== agentId ? String(broker.name || toName) : has }, 201);
   };
 
   // The agent directory (Phase 2): published agents that pass every check, filtered by the fixed
