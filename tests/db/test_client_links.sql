@@ -44,7 +44,7 @@ reset role;
 -- What it opens ------------------------------------------------------------------------------------
 insert into results (name, ok, detail) select 'a made-up link opens nothing', public.booking_client(repeat('0', 64), 'open') = '{"state":"none"}', '';
 insert into results (name, ok, detail) select 'a cancelled one says only whom to ask', x ->> 'state' = 'cancelled' and x ? 'manager' and not x ? 'unit' and not x ? 'apps', x::text from (select pg_temp.page('c0', 'open') x) y;
-insert into results (name, ok, detail) select 'before the permission: the unit, the manager, the apps, the words', x ->> 'state' = 'ask' and x ->> 'unit' = 'Alpha House, Unit 1' and x ->> 'manager' = 'Alpha Broker' and x ->> 'office' = 'Alpha Realty' and jsonb_array_length(x -> 'apps') = 2 and x ->> 'words' = 'I allow Alpha Broker (Alpha Realty) to read which nights are taken in Airbnb, Agoda for Alpha House, Unit 1, and to give our shared calendar of taken nights to the same apps, until I stop it.' and x::text not like '%ours%', x::text from (select pg_temp.page('a', 'open') x) y;
+insert into results (name, ok, detail) select 'before the permission: the unit, the manager, the apps, the words', x ->> 'state' = 'ask' and x ->> 'unit' = 'Alpha House, Unit 1' and x ->> 'manager' = 'Alpha Broker' and x ->> 'office' = 'Alpha Realty' and jsonb_array_length(x -> 'apps') = 2 and x ->> 'words' = 'I allow Alpha Broker (Alpha Realty) to read which nights are taken in Airbnb and Agoda for Alpha House, Unit 1, and to give our shared calendar of taken nights to the same apps, until I stop it.' and x::text not like '%ours%', x::text from (select pg_temp.page('a', 'open') x) y;
 insert into results (name, ok, detail) select 'the manager sees that it was opened', opened_at is not null, '' from public.booking_invites where id = (select v::uuid from ids where k = 'a');
 insert into results (name, ok, detail) select 'the company''s link names the company', x ->> 'office' = 'SEA ESTATES' or x ->> 'manager' = 'SEA ESTATES', x::text from (select pg_temp.page('c', 'open') x) y;
 insert into results (name, ok, detail) select 'nothing is saved before the permission', x ->> 'state' = 'ask' and not exists (select 1 from public.booking_links where unit_id = 'bu-1'), x::text from (select pg_temp.page('a', 'save', '{"source":"airbnb","url":"https://www.airbnb.com/calendar/ical/1.ics?s=a"}') x) y;
@@ -77,6 +77,10 @@ insert into results (name, ok, detail) select 'a link of another unit is refused
 insert into results (name, ok, detail) select 'an app the manager connected is shown as done, without its links', pg_temp.app(x, 'booking') = '{"source":"booking","state":"ok","given":true}', (pg_temp.app(x, 'booking'))::text from (select pg_temp.page('c', 'open') x) y;
 update public.booking_invites set tries = 60 where id = (select v::uuid from ids where k = 'c');
 insert into results (name, ok, detail) select 'endless trying ends', x like '22023 That was tried too often%', x from (select pg_temp.says(format('select public.booking_client(%L, ''check'', ''{"source":"airbnb","url":"https://www.airbnb.com/calendar/ical/9.ics"}'')', pg_temp.tok('c'))) x) y;
+
+set local role authenticated; select pg_temp.as_user('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+insert into results (name, ok, detail) select 'the broker reads which permission an app came with, never its link', (select invite_id from public.booking_links where unit_id = 'bu-1') = (select v::uuid from ids where k = 'a') and pg_temp.says('select url from public.booking_links') like '42501%' and pg_temp.says('select tries from public.booking_invites') like '42501%', '';
+reset role;
 
 -- The end ------------------------------------------------------------------------------------------
 set local role authenticated; select pg_temp.as_user('77777777-7777-7777-7777-777777777777');

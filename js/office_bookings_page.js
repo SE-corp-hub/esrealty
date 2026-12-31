@@ -397,7 +397,7 @@
     /* Who allowed an app, for the app's own form. */
     function allowed(l) {
       var b = (records().by || []).filter(function (x) { return x.id === l.id; })[0], i = b && (records().invites || []).filter(function (x) { return x.id === b.invite_id; })[0];
-      return i && i.allowed_at ? '<p class="col-full">' + esc((i.client_name || "Your client") + " connected this and allowed it on " + B.dayWords(B.manila(i.allowed_at), today()) + ". They can stop it with their link.") + "</p>" : "";
+      return i && i.allowed_at ? '<p class="col-full">' + esc((i.client_name || "Your client") + " connected this and allowed it on " + B.dayWords(B.manila(i.allowed_at)) + ". They can stop it with their link.") + "</p>" : "";
     }
     function outUrl(l) { return app.base() + "/functions/v1/bookings-sync/ics/" + l.out_token + ".ics"; }
     function linkForm(id) {

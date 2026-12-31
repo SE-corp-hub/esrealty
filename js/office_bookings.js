@@ -360,7 +360,7 @@
       return '<li class="bk-app' + (w.bad ? " is-bad" : "") + '"><i class="' + a.c + '" aria-hidden="true"></i><div><b>' + esc(appName(l.source)) + '</b><span class="' + (w.bad ? "late" : "") + '">' + esc(w.text) + "</span></div>" + (can ? btn("btn-ghost", 'data-bk-link="' + esc(l.id) + '" aria-label="' + esc((w.act || "Change") + ", " + appName(l.source)) + '"', w.act || "Change") : "") + "</li>";
     }
     function inviteRow(w, can) {
-      return '<li class="bk-app' + (w.over ? " is-bad" : "") + '"><i class="' + app(w.left[0]).c + '" aria-hidden="true"></i><div><b>' + esc(w.names) + '</b><span class="' + (w.over ? "late" : "") + '">' + esc(w.text) + "</span></div>" + (can ? btn("btn-ghost", 'data-bk-' + (w.over ? "invite" : "sent") + '="' + esc(w.over ? w.invite.unit_id : w.id) + '"', w.act) : "") + "</li>";
+      return '<li class="bk-app' + (w.over ? " is-bad" : "") + '"><i class="' + app(w.left[0]).c + '" aria-hidden="true"></i><div><b>' + esc(w.names) + '</b><span class="' + (w.over ? "late" : "") + '">' + esc(w.text) + "</span></div>" + (can ? btn("btn-ghost", w.over ? 'data-bk-invite="' + esc(w.invite.unit_id) + '"' : 'data-bk-sent="' + esc(w.id) + '"', w.act) : "") + "</li>";
     }
     return { alerts: alerts, calendar: calendar, sums: sums, cleaning: cleaning, linkRow: linkRow, inviteRow: inviteRow, btn: btn };
   }

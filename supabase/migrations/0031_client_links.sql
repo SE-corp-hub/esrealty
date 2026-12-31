@@ -46,6 +46,7 @@ alter table public.booking_invites enable row level security;
 revoke all on public.booking_invites from public, anon, authenticated;
 grant all on public.booking_invites to service_role;
 grant select (id, book_id, unit_id, apps, token, made_at, until, opened_at, allowed_at, client_name, allowed_words, stopped_at, cancelled_at) on public.booking_invites to authenticated;
+grant select (invite_id) on public.booking_links to authenticated;
 drop policy if exists "booking_invites manager read" on public.booking_invites;
 create policy "booking_invites manager read" on public.booking_invites for select to authenticated using (public.pms_can_manage(book_id));
 
@@ -110,7 +111,7 @@ begin
   if v_state in ('cancelled', 'old') then return jsonb_build_object('state', v_state, 'manager', v_who); end if;
   v_place := coalesce(public.booking_place(i.unit_id), 'your unit');
   if v_state = 'stopped' then return jsonb_build_object('state', v_state, 'manager', v_who, 'office', v_office, 'unit', v_place, 'stopped', i.stopped_at); end if;
-  select string_agg(public.booking_app(a), ', ' order by n) into v_names from unnest(i.apps) with ordinality x(a, n);
+  select regexp_replace(string_agg(case a when 'other' then 'another calendar' else public.booking_app(a) end, ', ' order by n), ', ([^,]+)$', ' and \1') into v_names from unnest(i.apps) with ordinality x(a, n);
   select coalesce(jsonb_agg(jsonb_build_object('source', x.a, 'state', case when l.id is null or l.state = 'waiting' then 'todo' when l.state = 'failing' then 'bad' else 'ok' end)
       || case when v_state = 'open' and l.invite_id = i.id then jsonb_build_object('ours', l.out_token, 'given', x.a = any (i.given) or l.out_read_at is not null)
          else jsonb_build_object('given', l.id is not null) end order by x.n), '[]'::jsonb) into v_apps
