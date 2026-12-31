@@ -14698,7 +14698,7 @@ function vgMigrateLegacy(f) {
     const v = l.type === "seller" ? l.askingPrice : l.type === "renter" ? l.rentBudget : l.budget;
     return C.num(v, 0) > 0 ? C.money(v) + (l.type === "renter" ? " a month" : "") : "";
   }
-  function leadWant(l) { return [leadTypeLabel(l.type), l.listingTitle || l.propertyInterest || l.serviceRequested || ""].filter(Boolean).join(", "); }
+  function leadWant(l) { return [l.type && leadTypeLabel(l.type), l.listingTitle || l.propertyInterest || l.serviceRequested || ""].filter(Boolean).join(", "); }
   function leadRowOf(l) {
     const rest = l.snoozedUntil ? new Date(l.snoozedUntil).getTime() : 0, vg = isVgRequest(l) ? vgRequestStatus(l) : "sent";
     return { id: l.id, flow: flow.where(l), name: l.name || "No name yet", want: leadWant(l), money: leadMoney(l), status: l.status, due: followUpDays(l.nextFollowUp), resting: rest > Date.now(), updated: l.updatedAt || l.createdAt || "", who: l.assignedTo || "", tel: leadTel(l), request: vg === "sent" || !vg ? "" : vg === "verified" ? "report" : "call" };
