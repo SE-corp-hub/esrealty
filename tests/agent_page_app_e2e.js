@@ -98,7 +98,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     chk("the footer carries the licence line and the scam warning", /supervised by Alfredo B\. Reyes/.test((q(".ag-footer") || {}).textContent || "") && /SEA ESTATES never asks you to pay into a personal account\./.test((q(".ag-footer") || {}).textContent || ""));
 
     // A tap is counted.
-    q('.ag-actions a[data-ag-tap="viber"]').click(); await wait(200);
+    q('.ag-actions a[data-ag-tap="viber"]').click(); await until(() => sent.length);
     chk("a Viber tap is counted", sent.some(s => s.kind === "tap" && s.body.kind === "viber"), JSON.stringify(sent));
 
     // Ask about a listing, then the form.
@@ -157,6 +157,15 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
       phone ? getComputedStyle(bar).position === "fixed" && getComputedStyle(bar).display === "flex" : getComputedStyle(bar).display === "none");
     const small = qa(".ag button, .ag a.ag-btn, .ag input:not([type=hidden]), .ag select").filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.height < 44 && !e.closest(".ag-trap") && e.type !== "checkbox"; });
     chk("buttons and fields are at least 44 px tall", small.length === 0, small.map(e => e.className || e.name).join(", "));
+
+    // A device that draws slowly (no graphics chip): the land stops gliding, so taps are not kept waiting.
+    { const raf = window.requestAnimationFrame; let drawn = 0;
+      window.requestAnimationFrame = f => setTimeout(() => { drawn++; f(performance.now()); }, 140);
+      location.hash = "#/home"; await wait(400); location.hash = "#/agents/maria-santos"; await until(() => q(".ag canvas") && drawn > 4, 15000);
+      const settle = async () => { for (let n = -1, i = 0; n !== drawn && i < 12; i++) { n = drawn; await wait(1200); } };
+      await settle(); const n = drawn; q('[data-ag-town="malvar"]').click(); await settle();
+      chk("on a slow device each view of the land is drawn at once, without the glide", !!q(".ag canvas") && drawn > n && drawn - n <= 4, drawn - n + " drawings");
+      window.requestAnimationFrame = raf; }
 
     // A photo that is gone.
     PAGE.cover = "https://photos.invalid/gone.jpg"; location.hash = "#/home"; await wait(400); location.hash = "#/agents/maria-santos";

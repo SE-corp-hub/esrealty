@@ -86,7 +86,7 @@
     /* Signs standing on the ground. */
     function pins(items) { tags.forEach(function (t) { t.e.remove(); }); tags = (items || []).map(function (it) { var e = document.createElement(it.tap ? "button" : "span"); if (it.tap) { e.type = "button"; e.onclick = it.tap; } e.className = "al-pin " + (it.cls || ""); e.innerHTML = it.html; names.appendChild(e); return { e: e, at: it.at, shift: it.shift || 0, first: it.first || 0, show: it.show, w: 0 }; }); wake(); }
 
-    var K = ["x", "z", "dist", "az", "pol", "ox", "oy"], at = { x: 0, z: 0, dist: 14, az: 0, pol: .8, ox: 0, oy: 0 }, from = at, to = Object.assign({}, at), t0 = 0, len = 0, arc = 0, drift = [0, 0], driftTo = [0, 0], spin = 0, spinTo = 0, running = false, last = 0, active = "", v3 = new V3(), veilTo = 0, lift = 0;
+    var K = ["x", "z", "dist", "az", "pol", "ox", "oy"], at = { x: 0, z: 0, dist: 14, az: 0, pol: .8, ox: 0, oy: 0 }, from = at, to = Object.assign({}, at), t0 = 0, len = 0, arc = 0, drift = [0, 0], driftTo = [0, 0], spin = 0, spinTo = 0, running = false, last = 0, active = "", v3 = new V3(), veilTo = 0, lift = 0, slow = 0;
     function place() {
       var az = at.az + drift[0] * .035 + spin, pol = Math.min(1.44, Math.max(.05, at.pol + drift[1] * .02)), gx = at.x * S + 500, gy = at.z * S + 374, y = ground(gx, gy) * Math.min(1, 6 / at.dist);
       cam.position.set(at.x + Math.sin(az) * Math.sin(pol) * at.dist, y + Math.cos(pol) * at.dist, at.z + Math.cos(az) * Math.sin(pol) * at.dist);
@@ -101,8 +101,11 @@
       });
     }
     function ease(t) { return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+    /* No graphics chip, or a tired phone: from here on each view is drawn once, without the glide, so a tap is never kept waiting. */
+    function rest() { o.reduced = true; driftTo = drift.slice(); Object.assign(at, to); len = 0; }
     function frame(now) {
-      if (dead || !running) { running = false; return; } var dt = Math.min(.05, (now - last) / 1000 || .016), busy = false, e = 1 - Math.exp(-dt * 5); last = now;
+      if (dead || !running) { running = false; return; } if (!o.reduced) { slow = now - last > 100 ? slow + 1 : 0; if (slow > 2) rest(); }
+      var dt = Math.min(.05, (now - last) / 1000 || .016), busy = false, e = 1 - Math.exp(-dt * 5); last = now;
       if (len) { var t = Math.min(1, (now - t0) / len), k = ease(t); K.forEach(function (n) { at[n] = from[n] + (to[n] - from[n]) * k; }); at.dist += Math.sin(Math.PI * k) * arc; if (t < 1) busy = true; else { len = 0; Object.assign(at, to); } }
       [0, 1].forEach(function (i) { var d = driftTo[i] - drift[i]; if (Math.abs(d) > .003) { drift[i] += d * e; busy = true; } });
       if (Math.abs(spinTo - spin) > .001) { spin += (spinTo - spin) * (o.reduced ? 1 : 1 - Math.exp(-dt * 9)); busy = true; }
@@ -113,7 +116,7 @@
     function size() { if (!stage.isConnected) { end(); return; } var r = stage.getBoundingClientRect(); W = Math.max(1, r.width); H = Math.max(1, r.height); renderer.setPixelRatio(Math.min(root.devicePixelRatio || 1, W < 700 ? 1.75 : 2)); renderer.setSize(W, H, false); U.res.value.set(W, H); cam.aspect = W / H; cam.updateProjectionMatrix(); tags.forEach(function (t) { t.w = 0; }); wake(); }
     var ro = new ResizeObserver(size);
 
-    if (matchMedia("(hover:hover) and (pointer:fine)").matches && !o.reduced) stage.parentNode.addEventListener("pointermove", function (e) { driftTo = [(e.clientX / root.innerWidth - .5) * 2, (e.clientY / root.innerHeight - .5) * 2]; wake(); });
+    if (matchMedia("(hover:hover) and (pointer:fine)").matches && !o.reduced) stage.parentNode.addEventListener("pointermove", function (e) { if (o.reduced) return; driftTo = [(e.clientX / root.innerWidth - .5) * 2, (e.clientY / root.innerHeight - .5) * 2]; wake(); });
     /* Drag sideways to look around. Up and down still scrolls the page. */
     var down = null, hot = "", ray = new T.Raycaster();
     function under(e) { var r = cv.getBoundingClientRect(), p, i; ray.setFromCamera({ x: (e.clientX - r.left) / r.width * 2 - 1, y: 1 - (e.clientY - r.top) / r.height * 2 }, cam); p = ray.ray.origin.clone(); if (ray.ray.direction.y > -.005) return ""; for (i = 0; i < 900; i++) { p.addScaledVector(ray.ray.direction, .004 + Math.max(0, p.y - .15) * .5); var x = p.x * S + 500, y = p.z * S + 374; if (p.y <= ground(x, y)) return townOf(x, y); } return ""; }
