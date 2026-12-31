@@ -504,6 +504,39 @@ begin
   return out;
 end $function$;
 
+-- The record of closed deals, as before, plus one dot a deal for the chart on the page: its month and which side the
+-- agent acted for (b buyer, s seller, x both, r rental). No property, place or name: those show only when the client agrees.
+create or replace function public.agent_record(p_agent uuid) returns jsonb
+language sql stable security definer set search_path to 'public' as $$
+  with b as (
+    select d.*, min(d.closed_on) over () < (current_date - interval '36 months')::date as windowed
+      from public.agent_closed_deals(p_agent) d
+  ), a as (
+    select b.*, not b.windowed or b.closed_on >= (current_date - interval '36 months')::date as shown from b
+  )
+  select jsonb_build_object(
+    'deals', count(*) filter (where shown),
+    'buyer', count(*) filter (where shown and as_buyer and not rental),
+    'seller', count(*) filter (where shown and as_seller and not rental),
+    'rentals', count(*) filter (where shown and rental),
+    'since', to_char(min(closed_on) filter (where shown), 'YYYY-MM'),
+    'window', case when bool_or(windowed) then '3y' end,
+    'months', coalesce(jsonb_agg(jsonb_build_array(to_char(closed_on, 'YYYY-MM'),
+        case when rental then 'r' when as_buyer and as_seller then 'x' when as_buyer then 'b' else 's' end) order by closed_on) filter (where shown), '[]'::jsonb),
+    'rows', coalesce((select jsonb_agg(r order by r ->> 'month' desc) from (
+        select jsonb_strip_nulls(jsonb_build_object(
+                 'month', to_char(d2.closed_on, 'YYYY-MM'),
+                 'side', case when d2.rental then 'rental' when d2.as_buyer and d2.as_seller then 'both' when d2.as_buyer then 'buyer' else 'seller' end,
+                 'type', l.property_type, 'town', nullif(l.city, ''),
+                 'lot_sqm', l.lot_size_sqm, 'floor_sqm', l.floor_area_sqm,
+                 'price', case when d2.show_price and coalesce(d2.payload ->> 'price', '') ~ '^[0-9]+(\.[0-9]+)?$' and (d2.payload ->> 'price')::numeric > 0 then (d2.payload ->> 'price')::numeric end)) as r
+          from a d2
+          left join public.shared_listings l on l.id = d2.payload ->> 'listingId' and public.deal_credit_ok(d2.broker_id, l.owner_id)
+         where d2.shown and d2.show_deal
+         order by d2.closed_on desc
+         limit 10) rr), '[]'::jsonb))
+  from a $$;
+
 -- 9. My page ---------------------------------------------------------------------------------------
 
 -- Messages that came through somebody's page: the contact form, and Value Guide requests started from it, whoever
