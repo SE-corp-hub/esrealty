@@ -83,7 +83,7 @@
       var taps = st.listingStats && st.listingStats[wid] ? st.listingStats[wid].waTaps : 0;
       var liveAd = (st.ads || []).find(a => a.listingId === wid && a.status !== "draft");
       log.push("waTaps=" + taps + " adInquiries=" + (liveAd ? liveAd.perfInquiries : "no-ad"));
-      checks.push({ name: "whatsapp tap records funnel attribution", ok: taps === 1 && !!liveAd && Number(liveAd.perfInquiries) === 1, detail: "waTaps=" + taps + " adInquiries=" + (liveAd ? liveAd.perfInquiries : "-") });
+      checks.push({ name: "a WhatsApp tap is counted on the listing and credits no ad", ok: taps === 1 && !!liveAd && !Number(liveAd.perfInquiries), detail: "waTaps=" + taps + " adInquiries=" + (liveAd ? liveAd.perfInquiries : "-") });
     }
     window.__ESREALTY_GO('listings'); await wait(700);
     var backPerf = document.querySelector("[data-ls-back]");
@@ -128,12 +128,18 @@
       document.querySelector("#ld-phone").value = "+63 900 111 2222";
       var lsSel = document.querySelector("#ld-listing");
       if (lsSel) lsSel.value = wid;
+      document.querySelector("#ld-source").value = "referral";
+      document.querySelector("[data-lead-save]").click(); await wait(900);
+      checks.push({ name: "a friend's referral credits no ad, also when the listing has one", ok: /Ad Prospect/.test(((stored().leads || [])[0] || {}).name) && !stored().leads[0].adId, detail: "adId=" + ((stored().leads[0] || {}).adId || "-") });
+      if (!has("[data-lead-edit]")) { document.querySelector('[data-lead-open="' + stored().leads[0].id + '"]').click(); await wait(600); }
+      document.querySelector("[data-lead-edit]").click(); await wait(600);
+      document.querySelector("#ld-source").value = "lamudi";
       document.querySelector("[data-lead-save]").click(); await wait(900);
       var stProspect = stored();
-      var newLead = (stProspect.leads || [])[0] || {};
+      var newLead = (stProspect.leads || []).find(l => l.name === "Ad Prospect") || {};
       var prosLiveAd = (stProspect.ads || []).find(a => a.listingId === wid && a.status !== "draft");
       log.push("adProspect adId=" + newLead.adId + " liveAd=" + (prosLiveAd ? prosLiveAd.id : "none"));
-      checks.push({ name: "new lead stamped with matching adId", ok: !!newLead.adId && !!prosLiveAd && newLead.adId === prosLiveAd.id, detail: "adId=" + (newLead.adId || "-") });
+      checks.push({ name: "once the source is Lamudi, the Lamudi ad of that listing is credited", ok: !!newLead.adId && !!prosLiveAd && newLead.adId === prosLiveAd.id, detail: "adId=" + (newLead.adId || "-") });
       window.__ESREALTY_GO('listings'); await wait(800);
       var backBtn = document.querySelector("[data-ls-back]");
       if (backBtn) backBtn.click(); await wait(600);
@@ -160,6 +166,7 @@
       if (stPs) stPs.value = "pre-selling";
       var ltsPs = document.querySelector("#ls-lts");
       if (ltsPs) ltsPs.value = "LTS-6622-01";
+      document.querySelector("#ls-lts-until").value = "2099-12-31";
       var furnPs = document.querySelector("#ls-ed-furnishing");
       if (furnPs) furnPs.value = "full";
       var petPs = document.querySelector("#ls-ed-pet");

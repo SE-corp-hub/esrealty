@@ -3644,7 +3644,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
   function officeLeadDetail(l) {
     const money = String(leadBudget(l)).replace(/<[^>]*>/g, "");
     const mine = !l.assignedTo || (currentUser && (l.assignedToId ? String(l.assignedToId) === String(currentUser.id) : l.assignedTo === currentUser.name));
-    return [leadTypeLabel(l.type), l.propertyInterest || l.preferredLocation || "", money === "—" ? "" : money, mine ? "" : "with " + l.assignedTo].filter(Boolean).join(", ");
+    return [l.serviceRequested && !l.listingTitle ? "" : leadTypeLabel(l.type), l.propertyInterest || l.preferredLocation || "", money === "—" ? "" : money, mine ? "" : "with " + l.assignedTo].filter(Boolean).join(", ");
   }
 
   /* What js/office_shell.js needs to say what is waiting. */
@@ -12816,7 +12816,8 @@ function vgMigrateLegacy(f) {
       ["License to Sell", listingIsPresell(l) ? esc((l.licenseToSell || "Not written yet") + (l.licenseToSellUntil ? ", until " + l.licenseToSellUntil : "")) : ""], ["Checked by the office", l.officeChecked ? "Yes" + (l.officeCheckedOn ? ", " + esc(l.officeCheckedOn) : "") : ""]]) || '<p class="dim">Nothing written yet.</p>');
     html += fold("ls-words", "What visitors read", (l.description ? "<p>" + esc(l.description) + "</p>" : '<p class="dim">No description yet.</p>') + '<p class="dim">' + esc(listingDisclosure(l)) + "</p>" + (row.live ? '<a class="btn btn-ghost" href="' + esc(page) + '" target="_blank" rel="noopener">' + icon("eye", 15) + " See its page</a>" : ""));
     if (C.num(l.lat, 0) && C.num(l.lng, 0)) html += fold("ls-map", "On the map", '<div id="ls-static-map" class="ls-map"></div>');
-    html += fold("ls-share", "Share it", '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-ls-ad-copy="' + id + '">' + icon("doc", 15) + ' Copy a post</button><button type="button" class="btn btn-ghost" data-ls-mktcopy="' + id + '">' + icon("copy", 15) + " Copy for Marketplace</button>" + (row.live ? '<button type="button" class="btn btn-ghost" data-ls-link="' + esc(page) + '">' + icon("link", 15) + " Copy the link</button>" : "") + "</div>");
+    const barred = listingShareProblem(l);
+    html += fold("ls-share", "Share it", barred ? '<p class="office-hint">' + esc(barred) + "</p>" : '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-ls-ad-copy="' + id + '">' + icon("doc", 15) + ' Copy a post</button><button type="button" class="btn btn-ghost" data-ls-mktcopy="' + id + '">' + icon("copy", 15) + " Copy for Marketplace</button>" + (row.live ? '<button type="button" class="btn btn-ghost" data-ls-link="' + esc(page) + '">' + icon("link", 15) + " Copy the link</button>" : "") + "</div>");
     if (mine) {
       html += '<div data-ls-perf="' + id + '">' + fold("ls-owner", "Tell the owner how it is doing", '<p class="dim">Views, inquiries and days listed, ready to send. Calls and walk-ins are not counted.</p><div class="office-buttons">' + gmailLink("", "Listing update: " + (l.title || ""), listingOwnerSummary(l, perf) + emailSignature(), "Write an email") + '<button type="button" class="btn btn-ghost" data-ls-perf-copy="' + id + '">' + icon("copy", 15) + " Copy the summary</button></div>") + "</div>";
       const set = (k, t) => '<button type="button" class="btn btn-ghost" data-ls-set="' + k + '" data-id="' + id + '">' + t + "</button>";
@@ -13399,6 +13400,7 @@ function vgMigrateLegacy(f) {
   }
   let lsHooked = false;
   function bindListings() {
+    if (roleIs("super-admin") && !remoteProfilesLoaded) loadCloudProfiles(); // an ad names the broker who handles the listing
     if (!lsHooked) {
       lsHooked = true;
       document.addEventListener("click", e => {
@@ -13458,7 +13460,9 @@ function vgMigrateLegacy(f) {
         const marketCopy = e.target.closest("[data-ls-mktcopy]");
         if (marketCopy) {
           const l = (state.listings || []).find(x => x.id === marketCopy.getAttribute("data-ls-mktcopy"));
-          if (l) copyListingText(listingMarketCopy(l), "Marketplace post copied");
+          const problem = l && listingShareProblem(l);
+          if (problem) toast(problem, "err");
+          else if (l) { copyListingText(listingMarketCopy(l), "Marketplace post copied"); listingLicenceNote(l); }
           return;
         }
         const adCopy = e.target.closest("[data-ls-ad-copy]");
@@ -13475,8 +13479,6 @@ function vgMigrateLegacy(f) {
           const via = ltap.getAttribute("data-listing-contact");
           if (lid) {
             lsStatBump(lid, via === "whatsapp" ? "waTaps" : "callTaps");
-            const ad = (state.ads || []).find(a => a.listingId === lid && a.status !== "draft");
-            if (ad) { ad.perfInquiries = Number(ad.perfInquiries || 0) + 1; save(); persistAdToCloud(ad); }
           }
           return;
         }
@@ -13549,14 +13551,11 @@ function vgMigrateLegacy(f) {
       const owner = (state.users || []).find(u => u.id === l.createdBy);
       lead.assignedTo = owner ? (owner.name || owner.email || "") : "";
     }
-    const inquiryAd = (state.ads || []).find(a => a.listingId === x.listingId && a.status !== "draft");
-    if (inquiryAd) { lead.adId = inquiryAd.id; inquiryAd.perfInquiries = Number(inquiryAd.perfInquiries || 0) + 1; }
     if (!state.leads) state.leads = [];
     state.leads.unshift(lead);
     state.inquiryMeta = state.inquiryMeta || {};
     state.inquiryMeta[id] = { status: "converted", leadRef: lead.ref };
     save(); syncLead(lead);
-    if (inquiryAd) persistAdToCloud(inquiryAd);
     toastHtml("Lead <b>" + esc(lead.ref + " " + name) + "</b> created", "ok");
     render();
   }
@@ -14036,6 +14035,7 @@ function vgMigrateLegacy(f) {
         assignedToId: r.assigned_to_id || (r.payload && r.payload.assignedToId) || "",
         createdBy: r.created_by || (r.payload && r.payload.createdBy) || ""
       })) : [];
+      if (AT && AT.nameService) cloud.forEach(AT.nameService);
       const moved = await moveStrandedLeads(legacy, cloud), fresh = SYNC.keepNewer(state.leads, cloud.concat(moved), cloudWaiting.leads);
       rememberSeen("crm_leads", (data || []).filter(r => !fresh.kept[r.id]));
       state.leads = fresh.list;
@@ -14544,7 +14544,8 @@ function vgMigrateLegacy(f) {
     const v = l.type === "seller" ? l.askingPrice : l.type === "renter" ? l.rentBudget : l.budget;
     return C.num(v, 0) > 0 ? C.money(v) + (l.type === "renter" ? " a month" : "") : "";
   }
-  function leadWant(l) { return [leadTypeLabel(l.type), l.listingTitle || l.propertyInterest || l.serviceRequested || ""].filter(Boolean).join(", "); }
+  // A request for a service is named by the service alone: "Buyer, Property management" says nothing.
+  function leadWant(l) { return l.serviceRequested && !l.listingTitle ? l.serviceRequested : [leadTypeLabel(l.type), l.listingTitle || l.propertyInterest || l.serviceRequested || ""].filter(Boolean).join(", "); }
   function leadRowOf(l) {
     const rest = l.snoozedUntil ? new Date(l.snoozedUntil).getTime() : 0, vg = isVgRequest(l) ? vgRequestStatus(l) : "sent";
     return { id: l.id, name: l.name || "No name yet", want: leadWant(l), money: leadMoney(l), status: l.status, due: followUpDays(l.nextFollowUp), resting: rest > Date.now(), updated: l.updatedAt || l.createdAt || "", who: l.assignedTo || "", tel: leadTel(l), request: vg === "sent" || !vg ? "" : vg === "verified" ? "report" : "call" };
@@ -15441,9 +15442,11 @@ function vgMigrateLegacy(f) {
     if (!rec.createdAt) { rec.createdAt = rec.updatedAt; rec.activity = rec.activity || []; rec.activity.unshift({ date: rec.createdAt, text: "Lead created" }); }
     if (!state.leads) state.leads = [];
     const idx = state.leads.findIndex(x => x.id === rec.id);
+    if (AT && AT.adForLead && (!editId || agentPrr.source !== rec.source || agentPrr.listingId !== rec.listingId)) {
+      const from = AT.adForLead(rec, state.ads);
+      if (from) rec.adId = from.id; else delete rec.adId;
+    }
     if (!editId) {
-      const liveAds = (state.ads || []).filter(a => a.status !== "draft" && a.listingId === rec.listingId);
-      if (rec.listingId && liveAds.length && !rec.adId) rec.adId = liveAds[0].id;
       const fr = AT && AT.firstResponseMinutes ? AT.firstResponseMinutes(rec) : null;
       if (fr !== null) rec.firstResponseMinutes = fr; else delete rec.firstResponseMinutes;
       const dup = AT && AT.findDuplicateLead
@@ -16205,7 +16208,8 @@ function vgMigrateLegacy(f) {
   /* Who the ad names. RA 9646 asks real estate ads to carry the broker's name and PRC licence
    * number (and a salesperson's accreditation). The BIZ_* constants were never filled in, so ads
    * said "SEA ESTATES Brokerage" twice with no licence; they now come from the accounts: the
-   * signed-in broker, or an agent's linked broker plus the agent's own PRC number. */
+   * signed-in broker, or an agent's linked broker plus the agent's own PRC number. For the office
+   * (Super Admin) it is the broker who handles the listing, not whoever copies the words. */
   function listingAdPeople(l) {
     const me = currentUser || {};
     const role = typeof userRole === "function" ? userRole() : "";
@@ -16215,6 +16219,12 @@ function vgMigrateLegacy(f) {
       const lb = agentLinkedBroker();
       if (lb) broker = { name: lb.name || "", prc: lb.prc || "", agency: lb.agency || "" };
       agent = { name: me.name || "", prc: me.prc || "" };
+    }
+    if (role === "super-admin") {
+      const person = id => (id && (remoteProfiles || []).find(p => String(p.id) === String(id))) || null;
+      const lister = person(l.agentId) || person(l.createdBy), theirs = lister && (lister.role === "broker" ? lister : lister.role === "agent" ? person(lister.broker) : null);
+      if (theirs) broker = { name: theirs.full_name || "", prc: theirs.prc || "", agency: theirs.agency || "" };
+      if (theirs && lister.role === "agent") agent = { name: lister.full_name || "", prc: lister.prc || "" };
     }
     return {
       firm: BIZ_FIRM || (broker && broker.agency) || me.agency || "SEA ESTATES",
@@ -16229,9 +16239,20 @@ function vgMigrateLegacy(f) {
     let s = "Listed by " + who.firm + (who.brokerName && who.brokerName !== who.firm ? " · " + who.brokerName : "") +
       (who.brokerLic ? " · Licensed Real Estate Broker (PRC " + who.brokerLic + ")" : "") +
       (who.agent ? " · Salesperson " + who.agent.name + (who.agent.prc ? " (PRC " + who.agent.prc + ")" : "") : "");
-    if (l.licenseToSell || presell) s += " · DHSUD License-to-Sell " + (l.licenseToSell || "(pending)");
+    if (l.licenseToSell || presell) s += " · DHSUD License-to-Sell " + (l.licenseToSell || "not on record");
     s += ". " + (presell ? "Pre-selling shown for information only; not an offer to sell. " : "") + "Verify zoning, title, and financing with your broker before transacting.";
     return s;
+  }
+  // Pre-selling may be advertised only with a License to Sell that is still good, the same rule as for
+  // putting it on the website. "" when the listing may be posted.
+  function listingShareProblem(l) {
+    const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+    if (!listingIsPresell(l) || (l.licenseToSell && l.licenseToSellUntil && l.licenseToSellUntil >= today)) return "";
+    return "This is pre-selling and " + (l.licenseToSell && l.licenseToSellUntil ? "its License to Sell has ended" : "its License to Sell number and date are not written yet") + ". Add them to the listing first, then you can post it.";
+  }
+  // Said after the words are copied, when no broker licence number could be put in them.
+  function listingLicenceNote(l) {
+    if (!listingAdPeople(l).brokerLic) toast("There is no broker licence number in it. Real estate ads must carry one: add the PRC number in Settings, or on the broker's account.", "info");
   }
   function listingAdCaption(l, style) {
     const loc = [l.barangay, l.city, l.province].filter(Boolean).join(", ").trim() || "the Philippines";
@@ -16245,14 +16266,18 @@ function vgMigrateLegacy(f) {
   function copyListingAd(id) {
     const l = (state.listings || []).find(x => x.id === id);
     if (!l) { toast("Listing not found", "err"); return; }
+    const problem = listingShareProblem(l);
+    if (problem) { toast(problem, "err"); return; }
     const caption = listingAdCaption(l, "standard") + "\n\n" + listingDisclosure(l);
-    const done = () => toast("The words of the ad are copied. Paste them where you post it.", "ok");
+    const done = () => { toast("The words of the ad are copied. Paste them where you post it.", "ok"); listingLicenceNote(l); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(caption).then(done).catch(() => { toast(caption, "info"); });
     else { const ta = document.createElement("textarea"); ta.value = caption; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); done(); }
   }
   function openAdEditor(listingId) {
     const l = (state.listings || []).find(x => x.id === listingId);
     if (!l) { toast("Pick a listing first", "err"); return; }
+    const problem = listingShareProblem(l);
+    if (problem) { toast(problem, "err"); return; }
     state.adDraftListingId = listingId;
     const ov = document.createElement("div");
     ov.className = "modal-overlay"; ov.id = "ad-modal";
@@ -16288,7 +16313,8 @@ function vgMigrateLegacy(f) {
   function publishAd(id) {
     const a = (state.ads || []).find(x => x.id === id);
     if (!a) { toast("Ad not found", "err"); return; }
-    const l = (state.listings || []).find(x => x.id === a.listingId) || {};
+    const l = (state.listings || []).find(x => x.id === a.listingId) || {}, problem = listingShareProblem(l);
+    if (problem) { toast(problem, "err"); return; }
     a.status = "posted";
     a.postedAt = new Date().toISOString();
     a.updatedAt = new Date().toISOString();
@@ -16316,6 +16342,8 @@ function vgMigrateLegacy(f) {
   }
   function copyAdWords(id) {
     const a = (state.ads || []).find(x => x.id === id); if (!a) return;
+    const l = (state.listings || []).find(x => x.id === a.listingId), problem = l && listingShareProblem(l);
+    if (problem) { toast(problem, "err"); return; }
     const text = adWords(a), done = () => toast("Copied. Paste it on " + (adChannelOf(id) || "the website") + ".", "ok");
     const byHand = () => { const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); done(); } catch (e) { toast("Hold the words on the page to copy them.", "err"); } ta.remove(); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done).catch(byHand); else byHand();
@@ -20608,9 +20636,11 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-ls-inquire="' + esc(l.id) + '">' + icon("mail", 16) + " Send my question</button></div></section>";
   }
   function listingMarketCopy(l) {
-    const d = l.description || "";
     const ppsm = listingPriceSqm(l);
-    return (l.title || "") + "\n" + (listingPriceWords(l) || "Ask us for the price") + (ppsm ? " (" + C.money(Math.round(ppsm)) + "/sqm)" : "") + "\n" + [l.barangay, l.city, l.province].filter(Boolean).join(", ") + "\n" + (l.lotArea ? "Lot: " + l.lotArea + " sqm" : "") + (l.floorArea ? " Floor: " + l.floorArea + " sqm" : "") + "\n" + (d ? d + "\n" : "") + "More: " + location.origin + "/listing/" + encodeURIComponent(l.id) + "\n#RealEstatePH #ForSale";
+    return [l.title, (listingPriceWords(l) || "Ask us for the price") + (ppsm ? " (" + C.money(Math.round(ppsm)) + "/sqm)" : ""), [l.barangay, l.city, l.province].filter(Boolean).join(", "),
+      [l.lotArea ? "Lot: " + l.lotArea + " sqm" : "", l.floorArea ? "Floor: " + l.floorArea + " sqm" : ""].filter(Boolean).join(" "), l.description,
+      l.isPublished === false ? "" : "More: " + location.origin + "/listing/" + encodeURIComponent(l.id), // a listing that is not on the website has no page to open
+      listingDisclosure(l), "#RealEstatePH " + (l.dealType === "rent" ? "#ForRent" : "#ForSale")].filter(Boolean).join("\n");
   }
   async function submitListingInquiry(id) {
     const $v = idn => { const el = document.getElementById(idn); return el ? el.value.trim() : ""; };
@@ -20645,6 +20675,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     listingPerformance: function (l, now) { return listingPerformance(l, now); },
     listingToApi: function (rec) { return listingToApi(rec); },
     listingDisclosure: function (l) { return listingDisclosure(l); },
+    listingMarketCopy: function (l) { return listingMarketCopy(l); },
     listingOwnerSummary: listingOwnerSummary,
     txClosingMissing: txClosingMissing,
     roleMatrixCard: function () { return roleMatrixCard(); },

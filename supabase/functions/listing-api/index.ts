@@ -450,15 +450,19 @@ const getListing = async (req: Request, id: string, admin: SupabaseClient, peppe
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) throw new HttpError(404, "Listing not found");
-  const details = await publicDetails(admin, id, (data as JsonRecord).agent_id as string | null);
   // The site's Worker reads a listing to put its title and photo in the page for Facebook and
-  // Google (?count=0). That read is not a visitor, so it does not count a view.
-  if (new URL(req.url).searchParams.get("count") === "0") return json({ data: { ...(data as JsonRecord), details } });
-  // One view per visitor per listing per day: the limiter remembers who already counted.
-  if (await firstToday(admin, pepper, `view:${id}:${callerAddress(req)}`)) {
-    const { error: viewError } = await admin.rpc("increment_public_listing_view", { p_listing_id: id });
-    if (viewError) console.error(viewError);
-  }
+  // Google (?count=0). That read is not a visitor, so it does not count a view. It uses none of the
+  // details and gives up after a moment, so it gets the catalog row alone: with the details, read
+  // one after another, it took over 1.5 s and every shared listing showed the home page instead.
+  if (new URL(req.url).searchParams.get("count") === "0") return json({ data });
+  const countView = async () => {
+    // One view per visitor per listing per day: the limiter remembers who already counted.
+    if (await firstToday(admin, pepper, `view:${id}:${callerAddress(req)}`)) {
+      const { error: viewError } = await admin.rpc("increment_public_listing_view", { p_listing_id: id });
+      if (viewError) console.error(viewError);
+    }
+  };
+  const [details] = await Promise.all([publicDetails(admin, id, (data as JsonRecord).agent_id as string | null), countView()]);
   return json({ data: { ...(data as JsonRecord), details } });
 };
 
@@ -913,8 +917,23 @@ const submitContact = async (req: Request, admin: SupabaseClient, pepper: string
   const body = await parseBody(req, MAX_FORM_BODY);
   const inquiryType = String(body.inquiry_type || "consult").trim().toLowerCase();
   // What each public form records on the CRM lead.
+  // The service form: what the person picked names the lead, and says which side of a sale they are
+  // on. Every request used to be named "Shophouse consultation". Same keys as the form's list in
+  // js/storefront.js (tests/contact_types_node.js keeps them together).
+  const CONSULT_SERVICES: Record<string, { interest: string; type: string }> = {
+    "value": { interest: "Property value question", type: "seller" },
+    "sell": { interest: "Selling a property", type: "seller" },
+    "pre-selling": { interest: "Pre-selling support", type: "seller" },
+    "appraisal": { interest: "Property appraisal", type: "seller" },
+    "buy": { interest: "Buying a property", type: "buyer" },
+    "rent": { interest: "Renting out a property", type: "seller" },
+    "broker": { interest: "Talk to a licensed broker", type: "buyer" },
+    "manage": { interest: "Property management", type: "seller" },
+    "title": { interest: "Title and documents", type: "buyer" },
+    "finance": { interest: "Financing help", type: "buyer" },
+  };
   const CONTACT_TYPES: Record<string, { interest: string; activity: string; phone: boolean; email: boolean }> = {
-    "consult": { interest: "Shophouse consultation", activity: "Consultation request submitted from the website.", phone: true, email: false },
+    "consult": { interest: "Consultation request", activity: "Consultation request submitted from the website.", phone: true, email: false },
     "guide": { interest: "Shophouse investment guide", activity: "Investment guide request submitted from the website.", phone: false, email: true },
     "project-bt": { interest: "Project B.T inquiry", activity: "Project B.T inquiry submitted from the website.", phone: false, email: true },
     "location-analysis": { interest: "Location analysis full report", activity: "Value Guide report requested from the website.", phone: false, email: true },
@@ -932,6 +951,8 @@ const submitContact = async (req: Request, admin: SupabaseClient, pepper: string
   if (kind.email && !email) throw new HttpError(400, "email is required");
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new HttpError(400, "email is invalid");
   const interest = isProjectBt ? stringValue(body.interest, 200, "interest") : "";
+  const serviceKey = inquiryType === "consult" ? String(body.service || "") : "";
+  const service = Object.prototype.hasOwnProperty.call(CONSULT_SERVICES, serviceKey) ? CONSULT_SERVICES[serviceKey] : null;
 
   const optionalUser = await authenticate(req, admin, false);
   await limit(admin, pepper, `contact:${inquiryType}:${callerAddress(req)}:${optionalUser?.id || "public"}`, 10, "Too many requests. Please try again later");
@@ -966,14 +987,15 @@ const submitContact = async (req: Request, admin: SupabaseClient, pepper: string
       name: fullName || email || "Website lead",
       phone,
       email,
-      type: isGuide ? "investor" : "buyer",
+      type: isGuide ? "investor" : service ? service.type : "buyer",
       source: "website",
       status: "new",
       consent: true,
       consentRecord: { at: now, notice: PRIVACY_NOTICE_VERSION, channel: inquiryType },
       origin: "storefront",
       channel: inquiryType,
-      propertyInterest: isProjectBt ? (interest || kind.interest) : kind.interest,
+      propertyInterest: isProjectBt ? (interest || kind.interest) : service ? service.interest : kind.interest,
+      ...(service ? { serviceRequested: service.interest } : {}),
       notes: isGuide ? "Download the Shophouse Investment Guide" : message,
       assignedTo: "",
       assignedToId: null,

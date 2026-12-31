@@ -18,10 +18,15 @@
  *
  * The listing comes from the listing function with ?count=0, so these reads are not counted as
  * views. If the function is slow (over 1.5 s) or down, the plain site page is served instead and
- * the app loads the listing itself, so a share link never hangs or breaks.
+ * the app loads the listing itself, so a share link never hangs or breaks. Facebook, Messenger and
+ * the other preview readers do not run the app and keep the picture they get, so they are given up
+ * to 6 s, and "try again later" rather than the home page's title when even that is not enough.
  */
 
 const TIMEOUT_MS = 1500;
+const READER_TIMEOUT_MS = 6000;
+// What makes link previews and search results. iMessage calls itself facebookexternalhit too.
+const PAGE_READERS = /facebookexternalhit|facebookcatalog|meta-external|twitterbot|linkedinbot|whatsapp|telegrambot|viber|slackbot|discordbot|skypeuripreview|pinterestbot|googlebot|google-inspectiontool|bingbot|applebot/i;
 const API_CACHE_SECONDS = 60;
 const SITEMAP_PAGES = 20; // 20 pages of 50 listings
 const DEFAULT_SITE_URL = "https://esrealty.extraricestore.workers.dev";
@@ -57,6 +62,17 @@ const imageUrls = (l) => (Array.isArray(l.images) ? l.images : [])
 
 const place = (l) => [l.barangay, l.city, l.province].filter(Boolean).join(", ");
 
+// Facebook shows only the title, the text and the photo, so the price goes in the title and the size
+// and place start the text.
+const priceWords = (l) => (listPrice(l) > 0 ? money(listPrice(l)) + (l.offer_type === "rent" ? " a month" : "") : "");
+const count = (n, one) => (Number(n) > 0 ? Number(n) + " " + one + (Number(n) === 1 ? "" : "s") : "");
+const sqm = (n, what) => (Number(n) > 0 ? what + " " + Number(n).toLocaleString("en-PH", { maximumFractionDigits: 0 }) + " sqm" : "");
+const cardTitle = (l) => [l.title || "Property", priceWords(l)].filter(Boolean).join(" · ");
+const cardText = (l) => {
+  const facts = [[l.city, l.province].filter(Boolean).join(", "), count(l.bedrooms, "bedroom"), sqm(l.floor_area_sqm, "floor"), sqm(l.lot_size_sqm, "lot")].filter(Boolean).join(" · ");
+  return (facts ? facts + ". " : "") + describe(l);
+};
+
 const describe = (l) => String(l.description || "").replace(/\s+/g, " ").trim().slice(0, 300)
   || [l.property_type || "Property", "for", l.offer_type === "rent" ? "rent" : "sale", place(l) ? "in " + place(l) : ""].join(" ").trim() + ".";
 
@@ -67,9 +83,9 @@ function html(body, status, extra) {
   });
 }
 
-async function getJson(url) {
+async function getJson(url, waitMs) {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => ctrl.abort(), waitMs || TIMEOUT_MS);
   try {
     const res = await fetch(url, {
       headers: { Accept: "application/json" },
@@ -120,8 +136,8 @@ export function listingPage(page, l, siteUrl) {
   let out = withBase(page);
   out = setTag(out, /<title>[\s\S]*?<\/title>/i, "<title>" + esc(title) + "</title>");
   out = setTag(out, /<meta name="description"[^>]*>/i, '<meta name="description" content="' + esc(desc) + '">');
-  out = setTag(out, /<meta property="og:title"[^>]*>/i, '<meta property="og:title" content="' + esc(l.title || "Property") + '">');
-  out = setTag(out, /<meta property="og:description"[^>]*>/i, '<meta property="og:description" content="' + esc(desc) + '">');
+  out = setTag(out, /<meta property="og:title"[^>]*>/i, '<meta property="og:title" content="' + esc(cardTitle(l)) + '">');
+  out = setTag(out, /<meta property="og:description"[^>]*>/i, '<meta property="og:description" content="' + esc(cardText(l)) + '">');
   out = setTag(out, /<meta name="twitter:card"[^>]*>/i, '<meta name="twitter:card" content="' + (img ? "summary_large_image" : "summary") + '">');
   const extra = [
     '<link rel="canonical" href="' + esc(url) + '">',
@@ -134,7 +150,7 @@ export function listingPage(page, l, siteUrl) {
   out = out.replace(/<\/head>/i, () => extra + "\n</head>");
   // A short readable summary for crawlers that do not run scripts; people with scripts see the app.
   const summary = '<noscript><h1>' + esc(l.title || "Property") + "</h1><p>"
-    + esc([money(price) + (l.offer_type === "rent" && price ? " a month" : ""), place(l)].filter(Boolean).join(" · "))
+    + esc([priceWords(l), place(l)].filter(Boolean).join(" · "))
     + "</p><p>" + esc(desc) + "</p></noscript>";
   return out.replace(/<body([^>]*)>/i, (m) => m + "\n" + summary);
 }
@@ -142,9 +158,10 @@ export function listingPage(page, l, siteUrl) {
 async function listingRoute(request, env, id) {
   const siteUrl = (env.SITE_URL || DEFAULT_SITE_URL).replace(/\/$/, "");
   const api = (env.LISTING_API || DEFAULT_API).replace(/\/$/, "");
+  const reader = PAGE_READERS.test(request.headers.get("User-Agent") || "");
   const [shell, found] = await Promise.all([
     appShell(request, env),
-    getJson(api + "/listings/" + encodeURIComponent(id) + "?count=0"),
+    getJson(api + "/listings/" + encodeURIComponent(id) + "?count=0", reader ? READER_TIMEOUT_MS : TIMEOUT_MS),
   ]);
   const listing = found.body && found.body.data;
   if (listing && listing.id) return html(listingPage(shell, listing, siteUrl), 200);
@@ -153,7 +170,8 @@ async function listingRoute(request, env, id) {
     const page = withBase(shell).replace(/<\/head>/i, '<meta name="robots" content="noindex">\n</head>');
     return html(page, 404);
   }
-  return html(withBase(shell), 200); // slow or down: the app loads the listing itself
+  // Slow or down. A person's app loads the listing itself; a preview reader comes back later.
+  return reader ? html(withBase(shell), 503, { "Retry-After": "60" }) : html(withBase(shell), 200);
 }
 
 const TOWN_NAMES = { "batangas-city": "Batangas City", "lipa-city": "Lipa City", "tanauan-city": "Tanauan City", "sto-tomas-city": "Sto. Tomas City",
@@ -253,7 +271,7 @@ export function townPage(page, slug, listings, siteUrl) {
   ].filter(Boolean).join("\n");
   out = out.replace(/<\/head>/i, () => extra + "\n</head>");
   const items = live.slice(0, 24).map((l) => '<li><a href="/listing/' + esc(encodeURIComponent(l.id)) + '">' + esc(l.title || "Property") + "</a> "
-    + esc([money(listPrice(l)) + (l.offer_type === "rent" && listPrice(l) ? " a month" : ""), place(l)].filter(Boolean).join(" · ")) + "</li>").join("");
+    + esc([priceWords(l), place(l)].filter(Boolean).join(" · ")) + "</li>").join("");
   const summary = "<noscript><h1>Property in " + esc(name) + ", Batangas</h1><p>" + esc(desc) + "</p>" + (items ? "<ul>" + items + "</ul>" : "") + "</noscript>";
   return out.replace(/<body([^>]*)>/i, (m) => m + "\n" + summary);
 }

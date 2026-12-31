@@ -787,6 +787,7 @@
     var copy = PV_SERVICES[service] || PV_DEFAULT;
     var planning = [
       ["", "Just want to know my property value"],
+      ["appraisal", "I need a property appraisal"],
       ["sell", "I want to sell soon"],
       ["pre-selling", "I am preparing to sell in the future"],
       ["buy", "I am looking to buy"],
@@ -819,9 +820,10 @@
          same to the team as it does to the reader (a service key like "broker"
          used to be posted verbatim). The first option is the default, so the
          plain landing arrives with a sensible answer already selected instead
-         of a "Choose one" gate; a ?service=... link preselects its own row. */
+         of a "Choose one" gate; a ?service=... link preselects its own row.
+         The key goes along as "service": it names the lead (listing-api). */
       '<label>What are you planning?<select name="message">' + planning.map(function (pair) {
-        return '<option value="' + esc(pair[1]) + '"' + (pair[0] === service ? " selected" : "") + '>' + esc(pair[1]) + '</option>';
+        return '<option value="' + esc(pair[1]) + '" data-service="' + (pair[0] || "value") + '"' + (pair[0] === service ? " selected" : "") + '>' + esc(pair[1]) + '</option>';
       }).join("") + '</select></label>' +
        '<label class="sf-consent"><input type="checkbox" name="consent" required><span>I consent to SEA ESTATES contacting me about my property. Read our <a href="#/privacy">Privacy Notice</a>. I can opt out of follow-up at any time.</span></label>' +
        '<button class="sf-primary-btn" type="submit">' + esc(copy.submit) + '</button>' +
@@ -2578,6 +2580,7 @@
           setConsultError("The contact service is unavailable right now. Please try again in a moment.");
           return;
         }
+        var consultPick = consult.querySelector("select[name=message] option:checked");
         consultButton.disabled = true;
         /* aria-busy marks the form as working for assistive tech while the
            request is in flight, matching the visible "Sending…" state. */
@@ -2590,6 +2593,7 @@
         }
         API.contact({
           inquiry_type: "consult",
+          service: consultPick ? consultPick.getAttribute("data-service") : "",
           full_name: consultData.get("name"),
           email: consultData.get("email"),
           phone: consultData.get("phone"),
