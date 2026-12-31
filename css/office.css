@@ -300,6 +300,12 @@ body .office-clients .office-paper, body .office-clients .office-paper span { fo
 .office-row-read.has-photo { flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; }
 .office-row-read.has-photo .office-row-text { flex: 1; }
 .office-row-act { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px 8px 0; }
+/* On a phone the buttons of a row go under its words, so a long name is never cut in the middle. */
+@media (max-width: 560px) {
+  .office-home .office-row { flex-wrap: wrap; }
+  .office-home .office-row-read { flex-basis: 100%; }
+  .office-home .office-row-act { padding: 0 14px 12px; }
+}
 .office-home .office-rows { margin-bottom: 26px; }
 .office-home .office-fold .office-rows { margin: 0 0 18px; }
 .office-older { margin-top: 0; border-top: 0; }

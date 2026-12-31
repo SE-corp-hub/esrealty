@@ -102,7 +102,7 @@
         (d.leases.length ? d.leases.map(function (l) {
           return '<section class="office-lease" data-lease="' + esc(l.id) + '"><h2>' + esc(l.place) + "</h2>" +
             '<div class="office-next' + (l.words.late ? " late" : "") + '" data-home="rent"><b>' + esc(l.words.title) + "</b>" + (l.words.text ? "<p>" + esc(l.words.text) + "</p>" : "") +
-            (l.sent ? '<p class="office-sent">' + icon("info", 16) + " You sent " + esc(l.sent) + ". The office is checking it, so it is already left out of what you owe.</p>" : "") +
+            (l.sent ? '<p class="office-sent">' + icon("info", 16) + " You sent " + esc(l.sent) + ". The office is checking it. It comes off what you owe when they confirm it.</p>" : "") +
             '<div class="office-buttons">' + (l.send ? '<button type="button" class="btn ' + (l.main ? "btn-primary" : "btn-ghost") + '" data-pms-sendpay="' + esc(l.id) + '">' + icon("upload", 16) + ' I paid, send the receipt</button><button type="button" class="btn btn-ghost" data-pms-askfix="' + esc(l.id) + '">' + icon("settings", 16) + " Ask for a repair</button>" : "") +
             '<button type="button" class="btn btn-ghost" data-pms-print="lease:' + esc(l.id) + '">' + icon("print", 16) + " Print a statement</button></div></div>" +
             (l.bills.length > 1 ? '<ul class="office-lines" data-home="bills">' + l.bills.map(function (b) { return "<li><div><b>" + esc(b.name) + "</b><span>Due " + esc(b.due) + "</span></div><b>" + esc(b.amount) + "</b></li>"; }).join("") + "</ul>" : "") + l.facts + "</section>";

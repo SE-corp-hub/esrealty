@@ -59,6 +59,20 @@ same("a tenant's menu", pages("tenant"), ["rentals", "account"]);
 ok("every name in it has a Filipino one", ["buyer", "seller", "owner", "tenant"].every(r => O.OWN[r].every(a => a.fil && a.pages.every(p => p.fil))));
 ok("the names on the phone's bar are short", ["buyer", "seller", "owner", "tenant"].every(r => O.OWN[r].every(a => (a.short || a.label).length <= 12)), O.OWN.buyer.map(a => a.short || a.label));
 
+// The check of 31 Dec 2026: what each person is told must be true and the same on every page.
+const sentBox = D.tenant({ leases: [Object.assign(lease("s", true), { sent: "₱5,000" })], payments: [], repairs: [], past: [], contact: office });
+ok("a sent payment is not said to be taken off already", /comes off what you owe when they confirm it/.test(sentBox) && !/already left out/.test(sentBox));
+ok("Today takes late rent from the Rent list, charges included", /input\.rent = pmsRentRows\(\)\.filter\(r => r\.late\)/.test(app));
+ok("a lease that ends soon counts the days to its real end", /officeDaysTo\(l\.end\)/.test(app) && !/l\.end_date/.test(app));
+ok("the owner's late figure and the tenants table use one sum", (app.match(/pmsLateOwed\(/g) || []).length >= 5);
+ok("leaving a broker's rentals goes back to the company's", /pmsViewBook && !pmsLeavingBook && currentUser && state && state\.view !== "pms"/.test(app));
+ok("a reminder for several late bills names the whole amount", /pmsReminderLinks\(first, pmsReminderAllText\(l, row\.owed\)\)/.test(app));
+ok("a new rental property starts as for rent", /"pms-prop-status", PROPERTY_STATUSES\.map\(s => \[s\.value, s\.label\]\), d\.status \|\| "for rent"\)/.test(app));
+ok("a draft listing cannot be saved for later", /row\.live \|\| lsFav\(l\.id\) \? '<button type="button" class="btn btn-ghost" data-ls-fav=/.test(app));
+ok("on a phone a row's buttons go under its words", /@media \(max-width: 560px\) \{\s*\.office-home \.office-row \{ flex-wrap: wrap; \}/.test(read("css/office.css")));
+const alerts = read("supabase/migrations/0028_rental_alerts.sql");
+ok("the tenant and the owner are told what the office did", /create trigger pms_payments_notices after insert or update/.test(alerts) && /create trigger pms_maintenance_notices after update/.test(alerts) && /Your payment was not accepted/.test(alerts) && /Rent came in/.test(alerts));
+
 // Shipped, and the old pages are gone.
 ok("index.html and the offline copy both have the file", /js\/office_home\.js" defer/.test(read("index.html")) && /"\.\/js\/office_home\.js"/.test(read("sw.js")));
 ok("the old portals and the old menu are gone", !/My Buyer Portal|Tenant Portal|Owner Portal/.test(app) && !/id="nav"/.test(read("index.html")) && !/esrealty_office_menu/.test(app));
