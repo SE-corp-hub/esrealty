@@ -92,7 +92,7 @@
     if (Number(a.deals) > 0) nums.push(many(a.deals, "deal") + " " + (a.deals_window === "3y" ? w("in3") : w("since", { x: esc(P.month(a.deals_since, lang)) })));
     if (Number(a.listing_count) > 0) nums.push(many(a.listing_count, "listing"));
     if (Number(a.review_count) > 0) nums.push(many(a.review_count, "review"));
-    return '<li class="agd-card" data-agd-agent="' + esc(a.slug) + '"><a class="agd-photo" href="' + href + '" tabindex="-1" aria-hidden="true">' + face(a) + '<span class="agd-ok">' + P.icon("check") + w("checked") + "</span></a>" +
+    return '<li class="agd-card" data-agd-agent="' + esc(a.slug) + '"><a class="agd-photo" href="' + href + '" tabindex="-1" aria-hidden="true">' + face(a) + '<span class="agd-ok">' + P.icon("check") + w("checked") + (a.licence_checked_on ? " " + esc(P.day(a.licence_checked_on, fil() ? "fil" : "en")) : "") + "</span></a>" +
       '<h3><a href="' + href + '">' + esc(a.name) + "</a></h3><p>" + esc(a.role_label) + (towns.length ? w("in", { t: esc(P.joinWords(towns.slice(0, 2), towns.length > 2 ? ", " : fil() ? " at " : "")) }) + (towns.length > 2 ? w("others", { x: towns.length - 2 }) : "") : "") + "</p>" +
       (a.verified_on ? '<p class="agd-ver">' + P.icon("shield") + w("verified") + "</p>" : "") +
       '<p class="agd-fast">' + (a.reply ? w("replies", { x: esc((fil() && FIL_REPLY[a.reply]) || a.reply) }) : w("isNew")) + "</p>" + (nums.length ? '<p class="agd-nums">' + nums.join(", ") + "</p>" : "") +

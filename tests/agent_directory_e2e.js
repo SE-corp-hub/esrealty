@@ -11,10 +11,11 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
   const sent = [];
   try {
     const wait = ms => new Promise(r => setTimeout(r, ms));
+    const until = async (f, ms) => { const end = Date.now() + (ms || 5000); while (Date.now() < end && !f()) await wait(80); };
     const q = s => document.querySelector(s);
     const qa = s => Array.from(document.querySelectorAll(s));
     const text = s => ((q(s) || {}).textContent || "").replace(/\s+/g, " ");
-    const NAMES = ["Maria Santos Dela Cruz", "Beatriz Lim", "Carlo Reyes", "Dana Uy", "Eli Ramos", "Fe Cruz", "Gino Tan", "Hana Go", "Ivy Sy", "Jun Dee", "Kat Ong", "Leo Yu"];
+    const NAMES = ["Maria Santos Dela Cruz", "Beatriz Lim", "Carlo Reyes", "Dana Uy", "Eli Ramos", "Fe Cruz", "Gino Tan", "Hana Go", "Ivy Sy", "Jun Dee", "Kat Ong", "Leo Yu", "Mia Paz", "Noel Que"];
     const AGENTS = NAMES.map((name, i) => {
       const a = { slug: name.toLowerCase().replace(/[^a-z]+/g, "-"), name, role_label: i === 1 ? "Real estate broker" : "PRC-accredited real estate salesperson",
         towns: i % 2 ? ["batangas-city"] : ["lipa-city", "malvar", "tanauan-city"], needs: i % 3 ? ["buy"] : ["sell", "lots"], languages: ["filipino", "english"],
@@ -31,7 +32,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
       broker: { name: "Alfredo B. Reyes", licence_no: "0004321" }, pitch: "Lots and homes in Lipa.", bio: "I grew up in Lipa.", bio_lang: "en",
       photo: "", towns: ["lipa-city"], needs: ["sell", "lots"], languages: ["filipino"], contacts: { call: "+639171234567" },
       sections: ["listings", "about"], accent: "rust", reply: "within 30 minutes", listing_count: 0, listings: [],
-      record: { deals: 3, buyer: 1, seller: 1, rentals: 1, since: "2025-03", rows: [{ month: "2025-03", side: "buyer", type: "lot-only", town: "Lipa City", lot_sqm: 300 }, { month: "2026-05", side: "rental", type: "house-and-lot", town: "Lipa City" }] },
+      record: { deals: 3, buyer: 1, seller: 1, rentals: 1, since: "2025-03", months: [["2025-03", "b"], ["2025-08", "s"], ["2026-05", "r"]], rows: [{ month: "2025-03", side: "buyer", type: "lot-only", town: "Lipa City", lot_sqm: 300 }, { month: "2026-05", side: "rental", type: "house-and-lot", town: "Lipa City" }] },
       reviews: [{ label: "Rhea D.", town: "Lipa City", month: "2026-09", body: "We were buying from Dubai and Maria sent the title before we paid anything.", reply: "Salamat, Rhea!" }]
     };
     const OPEN = "a".repeat(64), USED = "b".repeat(64);
@@ -40,6 +41,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
       const reply = (status, body) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }));
       const p = u.pathname;
       if (/\/agents$/.test(p)) {
+        sent.push({ kind: "agents" });
         const town = u.searchParams.get("town");
         const list = AGENTS.filter(a => !town || a.towns.indexOf(town) >= 0);
         return reply(200, { data: list, total: list.length });
@@ -72,7 +74,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     location.hash = "#/agents"; await wait(1200);
     chk("the directory opens with its plain headline", /Find an agent you can check/.test(text(".agd h1")));
     chk("the page title says what it is", /^Find an agent you can check \| SEA ESTATES$/.test(document.title), document.title);
-    chk("ten agents show first, with a count", qa(".agd-card").length === 10 && /12 agents/.test(text(".agd-status")), qa(".agd-card").length + " / " + text(".agd-status"));
+    chk("twelve agents show first, with a count", qa(".agd-card").length === 12 && /14 agents/.test(text(".agd-status")), qa(".agd-card").length + " / " + text(".agd-status"));
     const first = qa(".agd-card")[0];
     chk("each card shows the licence check and its date", /Licence checked 12 Oct 2026/.test(first.textContent));
     chk("Verified shows only for an agent who passed both checks", /Verified/.test(first.textContent) && !/Verified/.test(qa(".agd-card")[1].textContent));
@@ -89,31 +91,44 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     chk("the check-an-agent box and how we check are beside the list", !!q("#agd-check") && /No agent pays to be here/.test(text(".agd-aside")) && /never asks you to pay into a personal account/.test(text("#agd-check")));
     chk("a fallback ends the list", /Not finding the right person\?/.test(text(".agd-fallback")) && !!q('.agd-fallback a[href*="property-value"]'));
     q("[data-agd-more]").click(); await wait(400);
-    chk("Show more adds the rest and moves focus to the first new agent", qa(".agd-card").length === 12 && document.activeElement === qa(".agd-card h2 a")[10] && !q("[data-agd-more]"));
+    chk("Show more adds the rest and moves focus to the first new agent", qa(".agd-card").length === 14 && document.activeElement === qa(".agd-card h3 a")[12] && !q("[data-agd-more]"));
 
-    // Filters from the fixed lists.
-    q('.agd-filters select[name="town"]').value = "lipa-city";
-    q(".agd-filters button[type=submit]").click(); await wait(1000);
-    chk("a town filter shows that town's agents and says so", /town=lipa-city/.test(location.hash) && /6 agents in Lipa City/.test(text(".agd-status")) && qa(".agd-card").length === 6, text(".agd-status"));
+    // The land.
+    chk("the real land is on the page, with its source", !!q("[data-agd-stage]") && /Copernicus/.test(text(".agd-credit")) && /Tap a town/.test(text("[data-agd-tell]")));
+
+    // Filters: the list, the land and the address follow at once.
+    const set = (name, value) => { const e = q('.agd [name="' + name + '"]'); e.value = value; e.dispatchEvent(new Event(name === "name" ? "input" : "change", { bubbles: true })); };
+    const asked = () => sent.filter(s => s.kind === "agents").length, before = asked();
+    set("town", "lipa-city"); await wait(400);
+    chk("a town shows that town's agents at once and says so", /town=lipa-city/.test(location.hash) && /7 agents in Lipa City/.test(text(".agd-status")) && qa(".agd-card").length === 7 && /7 agents work in Lipa City/.test(text("[data-agd-tell]")), text(".agd-status") + " / " + text("[data-agd-tell]"));
+    chk("the picked town comes first on every card", (() => { set("town", "tanauan-city"); return qa(".agd-card").every(c => / in Tanauan City, /.test(c.textContent)); })(), text(".agd-card"));
+    set("town", "lipa-city"); await wait(200);
     const chip = q('[data-agd-remove="town"]');
     chk("the filter shows as a chip that can be removed", !!chip && /Remove filter: Lipa City/.test(chip.textContent));
-    chip.click(); await wait(1000);
-    chk("removing it shows everyone again", !/town=/.test(location.hash) && /12 agents/.test(text(".agd-status")));
-    q('.agd-filters select[name="sort"]').value = "deals";
-    q(".agd-filters button[type=submit]").click(); await wait(1000);
+    chip.click(); await wait(400);
+    chk("removing it shows everyone again", !/town=/.test(location.hash) && /14 agents/.test(text(".agd-status")) && q('.agd [name="town"]').value === "");
+    set("name", "REYES"); await wait(500);
+    chk("an agent can be found by name, in any case", qa(".agd-card").length === 1 && /Carlo Reyes/.test(text(".agd-card")) && /name=REYES/.test(location.hash), location.hash);
+    chk("the name box keeps the focus and the words", q('.agd [name="name"]').value === "REYES");
+    set("name", "nobody here"); await wait(500);
+    chk("a name nobody has says so", !qa(".agd-card").length && /No agent/i.test(text(".agd-list")), text(".agd-list"));
+    set("name", ""); await wait(400);
+    set("sort", "deals"); await wait(400);
     chk("Most deals puts the agent with the most deals first", /Eli Ramos/.test(qa(".agd-card")[0].textContent) && /Dana Uy/.test(qa(".agd-card")[1].textContent));
-    chk("changing a filter alone does not reload the page (it waits for Show agents)", (() => { const before = location.hash; q('.agd-filters select[name="need"]').value = "sell"; q('.agd-filters select[name="need"]').dispatchEvent(new Event("change", { bubbles: true })); return location.hash === before; })());
+    chk("choosing never asks the server again", asked() === before, asked() + " / " + before);
+    q("[data-agd-show]").click(); await wait(700);
+    chk("Show agents brings the list into view", q("#agd-people").getBoundingClientRect().top < innerHeight * .6, q("#agd-people").getBoundingClientRect().top);
 
     // Check an agent.
     const box = q("#agd-check");
     box.querySelector("input").value = "0012345";
-    box.querySelector("button[type=submit]").click(); await wait(500);
+    box.querySelector("button[type=submit]").click(); await until(() => q(".agd-result-hit"));
     chk("a licence number that matches shows the agent and their page", /Maria Santos Dela Cruz/.test(text(".agd-check-result")) && /Verified on 20 Oct 2026/.test(text(".agd-check-result")) && !!q('.agd-check-result a[href="#/agents/maria-santos-dela-cruz"]'));
     box.querySelector("input").value = "0999 888 7777";
-    box.querySelector("button[type=submit]").click(); await wait(500);
+    box.querySelector("button[type=submit]").click(); await until(() => q(".agd-result-miss"));
     chk("a miss says to call the office before paying", /No published agent matches\. Call our office/.test(text(".agd-check-result")));
     box.querySelector("input").value = "12";
-    box.querySelector("button[type=submit]").click(); await wait(200);
+    box.querySelector("button[type=submit]").click(); await until(() => /Enter a licence/.test(text(".agd-check-result")));
     chk("too short to check is explained without asking the server", /Enter a licence number or a full phone number/.test(text(".agd-check-result")) && sent.filter(s => s.kind === "check").length === 2);
     chk("no sideways scroll on the directory", document.documentElement.scrollWidth <= window.innerWidth + 2, document.documentElement.scrollWidth + " > " + window.innerWidth);
     const small = qa(".agd button, .agd a.agd-btn, .agd select, .agd input").filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.height < 44; });
@@ -129,11 +144,12 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
 
     // An agent's page with Phase 3 proof.
     location.hash = "#/agents/maria-santos-dela-cruz"; await wait(1200);
-    chk("Verified shows in the hero and on the licence card with its date", /Verified 20 Oct 2026/.test(text(".ag-chips")) && /Verified on 20 Oct 2026: government ID seen and phone confirmed by our office\./.test(text(".ag-card")));
-    chk("the hero counts deals since the first month, and reviews", /3\s*deals recorded since Mar 2025/.test(text(".ag-stats")) && /1\s*client review/.test(text(".ag-stats")));
-    chk("the track record counts by side and rentals, from our records", /3 deals closed through SEA ESTATES since Mar 2025/.test(text(".ag-record")) && /1\s*as buyer’s agent/.test(text(".ag-record")) && /1\s*as seller’s agent/.test(text(".ag-record")) && /1\s*rental(?!s)/.test(text(".ag-record")), text(".ag-record").slice(0, 300));
-    chk("only deals the client agreed to are listed, without a price", qa(".ag-table tbody tr").length === 2 && /Mar 2025\s*Lot, 300 sqm\s*Lipa City\s*Buyer\s*Not shown/.test(text(".ag-table tbody")) && /May 2026\s*House and lot\s*Lipa City\s*Rental/.test(text(".ag-table tbody")) && /Other deals are counted but not listed\./.test(text(".ag-record")), text(".ag-table tbody"));
-    chk("the review shows with first name, initial, town and month, and the agent's reply", /We were buying from Dubai/.test(text(".ag-reviews")) && /Rhea D\., Lipa City, Sep 2026\. Linked to a closed deal\./.test(text(".ag-reviews")) && /Maria replied: Salamat, Rhea!/.test(text(".ag-reviews")));
+    chk("Verified shows in the opening, and with its date in the licence window", /Verified agent/.test(text(".ag-stats")) && /20 Oct 2026/.test(text(".ag-checks")) && /ID/.test(text(".ag-checks")), text(".ag-checks"));
+    chk("the strip counts deals since the first month", /3 deals/.test(text(".ag-stats")) && /since Mar 2025/i.test(text(".ag-stats")), text(".ag-stats"));
+    chk("the record has one dot a deal, with its side in words", qa(".ag-line i").length === 3 && /For the buyer, 1/.test(text(".ag-key")) && /For the seller, 1/.test(text(".ag-key")) && /rentals?, 1/i.test(text(".ag-key")), text(".ag-key"));
+    chk("and reads the same to a screen reader", /For the buyer 1/.test((q(".ag-line") || document.body).getAttribute("aria-label") || ""));
+    chk("only deals the client agreed to are listed, without a price", qa(".ag-rows li").length === 2 && /Mar 2025\s*Lot, 300 sqm\s*Lipa City\s*Buyer\s*Price not shown/i.test(text(".ag-rows")) && /May 2026\s*House and lot\s*Lipa City\s*Rental/.test(text(".ag-rows")) && /not listed/.test(text(".ag-record")), text(".ag-rows"));
+    chk("the review shows with first name, initial, town and month, and the agent's reply", /We were buying from Dubai/.test(text(".ag-reviews")) && /Rhea D\., Lipa City, Sep 2026\. Linked to a closed deal\./.test(text(".ag-reviews")) && /Maria replied:? Salamat, Rhea!/.test(text(".ag-reviews")));
     chk("no star ratings anywhere", !/★|\bstars?\b/i.test(text(".ag")));
     const sell = q("[data-ag-sell]");
     chk("sellers get a Value Guide button that names the agent", !!sell && /Start the Value Guide with Maria/.test(sell.textContent) && /#\/home\?section=estimator&agent=maria-santos-dela-cruz$/.test(sell.getAttribute("href")));

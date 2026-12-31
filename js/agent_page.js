@@ -489,8 +489,8 @@
   }
 
   /* Pick a day and a time. For someone abroad the hour shows in both places. */
-  function planner(root, p, w) {
-    var form = root.querySelector("[data-ag-form]"), state = { how: "visit", day: manilaDay(2), hour: 10 };
+  function planner(root, p, w, carry) {
+    var form = root.querySelector("[data-ag-form]"), state = (carry && carry.state) || { how: "visit", day: manilaDay(2), hour: 10 };
     if (!form) return null;
     var q = function (s) { return form.querySelector(s); }, press = function (attr, value) { form.querySelectorAll("[" + attr + "]").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute(attr) === String(value) ? "true" : "false"); }); };
     try { var here = Intl.DateTimeFormat().resolvedOptions().timeZone; if (ZONES.some(function (z) { return z[0] === here; })) form.zone.value = here; } catch (e) { /* the list starts with the Philippines */ }
@@ -522,25 +522,31 @@
       if (state.day === "other" && b.hasAttribute("data-ag-day")) form.other_day.focus({ preventScroll: true });
     });
     form.addEventListener("change", function (e) { if (e.target.name === "zone" || e.target.name === "other_day") draw(); });
+    if (carry) { // the other language was chosen: everything filled in so far stays
+      Object.keys(carry.typed).forEach(function (n) { form[n].value = carry.typed[n]; }); form.consent.checked = carry.agreed; q(".ag-more").open = carry.more;
+      about(carry.about[0], carry.about[1], carry.about[2]);
+    }
     draw();
     return { form: form, about: about, state: state, when: when, day: chosenDay, zone: function () { var z = form.zone.value; return z === "Asia/Manila" ? "" : label(ZONES, z); } };
   }
 
   // Behaviour for a drawn page. api: { tap(slug, kind), inquire(slug, body, key) }; none in the preview.
-  function bind(root, p, api) {
+  function bind(root, p, api, carry) {
     if (!root || !p) return;
-    var preview = !api, w = voice(p, root.getAttribute("lang") === "fil" ? "fil" : "en"), plans = planner(root, p, w);
+    var preview = !api, w = voice(p, root.getAttribute("lang") === "fil" ? "fil" : "en"), plans = planner(root, p, w, carry);
     if (!preview) fly(root, p, w);
     function scrollTo(el) { el.scrollIntoView({ behavior: calm() ? "auto" : "smooth", block: "start" }); }
     function tap(kind) { if (api && p.slug) api.tap(p.slug, kind).catch(function () {}); }
     function toast(text) { var old = root.querySelector(".ag-toast"); if (old) old.remove(); var t = document.createElement("p"); t.className = "ag-toast"; t.setAttribute("role", "status"); t.textContent = text; root.appendChild(t); setTimeout(function () { t.remove(); }, 3600); }
     function speak(lang) {
       var X = window.ESREALTY_SF_EXTRAS; if (preview || lang === w.lang) return; if (X && X.setLang) X.setLang(lang);
-      // The page is drawn again in the other language: what was typed and the place on the page stay.
-      var f = root.querySelector("[data-ag-form]"), keep = {}, y = window.scrollY, box = document.createElement("div");
-      if (f) ["full_name", "phone", "email", "message"].forEach(function (n) { keep[n] = f[n].value; });
-      box.innerHTML = html(p, { lang: lang }); var next = box.firstElementChild; root.replaceWith(next); bind(next, p, api);
-      f = next.querySelector("[data-ag-form]"); if (f) Object.keys(keep).forEach(function (n) { f[n].value = keep[n]; });
+      // The page is drawn again in the other language: what was chosen or typed and the place on the page stay.
+      var f = root.querySelector("[data-ag-form]"), y = window.scrollY, box = document.createElement("div"), keep = null, pic = root.querySelector("[data-ag-plan-photo]");
+      if (f && plans) {
+        keep = { state: plans.state, typed: {}, agreed: f.consent.checked, more: f.querySelector(".ag-more").open, about: [f.listing_id.value, f.querySelector("[data-ag-about] b").textContent, pic && f.listing_id.value ? pic.getAttribute("src") : ""] };
+        ["full_name", "phone", "email", "message", "other_day", "zone"].forEach(function (n) { keep.typed[n] = f[n].value; });
+      }
+      box.innerHTML = html(p, { lang: lang }); var next = box.firstElementChild; root.replaceWith(next); bind(next, p, api, keep);
       window.scrollTo(0, y); var b = next.querySelector('[data-ag-lang="' + lang + '"]'); if (b) b.focus({ preventScroll: true });
     }
     function share() {
