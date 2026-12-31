@@ -92,7 +92,7 @@ const h1 = () => { const h = qa("#content h1").find(seen); return h ? h.textCont
     check("Change log is a page of its own", h1() === "Change log" && !seen(q(".users-directory")), h1());
     await go("commission"); await go("cobroke"); history.back(); await wait(600);
     check("Back steps between two pages of one old screen", h1() === "Commission", h1());
-    await go("website:3");
+    await go("website:2");
     check("the site's contact details have a page", !!q("#edit-site-contact") && seen(q("#edit-site-contact")));
     q("#edit-site-contact").click(); await wait(300);
     check("and can be edited there", !!q("#site-contact-modal"));

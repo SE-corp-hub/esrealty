@@ -158,6 +158,12 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     const small = qa(".ag button, .ag a.ag-btn, .ag input:not([type=hidden]), .ag select").filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.height < 44 && !e.closest(".ag-trap") && e.type !== "checkbox"; });
     chk("buttons and fields are at least 44 px tall", small.length === 0, small.map(e => e.className || e.name).join(", "));
 
+    // A photo that is gone.
+    PAGE.cover = "https://photos.invalid/gone.jpg"; location.hash = "#/home"; await wait(400); location.hash = "#/agents/maria-santos";
+    await until(() => q(".ag-hero-bare")); const view = q(".ag-hero-view");
+    chk("a photo that does not load gives way to the land of the town", !!view && /assets\/land\/towns\/lipa-city\.webp$/.test(view.src) && view.alt === "", view && view.src);
+    PAGE.cover = "";
+
     // An agent page that is not public.
     location.hash = "#/agents/nobody"; await wait(1200);
     chk("an unknown or unpublished agent shows a plain message, not an error", /This agent page is not available/.test(document.body.textContent) && !q(".ag"));

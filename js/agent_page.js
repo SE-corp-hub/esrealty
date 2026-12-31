@@ -535,6 +535,13 @@
     if (!root || !p) return;
     var preview = !api, w = voice(p, root.getAttribute("lang") === "fil" ? "fil" : "en"), plans = planner(root, p, w, carry);
     if (!preview) fly(root, p, w);
+    // A photo that does not load never leaves a hole: the land of the town, or the words alone, take its place.
+    root.addEventListener("error", function (e) {
+      var img = e.target; if (!img || img.tagName !== "IMG") return; var L = land(), town = (p.towns || []).filter(function (t) { return label(TOWNS, t); })[0];
+      if (img.classList.contains("ag-hero-view") && L && img.src.indexOf("assets/land/") < 0) { img.src = L.still(town); img.alt = ""; img.closest(".ag-hero").className = "ag-hero ag-hero-land ag-hero-bare"; }
+      else if (img.hasAttribute("data-ag-plan-photo") && L && img.src.indexOf("assets/land/") < 0) img.src = L.still(town);
+      else img.remove();
+    }, true);
     function scrollTo(el) { el.scrollIntoView({ behavior: calm() ? "auto" : "smooth", block: "start" }); }
     function tap(kind) { if (api && p.slug) api.tap(p.slug, kind).catch(function () {}); }
     function toast(text) { var old = root.querySelector(".ag-toast"); if (old) old.remove(); var t = document.createElement("p"); t.className = "ag-toast"; t.setAttribute("role", "status"); t.textContent = text; root.appendChild(t); setTimeout(function () { t.remove(); }, 3600); }

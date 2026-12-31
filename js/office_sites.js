@@ -19,6 +19,9 @@
   function ending(r) { return r.licence_days != null && r.licence_days >= 0 && r.licence_days <= SOON; }
   function inDays(n) { return n === 0 ? "today" : n === 1 ? "tomorrow" : "in " + n + " days"; }
 
+  /* Why a page is hidden. The database writes it to the agent; here somebody else reads it. */
+  function because(r) { return (r.why || []).join(" ").replace(/\bYour\b/g, "Their").replace(/\byour\b/g, "their").replace(/\byou work under them\b/g, first(r.name) + " works under them").replace(/ Call us to put it back\./, ""); }
+
   /* The one next step for a page. office: the person looking is the Super Admin; otherwise the agent's broker.
    * wait: somebody else has to act, so it does not count as "needs you". day(iso) writes a date. */
   function next(r, office, day) {
@@ -32,7 +35,10 @@
     if (ending(r)) return office ? { act: "licence", title: who + "’s licence ends " + inDays(r.licence_days), text: "Ask them for the renewal, then write down the new date.", kind: "soon" }
       : { act: "", wait: true, title: who + "’s licence ends " + inDays(r.licence_days), text: "Remind them to send the renewal to our office, or their page is hidden after " + say(r.licence_until) + "." };
     if (r.role === "agent" && r.licence_no && !r.broker_ok) return { act: "", wait: true, title: "Waiting for " + (r.broker || "their broker"), text: "They still have to say that " + who + " works under them." };
-    if (r.state === "hidden") return { act: "", wait: true, title: "Visitors cannot see this page", text: (r.why || []).join(" ") };
+    if (r.state === "hidden" && r.broker_id && /supervising broker/i.test((r.why || []).join(" "))) return office
+      ? { act: "licence-broker", title: (r.broker || "Their broker") + " needs a licence check", text: who + "’s page stays hidden until the licence of their broker is on record.", kind: "wait-broker" }
+      : { act: "mine", title: "Your own licence check comes first", text: who + "’s page stays hidden until your licence is on record. Ask for the check under My page.", kind: "wait-broker" };
+    if (r.state === "hidden") return { act: "", wait: true, title: "Visitors cannot see this page", text: because(r) };
     if (r.state === "off") return { act: "", wait: true, title: r.has_draft ? who + " started a page and has not published it" : who + " has no page yet", text: r.licence_no ? "They make it themselves under My page." : "They ask for a licence check under My page first." };
     return null;
   }
@@ -57,8 +63,8 @@
     return rows.map(function (r) {
       var n = next(r, office);
       if (!n || n.wait || (n.kind === "late" && r.state === "off")) return null;
-      return { id: r.agent_id, title: n.title, detail: n.kind === "ask" ? "They asked for it on their page" : n.kind === "confirm" ? "Their website waits for your yes" : n.kind === "broker" ? "Their website needs one" : "Their website needs the new date", soon: n.kind === "soon" || n.kind === "broker" };
-    }).filter(Boolean);
+      return { id: r.agent_id, title: n.title, detail: n.kind === "ask" ? "They asked for it on their page" : n.kind === "confirm" ? "Their website waits for your yes" : n.kind === "wait-broker" ? n.text : n.kind === "broker" ? "Their website needs one" : "Their website needs the new date", soon: n.kind === "soon" || n.kind === "broker" };
+    }).filter(function (t, i, all) { return t && all.findIndex(function (x) { return x && x.title === t.title; }) === i; });
   }
   /* On whose pages a listing can go: the owner's broker and that broker's team. A company listing can go on any page. */
   function team(rows, ownerId) {
@@ -107,6 +113,8 @@
       var b = function (attr, words, cls, ic) { return '<button type="button" class="btn ' + (cls || "btn-ghost") + '" ' + attr + '="' + id + '">' + (ic ? icon(ic, 15) + " " : "") + esc(words) + "</button>"; };
       if (n) {
         if (n.act === "licence" && !inside) btn = b("data-licence-check", r.licence_no ? "Write down the new check" : "Write down the check", "btn-primary", "shield");
+        else if (n.act === "licence-broker") btn = '<button type="button" class="btn btn-primary" data-licence-check="' + esc(r.broker_id) + '">' + icon("shield", 15) + " Write down the check</button>";
+        else if (n.act === "mine") btn = '<button type="button" class="btn btn-primary" data-office-go="website">' + icon("shield", 15) + " Open My page</button>";
         else if (n.act === "confirm") btn = b("data-site-yes", "Yes, they are on my team", "btn-primary", "check") + b("data-site-no", "No, they are not");
         else if (n.act === "release") btn = b("data-site-release", "Put it back", "btn-primary", "refresh");
         else if (n.act === "people" && !inside) btn = '<button type="button" class="btn btn-primary" data-office-open="' + esc("people|approved|" + r.name) + '">' + icon("users", 15) + " Open them in People</button>";
@@ -114,7 +122,7 @@
       var html = n && !(inside && (n.act === "licence" || n.act === "people")) ? R.next(n, btn) : "";
       if (r.published_at) html += R.figures([["Page views", app.number(r.views), "In the last 30 days"], ["Taps to contact", app.number(r.taps), "Call, chat or save"], ["Messages", app.number(r.messages), "Sent from the page"], ["Listings shown", app.number(r.listings), ""]]);
       html += P.facts([["Website", r.slug && r.state === "live" ? '<a href="' + esc(url(r)) + '" target="_blank" rel="noopener">' + esc(url(r).replace(/^https?:\/\//, "")) + "</a>" : esc(stateWords(r))],
-        ["Hidden because", r.state === "hidden" && !(n && n.title === "Visitors cannot see this page") ? esc((r.why || []).join(" ")) : ""],
+        ["Hidden because", r.state === "hidden" && !(n && n.title === "Visitors cannot see this page") ? esc(because(r)) : ""],
         ["Broker", r.role === "agent" ? esc(r.broker || "Nobody yet") + (r.broker && r.licence_no ? (r.broker_ok ? ", confirmed" : ", has not said yes yet") : "") : ""],
         ["Licence", inside ? "" : r.licence_until ? (out(r) ? "Ran out on " : "Good until ") + esc(app.day(r.licence_until)) : "Not checked yet"]]);
       var more = (r.slug && r.state === "live" ? '<a class="btn btn-ghost" href="' + esc(url(r)) + '" target="_blank" rel="noopener">' + icon("eye", 15) + " Open the page</a>" + b("data-site-link", "Copy the link", "", "link") : "") +

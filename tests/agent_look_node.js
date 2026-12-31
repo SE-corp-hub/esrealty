@@ -78,6 +78,10 @@ c("asking for a licence check comes first for the office", S.next(row({ asked_at
 c("a broker is asked who works under them; the office waits for that answer", S.needsYou(row({ broker_ok: false, state: "hidden" }), false) && !S.needsYou(row({ broker_ok: false, state: "hidden" }), true));
 c("a licence that ran out is the office's to renew, and the broker's to remind", S.needsYou(row({ licence_days: -1, state: "hidden" }), true) && !S.needsYou(row({ licence_days: -1, state: "hidden" }), false) && S.flag(row({ licence_days: -1, state: "hidden" }), true).late);
 c("it warns 30 days before", S.next(row({ licence_days: 30 }), true).kind === "soon" && S.next(row({ licence_days: 31 }), true) === null);
+const waits = row({ state: "hidden", why: ["Your supervising broker's licence check is missing or expired."] });
+c("a page that waits for the broker's own licence says so to the office and to that broker", S.next(waits, true).act === "licence-broker" && /^Alfredo Reyes needs a licence check$/.test(S.next(waits, true).title) && S.next(waits, false).act === "mine" && /^Your own licence/.test(S.next(waits, false).title));
+c("three pages waiting for one broker are one task on Today", S.tasks([waits, row({ agent_id: "a2", name: "Ben Uy", state: "hidden", why: waits.why })], true).length === 1);
+c("reasons are written for the reader, not for the agent", S.next(row({ state: "hidden", why: ["The licence on record does not match your role. Ask our office to check it."] }), true).text === "The licence on record does not match their role. Ask our office to check it.");
 const team = [row({ agent_id: "b", role: "broker", broker_id: null }), row({ agent_id: "a1" }), row({ agent_id: "a2" }), row({ agent_id: "z", broker_id: "other" })];
 c("a listing can go on the pages of its owner's team, never another team's", S.team(team, "a1").map((r) => r.agent_id).join() === "b,a2" && S.team(team, "b").map((r) => r.agent_id).join() === "a1,a2");
 c("Today lists only what the person looking can do", S.tasks([row({ asked_at: "x" }), row({ agent_id: "a2", broker_ok: false, state: "hidden" })], true).length === 1);
