@@ -27,7 +27,7 @@ const publicDetails = new Function(js + "\nreturn publicDetails;")();
   const down = await publicDetails(fake({}, "", true), "x", "a");
   c("a database error leaves the details out instead of failing the page", JSON.stringify(down) === "{}");
   c("nothing else from the saved record reaches the public page", !/ownerPhone|owner_phone|p\.notes|p\.seller/.test(src));
-  c("the listing page returns the details", /return json\(\{ data: \{ \.\.\.\(data as JsonRecord\), details \} \}\);/.test(api));
+  c("the listing page returns the details", /return json\(\{ data: \{ \.\.\.\(data as JsonRecord\), details: contact \? \{ \.\.\.details, contact \} : details \} \}\);/.test(api));
   c("saving keeps exclusive and documents-checked, and an edit without them keeps the old answer",
     /exclusive: details\.exclusive === undefined \? oldPayload\.exclusive === true : details\.exclusive === true/.test(api) &&
     /docsChecked: details\.docs_checked === undefined \? oldPayload\.docsChecked === true : details\.docs_checked === true/.test(api));

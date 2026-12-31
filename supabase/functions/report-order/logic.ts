@@ -2,7 +2,7 @@
 // tests/report_order_node.js and tests/report_guard_node.js can load this file as it is.
 // index.ts (same folder) does the talking to Supabase and PayMongo.
 
-export const PRIVACY_NOTICE_VERSION = "2026-12-27";
+export const PRIVACY_NOTICE_VERSION = "2026-12-31";
 export const PRODUCT = "location-business-report";
 export const DEFAULT_PRICE_CENTAVOS = 99900;
 export const ORDER_EXPIRES_MS = 60 * 60 * 1000;

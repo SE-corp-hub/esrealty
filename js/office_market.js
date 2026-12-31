@@ -137,12 +137,12 @@
     function groups() {
       var row = function (kind, key, title, sub, more) { return Object.assign({ id: kind + "|" + key, title: title, sub: sub }, more || {}); }, live = listings().filter(function (l) { return l.isPublished; }), all = PAGES.PAGES.filter(function (p) { return !p.whenOpen || app.reportOpen(); });
       return [{ id: "mk-list", title: "Listings on the website", rows: live.map(function (l) { var it = itemOf(l, FMT, board.drops[l.id]), bar = app.problem(l), last = posts().filter(function (a) { return a.listingId === l.id && a.status === "posted"; }).map(function (a) { return a.postedAt || ""; }).sort().pop(); return row("listing", l.id, it.title, [it.code, it.price].filter(Boolean).join(", "), { flag: bar ? "Cannot be advertised yet" : last ? "Last posted " + app.when(last) : "Not posted yet", late: !!bar }); }) },
-        { id: "mk-serv", title: "Services", rows: all.filter(function (p) { return p.kind === "service"; }).map(function (p) { return row("service", p.key, p.title.replace(/ in Batangas$/, ""), ""); }) },
-        { id: "mk-tool", title: "Free tools and pages", rows: all.filter(function (p) { return p.kind !== "service"; }).map(function (p) { return row(p.kind, p.key, p.kind === "home" ? "Our home page" : p.title, ""); }) },
+        { id: "mk-serv", title: "Services", rows: all.filter(function (p) { return p.kind === "service"; }).map(function (p) { return row("service", p.key, p.title.replace(/ in Batangas$/, ""), "", { find: p.key + " " + p.text }); }) },
+        { id: "mk-tool", title: "Free tools and pages", rows: all.filter(function (p) { return p.kind !== "service"; }).map(function (p) { return row(p.kind, p.key, p.kind === "home" ? "Our home page" : p.title, "", { find: p.key.replace(/-/g, " ") + " " + p.text }); }) },
         { id: "mk-site", title: "Agent pages", rows: sites().map(function (s) { return row("agent", s.slug, s.name, app.role(s.role)); }) },
         { id: "mk-town", title: "Towns", rows: PAGES.TOWNS.reduce(function (a, t) { a.push(row("town", t, "Homes in " + PAGES.townName(t), "")); return a; }, []) },
         { id: "mk-cost", title: "What a lot costs in a town", rows: PAGES.TOWNS.map(function (t) { return row("tool", "town-prices." + t, "Prices in " + PAGES.townName(t), ""); }) }
-      ].map(function (g) { return ui.q ? Object.assign({}, g, { rows: g.rows.filter(function (r) { return (r.title + " " + r.sub).toLowerCase().indexOf(ui.q) >= 0; }) }) : g; }).filter(function (g) { return g.rows.length; });
+      ].map(function (g) { return ui.q ? Object.assign({}, g, { rows: g.rows.filter(function (r) { return (r.title + " " + r.sub + " " + (r.find || "")).toLowerCase().indexOf(ui.q) >= 0; }) }) : g; }).filter(function (g) { return g.rows.length; });
     }
 
     /* ---------- the short link ---------- */

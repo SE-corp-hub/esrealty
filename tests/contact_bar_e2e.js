@@ -104,5 +104,6 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     window.ESREALTY_SF_EXTRAS.setLang("en"); localStorage.removeItem("esrealty_came");
   } catch (e) { chk("ran to the end", false, e.stack || e.message); }
   window.fetch = realFetch;
+  window.__msOk = window.__msChecks.every(c => c.ok);
   window.__msDone = true;
 })();

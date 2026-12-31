@@ -37,8 +37,8 @@
   <link rel="stylesheet" href="css/value_guide.css">
   <link rel="stylesheet" href="css/storefront.css">
   <link rel="stylesheet" href="css/public.css">
-  <link rel="stylesheet" href="css/agents.css">
   <link rel="stylesheet" href="css/contact.css">
+  <link rel="stylesheet" href="css/agents.css">
 
   <!-- Some browsers, for example inside another app or with all cookies blocked, refuse storage. The whole site stopped there: it now keeps things in memory until the page closes. -->
   <script>["localStorage", "sessionStorage"].forEach(function (name) { try { window[name].getItem("x"); } catch (e) { var kept = {}; Object.defineProperty(window, name, { configurable: true, value: { getItem: function (k) { return Object.prototype.hasOwnProperty.call(kept, k) ? kept[k] : null; }, setItem: function (k, v) { kept[k] = String(v); }, removeItem: function (k) { delete kept[k]; }, clear: function () { kept = {}; }, key: function (i) { return Object.keys(kept)[i] || null; }, get length() { return Object.keys(kept).length; } } }); } });</script>
