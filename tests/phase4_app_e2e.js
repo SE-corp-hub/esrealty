@@ -54,13 +54,14 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     // ---- F6 import
     q("[data-lead-import]").click(); await wait(400);
     const okBtn = q("#li-modal-ok");
-    chk("import starts disabled until a file is read", okBtn && okBtn.disabled, "");
+    const had = leads.length; okBtn.click(); await wait(300);
+    chk("without a file it says to choose one and adds nothing", !!q("#li-modal-ok") && leads.length === had && /choose|pick/i.test(q("#li-modal").innerText + Array.from(document.querySelectorAll(".toast")).map(x => x.innerText).join(" ")) && Array.from(document.querySelectorAll(".toast")).length > 0, Array.from(document.querySelectorAll(".toast")).map(x => x.innerText).join(" / "));
     const existing = leads.find(l => l.phone) || {};
     const csv = "Name,Phone,Email,Source,Budget\nImport One,0917 765 4321,,facebook,4M\nImport Two,,two@x.ph,,\nImport One Again,0917 765 4321,,,\nDuplicate Of Seed," + (existing.phone || "0000") + ",,,\nNo Contact,,,,";
     const dt = new DataTransfer(); dt.items.add(new File([csv], "leads.csv", { type: "text/csv" }));
     const fi = q("#li-file"); fi.files = dt.files; fi.dispatchEvent(new Event("change", { bubbles: true })); await wait(600);
     const pv = q("#li-preview").textContent;
-    chk("preview counts new, already in the CRM and skipped", /2 new leads ready/.test(pv) && /2 already in the CRM/.test(pv) && /1 row skipped/.test(pv), pv);
+    chk("preview counts new, already in the list and skipped", /2 new leads ready/.test(pv) && /2 already in your list/.test(pv) && /1 row skipped/.test(pv), pv);
     q("#li-modal-ok").click(); await wait(700);
     const after = H.getState().leads || [];
     const one = after.find(l => l.name === "Import One");

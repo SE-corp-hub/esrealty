@@ -94,6 +94,7 @@ const press = async id => { const b = q(id); const can = seen(b) && !b.disabled;
     const give = async t => { const dt = new DataTransfer(); dt.items.add(new File([t], "copy.json", { type: "application/json" })); const f = q("#st-restore-file"); f.files = dt.files; f.dispatchEvent(new Event("change", { bubbles: true })); await wait(700); };
     await give(JSON.stringify(copy));
     check("putting a copy back says what comes back and from which day", !!box() && /Put this copy back/.test(box().innerText) && /Dec 30, 2026/.test(box().innerText), box() ? box().innerText : "no box");
+    check("the question in the pop-up is large enough to read", parseFloat(getComputedStyle(q("#cx-modal .cx-msg")).fontSize) >= 16, getComputedStyle(q("#cx-modal .cx-msg")).fontSize);
     const early = q("#cx-ok").disabled;
     set("#cx-type", "RESTORE"); await wait(150);
     const pressed = await press("#cx-ok");
