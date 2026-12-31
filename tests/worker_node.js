@@ -21,6 +21,8 @@ const LISTING = {
   property_type: "Lot", offer_type: "sale", price: 2850000, barangay: "Sabang", city: "Lipa City", province: "Batangas",
   images: [{ url: "https://x.supabase.co/storage/v1/object/public/listing-photos/a.jpg" }], updated_at: "2026-10-20T01:00:00Z",
 };
+const RENTAL = { id: "R-1", title: "Townhouse", offer_type: "rent", rent: 25000, bedrooms: 1, floor_area_sqm: 80, lot_size_sqm: 1200, city: "Lipa City", province: "Batangas", images: [] };
+const FACEBOOK = { headers: { "User-Agent": "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)" } };
 
 const AGENT = { slug: "maria-santos", name: "Maria Santos <Dela Cruz>", role_label: "PRC-accredited real estate salesperson", pitch: "Lots and homes in Lipa.",
   towns: ["lipa-city", "malvar"], photo: "https://x.supabase.co/storage/v1/object/public/listing-photos/u/p.jpg", contacts: { call: "+639171234567" },
@@ -37,6 +39,10 @@ function setup(mode) {
       });
     }
     if (mode === "down") throw new Error("unreachable");
+    if (mode === "late") await new Promise((resolve, reject) => {
+      const t = setTimeout(resolve, 2000); // longer than a person waits, shorter than Facebook does
+      init.signal.addEventListener("abort", () => { clearTimeout(t); reject(new Error("aborted")); });
+    });
     const u = new URL(url);
     if (/\/storage\/v1\/object\/public\/listing-photos\//.test(u.pathname)) {
       if (mode === "restricted") return new Response("restricted", { status: 402 });
@@ -48,6 +54,7 @@ function setup(mode) {
     if (/\/agents\/maria-santo[sz]$/.test(u.pathname)) return new Response(JSON.stringify({ data: AGENT }), { status: 200 });
     if (/\/agents\/[^/]+$/.test(u.pathname)) return new Response(JSON.stringify({ error: "Agent not found" }), { status: 404 });
     if (/\/listings\/L-77$/.test(u.pathname)) return new Response(JSON.stringify({ data: LISTING }), { status: 200 });
+    if (/\/listings\/R-1$/.test(u.pathname)) return new Response(JSON.stringify({ data: RENTAL }), { status: 200 });
     if (/\/listings\/[^/]+$/.test(u.pathname)) return new Response(JSON.stringify({ error: "Listing not found" }), { status: 404 });
     if (/\/listings$/.test(u.pathname)) {
       const page = Number(u.searchParams.get("page") || 1);
@@ -76,9 +83,9 @@ function setup(mode) {
   c("it adds <base href=\"/\"> so relative files load from /listing/...", /<head[^>]*>\s*<base href="\/">/.test(body));
   c("the title is the listing's", /<title>Corner lot &lt;\/script&gt;&lt;b&gt;near&lt;\/b&gt; Lipa \| SEA ESTATES<\/title>/.test(body), (body.match(/<title>.*?<\/title>/) || [])[0]);
   c("only one title and one description", (body.match(/<title>/g) || []).length === 1 && (body.match(/<meta name="description"/g) || []).length === 1);
-  c("Facebook gets title, description, photo and the share address",
-    body.includes('<meta property="og:title" content="Corner lot &lt;/script&gt;&lt;b&gt;near&lt;/b&gt; Lipa">')
-    && body.includes('<meta property="og:description" content="300 sqm corner lot, clean title.">')
+  c("Facebook gets title with the price, place and description, photo and the share address",
+    body.includes('<meta property="og:title" content="Corner lot &lt;/script&gt;&lt;b&gt;near&lt;/b&gt; Lipa · PHP 2,850,000">')
+    && body.includes('<meta property="og:description" content="Lipa City, Batangas. 300 sqm corner lot, clean title.">')
     && body.includes('<meta property="og:image" content="https://x.supabase.co/storage/v1/object/public/listing-photos/a.jpg">')
     && body.includes('<meta property="og:url" content="https://sea.example/listing/L-77">'));
   c("the canonical address is the site's own", body.includes('<link rel="canonical" href="https://sea.example/listing/L-77">'));
@@ -88,6 +95,11 @@ function setup(mode) {
   c("crawlers without scripts get a short summary", /<noscript><h1>Corner lot &lt;\/script&gt;/.test(body) && body.includes("PHP 2,850,000"));
   c("the listing is read without counting a view (?count=0)", s.calls.some((u) => /\/listings\/L-77\?count=0$/.test(u)), s.calls.join(" "));
   c("the page carries the same security headers as _headers", res.headers.get("content-security-policy") === mod.SECURITY_HEADERS["Content-Security-Policy"] && res.headers.get("x-frame-options") === "DENY");
+
+  body = await (await worker.fetch(new Request("https://sea.example/listing/R-1"), s.env)).text();
+  c("a home for rent shows the rent, the bedrooms and the sizes",
+    body.includes('<meta property="og:title" content="Townhouse · PHP 25,000 a month">')
+    && body.includes('<meta property="og:description" content="Lipa City, Batangas · 1 bedroom · floor 80 sqm · lot 1,200 sqm. '), (body.match(/<meta property="og:(title|description)"[^>]*>/g) || []).join(" "));
 
   // Missing listing.
   s = setup("ok");
@@ -101,7 +113,14 @@ function setup(mode) {
   res = await worker.fetch(new Request("https://sea.example/listing/L-77"), s.env);
   body = await res.text();
   c("a slow listing function: the plain site page after about 1.5 s", res.status === 200 && Date.now() - t0 < 3000 && body.includes("<base href=\"/\">") && !body.includes("og:url"), (Date.now() - t0) + " ms");
+  // Facebook does not run the app and keeps the first picture it gets, so it is waited for longer.
+  s = setup("late");
+  res = await worker.fetch(new Request("https://sea.example/listing/L-77", FACEBOOK), s.env);
+  body = await res.text();
+  c("a listing that needs 2 s is still shown to Facebook with its own title and photo", res.status === 200 && body.includes("og:image") && body.includes("PHP 2,850,000"), String(res.status));
   s = setup("down");
+  res = await worker.fetch(new Request("https://sea.example/listing/L-77", FACEBOOK), s.env);
+  c("listing function down: Facebook is told to come back, not given the home page's title to keep", res.status === 503 && res.headers.get("retry-after") === "60", String(res.status));
   res = await worker.fetch(new Request("https://sea.example/listing/L-77"), s.env);
   c("listing function down: the plain site page", res.status === 200 && (await res.text()).includes("js/app.min.js"));
 
