@@ -478,3 +478,8 @@ button.al-pin { pointer-events: auto; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   .sf-site.ag :is(*, *::before, *::after), .sf-site .agd :is(*, *::before, *::after) { animation: none !important; transition: none !important; }
 }
+/* The narrowest phones. */
+@media (max-width: 350px) {
+  .ag:not(.ag-still) .ag-mark { display: none; }
+  .sf-site.ag .ag-phonebar .ag-btn { padding: 0 10px; white-space: nowrap; }
+}
