@@ -110,6 +110,11 @@ page shows, addresses kept for good in `agent_site_slugs`, listings shown by the
 `listing_agents`, licence requests and notices, taking a page down, who takes over when access ends, the office's list
 of pages, and a timer that sends the staff alerts the owner switches on in Settings) follows `0031`. Apply it,
 **then** deploy `listing-api`. The app works before and after it.
+`0033_lead_flow.sql` (who has a customer, 2026-12-31: every listing has a broker who handles it, an inquiry goes to that
+broker by itself, accept, give, send back and time limits, brokers let in their own agents and publish their listings,
+the board of the brokers, and a timer every 5 minutes) follows `0032`. Apply it, **then** deploy `listing-api`,
+`location-report`, `report-order` and `fb-leads`, then put the website live. The older app keeps working after it; the
+`listing-api` and the app of this change need it. Only inquiries that arrive after it have a time limit; older ones wait for the office in one list.
 
 ## What the tests run on
 `tests/db/00_supabase_stub.sql` stands in for the Supabase parts the schema uses

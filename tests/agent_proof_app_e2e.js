@@ -96,15 +96,15 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     await tab("routing");
     chk("Lead routing has town rules for Value Guide requests", /One town, its own people/.test(text("#routing")) && !q(".rt-town-list"));
     q("#rt-town").value = "lipa-city"; q("#rt-town").dispatchEvent(new Event("change", { bubbles: true }));
-    const person = q('[data-rt-town-person][value="demo-approved-1"]');
+    const person = q('[data-rt-town-person][value="demo-approved-2"]');
     person.checked = true;
     q("[data-rt-town-set]").click(); await wait(500);
-    chk("a town rule lists the town and its people", /Lipa City\s*Ana Lopez/.test(text(".rt-town-list")), text(".rt-town-list"));
+    chk("a town rule lists the town and its people", /Lipa City\s*Marco Villanueva/.test(text(".rt-town-list")), text(".rt-town-list"));
     q("#rt-enabled").checked = true;
     q("[data-routing-save]").click(); await wait(700);
-    chk("saving keeps the rule, even with no broker ticked", /Lipa City\s*Ana Lopez/.test(text(".rt-town-list")) && q("#rt-enabled").checked);
+    chk("saving keeps the rule, even with no broker ticked", /Lipa City\s*Marco Villanueva/.test(text(".rt-town-list")) && q("#rt-enabled").checked);
     q("#rt-town").value = "lipa-city"; q("#rt-town").dispatchEvent(new Event("change", { bubbles: true })); await wait(100);
-    chk("choosing a town ticks the people already set for it", q('[data-rt-town-person][value="demo-approved-1"]').checked === true);
+    chk("choosing a town ticks the people already set for it", q('[data-rt-town-person][value="demo-approved-2"]').checked === true);
     q('[data-rt-town-remove="lipa-city"]').click(); await wait(400);
     chk("a rule can be removed", !q(".rt-town-list"));
 

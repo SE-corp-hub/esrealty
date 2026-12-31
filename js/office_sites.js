@@ -183,17 +183,19 @@
       try { work = await app.call("admin_open_work", { p_user: u.id }); } catch (e) { if (missing(e)) return null; app.toast("Could not look up what they are working on: " + esc(app.friendly(String((e && e.message) || e))), "err"); return false; }
       work = work || {};
       var name = u.full_name || u.email || "This person", leads = Number(work.leads) || 0, homes = Number(work.listings) || 0, agents = Number(work.agents) || 0;
-      var pool = people.filter(function (x) { return x.id !== u.id && x.registration_status === "approved" && ["super-admin", "broker", "agent"].indexOf(x.role) >= 0; })
+      // The agents of a broker always need somebody to work under, and an agent cannot lead them (migration 0033).
+      var lead = app.flowOn() && agents > 0, must = leads > 0 || lead;
+      var pool = people.filter(function (x) { return x.id !== u.id && x.registration_status === "approved" && (lead ? ["super-admin", "broker"] : ["super-admin", "broker", "agent"]).indexOf(x.role) >= 0; })
         .sort(function (a, b) { return (b.id === u.broker) - (a.id === u.broker) || String(a.full_name || a.email).localeCompare(String(b.full_name || b.email)); });
-      var ov = document.createElement("div"), waiting = [leads ? plural(leads, "open client") : "", homes ? plural(homes, "listing") + " on the website" : ""].filter(Boolean).join(" and ");
+      var ov = document.createElement("div"), waiting = [lead ? plural(agents, "agent") : "", leads ? plural(leads, "open client") : "", homes ? plural(homes, "listing") + " on the website" : ""].filter(Boolean).join(" and ").replace(/ and (?=.* and )/, ", ");
       ov.className = "modal-overlay"; ov.id = "sa-modal";
       ov.innerHTML = '<div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="sa-title"><div class="modal-head"><h3 id="sa-title">Take away the access of ' + esc(name) + '?</h3><button class="icon-btn" data-sa-cancel aria-label="Close">&times;</button></div>' +
         '<div class="modal-body"><p>' + esc(first(name)) + " can no longer sign in" + (u.role === "broker" || u.role === "agent" ? ", and their website stops showing" : "") + ". Their records stay, and you can let them back in later.</p>" +
-        (waiting ? '<div class="field"><label for="sa-to">Who takes over their ' + esc(waiting) + '?</label><select class="input" id="sa-to"><option value="">' + (leads ? "Choose a person" : "Nobody for now") + "</option>" +
+        (waiting ? '<div class="field"><label for="sa-to">Who takes over their ' + esc(waiting) + '?</label><select class="input" id="sa-to"><option value="">' + (must ? "Choose a person" : "Nobody for now") + "</option>" +
           pool.map(function (x) { return '<option value="' + esc(x.id) + '"' + (leads && x.id === u.broker ? " selected" : "") + ">" + esc((x.full_name || x.email) + " (" + app.role(x.role) + ")") + "</option>"; }).join("") + "</select>" +
-          (leads ? '<span class="field-hint">Their clients are still waiting for an answer, so somebody has to take them.</span>' : "") + "</div>" : "") +
+          (lead ? '<span class="field-hint">Their agents, the customers of the whole team and the listings they handle go to this person.</span>' : leads ? '<span class="field-hint">Their clients are still waiting for an answer, so somebody has to take them.</span>' : "") + "</div>" : "") +
         (homes ? '<label class="site-check"><input type="checkbox" id="sa-homes" checked> Give them the ' + (homes === 1 ? "listing" : homes + " listings") + " too</label>" : "") +
-        (agents ? '<div class="notice-banner">' + icon("alert", 14) + " <span>" + esc(plural(agents, "agent works", "agents work")) + " under " + esc(first(name)) + ". Choose another broker for " + (agents === 1 ? "them" : "each") + " in People, or their " + (agents === 1 ? "website stays" : "websites stay") + " hidden.</span></div>" : "") +
+        (agents && !lead ? '<div class="notice-banner">' + icon("alert", 14) + " <span>" + esc(plural(agents, "agent works", "agents work")) + " under " + esc(first(name)) + ". Choose another broker for " + (agents === 1 ? "them" : "each") + " in People, or their " + (agents === 1 ? "website stays" : "websites stay") + " hidden.</span></div>" : "") +
         '<p class="lc-error" role="alert" data-sa-error></p></div><div class="modal-foot"><button class="btn btn-ghost" data-sa-cancel>Keep access</button><button class="btn btn-danger" data-sa-ok>Take away access</button></div></div>';
       document.body.appendChild(ov);
       return new Promise(function (resolve) {
@@ -205,11 +207,11 @@
           if (e.target === ov || e.target.closest("[data-sa-cancel]")) { done(false); return; }
           var ok = e.target.closest("[data-sa-ok]"); if (!ok) return;
           var to = ($("#sa-to", ov) || {}).value || "", err = $("[data-sa-error]", ov), take = pool.filter(function (x) { return x.id === to; })[0];
-          if (leads && !to) { err.textContent = "Choose who takes over first."; $("#sa-to", ov).focus(); return; }
+          if (must && !to) { err.textContent = "Choose who takes over first."; $("#sa-to", ov).focus(); return; }
           ok.disabled = true; err.textContent = "";
           try {
             var got = (await app.call("admin_stop_access", { p_user: u.id, p_to: to || null, p_listings: !!(to && $("#sa-homes", ov) && $("#sa-homes", ov).checked) })) || {};
-            var moved = [Number(got.leads) ? plural(Number(got.leads), "client") : "", Number(got.listings) ? plural(Number(got.listings), "listing") : ""].filter(Boolean).join(" and ");
+            var moved = [lead && take ? plural(agents, "agent") : "", Number(got.leads) ? plural(Number(got.leads), "client") : "", Number(got.listings) ? plural(Number(got.listings), "listing") : ""].filter(Boolean).join(" and ").replace(/ and (?=.* and )/, ", ");
             app.toast(esc(name) + " can no longer sign in." + (moved && take ? " " + esc(moved + " went to " + (take.full_name || take.email)) + "." : ""));
             done(true);
           } catch (x) { ok.disabled = false; err.textContent = app.friendly(String((x && x.message) || x)); }

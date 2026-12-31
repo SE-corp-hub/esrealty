@@ -62,8 +62,10 @@
         { view: "reports", label: "Print or save", fil: "I-print o i-save" }] }
     ] },
     { id: "office", label: "Office", fil: "Opisina", icon: "briefcase", pages: [
+      { id: "brokers", label: "Brokers", fil: "Mga broker", words: "speed first call performance returned late", about: "Who has your customers, how fast each broker calls, and what they sold.", parts: [{ view: "brokers" }] },
+      { id: "team", label: "My team", fil: "Mga ahente ko", words: "agents join link away turns publish", about: "Your agents, who has which customer, and how customers reach you.", parts: [{ view: "team" }] },
       { id: "people", label: "People", fil: "Mga tao", words: "users accounts roles team approve password", about: "Who can sign in, and what each person may do.", parts: [users(["pending", "approved", "rejected", "all", "person", "roles"])] },
-      { id: "sharing", label: "Lead sharing", fil: "Hatian ng lead", about: "Which agent gets the next new lead.", parts: [users(["routing"])] },
+      { id: "sharing", label: "Lead sharing", fil: "Hatian ng lead", about: "Who gets the next new customer, and how fast they have to call.", parts: [users(["routing"])] },
       { id: "notice", label: "Send a notice", fil: "Magpadala ng abiso", words: "announcement announce alert staff", about: "An alert for the people you choose.", parts: [users(["announce"])] },
       { id: "permits", label: "Licences and permits", fil: "Mga lisensya at permit", words: "compliance prc", about: "What must be renewed, and when.", parts: [admin("compliance")] },
       { id: "results", label: "Results", fil: "Mga resulta", words: "analytics reports", about: "Sales, leads, listings and rentals in pictures, for a month, three months or a year.", firstOnly: true, parts: [admin("overview"), admin("analytics")] },
@@ -139,7 +141,8 @@
   function ago(n) { return n <= 0 ? "Came in today" : n === 1 ? "Came in yesterday" : "Came in " + n + " days ago"; }
   function dot() { return Array.prototype.slice.call(arguments).filter(Boolean).join(", "); }
 
-  var RANK = { order: 1, clash: 1.5, rent: 2, app: 2.5, arrive: 3.4, clean: 3.6, share: 8.5, payowner: 12.5, permit: 3, viewing: 4, follow: 5, lead: 6, inquiry: 7, payment: 8, payout: 9, repair: 10, account: 11, site: 11.5, lease: 12 };
+  var RANK = { order: 1, clash: 1.5, rent: 2, app: 2.5, arrive: 3.4, clean: 3.6, share: 8.5, payowner: 12.5, permit: 3, viewing: 4, follow: 5, lead: 6, inquiry: 7, payment: 8, payout: 9, repair: 10, account: 11, site: 11.5, lease: 12,
+    accept: 1.2, callnow: 1.3, slow: 1.6, back: 1.7, place: 1.8, chase: 1.9, nobroker: 1.95, draft: 7.5, oldies: 7.6, loose: 7.7, join: 10.5 };
 
   /* Every record that needs a person becomes one row: what to do, for whom, and how long it has
      waited. days is negative when it is late. Rows come back in the order to do them. */
@@ -193,6 +196,8 @@
     (input.leases || []).forEach(function (l) {
       add("lease", "soon", "Talk to " + l.name + " about the lease", l.where, "Ends " + inDays(l.days).toLowerCase(), l.days, { open: ["rentals", "leases", "expiring"] });
     });
+    // Whose turn a customer is comes ready made from js/office_flow.js, each with its own kind.
+    (input.flow || []).forEach(function (t) { add(t.kind, t.level, t.title, t.detail, t.when, t.order, { open: t.open, phone: t.phone }); });
     // Guests by the night come ready made: {kind, level, title, detail, when, open, phone}.
     (input.nights || []).forEach(function (n) { add(n.kind, n.level, n.title, n.detail, n.when, 0, { open: n.open, phone: n.phone }); });
     var lv = { late: 0, today: 1, soon: 2 };
@@ -265,7 +270,7 @@
       return html;
     }
 
-    var KIND_ICON = { order: "file", rent: "dollar", permit: "shield", viewing: "calendar", follow: "phone", lead: "users", inquiry: "chat", payment: "check", payout: "dollar", repair: "settings", account: "key", site: "shield", lease: "doc", clash: "alert", app: "link", arrive: "calendar", clean: "check", share: "users", payowner: "dollar" };
+    var KIND_ICON = { order: "file", rent: "dollar", permit: "shield", viewing: "calendar", follow: "phone", lead: "users", inquiry: "chat", payment: "check", payout: "dollar", repair: "settings", account: "key", site: "shield", lease: "doc", clash: "alert", app: "link", arrive: "calendar", clean: "check", share: "users", payowner: "dollar", accept: "users", callnow: "phone", slow: "alert", back: "refresh", place: "share", chase: "phone", nobroker: "users", draft: "home", oldies: "users", loose: "home", join: "key" };
     var SHOWN = 6;
     function taskRow(t, hidden) {
       var tel = t.phone ? String(t.phone).replace(/[^\d+]/g, "") : "";

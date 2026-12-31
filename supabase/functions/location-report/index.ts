@@ -331,8 +331,9 @@ Deno.serve(async (req) => {
     return json({ error: "Could not save your request. Please try again" }, 500);
   }
 
-  // Started from an agent's page (agent websites, Phase 2): the request goes to that agent. The
-  // server finds the agent from the published page address, never from the browser.
+  // Started from an agent's page (agent websites, Phase 2): the request goes to that agent, or to their broker when it
+  // asks for a broker or an appraisal (crm_leads_route, migration 0033, decides). The server finds the agent from the
+  // published page address, never from the browser.
   let agentId: string | null = null;
   let agentName = "";
   const agentSlug = str(body.agent_slug, 70).toLowerCase();
@@ -382,7 +383,7 @@ Deno.serve(async (req) => {
       updatedAt: now,
       activity: [
         { date: now, text: inquiryType === "professional-appraisal-request" ? "Professional appraisal consultation requested from the website." : inquiryType === "broker-consultation" ? "Broker consultation requested from the website." : "Full location analysis report requested from the website." },
-        ...(agentId ? [{ date: now, text: "Started from " + agentName + "'s page; assigned to " + agentName + ". The office prepares the report." }] : []),
+        ...(agentId ? [{ date: now, text: "Started from " + agentName + "'s page. The office prepares the report." }] : []),
       ],
       fullReport: report,
       // The team's workflow for this request: call to confirm the details,

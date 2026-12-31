@@ -42,7 +42,8 @@ const q = s => document.querySelector(s);
     await wait(700);
 
     const card = q('[data-lead-open="lead-vg-fixture"]');
-    check("lead card flags the call to make", !!card && /Call to confirm/.test(card.textContent), card ? card.textContent.slice(0, 120) : "no card");
+    // Since the lead flow (migration 0033) a request nobody has yet first needs a broker; the call is the first step inside it.
+    check("lead card tells the owner that no broker has the request yet", !!card && /No broker yet/.test(card.textContent), card ? card.textContent.slice(0, 120) : "no card");
 
     card.click();
     await until(() => q("[data-vg-request]"));
@@ -82,7 +83,7 @@ const q = s => document.querySelector(s);
     if (back) back.click();
     await wait(500);
     const card2 = q('[data-lead-open="lead-vg-fixture"]');
-    check("sent requests drop the badge on the card", !!card2 && !/Call to confirm|Report to send/.test(card2.textContent), card2 ? card2.textContent.slice(0, 120) : "no card");
+    check("sent requests drop the badge on the card", !!card2 && !/Call to confirm|Report to send|No broker yet/.test(card2.textContent), card2 ? card2.textContent.slice(0, 120) : "no card");
   } catch (e) {
     check("runner", false, e && e.stack ? e.stack.slice(0, 300) : e);
   }

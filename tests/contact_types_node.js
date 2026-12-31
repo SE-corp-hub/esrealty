@@ -67,7 +67,7 @@ const send = async (body) => {
     insert: async (row) => { saved[table] = row; return { error: null }; },
   }) };
   const deps = { parseBody: async () => body, MAX_FORM_BODY: 1, HttpError: Error, stringValue: (v) => String(v || ""), phoneValue: (v) => String(v || ""),
-    authenticate: async () => null, limit: async () => {}, callerAddress: () => "1.2.3.4", PRIVACY_NOTICE_VERSION: "1", json: (x) => x };
+    authenticate: async () => null, limit: async () => {}, callerAddress: () => "1.2.3.4", PRIVACY_NOTICE_VERSION: "1", json: (x) => x, afterLead: async () => ({}) };
   await new Function(...Object.keys(deps), submitSrc + "\nreturn submitContact;")(...Object.values(deps))({ headers: new Headers() }, admin, "pepper");
   return saved.crm_leads.payload;
 };

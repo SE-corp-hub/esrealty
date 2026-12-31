@@ -63,7 +63,7 @@ c("the agent routes are wired", /parts\[0\] === "agents" && req\.method === "GET
   && /parts\[0\] === "agents" && parts\[2\] === "taps" && req\.method === "POST"/.test(api));
 c("instant phone alerts load web-push only when needed, so a failure cannot stop the function",
   /const loadWebPush = async \(\) => \(await import\("npm:web-push@3\.6\.7"\)\)\.default;/.test(api) && !/^import .*web-push/m.test(api)
-  && /await pushNow\(admin, agentId\);/.test(api) && /await pushNow\(admin, listing\.agent_id as string \| null\);/.test(api));
+  && /await pushNow\(admin, agentId\);/.test(api) && /\.\.\.\(await afterLead\(admin, leadId\)\)/.test(api));
 c("browsers may send an Idempotency-Key", /"Access-Control-Allow-Headers": "[^"]*idempotency-key"/.test(api));
 // The real modules, with their types removed by Node itself.
 const { stripTypeScriptTypes } = require("node:module");
@@ -77,7 +77,7 @@ const PAGE = { agent_id: "agent-1", slug: "maria-santos", name: "Maria Santos", 
 let agentRoutes, makeLimits; // loaded below
 function harness() {
   const calls = [], leads = [], pushed = [];
-  let firstToday = true, submitted = false, handler = "agent-1";
+  let firstToday = true, submitted = false, handler = "agent-1", away = false;
   const admin = {
     rpc: async (name, args) => {
       calls.push(name + ":" + JSON.stringify(args));
@@ -117,11 +117,12 @@ function harness() {
     sha256: async (v) => crypto.createHash("sha256").update(v).digest("hex"),
     callerAddress: () => "1.2.3.4",
     pushNow: async (admin, userId) => { pushed.push(userId); return 1; },
+    afterLead: async (admin, leadId) => { const l = leads.find((x) => x.id === leadId); if (away) return {}; pushed.push(l.assigned_to_id); return { handled_by: l.assigned_to }; },
   };
   const fns = agentRoutes({ ...deps, ...makeLimits(deps.sha256, HttpError) });
   const req = (url, body, headers) => ({ url: "https://x/api" + url, body: body && JSON.stringify(body), headers: { get: (k) => (headers || {})[k.toLowerCase()] || null } });
   const run = async (fn, ...args) => { try { return await fn(...args); } catch (e) { return { status: e.status || 500, body: { error: e.message } }; } };
-  return { fns, req, run, calls, leads, pushed, admin, setFirst: (v) => { firstToday = v; }, setHandler: (v) => { handler = v; } };
+  return { fns, req, run, calls, leads, pushed, admin, setFirst: (v) => { firstToday = v; }, setHandler: (v) => { handler = v; }, setAway: (v) => { away = v; } };
 }
 
 (async () => {
@@ -188,7 +189,10 @@ function harness() {
     r = await send({}, "b1");
     c("a message about a listing goes to the broker who handles it", r.status === 201 && h.leads[0].assigned_to_id === "broker-9" && h.leads[0].assigned_to === "Alfredo Reyes" && h.leads[0].payload.agentPageId === "agent-1", JSON.stringify(h.leads[0]));
     c("the visitor reads the broker's name as the page writes it", r.body.answered_by === "Alfredo B. Reyes", JSON.stringify(r.body));
-    c("both are alerted, and the agent hears no client details", h.pushed.join() === "agent-1,broker-9" && h.calls.some((x) => x.startsWith("notify_user") && /A client asked about Corner lot/.test(x) && !/Ana Cruz|222 3333/.test(x)), h.pushed.join() + " " + h.calls.join(" | "));
+    c("both are alerted, and the agent hears no client details", h.pushed.join() === "broker-9,agent-1" && h.calls.some((x) => x.startsWith("notify_user") && /A client asked about Corner lot/.test(x) && !/Ana Cruz|222 3333/.test(x)), h.pushed.join() + " " + h.calls.join(" | "));
+    h.setAway(true); r = await send({}, "b1-away");
+    c("when the broker is away the visitor reads that the office answers", r.status === 201 && r.body.answered_by === "Our office", JSON.stringify(r.body));
+    h.setAway(false); h.leads.length = 1;
     r = await send({ listing_id: "" }, "b2");
     c("a message about no listing stays with the person whose page it is", r.status === 201 && h.leads[1].assigned_to_id === "agent-1" && r.body.answered_by === "Maria Santos");
 
