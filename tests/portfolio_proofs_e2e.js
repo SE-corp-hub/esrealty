@@ -78,7 +78,7 @@
 
     // 4) ledger proof column reflects attachments
     var inflowRow = document.querySelector('[data-pf-ledger-row][data-search*="proofed inflow"]');
-    check("ledger proof column shows count", inflowRow && /1 proof/.test(inflowRow.textContent), inflowRow ? inflowRow.children[6].textContent : "none");
+    check("ledger proof column shows count", inflowRow && /1 photo/.test(inflowRow.textContent), inflowRow ? inflowRow.children[6].textContent : "none");
 
     // 5) Proofs tab renders full cards with metadata + secure-mode label
     document.querySelector('[data-ptab="docs"]').click();
@@ -136,13 +136,13 @@
     document.querySelector('[data-ptab="ledger"]').click();
     await wait(400);
     var content = document.querySelector("#content").textContent;
-    check("audit trail shows proof_uploaded", /proof_uploaded/.test(content), "audit");
-    check("audit trail shows proof_replaced", /proof_replaced/.test(content), "audit");
-    check("audit trail shows proof_removed", /proof_removed/.test(content), "audit");
+    check("the history says \"Receipt added\" (proof_uploaded)", content.includes('Receipt added'), content.slice(0, 300));
+    check("the history says \"Receipt changed\" (proof_replaced)", content.includes('Receipt changed'), content.slice(0, 300));
+    check("the history says \"Receipt removed\" (proof_removed)", content.includes('Receipt removed'), content.slice(0, 300));
 
     // 10) ledger still shows the surviving proof
     inflowRow = document.querySelector('[data-pf-ledger-row][data-search*="proofed inflow"]');
-    check("surviving proof still shown in ledger", inflowRow && /1 proof/.test(inflowRow.textContent), inflowRow ? inflowRow.children[6].textContent : "none");
+    check("surviving proof still shown in ledger", inflowRow && /1 photo/.test(inflowRow.textContent), inflowRow ? inflowRow.children[6].textContent : "none");
 
     check("no horizontal overflow", document.documentElement.scrollWidth <= window.innerWidth + 2, "sw=" + document.documentElement.scrollWidth + " vw=" + window.innerWidth);
   } catch (error) {
