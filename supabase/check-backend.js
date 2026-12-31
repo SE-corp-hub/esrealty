@@ -193,6 +193,9 @@ const REST_TABLES = [
   { table: "booking_invites", note: "private links for clients (migrations/0031)", anonDenied: true, pending: "0031" },
   { table: "agent_site_slugs", note: "agent page addresses, kept for good (migrations/0032)", anonDenied: true, pending: "0032" },
   { table: "listing_agents", note: "listings shown on a team member's page (migrations/0032)", anonDenied: true, pending: "0032" },
+  { table: "lead_handovers", note: "who had a customer, step by step (migrations/0033)", anonDenied: true, pending: "0033" },
+  { table: "broker_desks", note: "how customers reach a broker's team (migrations/0033)", anonDenied: true, pending: "0033" },
+  { table: "team_asks", note: "agents who ask a broker to take them in (migrations/0033)", anonDenied: true, pending: "0033" },
   { table: "report_orders", note: "paid location report orders (migrations/0024)", anonDenied: true, pending: "0024" },
   { table: "report_events", note: "history of each report order (migrations/0024)", anonDenied: true, pending: "0024" },
   { table: "report_funnel_daily", note: "daily counts for the report page (migrations/0024)", anonDenied: true, pending: "0024" },
@@ -202,6 +205,8 @@ const REST_TABLES = [
 const REST_COLUMNS = [
   { table: "profiles", column: "email", note: "co-broke invites, fb-leads, notify-dispatch (supabase/archive/phase3_broken_features.sql)" },
   { table: "notifications", column: "pushed_at", note: "phone alerts sender (migrations/0003)", pending: "0003" },
+  { table: "crm_leads", column: "broker_id", note: "the broker who has a customer (migrations/0033)", pending: "0033" },
+  { table: "shared_listings", column: "broker_id", note: "the broker who handles a listing (migrations/0033)", pending: "0033" },
   { table: "presell_units", column: "client_email", note: "a buyer finds their pre-selling unit by email (migrations/0025)", pending: "0025" },
 ];
 
@@ -231,6 +236,8 @@ const REST_RPCS = [
   { fn: "booking_client", note: "the client's page, server only (migrations/0031)", pending: "0031", body: { p_token: "x", p_do: "open" } },
   { fn: "agent_sites_list", note: "every agent page, office and brokers only (migrations/0032)", pending: "0032", body: {} },
   { fn: "agent_message_to", note: "who answers a message from a page, server only (migrations/0032)", pending: "0032", body: { p_agent: "00000000-0000-0000-0000-000000000000" } },
+  { fn: "lead_flow_state", note: "whose turn each customer is, staff only (migrations/0033)", pending: "0033", body: {} },
+  { fn: "lead_flow_sweep", note: "the time limits, timer only (migrations/0033)", pending: "0033", body: {} },
   { fn: "commission_move", note: "approve and pay a commission for the whole office (migrations/0027)", pending: "0027", body: { p_sale: "x", p_from: "pending", p_to: "approved", p_terms: {} } },
   { fn: "presell_unit_board", note: "pre-selling units without the buyers' names (migrations/0025)", pending: "0025" },
   { fn: "pms_books", note: "super-admin list of books (pms_v3_books.sql)" },

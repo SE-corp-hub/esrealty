@@ -62,7 +62,7 @@ async function signIn(role, seed, leads) {
     ]);
     const today = text(".office-today");
     check("Today names the customer who came back, the slow broker, the older customers and the loose listings", /Send Rhea to another broker/.test(today) && /Liza Cruz has not accepted Paolo yet/.test(today) && /Send 2 older customers to a broker/.test(today) && /Choose who handles 2 listings/.test(today), today.slice(0, 900));
-    check("a customer who is with a broker in time is not on the owner's list", !/Tess/.test(text(".office-rows") + text("[data-tasks]")), today.slice(0, 900));
+    check("a customer who is with a broker in time is not on the owner's list", !qa(".office-task").some(x => /Tess/.test(x.textContent)) && qa(".office-task").some(x => /Rhea/.test(x.textContent)), qa(".office-task").map(x => x.textContent).join(" / ").slice(0, 900));
     check("the three-step card tells the owner to watch the brokers", /Watch your brokers/.test(today), "");
 
     await openLead("c01");

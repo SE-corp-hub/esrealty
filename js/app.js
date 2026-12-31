@@ -15292,7 +15292,8 @@ function vgMigrateLegacy(f) {
    * from the others, combines their history and deletes the others. Nothing merges by itself. */
   function leadDuplicateGroups() {
     if (!AT || !AT.duplicateGroups) return [];
-    return AT.duplicateGroups(leadScope()).filter(g => g.every(x => leadCanEdit(x)));
+    // A copy that was closed as the same person is settled, unless somebody opened it again.
+    return AT.duplicateGroups(leadScope().filter(x => !(x.mergedInto && x.status === "lost"))).filter(g => g.every(x => leadCanEdit(x)));
   }
   function leadDuplicateBanner(l, can) {
     const groups = leadDuplicateGroups().filter(g => g.some(x => x.id === l.id));
@@ -15326,7 +15327,7 @@ function vgMigrateLegacy(f) {
     ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-labelledby", "dup-title");
     ov.innerHTML = '<div class="modal-card modal-card-wide"><div class="modal-head"><h3 id="dup-title">Possible duplicate leads</h3><button class="icon-btn" data-dup-close title="Close">&times;</button></div>' +
       '<div class="modal-body">' + (groups.length
-        ? '<p class="dim">These leads share a phone number or email. Pick the one to keep: its details stay, empty fields are filled from the others, their history and viewings move over, and the others are deleted. The change log keeps a record.</p>' + groups.map(row).join("")
+        ? '<p class="dim">These leads share a phone number or email. Pick the one to keep: its details stay, empty fields are filled from the others, their history and viewings move over, and the others are ' + (roleIs("super-admin") ? "deleted" : "deleted, or closed when the person wrote on the website") + '. The change log keeps a record.</p>' + groups.map(row).join("")
         : '<p class="dim">No duplicates in your leads.</p>') + "</div>" +
       '<div class="modal-foot"><button class="btn btn-ghost" data-dup-close>Close</button></div></div>';
     document.body.appendChild(ov);
@@ -15346,7 +15347,7 @@ function vgMigrateLegacy(f) {
     const others = (group || []).filter(x => x.id !== keepId);
     if (!keep || !others.length) return;
     if (!group.every(x => leadCanEdit(x))) { toast("You can only merge leads you can edit", "err"); return; }
-    const ok = await confirmModal({ title: "Merge leads", message: "Merge " + others.length + " lead" + (others.length === 1 ? "" : "s") + " into " + (keep.name || "this lead") + "? The others are deleted after their details and history move over.", confirmLabel: "Merge" });
+    const ok = await confirmModal({ title: "Merge leads", message: "Merge " + others.length + " lead" + (others.length === 1 ? "" : "s") + " into " + (keep.name || "this lead") + "? The others are " + (roleIs("super-admin") || !others.some(x => x.fromSite) ? "deleted" : "closed or deleted") + " after their details and history move over.", confirmLabel: "Merge" });
     if (!ok) return;
     const who = (currentUser && (currentUser.name || currentUser.email)) || "";
     const merged = AT.mergeLeads(keep, others, who);
@@ -15360,7 +15361,7 @@ function vgMigrateLegacy(f) {
     // Only the office deletes somebody who wrote on the website. For the others the copy is closed instead.
     for (const x of others) {
       if (!x.fromSite || roleIs("super-admin")) { await deleteLeadFromCloud(x.id); continue; }
-      const shut = Object.assign({}, x, { status: "lost", lostReason: "other", lostNote: "Same person as " + (merged.ref || merged.name || "another lead"), updatedAt: new Date().toISOString() });
+      const shut = Object.assign({}, x, { status: "lost", mergedInto: merged.id, lostReason: "other", lostNote: "Same person as " + (merged.ref || merged.name || "another lead"), updatedAt: new Date().toISOString() });
       state.leads.push(shut); await persistLeadToCloud(shut);
     }
     closeDupModal();
