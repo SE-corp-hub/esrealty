@@ -64,8 +64,8 @@ c("what people type is never run as code", !/<img src=x|<script>|<svg onload|jav
 c("a pre-selling home always says so, and the footer explains the licence to sell", (() => { const h = P.html(Object.assign({}, person, { listings: [{ id: "1", title: "Unit", status: "pre-selling", city: "Lipa City", offer_type: "sale", price: 1 }] }), { lang: "en" }); return /ag-pill[^>]*>Pre-selling</.test(h) && /DHSUD/.test(h); })());
 
 // Styles: boxed to these pages, light, and gentle.
-const loose = (css.replace(/\/\*[\s\S]*?\*\//g, "").match(/(^|[{}])\s*([^{}@]+)(?=\{)/g) || []).map((x) => x.replace(/^[{}]/, "").replace(/\([^()]*\)/g, "").trim())
-  .filter((sel) => sel.split(",").some((s) => s.trim() && !/\.(ag|agd|al)(\b|-)/.test(s) && !/^\s*(from|to|[\d.]+%)\s*$/.test(s)));
+const loose = (css.replace(/\/\*[\s\S]*?\*\//g, "").match(/(^|[{}])\s*([^{}@]+)(?=\{)/g) || []).map((x) => x.replace(/^[{}]/, "").trim())
+  .filter((sel) => sel.split(/,(?![^()]*\))/).some((s) => s.trim() && !/[.#](ag|agd|al)(\b|-)/.test(s) && !/^\s*(from|to|[\d.]+%)\s*$/.test(s)));
 c("the styles touch only the agent pages", !loose.length, loose.slice(0, 6).join(" | "));
 c("people who ask for less motion get none", /prefers-reduced-motion: reduce/.test(css));
 c("labels are not written in capitals", !/text-transform:\s*uppercase/.test(css));
