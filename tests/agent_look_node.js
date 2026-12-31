@@ -56,6 +56,7 @@ same(P.WORDS, "an agent's page"); same(root.SEA_AGENT_DIRECTORY.WORDS, "Find an 
 const person = { slug: "ana", name: "Ana Lopez", role: "salesperson", role_label: "PRC-accredited real estate salesperson", towns: ["lipa-city"], needs: ["buy", "sell"], languages: ["english"], contacts: { call: "+639171234567" }, sections: ["listings", "about"], licence: { no: "0012345", valid_until: "2027-08-31", checked_on: "2026-10-12" }, broker: { name: "Alfredo Reyes" }, listings: [] };
 const en = P.html(person, { lang: "en" }), fil = P.html(person, { lang: "fil" });
 c("the page says which language it is in", /lang="en"/.test(en) && /lang="fil"/.test(fil) && en !== fil);
+c("an initial stays on the line of the name before it", ["Alfredo B. Reyes", "Maria D.C. Santos"].every((n) => P.html(Object.assign({}, person, { name: n }), { lang: "en" }).includes(">" + n.replace(" ", "\u00a0") + "</h1>")));
 const none = P.html(Object.assign({}, person, { licence: null }), { lang: "en" });
 c("the iridescent mark is only there with a licence check on record", /ag-seal/.test(en) && !/ag-seal/.test(none) && !/ag-checks/.test(none));
 c("nothing is shown that is not on record: no deals, reviews or reply time", !/ag-record"|ag-reviews"|Replies/.test(en));
