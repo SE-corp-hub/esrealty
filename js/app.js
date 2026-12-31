@@ -5463,8 +5463,9 @@ function bindPerView() {
       c.messenger = value("sc-messenger"); c.viber = value("sc-viber"); c.whatsapp = value("sc-whatsapp"); delete c.facebook;
       const marketing = Object.assign({}, state.marketing, { brokerPhone: !!($("#sc-broker-phone") || {}).checked });
       btn.disabled = true;
+      const sent = publishSiteSetting("siteContact", c);
       if (recordsReal()) {
-        const ok = await publishSiteSetting("siteContact", c);
+        const ok = await sent;
         if (ok) try { await saveOfficeSetting("marketing", marketing); } catch (err) { btn.disabled = false; toast("The contact details are saved, but not who the Call button rings. Try again.", "err"); return; }
         if (!ok) { btn.disabled = false; toast("Not saved. Check your internet, then try again.", "err"); return; }
       }
