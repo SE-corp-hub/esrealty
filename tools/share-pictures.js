@@ -8,16 +8,13 @@
 const fs = require("fs"), path = require("path"), http = require("http");
 const P = require("../js/share_pages.js");
 const ROOT = path.join(__dirname, ".."), OUT = path.join(ROOT, "assets/share");
-// Each service looks at another part of the province, so no two pictures are the same.
-const LAND = { home: "batangas", services: "batangas", "service-buy": "lipa-city", "service-sell": "nasugbu", "service-rent": "batangas-city", "service-pre-selling": "sto-tomas-city", "service-appraisal": "talisay", "service-broker": "mabini",
-  "service-manage": "san-juan", "service-title": "rosario", "service-finance": "tanauan-city", "value-guide": "taal", "town-prices": "flat", agents: "san-nicolas", "location-report": "bauan" };
 const SHORT = { home: "Homes and land in Batangas", services: "Nine ways we help with property", "town-prices": "What property costs in every town", agents: "Find an agent you can check", "service-pre-selling": "Pre-selling and developer projects" };
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/Pag-IBIG/g, "Pag\u2011IBIG");
 const brand = '<div class="b"><i>S.E</i><b>SEA ESTATES</b></div>';
 const credit = '<small>Land from the air: contains modified Copernicus Sentinel data 2025 to 2026</small>';
 
 function html(p) {
-  const town = p.kind === "town", land = town ? p.key : LAND[p.pic], src = land === "flat" ? "/assets/land/flat.webp" : "/assets/land/towns/" + land + ".webp";
+  const town = p.kind === "town", src = P.landOf(p);
   return `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/fonts.css"><style>
   *{box-sizing:border-box;margin:0} body{width:1200px;height:630px;overflow:hidden;font-family:Inter,"Liberation Sans",Arial,sans-serif;color:#14282E;background:#FDFCFA;position:relative}
   img{position:absolute;object-fit:cover}

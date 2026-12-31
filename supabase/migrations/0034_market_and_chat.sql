@@ -265,6 +265,12 @@ begin
     raise exception 'Only their broker or the office answers this.' using errcode = '42501';
   end if;
   perform set_config('market.ok', '1', true);
+  if not p_yes and a.approval <> 'asked' and a.page_state = 'asked' then -- the words are fine, only not for our Page now
+    update public.ad_posts set page_state = '' where id = p_id;
+    perform set_config('market.ok', '', true);
+    perform public.notify_user(a.created_by, 'system', 'Not on our Page for now', coalesce(nullif(a.payload ->> 'listingTitle', ''), 'Your post') || case when btrim(coalesce(p_note, '')) <> '' then '. ' || left(btrim(p_note), 300) else '. You can still post it yourself.' end, 'ads');
+    return;
+  end if;
   update public.ad_posts set approval = case when p_yes then 'yes' else 'no' end, approval_by = auth.uid(), approval_at = now(), approval_note = left(btrim(coalesce(p_note, '')), 300),
          page_state = case when not p_yes and page_state = 'asked' then '' else page_state end where id = p_id;
   perform set_config('market.ok', '', true);
@@ -315,7 +321,7 @@ begin
   perform set_config('market.ok', '1', true);
   update public.ad_posts set page_state = 'sending', page_by = p_user, page_at = p_at, page_error = '' where id = p_id;
   perform set_config('market.ok', '', true);
-  return jsonb_build_object('id', a.id, 'words', a.caption, 'picture', a.payload ->> 'picture', 'link', a.payload ->> 'link', 'listing', a.listing_id);
+  return jsonb_build_object('id', a.id, 'words', a.caption, 'comment', coalesce(a.payload ->> 'comment', ''), 'listing', a.listing_id);
 end $function$;
 
 create or replace function public.post_page_done(p_id text, p_state text, p_page_post text default '', p_error text default '') returns void
@@ -324,7 +330,7 @@ begin
   perform set_config('market.ok', '1', true);
   update public.ad_posts set page_state = p_state, page_post_id = left(coalesce(p_page_post, ''), 120), page_error = left(coalesce(p_error, ''), 300),
          status = case when p_state in ('posted', 'scheduled') then 'posted' else status end,
-         payload = case when p_state in ('posted', 'scheduled') then payload || jsonb_build_object('status', 'posted', 'channel', 'fb', 'postedAt', to_char(coalesce(page_at, now()) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')) else payload end
+         payload = case when p_state in ('posted', 'scheduled') then payload || jsonb_build_object('status', 'posted', 'channel', 'page', 'postedAt', to_char(coalesce(page_at, now()) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')) else payload end
    where id = p_id;
   perform set_config('market.ok', '', true);
 end $function$;
@@ -582,7 +588,11 @@ begin
     'viewings', (select count(*) from public.crm_leads l, jsonb_array_elements(case when jsonb_typeof(l.payload -> 'calendarEvents') = 'array' then l.payload -> 'calendarEvents' else '[]'::jsonb end) e
        where coalesce(e ->> 'type', 'showing') = 'showing' and left(coalesce(e ->> 'createdAt', ''), 10) >= to_char(w, 'YYYY-MM-DD') and (office or l.broker_id = me or l.assigned_to_id = me)),
     'added', (select count(*) from public.crm_leads l where l.created_at >= w and l.payload ->> 'channel' = 'chat-added' and (office or l.broker_id = me or l.assigned_to_id = me or l.payload -> 'cameFrom' ->> 'by' = me::text))) into week;
-  return jsonb_build_object('days', d, 'places', places, 'links', links, 'week', week);
+  return jsonb_build_object('days', d, 'places', places, 'links', links, 'week', week,
+    -- Prices that went down in the last 14 days, for the idea "post the lower price".
+    'drops', coalesce((select jsonb_object_agg(x.listing_id, jsonb_build_object('from', x.old_price, 'to', x.new_price, 'on', x.changed_at)) from (
+      select distinct on (c.listing_id) c.listing_id, c.old_price, c.new_price, c.changed_at from public.listing_price_changes c where c.changed_at > now() - interval '14 days' and (office or public.listing_mine(c.listing_id)) order by c.listing_id, c.changed_at desc) x where x.new_price < x.old_price), '{}'::jsonb),
+    'page', public.fb_settings());
 end $function$;
 
 -- What we did for one property and what came of it: for the report to its owner. No name of a customer is in it.

@@ -17,7 +17,7 @@ export type MarketDeps = Limits & {
 export const CAME: Record<string, string> = {
   facebook: "Facebook", "facebook-group": "a Facebook group", marketplace: "Facebook Marketplace", page: "our Facebook Page", messenger: "Messenger",
   instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube", viber: "Viber", whatsapp: "WhatsApp", telegram: "Telegram", google: "Google",
-  email: "an email", sms: "a text message", link: "a shared link", flyer: "a flyer", card: "a window card", signboard: "a signboard", site: "another website", other: "the website",
+  email: "an email", sms: "a text message", link: "a shared link", flyer: "a flyer", card: "a window card", signboard: "a signboard", lamudi: "Lamudi", dotproperty: "Dot Property", site: "another website", other: "the website",
 };
 const PIECES: Record<string, string> = { square: "square picture", story: "story picture", wide: "wide picture", words: "words only", flyer: "flyer", card: "window card", signboard: "signboard", video: "short video" };
 export const TAPS = new Set(["open", "messenger", "viber", "whatsapp", "call", "viewing", "form", "share", "save"]);

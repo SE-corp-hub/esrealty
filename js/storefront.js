@@ -2771,6 +2771,7 @@
   }
 
   window.ESREALTY_STOREFRONT = {
+    reportOpen: function () { loadReportSwitch(); return lrOn; }, // for the Market page: is the paid report open to visitors
     mount: function (options) {
       host = options.host; openAuth = options.openAuth || openAuth; active = true;
       document.body.classList.remove("sf-has-sticky");

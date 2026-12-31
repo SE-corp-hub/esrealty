@@ -43,6 +43,13 @@
   function townPrices(slug) {
     return { kind: "tool", key: "town-prices." + slug, path: "/town-prices/" + slug, route: "prices?town=" + encodeURIComponent(townName(slug)), title: "What property costs in " + townName(slug) + ", Batangas", text: "The middle price of a square metre of lot in " + townName(slug) + ", next to the other towns. From banks and Pag-IBIG, new every month.", pic: "town-" + slug };
   }
+  /* The land from the air behind each page's pictures (assets/land/README.md); a town shows itself. */
+  var LAND = { home: "batangas", services: "batangas", "service-buy": "lipa-city", "service-sell": "nasugbu", "service-rent": "batangas-city", "service-pre-selling": "sto-tomas-city", "service-appraisal": "talisay", "service-broker": "mabini",
+    "service-manage": "san-juan", "service-title": "rosario", "service-finance": "tanauan-city", "value-guide": "taal", "town-prices": "flat", agents: "san-nicolas", "location-report": "bauan" };
+  function landOf(page) {
+    var m = String((page && page.key) || "").match(/^town-prices\.([a-z-]+)$/), name = m ? m[1] : page && page.kind === "town" ? page.key : LAND[page && page.pic] || "batangas";
+    return name === "flat" ? "/assets/land/flat.webp" : "/assets/land/towns/" + name + ".webp";
+  }
   function clean(path) { return String(path || "").replace(/\/+$/, "") || "/"; }
 
   /* The page behind an address, or nothing. Listings and agents are not here. */
@@ -76,5 +83,5 @@
     if (path === "home" || path === "") return get("section") === "estimator" ? "tool:value-guide" : "home";
     return "";
   }
-  return { PAGES: PAGES, TOWNS: TOWNS, townName: townName, town: town, townPrices: townPrices, byPath: byPath, byKey: byKey, pathOf: pathOf, placeOf: placeOf };
+  return { PAGES: PAGES, TOWNS: TOWNS, townName: townName, town: town, townPrices: townPrices, byPath: byPath, byKey: byKey, pathOf: pathOf, landOf: landOf, placeOf: placeOf };
 });

@@ -27,7 +27,7 @@ const MANAGED_LISTING_COLUMNS = [
   "postal_code", "latitude", "longitude", "bedrooms", "bathrooms",
   "floor_area_sqm", "lot_size_sqm", "year_built", "featured", "is_published",
   "published_at", "owner_id", "payload", "views", "inquiries", "created_at", "updated_at",
-  "broker_id", "publish_asked_at",
+  "broker_id", "publish_asked_at", "code_no",
 ].join(",");
 
 const DEFAULT_SITE_CONTACT = {

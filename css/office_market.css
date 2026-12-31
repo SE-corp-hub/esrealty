@@ -1,0 +1,102 @@
+/* The Market page (2026-12-31): what to share, the picture and the words, chats, and what each post brought.
+ * Markup: js/office_market.js. Loaded after office_flow.css. */
+
+/* ---------- this week ---------- */
+.mk-week { margin: 0 0 20px; padding: 16px 18px; border: 1px solid var(--stroke); border-radius: 14px; background: var(--surface); }
+.mk-week > p { display: flex; justify-content: space-between; gap: 12px; margin: 0 0 6px; font-size: 16px; }
+.mk-week > p span { color: var(--text-dim); }
+.mk-week ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 28px; margin: 0; padding: 0; list-style: none; }
+.mk-week li { display: flex; align-items: center; gap: 12px; min-height: 60px; }
+.mk-week li > i { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid var(--stroke-strong); border-radius: 50%; }
+.mk-week li.ok > i { border-color: var(--green, #1B7F4F); background: var(--green, #1B7F4F); color: #fff; }
+.mk-week li div { flex: 1; min-width: 0; }
+.mk-week li span { display: block; color: var(--text-dim); font-size: 14px; }
+.mk-week li b { display: block; font-size: 16px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.mk-week .btn { flex: none; min-height: 44px; }
+@media (max-width: 1240px) { .mk-week ul { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- the choices ---------- */
+.mk-ask { min-width: 0; margin: 0 0 18px; padding: 0; border: 0; }
+.mk-ask legend { padding: 0; margin: 0 0 8px; font-size: 16px; font-weight: 600; }
+.mk-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.mk-chips .office-chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-dim); color: var(--accent); font-weight: 600; }
+.mk-none { margin: 0 0 18px; padding: 14px 16px; border: 1px solid var(--stroke); border-radius: 12px; background: var(--surface); }
+.mk-none p { margin: 0 0 12px; }
+.mk-chips .mk-more { border-style: dashed; }
+.mk-day { max-width: 18em; }
+.office-market .office-item-head { margin-bottom: 18px; }
+
+/* ---------- the picture ---------- */
+.mk-look { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 24px; align-items: start; margin: 4px 0 20px; }
+.mk-look.mk-story, .mk-look.mk-signboard, .mk-look.mk-flyer { grid-template-columns: minmax(0, 280px) minmax(0, 1fr); }
+.mk-look.mk-wide, .mk-look.mk-card { grid-template-columns: minmax(0, 420px) minmax(0, 1fr); }
+.mk-picture { position: relative; aspect-ratio: 1; border: 1px solid var(--stroke); border-radius: 10px; overflow: hidden; background: var(--surface-2); }
+.mk-story .mk-picture { aspect-ratio: 9 / 16; }
+.mk-wide .mk-picture { aspect-ratio: 1200 / 630; }
+.mk-flyer .mk-picture { aspect-ratio: 1654 / 2339; }
+.mk-card .mk-picture { aspect-ratio: 1754 / 1240; }
+.mk-signboard .mk-picture { aspect-ratio: 2 / 3; }
+.mk-picture img { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity .2s ease-out; }
+.mk-picture img.ok { opacity: 1; }
+.mk-picture #mk-wait { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 0 14px 12px; font-size: 14px; }
+.mk-picture #mk-wait:empty { display: none; }
+.mk-picture img.ok + #mk-wait { padding-top: 10px; background: var(--surface); }
+.mk-photos { display: flex; flex-wrap: wrap; gap: 8px; }
+.mk-photos button { width: 72px; height: 54px; padding: 0; border: 2px solid transparent; border-radius: 8px; overflow: hidden; background: var(--surface-2); cursor: pointer; }
+.mk-photos button[aria-pressed="true"] { border-color: var(--accent); }
+.mk-photos button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.mk-photos img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+/* ---------- the words ---------- */
+.mk-text { margin: 0 0 8px; }
+.mk-text .input { min-height: 220px; font-size: 16px; line-height: 1.5; resize: vertical; }
+.mk-legal { margin: 0 0 16px; }
+.mk-comment, .mk-page, .mk-posted { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin: 0 0 16px; padding: 14px 16px; border: 1px solid var(--stroke); border-radius: 12px; }
+.mk-comment p { flex: 1 1 16em; min-width: 0; margin: 0; }
+.mk-comment b, .mk-comment span { display: block; }
+.mk-comment span { margin-top: 2px; overflow-wrap: anywhere; }
+.mk-page { margin: 18px 0 0; }
+.mk-page > p { flex: 1 0 100%; margin: 0; }
+.mk-page .field { margin: 0; }
+.mk-posted { justify-content: space-between; margin: 24px 0 12px; background: var(--surface-2); }
+.mk-posted p { flex: 1 1 15em; margin: 0; }
+.mk-posted > div { display: flex; flex-wrap: wrap; gap: 10px; }
+.mk-owner { margin: 14px 0 0; }
+#mk-video video { display: block; width: min(260px, 100%); margin: 0 0 12px; border-radius: 10px; }
+#mk-video span { display: block; margin-top: 8px; color: var(--text-dim); }
+
+/* ---------- chats ---------- */
+.mk-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; align-items: start; }
+.mk-box h2 { margin: 0 0 6px; }
+.mk-box .field, .mk-box .grid { margin-bottom: 14px; }
+.mk-box .grid .field { margin-bottom: 0; }
+.mk-box > .dim { margin: 0 0 16px; }
+.mk-box .office-buttons + .dim { margin-top: 12px; }
+.mk-answers { margin: 0 0 14px; padding: 0; list-style: none; }
+.mk-answers li { display: flex; align-items: flex-start; gap: 16px; padding: 14px 0; border-top: 1px solid var(--stroke); }
+.mk-answers li > div { flex: 1; min-width: 0; }
+.mk-answers p { margin: 4px 0 0; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+.mk-answers .btn { flex: none; min-height: 44px; }
+@media (max-width: 1240px) { .mk-two { grid-template-columns: minmax(0, 1fr); } }
+
+@media (max-width: 760px), (min-width: 761px) and (max-width: 1240px) {
+  .mk-look, .mk-look.mk-story, .mk-look.mk-signboard, .mk-look.mk-flyer, .mk-look.mk-wide, .mk-look.mk-card { grid-template-columns: minmax(0, 1fr); }
+  .mk-picture { width: min(360px, 100%); }
+  .mk-story .mk-picture, .mk-signboard .mk-picture, .mk-flyer .mk-picture { width: min(260px, 80%); }
+  .mk-wide .mk-picture, .mk-card .mk-picture { width: 100%; max-width: 460px; }
+}
+@media (max-width: 480px) { .mk-answers li { flex-direction: column; } #mk-acts .btn, .mk-posted .btn { width: 100%; } .mk-posted > div { width: 100%; } }
+@media (prefers-reduced-motion: reduce) { .mk-picture img { transition: none; } }
+
+/* ---------- on paper ---------- */
+.mk-print img { display: block; }
+.mk-report { max-width: 720px; margin: 0 auto; }
+.mk-report-sums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin: 16px 0; }
+.mk-report-sums b { display: block; font-size: 28px; line-height: 1.2; }
+.mk-report-sums span { font-size: 12px; }
+.mk-report svg { width: 100%; }
+@media print {
+  .print-root:has(.mk-print) { padding: 0 !important; }
+  .print-root .mk-print img { width: 100%; max-height: 100vh; object-fit: contain; }
+  .print-root .mk-report .num { text-align: right; }
+}

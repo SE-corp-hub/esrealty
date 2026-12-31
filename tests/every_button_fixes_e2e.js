@@ -138,19 +138,19 @@ const press = async id => { const b = q(id); const can = seen(b) && !b.disabled;
     check("the Marketplace post links to the listing and says it is for rent", market.indexOf("/listing/" + l.id) > 0 && /#ForRent/.test(market) && !/\n\n/.test(market), market);
     l.isPublished = false;
     check("a listing that is not on the website has no link in its post", H.listingMarketCopy(l).indexOf("/listing/") < 0 && names.test(H.listingMarketCopy(l)), H.listingMarketCopy(l));
-    await showHome({ isPublished: true, dealType: "sale", price: 4000000, status: "pre-selling", licenseToSell: "", licenseToSellUntil: "" });
+    await showHome({ isPublished: true, dealType: "sale", price: 4000000, status: "pre-selling", licenseToSell: "", licenseToSellUntil: "", developer: "Vista Homes", barangay: "Marawoy", adApprovalNo: "AD-2026-77", turnoverDate: "2099-06-30" });
     const share = () => { const d = q('[data-fold="ls-share"]'); d.open = true; return d; };
-    check("pre-selling without a License to Sell cannot be copied, and says why", !share().querySelector("[data-ls-ad-copy],[data-ls-mktcopy]") && /License to Sell number and date are not written yet/.test(share().textContent), share().textContent);
+    check("pre-selling without a License to Sell cannot be copied, and says why", !share().querySelector("[data-ls-ad-copy],[data-ls-mktcopy]") && /needs a License to Sell that is still good/.test(share().textContent), share().textContent);
     await showHome({ licenseToSell: "LTS-9", licenseToSellUntil: "2026-01-31" });
-    check("one that has ended does not count", /License to Sell has ended/.test(share().textContent), share().textContent);
+    check("one that has ended does not count", /a License to Sell that is still good/.test(share().textContent), share().textContent);
     S().ads = [{ id: "ad-eb", listingId: l.id, listingTitle: l.title, channel: "fb", caption: "New homes", status: "draft", createdAt: new Date().toISOString() }];
     S().lsTab = "ads"; await go("listings"); copied = "";
-    q('[data-ad-copy="ad-eb"]').click(); await wait(200); q('[data-ad-pub="ad-eb"]').click(); await wait(300);
-    check("nor can an ad for it be copied or marked as posted", copied === "" && S().ads[0].status === "draft" && /License to Sell has ended/.test(q("#toasts").textContent), copied + " " + S().ads[0].status);
+    q('[data-ads-show="ads"]').click(); await wait(200); q('[data-ad-copy="ad-eb"]').click(); await wait(200); q('[data-ad-pub="ad-eb"]').click(); await wait(300);
+    check("nor can an ad for it be copied or marked as posted", copied === "" && S().ads[0].status === "draft" && /a License to Sell that is still good/.test(q("#toasts").textContent), copied + " " + S().ads[0].status);
     S().ads = []; S().lsTab = "catalog";
     await showHome({ licenseToSellUntil: "2099-12-31" });
     const presell = await post("data-ls-mktcopy");
-    check("with a good License to Sell the post carries its number", /DHSUD License-to-Sell LTS-9\. Pre-selling shown for information only/.test(presell) && names.test(presell), presell);
+    check("with a good License to Sell the post carries its number", /DHSUD License-to-Sell LTS-9 · Ad approval AD-2026-77 · Developer Vista Homes · Completion 2099-06-30\. Pre-selling shown for information only/.test(presell) && names.test(presell), presell);
 
     // 5. The cash plan writes months as words.
     await go("portfolio"); q('[data-ptab="cashflow"]').click(); await wait(500);
