@@ -9,7 +9,7 @@
 (function (root) {
   "use strict";
   var B = root.ESREALTY_BOOKINGS;
-  var LINK_COLS = "id,book_id,unit_id,source,out_token,cut_pct,state,last_read_at,last_ok_at,fail_count,last_error,out_read_at,created_at", PAGE = 1000;
+  var LINK_COLS = "id,book_id,unit_id,source,out_token,cut_pct,state,last_read_at,last_ok_at,fail_count,last_error,out_read_at,created_at", INVITE_COLS = "id,book_id,unit_id,apps,token,made_at,until,opened_at,allowed_at,client_name,stopped_at,cancelled_at", PAGE = 1000;
 
   root.ESREALTY_BOOKINGS_PAGE = function (app) {
     var data = { of: "", at: 0, off: false, units: [], links: [], stays: [] }, ui = { from: "", month: "", q: "", more: {} }, turn = 0, bound = false, busy = false;
@@ -51,8 +51,11 @@
           var got = await Promise.all([
             every("booking_units", "unit_id,book_id,active,price,price_weekend,clean_cost,fee_pct,arrive,leave", book, function (q) { return q.order("unit_id"); }),
             every("booking_links", LINK_COLS, book, function (q) { return q.is("removed_at", null).order("created_at"); }),
-            every("pms_stays", "*", book, function (q) { return q.gte("check_out", since).order("check_in", { ascending: false }).order("id"); })]);
-          next.units = got[0]; next.links = got[1]; next.stays = got[2];
+            every("pms_stays", "*", book, function (q) { return q.gte("check_out", since).order("check_in", { ascending: false }).order("id"); }),
+            // The private links for clients came with a later database update (0031). Without it the rest works as before.
+            Promise.all([every("booking_invites", INVITE_COLS, book, function (q) { return q.is("cancelled_at", null).order("made_at"); }), every("booking_links", "id,invite_id", book, function (q) { return q.is("removed_at", null).not("invite_id", "is", null).order("id"); })])
+              .catch(function (e) { if (!missing(e)) throw e; return null; })]);
+          next.units = got[0]; next.links = got[1]; next.stays = got[2]; next.invites = got[3] && got[3][0]; next.by = got[3] && got[3][1];
         }
       } catch (e) { if (!missing(e)) throw e; next.off = true; }
       // A newer reading, another account or another book was asked for meanwhile: that one counts.
@@ -116,9 +119,9 @@
         return hero("") + app.bookBar() + C.empty("Rent a unit by the night", any ? "Choose the unit and its price. Then connect Airbnb, Booking.com, Agoda or another app." : "First add the building and its units in Rentals.", !can ? "" : any ? btn("btn-primary", "data-bk-setup", "Choose a unit", "plus") : '<button type="button" class="btn btn-primary" data-office-open="page|rentals">Open Rentals</button>') + "</div>";
       }
       var t = tab(), clash = clashes(), todo = guestRows(clash).filter(function (g) { return ["clash", "in", "out", "clean"].indexOf(g.id) >= 0; }).reduce(function (n, g) { return n + g.rows.length; }, 0);
-      var bad = d.links.filter(function (l) { return B.linkSays(l, Date.now()).bad; }).length, alerts = t === "cal" ? B.attention(clash, d.links, unitName, Date.now()) : [];
+      var bad = units.reduce(function (n, u) { return n + appRows(u.id).filter(function (r) { return r.bad; }).length; }, 0), alerts = t === "cal" ? B.attention(clash, d.links, unitName, Date.now()) : [];
       var html = hero(!can ? "" : btn(t === "cal" && !alerts.length ? "btn-primary" : "btn-ghost", 'data-bk-add=""', "Add a booking", "plus") +
-        app.more(btn("btn-ghost", "data-bk-hold", "Close some nights", "calendar") + btn("btn-ghost", "data-bk-setup", "Rent another unit by the night", "home") + btn("btn-ghost", 'data-bk-connect=""', "Connect an app", "link"))) + app.bookBar();
+        app.more(btn("btn-ghost", "data-bk-hold", "Close some nights", "calendar") + btn("btn-ghost", "data-bk-setup", "Rent another unit by the night", "home") + btn("btn-ghost", 'data-bk-connect=""', "Connect an app", "link") + (clientsCan() ? btn("btn-ghost", 'data-bk-invite=""', "My client will connect it", "users") : ""))) + app.bookBar();
       html += '<div class="office-shows" role="group" aria-label="Parts of Bookings">' + TABS.map(function (x) {
         var n = x[0] === "guests" ? todo : x[0] === "apps" ? bad : 0;
         return '<button type="button" class="office-show' + (t === x[0] ? " active" : "") + '" data-bk-tab="' + x[0] + '" aria-pressed="' + (t === x[0]) + '">' + x[1] + (n ? " <span>" + n + "</span>" : "") + "</button>";
@@ -208,13 +211,22 @@
     }
 
     /* ---- Apps ---- */
+    /* The lines of one unit: its connected apps, then what a client was asked to connect. An app that the client was asked
+       for is told once, in the client's line. */
+    function appRows(unit) {
+      var d = records(), now = Date.now(), links = d.links.filter(function (l) { return l.unit_id === unit; }), sent = B.invites(d.invites, links, unit, now);
+      var rows = links.filter(function (l) { return !(sent && l.state === "waiting" && sent.left.indexOf(l.source) >= 0); }).map(function (l) { return { link: l, bad: B.linkSays(l, now).bad }; });
+      if (sent) rows.push({ bad: sent.over });
+      rows.sent = sent; return rows;
+    }
     function appsHTML(units) {
-      var d = records(), can = app.can(), P = paint(), now = Date.now(), first = !d.links.length;
+      var d = records(), can = app.can(), P = paint(), now = Date.now(), first = !d.links.length && !(d.invites || []).length;
       return '<p class="bk-say">Each app gives us its calendar link and gets ours back. We read them every 15 minutes. The apps read ours when they like, mostly within a few hours, so a double booking can still happen. Then you get an alert here.</p>' + units.map(function (u, i) {
-        var links = d.links.filter(function (l) { return l.unit_id === u.id; }), s = u.set;
+        var rows = appRows(u.id), s = u.set, sent = rows.sent;
         var set = [B.has(s.price) ? say(B.num(s.price)) + " a night" : "", B.has(s.price_weekend) ? say(B.num(s.price_weekend)) + " on Friday and Saturday" : "", B.has(s.clean_cost) ? "cleaning " + say(B.num(s.clean_cost)) : "", B.has(s.fee_pct) ? "your fee " + B.num(s.fee_pct) + "%" : "", "arrive from " + B.clock(s.arrive) + ", leave by " + B.clock(s.leave)].filter(Boolean).join(", ");
         return '<section class="bk-card" id="bk-unit-' + esc(u.id) + '"><header><div><h2>' + esc(u.name) + "</h2><p>" + esc(u.place) + ". " + esc(set) + ".</p></div>" + (can ? btn("btn-ghost", 'data-bk-set="' + esc(u.id) + '" aria-label="' + esc("Change the price of " + u.name) + '"', "Change", "edit") : "") + "</header>" +
-          (links.length ? '<ul class="bk-apps">' + links.map(function (l) { return P.linkRow(l, now, can); }).join("") + "</ul>" : '<p class="dim">' + (can ? "No app connected yet." : "Only the broker sees the connected apps.") + "</p>") + (can ? btn(first && !i ? "btn-primary" : "btn-ghost", 'data-bk-connect="' + esc(u.id) + '" aria-label="' + esc("Connect an app to " + u.name) + '"', "Connect an app", "link") : "") + "</section>";
+          (rows.length ? '<ul class="bk-apps">' + rows.map(function (r) { return r.link ? P.linkRow(r.link, now, can) : P.inviteRow(sent, can); }).join("") + "</ul>" : '<p class="dim">' + (can ? "No app connected yet." : "Only the broker sees the connected apps.") + "</p>") + (can ? '<div class="office-buttons">' + btn(first && !i ? "btn-primary" : "btn-ghost", 'data-bk-connect="' + esc(u.id) + '" aria-label="' + esc("Connect an app to " + u.name) + '"', "Connect an app", "link") +
+            (clientsCan() && !(sent && !sent.over) ? btn("btn-ghost", 'data-bk-invite="' + esc(u.id) + '" aria-label="' + esc("My client will connect " + u.name) + '"', "My client will connect it", "users") : "") + "</div>" : "") + "</section>";
       }).join("");
     }
 
@@ -344,11 +356,54 @@
         st().bkTab = "apps"; redraw(); linkForm(String(r.data));
       }, "Next");
     }
+    /* ---- The client connects it: a private link to connect.html, without an account and without their password ---- */
+    function clientsCan() { return !app.real() || Array.isArray(records().invites); }
+    function inviteUrl(i) { return new URL("connect.html", document.baseURI).href + "#" + (i.token || "try=" + i.apps.join(",")); }
+    function inviteForm(unit) {
+      var links = records().links, units = nightly();
+      function left(id) { return B.APPS.filter(function (a) { return !links.some(function (l) { return l.unit_id === id && l.source === a.id && (l.state === "ok" || l.state === "new"); }); }); }
+      function ticks(id) { return left(id).map(function (a) { return '<li><label><input type="checkbox" name="bk-client-app" value="' + a.id + '"' + (a.id === "airbnb" ? " checked" : "") + "> <span>" + esc(a.name) + "</span></label></li>"; }).join(""); }
+      var ov = form("My client will connect it", '<p class="col-full">For an account that belongs to your client. They get a private link, open it on a phone, and connect their own app. Never ask for their password.</p>' +
+        (unit ? '<p class="col-full"><b>' + esc(unitName(unit)) + "</b></p>" : field("Unit", pick("bk-unit", unitOptions(units.length > 1 ? "Choose the unit" : ""), ""))) +
+        '<fieldset class="col-full bk-which"><legend>Which apps does your client use?</legend><ul class="bk-ticks" id="bk-client-apps" tabindex="-1">' + ticks(unit || (units.length === 1 ? units[0].id : "")) + "</ul></fieldset>", async function (b) {
+        var id = unit || val("bk-unit"), apps = Array.prototype.map.call(ov.querySelectorAll('[name="bk-client-app"]:checked'), function (x) { return x.value; });
+        if (!id) return app.wrong("bk-unit", "Choose the unit");
+        if (!apps.length) return app.wrong("bk-client-apps", "Choose at least one app");
+        var r = await change(b, "booking_invite_make", { p_unit: id, p_apps: apps }, "", "bk-client-apps");
+        if (!r) return;
+        st().bkTab = "apps"; redraw(); sentForm(r.data.id);
+      }, "Make the link");
+      var u = ov.querySelector("#bk-unit"); if (u) u.addEventListener("change", function () { ov.querySelector("#bk-client-apps").innerHTML = ticks(u.value); });
+    }
+    /* The message to send, for a new link and for sending it once more. */
+    function sentForm(id) {
+      var i = (records().invites || []).filter(function (x) { return x.id === id; })[0]; if (!i) return;
+      var me = app.me() || {}, words = B.inviteWords({ me: (me.name || "") + (me.name && me.role === "super-admin" ? " of SEA ESTATES" : ""), apps: i.apps, unit: unitName(i.unit_id), url: inviteUrl(i), until: i.until });
+      var ov = form("Send this to your client", field("The message", '<textarea class="input" id="bk-client-words" rows="9">' + esc(words) + "</textarea>", "Send it by Messenger, Viber, text or email. You can change the words, but keep the link whole.") +
+        '<p class="col-full">Only this unit opens with it. You get an alert when your client is done.</p><div class="col-full office-buttons">' + (navigator.share ? '<button type="button" class="btn btn-ghost" data-bk-share>Share…</button>' : "") +
+        '<a class="btn btn-ghost" data-bk-mail href="#">Write an email</a><a class="btn btn-ghost" href="' + esc(new URL("connect.html", document.baseURI).href + "#try=" + i.apps.join(",")) + '" target="_blank" rel="noopener">See what your client sees</a></div>', async function () {
+        var box = ov.querySelector("#bk-client-words");
+        try { await navigator.clipboard.writeText(box.value); app.toast("Copied. Now paste it in the chat with your client", "ok"); } catch (x) { box.focus(); box.select(); app.toast("Press and hold the message to copy it", "err"); }
+      }, "Copy the message", '<button type="button" class="btn btn-ghost bk-foot-left" data-bk-cancel>Cancel the link</button>');
+      var end = ov.querySelector(".modal-foot [data-bk-close]"); if (end) end.textContent = "Close";
+      ov.addEventListener("click", async function (e) {
+        var box = ov.querySelector("#bk-client-words"), m = e.target.closest("[data-bk-mail]");
+        if (m) m.href = "mailto:?subject=" + encodeURIComponent("Connect your booking calendar for " + unitName(i.unit_id)) + "&body=" + encodeURIComponent(box.value);
+        if (e.target.closest("[data-bk-share]")) try { await navigator.share({ text: box.value }); } catch (x) { /* closed without sending */ }
+        var c = e.target.closest("[data-bk-cancel]");
+        if (c && await app.confirm({ title: "Cancel this link?", message: "Your client can no longer connect anything with it. You can make a new one.", confirmLabel: "Cancel the link", danger: true }) && await change(c, "booking_invite_cancel", { p_id: id }, "The link no longer works")) { close(); redraw(); }
+      });
+    }
+    /* Who allowed an app, for the app's own form. */
+    function allowed(l) {
+      var b = (records().by || []).filter(function (x) { return x.id === l.id; })[0], i = b && (records().invites || []).filter(function (x) { return x.id === b.invite_id; })[0];
+      return i && i.allowed_at ? '<p class="col-full">' + esc((i.client_name || "Your client") + " connected this and allowed it on " + B.dayWords(B.manila(i.allowed_at), today()) + ". They can stop it with their link.") + "</p>" : "";
+    }
     function outUrl(l) { return app.base() + "/functions/v1/bookings-sync/ics/" + l.out_token + ".ics"; }
     function linkForm(id) {
       var l = records().links.filter(function (x) { return x.id === id; })[0]; if (!l) return;
       var a = B.app(l.source), name = B.appName(l.source), w = B.linkSays(l, Date.now()), waiting = l.state === "waiting";
-      var body = '<p class="col-full">' + esc(unitName(l.unit_id)) + ".</p>" + (waiting ? "" : '<p class="col-full bk-link-now' + (w.bad ? " late" : "") + '">' + esc(w.text) + "</p>") + (l.state === "empty" ? '<div class="col-full office-buttons">' + '<button type="button" class="btn btn-ghost" data-bk-emptied>They are really gone, free the nights</button></div>' : "") +
+      var body = '<p class="col-full">' + esc(unitName(l.unit_id)) + ".</p>" + (waiting ? "" : '<p class="col-full bk-link-now' + (w.bad ? " late" : "") + '">' + esc(w.text) + "</p>") + allowed(l) + (l.state === "empty" ? '<div class="col-full office-buttons">' + '<button type="button" class="btn btn-ghost" data-bk-emptied>They are really gone, free the nights</button></div>' : "") +
         '<ol class="bk-steps3 col-full"><li><b>Open the calendar in ' + esc(name) + "</b><p>" + esc(a.where.join(" ")) + (a.note ? " " + esc(a.note) : "") + '</p></li><li><b>Give ' + esc(name) + " our calendar</b><p>Copy this link and paste it there. Then " + esc(name) + ' closes the nights that are sold elsewhere.</p><div class="bk-copy"><input class="input" id="bk-out-url" readonly value="' + esc(outUrl(l)) + '" aria-label="Our calendar link"><button type="button" class="btn btn-ghost" data-bk-copy>' + icon("link", 16) + ' Copy</button></div></li><li><b>Paste the link from ' + esc(name) + ' here</b><div class="field"><label for="bk-url" class="sr-only">Link from ' + esc(name) + '</label><input class="input" id="bk-url" type="url" inputmode="url" autocomplete="off" placeholder="https://"><div class="field-hint">' + (waiting ? "Whoever has this link can see that calendar. We keep it hidden." : "We have one already. Paste a new one only if it changed.") + "</div></div></li></ol>" +
         field("How much " + name + " keeps, in percent", text("bk-cut", l.cut_pct, 'inputmode="decimal" placeholder="15"'));
       var ov = form(name, body, async function (b) {
@@ -427,6 +482,8 @@
       else if ((v = a("set")) !== null) setForm(v);
       else if ((v = a("connect")) !== null) connectForm(v);
       else if ((v = a("link")) !== null) linkForm(v);
+      else if ((v = a("invite")) !== null) inviteForm(v);
+      else if ((v = a("sent")) !== null) sentForm(v);
       else if ((v = a("move")) !== null) { step(Number(v) * days()); var again = $('[data-bk-move="' + v + '"]'); if (again) again.focus({ preventScroll: true }); }
       else if (a("now") !== null) { ui.from = today(); swap(); }
       else if ((v = a("month")) !== null) { ui.month = B.monthEdge(ui.month, Number(v)); swap(); var m = $('[data-bk-month="' + v + '"]'); if (m) m.focus({ preventScroll: true }); }

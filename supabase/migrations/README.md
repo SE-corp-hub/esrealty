@@ -102,6 +102,9 @@ depend on `0026`. The app works before and after it.
 a timer every 15 minutes) follows `0028` and does not depend on `0026` or `0029`. Apply it, **then** deploy
 the `bookings-sync` function. The app works before and after it. It also adds the three tables to
 `pms_transfer_book()` and guest names to `retention_sweep()`.
+`0031_client_links.sql` (a client without an account connects their own booking app, 2026-12-31: the private
+links in `booking_invites`, `booking_client()` for the page `connect.html`) follows `0030`. Apply it, **then**
+deploy `bookings-sync` again. The app works before and after it.
 
 ## What the tests run on
 `tests/db/00_supabase_stub.sql` stands in for the Supabase parts the schema uses

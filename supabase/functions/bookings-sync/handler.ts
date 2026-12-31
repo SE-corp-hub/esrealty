@@ -2,6 +2,8 @@
 //   GET  .../ics/<secret>.ics   our calendar for one app. The address is the key; it shows nights, never names.
 //   POST .../sync               reads the apps' calendars. Called every 15 minutes by the database's timer (its own key),
 //                               and by a signed-in manager who presses "Check now" (own apps only).
+//   POST .../client             the page of a private link (connect.html, 0031_client_links.sql): a client without an
+//                               account allows it and connects their own app. The link's code is in the body.
 // Nothing here writes an address or a guest to the log.
 import { mayRead, readCalendar, writeCalendar } from "./ics.ts";
 
@@ -80,6 +82,44 @@ export function makeHandler(deps: Deps) {
     return { error: false, out };
   }
 
+  // One press on the client's page. The database decides what the private link opens; here the pasted calendar is read
+  // at once, and only one that works is saved.
+  async function clientPage(req: Request, service: string): Promise<Response> {
+    let b: any = null;
+    try { const raw = await req.text(); b = raw.length <= 6000 ? JSON.parse(raw) : null; } catch { b = null; }
+    const step = b && typeof b === "object" ? b.do : "", token = typeof b?.token === "string" && /^[0-9a-f]{64}$/.test(b.token) ? b.token : "";
+    if (!["open", "allow", "link", "given", "stop"].includes(step)) return json({ error: "Unknown step" }, 400);
+    if (!token) return json({ state: "none" }, 404);
+    const admin = client(service), word = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : "");
+    const ask = async (act: string, p: Record<string, string> = {}): Promise<{ data: any } | { stop: Response }> => {
+      const r = await admin.rpc("booking_client", { p_token: token, p_do: act, p });
+      if (r.error) {
+        if (r.error.code === "22023") return { stop: json({ error: r.error.message }, 400) };
+        console.error("bookings-sync: a client's page was not answered", r.error.code || r.error.message);
+        return { stop: json({ error: "Something is not working here. Try again in a few minutes." }, 503) };
+      }
+      const v = r.data || { state: "none" };
+      return v.state === "none" ? { stop: json({ state: "none" }, 404) } : v.no ? { stop: json({ error: v.no }, 400) } : { data: v };
+    };
+    if (step !== "link") {
+      const r = await ask(step, step === "allow" ? { name: word(b.name, 200) } : step === "given" ? { source: word(b.source, 20) } : {});
+      return "stop" in r ? r.stop : json(r.data);
+    }
+    const p = { source: word(b.source, 20), url: word(b.url, 2100).trim() }, may = await ask("check", p);
+    if ("stop" in may) return may.stop;
+    if (may.data.state !== "open") return json(may.data);
+    const got = await fetchCalendar(deps.fetch, p.url), cal = "error" in got ? { ok: false as const, error: got.error } : readCalendar(got.text, p.source);
+    if (!cal.ok) return json({ error: cal.error }, 400);
+    const saved = await ask("save", p);
+    if ("stop" in saved) return saved.stop;
+    const { link, ...view } = saved.data;
+    if (!link) return json(view);
+    const took = await admin.rpc("bookings_take", { p_link: link, p_ok: true, p_events: cal.events, p_error: null });
+    if (took.error) console.error("bookings-sync: a reading was not saved", took.error.code || took.error.message);   // the timer reads it again
+    const today = new Date(now() + 8 * 3_600_000).toISOString().slice(0, 10);
+    return json({ ...view, found: cal.events.filter((e) => e.d2 > today).length });
+  }
+
   return async function handler(req: Request): Promise<Response> {
     if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
     const path = new URL(req.url).pathname.replace(/\/+$/, ""), service = deps.env("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -95,6 +135,8 @@ export function makeHandler(deps: Deps) {
       return new Response(req.method === "HEAD" ? null : text, { status: 200, headers: { "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": 'inline; filename="calendar.ics"', "Cache-Control": "no-store", "X-Robots-Tag": "noindex" } });
     }
     if (/\/ics(\/|$)/.test(path)) return json({ ok: false, error: "No such calendar" }, 404);
+
+    if (/\/client$/.test(path)) return req.method === "POST" ? await clientPage(req, service) : json({ error: "Method not allowed" }, 405);
 
     if (/\/sync$/.test(path)) {
       if (req.method !== "POST") return json({ ok: false, error: "Method not allowed" }, 405);

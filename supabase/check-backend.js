@@ -59,10 +59,11 @@ const FUNCTIONS = [
     name: "bookings-sync",
     // Calendars of the booking apps. Until it is deployed the Bookings page works by hand only.
     skipBlocking: true,
-    deployHint: "Apply migration 0030_bookings.sql, then run the Deploy edge functions workflow with bookings-sync",
+    deployHint: "Apply migrations 0030_bookings.sql and 0031_client_links.sql, then run the Deploy edge functions workflow with bookings-sync",
     probes: [
       { path: "/bookings-sync/sync", method: "POST", expect: 401, note: "rejects a call without a sign-in or the timer's key", body: {} },
       { path: "/bookings-sync/ics/none.ics", method: "GET", expect: 404, note: "an unknown calendar gives nothing" },
+      { path: "/bookings-sync/client", method: "POST", expect: 400, note: "the client's page does nothing without a private link", body: {} },
     ],
   },
   {
@@ -189,6 +190,7 @@ const REST_TABLES = [
   { table: "agent_reviews", note: "client reviews (migrations/0016)", anonDenied: true, pending: "0016" },
   { table: "pms_stays", note: "bookings by the night (migrations/0030)", anonDenied: true, pending: "0030" },
   { table: "booking_links", note: "calendars of the booking apps (migrations/0030)", anonDenied: true, pending: "0030" },
+  { table: "booking_invites", note: "private links for clients (migrations/0031)", anonDenied: true, pending: "0031" },
   { table: "report_orders", note: "paid location report orders (migrations/0024)", anonDenied: true, pending: "0024" },
   { table: "report_events", note: "history of each report order (migrations/0024)", anonDenied: true, pending: "0024" },
   { table: "report_funnel_daily", note: "daily counts for the report page (migrations/0024)", anonDenied: true, pending: "0024" },
@@ -224,6 +226,7 @@ async function probeTable(entry) {
 const REST_RPCS = [
   { fn: "stay_save", note: "add or change a booking, rental managers only (migrations/0030)", pending: "0030", body: { p_id: "00000000-0000-0000-0000-000000000000", p: {} } },
   { fn: "bookings_ics", note: "calendar for a booking app, server only (migrations/0030)", pending: "0030", body: { p_token: "x" } },
+  { fn: "booking_client", note: "the client's page, server only (migrations/0031)", pending: "0031", body: { p_token: "x", p_do: "open" } },
   { fn: "commission_move", note: "approve and pay a commission for the whole office (migrations/0027)", pending: "0027", body: { p_sale: "x", p_from: "pending", p_to: "approved", p_terms: {} } },
   { fn: "presell_unit_board", note: "pre-selling units without the buyers' names (migrations/0025)", pending: "0025" },
   { fn: "pms_books", note: "super-admin list of books (pms_v3_books.sql)" },

@@ -95,7 +95,7 @@ button.bk-bar:hover { background: color-mix(in srgb, var(--k) 26%, var(--surface
 .bk-card header .btn { flex: none; }
 .bk-card h2 { margin: 0; font-size: 19px; font-weight: 700; }
 .bk-card header p { margin: 4px 0 0; color: var(--text-dim); }
-.bk-card > .btn, .bk-card > .dim { margin-top: 14px; }
+.bk-card > .office-buttons, .bk-card > .dim { margin-top: 14px; }
 .bk-apps { margin: 10px 0 0; padding: 0; list-style: none; }
 .bk-app { display: grid; grid-template-columns: 5px minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; padding: 12px 0; border-top: 1px solid var(--stroke); }
 .bk-app > i { align-self: stretch; border-radius: 3px; background: var(--k); }
@@ -115,6 +115,11 @@ button.bk-bar:hover { background: color-mix(in srgb, var(--k) 26%, var(--surface
 .bk-steps3 li::before { content: counter(s); position: absolute; left: 0; top: -2px; display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--stroke-strong); border-radius: 50%; font-weight: 650; }
 .bk-steps3 p { margin: 4px 0 8px; color: var(--text-dim); }
 .bk-steps3 .field { width: 100% !important; margin-top: 8px; }
+.bk-which { margin: 0; padding: 0; border: 0; }
+.bk-which legend { padding: 0; font-weight: 600; }
+.bk-form .bk-which :is(legend, label, span) { font-size: 16px; }
+.bk-which .bk-ticks { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0 16px; margin: 6px 0 0; }
+#bk-client-words { width: 100%; min-height: 250px; font-size: 16px; line-height: 1.5; resize: vertical; field-sizing: content; }
 .bk-copy { display: flex; gap: 8px; }
 .bk-copy .input { flex: 1; min-width: 0; font-size: 15px; }
 .bk-copy .btn { flex: none; }

@@ -68,6 +68,29 @@ function fits(where, root = "#content") {
     check("the app is connected, and the link itself is not kept on this side", !q("#bk-modal") && S().bookings.links[0].state === "ok" && JSON.stringify(S().bookings).indexOf("ical/1.ics") < 0, JSON.stringify(S().bookings.links));
     check("the row says when it was read and that the app has not read ours", /Read just now/.test(text(".bk-app")) && /has not read our calendar yet/.test(text(".bk-app")), text(".bk-app"));
 
+    /* ---- The client connects it ---- */
+    check("a unit offers both ways to connect an app", !!q('[data-bk-invite="u1"]') && !!q('[data-bk-connect="u1"]'));
+    await tap('[data-bk-invite="u1"]');
+    check("only apps that are not connected yet can be asked for", !q('[name="bk-client-app"][value="airbnb"]') && !!q('[name="bk-client-app"][value="agoda"]') && /Never ask for their password/.test(text("#bk-modal")), text("#bk-modal"));
+    fits("The client form", "#bk-modal");
+    await saveForm();
+    check("at least one app must be chosen", /Choose at least one app/.test(text("#bk-modal .field-err")), text("#bk-modal"));
+    q('[name="bk-client-app"][value="agoda"]').click(); q('[name="bk-client-app"][value="booking"]').click(); await saveForm();
+    const words = (q("#bk-client-words") || {}).value || "";
+    check("the message is ready, with the link, the apps, the unit and the last day", /connect your Booking\.com and Agoda calendar for Beach House, Main house/.test(words) && /\/connect\.html#\S+\n/.test(words) && /never give me your password/.test(words) && /until [A-Z][a-z]{2} \d+\.$/.test(words), words);
+    check("it can be seen before it is sent", /connect\.html#try=booking,agoda$/.test((q('#bk-modal a[target="_blank"]') || {}).href), (q('#bk-modal a[target="_blank"]') || {}).href);
+    fits("The message form", "#bk-modal");
+    q("#bk-modal [data-bk-mail]").addEventListener("click", e => e.preventDefault()); await tap("#bk-modal [data-bk-mail]", 50);
+    check("the email holds the same message", decodeURIComponent(q("#bk-modal [data-bk-mail]").href).indexOf(words.slice(0, 60)) > 0);
+    await tap("#bk-modal .modal-foot [data-bk-close]");
+    check("the unit says it waits for the client, and does not ask twice", /Booking\.com, Agoda ?Waiting for your client/.test(text(".bk-card")) && !q('[data-bk-invite="u1"]') && !/Apps 1/.test(text('[data-bk-tab="apps"]')), text(".bk-card"));
+    fits("Apps while waiting");
+    S().bookings.invites[0].until = new Date(Date.now() - 1000).toISOString(); await tap('[data-bk-tab="apps"]');
+    check("after seven days it asks for a new one", /did not finish, and the link has stopped working/.test(text(".bk-app.is-bad")) && /Make a new link/.test(text(".bk-app.is-bad")) && /1/.test(text('[data-bk-tab="apps"]')), text(".bk-card"));
+    S().bookings.invites[0].until = new Date(Date.now() + 86400000).toISOString(); await tap('[data-bk-tab="apps"]');
+    await tap("[data-bk-sent]"); await tap("[data-bk-cancel]", 400);
+    check("cancelled, it is gone and can be made again", !q("#bk-modal") && !S().bookings.invites.length && !!q('[data-bk-invite="u1"]'), text(".bk-card"));
+
     /* ---- Calendar ---- */
     await tap('[data-bk-tab="cal"]');
     check("the calendar shows " + (phone ? 7 : 14) + " days from today", qa(".bk-day").length === (phone ? 7 : 14) && !!q(".bk-day.is-today"), qa(".bk-day").length);

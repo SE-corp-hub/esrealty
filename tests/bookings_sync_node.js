@@ -67,6 +67,7 @@ const short = r => r.ok ? r.events.map(e => [e.kind, e.d1, e.d2, e.ref, e.note].
       if (fn === "booking_timer_ok") return { data: a.p_key === "right" };
       if (fn === "booking_links_ask") return who.indexOf("Bearer good") > 0 ? { data: (o.mine || []).slice() } : { error: { code: "42501" } };
       if (fn === "booking_links_claim") { const got = left.filter(l => !a.p_ids || a.p_ids.indexOf(l.id) >= 0).slice(0, a.p_limit); left = left.filter(l => got.indexOf(l) < 0); return { data: got }; }
+      if (fn === "booking_client") return o.client ? o.client(a.p_do, a.p, a.p_token) : { error: { message: "down" } };
       if (fn === "bookings_take") return o.takeError ? { error: { message: "no" } } : { data: { new: (a.p_events || []).length } };
       return { error: { message: "unknown " + fn } };
     };
@@ -96,6 +97,30 @@ const short = r => r.ok ? r.events.map(e => [e.kind, e.d1, e.d2, e.ref, e.note].
   w = world({ mine: [] }); r = await w.go("POST", "/sync", { authorization: "Bearer good" }, "not json"); c("nothing due is not a fault", r.s === 200 && r.j.results.length === 0);
   r = await world({ links, mine: ["l1"], takeError: true, net: net({ [A]: { body: airbnb } }) }).go("POST", "/sync", { authorization: "Bearer good" }, "{}"); c("a reading that was not saved is not called good", r.j.results[0].ok === false);
   r = await world().go("GET", "/sync"); c("sync is only for POST", r.s === 405);
+  // The page of a private link ------------------------------------------------------------------
+  const ask = (w, b) => w.go("POST", "/client", {}, typeof b === "string" ? b : JSON.stringify(Object.assign({ token }, b)));
+  const open = { state: "open", unit: "Beach, Unit Loft", apps: [{ source: "airbnb", state: "todo" }] }, did = w => w.calls.filter(x => x[1] === "booking_client").map(x => x[2].p_do).join();
+  w = world(); r = await ask(w, { token: "x' or 1=1", do: "open" }); c("a broken private link never reaches the database", r.s === 404 && r.j.state === "none" && w.calls.length === 0, r);
+  w = world(); r = await ask(w, "not json"); c("nor does a broken question", r.s === 400 && w.calls.length === 0, r);
+  w = world(); r = await ask(w, { do: "delete" }); c("nor a step we do not know", r.s === 400 && w.calls.length === 0, r);
+  w = world(); r = await ask(w, { do: "open", filler: "x".repeat(7000) }); c("nor a very long one", r.s === 400 && w.calls.length === 0, r);
+  r = await ask(world({ client: () => ({ data: { state: "none" } }) }), { do: "open" }); c("an unknown private link says none", r.s === 404 && r.j.state === "none", r);
+  w = world({ client: () => ({ data: open }) }); r = await ask(w, { do: "allow", name: "Ana", url: "https://x" }); c("the permission carries the name and nothing else", r.s === 200 && JSON.stringify(w.calls[0][2]) === JSON.stringify({ p_token: token, p_do: "allow", p: { name: "Ana" } }), w.calls);
+  c("asked with the service's key, for the database lets nobody else in", w.calls[0][0].trim() === "service");
+  w = world({ client: () => ({ error: { code: "22023", message: "Write your name" } }) }); r = await ask(w, { do: "allow" }); c("a refusal comes in plain words", r.s === 400 && r.j.error === "Write your name", r);
+  w = world({ client: () => ({ error: { code: "XX000", message: "relation secret_table" } }) }); r = await ask(w, { do: "open" }); c("a fault of ours tells nothing about the inside", r.s === 503 && !/secret/.test(r.t + w.log.join()), r);
+  const kept = { client: (act) => ({ data: act === "save" ? Object.assign({ link: "l9" }, open) : open }) }, paste = { do: "link", source: "airbnb", url: A };
+  w = world(Object.assign({ net: net({ [A]: { body: airbnb } }) }, kept)); r = await ask(w, paste);
+  const took = w.calls.find(x => x[1] === "bookings_take");
+  c("a pasted link is checked, read, saved and taken in at once", r.s === 200 && did(w) === "check,save" && took && took[2].p_link === "l9" && took[2].p_ok === true && took[2].p_events.length === 2 && r.j.found === 2, r);
+  c("the answer holds how many dates, no guest, no number and no address", !/HMABCD|5678|airbnb\.com|l9/.test(r.t), r.t);
+  w = world(Object.assign({ net: net({ [A]: { status: 404, body: "" } }) }, kept)); r = await ask(w, paste); c("a dead link is not saved, and the client hears why", r.s === 400 && /not valid any more/.test(r.j.error) && did(w) === "check", r);
+  w = world(Object.assign({ net: net({ [A]: { body: "<html>Sign in" } }) }, kept)); r = await ask(w, paste); c("nor is a page that is no calendar", r.s === 400 && /did not give a calendar/.test(r.j.error) && did(w) === "check", r);
+  const quiet = net({ [A]: { body: airbnb } });
+  w = world({ net: quiet, client: () => ({ data: { no: "This link is from www.agoda.com, not from Airbnb." } }) }); r = await ask(w, paste); c("a link the database refuses is never opened", r.s === 400 && /not from Airbnb/.test(r.j.error) && quiet.asked.length === 0, r);
+  w = world({ net: quiet, client: () => ({ data: { state: "ask" } }) }); r = await ask(w, paste); c("nor is one before the permission", r.s === 200 && r.j.state === "ask" && quiet.asked.length === 0 && did(w) === "check", r);
+  w = world(Object.assign({ takeError: true, net: net({ [A]: { body: airbnb } }) }, kept)); r = await ask(w, paste); c("saved but not taken in: the timer reads it later, the client is done", r.s === 200 && r.j.state === "open", r);
+  r = await world().go("GET", "/client"); c("the page's end is only for POST", r.s === 405);
   r = await world({ bare: true }).go("GET", "/ics/" + token + ".ics"); c("without its settings it says so", r.s === 503);
   c("the gateway lets apps in without a login", /\[functions\.bookings-sync\]\s*\nverify_jwt = false/.test(L("supabase/config.toml")));
   c("the timer calls this function", /functions\/v1\/bookings-sync\/sync/.test(sql) && /x-bookings-key/.test(sql));

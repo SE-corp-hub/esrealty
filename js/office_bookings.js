@@ -222,6 +222,24 @@
     if (l.state === "new") return { text: "Reading it for the first time.", half: true };
     return { text: "Read " + ago(l.last_ok_at, now) + ". " + (hears ? name + " also reads ours." : l.out_read_at ? name + " has not read our calendar since " + ago(l.out_read_at, now).replace(" ago", "") + "." : name + " has not read our calendar yet, so a night sold elsewhere stays open there."), half: !hears, act: hears ? "" : "Give it our calendar" };
   }
+  /* A private link that a client got to connect their own app (0031_client_links.sql). Only the newest of a unit counts, and
+     only while an app of it is still missing: what is connected speaks for itself. Two weeks after it stopped it goes. */
+  function invites(all, links, unit, now) {
+    var mine = (all || []).filter(function (i) { return i.unit_id === unit && !i.cancelled_at && !i.stopped_at; }).sort(function (a, b) { return a.made_at < b.made_at ? 1 : -1; }), i = mine[0];
+    if (!i || now - new Date(i.until).getTime() > 14 * 86400000) return null;
+    var left = i.apps.filter(function (s) { return !links.some(function (l) { return l.unit_id === unit && l.source === s && l.state !== "waiting"; }); });
+    if (!left.length) return null;
+    var over = new Date(i.until).getTime() <= now, day = dayWords(manila(i.until));
+    return { id: i.id, invite: i, left: left, names: left.map(appName).join(", "), over: over, act: over ? "Make a new link" : "Send again",
+      text: over ? "Your client did not finish, and the link has stopped working." : (i.allowed_at ? (i.client_name || "Your client") + " allowed it but is not finished." : i.opened_at ? "Your client opened the link " + ago(i.opened_at, now) + "." : "Waiting for your client.") + " The link works until " + day + "." };
+  }
+  function manila(iso) { return new Date(new Date(iso).getTime() + 8 * 3600000).toISOString().slice(0, 10); }
+  function listed(names) { return names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names[names.length - 1]; }
+  /* What the manager sends. They can change every word of it. */
+  function inviteWords(o) {
+    return "Hi! " + (o.me ? "This is " + o.me + ". " : "") + "Please connect your " + listed(o.apps.map(appName)).replace("Other", "other") + " calendar for " + o.unit + ", so that nobody can book a night that is already taken. Open this link on your phone:\n\n" + o.url +
+      "\n\nIt takes about five minutes. You do not need an account, and you never give me your password. The link works until " + dayWords(manila(o.until)) + ".";
+  }
   /* What must be looked at before anything else, worst first. */
   function attention(clash, links, unitName, now) {
     var out = [];
@@ -271,6 +289,13 @@
       return { data: s.id };
     }
     if (fn === "booking_link_remove") { s = find(book.links, a.p_id); if (s) s.removed_at = stamp; return { data: null }; }
+    if (fn === "booking_invite_make") {
+      if (!a.p_apps.length) return no("Choose the apps your client uses");
+      book.invites = (book.invites || []).filter(function (i) { return i.unit_id !== a.p_unit; }); unit(a.p_unit);
+      s = { id: c.id(), unit_id: a.p_unit, apps: a.p_apps, token: "", made_at: stamp, until: new Date(Date.now() + 7 * 86400000).toISOString() }; book.invites.push(s);
+      return { data: s };
+    }
+    if (fn === "booking_invite_cancel") { book.invites = (book.invites || []).filter(function (i) { return i.id !== a.p_id; }); return { data: null }; }
     if (fn === "booking_link_emptied") { s = find(book.links, a.p_id); if (s) s.state = "ok"; return { data: 0 }; }
     return no("Not in the demo");
   }
@@ -334,10 +359,13 @@
       var w = linkSays(l, now), a = app(l.source);
       return '<li class="bk-app' + (w.bad ? " is-bad" : "") + '"><i class="' + a.c + '" aria-hidden="true"></i><div><b>' + esc(appName(l.source)) + '</b><span class="' + (w.bad ? "late" : "") + '">' + esc(w.text) + "</span></div>" + (can ? btn("btn-ghost", 'data-bk-link="' + esc(l.id) + '" aria-label="' + esc((w.act || "Change") + ", " + appName(l.source)) + '"', w.act || "Change") : "") + "</li>";
     }
-    return { alerts: alerts, calendar: calendar, sums: sums, cleaning: cleaning, linkRow: linkRow, btn: btn };
+    function inviteRow(w, can) {
+      return '<li class="bk-app' + (w.over ? " is-bad" : "") + '"><i class="' + app(w.left[0]).c + '" aria-hidden="true"></i><div><b>' + esc(w.names) + '</b><span class="' + (w.over ? "late" : "") + '">' + esc(w.text) + "</span></div>" + (can ? btn("btn-ghost", 'data-bk-' + (w.over ? "invite" : "sent") + '="' + esc(w.over ? w.invite.unit_id : w.id) + '"', w.act) : "") + "</li>";
+    }
+    return { alerts: alerts, calendar: calendar, sums: sums, cleaning: cleaning, linkRow: linkRow, inviteRow: inviteRow, btn: btn };
   }
 
-  return { APPS: APPS, app: app, appName: appName, addDays: addDays, nights: nights, weekday: weekday, plural: plural, dayWords: dayWords, span: span, clock: clock, monthOf: monthOf, monthName: monthName, monthEdge: monthEdge, has: has, num: num,
+  return { invites: invites, inviteWords: inviteWords, manila: manila, APPS: APPS, app: app, appName: appName, addDays: addDays, nights: nights, weekday: weekday, plural: plural, dayWords: dayWords, span: span, clock: clock, monthOf: monthOf, monthName: monthName, monthEdge: monthEdge, has: has, num: num,
     live: live, who: who, clashes: clashes, takenBy: takenBy, tonight: tonight, row: row, GROUPS: GROUPS, groupOf: groupOf, sortIn: sortIn, needsClean: needsClean, money: money, usualPrice: usualPrice, usualShares: usualShares, VAT: VAT, monthSum: monthSum, filled: filled,
     next: next, flag: flag, ago: ago, linkSays: linkSays, attention: attention, local: local, painter: painter };
 });
