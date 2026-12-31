@@ -4043,10 +4043,10 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
   function bindAuth() {
     let mode = "signin";
     const title = $("#auth-title"), sub = $("#auth-submit"), nameField = $("#auth-name-field");
-    const emailError = () => { const v = $("#auth-email").value.trim(); if (!v) return "Email is required."; return EMAIL_RE.test(v) ? "" : "Enter a valid email address, e.g. you@email.com."; };
-    const passError = () => { const v = $("#auth-pass").value; if (!v) return "Password is required."; if (mode === "signup" && v.length < 8) return "Password must be at least 8 characters."; return ""; };
-    const nameError = () => (mode !== "signup" ? "" : ($("#auth-name").value.trim() ? "" : "Full name is required."));
-    const confirmError = () => { if (mode !== "signup") return ""; const v = $("#auth-confirm").value; if (!v) return "Confirm your password."; return v === $("#auth-pass").value ? "" : "Passwords do not match."; };
+    const emailError = () => { const v = $("#auth-email").value.trim(); if (!v) return "Type your email."; return EMAIL_RE.test(v) ? "" : "This email is not complete. It should look like ana@gmail.com."; };
+    const passError = () => { const v = $("#auth-pass").value; if (!v) return "Type your password."; if (mode === "signup" && v.length < 8) return "Use at least 8 letters or numbers."; return ""; };
+    const nameError = () => (mode !== "signup" ? "" : ($("#auth-name").value.trim() ? "" : "Type your full name."));
+    const confirmError = () => { if (mode !== "signup") return ""; const v = $("#auth-confirm").value; if (!v) return "Type the same password again."; return v === $("#auth-pass").value ? "" : "The two passwords are not the same."; };
     // Brokers and agents give their licence number at sign-up; agents also name their supervising broker.
     const licenceRole = () => (mode === "signup" ? $("#auth-request-role").value : "");
     const showLicenceFields = () => {
@@ -4054,14 +4054,17 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       $("#auth-prc-field").style.display = r === "broker" || r === "agent" ? "" : "none";
       $("#auth-broker-field").style.display = r === "agent" ? "" : "none";
     };
-    const prcError = () => { const r = licenceRole(); return (r === "broker" || r === "agent") && $("#auth-prc").value.trim().length < 3 ? "Enter your PRC licence or accreditation number." : ""; };
-    const brokerError = () => (licenceRole() === "agent" && $("#auth-broker").value.trim().length < 3 ? "Enter the name of your supervising broker." : "");
+    const prcError = () => { const r = licenceRole(); return (r === "broker" || r === "agent") && $("#auth-prc").value.trim().length < 3 ? "Type your PRC licence or accreditation number." : ""; };
+    const brokerError = () => (licenceRole() === "agent" && $("#auth-broker").value.trim().length < 3 ? "Type the name of the broker you work under." : "");
+    let waitTimer = 0;
+    const submitWords = () => mode === "forgot" ? "Ask for a new password" : mode === "signup" ? "Create my account" : "Sign in";
     const setMode = m => {
       mode = m;
       const signup = m === "signup";
       const forgot = m === "forgot";
-      title.textContent = forgot ? "Reset your password" : (signup ? "Create your SEA ESTATES account" : "Sign in to SEA ESTATES");
-      sub.textContent = forgot ? "Request Reset" : (signup ? "Create Account" : "Login");
+      title.textContent = forgot ? "Get a new password" : (signup ? "Create your account" : "Sign in to SEA ESTATES");
+      clearTimeout(waitTimer); sub.disabled = false;
+      sub.textContent = submitWords();
       $("#auth-tab-login").classList.toggle("active", m === "signin");
       $("#auth-tab-register").classList.toggle("active", signup);
       $("#auth-tab-forgot").classList.toggle("active", forgot);
@@ -4078,7 +4081,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       clearAllErrs();
       hideFormMsg();
     };
-    $("#auth-note").textContent = IS_LOCAL_DEV ? "Local test mode is enabled. Production accounts use Supabase Auth." : "Your account role is assigned securely by SEA ESTATES.";
+    $("#auth-note").textContent = IS_LOCAL_DEV ? "This is the test copy of the website." : "New accounts are looked at by our office before the first sign-in.";
     setMode("signin");
     const close = $("#auth-close");
     if (close) close.addEventListener("click", () => { hideAuth(); if (!currentUser) render(); });
@@ -4105,21 +4108,21 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       hideFormMsg();
       if (mode === "forgot") {
         const email = $("#auth-email").value.trim();
-        if (!email) { fieldErr("auth-err-email", "Enter the email you registered with."); $("#auth-email").focus(); return; }
-        if (!EMAIL_RE.test(email)) { fieldErr("auth-err-email", "Enter a valid email address."); $("#auth-email").focus(); return; }
+        if (!email) { fieldErr("auth-err-email", "Type the email of your account."); $("#auth-email").focus(); return; }
+        if (!EMAIL_RE.test(email)) { fieldErr("auth-err-email", "This email is not complete. It should look like ana@gmail.com."); $("#auth-email").focus(); return; }
         sub.disabled = true;
         sub.textContent = "Sending request…";
         try {
           if (!SB) throw new Error("Supabase client could not load");
           await withTimeout(SB.rpc("admin_request_password_reset", { p_email: email }), 20000);
-          showFormMsg("If <b>" + esc(email) + "</b> has a SEA ESTATES account, a password reset request was sent to the Super Admin. They will generate a new temporary password and share it with you.", "ok");
+          showFormMsg("If <b>" + esc(email) + "</b> has an account here, our office now knows you need a new password. They will make one and give it to you.", "ok");
         } catch (err) {
-          if (/could not load/i.test(String(err.message || ""))) showFormMsg("Local demo mode has no password reset. Contact your administrator.", "err");
-          else if (/querying schema|failed to fetch schema|database error/i.test(String(err.message || ""))) showFormMsg("Please contact the administrator.", "err");
+          if (/could not load/i.test(String(err.message || ""))) showFormMsg("This test copy cannot ask for a new password.", "err");
+          else if (/querying schema|failed to fetch schema|database error/i.test(String(err.message || ""))) showFormMsg("Something is wrong on our side. Please call or email the office.", "err");
           else showFormMsg(esc(err.message || "Something went wrong. Please try again."), "err");
         } finally {
           sub.disabled = false;
-          sub.textContent = "Request Reset";
+          sub.textContent = submitWords();
         }
         return;
       }
@@ -4131,7 +4134,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       const name = $("#auth-name").value.trim();
       const requestedRole = mode === "signup" ? $("#auth-request-role").value : "";
       sub.disabled = true;
-      sub.textContent = mode === "signup" ? "Creating account…" : "Signing in…";
+      sub.textContent = mode === "signup" ? "Making your account\u2026" : "Signing you in\u2026";
       try {
         if (!SB) throw new Error("Supabase client could not load");
         let auth;
@@ -4145,7 +4148,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
             $("#auth-pass").value = "";
             $("#auth-confirm").value = "";
             setMode("signin");
-            showFormMsg("Registration received! Check <b>" + esc(email) + "</b> to confirm your email, then log in. A Super Admin must approve your account before you can sign in.", "ok");
+            showFormMsg("Your account is made. Open the email we sent to <b>" + esc(email) + "</b> and press the link in it. Our office then looks at your account and lets you in.", "ok");
             $("#auth-email").focus();
             return;
           }
@@ -4199,37 +4202,40 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
           showFormMsg("We could not reach the office's records. Check your signal, then try again.", "err");
         } else if (/email not confirmed/.test(low)) {
           fieldErr("auth-err-email", "This email is not confirmed yet.");
-          showFormMsg("Check your inbox (and spam) for the confirmation link, then log in.", "err");
+          showFormMsg("Open the email we sent you and press the link in it, then sign in. Look in the spam folder too.", "err");
         } else if (/invalid login credentials/.test(low)) {
           showFormMsg("Wrong email or password.", "err");
         } else if (/already registered|already exist/i.test(low)) {
-          fieldErr("auth-err-email", "This email is already registered.");
-          showFormMsg("Try logging in, or use a different email to register.", "err");
+          fieldErr("auth-err-email", "This email already has an account.");
+          showFormMsg("Sign in with it, or press Forgot password.", "err");
         } else if (/pending.*approval|registration is pending/i.test(low)) {
-          showFormMsg("Your registration is pending Admin approval. You'll be able to log in once approved.", "err");
+          // Right after signing up this is good news, not a mistake.
+          const fresh = mode === "signup";
+          if (fresh) { $("#auth-pass").value = ""; $("#auth-confirm").value = ""; setMode("signin"); }
+          showFormMsg(fresh ? "Your account is made. Our office looks at it first. Once they let you in, you can sign in here with <b>" + esc(email) + "</b> and your password." : "Our office has not let you in yet. If it is urgent, please call or email us.", fresh ? "ok" : "err");
         } else if (/rejected/.test(low)) {
           showFormMsg("This account cannot sign in. Please call or email the office.", "err");
         } else if (/rate limit|too many|throttled/i.test(low)) {
-          showFormMsg("Too many signup attempts. Wait about an hour, then try again.", "err");
+          showFormMsg("Too many tries. Wait about an hour, then try again.", "err");
         } else if (/at least \d+ characters/.test(low)) {
-          fieldErr("auth-err-pass", "Password must be at least 8 characters.");
+          fieldErr("auth-err-pass", "Use at least 8 letters or numbers.");
         } else if (/querying schema|failed to fetch schema|database error/i.test(low)) {
-          showFormMsg("Please contact the administrator.", "err");
+          showFormMsg("Something is wrong on our side. Please call or email the office.", "err");
         } else {
           showFormMsg(esc(e.message || "Something went wrong. Please try again."), "err");
         }
       } finally {
         sub.disabled = false;
-        sub.textContent = mode === "signup" ? "Create Account" : "Login";
+        sub.textContent = submitWords();
         if (mode === "signup" && !currentUser) {
           let left = 10;
           sub.disabled = true;
           const tick = () => {
-            sub.textContent = "Retry in " + left + "s";
-            if (--left < 0) { sub.disabled = false; sub.textContent = "Create Account"; }
-            else setTimeout(tick, 1000);
+            sub.textContent = "Try again in " + left + " s";
+            if (--left < 0) { sub.disabled = false; sub.textContent = submitWords(); }
+            else waitTimer = setTimeout(tick, 1000);
           };
-          setTimeout(tick, 0);
+          tick();
         }
       }
     });
@@ -17026,10 +17032,12 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const staff = u.role === "broker" || u.role === "agent", v = licenceChecks[u.id], byBroker = u.added_by_role === "broker" && u.added_by ? nameOf(u.added_by) || "a broker" : "";
     const owner = (pms().owners || []).find(o => o.archived !== true && String(o.authUserId || "") === String(u.id)), tenant = (pms().tenants || []).find(t => t.archived !== true && String(t.authUserId || "") === String(u.id));
     let html = '<button type="button" class="btn btn-ghost office-back" data-person-back>' + icon("back", 16) + ' Back to people</button><div class="office-item-head"><div><h2>' + esc(p.name || "No name yet") + "</h2><p>" + esc(on ? roleLabel(u.role) : p.status === "pending" ? "Waiting to be let in" : "Turned away") + "</p></div></div>";
-    if (asked) html += R.next({ title: who + " forgot their password", text: "Make a new one and give it to them yourself." }, '<button type="button" class="btn btn-primary" data-reset-request="' + id + '">' + icon("key", 15) + ' Make a new password</button><button type="button" class="btn btn-ghost" data-cancel-reset-request="' + id + '">Not needed</button>');
+    const askedPass = cls => '<button type="button" class="btn ' + cls + '" data-reset-request="' + id + '">' + icon("key", 15) + ' Make a new password</button><button type="button" class="btn btn-ghost" data-cancel-reset-request="' + id + '">Not needed</button>';
+    if (asked && on) html += R.next({ title: who + " forgot their password", text: "Make a new one and give it to them yourself." }, askedPass("btn-primary"));
     else if (next) html += p.status === "pending" ? R.next(next, act("approved", "Let " + who + " in", "btn-primary", "check") + act("rejected", "Say no", "btn-ghost", "x"), rolePick)
       : p.status === "rejected" ? R.next(next, act("approved", "Let " + who + " back in", "btn-primary", "refresh"), rolePick)
       : R.next(next, next.act === "licence" ? licence(v ? "Write down the new check" : "Write down the check") : next.act === "password" ? pass : "");
+    if (asked && !on) html += '<p class="office-hint">' + esc(who) + ' also forgot their password.</p><div class="office-buttons">' + askedPass("btn-ghost") + "</div>"; // letting them in comes first
     html += P.facts([["Email", u.email ? '<a href="mailto:' + esc(u.email) + '">' + esc(u.email) + "</a>" : ""], ["Phone", pmsCall(u.phone)], ["Asked to be", p.status === "approved" ? "" : esc(p.want)], ["Company", esc(u.agency || "")],
       ["Works under", esc(u.broker ? nameOf(u.broker) || "A broker" : "")], ["Broker they named", !u.broker && u.requested_broker ? '<span data-signup-broker>' + esc(u.requested_broker) + "</span>" : ""],
       ["PRC licence", esc(u.prc || "")], ["Licence number they gave", !u.prc && u.requested_prc ? '<span data-signup-prc>' + esc(u.requested_prc) + "</span>" : ""], ["Accreditation", esc(u.resa || "")],
@@ -17413,11 +17421,12 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
 
   /* ---- Change log (K3) ---- */
   function auditCtx() {
+    const gone = AUDIT.goneNames(auditRows);
     return {
       name: id => {
         const p = remoteProfiles.find(x => String(x.id) === String(id));
         if (p) return p.full_name || p.email || "";
-        return currentUser && String(currentUser.id) === String(id) ? (currentUser.name || currentUser.email || "") : "";
+        return gone[id] || (currentUser && String(currentUser.id) === String(id) ? (currentUser.name || currentUser.email || "") : "");
       }
     };
   }
@@ -17627,7 +17636,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     if (!canManageUsers()) { toast("You don't have permission to manage users", "err"); return; }
     const p = remoteProfiles.find(x => x.id === id);
     const name = p ? (p.full_name || p.email) : id;
-    if (!(await confirmModal({ title: "Reset password", message: "Reset the password for " + name + "? A new temporary password will be generated — give it to the user in person.", confirmLabel: "Reset password" }))) return;
+    if (!(await confirmModal({ title: "Make a new password for " + name + "?", message: "Their old password stops working at once. You then see the new one, to give to them yourself.", confirmLabel: "Make it", cancelLabel: "Not now" }))) return;
     if (currentUser.demo) {
       const temp = randomTempPassword();
       showTempPasswordModal(name, temp, p && p.email);
@@ -17739,7 +17748,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     if (p && p.registration_status !== "rejected") { toast("Only rejected accounts can be deleted", "err"); return; }
     // A5: their leads, listings, deals and ledger would be deleted with the account. Hand them over first.
     if (!currentUser.demo && !(await handOverBeforeDelete(id, name))) return;
-    if (!(await confirmModal({ title: "Delete the account of " + name + "?", message: "Their sign-in, their profile, their own page, their settings and everything you did not hand over is gone for good.", danger: true, confirmLabel: "Delete it", cancelLabel: "Keep it", typeToConfirm: "DELETE" }))) return;
+    if (!(await confirmModal({ title: "Delete the account of " + name + "?", message: "Their sign-in, their profile, their own page, their settings and everything you did not hand over are gone for good.", danger: true, confirmLabel: "Delete it", cancelLabel: "Keep it", typeToConfirm: "DELETE" }))) return;
     if (currentUser.demo) {
       remoteProfiles = remoteProfiles.filter(x => x.id !== id);
       removeLinkedPmsOwner(id);
@@ -20071,12 +20080,14 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   function pushCardHtml(extra) {
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent || "");
     const installed = !!(window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+    const staff = ["super-admin", "broker", "agent"].some(r => roleIs(r)), what = staff ? "ew leads, rent reminders and tenant requests" : "ews from our office about your home and your payments";
+    if (!staff && pushCloud() && !pushState.key) return '<section id="st-push" hidden></section>'; // nothing a customer can do about it
     let status, action = "";
     if (!pushCloud()) status = "Phone alerts work with a real account, not in the demo.";
     else if (!pushState.supported) status = ios && !installed ? "On iPhone: tap Share, then Add to Home Screen. Open SEA ESTATES from the home screen and turn alerts on here." : "This browser can't show phone alerts. Use Chrome on Android, or the app added to your home screen.";
     else if (!pushState.key) status = roleIs("super-admin") ? "Not set up yet. Make the keys below first." : "Not set up yet. Ask a Super Admin.";
-    else if (pushState.subscribed) { status = "On for this phone. New leads, rent reminders and tenant requests show even when the app is closed."; action = '<button class="btn btn-ghost" data-push-off>' + icon("x", 14) + " Turn off on this phone</button>"; }
-    else { status = "See new leads, rent reminders and tenant requests on this phone, even when the app is closed."; action = '<button class="btn btn-ghost" data-push-on>' + icon("bell", 15) + " Turn on phone alerts</button>"; }
+    else if (pushState.subscribed) { status = "On for this phone. N" + what + " show even when the app is closed."; action = '<button class="btn btn-ghost" data-push-off>' + icon("x", 14) + " Turn off on this phone</button>"; }
+    else { status = "See n" + what + " on this phone, even when the app is closed."; action = '<button class="btn btn-ghost" data-push-on>' + icon("bell", 15) + " Turn on phone alerts</button>"; }
     let h = '<section id="st-push"><h2>Phone alerts</h2><p>' + esc(status) + "</p>" +
       (action ? '<div class="office-buttons">' + action + "</div>" : "");
     if (roleIs("super-admin") && pushCloud()) {

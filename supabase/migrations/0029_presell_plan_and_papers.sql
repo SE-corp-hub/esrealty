@@ -146,3 +146,22 @@ end;
 $function$;
 revoke all on function public.admin_records_owned(uuid) from public, anon, authenticated;
 grant execute on function public.admin_records_owned(uuid) to authenticated, service_role;
+
+-- Deleting an account left no line in the change log. Now it does, with the name and the
+-- role, so that the older lines about that person can still say who it was.
+create or replace function public.admin_delete_account(target_id uuid)
+returns void language plpgsql security definer set search_path to 'public', 'auth', 'extensions' as $function$
+declare gone public.profiles;
+begin
+  if not public.is_super_admin() then raise exception 'Super Admin access required'; end if;
+  select * into gone from public.profiles where id = target_id;
+  if target_id is null or gone.id is null then raise exception 'Account not found'; end if;
+  if target_id = auth.uid() then raise exception 'You cannot delete your own account'; end if;
+  -- The profile, the saved settings and what was not handed over go with the sign-in.
+  delete from auth.users where id = target_id;
+  insert into public.audit_events (owner_id, event_type, entity_type, entity_id, detail)
+  values (auth.uid(), 'account_deleted', 'profile', target_id::text, jsonb_build_object('name', coalesce(nullif(btrim(gone.full_name), ''), 'someone without a name'), 'role', gone.role::text));
+end;
+$function$;
+revoke all on function public.admin_delete_account(uuid) from public, anon, authenticated;
+grant execute on function public.admin_delete_account(uuid) to authenticated, service_role;

@@ -113,42 +113,42 @@
       <h2 id="auth-title">Sign in to SEA ESTATES</h2>
       <p class="auth-sub">For clients, tenants, owners and staff of SEA ESTATES.</p>
       <div class="auth-tabs">
-        <button type="button" class="auth-tab active" id="auth-tab-login">Login</button>
-        <button type="button" class="auth-tab" id="auth-tab-register">Register</button>
-        <button type="button" class="auth-tab" id="auth-tab-forgot">Forgot Password</button>
+        <button type="button" class="auth-tab active" id="auth-tab-login">Sign in</button>
+        <button type="button" class="auth-tab" id="auth-tab-register">New account</button>
+        <button type="button" class="auth-tab" id="auth-tab-forgot">New password</button>
       </div>
       <div class="auth-msg" id="auth-form-msg" role="status"></div>
       <form id="auth-form" novalidate>
         <div class="field" id="auth-name-field" style="display:none">
-          <label>Full Name</label>
+          <label for="auth-name">Your full name</label>
           <input class="input" id="auth-name" type="text" placeholder="Juan Dela Cruz" autocomplete="name">
           <div class="field-err" id="auth-err-name"></div>
         </div>
         <div class="field">
-          <label>Email</label>
+          <label for="auth-email">Email</label>
           <input class="input" id="auth-email" type="email" placeholder="you@email.com" autocomplete="username">
           <div class="field-err" id="auth-err-email"></div>
         </div>
         <div class="field" id="auth-pass-field">
-          <label>Password</label>
+          <label for="auth-pass">Password</label>
           <input class="input" id="auth-pass" type="password" placeholder="••••••••" autocomplete="current-password">
           <div class="field-err" id="auth-err-pass"></div>
         </div>
         <div class="field" id="auth-confirm-field" style="display:none">
-          <label>Confirm Password</label>
+          <label for="auth-confirm">The same password again</label>
           <input class="input" id="auth-confirm" type="password" placeholder="••••••••" autocomplete="new-password">
           <div class="field-err" id="auth-err-confirm"></div>
         </div>
         <div class="field" id="auth-request-role-field" style="display:none">
-          <label>Requested role <span class="field-hint">(final role is assigned by Admin)</span></label>
+          <label for="auth-request-role">Who are you to us? <span class="field-hint">Our office checks this.</span></label>
           <select class="input" id="auth-request-role">
-            <option value="">— No preference —</option>
-            <option value="broker">Licensed Broker</option>
-            <option value="agent">Agent</option>
-            <option value="buyer">Buyer / Client</option>
-            <option value="seller">Seller / Developer</option>
-            <option value="owner">Owner</option>
-            <option value="tenant">Tenant</option>
+            <option value="">I am not sure</option>
+            <option value="buyer">I want to buy or rent a home</option>
+            <option value="seller">I am selling a property</option>
+            <option value="owner">You look after my rental property</option>
+            <option value="tenant">I rent a home from you</option>
+            <option value="agent">I am an agent</option>
+            <option value="broker">I am a licensed broker</option>
           </select>
         </div>
         <!-- Brokers and agents (agent websites): the office checks these before a public page goes live. -->
@@ -159,8 +159,8 @@
           <div class="field-err" id="auth-err-prc"></div>
         </div>
         <div class="field" id="auth-broker-field" style="display:none">
-          <label for="auth-broker">Your supervising broker</label>
-          <input class="input" id="auth-broker" type="text" maxlength="120" autocomplete="off" placeholder="Full name of the licensed broker who supervises you">
+          <label for="auth-broker">The broker you work under</label>
+          <input class="input" id="auth-broker" type="text" maxlength="120" autocomplete="off" placeholder="Their full name">
           <div class="field-err" id="auth-err-broker"></div>
         </div>
         <div class="field" id="auth-role-field" style="display:none">
@@ -175,16 +175,16 @@
             <option value="tenant">Tenant</option>
           </select>
         </div>
-        <button type="submit" class="btn btn-primary btn-block" id="auth-submit">Login</button>
+        <button type="submit" class="btn btn-primary btn-block" id="auth-submit">Sign in</button>
       </form>
       <div class="auth-links" id="auth-links">
         <button type="button" class="link-btn" id="auth-forgot">Forgot password?</button>
       </div>
       <div class="auth-links" id="auth-back-links" style="display:none">
-        <button type="button" class="link-btn" id="auth-back-login">‹ Back to Login</button>
+        <button type="button" class="link-btn" id="auth-back-login">Back to sign in</button>
       </div>
       <button type="button" class="btn btn-test btn-block" id="auth-test">
-        <span data-ic="zap"></span> Test Login
+        <span data-ic="zap"></span> Test sign-in
       </button>
       <p class="auth-note" id="auth-note">Sign in securely with your SEA ESTATES account.</p>
     </div>
