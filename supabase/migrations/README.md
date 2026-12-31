@@ -97,6 +97,11 @@ buyers' names on units for Super Admins and the buyer only; everyone else reads
 shares in `commission_payouts` and `commission_shares`, changed only through `commission_move()` and
 `commission_shares_save()`; what people had saved privately is copied over) follows `0025` and does not
 depend on `0026`. The app works before and after it.
+`0030_bookings.sql` (bookings by the night from Airbnb, Booking.com, Agoda and the others, 2026-12-31:
+`booking_units`, `booking_links`, `pms_stays`, one booking a night kept by an exclusion constraint, and
+a timer every 15 minutes) follows `0028` and does not depend on `0026` or `0029`. Apply it, **then** deploy
+the `bookings-sync` function. The app works before and after it. It also adds the three tables to
+`pms_transfer_book()` and guest names to `retention_sweep()`.
 
 ## What the tests run on
 `tests/db/00_supabase_stub.sql` stands in for the Supabase parts the schema uses

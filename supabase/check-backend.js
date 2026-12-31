@@ -56,6 +56,16 @@ const FUNCTIONS = [
     ],
   },
   {
+    name: "bookings-sync",
+    // Calendars of the booking apps. Until it is deployed the Bookings page works by hand only.
+    skipBlocking: true,
+    deployHint: "Apply migration 0030_bookings.sql, then run the Deploy edge functions workflow with bookings-sync",
+    probes: [
+      { path: "/bookings-sync/sync", method: "POST", expect: 401, note: "rejects a call without a sign-in or the timer's key", body: {} },
+      { path: "/bookings-sync/ics/none.ics", method: "GET", expect: 404, note: "an unknown calendar gives nothing" },
+    ],
+  },
+  {
     name: "admin-delete-account",
     // The app deletes accounts with the admin_delete_account database function; this edge
     // function has no supabase/config.toml entry, so a new project doesn't get it.
@@ -177,6 +187,8 @@ const REST_TABLES = [
   { table: "push_config", note: "phone alert key (migrations/0003)", anonDenied: true, pending: "0003" },
   { table: "site_settings", note: "website settings (migrations/0005)", pending: "0005" },
   { table: "agent_reviews", note: "client reviews (migrations/0016)", anonDenied: true, pending: "0016" },
+  { table: "pms_stays", note: "bookings by the night (migrations/0030)", anonDenied: true, pending: "0030" },
+  { table: "booking_links", note: "calendars of the booking apps (migrations/0030)", anonDenied: true, pending: "0030" },
   { table: "report_orders", note: "paid location report orders (migrations/0024)", anonDenied: true, pending: "0024" },
   { table: "report_events", note: "history of each report order (migrations/0024)", anonDenied: true, pending: "0024" },
   { table: "report_funnel_daily", note: "daily counts for the report page (migrations/0024)", anonDenied: true, pending: "0024" },
@@ -210,6 +222,8 @@ async function probeTable(entry) {
 // Database functions the app calls. Visitors must be refused (401/403); 404
 // means the function is missing (run the SQL named in the note).
 const REST_RPCS = [
+  { fn: "stay_save", note: "add or change a booking, rental managers only (migrations/0030)", pending: "0030", body: { p_id: "00000000-0000-0000-0000-000000000000", p: {} } },
+  { fn: "bookings_ics", note: "calendar for a booking app, server only (migrations/0030)", pending: "0030", body: { p_token: "x" } },
   { fn: "commission_move", note: "approve and pay a commission for the whole office (migrations/0027)", pending: "0027", body: { p_sale: "x", p_from: "pending", p_to: "approved", p_terms: {} } },
   { fn: "presell_unit_board", note: "pre-selling units without the buyers' names (migrations/0025)", pending: "0025" },
   { fn: "pms_books", note: "super-admin list of books (pms_v3_books.sql)" },

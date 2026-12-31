@@ -20,6 +20,11 @@ verify_jwt = false
 [functions.report-order]
 verify_jwt = false
 
+# Calendars of the booking apps: ours is read by the apps themselves (the address is the key), and the
+# reading is started by the database's timer (own key) or a signed-in manager (checked in the function).
+[functions.bookings-sync]
+verify_jwt = false
+
 [functions.seo]
 verify_jwt = false
 
