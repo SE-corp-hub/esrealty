@@ -177,6 +177,7 @@ function fits(where, root = "#content") {
     const role = async r => { const s = q("#user-role-select"); if (s) { s.value = r; s.dispatchEvent(new Event("change", { bubbles: true })); await wait(500); } return !!s; };
     if (await role("owner")) {
       check("the owner sees the stay and their share, never the guest", /Agoda/.test(text("#content")) && /3,293/.test(text("#content")) && !/Secret Name|0917 000/.test(text("#content")), text("#content").slice(0, 500));
+      check("a unit rented by the night is not called empty", /more units? by the night/.test(text(".office-sums")) && /1 unit by the night/.test(text("#content")), text("#content").slice(0, 400));
       check("the owner has no Bookings page", !q('[data-office-go="bookings"]'));
       fits("Owner's page");
       await role("agent"); check("an agent has no Bookings page either", !q('[data-office-go="bookings"]'));

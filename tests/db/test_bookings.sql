@@ -71,10 +71,10 @@ insert into results (name, ok, detail) select 'the owner hears the right amount'
 set local role authenticated;
 select pg_temp.as_user('55555555-5555-5555-5555-555555555555');
 insert into results (name, ok, detail) select 'an owner cannot open the bookings themselves', (select count(*) from public.pms_stays) = 0 and (select count(*) from public.booking_units) = 0 and (select count(*) from public.booking_links) = 0, '';
-insert into results (name, ok, detail) select 'an owner gets nights and money without a name', jsonb_array_length(x) = 2 and x::text not like '%Ana%' and x::text not like '%late arrival%' and x::text like '%7500%', left(x::text, 200) from (select public.pms_owner_stays() as x) q;
+insert into results (name, ok, detail) select 'an owner gets nights and money without a name', jsonb_array_length(x -> 'stays') = 2 and jsonb_array_length(x -> 'units') >= 1 and x::text not like '%Ana%' and x::text not like '%late arrival%' and x::text like '%7500%', left(x::text, 200) from (select public.pms_owner_stays() as x) q;
 insert into results (name, ok, detail) select 'an owner cannot change a booking', pg_temp.says(format('select public.stay_cancel(%L)', (select v from ids where k = 's1'))) like '42501%', '';
 select pg_temp.as_user('66666666-6666-6666-6666-666666666666');
-insert into results (name, ok, detail) select 'a tenant sees none of it', (select count(*) from public.pms_stays) = 0 and public.pms_owner_stays() = '[]'::jsonb, '';
+insert into results (name, ok, detail) select 'a tenant sees none of it', (select count(*) from public.pms_stays) = 0 and public.pms_owner_stays() = '{"units": [], "stays": []}'::jsonb, '';
 select pg_temp.as_user('11111111-1111-1111-1111-111111111111');
 insert into results (name, ok, detail) select 'an agent sees none of it and cannot add', (select count(*) from public.pms_stays) = 0 and pg_temp.says(format('select public.stay_save(gen_random_uuid(), %L)', jsonb_build_object('unit_id', 'n-1', 'check_in', pg_temp.d(30), 'check_out', pg_temp.d(31)))) like '42501%', '';
 select pg_temp.as_user('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');

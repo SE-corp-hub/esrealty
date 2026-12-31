@@ -75,6 +75,7 @@ const saved = () => DB.app_state[0].payload;
     await until(() => S().leads.length && (S().transactions || []).length && (S().portalInquiries || []).length);
     check("every list arrives, and nothing is made up", S().leads.map(l => l.id).join() === "ld-1" && S().transactions.map(t => t.id).join() === "tx-1" && !(S().deals || []).length && !(S().portfolioAccounts || []).length, JSON.stringify([S().leads.map(l => l.id), S().transactions.map(t => t.id), (S().deals || []).length]));
     check("the person's own permit stays, the sample goes", S().compliance.map(c => c.id).join() === "cmp-1", JSON.stringify(S().compliance));
+    await until(() => /Asking Ana/.test(text("#content"))); // Today opens when the last list is in
     check("a question about a listing that is not here still shows", S().portalInquiries.map(x => x.id).join() === "iq-1" && /Asking Ana/.test(text("#content")), text("#content").slice(0, 300));
     check("the bell works at once", await until(() => shown(q("#notif-wrap")), 30));
     await until(() => sent.some(x => x.name === "app_state"), 30);

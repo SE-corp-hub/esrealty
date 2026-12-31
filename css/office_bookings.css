@@ -124,6 +124,9 @@ button.bk-bar:hover { background: color-mix(in srgb, var(--k) 26%, var(--surface
 @media (max-width: 1099px) { .bk-cal { --name: 132px; } }
 /* On a phone the name stands above its row and one week is shown. */
 @media (max-width: 760px) {
+  .bk-app { grid-template-columns: 5px minmax(0, 1fr); gap: 8px 14px; }
+  .bk-app > i { grid-row: 1 / span 2; }
+  .bk-app > .btn { grid-area: 2 / 2; justify-self: start; }
   .bk-heads > :first-child { display: none; }
   .bk-heads, .bk-unit { grid-template-columns: minmax(0, 1fr); }
   .bk-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-height: 44px; padding: 10px 12px 8px; }

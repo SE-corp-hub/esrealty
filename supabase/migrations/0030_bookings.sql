@@ -626,11 +626,14 @@ language sql stable security definer set search_path = 'public' as $$ select exi
 -- 7. What an owner sees: nights and money of their own units, no guest names ------------------------
 create or replace function public.pms_owner_stays() returns jsonb
 language sql stable security definer set search_path = 'public' as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'unit_id', s.unit_id, 'source', s.source, 'kind', s.kind, 'status', s.status, 'check_in', s.check_in, 'check_out', s.check_out,
-      'gross', s.gross, 'app_fee', s.app_fee, 'app_vat', s.app_vat, 'withheld', s.withheld, 'clean_cost', s.clean_cost, 'manager_fee', s.manager_fee,
-      'payout_on', s.payout_on, 'owner_paid_on', s.owner_paid_on, 'owner_paid_ref', s.owner_paid_ref) order by s.check_in), '[]'::jsonb)
-  from public.pms_stays s join public.pms_units u on u.id = s.unit_id
-  where u.property_id in (select public.pms_my_property_ids()) and s.status = 'booked' and s.kind in ('guest', 'hold') and s.check_out > public.bookings_today() - 400 $$;
+  with mine as (select u.id from public.pms_units u where u.property_id in (select public.pms_my_property_ids()))
+  select jsonb_build_object(
+    'units', (select coalesce(jsonb_agg(b.unit_id order by b.unit_id), '[]'::jsonb) from public.booking_units b where b.active and b.unit_id in (select id from mine)),
+    'stays', (select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'unit_id', s.unit_id, 'source', s.source, 'kind', s.kind, 'status', s.status, 'check_in', s.check_in, 'check_out', s.check_out,
+        'gross', s.gross, 'app_fee', s.app_fee, 'app_vat', s.app_vat, 'withheld', s.withheld, 'clean_cost', s.clean_cost, 'manager_fee', s.manager_fee,
+        'payout_on', s.payout_on, 'owner_paid_on', s.owner_paid_on, 'owner_paid_ref', s.owner_paid_ref) order by s.check_in), '[]'::jsonb)
+      from public.pms_stays s
+      where s.unit_id in (select id from mine) and s.status = 'booked' and s.kind in ('guest', 'hold') and s.check_out > public.bookings_today() - 400)) $$;
 
 -- 8. Rights on the functions ----------------------------------------------------------------------
 do $$

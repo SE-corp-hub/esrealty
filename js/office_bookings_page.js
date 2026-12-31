@@ -44,7 +44,8 @@
         if (me.role === "owner") {
           var o = await app.sb().rpc("pms_owner_stays");
           if (o.error) throw o.error;
-          next.stays = Array.isArray(o.data) ? o.data : [];
+          next.stays = (o.data && o.data.stays) || [];
+          next.units = ((o.data && o.data.units) || []).map(function (id) { return { unit_id: id, active: true }; });
         } else if (book) {
           var since = B.monthEdge(B.monthOf(today()), -13) + "-01";
           var got = await Promise.all([
@@ -213,7 +214,7 @@
         var links = d.links.filter(function (l) { return l.unit_id === u.id; }), s = u.set;
         var set = [B.has(s.price) ? say(B.num(s.price)) + " a night" : "", B.has(s.price_weekend) ? say(B.num(s.price_weekend)) + " on Friday and Saturday" : "", B.has(s.clean_cost) ? "cleaning " + say(B.num(s.clean_cost)) : "", B.has(s.fee_pct) ? "your fee " + B.num(s.fee_pct) + "%" : "", "arrive from " + B.clock(s.arrive) + ", leave by " + B.clock(s.leave)].filter(Boolean).join(", ");
         return '<section class="bk-card" id="bk-unit-' + esc(u.id) + '"><header><div><h2>' + esc(u.name) + "</h2><p>" + esc(u.place) + ". " + esc(set) + ".</p></div>" + (can ? btn("btn-ghost", 'data-bk-set="' + esc(u.id) + '" aria-label="' + esc("Change the price of " + u.name) + '"', "Change", "edit") : "") + "</header>" +
-          (links.length ? '<ul class="bk-apps">' + links.map(function (l) { return P.linkRow(l, now, can); }).join("") + "</ul>" : '<p class="dim">No app connected yet.</p>') + (can ? btn(first && !i ? "btn-primary" : "btn-ghost", 'data-bk-connect="' + esc(u.id) + '" aria-label="' + esc("Connect an app to " + u.name) + '"', "Connect an app", "link") : "") + "</section>";
+          (links.length ? '<ul class="bk-apps">' + links.map(function (l) { return P.linkRow(l, now, can); }).join("") + "</ul>" : '<p class="dim">' + (can ? "No app connected yet." : "Only the broker sees the connected apps.") + "</p>") + (can ? btn(first && !i ? "btn-primary" : "btn-ghost", 'data-bk-connect="' + esc(u.id) + '" aria-label="' + esc("Connect an app to " + u.name) + '"', "Connect an app", "link") : "") + "</section>";
       }).join("");
     }
 
