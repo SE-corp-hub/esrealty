@@ -414,6 +414,8 @@
     var w = voice(p, opts.lang || currentLang()), still = !!opts.preview, accent = ACCENTS[p.accent] || ACCENTS.rust, c = p.contacts || {}, bar = [];
     if (c.call) bar.push('<a class="ag-btn" data-ag-tap="call" href="tel:' + esc(c.call) + '">' + w("call") + "</a>");
     if (c.viber) bar.push('<a class="ag-btn" data-ag-tap="viber" href="viber://chat?number=' + encodeURIComponent(c.viber) + '">Viber</a>');
+    if (c.messenger) bar.push('<a class="ag-btn" data-ag-tap="messenger" href="https://m.me/' + esc(c.messenger) + '" target="_blank" rel="noopener">Messenger</a>');
+    if (bar.length > 2) bar.splice(1, bar.length - 2); // three buttons fit a phone; the other ways are in "Contact"
     bar.push('<button type="button" class="ag-btn ag-btn-primary" data-ag-jump="ag-contact">' + w("book") + "</button>");
     return '<div class="sf-site ag' + (still ? " ag-still" : "") + '" lang="' + w.lang + '" style="--ag-accent:' + accent[0] + ";--ag-accent-hover:" + accent[1] + '"><div class="ag-in">' + head(p, w) +
       '<main id="ag-main">' + hero(p, w) + world(p, w, still) + grid(p, w, still) + plan(p, w, still) + sell(p, w, still) + record(p, w) + about(p, w) + reviews(p, w) + "</main>" + footer(p, w) + "</div>" +

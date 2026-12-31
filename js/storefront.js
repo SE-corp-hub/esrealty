@@ -109,10 +109,17 @@
     } catch (e) { return ""; }
   }
 
+  /* A listing without a price used to say "₱0". */
+  function priceText(listing) {
+    return Number(listing.display_price) > 0 ? money(listing.display_price, listing.offer_type === "rent" ? "/mo" : "") : T("Ask for the price");
+  }
+
   function money(value, suffix) {
     var amount = Number(value || 0);
     return "₱" + new Intl.NumberFormat("en-PH", { maximumFractionDigits: 0 }).format(amount) + (suffix || "");
   }
+
+  var PAGES = window.SEA_SHARE_PAGES, CAME = window.SEA_CAME, ASK = window.SEA_CONTACT, SAVED = window.SEA_SAVED;
 
   function route() {
     var raw = location.hash.replace(/^#\/?/, "");
@@ -123,6 +130,9 @@
     /* Town pages (/homes/lipa-city, served by the Worker for Google) open that town's search. */
     var town = !raw && location.pathname.match(/^\/homes\/([a-z]+(?:-[a-z]+)*)\/?$/);
     if (town) raw = "search?city=" + encodeURIComponent(town[1].replace(/-city$/, "").replace(/^st[oa]-/, "").split("-").map(function (w) { return w === "na" ? w : w.charAt(0).toUpperCase() + w.slice(1); }).join(" "));
+    /* The other pages with an address of their own: /services/sell, /value-guide, /town-prices/taal (js/share_pages.js). */
+    var own = !raw && location.pathname !== "/" && PAGES && PAGES.byPath(location.pathname);
+    if (own && own.route) raw = own.route;
     var split = raw.split("?");
     var path = split[0] || "home";
     return { path: path, params: new URLSearchParams(split.slice(1).join("?")) };
@@ -286,7 +296,7 @@
       '<nav class="sf-nav" aria-label="Primary">' + plain.map(link).join("") + servicesDrop() + link(PROJECT_BT) + cta.map(link).join("") + '</nav>' +
       /* No public Sign in / Create account: visitors need no account. Agents sign
          in from the footer. */
-      '<div class="sf-header-actions">' + langToggle() +
+      '<div class="sf-header-actions"><span data-sf-saved-slot>' + savedLink() + '</span>' + langToggle() +
       '<button class="sf-menu-btn" data-sf-menu aria-label="Open menu" aria-expanded="false"><span></span><span></span><span></span></button></div>' +
       '<div class="sf-menu" data-sf-menu-panel>' + plain.map(link).join("") + servicesFold() + link(PROJECT_BT) + cta.map(link).join("") + '</div></header>';
   }
@@ -315,7 +325,7 @@
     return '<footer class="sf-footer"><div class="sf-foot-in"><div class="sf-foot-about">' + brand("div") +
       '<p>Browse properties, review a value guide, and plan your next step in Batangas.</p>' +
       '<p class="sf-foot-contact">' + (siteContact.phone ? '<a href="tel:' + encodeURIComponent(telHref(siteContact.phone)) + '">' + esc(siteContact.phone) + '</a>' : '') +
-      (siteContact.email ? '<a href="mailto:' + encodeURIComponent(siteContact.email) + '">' + esc(siteContact.email) + '</a>' : '') + '</p></div>' +
+      (siteContact.email ? '<a href="mailto:' + encodeURIComponent(siteContact.email) + '">' + esc(siteContact.email) + '</a>' : '') + '</p>' + shareButton() + '</div>' +
       col("Explore", [link("#/search", "Browse properties"), link("#/home", "Free Value Guide", " data-est-services"), link("#/prices", T("Batangas price trends")), link("#/project-bt", "Project B.T")]) +
       col("Services", [service(1), service(2), service(4), service(5), link(SERVICES_TOUR.href, SERVICES_TOUR.label)]) +
       col("SEA ESTATES", [link("#/agents?check=1", "Check an agent\u2019s licence"), link("#/property-value?go=form", "Contact our team"), link("#/privacy", "Privacy notice"), '<button data-sf-auth="signin">Agent sign in</button>']) +
@@ -333,11 +343,12 @@
       '<h2>Information used by the property guide</h2><p>The guide uses property details you enter, such as municipality, barangay, street, BIR classification, lot area, property type, and optional house, ownership, and selling details. The estimate is calculated in your browser. To look for available listing context, the selected municipality and property type may be queried through the Vercel-hosted market-search service; your name and contact details are not needed for that search.</p>' +
       '<h2>When you send an inquiry or request a report</h2><p>We receive the contact details and message you submit, together with the property details and estimate snapshot needed to respond. Requests are recorded in SEA ESTATES CRM and inquiry records hosted by Supabase. Where report delivery is configured, your report and email address are sent through Resend so the report can be delivered.</p>' +
       '<h2>How we use and share information</h2><p>We use submitted information to respond to your request, prepare or deliver a requested report, coordinate a property inquiry with the relevant broker or agent, maintain service records, and protect the service from abuse. Technical request information may also be processed to prevent abuse. We do not sell personal information; Supabase, Vercel, Resend, PayMongo, and any relevant listing agent may process information only to provide the requested service.</p>' +
+      '<h2>Shared links, chats and what we count</h2><p>A link our team shares carries a short code. If you open one, or come from an app such as Facebook, your browser remembers it for 30 days and sends it along only when you fill in a form, so we know which post helped you. We count how many people open a page and use its buttons, by day; no name, number or address is kept with the count. Homes you save stay on your phone. If you write to our Facebook Page, or one of our agents adds your question from a chat, we keep your name, the number you give and the messages in our customer records, and the broker who handles the property sees them. Facebook, Viber and WhatsApp handle your chat under their own terms.</p>' +
       '<h2>Agent pages, the agent directory and reviews</h2><p>Each SEA ESTATES broker or salesperson page shows the details that agent chose to publish and the licence details our office checked. A message sent from an agent\u2019s page, or a Value Guide request started there, goes to that agent and to SEA ESTATES. When you check an agent, the number you type is compared with licence numbers and published contact numbers only, and is used only for that check. If you write a review from a link our office sent you, it is shown with your first name, the first letter of your last name, the town and the month of your deal, only if you agree and after our office checks it.</p>' +
       '<h2>Paid location reports</h2><p>When you order a Location Business Report we keep the map pin, your answers about the lot, your name and the email or mobile number you give, so we can prepare the report and send you its link. Payment is handled by PayMongo on its own page; we receive the result and a payment reference, never your card, bank or e-wallet details. To count nearby businesses we send only the search area and business words to a map data collector, never your name or contact details. A paid report may show a live list of shops from Google Maps. When it does, Google receives the map spot, the kind of business and your internet address, under <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google\u2019s Privacy Policy</a> and the <a href="https://maps.google.com/help/terms_maps/" target="_blank" rel="noopener">Google Maps terms</a>. We never send it your name or contact details. An AI service (Claude, by Anthropic) may help check a report. It receives the names of the shops near the pin, the town and what is beside the place, and its size and road, never your name, contact details, own words or exact pin. The report opens only with its private link, so share that link with care. If you ask for a broker to call you, your order and contact details go to SEA ESTATES CRM for that call. Unpaid orders are deleted after 7 days, and contact details on finished orders are removed after 24 months.</p>' +
       '<h2>Retention and your choices</h2><p>We keep inquiry and report records for as long as needed to respond, maintain business records, and meet applicable legal obligations. Under the Data Privacy Act, you may exercise applicable rights such as access, correction, objection, or deletion by contacting us through the form above. You may also raise a concern with the National Privacy Commission. Some records may need to be retained where the law requires it.</p>' +
       '<h2>Security and updates</h2><p>We use access controls and reasonable safeguards for the systems that receive inquiry information. This notice may be updated as the website or its service providers change; the date below identifies the latest revision.</p>' +
-      '<p class="sf-privacy-updated">Last updated: 27 December 2026</p></div></section>');
+      '<p class="sf-privacy-updated">Last updated: 31 December 2026</p></div></section>');
   }
 
   /* ------------------------------------------------------------------
@@ -397,6 +408,24 @@
   };
 
   var PV_SERVICES = {
+    "buy": {
+      title: "Buying a property | SEA ESTATES",
+      eyebrow: "Buying support",
+      h1: "Find a home or lot that fits.",
+      cta: "Tell us what you need",
+      submit: "Help me look",
+      lede: "Tell us the town, the kind of property and your budget. We look for homes and lots that fit, arrange the viewings, and go through the papers and the offer with you.",
+      also: { href: "#/search", label: "See what is for sale now" }
+    },
+    "rent": {
+      title: "Renting out or looking for a place to rent | SEA ESTATES",
+      eyebrow: "Rental support",
+      h1: "Rent out your place, or find one to rent.",
+      cta: "Tell us about it",
+      submit: "Send my request",
+      lede: "Own a house, a unit or a space? We help find a tenant, check them, and prepare the lease. Looking for a place? Tell us the town and your budget.",
+      also: { href: "#/search?offer_type=rent", label: "See what is for rent now" }
+    },
     "sell": {
       title: "Selling a property | SEA ESTATES",
       eyebrow: "Selling support",
@@ -803,6 +832,7 @@
       '<h1 class="sf-reveal sf-reveal-up">' + pvHeadline(copy) + '</h1>' +
       '<p class="sf-pv-lede sf-reveal sf-reveal-up">' + esc(copy.lede) + '</p>' +
       '<div class="sf-pv-actions sf-reveal sf-reveal-up"><a class="sf-primary-btn" href="#sf-pv-form" data-sf-scroll="sf-pv-form">' + esc(copy.cta) + '</a>' +
+      (copy.also ? '<a class="sf-outline-btn" href="' + esc(copy.also.href) + '">' + esc(copy.also.label) + '</a>' : "") + shareButton() +
       '<a class="sf-pv-seeall" href="#sf-pv-explorer" data-sf-scroll="sf-pv-explorer">See all nine services <span aria-hidden="true">\u2193</span></a></div>' +
       pvTrustRow("sf-reveal sf-reveal-up") +
       '</div>' +
@@ -930,6 +960,14 @@
     } catch (e) { /* noop */ }
   }
 
+  /* The office's numbers and Page came after the property was drawn: the buttons take them without redrawing the page. */
+  function applyAsk() {
+    var l = viewState.result && (viewState.result.data || viewState.result.gone), bar = host && host.querySelector(".cb"), ways = host && host.querySelector(".cb-ways");
+    if (!ASK || !l || !l.id) return;
+    if (bar) bar.outerHTML = ASK.bar(l);
+    if (ways) { var fresh = document.createElement("div"); fresh.innerHTML = ASK.ways(l); ways.replaceWith(fresh.querySelector(".cb-ways")); }
+  }
+
   function loadSiteContact() {
     if (!API || !API.siteSettings) {
       siteContact = Object.assign({}, siteContact, { contactLoaded: true });
@@ -945,7 +983,7 @@
       var placeholder = /^(\+63 900 000 0000|hello@esrealty\.ph)$/i;
       if (result && result.data) Object.keys(result.data).forEach(function (k) { var v = result.data[k]; if (v != null && String(v).trim() !== "" && !placeholder.test(String(v).trim())) siteContact[k] = v; });
       siteContact.contactLoaded = true;
-      applyContact();
+      applyContact(); applyAsk();
     }).catch(function () {
       siteContact = Object.assign({}, siteContact, { contactLoaded: true });
     });
@@ -1058,17 +1096,39 @@
 
   function card(listing) {
     compareRecords[String(listing.id)] = listing;
-    var price = money(listing.display_price, listing.offer_type === "rent" ? "/mo" : "");
+    var price = priceText(listing);
     return '<article class="sf-property-card sf-reveal sf-reveal-up ' + (isListView() ? "is-list" : "") + '">' +
       '<button class="sf-card-open" data-sf-listing="' + esc(listing.id) + '" aria-label="Open ' + esc(listing.title) + '"></button>' +
       '<div class="sf-card-media">' + cardMedia(listing) +
       '<div class="sf-card-tags"><span>' + esc(T(listing.offer_type === "rent" ? "For rent" : "For sale")) + '</span>' + (listing.featured ? '<span class="featured">' + esc(T("Featured")) + '</span>' : '') +
       (isReduced(listing) ? '<span class="reduced">' + esc(T("Reduced")) + '</span>' : '') + '</div>' +
-      '<button class="sf-save" data-sf-save="' + esc(listing.id) + '" aria-label="' + esc(T("Sign in to save")) + '">♡</button></div>' +
+      saveButton(listing, "sf-save", true) + '</div>' +
       '<div class="sf-card-copy"><p class="sf-card-type">' + esc(typeLabel(listing.property_type)) + (listing.office_checked ? ' <span class="sf-checked-mini" title="' + esc(T("Checked by SEA ESTATES")) + '">✓ ' + esc(T("Checked by SEA ESTATES")) + '</span>' : '') + '</p><h3>' + esc(price) +
       (isReduced(listing) ? ' <s class="sf-was">' + esc(money(listing.previous_price, listing.offer_type === "rent" ? "/mo" : "")) + '</s>' : '') + '</h3>' +
       '<h4>' + esc(listing.title) + '</h4><p class="sf-card-location">' + esc(locationText(listing)) + '</p>' +
       '<div class="sf-card-meta">' + propertyFacts(listing, false) + '</div>' + (route().path === "search" ? compareButton(listing) : "") + '</div></article>';
+  }
+
+  /* Keep a home on this phone, no account needed (js/saved_homes.js). */
+  function saveButton(listing, cls, small) {
+    var on = !!(SAVED && SAVED.has(listing.id)), label = T(on ? "Saved" : "Save");
+    return '<button type="button" class="' + cls + '" data-sf-save="' + esc(listing.id) + '" aria-pressed="' + on + '"' + (small ? ' aria-label="' + esc(label + ": " + (listing.title || "Property")) + '"' : "") + '><span aria-hidden="true">' + (on ? "♥" : "♡") + '</span>' + (small ? "" : ' <span data-sf-save-label>' + esc(T(on ? "Saved on this phone" : "Save this property")) + '</span>') + '</button>';
+  }
+  function savedCount() { return SAVED ? SAVED.list().length : 0; }
+
+  /* What the Share button sends: the page's own address, never the "#" one, which always showed the home page. */
+  function shareInfo() {
+    var now = route(), l = viewState.result && viewState.result.data, page = null, site = location.origin;
+    if (now.path.indexOf("listing/") === 0) return l && l.id ? { title: l.title || "Property", text: [l.code, l.title, Number(l.display_price) > 0 ? priceText(l) : "", l.city].filter(Boolean).join(", "), url: site + "/listing/" + encodeURIComponent(l.id), place: "listing:" + l.id } : null;
+    if (!PAGES) return null;
+    if (now.path === "search" && now.params.get("city")) page = PAGES.TOWNS.filter(function (t) { return PAGES.townName(t).replace(/ City$/, "").toLowerCase() === now.params.get("city").replace(/ City$/i, "").toLowerCase(); }).map(PAGES.town)[0];
+    else if (now.path === "prices" && now.params.get("town")) page = PAGES.TOWNS.filter(function (t) { return PAGES.townName(t).replace(/ City$/, "").toLowerCase() === now.params.get("town").replace(/ City$/i, "").toLowerCase(); }).map(PAGES.townPrices)[0];
+    var place = PAGES.placeOf(now.path, now.params), cut = place.indexOf(":");
+    page = page || (place ? PAGES.byKey(cut < 0 ? place : place.slice(0, cut), cut < 0 ? "" : place.slice(cut + 1)) : null);
+    return page ? { title: page.title, text: page.title, url: site + page.path, place: place || (page.kind + ":" + page.key) } : null;
+  }
+  function shareButton() {
+    return window.SEA_SHARE && shareInfo() ? '<button type="button" class="sf-outline-btn sf-share-btn" data-sf-share>' + (ASK ? ASK.icon("share") : "") + '<span>' + esc(T("Share")) + '</span></button>' : "";
   }
 
   /* "Reduced": the listing's price was cut in the last 90 days (migration 0022, previous_price). */
@@ -1479,7 +1539,7 @@
     var nothingListed = !viewState.loading && !rows.length && !activeFilters(params).length && !compareIds.length;
     var pager = pages > 1 ? '<div class="sf-pager"><button data-sf-page="' + (page - 1) + '"' + (page <= 1 ? " disabled" : "") + '>' + esc(T("Previous")) + '</button><span>' + (X && X.lang() === "fil" ? "Pahina " + page + " sa " + pages : "Page " + page + " of " + pages) + '</span><button data-sf-page="' + (page + 1) + '"' + (page >= pages ? " disabled" : "") + '>' + esc(T("Next")) + '</button></div>' : "";
      return shell('<section class="sf-search-page"><div class="sf-search-intro"><h1>' + esc(T("Find a property that fits.")) + '</h1><p>' + esc(T("Browse the properties SEA ESTATES has listed for sale or rent. The free Value Guide covers Batangas province.")) +
-      ' <a href="#/prices">' + esc(T("Batangas price trends")) + '</a></p></div>' +
+      ' <a href="#/prices">' + esc(T("Batangas price trends")) + '</a></p>' + (params.get("city") ? shareButton() : "") + '</div>' +
       '<div class="sf-filter-stick">' + searchFields(params, true) + '</div>' + understoodNote() + activeFilterChips(params) + saveSearchBox(params) +
       /* With nothing listed, compare, sort and view switches have nothing to act
          on: the empty state alone explains the page. */
@@ -1665,7 +1725,7 @@
       '<label>' + esc(T("Years to pay")) + '<input type="number" name="years" min="1" max="30" step="1" inputmode="numeric" value="' + esc(first.years) + '"></label></div>' +
       '<div class="sf-pay-out" data-sf-pay-out aria-live="polite">' + paymentOut(price, first.downPct, first.rate, first.years, first.id) + '</div>' +
       '<p class="sf-pay-note">' + esc(T("Example rates only. Each lender sets its own rate and approves the loan. Lenders usually allow about 35% of gross monthly income for the payment.")) + '</p>' +
-      '<a class="sf-primary-btn" href="#/property-value?service=finance&go=form">' + esc(T("Get pre-qualified")) + '</a></section>';
+      '<a class="sf-outline-btn" href="#/property-value?service=finance&go=form">' + esc(T("Get pre-qualified")) + '</a></section>';
   }
   function paymentOut(price, down, rate, years, lender) {
     var r = X.payment(price, down, rate, years, lender);
@@ -1693,18 +1753,6 @@
     var num = function (name, min, max, fallback) { var n = Number(box.querySelector('[name="' + name + '"]').value); return isFinite(n) && n >= min && n <= max ? n : fallback; };
     var out = box.querySelector("[data-sf-pay-out]");
     if (out) out.innerHTML = paymentOut(Number(box.getAttribute("data-price")), num("down", 0, 100, 20), num("rate", 0, 40, 7), num("years", 1, 30, 20), box.getAttribute("data-lender"));
-  }
-
-  /* Viber and Messenger: the office's Viber number (Settings > Website contact; the phone when no
-   * Viber number is set) and its Facebook page. */
-  function chatButtons() {
-    if (!X) return "";
-    var viber = X.viberLink(siteContact.viber || siteContact.phone);
-    var messenger = X.messengerLink(siteContact.messenger || siteContact.facebook);
-    if (!viber && !messenger) return "";
-    return '<div class="sf-chat"><p>' + esc(T("Chat with us")) + '</p>' +
-      (viber ? '<a class="sf-chat-btn viber" href="' + esc(viber) + '">' + esc(T("Chat on Viber")) + '</a>' : "") +
-      (messenger ? '<a class="sf-chat-btn messenger" href="' + esc(messenger) + '" target="_blank" rel="noopener">' + esc(T("Chat on Messenger")) + '</a>' : "") + '</div>';
   }
 
   /* Video and 360 tour (links saved with the listing; HTTPS only). A YouTube video plays on the
@@ -1798,7 +1846,7 @@
     if (!data || !data.rows.length) return shell(intro + shut + '<p>' + esc(viewState.error || "Prices are not available right now.") + '</p></section>');
     var press = function (attr, value, on, label) { return '<button type="button" ' + attr + '="' + value + '" aria-pressed="' + (on === value) + '">' + label + '</button>'; };
     return shell(intro + '<p class="sf-prices-asof">' + (fil ? "Buwan: " : "Month: ") + esc(monthName(data.month)) + (data.previous ? (fil ? ", ikinumpara sa " : ", change compared with ") + esc(monthName(data.previous)) : "") + '</p>' +
-      '<div class="sf-map-switch" role="group" aria-label="' + (fil ? "Uri ng property" : "Property") + '">' + press("data-price-kind", "built", priceView.kind, fil ? "Bahay at lupa" : "House &amp; lot") + press("data-price-kind", "vacant", priceView.kind, fil ? "Bakanteng lote" : "Vacant lot") + '</div></div>' +
+      '<div class="sf-map-switch" role="group" aria-label="' + (fil ? "Uri ng property" : "Property") + '">' + press("data-price-kind", "built", priceView.kind, fil ? "Bahay at lupa" : "House &amp; lot") + press("data-price-kind", "vacant", priceView.kind, fil ? "Bakanteng lote" : "Vacant lot") + '</div>' + shareButton() + '</div>' +
       (MAP ? '<div class="sf-prices-map">' + MAP.html(MAP.bankView(data.rows, priceView.kind)) + '</div>' : '') + '</div>' +
       '<div class="sf-price-sort" role="group" aria-label="' + (fil ? "Ayusin ayon sa" : "Sort the towns by") + '"><span>' + (fil ? "Ayusin ayon sa" : "Sort by") + '</span>' + press("data-price-sort", "price", priceView.sort, fil ? "Presyo" : "Price") + press("data-price-sort", "name", priceView.sort, fil ? "Pangalan" : "Name") + press("data-price-sort", "count", priceView.sort, fil ? "Dami ng presyo" : "Most prices") + '</div>' +
       '<div class="sf-prices-wrap"><table class="sf-prices-table"><thead><tr><th scope="col">' + (fil ? "Bayan" : "Town") + '</th><th scope="col">' + (fil ? "₱ bawat sqm ng lote" : "₱ per sqm of lot") + '</th><th scope="col">' + (fil ? "Pagbabago" : "Change") + '</th><th scope="col">' + (fil ? "Bilang ng presyo" : "Prices behind it") + '</th><th scope="col"><span class="sf-visually-hidden">Listings</span></th></tr></thead><tbody>' + priceRowsHtml(data.rows) + '</tbody></table></div>' +
@@ -1808,7 +1856,10 @@
 
   function detailPage(listing) {
     if (viewState.loading) return shell('<section class="sf-detail"><div class="sf-detail-loading">Loading property…</div></section>');
+    var gone = viewState.result && viewState.result.gone;
+    if (gone) return gonePage(gone);
     if (!listing) return shell('<section class="sf-detail">' + empty(viewState.error || "This listing is unavailable.") + '</section>');
+    var held = listing.status === "reserved" || listing.status === "pending";
     var images = Array.isArray(listing.images) ? listing.images.map(function (item) { return safeImage(item.url || item); }).filter(Boolean) : [];
     var gallery = detailGallery(listing, images);
     try { var ldEl = document.getElementById("sf-jsonld"); if (ldEl) ldEl.remove();
@@ -1816,20 +1867,57 @@
       ld.textContent = JSON.stringify({ "@context": "https://schema.org", "@type": "RealEstateListing", name: listing.title, description: (listing.description || "").slice(0, 300), image: images.filter(function (x) { return /^https:/.test(x); }).slice(0, 5), address: { "@type": "PostalAddress", addressLocality: listing.city, addressRegion: listing.province, addressCountry: "PH" }, offers: { "@type": "Offer", priceCurrency: "PHP", price: Number(listing.price || 0), availability: "https://schema.org/InStock" } });
       document.head.appendChild(ld);
     } catch (ldErr) {}
-    return shell('<section class="sf-detail"><div class="sf-detail-bar"><button class="sf-back" data-sf-back>' + esc(T("← Back to properties")) + '</button>' + compareButton(listing) + '</div>' + compareTray() + '<p class="sf-compare-status" role="status" aria-live="polite" data-sf-compare-status></p>' + gallery +
+    return shell('<section class="sf-detail"><div class="sf-detail-bar"><button class="sf-back" data-sf-back>' + esc(T("← Back to properties")) + '</button>' + shareButton() + compareButton(listing) + '</div>' + compareTray() + '<p class="sf-compare-status" role="status" aria-live="polite" data-sf-compare-status></p>' + gallery +
       '<div class="sf-detail-layout"><article class="sf-detail-copy"><p class="sf-detail-kind">' + esc(typeLabel(listing.property_type)) + ' ' + esc(listing.offer_type === "rent" ? "for rent" : "for sale") + '</p>' +
-      '<h1>' + esc(listing.title) + '</h1><p class="sf-detail-price">' + esc(money(listing.display_price, listing.offer_type === "rent" ? "/mo" : "")) + '</p><p class="sf-detail-location">' + esc(locationText(listing)) + '</p><div class="sf-key-stats">' + propertyFacts(listing, true) + '</div>' +
+      '<h1>' + esc(listing.title) + '</h1><p class="sf-detail-price">' + esc(priceText(listing)) + '</p><p class="sf-detail-location">' + esc(locationText(listing)) + '</p>' + (ASK ? ASK.codeLine(listing) : "") +
+      (held ? '<p class="sf-held">' + esc(T("Somebody has reserved this property. Ask us if it opens again, or for one like it.")) + '</p>' : "") + '<div class="sf-key-stats">' + propertyFacts(listing, true) + '</div>' +
       '<section><h2>' + esc(T("About this property")) + '</h2><p class="sf-description">' + esc(listing.description || "Contact the listing agent for complete property information.") + '</p></section>' +
       trustBadges(listing) + mediaSection(listing) + paymentBox(listing) + priceHistory(listing) +
       (listing.details && listing.details.license_to_sell ? '<section class="sf-dhsud"><span class="sf-badge">' + esc(listing.details.license_to_sell) + '</span> DHSUD License to Sell number for this property' +
-        (/^\d{4}-\d{2}-\d{2}$/.test(listing.details.license_to_sell_until || "") ? ', valid until ' + esc(listing.details.license_to_sell_until) : '') + '.</section>' : '') +
+        (/^\d{4}-\d{2}-\d{2}$/.test(listing.details.license_to_sell_until || "") ? ', valid until ' + esc(listing.details.license_to_sell_until) : '') + '.' + presellFacts(listing) + '</section>' : '') +
       '<section><h2>' + esc(T("Location")) + '</h2><div class="sf-detail-map" id="sf-detail-map"><span>' + esc(locationText(listing)) + '</span></div>' + reportWayIn(listing) + '</section>' + travelSection(listing) + '</article>' +
-      '<aside class="sf-contact-card"><p>' + esc(T("Listed at")) + '</p><h2>' + esc(money(listing.display_price, listing.offer_type === "rent" ? "/mo" : "")) + '</h2>' +
+      '<aside class="sf-contact-card"><p>' + esc(T("Listed at")) + '</p><h2>' + esc(priceText(listing)) + '</h2>' +
       (isReduced(listing) ? '<p class="sf-reduced-note"><span class="sf-tag-reduced">' + esc(T("Reduced")) + '</span> <s>' + esc(money(listing.previous_price, listing.offer_type === "rent" ? "/mo" : "")) + '</s></p>' : '') +
-      chatButtons() +
-      '<button class="sf-outline-btn" data-sf-save="' + esc(listing.id) + '">' + esc(T("♡ Save this property")) + '</button><form novalidate data-sf-inquiry="' + esc(listing.id) + '"' + (listing.offer_type === "rent" ? ' data-sf-rent="1"' : "") + '><h3>' + esc(T("Request more information")) + '</h3><label>' + esc(T("Full name")) + '<input name="full_name" required maxlength="160"></label><label>' + esc(T("Email")) + '<input type="email" name="email" maxlength="254"></label><label>' + esc(T("Phone")) + '<input name="phone" required maxlength="50"></label>' +
+      (ASK ? ASK.ways(listing) : "") + saveButton(listing, "sf-outline-btn") +
+      /* A name and a mobile number are enough. The email field is gone: nobody has to have one to ask. */
+      '<form novalidate data-sf-inquiry="' + esc(listing.id) + '"' + (listing.offer_type === "rent" ? ' data-sf-rent="1"' : "") + '><h3>' + esc(T("Or let us call you")) + '</h3><label>' + esc(T("Your name")) + '<input name="full_name" required maxlength="160" autocomplete="name"></label>' +
+      '<label>' + esc(T("Mobile number")) + '<input name="phone" type="tel" inputmode="tel" required maxlength="50" autocomplete="tel" placeholder="0917 123 4567"></label>' +
         (listing.offer_type === "rent" ? rentApplicationFields() : "") +
-        '<label>' + esc(T("Message")) + '<textarea name="message" rows="4" maxlength="5000" placeholder="I would like to know more about this property."></textarea></label><label class="sf-consent"><input type="checkbox" name="consent" required><span>I consent to the processing of my contact details for this inquiry. See our <a href="#/privacy">Privacy Notice</a>.</span></label><button type="submit">' + esc(T("Send inquiry")) + '</button><p class="sf-form-status" aria-live="polite"></p></form></aside></div></section>');
+        '<label>' + esc(T("Your question, if you have one")) + '<textarea name="message" rows="2" maxlength="5000"></textarea></label><label class="sf-consent"><input type="checkbox" name="consent" required><span>I consent to the processing of my contact details for this inquiry. See our <a href="#/privacy">Privacy Notice</a>.</span></label><button type="submit">' + esc(T("Send inquiry")) + '</button><p class="sf-form-status" aria-live="polite"></p></form></aside></div></section>' + (ASK ? ASK.bar(listing) : ""));
+  }
+
+  /* What an ad of pre-selling has to name besides the License to Sell (housing board guidelines, 2014). */
+  function presellFacts(listing) {
+    var d = listing.details || {};
+    return [[T("Developer"), d.developer], [T("Ready by"), d.turnover_date], [T("Ad approval no."), d.ad_approval]].filter(function (x) { return x[1]; }).map(function (x) { return ' ' + esc(x[0]) + ': ' + esc(x[1]) + '.'; }).join("");
+  }
+
+  /* An old post still brings people after the property is sold or taken down. They used to read "This listing is
+   * unavailable" and leave. Now: what happened, homes like it, and the same buttons. */
+  function gonePage(gone) {
+    var sold = gone.state === "sold" || gone.state === "rented", rows = (gone.similar || []).filter(function (l) { return !isPlaceholderListing(l); });
+    var town = PAGES && gone.city ? "#/search?city=" + encodeURIComponent(String(gone.city).replace(/ City$/, "")) + (gone.offer_type === "rent" ? "&offer_type=rent" : "") : "#/search";
+    return shell('<section class="sf-detail sf-gone"><p class="sf-gone-state">' + esc(T(gone.state === "rented" ? "Rented" : sold ? "Sold" : "No longer on our website")) + '</p>' +
+      '<h1>' + esc(gone.title || T("This property is no longer on our website")) + '</h1>' +
+      '<p class="sf-gone-lede">' + esc([gone.code, gone.city].filter(Boolean).join(", ")) + (gone.code || gone.city ? ". " : "") + esc(T("Tell us what you liked about it. We look for one like it.")) + '</p>' +
+      (ASK && gone.id ? ASK.ways(gone) : "") +
+      '<h2>' + esc(T(rows.length ? "Homes like it" : "More homes and lots")) + '</h2>' +
+      (rows.length ? '<div class="sf-property-grid">' + rows.map(card).join("") + '</div>' : '<p>' + esc(T("Nothing like it is on our website today.")) + '</p>') +
+      '<p><a class="sf-outline-btn" href="' + esc(town) + '">' + esc(T("See everything")) + '</a></p></section>' + (ASK && gone.id ? ASK.bar(gone) : ""));
+  }
+
+  /* The homes kept on this phone, with today's price. */
+  function savedPage() {
+    var kept = SAVED ? SAVED.list() : [], now = (viewState.result && viewState.result.saved) || {};
+    var rows = kept.map(function (x) {
+      var l = now[x.id];
+      if (l && l.id) return card(l) .replace("</article>", Number(x.price) > 0 && Number(l.display_price) > 0 && Number(l.display_price) !== Number(x.price) ? '<p class="sf-saved-note">' + esc(T("It was") + " " + money(x.price, l.offer_type === "rent" ? "/mo" : "") + " " + T("when you saved it.")) + '</p></article>' : "</article>");
+      return '<article class="sf-property-card sf-saved-gone"><div class="sf-card-copy"><h4>' + esc([x.code, x.title].filter(Boolean).join(", ")) + '</h4><p>' + esc(T(viewState.loading ? "Loading…" : "No longer on our website.")) + '</p>' +
+        (viewState.loading ? "" : '<p><a href="#/listing/' + encodeURIComponent(x.id) + '">' + esc(T("See homes like it")) + '</a> <button type="button" class="sf-link-btn" data-sf-saved-remove="' + esc(x.id) + '">' + esc(T("Remove")) + '</button></p>') + '</div></article>';
+    });
+    return shell('<section class="sf-detail sf-saved-page"><h1>' + esc(T("Your saved homes")) + '</h1><p>' + esc(T("Kept on this phone only. We do not see them until you ask about one.")) + '</p>' +
+      (rows.length ? '<div class="sf-property-grid">' + rows.join("") + '</div><p class="sf-saved-foot"><button type="button" class="sf-outline-btn" data-sf-saved-signin>' + esc(T("Sign in to keep them on every phone")) + '</button></p>'
+        : empty(T("Tap the heart on a home to keep it here."))) + '</section>');
   }
 
   /* document.title was never set anywhere, so every route shipped the same
@@ -1845,7 +1933,8 @@
     "project-bt": "Project B.T — Coming Soon | SEA ESTATES",
     "listing": "Property details | SEA ESTATES",
     "agents": "Find an agent you can check | SEA ESTATES",
-    "review": "Review your agent | SEA ESTATES"
+    "review": "Review your agent | SEA ESTATES",
+    "saved": "Your saved homes | SEA ESTATES"
   };
 
   /* Services no longer point at the homepage services section: they are real
@@ -1935,6 +2024,10 @@
       }
       if (isReportRoute(path)) next = LR ? LR.title({ path: path, params: params }) : "Location report | SEA ESTATES";
       if (document.title !== next) document.title = next;
+      // What the phone's own Share menu and Google take as this page's address.
+      var info = shareInfo(), tag = document.querySelector('link[rel="canonical"]');
+      if (info && !tag) { tag = document.createElement("link"); tag.rel = "canonical"; document.head.appendChild(tag); }
+      if (tag) { if (info) tag.href = info.url; else tag.remove(); }
     } catch (e) { /* noop */ }
   }
 
@@ -2060,9 +2153,12 @@
     else if (current.path === "search") host.innerHTML = searchPage(current.params);
     else if (current.path === "compare") host.innerHTML = comparisonPage();
     else if (current.path === "prices") host.innerHTML = pricesPage();
+    else if (current.path === "saved") host.innerHTML = savedPage();
     else if (isReportRoute(current.path)) host.innerHTML = shell(LR ? LR.html(current) : '<div class="sf-section" role="status"><p>' + esc(T("Loading…")) + '</p></div>');
     else host.innerHTML = home();
     setTitle(current.path, current.params);
+    document.body.classList.toggle("cb-on", !!host.querySelector(".cb"));
+    countOpen(current);
     if (MAP) { bindHomeMap(); if (current.path === "prices") bindPriceMap(current.params.get("town")); }
     if (HOME) HOME.bind(host);
     if (isReportRoute(current.path)) { if (LR) LR.bind(host.querySelector("[data-lr]"), current); else ensureReportModule(); }
@@ -2126,6 +2222,15 @@
     }
   }
 
+  /* One count a visitor a day for each page, with where they came from (js/came.js). A listing counts once it is known. */
+  function countOpen(current) {
+    if (!CAME || !PAGES) return;
+    var data = viewState.result && (viewState.result.data || viewState.result.gone), listing = current.path.indexOf("listing/") === 0;
+    if (listing || current.path.indexOf("agents/") === 0) { if (data && !viewState.loading) CAME.tap(listing ? "listing:" + data.id : "agent:" + data.slug, "open"); return; }
+    var town = current.path === "search" && (location.pathname.match(/^\/homes\/([a-z-]+)/) || [])[1];
+    CAME.tap(town && !location.hash ? "town:" + town : PAGES.placeOf(current.path, current.params), "open");
+  }
+
   function loadCurrent(force) {
     if (!API) {
       viewState = { loading: false, error: "The property service is not available.", result: null, mode: viewState.mode };
@@ -2155,6 +2260,15 @@
     if (current.path === "project-bt" || current.path === "property-value" || current.path === "privacy" || isReportRoute(current.path)) {
       viewState.loading = false; viewState.error = ""; viewState.result = null; renderCurrent(); return;
     }
+    if (current.path === "saved") {
+      var savedRequest = ++requestId, keptHomes = SAVED ? SAVED.list() : [];
+      viewState.error = ""; viewState.result = { saved: {} }; viewState.loading = keptHomes.length > 0; renderCurrent();
+      if (!keptHomes.length) return;
+      var found = {};
+      Promise.all(keptHomes.map(function (x) { return API.peek(x.id).then(function (one) { found[x.id] = one.data; }).catch(function () { /* gone: it says so */ }); }))
+        .then(function () { if (savedRequest !== requestId) return; viewState.loading = false; viewState.result = { saved: found }; renderCurrent(); });
+      return;
+    }
     if (current.path === "prices") {
       var pricesRequest = ++requestId;
       viewState.loading = true; viewState.error = ""; viewState.result = null; renderCurrent();
@@ -2168,7 +2282,7 @@
     viewState.loading = !known; viewState.error = ""; viewState.result = known ? { data: known } : null;
     renderCurrent();
     var pending;
-    if (current.path.indexOf("listing/") === 0) pending = API.get(current.path.slice(8));
+    if (current.path.indexOf("listing/") === 0) pending = getListing(current.path.slice(8));
     else if (current.path.indexOf("agents/") === 0) pending = API.agent(current.path.slice(7));
     else if (current.path === "agents") {
       // Everyone at once: the page itself narrows them down, so the land and the list answer without waiting.
@@ -2200,6 +2314,19 @@
       viewState.loading = false; viewState.error = error.message || "Could not load properties."; viewState.result = null;
       if ((current.path === "home" || current.path === "") && patchFeatured()) return; // the rest of Home does not need the listings
       renderCurrent();
+    });
+  }
+
+  /* A property, or what happened to it. A sold one that is still on the website is shown as sold too. */
+  function getListing(raw) {
+    var listingId = raw; try { listingId = decodeURIComponent(raw); } catch (e) { /* as typed */ }
+    var goneOf = function () { return API.similar(listingId).then(function (x) { return x && x.data ? { gone: x.data } : null; }); };
+    return API.get(listingId, CAME ? CAME.link : "").then(function (result) {
+      if (!result.data || (result.data.status !== "sold" && result.data.status !== "rented")) return result;
+      return goneOf().then(function (g) { return g || result; }).catch(function () { return result; });
+    }, function (error) {
+      if (error.status !== 404) throw error;
+      return goneOf().catch(function () { return null; }).then(function (g) { if (!g) throw new Error(T("We cannot find this property. The link may be cut short.")); return g; });
     });
   }
 
@@ -2247,6 +2374,13 @@
       /* Collapse accordions so the panel always reopens in a known state. */
       Array.prototype.forEach.call(panel.querySelectorAll("details[data-sf-drop]"), function (d) { d.open = false; });
     }
+  }
+
+  /* "Saved (2)" joins the menu once there is something in it. */
+  function savedLink() { var n = savedCount(); return n ? '<a class="sf-saved-link" href="#/saved" aria-label="' + esc(T("Your saved homes") + ": " + n) + '"><span aria-hidden="true">♥</span> ' + n + '</a>' : ""; }
+  function refreshSaved() {
+    var slot = document.querySelector("[data-sf-saved-slot]");
+    if (slot) slot.innerHTML = savedLink();
   }
 
   var _homeMotionObs = null;
@@ -2344,6 +2478,11 @@
       /* Only one dropdown open at a time, and collapse any open dropdown when a
        * destination is chosen so the panel does not linger over the new page. */
       if (event.target.closest("[data-sf-drop] a")) closeDrops(null);
+      var askAbout = viewState.result && (viewState.result.data || viewState.result.gone);
+      if (ASK && !event.target.closest(".ssh") && route().path.indexOf("listing/") === 0 && ASK.act(event, askAbout)) return;
+      if (event.target.closest("[data-sf-share]")) { var sharing = shareInfo(); if (sharing) window.SEA_SHARE.open(sharing); return; }
+      var agentTap = CAME && event.target.closest("[data-ag-tap]"), agentNow = agentTap && viewState.result && viewState.result.data;
+      if (agentNow && agentNow.slug) CAME.tap("agent:" + agentNow.slug, agentTap.getAttribute("data-ag-tap"));
       var auth = event.target.closest("[data-sf-auth]");
       if (auth) { openAuth(auth.getAttribute("data-sf-auth")); return; }
       var scroll = event.target.closest("[data-sf-scroll]");
@@ -2409,7 +2548,19 @@
         refreshTravel(); return;
       }
       var save = event.target.closest("[data-sf-save]");
-      if (save) { sessionStorage.setItem("esrealty_post_auth_favorite", save.getAttribute("data-sf-save")); openAuth("signin"); return; }
+      if (save && SAVED) {
+        var savedId = save.getAttribute("data-sf-save"), kept = SAVED.toggle(compareRecords[savedId] || (askAbout && String(askAbout.id) === savedId ? askAbout : { id: savedId }));
+        Array.prototype.forEach.call(document.querySelectorAll('[data-sf-save="' + (window.CSS && CSS.escape ? CSS.escape(savedId) : savedId) + '"]'), function (b) {
+          b.setAttribute("aria-pressed", String(kept)); b.querySelector("span").textContent = kept ? "♥" : "♡";
+          var words = b.querySelector("[data-sf-save-label]"); if (words) words.textContent = T(kept ? "Saved on this phone" : "Save this property"); else b.setAttribute("aria-label", T(kept ? "Saved" : "Save"));
+        });
+        if (kept && CAME) CAME.tap("listing:" + savedId, "save");
+        refreshSaved();
+        return;
+      }
+      var savedRemove = event.target.closest("[data-sf-saved-remove]");
+      if (savedRemove) { SAVED.remove(savedRemove.getAttribute("data-sf-saved-remove")); refreshSaved(); renderCurrent(); return; }
+      if (event.target.closest("[data-sf-saved-signin]")) { sessionStorage.setItem("esrealty_post_auth_favorite", SAVED.list().map(function (x) { return x.id; }).join(",")); openAuth("signin"); return; }
       var back = event.target.closest("[data-sf-back]");
       if (back) { history.length > 1 ? history.back() : go("search"); return; }
       var mode = event.target.closest("[data-sf-mode]");
@@ -2458,6 +2609,11 @@
       if (first) first.focus();
       return !first;
     }
+    if (ASK) ASK.use({
+      site: function () { return siteContact; }, code: function () { return CAME ? CAME.link : ""; }, inquire: API && API.inquire, checkFields: checkFields,
+      place: function () { var d = viewState.result && (viewState.result.data || viewState.result.gone); return d && d.id ? "listing:" + d.id : ""; },
+      share: function () { var info = shareInfo(); if (info) window.SEA_SHARE.open(info); }
+    });
     if (AGENT_DIR) AGENT_DIR.use({
       API: API, esc: esc, safeImage: safeImage, telHref: telHref, checkFields: checkFields,
       officePhone: function () { return siteContact.phone; }, go: go, params: function () { return route().params; },
@@ -2525,12 +2681,16 @@
           ["move_in", "occupants", "employment", "income", "lease_months", "pets"].forEach(function (k) { var v = String(data.get(k) || "").trim(); if (v) application[k] = v; });
           if (!Object.keys(application).length) application = null;
         }
-        var payload = { full_name: data.get("full_name"), email: data.get("email"), phone: data.get("phone"), message: data.get("message"), contact_type: inquiry.getAttribute("data-sf-rent") ? "renter" : "buyer", consent: data.get("consent") === "on" };
+        var payload = { full_name: data.get("full_name"), email: "", phone: data.get("phone"), message: data.get("message"), contact_type: inquiry.getAttribute("data-sf-rent") ? "renter" : "buyer", consent: data.get("consent") === "on" };
         if (application) payload.application = application;
         API.inquire(inquiry.getAttribute("data-sf-inquiry"), payload).then(function (got) {
           var who = (got && got.handled_by) || "Our office";
+          if (CAME) CAME.tap("listing:" + inquiry.getAttribute("data-sf-inquiry"), "form");
+          var asked = viewState.result && viewState.result.data;
+          if (ASK && asked && !application) { inquiry.innerHTML = '<div class="cb-sent">' + ASK.thanksHtml(asked, (got && got.handled_by) || "", false) + '</div>'; var sentHead = inquiry.querySelector("h2"); sentHead.tabIndex = -1; sentHead.focus({ preventScroll: true }); return; }
           inquiry.reset(); status.textContent = application ? "Application sent. " + who + " will contact you to arrange a viewing." : "Inquiry sent. " + who + " will contact you soon."; status.className = "sf-form-status success";
         }).catch(function (error) { status.textContent = error.message || "Could not send inquiry."; status.className = "sf-form-status error"; }).finally(function () { button.disabled = false; });
+        return;
       }
       /* Project B.T launch notification. Separate inquiry_type from "guide" so
        * the team can tell launch subscribers apart from guide downloads. */
@@ -2600,6 +2760,7 @@
           message: consultData.get("message"),
           consent: consultData.get("consent") === "on"
         }).then(function () {
+          if (CAME && PAGES) CAME.tap(PAGES.placeOf(route().path, route().params), "form");
           consult.reset();
           if (consultStatus) { consultStatus.textContent = "Sent. Thank you — a specialist will reply within one business day."; consultStatus.className = "sf-form-status success"; }
         }).catch(function (error) {
@@ -2618,7 +2779,8 @@
     },
     unmount: function () {
       active = false; destroyDetailMap(); cacheKey = "";
-      document.body.classList.remove("storefront-active", "sf-has-sticky");
+      if (window.SEA_SHEET) window.SEA_SHEET.close();
+      document.body.classList.remove("storefront-active", "sf-has-sticky", "cb-on");
     },
     refresh: function () { cacheKey = ""; lrAsked = false; loadAgentCount(); loadReportSwitch(); loadCurrent(true); }
   };

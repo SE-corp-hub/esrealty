@@ -1065,16 +1065,22 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
         toast("Search saved. You will get an alert when a new property matches.");
       } catch (e) { toast("Signed in, but the search could not be saved: " + esc(friendlyErr(e.message)), "err"); }
     }
-    const favoriteId = sessionStorage.getItem("esrealty_post_auth_favorite") || "";
-    if (!favoriteId || !LISTINGS_API || !currentUser || !currentUser.id) return;
+    // One home, or all the homes somebody kept on this phone (js/saved_homes.js).
+    const favoriteIds = (sessionStorage.getItem("esrealty_post_auth_favorite") || "").split(",").filter(Boolean).slice(0, 40);
+    if (!favoriteIds.length || !LISTINGS_API || !currentUser || !currentUser.id) return;
     sessionStorage.removeItem("esrealty_post_auth_favorite");
     try {
-      if ((state.favorites || []).indexOf(favoriteId) < 0) {
-        const result = await LISTINGS_API.toggleFavorite(favoriteId);
-        if (result.saved) state.favorites.push(favoriteId);
+      let gone = 0;
+      for (const favoriteId of favoriteIds) {
+        if ((state.favorites || []).indexOf(favoriteId) >= 0) continue;
+        try {
+          const result = await LISTINGS_API.toggleFavorite(favoriteId);
+          if (result.saved) state.favorites.push(favoriteId);
+        } catch (e) { if (favoriteIds.length === 1) throw e; gone++; } // sold or taken down since
       }
+      if (gone === favoriteIds.length) throw new Error("They are no longer on the website.");
       if (navAllowed("dashboard")) state.view = "dashboard";
-      toast("Property saved to your dashboard");
+      toast(favoriteIds.length > 1 ? "Your saved homes are in your dashboard" : "Property saved to your dashboard");
     } catch (e) { toast("Signed in, but the property could not be saved: " + esc(friendlyErr(e.message)), "err"); }
   }
   /* ================= PRE-SELLING INVENTORY ================= */

@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
 import { agentRoutes } from "./agents.ts";
 import { makeLimits } from "./limits.ts";
+import { marketRoutes } from "./market.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -15,10 +16,10 @@ const PUBLIC_LISTING_COLUMNS = [
   "region", "postal_code", "latitude", "longitude", "bedrooms", "bathrooms",
   "floor_area_sqm", "floor_area_sqft", "lot_size_sqm", "lot_size_sqft", "year_built",
   "featured", "agent_id", "agent_name", "views", "inquiries", "published_at",
-  "updated_at", "images", "office_checked", "previous_price", "named_id", "broker_name",
+  "updated_at", "images", "office_checked", "previous_price", "named_id", "broker_name", "code",
 ].join(",");
 // office_checked and previous_price come from migration 0022, named_id (whom "Listed by" names) and broker_name
-// (who handles it) from 0033: apply them before deploying this function.
+// (who handles it) from 0033, code (SE-101) from 0034: apply them before deploying this function.
 
 const MANAGED_LISTING_COLUMNS = [
   "id", "ref", "title", "description", "property_type", "offer_type", "status",
@@ -101,13 +102,13 @@ const stringValue = (value: unknown, max: number, field: string, required = fals
 // and * (which the API treats as %) is dropped. Place names contain none of these.
 // The privacy notice the visitor agreed to (js/storefront.js, "Last updated"). Stored with each
 // consent so it is known later which wording a person accepted (B1). Change both together.
-const PRIVACY_NOTICE_VERSION = "2026-12-27";
+const PRIVACY_NOTICE_VERSION = "2026-12-31";
 const likeLiteral = (value: string) => value.replace(/[\\%_]/g, "\\$&").replace(/\*/g, "");
 
 // Free-text search (H2): up to 4 words, each must appear in the title, description, address,
-// barangay, city or reference. Only letters, digits, spaces, hyphens and apostrophes are kept, so a
+// barangay, city, reference or code (SE-101). Only letters, digits, spaces, hyphens and apostrophes are kept, so a
 // word can never carry PostgREST filter syntax (commas, dots, brackets) or LIKE wildcards.
-const SEARCH_COLUMNS = ["title", "description", "address", "barangay", "city", "ref"];
+const SEARCH_COLUMNS = ["title", "description", "address", "barangay", "city", "ref", "code"];
 const searchWords = (raw: string | null): string[] => {
   if (raw == null) return [];
   const text = String(raw).normalize("NFC").slice(0, 120).replace(/[^\p{L}\p{N}\s'-]/gu, " ");
@@ -345,6 +346,8 @@ const listingInput = (body: JsonRecord, existing: JsonRecord | null, ownerId: st
     developer: stringValue(details.developer ?? oldPayload.developer, 180, "details.developer"),
     licenseToSell,
     licenseToSellUntil,
+    // The approval of the housing department an ad of pre-selling carries (listing_ad_gaps, migration 0034).
+    adApprovalNo: stringValue(details.ad_approval_no ?? oldPayload.adApprovalNo, 120, "details.ad_approval_no"),
     // The Property Management unit a rental listing was made from ("List for rent", roadmap I9).
     pmsUnitId: stringValue(details.pms_unit_id ?? oldPayload.pmsUnitId, 80, "details.pms_unit_id"),
     // Trust badges on the listing page (H9): exclusive authority, documents seen by the agent.
@@ -445,18 +448,22 @@ const listListings = async (url: URL, admin: SupabaseClient) => {
 };
 
 const getListing = async (req: Request, id: string, admin: SupabaseClient, pepper: string) => {
+  // /listing/SE-101 opens the property too: the code is what people type from a signboard or a post.
+  const byCode = /^se-\d{1,9}$/i.test(id);
   const { data, error } = await admin
     .from("public_listing_catalog")
     .select(PUBLIC_LISTING_COLUMNS)
-    .eq("id", id)
+    .eq(byCode ? "code" : "id", byCode ? id.toUpperCase() : id)
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) throw new HttpError(404, "Listing not found");
+  id = String((data as JsonRecord).id);
   // The site's Worker reads a listing to put its title and photo in the page for Facebook and
   // Google (?count=0). That read is not a visitor, so it does not count a view. It uses none of the
   // details and gives up after a moment, so it gets the catalog row alone: with the details, read
   // one after another, it took over 1.5 s and every shared listing showed the home page instead.
-  if (new URL(req.url).searchParams.get("count") === "0") return json({ data });
+  const asked = new URL(req.url).searchParams;
+  if (asked.get("count") === "0") return json({ data });
   const countView = async () => {
     // One view per visitor per listing per day: the limiter remembers who already counted.
     if (await firstToday(admin, pepper, `view:${id}:${callerAddress(req)}`)) {
@@ -464,8 +471,8 @@ const getListing = async (req: Request, id: string, admin: SupabaseClient, peppe
       if (viewError) console.error(viewError);
     }
   };
-  const [details] = await Promise.all([publicDetails(admin, id, (data as JsonRecord).named_id as string | null), countView()]);
-  return json({ data: { ...(data as JsonRecord), details } });
+  const [details, contact] = await Promise.all([publicDetails(admin, id, (data as JsonRecord).named_id as string | null), contactOf(admin, id, String(asked.get("s") || "")), countView()]);
+  return json({ data: { ...(data as JsonRecord), details: contact ? { ...details, contact } : details } });
 };
 
 // Trust details for a listing page (roadmap H9): the DHSUD licence to sell, whether the listing is
@@ -479,6 +486,11 @@ const publicDetails = async (admin: SupabaseClient, id: string, agentId: string 
     const p = (row?.payload && typeof row.payload === "object" ? row.payload : {}) as JsonRecord;
     if (typeof p.licenseToSell === "string" && p.licenseToSell.trim()) out.license_to_sell = p.licenseToSell.trim().slice(0, 180);
     if (typeof p.licenseToSellUntil === "string" && /^\d{4}-\d{2}-\d{2}$/.test(p.licenseToSellUntil)) out.license_to_sell_until = p.licenseToSellUntil;
+    // What an ad of pre-selling must say (2014 guidelines of the housing board).
+    for (const [key, out_key] of [["adApprovalNo", "ad_approval"], ["developer", "developer"], ["turnoverDate", "turnover_date"]] as const) {
+      const v = typeof p[key] === "string" ? String(p[key]).trim() : "";
+      if (v) out[out_key] = v.slice(0, 180);
+    }
     if (p.exclusive === true) out.exclusive = true;
     if (p.docsChecked === true) out.docs_checked = true;
     if (p.officeChecked === true) {
@@ -884,10 +896,12 @@ const submitInquiry = async (req: Request, id: string, admin: SupabaseClient, pe
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new HttpError(400, "email is invalid");
   if (body.consent !== true) throw new HttpError(400, "Privacy consent is required");
   const application = rentalApplication(body.application);
+  // The day and hour they would like to see it. Whoever answers confirms it first.
+  const viewing = viewingValue(body.viewing);
 
   const { data: listing, error: listingError } = await admin
     .from("public_listing_catalog")
-    .select("id,title")
+    .select("id,title,barangay,city")
     .eq("id", id)
     .maybeSingle();
   if (listingError) throw new Error(listingError.message);
@@ -921,6 +935,7 @@ const submitInquiry = async (req: Request, id: string, admin: SupabaseClient, pe
   const { data: office } = await admin.from("profiles").select("id").eq("role", "super-admin").order("created_at", { ascending: true }).limit(1).maybeSingle();
   if (!office) throw new HttpError(500, "No super-admin account is configured");
   const leadId = `lead-${crypto.randomUUID()}`;
+  const came = await cameFrom(admin, body.came);
   const leadPayload = {
     id: leadId,
     ref: `WEB-${leadId.slice(-8).toUpperCase()}`,
@@ -937,10 +952,13 @@ const submitInquiry = async (req: Request, id: string, admin: SupabaseClient, pe
     listingTitle: listing.title,
     notes: [message || "Inquiry from listing API.", application ? applicationSummary(application) : ""].filter(Boolean).join("\n\n"),
     ...(application ? { application, serviceRequested: "Rental application" } : {}),
+    ...came.payload,
+    ...(viewing ? { calendarEvents: [viewingEvent(leadId, viewing, listing as unknown as JsonRecord, "The client asked for this time on the listing's page.", created.created_at)] } : {}),
     createdBy: office.id,
     createdAt: created.created_at,
     updatedAt: created.created_at,
-    activity: [{ date: created.created_at, text: `Inquiry submitted from listing: ${listing.title}` }],
+    activity: [{ date: created.created_at, text: `Inquiry submitted from listing: ${listing.title}${viewing ? `. Asked for ${viewingWords(viewing)}` : ""}` },
+      ...(came.line ? [{ date: created.created_at, text: came.line }] : [])],
   };
   const { error: leadError } = await admin.from("crm_leads").insert({
     id: leadId,
@@ -1018,6 +1036,7 @@ const submitContact = async (req: Request, admin: SupabaseClient, pepper: string
     .maybeSingle();
   if (adminError || !adminAccount) throw new HttpError(500, "No super-admin account is configured");
 
+  const came = await cameFrom(admin, body.came);
   const leadId = `lead-${crypto.randomUUID()}`;
   const ref = `CT-${leadId.slice(-8).toUpperCase()}`;
   const lead = {
@@ -1049,7 +1068,8 @@ const submitContact = async (req: Request, admin: SupabaseClient, pepper: string
       createdBy: adminAccount.id,
       createdAt: now,
       updatedAt: now,
-      activity: [{ date: now, text: kind.activity }],
+      ...came.payload,
+      activity: [{ date: now, text: kind.activity }, ...(came.line ? [{ date: now, text: came.line }] : [])],
     },
   };
   const { error: leadError } = await admin.from("crm_leads").insert(lead);
@@ -1153,9 +1173,12 @@ const afterLead = async (admin: SupabaseClient, leadId: string): Promise<{ handl
   }
 };
 
+// Shared links, counts and where a visitor came from: see market.ts.
+const { openLink, recordTap, cameFrom, similar, contactOf } = marketRoutes({ HttpError, json, parseBody, callerAddress, limit, firstToday, PUBLIC_LISTING_COLUMNS });
+
 // Agent pages, directory, check-an-agent and reviews: see agents.ts.
-const { getAgent, recordAgentTap, submitAgentInquiry, listAgents, checkAgent, getReview, submitReview } = agentRoutes({
-  HttpError, json, stringValue, phoneValue, enumValue, parseBody, callerAddress, sha256, pushNow, afterLead, limit, firstToday,
+const { viewingValue, viewingWords, viewingEvent, getAgent, recordAgentTap, submitAgentInquiry, listAgents, checkAgent, getReview, submitReview } = agentRoutes({
+  HttpError, json, stringValue, phoneValue, enumValue, parseBody, callerAddress, sha256, pushNow, afterLead, cameFrom, limit, firstToday,
   MAX_FORM_BODY, PRIVACY_NOTICE_VERSION, PUBLIC_CACHE,
 });
 
@@ -1213,6 +1236,15 @@ Deno.serve(async (req) => {
     }
     if (parts.length === 1 && parts[0] === "contacts" && req.method === "POST") {
       return await submitContact(req, admin, pepper);
+    }
+    if (parts.length === 1 && parts[0] === "taps" && req.method === "POST") {
+      return await recordTap(req, admin, pepper);
+    }
+    if (parts.length === 2 && parts[0] === "links" && req.method === "GET") {
+      return await openLink(parts[1], admin);
+    }
+    if (parts.length === 3 && parts[0] === "listings" && parts[2] === "similar" && req.method === "GET") {
+      return await similar(parts[1], admin);
     }
     if (parts.length === 1 && parts[0] === "agents" && req.method === "GET") {
       return await listAgents(new URL(req.url), admin);
