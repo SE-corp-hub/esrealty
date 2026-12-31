@@ -122,9 +122,11 @@
     if (g === "due") return { title: r.due + " is due on " + r.dueOn, act: "paid", label: "It is paid" };
     return { title: "Paid up", text: r.nextOn ? "The next rent is due on " + r.nextOn + "." : "" };
   }
-  /* A unit. u: {used, cap, fixing, listing: "", "draft" or "live", canList, late: words, days: until the lease ends or null} */
+  /* A unit. u: {used, cap, fixing, listing: "", "draft" or "live", canList, late: words, days: until the lease ends or null,
+     night: rented by the night (js/office_bookings_page.js home()), or null} */
   function homeFlag(u) {
     if (u.late) return "Owes " + u.late;
+    if (u.night) return "";
     if (u.used && u.days != null) return "Lease ends in " + plural(u.days, "day");
     if (!u.used) return u.fixing ? "Being fixed" : "Empty";
     return u.used < u.cap ? "Room for " + (u.cap - u.used) + " more" : "";
@@ -133,6 +135,7 @@
     if (u.late) return { title: "Collect " + u.late, act: "rent", label: "Open the rent" };
     if (u.used && u.days != null) return { title: "The lease ends in " + plural(u.days, "day"), text: "Ask the tenant if they will stay, then write the new dates.", act: "renew", label: "Change the lease" };
     if (u.used) return { title: "Rented and paid up" };
+    if (u.night) return { title: u.night.guest ? "A guest is here until " + u.night.until : u.night.closed ? "Closed until " + u.night.until : u.night.next ? "The next guest arrives " + u.night.nextOn : "Rented by the night", text: u.night.guest && u.night.next ? "The next one arrives " + u.night.nextOn + "." : "", act: "nights", label: "Open its calendar" };
     if (u.fixing) return { title: "Being fixed", text: "Set it to vacant when the work is done.", act: "unit", label: "Change the unit" };
     if (u.listing === "draft") return { title: "Put its listing on the website", text: "The listing is written but nobody can see it yet.", act: "listing", label: "Open the listing" };
     if (u.listing || !u.canList) return { title: "Waiting for a tenant", text: u.listing ? "It is on the website." : "", act: "lease", label: "A tenant is moving in" };

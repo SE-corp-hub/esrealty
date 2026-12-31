@@ -34,6 +34,7 @@
     function spans(on) {
       return '<div class="bd-switch" role="group" aria-label="Time">' + S.SPANS.map(function (s) { return '<button type="button" data-board-span="' + s[0] + '" aria-pressed="' + (s[0] === on) + '">' + esc(s[1]) + "</button>"; }).join("") + "</div>";
     }
+    function rentName(d) { return d.nights ? "Rent and bookings" : "Rent collected"; } // nights: guests by the night paid too
     function closed(d) { return (d.sales || []).filter(function (s) { return CLOSED[s.stage]; }); }
     function going(d) { return (d.sales || []).filter(function (s) { return !CLOSED[s.stage]; }); }
     function openLeads(d) { return (d.leads || []).filter(function (l) { return l.status !== "closed" && l.status !== "lost"; }); }
@@ -58,7 +59,7 @@
       }
       if (d.rent) {
         f = S.figure(d.rent, sp, peso);
-        out.push({ label: "Rent collected", value: money(f.now), trend: d.owed > 0 ? "" : f.trend, note: d.owed > 0 ? money(d.owed) + " still owed" : f.words, late: d.owed > 0, line: S.monthly(d.rent, cols), open: ["page", "rentals"] });
+        out.push({ label: rentName(d), value: money(f.now), trend: d.owed > 0 ? "" : f.trend, note: d.owed > 0 ? money(d.owed) + " still owed" : f.words, late: d.owed > 0, line: S.monthly(d.rent, cols), open: ["page", "rentals"] });
       }
       if (d.listings) {
         var live = d.listings.filter(function (l) { return l.status !== "sold"; }), held = live.filter(function (l) { return l.status === "reserved"; }).length;
@@ -101,14 +102,14 @@
       money: function (d) {
         if (!d.rent && !d.fees) return "";
         var cols = S.months(d.today, 12), series = [], sum = 0;
-        if (d.rent) series.push({ name: "Rent collected", c: "c1", values: S.monthly(d.rent, cols) });
+        if (d.rent) series.push({ name: rentName(d), c: "c1", values: S.monthly(d.rent, cols) });
         if (d.fees) series.push({ name: "Commission earned", c: "c2", values: S.monthly(fees(d), cols) });
         // One of the two that never had a peso stays out of the picture.
         series = series.filter(function (s) { return s.values.some(Boolean); }); if (!series.length) return "";
         var two = series.length > 1, rent = series[0].c === "c1";
         series.forEach(function (s) { sum += s.values[11]; });
-        return P.card({ id: "money", title: sum ? money(sum) + (two ? " earned this month" : rent ? " of rent this month" : " of commission this month") : "Nothing earned yet this month",
-          sub: two ? "Rent collected, and commission of the sales that closed, month by month." : rent ? "Rent collected, month by month." : "Commission of the sales that closed, month by month.",
+        return P.card({ id: "money", title: sum ? money(sum) + (two ? " earned this month" : rent ? (d.nights ? " from rent and bookings this month" : " of rent this month") : " of commission this month") : "Nothing earned yet this month",
+          sub: two ? rentName(d) + ", and commission of the sales that closed, month by month." : rent ? rentName(d) + ", month by month." : "Commission of the sales that closed, month by month.",
           body: P.columns({ cols: cols, series: series, say: money, axis: peso }), heads: ["Month"].concat(series.map(function (s) { return s.name; }), series.length > 1 ? ["Together"] : []),
           rows: cols.map(function (c, i) { return [c.long].concat(series.map(function (s) { return money(s.values[i]); }), series.length > 1 ? [money(series[0].values[i] + series[1].values[i])] : []); }).reverse() });
       },
@@ -153,19 +154,19 @@
       units: function (d) {
         if (!d.units || !d.units.length) return "";
         var full = d.units.filter(function (u) { return u.state !== "empty"; }).length, n = d.units.length;
-        return P.card({ id: "units", title: full === n ? (n === 1 ? "Your unit has a tenant" : "All " + n + " units have a tenant") : full + " of " + n + " units have a tenant", sub: d.owed > 0 ? money(d.owed) + " of rent is late, from " + plural(d.late, "tenant") + "." : full ? "Nobody is behind with the rent." : "", body: P.windows(d.units),
+        return P.card({ id: "units", title: d.nights ? full + " of " + n + " units are in use tonight" : full === n ? (n === 1 ? "Your unit has a tenant" : "All " + n + " units have a tenant") : full + " of " + n + " units have a tenant", sub: d.owed > 0 ? money(d.owed) + " of rent is late, from " + plural(d.late, "tenant") + "." : full ? "Nobody is behind with the rent." : "", body: P.windows(d.units),
           heads: ["Unit", "Now", "Who"], rows: d.units.map(function (u) { return [u.name, { full: "Rent is up to date", late: "Rent is late", empty: "Empty" }[u.state], u.note || ""]; }), foot: d.at === "rentals" ? "" : '<button type="button" class="office-more" data-office-open="page|rentals">Open Rentals</button>' });
       },
       rent: function (d) {
         if (!d.rent || !d.rent.length) return "";
         var cols = S.months(d.today, 12), v = S.monthly(d.rent, cols), sp = S.span(d.span, d.today), f = S.figure(d.rent, sp, money);
-        return P.card({ id: "rent", title: money(f.now) + " of rent collected " + sp.words, sub: f.words + ".", body: P.columns({ cols: cols, series: [{ name: "Rent collected", c: "c1", values: v }], say: money, axis: peso }), heads: ["Month", "Rent collected"], rows: cols.map(function (c, i) { return [c.long, money(v[i])]; }).reverse() });
+        return P.card({ id: "rent", title: money(f.now) + (d.nights ? " from rent and bookings " : " of rent collected ") + sp.words, sub: f.words + ".", body: P.columns({ cols: cols, series: [{ name: rentName(d), c: "c1", values: v }], say: money, axis: peso }), heads: ["Month", rentName(d)], rows: cols.map(function (c, i) { return [c.long, money(v[i])]; }).reverse() });
       },
       left: function (d) {
         if (!d.rent || !d.spent) return "";
         var sp = S.span(d.span, d.today), got = S.sum(S.within(d.rent, sp.from, sp.to)), out = S.sum(S.within(d.spent, sp.from, sp.to)); if (!got && !out) return "";
-        return P.card({ id: "left", title: got >= out ? money(got - out) + " is left after costs" : "Costs were " + money(out - got) + " more than the rent", sub: "Rent collected " + sp.words + ", and what went to expenses and finished repairs.",
-          body: P.split(got >= out ? [{ name: "Left after costs", value: got - out, c: "c1" }, { name: "Expenses and repairs", value: out, c: "c2" }] : [{ name: "Rent collected", value: got, c: "c1" }, { name: "Costs above the rent", value: out - got, c: "c2" }], money) });
+        return P.card({ id: "left", title: got >= out ? money(got - out) + " is left after costs" : "Costs were " + money(out - got) + " more than the " + (d.nights ? "income" : "rent"), sub: rentName(d) + " " + sp.words + ", and what went to expenses" + (d.nights ? ", cleaning, fees" : "") + " and finished repairs.",
+          body: P.split(got >= out ? [{ name: "Left after costs", value: got - out, c: "c1" }, { name: "Expenses and repairs", value: out, c: "c2" }] : [{ name: rentName(d), value: got, c: "c1" }, { name: d.nights ? "Costs above that" : "Costs above the rent", value: out - got, c: "c2" }], money) });
       },
       ages: function (d) {
         if (!d.ages || !(d.owed > 0)) return "";
