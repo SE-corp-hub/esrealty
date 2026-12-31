@@ -838,3 +838,55 @@ body .modal-overlay .modal-body { align-content: flex-start; }
   body .modal-overlay .modal-foot > .btn { flex: 1 1 30%; min-width: 0; padding-inline: 10px; }
   body .modal-overlay .modal-foot > .btn-primary { flex: 2 1 45%; }
 }
+
+/* Every-role upgrade: the step-by-step rental guide, how a tenant pays, the easier My page. */
+.office-guide-steps { --green: #0e7a45; margin: 0 0 8px; }
+[data-theme="dark"] .office-guide-steps { --green: #5BD69A; }
+.office-guide-steps svg { width: 14px; height: 14px; }
+.office-guide-say { margin: 0; color: var(--text-dim); font-size: 16px; line-height: 1.5; }
+.office-pay { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--surface); font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
+.office-pay b { display: block; font-size: 14px; color: var(--text-dim); font-weight: 600; }
+.site-ready button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 10px; margin: 0 -10px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; box-sizing: content-box; }
+.site-ready button:hover { background: var(--accent-dim); }
+.site-ready button:focus-visible, .site-fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.site-ready button span { flex: 1; min-width: 0; }
+.site-ready em { flex: none; font-style: normal; font-size: 14px; font-weight: 600; color: var(--accent); }
+.site-fold { margin-top: 12px; border: 1px solid var(--stroke); border-radius: 12px; padding: 0 14px; }
+.site-fold > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; cursor: pointer; list-style: none; }
+.site-fold > summary::-webkit-details-marker { display: none; }
+.site-fold > summary > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.site-fold > summary > span > span { color: var(--text-dim); font-size: 15px; }
+.site-fold > summary em { flex: none; font-style: normal; font-size: 15px; font-weight: 600; color: var(--accent); }
+.site-fold[open] > summary em { visibility: hidden; }
+.site-fold[open] { padding-bottom: 10px; }
+.site-fold .site-checks legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.site-photo-pick { position: relative; margin: 0; }
+.site-photo-pick input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.site-photo-pick:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.site-end-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+@media (max-width: 1100px) {
+  .site-grid { display: flex; flex-direction: column; align-items: stretch; gap: 16px; }
+  .site-form, .site-aside { display: contents; }
+  .site-ready-card { order: -1; }
+}
+.office-howto { margin: 0 0 18px; padding: 16px 18px 18px; border: 1px solid var(--stroke); border-radius: 14px; background: var(--surface); }
+.office-howto-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+.office-howto h2 { margin: 0; font-size: 18px; line-height: 1.3; }
+.office-howto ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 18px; margin: 14px 0 0; padding: 0; list-style: none; }
+.office-howto li { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.office-howto li > i { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-dim); color: var(--accent); font: 700 14px/1 var(--font-sans); }
+.office-howto li b { display: block; font-size: 16px; line-height: 1.35; }
+.office-howto li span { display: block; margin-top: 2px; color: var(--text-dim); font-size: 15px; line-height: 1.45; }
+.office-howto .office-more { display: inline-flex; align-items: center; min-height: 44px; margin: 2px 0 -8px; padding: 0; }
+.office-today > .office-howto { margin-bottom: 14px; }
+.office-howto.is-folded { padding: 0 18px; }
+.office-howto.is-folded[open] { padding-bottom: 16px; }
+.office-howto.is-folded > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; cursor: pointer; list-style: none; font-size: 16px; }
+.office-howto.is-folded > summary::-webkit-details-marker { display: none; }
+.office-howto.is-folded > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.office-howto.is-folded > summary em { flex: none; font-style: normal; font-size: 15px; font-weight: 600; color: var(--accent); }
+.office-howto.is-folded[open] > summary em { visibility: hidden; }
+.office-howto.is-folded ol { margin-top: 4px; }
+.office-howto.is-folded .office-buttons { margin-top: 14px; }
+#broker-panel .team-agent-name { font-size: 16px; }
+#broker-panel .team-agent .dim, #broker-panel .badge { font-size: 14px; }

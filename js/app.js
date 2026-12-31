@@ -1737,7 +1737,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     const starred = (cloudSavedListings.length ? cloudSavedListings : listings.filter(l => lsFav(l.id))).map(l => Object.assign({ listingId: l.id }, l));
     const saved = starred.concat((state.portalSaved || []).filter(x => !starred.some(l => l.id === (x.listingId || x.id))));
     return '<div class="office-clients office-narrow office-home">' + homePaint().mine({
-      seller: roleIs("seller"), contact: officeContact(), looking: myListLoading,
+      guide: howtoCard(), seller: roleIs("seller"), contact: officeContact(), looking: myListLoading,
       units: HOME.mineOnly(state.presellUnits, currentUser.id, currentUser.email).map(u => {
         const p = psProject(u.project_id) || {};
         return { title: (p.name || "Pre-selling unit") + ", unit " + [u.tower, u.unit_no].filter(Boolean).join("\u2011"), side: C.num(u.price, 0) > 0 ? C.money(u.price) : "", sub: [u.unit_type, p.location, u.reserved_at ? "since " + pmsShortDay(u.reserved_at) : ""].filter(Boolean).join(", "), flag: HOME.unitWords(u.status), open: p.id ? "unit|" + p.id + "|" + u.id : "" };
@@ -3616,6 +3616,29 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     window.addEventListener("afterprint", () => el.remove(), { once: true });
     window.print();
   }
+  /* How this works: three plain steps on each role's first page, until the person closes the card.
+   * Closing is kept on the device for that account and role; My account brings the card back. */
+  const HOWTO = {
+    "super-admin": ["How this works, in three steps", [["Start with Today", "It lists what is late, what to do today and what is coming. Open the first one."], ["Add what comes in", "The Add button on top takes a lead, a listing, a sale or a rent payment."], ["Let people in", "Anyone who asks for an account waits in Office, People, until you say yes.", "page|people", "Open People"]]],
+    broker: ["How this works, in three steps", [["Start with Today", "It lists what is late, what to do today and what is coming. Open the first one."], ["Add what comes in", "The Add button on top takes a lead, a listing, a sale or a rent payment."], ["Make your public page", "Visitors read about you and message you there. It takes about ten minutes.", "page|website", "Open My page"]]],
+    agent: ["How this works, in three steps", [["Start with Today", "It lists who to call and what is late. Open the first one."], ["Work your leads", "Call, write what was said and set the next follow-up. Each lead shows its next step.", "page|leads", "Open Leads"], ["Make your public page", "Visitors read about you and message you there. It takes about ten minutes.", "page|website", "Open My page"]]],
+    buyer: ["How this works, in three steps", [["Look at homes and lots", "Pick a town and a price that fit you.", "page|listings", "See homes and lots"], ["Save the ones you like", "Press Save for later on a home. It stays here in My list."], ["Ask about one", "Press Ask about it on a home. Our office answers by phone or email, and the answer shows here."]]],
+    seller: ["How selling with us works", [["Tell us about your property", "Call or email us from this page. We visit, check the papers and agree on a price with you."], ["We list it and bring buyers", "Your property goes on our website. We tell you about each viewing and each offer."], ["You can look around too", "Homes and lots shows what is for sale now and at what price.", "page|listings", "See homes and lots"]]],
+    owner: ["How this page works", [["See your money first", "The first boxes show what came in this month and what is late."], ["See each tenant", "Your tenants shows who is paid up and who owes, and until when the lease runs."], ["Keep a copy", "Monthly statement gives you one page to print or save for your records."]]],
+    tenant: ["How this page works", [["See what you owe", "The first box shows the amount and the day it is due."], ["Send your receipt", "After you pay, press I paid, send the receipt. The office checks it and confirms."], ["Ask for a repair", "Press Ask for a repair and say what is broken. You see here when it is being fixed."]]]
+  };
+  function howtoKey() { return "esrealty_howto_" + String((currentUser && (currentUser.id || currentUser.email)) || "") + "_" + userRole(); }
+  function howtoHidden() { try { return localStorage.getItem(howtoKey()) === "1"; } catch (e) { return false; } }
+  function howtoSet(hidden) { try { if (hidden) localStorage.setItem(howtoKey(), "1"); else localStorage.removeItem(howtoKey()); } catch (e) { /* private window: the card just stays */ } }
+  /* folded: one line that opens, for Today, where the first thing to do must stay on the first screen. */
+  function howtoCard(folded) {
+    const g = currentUser ? HOWTO[userRole()] : null;
+    if (!g || howtoHidden()) return "";
+    const steps = "<ol>" + g[1].map((x, i) => "<li><i aria-hidden=\"true\">" + (i + 1) + "</i><div><b>" + esc(x[0]) + "</b><span>" + esc(x[1]) + "</span>" + (x[2] ? '<button type="button" class="office-more" data-office-open="' + esc(x[2]) + '">' + esc(x[3]) + "</button>" : "") + "</div></li>").join("") + "</ol>";
+    const hide = '<button type="button" class="btn btn-ghost" data-howto-close>Got it, hide this</button>';
+    if (folded) return '<details class="office-howto is-folded" data-howto><summary><b>New here? ' + esc(g[0]) + "</b><em>Show</em></summary>" + steps + '<div class="office-buttons">' + hide + "</div></details>";
+    return '<section class="office-howto" data-howto aria-label="' + esc(g[0]) + '"><div class="office-howto-head"><h2>' + esc(g[0]) + "</h2>" + hide + "</div>" + steps + "</section>";
+  }
   function renderOfficeToday() {
     officeLoad();
     const date = new Date().toLocaleDateString("en-PH", { weekday: "long", month: "long", day: "numeric" });
@@ -3624,7 +3647,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     const B = boardPaint(), d = waiting || gone.length ? null : boardData(), charts = d ? B.todayCards(d) : "", who = String((currentUser && (currentUser.id || currentUser.email)) || "demo"), arriving = !!d && boardArrived !== who;
     // The board arrives once after signing in, not each time the page is drawn.
     if (arriving) { boardArrived = who; setTimeout(() => { const el = $(".office-today.is-arriving"); if (el) el.classList.remove("is-arriving"); }, 2200); }
-    return officePaint().today(officeTasks(), [], { date: date, note: officeOrdersNote, waiting: waiting, arriving: arriving, adds: officeAddItems(), missing: gone.length ? SYNC.trouble(gone) + " Press Try again on top." : "",
+    return officePaint().today(officeTasks(), [], { date: date, guide: howtoCard(true), note: officeOrdersNote, waiting: waiting, arriving: arriving, adds: officeAddItems(), missing: gone.length ? SYNC.trouble(gone) + " Press Try again on top." : "",
       board: { deck: o => B.deck(d, Object.assign(o, { look: boardLook(), lookSwitch: state.theme !== "dark" })), cards: charts && charts + (OFFICE.pageById(OFFICE.menuFor(officeMay, userRole()), "results") ? '<button type="button" class="office-more" data-office-open="page|results">See all reports</button>' : "") } });
   }
   /* The lists that live on the server: accounts, inquiries and report orders. Fetched when Today
@@ -3805,6 +3828,8 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       if (boardClick(t)) return;
       const open = t.closest("[data-office-open]");
       if (open) { closeOfficeFind(); officeOpen(open.getAttribute("data-office-open")); return; }
+      if (e.target.closest("[data-howto-close]")) { howtoSet(true); const card = e.target.closest("[data-howto]"); if (card) card.remove(); toast("Hidden. My account brings it back."); return; }
+      if (e.target.closest("[data-howto-show]")) { howtoSet(false); officeGo(OFFICE.menuFor(officeMay, userRole())[0].pages[0].id); return; }
       const more = t.closest("[data-office-more]");
       if (more) { const g = more.closest(".office-group"); officeOpenGroups[g.dataset.level] = true; showOfficeGroups(); const first = g.querySelector(".office-task-extra button"); if (first) first.focus({ preventScroll: true }); }
     });
@@ -3828,7 +3853,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       const meta = inquiryMeta(x.id), listing = (state.listings || []).find(y => y.id === x.listingId);
       const lead = (state.leads || []).find(y => y.id === x.crmLeadId || (meta.leadRef && y.ref === meta.leadRef));
       const done = (meta.status || x.status) === "converted" || meta.leadRef || x.crmLeadId;
-      return { id: x.id, name: x.full_name || "No name left", when: officeWhen(x.created_at), about: "About " + (inquiryTitle(x) || "a listing"), message: x.message || "", phone: phNormalizeMobile(x.phone), tel: leadTel(x), email: x.email || "", done: done ? "In Leads" + (lead && lead.ref ? ", " + lead.ref : "") : "", leadId: lead && leadScope().indexOf(lead) >= 0 ? lead.id : "" };
+      return { id: x.id, name: x.full_name || "No name left", when: officeWhen(x.created_at), about: "About " + (inquiryTitle(x) || "a listing"), message: x.message || "", phone: phSay(x.phone), tel: leadTel(x), email: x.email || "", done: done ? "In Leads" + (lead && lead.ref ? ", " + lead.ref : "") : "", leadId: lead && leadScope().indexOf(lead) >= 0 ? lead.id : "" };
     });
     return '<div class="hero"><div><h1>Inquiries</h1><p>Questions people sent from a listing. Make each one a lead so nobody is forgotten.</p></div></div><div class="office-clients office-narrow">' + clientsPaint().inquiries(rows) + "</div>";
   }
@@ -8248,7 +8273,7 @@ premise: "Fee Simple / As Improved",
   const PMS_NEW = {
     properties: ["property", "Property"], units: ["unit", "Unit"], owners: ["owner", "Owner"],
     tenants: ["tenant", "Tenant"], leases: ["lease", "Lease"], payments: ["payment", "Payment"],
-    maintenance: ["maintenance", "Work Order"], expenses: ["expense", "Expense"], documents: ["document", "Document"]
+    maintenance: ["maintenance", "Repair"], expenses: ["expense", "Expense"], documents: ["document", "Document"]
   };
   const PROPERTY_TYPES = ["Residential", "Commercial", "Land"];
   const PROPERTY_STATUSES = [
@@ -8436,6 +8461,7 @@ premise: "Fee Simple / As Improved",
     if (ex && keys.indexOf(ex) < 0) keys.push(ex);
     return keys.map(k => [k, PL().monthLabel(k)]);
   }
+  function pmsDayWords(iso) { const d = /^\d{4}-\d{2}-\d{2}/.test(String(iso || "")) ? pmsDateObj(String(iso).slice(0, 10)) : null; return d && !isNaN(d) ? pmsDispDate(d) : "\u2014"; }
   function pmsDispDate(d) { return d.toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" }); }
   function pmsDueDay(lease) { return PL().dueDay(lease); }
   function pmsLeaseDueInfo(l) {
@@ -8531,10 +8557,10 @@ premise: "Fee Simple / As Improved",
     const others = [["property", "Property"], ["unit", "Unit"], ["owner", "Owner"], ["tenant", "Tenant"], ["lease", "Lease"], ["payment", "Payment"], ["maintenance", "Repair"], ["expense", "Expense"], ["document", "Paper"]].filter(x => !add || x[0] !== add[0]);
     let html = '<div class="office-clients office-money"><div class="hero"><div><h1>Property Management</h1><p class="pms-hero-sub">' + (userRole() === "broker" && pmsBooks ? "Your own rentals, owners and tenants. Only you can see them." : "Who pays rent, who lives where and what needs fixing.") + '</p></div><div class="actions">' +
       (can && any && add ? '<button class="btn btn-ghost" data-pms-new="' + add[0] + '">' + icon("plus", 15) + " " + add[1] + "</button>" : "") +
-      moreActions((can ? '<b class="office-menu-head">Add</b>' + others.map(x => '<button class="btn btn-ghost" data-pms-new="' + x[0] + '">' + icon("plus", 15) + " " + x[1] + "</button>").join("") : "") +
+      moreActions((can ? '<b class="office-menu-head">Add</b><button class="btn btn-ghost" data-pms-guide>' + icon("plus", 15) + " A rental, step by step</button>" + others.map(x => '<button class="btn btn-ghost" data-pms-new="' + x[0] + '">' + icon("plus", 15) + " " + x[1] + "</button>").join("") : "") +
         '<b class="office-menu-head">See all as a table</b>' + PMS_TABS.map(t => '<button class="btn btn-ghost" data-pmtab="' + t[0] + '">' + icon("layers", 15) + " " + t[1] + "</button>").join("")) + "</div></div>";
     html += pmsBookBar();
-    if (!any) return html + clientsPaint().empty("No rentals yet", can ? "Add the building or house first. Then its units, the tenant and the lease." : "There is nothing here yet.", can ? '<button type="button" class="btn btn-primary" data-pms-new="property">' + icon("plus", 15) + " Add a property</button>" : "") + "</div>";
+    if (!any) return html + clientsPaint().empty("No rentals yet", can ? "Five short steps: the owner, the building or house, the unit, the tenant, then the rent and the dates." : "There is nothing here yet.", can ? '<button type="button" class="btn btn-primary" data-pms-guide>' + icon("plus", 15) + ' Add a rental</button><button type="button" class="btn btn-ghost" data-pms-new="property">' + icon("plus", 15) + " Add a property only</button>" : "") + "</div>";
     html += '<div class="office-shows" role="group" aria-label="Parts of Rentals">' + PMS_PAGES.map(t => '<button type="button" class="office-show' + (tab === t[0] ? " active" : "") + '" data-pmtab="' + t[0] + '" aria-pressed="' + (tab === t[0]) + '">' + t[1] + (n[t[0]] ? " <span>" + n[t[0]] + "</span>" : "") + "</button>").join("") + "</div>";
     if (table) html += '<h2 class="office-table-title">' + esc(table[1]) + "</h2>";
     return html + renderPMSList() + "</div>";
@@ -8602,7 +8628,7 @@ premise: "Fee Simple / As Improved",
   function pmsBack(words) { return '<button type="button" class="btn btn-ghost office-back" data-pms-back>' + icon("back", 16) + " " + words + "</button>"; }
   function pmsEditBtn(kind, id, words) { return pmsCan("manage") ? '<button type="button" class="btn btn-ghost" data-pms-edit="' + esc(kind + ":" + id) + '">' + icon("edit", 15) + " " + words + "</button>" : ""; }
   function pmsArchiveBtn(kind, id, words) { return pmsCan("manage") ? '<button type="button" class="btn btn-ghost" data-pms-archive="' + esc(kind + ":" + id) + '">' + icon("archive", 15) + " " + words + "</button>" : ""; }
-  function pmsCall(phone) { const d = phone ? phNormalizeMobile(phone) : ""; return d ? '<a href="tel:' + esc(d.replace(/[^\d+]/g, "")) + '">' + esc(d) + "</a>" : ""; }
+  function pmsCall(phone) { const d = phone ? phNormalizeMobile(phone) : ""; return d ? '<a href="tel:' + esc(d.replace(/[^\d+]/g, "")) + '">' + esc(phSay(d)) + "</a>" : ""; }
   function pmsBills(rows, can) {
     return '<ul class="office-bills">' + rows.map(p => '<li><div><b>' + esc(pmsPaymentFor(p) || "Rent") + "</b><span" + (p.status === "overdue" ? ' class="late"' : "") + ">" + esc(p.status === "overdue" ? pmsOverdueText(p.date).replace(/^./, c => c.toUpperCase()) : "Due " + pmsShortDay(p.date)) + "</span></div><b>" + C.money(p.amount) + "</b>" +
       (can ? '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-pms-markpaid="' + esc(p.lease_id) + "|" + esc(p.month || "") + "|" + esc(String(p.amount || 0)) + "|" + esc(p.charge_id || "") + '" aria-label="' + esc((pmsPaymentFor(p) || "Rent") + " is paid") + '">' + icon("check", 15) + " It is paid</button></div>" : "") + "</li>").join("") + "</ul>";
@@ -8860,7 +8886,7 @@ premise: "Fee Simple / As Improved",
     if (q) list = list.filter(t => (t.name + " " + t.email + " " + t.phone + " " + t.employment).toLowerCase().indexOf(q) !== -1);
     if (!list.length) return pmsEmpty("No tenants match", "Adjust your search or add a new tenant.");
     const canManage = pmsCan("manage");
-    let h = '<div class="table-wrap"><table class="data"><tr><th>Tenant</th><th>Contact</th><th>Employment</th><th class="num">Active Leases</th><th class="num">Outstanding</th>' + (canManage ? "<th>Actions</th>" : "") + '</tr>';
+    let h = '<div class="table-wrap"><table class="data"><tr><th>Tenant</th><th>Contact</th><th>Employment</th><th class="num">Leases now</th><th class="num">Still owed</th>' + (canManage ? "<th>Actions</th>" : "") + '</tr>';
     list.forEach(t => {
       const leases = pmsActiveLeases().filter(l => l.tenant_id === t.id);
       const active = leases.filter(l => pmsLeaseLive(l));
@@ -9018,7 +9044,7 @@ premise: "Fee Simple / As Improved",
     if (q) list = list.filter(m => (m.title + " " + m.vendor + " " + m.category + " " + pmsPropertyTitle(m.property_id) + " " + pmsUnitName(m.unit_id)).toLowerCase().indexOf(q) !== -1);
     if (!list.length) return pmsEmpty("No work orders match", "Adjust your filters or create a work order.");
     const canManage = pmsCan("manage");
-    let h = '<div class="table-wrap"><table class="data"><tr><th>Date</th><th>Work Order</th><th>Property / Unit</th><th>Priority</th><th>Status</th><th class="num">Cost</th>' + (canManage ? "<th>Actions</th>" : "") + '</tr>';
+    let h = '<div class="table-wrap"><table class="data"><tr><th>Date</th><th>Repair</th><th>Property / Unit</th><th>Priority</th><th>Status</th><th class="num">Cost</th>' + (canManage ? "<th>Actions</th>" : "") + '</tr>';
     list.forEach(m => {
       const sc = MAINT_STATUSES.find(x => x.value === m.status);
       const pc = MAINT_PRIORITIES.find(x => x[0] === m.priority);
@@ -9116,7 +9142,7 @@ premise: "Fee Simple / As Improved",
     const escCsv = v => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
     let rows;
     if (kind === "occupancy") {
-      rows = [["Property", "Units", "Occupied", "Vacant", "Occupancy %"]];
+      rows = [["Property", "Units", "Rented", "Empty", "Rented out %"]];
       pmsActiveProperties().forEach(p => {
         const u = pmsActiveUnits().filter(x => x.property_id === p.id);
         const oc = u.filter(x => pmsUnitTenantCount(x.id) > 0).length;
@@ -9145,7 +9171,7 @@ premise: "Fee Simple / As Improved",
         rows.push([String(p.date || "").slice(0, 10), pmsPaymentFor(p), pmsPropertyTitle(p.property_id), pmsUnitName(p.unit_id), pmsTenantName(p.tenant_id), C.num(p.amount, 0), w, w > 0 ? (p.form2307 ? "Yes" : "No") : "", p.method || "", sc ? sc.label : (p.status || ""), p.notes || "", p.receipt_no || "", p.reference || ""]);
       });
     } else {
-      rows = [["Property", "Monthly Rent", "Collected", "Arrears", "Expenses", "Finished repairs", "Net"]];
+      rows = [["Property", "Monthly Rent", "Collected", "Late rent", "Expenses", "Finished repairs", "Left"]];
       pmsActiveProperties().forEach(p => {
         const monthly = pmsActiveLeases().filter(l => l.property_id === p.id && pmsLeaseLive(l) && l.rent_type !== "lease").reduce((s, l) => s + C.num(l.rent, 0), 0);
         const m = pmsMoneyFor([p.id]);
@@ -9336,11 +9362,11 @@ premise: "Fee Simple / As Improved",
     const now = leases.filter(l => { const s = pmsAutoStatus(l); return (s !== "expired" && s !== "terminated") || pmsOwedBills(l).length; }), past = leases.filter(l => now.indexOf(l) < 0);
     const dates = l => [pmsShortDay(l.start), pmsShortDay(l.end)].filter(Boolean).join(" to ");
     return '<div class="office-clients office-narrow office-home">' + homePaint().tenant({
-      contact: officeContact(), payments: pmsPaymentRows(payments),
+      guide: howtoCard(), contact: officeContact(), payments: pmsPaymentRows(payments),
       leases: now.map((l, i) => {
         const sent = payments.filter(p => p.lease_id === l.id && p.status === "submitted").reduce((t, p) => t + C.num(p.amount, 0), 0);
         const home = pms().properties.find(p => p.id === l.property_id) || {}, landlord = pms().owners.find(o => o.id === home.owner_id) || pms().owners.find(o => o.id === l.owner_id);
-        return { id: l.id, place: pmsPlace(l), words: pmsRentSays(l), sent: sent ? C.money(sent) : "", send: !!self, main: i === 0,
+        return { id: l.id, place: pmsPlace(l), words: pmsRentSays(l), sent: sent ? C.money(sent) : "", send: !!self, main: i === 0, pay: String(l.pay_how || "").trim(),
           bills: pmsOwedBills(l).map(b => ({ name: b.name, due: b.day ? pmsShortDay(b.day) : "", amount: C.money(b.amount) })),
           facts: clientsPaint().facts([["Rent", C.money(l.rent) + (l.rent_type === "lease" ? " for the whole lease" : " a month, due on day " + PL().dueDay(l))], ["Your lease", esc(dates(l))], ["Landlord", landlord ? esc(landlord.name) : ""]]) };
       }),
@@ -9365,7 +9391,7 @@ premise: "Fee Simple / As Improved",
     const money = pmsMoneyFor(propIds), due = pmsLateOwed(leases), behind = leases.filter(l => pmsLateOwed([l]) > 0).length, used = units.filter(u => pmsUnitTenantCount(u.id) > 0).length;
     const month = pmsPaySum(payments.filter(p => String(p.date || "").slice(0, 7) === pmsToday().slice(0, 7)), ["paid"]), open = m => HOME.repairOpen(m.status), bank = mine.find(o => o.bank), acct = String((bank || {}).account_number || "");
     const tenants = leases.filter(l => pmsLeaseLive(l) || pmsLeaseArrears(l) > 0 || pmsAutoStatus(l) === "upcoming").sort((a, b) => pmsLateOwed([b]) - pmsLateOwed([a]));
-    return '<div class="office-clients office-narrow office-home">' + homePaint().owner({
+    return '<div class="office-clients office-narrow office-home">' + homePaint().owner({ guide: howtoCard(),
       folds: leadFolds, contact: officeContact(), paidTo: bank ? bank.bank + (acct ? ", account ending in " + acct.slice(-4) : "") : "",
       words: HOME.ownerWords({ month: month > 0 ? C.money(month) : "", late: behind, empty: units.length - used, repairs: repairs.filter(open).length }),
       figures: recordsPaint().figures([["Came in this month", C.money(month), C.money(money.collected) + " in all"], ["Late", C.money(due), behind ? RECORDS.plural(behind, "tenant") : "Nobody is late", due > 0], ["Rented out", used + " of " + units.length, RECORDS.plural(units.length, "unit")], ["Left after spending", C.money(money.net), C.money(money.spent) + " spent in all", money.net < 0]]),
@@ -9405,6 +9431,75 @@ premise: "Fee Simple / As Improved",
   }
   function closePmsModal() { const m = $("#pms-modal"); if (m) m.remove(); }
 
+  /* Add a rental, step by step. The same forms as always, opened one after the other with the
+   * last answer already picked, so nobody has to know that the owner comes before the property
+   * and the unit before the lease. Each form saves the way it always did. */
+  let pmsGuide = null;
+  const PMS_GUIDE = { owner: ["owners", "Owner"], property: ["properties", "Property"], unit: ["units", "Unit"], tenant: ["tenants", "Tenant"], lease: ["leases", "Lease"] };
+  function pmsGuideStart() {
+    if (!pmsCan("manage")) { toast("You don't have permission to manage records", "err"); return; }
+    const props = pmsActiveProperties(), owners = pmsActiveOwners(), tenants = pmsActiveTenants();
+    if (!props.length && !owners.length && !tenants.length) { pmsGuide = { steps: ["owner", "property", "unit", "tenant", "lease"], at: 0, ids: {} }; pmsGuideOpen(); return; }
+    const body = '<p class="office-guide-say col-full">Pick what is already in your records. You type in the rest on the next screens.</p>' +
+      pmsField("The building or house", pmsSel("pms-guide-prop", [["", "A new one"]].concat(props.map(p => [p.id, p.title])), ""), "", true) +
+      '<div class="field col-full" id="pms-guide-owner-wrap"><label for="pms-guide-owner">Who owns it</label>' + pmsSel("pms-guide-owner", [["", "A new owner"]].concat(owners.map(o => [o.id, o.name])), "") + "</div>" +
+      '<div class="field col-full hidden" id="pms-guide-unit-wrap"><label for="pms-guide-unit">The unit to rent out</label><select class="input" id="pms-guide-unit"></select></div>' +
+      pmsField("Who rents it", pmsSel("pms-guide-tenant", [["", "A new tenant"]].concat(tenants.map(t => [t.id, t.name])), ""), "", true);
+    pmsModal("Add a rental", body, "guide");
+    const m = $("#pms-modal"), sv = m.querySelector("[data-pms-save]");
+    sv.textContent = "Start";
+    const prop = m.querySelector("#pms-guide-prop"), fill = () => {
+      const id = prop.value, free = pmsActiveUnits().filter(u => u.property_id === id && pmsUnitTenantCount(u.id) < pmsUnitCapacity(u));
+      m.querySelector("#pms-guide-owner-wrap").classList.toggle("hidden", !!id);
+      m.querySelector("#pms-guide-unit-wrap").classList.toggle("hidden", !id);
+      m.querySelector("#pms-guide-unit").innerHTML = '<option value="">A new unit</option>' + free.map(u => '<option value="' + esc(u.id) + '">' + esc(pmsUnitName(u.id)) + " (empty)</option>").join("");
+    };
+    prop.addEventListener("change", fill); fill();
+  }
+  function pmsGuideBegin() {
+    const v = id => ($("#" + id) || {}).value || "", prop = v("pms-guide-prop"), home = pms().properties.find(p => p.id === prop);
+    const ids = { property: prop, owner: home ? home.owner_id || "" : v("pms-guide-owner"), unit: prop ? v("pms-guide-unit") : "", tenant: v("pms-guide-tenant") };
+    const steps = ["owner", "property", "unit", "tenant"].filter(k => !ids[k] && !(k === "owner" && prop)).concat("lease");
+    pmsGuide = { steps: steps, at: 0, ids: ids };
+    pmsGuideOpen();
+  }
+  function pmsGuideOpen() {
+    const g = pmsGuide, kind = g && g.steps[g.at];
+    if (!kind) { pmsGuide = null; return; }
+    openPmsEditor(kind);
+    const m = $("#pms-modal");
+    if (!m || !m.querySelector('[data-pms-save="' + kind + '"]')) { pmsGuide = null; return; }
+    m.setAttribute("data-guide", kind);
+    const set = (sel, id) => { const el = m.querySelector(sel); if (el && id && Array.from(el.options).some(o => o.value === id && !o.disabled)) { el.value = id; el.dispatchEvent(new Event("change", { bubbles: true })); } };
+    if (kind === "property") set("#pms-prop-owner", g.ids.owner);
+    if (kind === "unit") set("#pms-unit-prop", g.ids.property);
+    if (kind === "tenant") set("#pms-ten-owner", g.ids.owner);
+    if (kind === "lease") { set("#pms-lease-unit", g.ids.unit); set("#pms-lease-tenant", g.ids.tenant); }
+    const last = g.at === g.steps.length - 1, head = m.querySelector(".modal-head h3");
+    head.textContent = "Add a rental, step " + (g.at + 1) + " of " + g.steps.length;
+    m.querySelector(".modal-body").insertAdjacentHTML("afterbegin", '<ol class="office-steps office-guide-steps col-full" aria-label="Steps">' + g.steps.map((k, i) =>
+      '<li class="' + (i < g.at ? "is-done" : i === g.at ? "is-now" : "") + '"' + (i === g.at ? ' aria-current="step"' : "") + "><i>" + (i < g.at ? icon("check", 14) : i + 1) + "</i>" + PMS_GUIDE[k][1] + "</li>").join("") + "</ol>");
+    if (!last) m.querySelector("[data-pms-save]").innerHTML = icon("check", 15) + " Save and go on";
+    m.querySelector("[data-pms-cancel]:not(.icon-btn)").textContent = g.at ? "Stop here" : "Cancel";
+  }
+  /* Runs after a form's own save. The form closes only when it saved, so a form still open means a mistake to fix. */
+  function pmsGuideSaved(kind, store, had) {
+    const g = pmsGuide;
+    if (!g || g.steps[g.at] !== kind || $("#pms-modal") || store.length <= had) return;
+    g.ids[kind] = store[0].id;
+    g.at++;
+    if (g.at >= g.steps.length) {
+      pmsGuide = null; state.pmsTab = "rent"; save(); render();
+      toast("The rental is set up. Its rent shows here each month.");
+      return;
+    }
+    // A new login's password may be on screen: the next form waits until it is closed.
+    let tries = 0;
+    const busy = () => Array.from(document.querySelectorAll(".modal-overlay")).some(x => x.getClientRects().length);
+    const go = () => { if (busy() && tries++ < 600) return setTimeout(go, 300); if (pmsGuide === g) pmsGuideOpen(); };
+    go();
+  }
+
   function pmsPrintModal(title, body) {
     closePmsModal();
     const ov = document.createElement("div");
@@ -9427,17 +9522,17 @@ premise: "Fee Simple / As Improved",
     const pays = pmsActivePayments().filter(x => x.lease_id === l.id).slice().sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
     const payRows = pays.map(pay => {
       const sc = PAYMENT_STATUSES.find(x => x.value === pay.status);
-      return '<tr><td class="num">' + esc(String(pay.date || "—").slice(0, 10)) + '</td><td>' + esc(pmsPaymentFor(pay) || "—") + '</td><td class="num">' + C.money(pay.amount) + '</td><td>' + esc(pay.method || "—") + '</td><td>' + pmsStatusBadge(sc, sc ? sc.label : (pay.status || "—")) + '</td><td>' + esc(pay.notes || "—") + '</td></tr>';
+      return '<tr><td class="num">' + esc(pmsDayWords(pay.date)) + '</td><td>' + esc(pmsPaymentFor(pay) || "—") + '</td><td class="num">' + C.money(pay.amount) + '</td><td>' + esc(pay.method || "—") + '</td><td>' + pmsStatusBadge(sc, sc ? sc.label : (pay.status || "—")) + '</td><td>' + esc(pay.notes || "—") + '</td></tr>';
     }).join("");
     const body = '<div class="print-root" id="pms-print-root">' +
-      '<div class="print-brand"><h1>Tenant Payable Statement</h1><div class="dim tiny">Generated ' + esc(pmsDispDate(new Date())) + '</div></div>' +
+      '<div class="print-brand"><h1>Rent statement</h1><div class="dim tiny">Generated ' + esc(pmsDispDate(new Date())) + '</div></div>' +
       '<div class="print-meta">' +
       '<div><b>Tenant:</b> ' + esc(pmsTenantName(l.tenant_id)) + '</div>' +
       '<div><b>Property / Unit:</b> ' + esc(pmsPropertyTitle(l.property_id)) + ' · ' + esc(pmsUnitName(l.unit_id)) + '</div>' +
-      '<div><b>Term:</b> ' + esc(String(l.start || "").slice(0, 10)) + ' → ' + esc(String(l.end || "").slice(0, 10)) + '</div>' +
+      '<div><b>Lease:</b> ' + esc([l.start, l.end].map(x => { const d = pmsDateObj(String(x || "").slice(0, 10)); return d && !isNaN(d) ? pmsDispDate(d) : ""; }).filter(Boolean).join(" to ")) + '</div>' +
       '<div><b>Rent:</b> ' + (l.rent_type === "lease" ? "lease · total " + C.money(l.rent) : C.money(l.rent) + " / month") + ' · due on day ' + pmsDueDay(l) + '</div>' +
       '</div>' +
-      '<h3>Payment Schedule</h3>' +
+      '<h3>What is due, and when</h3>' +
       '<table class="print-sched"><tr><th>Period</th><th>Due Date</th><th class="num">Amount</th><th>Status</th></tr>' + rows + '</table>' +
       (function () {
         const cs = pmsLeaseCharges(l);
@@ -9446,7 +9541,7 @@ premise: "Fee Simple / As Improved",
         return '<h3>Charges</h3><table class="print-sched"><tr><th>Charge</th><th>Due Date</th><th class="num">Amount</th><th class="num">Paid</th><th>Status</th></tr>' +
           cs.map(c => '<tr><td>' + esc(c.label) + '</td><td class="num">' + esc(c.due ? pmsDispDate(pmsDateObj(c.due)) : "\u2014") + '</td><td class="num">' + C.money(c.amount) + '</td><td class="num">' + C.money(c.paid) + '</td><td>' + sname[c.status] + '</td></tr>').join("") + '</table>';
       })() +
-      '<h3>Payments Recorded</h3>' +
+      '<h3>What was paid</h3>' +
       '<table class="print-pays"><tr><th>Date</th><th>Period</th><th class="num">Amount</th><th>Method</th><th>Status</th><th>Notes</th></tr>' + (payRows || '<tr><td colspan="6">No payments recorded</td></tr>') + '</table>' +
       // Owed to date and the rest of the term are separate: an up-to-date
       // tenant used to see the whole remaining term as their "balance".
@@ -9455,7 +9550,7 @@ premise: "Fee Simple / As Improved",
       (p.credit > 0 ? '<p class="dim tiny">Advance credit not yet applied: ' + C.money(p.credit) + '</p>' : "") +
       '<div class="print-foot"><span>Prepared by SEA ESTATES · Property Management System</span></div>' +
       '</div>';
-    pmsPrintModal("Tenant Payable — " + pmsTenantName(l.tenant_id), body);
+    pmsPrintModal("Rent statement, " + pmsTenantName(l.tenant_id), body);
   }
 
   /* Utilities and other charges on a lease: water, electricity, dues... Each
@@ -9671,7 +9766,7 @@ premise: "Fee Simple / As Improved",
 
     const payRows = pays.map(pay => {
       const psc2 = PAYMENT_STATUSES.find(x => x.value === pay.status);
-      return '<tr><td class="num">' + esc(String(pay.date || "—").slice(0, 10)) + '</td><td>' + esc(pmsPaymentFor(pay) || "—") + '</td><td>' + esc(pmsTenantName(pay.tenant_id)) + '</td><td class="num">' + C.money(pay.amount) + '</td><td>' + esc(pay.method || "—") + '</td><td>' + pmsStatusBadge(psc2, psc2 ? psc2.label : (pay.status || "—")) + '</td><td>' + esc(pay.notes || "—") + '</td></tr>';
+      return '<tr><td class="num">' + esc(pmsDayWords(pay.date)) + '</td><td>' + esc(pmsPaymentFor(pay) || "—") + '</td><td>' + esc(pmsTenantName(pay.tenant_id)) + '</td><td class="num">' + C.money(pay.amount) + '</td><td>' + esc(pay.method || "—") + '</td><td>' + pmsStatusBadge(psc2, psc2 ? psc2.label : (pay.status || "—")) + '</td><td>' + esc(pay.notes || "—") + '</td></tr>';
     }).join("");
 
     const loc = [p.address, p.barangay, p.city, p.province].filter(Boolean).join(", ");
@@ -9685,7 +9780,7 @@ premise: "Fee Simple / As Improved",
       (p.amenities && p.amenities.length ? '<div><b>Amenities:</b> ' + esc(p.amenities.join(", ")) + '</div>' : "") +
       '</div>' +
       '<h3>Overview</h3>' +
-      '<table class="print-sum"><tr><th>Units</th><th>Occupied</th><th>Occupancy</th><th>Monthly Rent</th><th>Collected</th><th>Arrears</th><th>Spending</th><th>Net</th></tr>' +
+      '<table class="print-sum"><tr><th>Units</th><th>Rented</th><th>Rented out</th><th>Monthly Rent</th><th>Collected</th><th>Late rent</th><th>Spending</th><th>Left</th></tr>' +
       '<tr><td class="num">' + units.length + '</td><td class="num">' + occ + '</td><td class="num">' + occPct + '%</td><td class="num">' + C.money(monthly) + '</td><td class="num">' + C.money(paid) + '</td><td class="num">' + C.money(arr) + '</td><td class="num">' + C.money(totalExp) + '</td><td class="num"><b>' + C.money(money.net) + '</b></td></tr></table>' +
       '<h3>Units</h3>' +
       '<table class="print-sched"><tr><th>Unit</th><th class="num">Beds</th><th class="num">Size</th><th>Status</th><th>Tenants</th></tr>' + (unitRows || '<tr><td colspan="5">No units</td></tr>') + '</table>' +
@@ -9730,6 +9825,7 @@ premise: "Fee Simple / As Improved",
       pmsField("Amenities", pmsTxt("pms-prop-amen", (d.amenities || []).join(", "), "comma-separated"), "e.g. parking, pool, elevator.", true) +
       pmsField("Description", '<textarea class="input" id="pms-prop-desc" rows="3" placeholder="Notes about the property">' + esc(d.description || "") + '</textarea>', "", true);
     pmsModal(id ? "Edit the property" : "Add a property", body, "property", id);
+    foldFields($("#pms-modal"), [["More about it", "Selling price, amenities and notes", ["pms-prop-price", "pms-prop-amen", "pms-prop-desc"]]]);
   }
 
   function openUnitEditor(id) {
@@ -9819,6 +9915,7 @@ premise: "Fee Simple / As Improved",
       pmsField("Late fee is", pmsSel("pms-lease-latetype", [["fixed", "A peso amount (\u20B1)"], ["percent", "A percent of the month's rent"]], d.late_fee_type === "percent" ? "percent" : "fixed")) +
       pmsField("Grace days", pmsNum("pms-lease-grace", PL().graceDays(d)), "Days after the due day before a late fee applies (0\u201360).") +
       pmsField("Security deposit (\u20B1)", pmsNum("pms-lease-dep", d.deposit), "For covered residential units the Rent Control Act (RA 9653) allows at most two months' deposit and one month's advance.") +
+      pmsField("How the tenant pays", pmsTxt("pms-lease-payhow", id ? d.pay_how || "" : ((pmsActiveLeases().find(l => l.pay_how) || {}).pay_how || ""), "e.g. GCash 0917 123 4567, Maria Santos"), "The tenant sees this on their page and in your reminders.", true) +
       (id && C.num(d.deposit, 0) > 0 ? '<details class="col-full pms-dep-settle"' + (d.deposit_settled_on ? " open" : "") + '><summary>Deposit at move-out</summary><div class="pms-dep-grid">' +
         pmsField("Settled on", pmsDate("pms-lease-depdate", d.deposit_settled_on || "")) +
         pmsField("Returned to tenant (\u20B1)", pmsNum("pms-lease-depback", d.deposit_refund)) +
@@ -10000,14 +10097,16 @@ premise: "Fee Simple / As Improved",
     const overdue = p.date && String(p.date).slice(0, 10) < pmsToday();
     return "Hi " + (tenant.name || "") + ", this is a reminder from SEA ESTATES that your " + (p.charge_id ? pmsPaymentFor(p) + " bill of " + C.money(p.amount) : "rent of " + C.money(p.amount) + " for " + pmsMonthText(p.month)) + " (" + pmsPropertyTitle(lease.property_id) + ") " +
       (overdue ? "was due on " + pmsDispDate(pmsDateObj(String(p.date).slice(0, 10))) + " and is still unpaid" : "is due" + (p.date ? " on " + pmsDispDate(pmsDateObj(String(p.date).slice(0, 10))) : "")) +
-      ". If you have already paid, you can send the receipt from your My rent page. Thank you!";
+      "." + pmsPayHowSays(lease) + " If you have already paid, you can send the receipt from your My rent page. Thank you!";
   }
+  /* How this tenant pays, typed once on the lease: shown on the tenant's page and in every reminder. */
+  function pmsPayHowSays(l) { const how = String((l || {}).pay_how || "").trim(); return how ? " You can pay by " + how.replace(/[.\s]+$/, "") + "." : ""; }
   // Several late bills: one message with the whole amount, not only the oldest month.
   function pmsReminderAllText(l, owed) {
     const late = (owed || []).filter(p => p.status === "overdue"), t = pmsTenantOf(l);
     if (late.length < 2) return "";
     return "Hi " + (t.name || "") + ", this is a reminder from SEA ESTATES that " + C.money(late.reduce((s, p) => s + C.num(p.amount, 0), 0)) + " is unpaid for " + pmsPlace(l) + ": " + late.length + " bills, the oldest due on " +
-      pmsDispDate(pmsDateObj(String(late[0].date).slice(0, 10))) + ". If you have already paid, you can send the receipt from your My rent page. Thank you!";
+      pmsDispDate(pmsDateObj(String(late[0].date).slice(0, 10))) + "." + pmsPayHowSays(l) + " If you have already paid, you can send the receipt from your My rent page. Thank you!";
   }
   function pmsReminderLinks(p, all) {
     const lease = pms().leases.find(l => l.id === p.lease_id);
@@ -10178,6 +10277,13 @@ premise: "Fee Simple / As Improved",
   }
 
   function savePmsForm(kind) {
+    if (kind === "guide") return pmsGuideBegin();
+    const m = $("#pms-modal"), guided = pmsGuide && m && m.getAttribute("data-guide") === kind && PMS_GUIDE[kind];
+    if (!guided) return savePmsFormNow(kind);
+    const store = pms()[guided[0]], had = store.length;
+    return Promise.resolve(savePmsFormNow(kind)).then(() => pmsGuideSaved(kind, store, had));
+  }
+  function savePmsFormNow(kind) {
     if (!pmsCan("manage")) { toast("You don't have permission to manage Property Management records", "err"); return; }
     if (kind === "property") return savePropForm();
     if (kind === "unit") return saveUnitForm();
@@ -10788,6 +10894,7 @@ premise: "Fee Simple / As Improved",
       grace_days: Math.min(60, Math.max(0, Math.floor(C.num(($("#pms-lease-grace") || {}).value, 5)))),
       status: finalStatus,
       terminated_on: terminatedOn,
+      pay_how: (($("#pms-lease-payhow") || {}).value || "").trim().slice(0, 200),
       notes: $("#pms-lease-notes").value.trim()
     };
     if (data.late_fee_type === "percent" && data.late_fee > 100) { fieldInErr("pms-lease-late", "A percent can be 100 at most"); return; }
@@ -12233,7 +12340,13 @@ function vgMigrateLegacy(f) {
       if (ar) { const parts = ar.getAttribute("data-pms-archive").split(":"); archivePms(parts[0], parts[1]); return; }
       const sv = e.target.closest("[data-pms-save]");
       if (sv) { savePmsForm(sv.getAttribute("data-pms-save")); return; }
-      if (e.target.closest("[data-pms-cancel]")) { closePmsModal(); return; }
+      if (e.target.closest("[data-pms-cancel]")) {
+        const guided = pmsGuide && pmsGuide.at > 0 && $("#pms-modal") && $("#pms-modal").hasAttribute("data-guide");
+        closePmsModal();
+        if (guided) { pmsGuide = null; toast("Stopped. What you saved so far is kept. Add the rest from More."); }
+        return;
+      }
+      if (e.target.closest("[data-pms-guide]")) { pmsGuideStart(); return; }
     });
     document.addEventListener("input", e => {
       const t = e.target;
@@ -14133,12 +14246,12 @@ function vgMigrateLegacy(f) {
     let body = "";
     if (!(currentUser && currentUser.demo) && linkedBrokerStatus === "loading") body = '<div class="dim">Loading linked broker...</div>';
     else if (!(currentUser && currentUser.demo) && linkedBrokerStatus === "error") body = '<div class="notice-banner err">' + icon("shield", 14) + '<span>Could not load your linked broker. Ask the Super Admin to verify the account link.</span></div>';
-    else if (!broker) body = '<div class="empty"><div class="dim">No supervising broker is linked to this agent account.</div></div>';
+    else if (!broker) body = '<div class="empty"><div class="dim">No broker is joined to your account yet. Ask the office to join one.</div></div>';
     else body = '<div class="team-agent"><div class="lead-avatar">' + esc(leadInitials(broker.name)) + '</div>' +
       '<div class="grow"><div class="team-agent-name">' + esc(broker.name || "Linked broker") + '</div><div class="dim tiny">' + esc(broker.email || broker.agency || "Licensed Broker") + '</div></div>' +
       '<div class="team-agent-stats"><span class="badge blue">Licensed Broker</span>' + (broker.prc ? '<span class="badge">PRC ' + esc(broker.prc) + '</span>' : "") + '</div></div>';
-    return '<div class="card card-pad mb-24" id="broker-panel"><h3 class="mb-16">' + icon("shield", 15) + ' Linked broker</h3>' +
-      '<p class="dim tiny mb-16">Your supervising licensed broker for CRM leads and transactions.</p>' + body + '</div>';
+    return '<div class="card card-pad mb-24" id="broker-panel"><h3 class="mb-16">' + icon("shield", 15) + ' Your broker</h3>' +
+      '<p class="dim mb-16">The licensed broker you work under. They see the leads and sales you add.</p>' + body + '</div>';
   }
   /* ---- Leads: a list on the left, the picked lead on the right (js/office_clients.js draws it) ---- */
   const CLIENTS = window.ESREALTY_CLIENTS, RECORDS = window.ESREALTY_RECORDS;
@@ -14248,6 +14361,8 @@ function vgMigrateLegacy(f) {
     if (/^639\d{9}$/.test(d)) return "+" + d;
     return String(v || "").trim();
   }
+  /* A mobile number the way people read it aloud here: 0917 123 4567. Other numbers stay as typed. */
+  function phSay(v) { const m = /^\+63(9\d{2})(\d{3})(\d{4})$/.exec(phNormalizeMobile(v)); return m ? "0" + m[1] + " " + m[2] + " " + m[3] : String(v || "").trim(); }
   /* Email by hand through Gmail (owner decision 21 Oct: no email provider). Opens Gmail's
      "New message" in a new tab, written and addressed; the staff member checks it, attaches
      anything needed and presses Send from their own Gmail. A popup blocker falls back to the
@@ -14747,11 +14862,12 @@ function vgMigrateLegacy(f) {
     const other = l.possibleDuplicateOf ? (state.leads || []).find(x => x.id === l.possibleDuplicateOf) : null;
     if (!groups.length && !l.possibleDuplicateOf) return "";
     const peers = groups.length ? groups[0].filter(x => x.id !== l.id) : (other ? [other] : []);
-    const names = peers.map(x => esc(x.name || "a lead") + (x.ref ? " (" + esc(x.ref) + ")" : "")).join(", ");
+    // Three names are enough to recognise the person: a long row of them hid the lead itself.
+    const shown = peers.slice(0, 3), names = shown.map(x => esc(x.name || "a lead") + (x.ref ? " (" + esc(x.ref) + ")" : "")).join(", ") + (peers.length > 3 ? " and " + (peers.length - 3) + " more" : "");
     return '<div class="notice-banner warn mb-16" data-lead-dup-banner style="display:block"><p style="margin:0">' + icon("users", 14) + " <b>Possibly the same person as " +
       (names || "a lead you cannot see" + (l.possibleDuplicateRef ? " (" + esc(l.possibleDuplicateRef) + ")" : "")) + ".</b> Same phone number or email.</p>" +
       '<div class="row mt-8" style="gap:8px;flex-wrap:wrap">' +
-      peers.map(x => '<button type="button" class="btn btn-ghost btn-sm" data-lead-open="' + esc(x.id) + '">Open ' + esc(x.name || x.ref || "lead") + "</button>").join("") +
+      shown.map(x => '<button type="button" class="btn btn-ghost btn-sm" data-lead-open="' + esc(x.id) + '">Open ' + esc(x.name || x.ref || "lead") + "</button>").join("") +
       (can && groups.length ? '<button type="button" class="btn btn-primary btn-sm" data-lead-dups="' + esc(l.id) + '">Review and merge</button>' : "") +
       (!peers.length ? '<span class="dim tiny">Ask your broker: that lead is not in your list.</span>' : "") +
       "</div></div>";
@@ -19427,6 +19543,14 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       ["Towns you cover", (d.towns || []).length > 0], ["At least two contact buttons", Object.keys(c).length >= 2]
     ];
   }
+  /* Each line of "Ready for visitors" goes to the box it is about. */
+  const SITE_READY_AT = { "Photo": "#site-photo-file", "Pitch": "#site-pitch", "About you": "#site-bio", "Towns you cover": '[data-site-fold="towns"]', "At least two contact buttons": "#site-c-call" };
+  function siteReadyItems(ready) {
+    return ready.map(r => '<li class="' + (r[1] ? "is-done" : "") + '"><button type="button" data-site-go="' + esc(r[0]) + '">' + icon(r[1] ? "check" : "circle", 14) + " <span>" + esc(r[0]) + "</span>" + (r[1] ? "" : "<em>Add it</em>") + "</button></li>").join("");
+  }
+  function siteDay(iso) { const d = /^\d{4}-\d{2}-\d{2}/.test(String(iso || "")) ? pmsDateObj(String(iso).slice(0, 10)) : null; return d && !isNaN(d) ? d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : String(iso || ""); }
+  function siteMonth(ym) { const m = /^(\d{4})-(\d{2})$/.exec(String(ym || "")); return m ? new Date(+m[1], +m[2] - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" }) : String(ym || ""); }
+  function sitePicked(list, chosen) { const names = list.filter(x => (chosen || []).indexOf(x[0]) >= 0).map(x => x[1]); return names.length ? names.slice(0, 3).join(", ") + (names.length > 3 ? " and " + (names.length - 3) + " more" : "") : "None picked yet"; }
   function sitePreviewData() {
     const d = siteClean(siteDraft || {});
     return Object.assign({}, (siteData && siteData.preview) || {}, d);
@@ -19501,20 +19625,20 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   function siteNameCard(T, pv) {
     const lic = pv.licence;
     return '<div class="card card-pad"><h3>' + T.nameLicence + '</h3><p>' + esc(pv.name || "") + " · " + esc(pv.role_label || "") + "</p>" +
-      (lic ? '<p class="dim tiny">Licence no. ' + esc(lic.no) + ", valid until " + esc(lic.valid_until) + ". Checked by our office on " + esc(lic.checked_on) + ".</p>" : '<p class="dim tiny">Our office has not recorded your licence check yet.</p>') +
+      (lic ? '<p class="dim tiny">Licence no. ' + esc(lic.no) + ", valid until " + esc(siteDay(lic.valid_until)) + ". Checked by our office on " + esc(siteDay(lic.checked_on)) + ".</p>" : '<p class="dim tiny">Our office has not recorded your licence check yet.</p>') +
       '<p class="dim tiny">Your name and licence come from the licence check our office records. Ask a Super Admin to change them.</p></div>';
   }
   function siteAboutCard(T, d, pv) {
     return '<div class="card card-pad"><h3>' + T.about + "</h3>" +
       '<div class="field"><label for="site-photo-file">Photo</label><div class="site-photo-row">' + (d.photo ? '<img src="' + esc(d.photo) + '" alt="Your current photo" class="site-photo">' : '<span class="site-photo site-photo-empty" aria-hidden="true">' + esc(String(pv.name || "?").charAt(0)) + "</span>") +
-      '<input id="site-photo-file" type="file" accept="image/*" data-site-photo><span class="dim tiny" data-site-photo-status></span></div></div>' +
+      '<label class="btn btn-ghost site-photo-pick">' + icon("camera", 16) + " " + (d.photo ? "Change the photo" : "Choose a photo") + '<input id="site-photo-file" type="file" accept="image/*" data-site-photo class="visually-hidden"></label><span class="dim tiny" data-site-photo-status></span></div></div>' +
       '<div class="field"><label for="site-pitch">Pitch, one sentence</label><input class="input" id="site-pitch" data-site-field="pitch" maxlength="160" value="' + esc(d.pitch || "") + '" placeholder="I help families find lots and homes in Lipa, with the title checked first."><span class="field-hint"><span data-site-count="pitch">' + String(d.pitch || "").length + "</span> of 160 characters</span></div>" +
       '<div class="field"><label for="site-bio">About me</label><textarea class="input" id="site-bio" data-site-field="bio" rows="5" maxlength="1500">' + esc(d.bio || "") + '</textarea><span class="field-hint"><span data-site-count="bio">' + String(d.bio || "").length + "</span> of 1,500 characters</span></div>" +
       '<label class="site-check"><input type="checkbox" data-site-fil' + (d.bio_lang === "fil" ? " checked" : "") + "> My About me is in Filipino or Taglish</label></div>";
   }
   function siteWhereCard(T, d) {
     const P = window.SEA_AGENT_PAGE;
-    return '<div class="card card-pad"><h3>' + T.where + "</h3>" + siteChecks("Towns you cover", P.TOWNS, d.towns) + siteChecks("What you help with", P.NEEDS, d.needs) + siteChecks("Languages you speak", P.LANGUAGES, d.languages) + "</div>";
+    return '<div class="card card-pad"><h3>' + T.where + "</h3>" + '<details class="site-fold" data-site-fold="towns"><summary><span><b>Towns you cover</b><span data-site-picked>' + esc(sitePicked(P.TOWNS, d.towns)) + "</span></span><em data-site-choose>" + ((d.towns || []).length ? "Change" : "Choose") + "</em></summary>" + siteChecks("Towns you cover", P.TOWNS, d.towns) + "</details>" + siteChecks("What you help with", P.NEEDS, d.needs) + siteChecks("Languages you speak", P.LANGUAGES, d.languages) + "</div>";
   }
   function siteContactsCard(T, d) {
     const P = window.SEA_AGENT_PAGE, c = d.contacts || {};
@@ -19534,9 +19658,16 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   function siteReviewsCard(T) {
     if (!siteReviews || !siteReviews.length) return "";
     return '<div class="card card-pad site-reviews"><h3>' + T.reviews + '</h3><p class="dim tiny">Reviews our office published on your page. You can reply once to each; your reply shows under the review and cannot be changed.</p>' +
-      siteReviews.map(r => '<div class="review-row"><p class="review-body">“' + esc(r.body || "") + '”</p><p class="dim tiny">' + esc(r.label || "Client") + (r.town ? ", " + esc(r.town) : "") + (r.month ? ", " + esc(r.month) : "") + "</p>" +
+      siteReviews.map(r => '<div class="review-row"><p class="review-body">“' + esc(r.body || "") + '”</p><p class="dim tiny">' + esc(r.label || "Client") + (r.town ? ", " + esc(r.town) : "") + (r.month ? ", " + esc(siteMonth(r.month)) : "") + "</p>" +
         (r.reply ? '<p class="tiny"><b>Your reply:</b> ' + esc(r.reply) + "</p>"
           : '<div class="field"><label for="site-reply-' + esc(r.id) + '">Your reply</label><textarea class="input" id="site-reply-' + esc(r.id) + '" rows="2" maxlength="600"></textarea></div><button class="btn btn-ghost btn-sm" data-site-reply="' + esc(r.id) + '">Post reply</button>') + "</div>").join("") + "</div>";
+  }
+  /* Save and publish again where the form ends, so nobody scrolls back up a long page to keep their work. */
+  function siteEndCard(T) {
+    const live = !!siteData.published_at, blocked = (siteData.blockers || []).length > 0;
+    return '<div class="card card-pad site-end"><h3>Done here?</h3><p class="dim">' + (blocked ? "You can save now. Publishing opens when the points at the top are cleared." : live ? "Visitors see your changes after you publish them." : "Save to keep your work. Publish when you want visitors to see the page.") + '</p><div class="site-end-row">' +
+      '<button class="btn btn-ghost" data-site-save' + (siteBusy ? " disabled" : "") + ">" + (siteBusy === "save" ? T.saving : T.saveDraft) + "</button>" +
+      '<button class="btn btn-ghost" data-site-publish' + (siteBusy || blocked ? " disabled" : "") + ">" + (siteBusy === "publish" ? T.publishing : live ? T.publishChanges : T.publishPage) + "</button></div></div>";
   }
   function siteTakeDownCard(T) {
     if (!siteData.published_at) return "";
@@ -19544,7 +19675,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   }
   function siteReadyCard(T, d) {
     const ready = siteReadiness(siteClean(d)), done = ready.filter(r => r[1]).length;
-    return '<div class="card card-pad"><h3>' + T.ready + '</h3><p class="dim tiny" data-site-ready-count>' + done + " of " + ready.length + " done</p><ul class=\"site-ready\" data-site-ready>" + ready.map(r => '<li class="' + (r[1] ? "is-done" : "") + '">' + icon(r[1] ? "check" : "circle", 14) + " " + esc(r[0]) + "</li>").join("") + "</ul></div>";
+    return '<div class="card card-pad site-ready-card"><h3>' + T.ready + '</h3><p class="dim tiny" data-site-ready-count>' + done + " of " + ready.length + " done</p><ul class=\"site-ready\" data-site-ready>" + siteReadyItems(ready) + "</ul></div>";
   }
   function siteMonthCard(T, pv) {
     const month = siteData.month || {};
@@ -19564,7 +19695,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const T = websiteText(), d = siteDraft || {}, pv = sitePreviewData();
     return '<section class="site-editor"' + (lang === "fil" ? ' lang="fil"' : "") + ">" + siteHead(T) +
       '<div class="site-grid"><div class="site-form">' +
-      siteAddressCard(T) + siteNameCard(T, pv) + siteAboutCard(T, d, pv) + siteWhereCard(T, d) + siteContactsCard(T, d) + siteShowsCard(T, d) + siteReviewsCard(T) + siteTakeDownCard(T) +
+      siteAddressCard(T) + siteNameCard(T, pv) + siteAboutCard(T, d, pv) + siteWhereCard(T, d) + siteContactsCard(T, d) + siteShowsCard(T, d) + siteReviewsCard(T) + siteEndCard(T) + siteTakeDownCard(T) +
       '</div><aside class="site-aside">' + siteReadyCard(T, d) + siteMonthCard(T, pv) + sitePreviewCard(T, pv) + "</aside></div></section>";
   }
   function siteRefreshSide() {
@@ -19572,7 +19703,11 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     if (pv && window.SEA_AGENT_PAGE) pv.innerHTML = window.SEA_AGENT_PAGE.html(sitePreviewData(), { preview: true });
     const ready = siteReadiness(siteClean(siteDraft || {}));
     const list = document.querySelector("[data-site-ready]");
-    if (list) list.innerHTML = ready.map(r => '<li class="' + (r[1] ? "is-done" : "") + '">' + icon(r[1] ? "check" : "circle", 14) + " " + esc(r[0]) + "</li>").join("");
+    if (list) list.innerHTML = siteReadyItems(ready);
+    const picked = document.querySelector("[data-site-picked]");
+    if (picked && window.SEA_AGENT_PAGE) picked.textContent = sitePicked(window.SEA_AGENT_PAGE.TOWNS, (siteDraft || {}).towns);
+    const choose = document.querySelector("[data-site-choose]");
+    if (choose) choose.textContent = ((siteDraft || {}).towns || []).length ? "Change" : "Choose";
     const count = document.querySelector("[data-site-ready-count]");
     if (count) count.textContent = ready.filter(r => r[1]).length + " of " + ready.length + " done";
     const st = document.querySelector("[data-site-status]");
@@ -19636,6 +19771,17 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       siteRefreshSide();
     });
     root.addEventListener("click", e => {
+      const go = e.target.closest("[data-site-go]");
+      if (go) {
+        const at = root.querySelector(SITE_READY_AT[go.getAttribute("data-site-go")] || "x-none");
+        if (at) {
+          if (at.tagName === "DETAILS") at.open = true;
+          (at.closest(".card") || at).scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+          const box = at.tagName === "DETAILS" ? at.querySelector("summary") : at;
+          setTimeout(() => { try { box.focus({ preventScroll: true }); } catch (err) { /* older browsers */ } }, 350);
+        }
+        return;
+      }
       if (e.target.closest("[data-site-save]")) siteSave(false);
       else if (e.target.closest("[data-site-publish]")) siteSave(true);
       else if (e.target.closest("[data-site-unpublish]")) {
@@ -19725,6 +19871,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     if (roleIs("super-admin")) html += P.fold("Keep a copy of your records", "<p>Saves your leads, people, listings and everything else here as one file on this device. Do it before a big change, and keep it somewhere safe.</p>" +
       '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-backup-json>' + icon("download", 15) + ' Download everything</button><button type="button" class="btn btn-ghost" data-backup-leads-csv>' + icon("download", 15) + ' Only leads</button><button type="button" class="btn btn-ghost" data-backup-listings-csv>' + icon("download", 15) + ' Only listings</button><button type="button" class="btn btn-ghost" data-restore-json>' + icon("upload", 15) + ' Put a copy back</button><input type="file" id="st-restore-file" accept="application/json,.json" style="display:none"></div>' +
       "<p>Photos and papers are only listed in it by name. The files themselves stay on the server.</p>");
+    if (HOWTO[userRole()] && howtoHidden()) html += '<section id="st-howto"><h2>Help</h2><p>The three steps you saw on your first page.</p><div class="office-buttons"><button type="button" class="btn btn-ghost" data-howto-show>' + icon("info", 15) + " Show me how this works again</button></div></section>";
     return html + "</div>";
   }
   /* ================= PHONE ALERTS (web push) =================

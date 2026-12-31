@@ -286,7 +286,7 @@
         (opts.note ? '<p class="office-note">' + esc(opts.note) + "</p>" : "");
       if (opts.board) {
         var cards = opts.board.cards || "";
-        return '<div class="office-today is-board' + (opts.arriving ? " is-arriving" : "") + '">' + opts.board.deck({ title: fil ? "Ngayon" : "Today", date: opts.date || "", words: words, next: list[0], adds: opts.adds, gap: opts.waiting ? "The map and the figures light up when your records are in." : "The map and the figures come back when your records can be read.", levels: ["late", "today", "soon"].map(function (l) { return list.filter(function (t) { return t.level === l; }).length; }) }) +
+        return '<div class="office-today is-board' + (opts.arriving ? " is-arriving" : "") + '">' + (opts.guide || "") + opts.board.deck({ title: fil ? "Ngayon" : "Today", date: opts.date || "", words: words, next: list[0], adds: opts.adds, gap: opts.waiting ? "The map and the figures light up when your records are in." : "The map and the figures come back when your records can be read.", levels: ["late", "today", "soon"].map(function (l) { return list.filter(function (t) { return t.level === l; }).length; }) }) +
           '<div class="bd-main' + (cards ? list.length < 5 ? " is-few" : "" : " is-one") + '"><div class="bd-tasks">' + body + "</div>" + (cards ? '<div class="bd-cards">' + cards + "</div>" : "") + "</div></div>";
       }
       return '<div class="office-today"><div class="hero office-hero"><div><h1>' + (fil ? "Ngayon" : "Today") + "</h1><p>" + esc(opts.date || "") + (opts.date ? ". " : "") + esc(words) + "</p></div></div>" + body +
