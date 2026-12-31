@@ -230,9 +230,9 @@
         return "<div" + (f[3] ? ' class="late"' : "") + "><dt>" + esc(f[0]) + "</dt><dd>" + f[1] + "</dd>" + (f[2] ? "<p>" + esc(f[2]) + "</p>" : "") + "</div>";
       }).join("") + "</dl>";
     }
-    /* The box that says what to do next. n: {title, text}; inner and buttons are ready HTML. */
+    /* The box that says what to do next. n: {title, text, late, label}; inner and buttons are ready HTML. */
     function next(n, buttons, inner) {
-      return '<div class="office-next" data-next><span>Next step</span><b>' + esc(n.title) + "</b>" + (n.text ? "<p>" + esc(n.text) + "</p>" : "") + (inner || "") + (buttons ? '<div class="office-buttons">' + buttons + "</div>" : "") + "</div>";
+      return '<div class="office-next' + (n.late ? " late" : "") + '" data-next><span>' + esc(n.label || "Next step") + '</span><b>' + esc(n.title) + "</b>" + (n.text ? "<p>" + esc(n.text) + "</p>" : "") + (inner || "") + (buttons ? '<div class="office-buttons">' + buttons + "</div>" : "") + "</div>";
     }
     /* Shares of one amount as a bar with its list below. parts: {name, note, value, amount}. */
     function shares(parts, total) {

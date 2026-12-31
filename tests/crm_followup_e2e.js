@@ -23,7 +23,9 @@
     document.querySelector("#auth-test").click(); await wait(600);
     window.__ESREALTY_GO('leads'); await wait(800);
 
-    // The form: a date picker, showing the demo lead's date.
+    // The form: a date picker, showing the demo lead's date. A new customer without a broker stands above the dated one.
+    var dated = window.__ESREALTY_TEST_HELPERS.getState().leads.filter(l => /^\d{4}-/.test(l.nextFollowUp || "") && ["closed", "lost"].indexOf(l.status) < 0)[0];
+    document.querySelector('[data-lead-open="' + dated.id + '"]').click(); await wait(400);
     var edit = document.querySelector("[data-lead-edit]");
     edit.click(); await wait(400);
     var fu = document.getElementById("ld-followup");

@@ -99,7 +99,7 @@ reset role; select pg_temp.as_user(:ALPHA); set local role authenticated;
 insert into results select 'accepting starts the time for the first call', (select r ->> 'flow' = 'accepted' and r ->> 'due_at' is not null and r ->> 'accepted_at' is not null from public.lead_accept('w-alpha') r), '';
 insert into results select 'the broker gives a customer to an agent', (select r ->> 'flow' = 'given' and r ->> 'assigned_to_id' = :MARIA from public.lead_send('w-maria', :MARIA, 'She knows the road') r), '';
 reset role;
-insert into results select 'the agent is told until when to call', exists (select 1 from public.notifications where user_id = :MARIA and title = 'Lead assigned to you: W-Maria' and body like 'About Lot of Maria. Call them before %'), '';
+insert into results select 'the agent is told until when to call', exists (select 1 from public.notifications where user_id = :MARIA and title = 'Lead assigned to you: W-Maria' and body like 'About Lot of Maria. She knows the road. Call them before %'), (select string_agg(body, ' | ') from public.notifications where user_id = :MARIA);
 select pg_temp.as_user(:MARIA); set local role authenticated;
 insert into results select 'now the agent sees them', (select count(*) from public.crm_leads where id = 'w-maria') = 1, '';
 update public.crm_leads set payload = payload || '{"status":"contacted"}' where id = 'w-maria';
@@ -108,6 +108,7 @@ insert into results select 'the history says who had them', (select jsonb_agg(h 
 insert into results select 'an agent gives a customer back to the broker', (select r ->> 'assigned_to_id' = :ALPHA and r ->> 'flow' = 'accepted' from public.lead_return('w-page', 'busy', 'On the road') r), '';
 insert into results select 'and does not see them any more', (select count(*) from public.crm_leads where id = 'w-page') = 0, '';
 reset role; select pg_temp.as_user(:ALPHA); set local role authenticated;
+insert into results select 'the broker hears who gave them back, and why', exists (select 1 from public.notifications where title like 'Maria Santos gave back %' and body like '%I cannot take them now. On the road. Call them before %'), (select string_agg(title || ': ' || body, ' | ') from public.notifications);
 insert into results select 'sending back needs a reason', pg_temp.fails('select public.lead_return(''w-advice'', '''')') = 'error: Say why you send it back.' and pg_temp.fails('select public.lead_return(''w-advice'', ''other'')') = 'error: Write the reason in a few words.', '';
 select public.lead_return('w-advice', 'area', 'Too far');
 insert into results select 'what is sent back leaves the broker', (select count(*) from public.crm_leads where id = 'w-advice') = 0, '';

@@ -27,6 +27,7 @@
   <link rel="stylesheet" href="css/office.css">
   <link rel="stylesheet" href="css/office_board.css">
   <link rel="stylesheet" href="css/office_bookings.css">
+  <link rel="stylesheet" href="css/office_flow.css">
   <link rel="stylesheet" href="css/estimator.css">
   <link rel="stylesheet" href="css/value_guide.css">
   <link rel="stylesheet" href="css/storefront.css">
@@ -90,6 +91,7 @@
 <script src="js/office_bookings.js" defer></script>
 <script src="js/office_bookings_page.js" defer></script>
 <script src="js/office_sites.js" defer></script>
+<script src="js/office_flow.js" defer></script>
 <script src="js/office_home.js" defer></script>
 <script src="js/records_sync.js" defer></script>
 <script src="js/office_desk.js" defer></script>
@@ -166,6 +168,7 @@
         </div>
         <div class="field" id="auth-broker-field" style="display:none">
           <label for="auth-broker">The broker you work under</label>
+          <select class="input" id="auth-broker-pick" hidden></select>
           <input class="input" id="auth-broker" type="text" maxlength="120" autocomplete="off" placeholder="Their full name">
           <div class="field-err" id="auth-err-broker"></div>
         </div>

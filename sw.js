@@ -21,7 +21,7 @@
  * Deploy note: bump VERSION when you ship. The activate handler deletes every
  * cache not named here, so a bump evicts the previous generation.
  */
-const VERSION = "esrealty-pages-v115";
+const VERSION = "esrealty-pages-v116";
 const SHELL_CACHE = VERSION + "-shell";
 const ASSET_CACHE = VERSION + "-asset";
 const VENDOR_CACHE = VERSION + "-vendor";
@@ -35,6 +35,7 @@ const SHELL = [
   "./css/office.css",
   "./css/office_board.css",
   "./css/office_bookings.css",
+  "./css/office_flow.css",
   "./css/storefront-legacy.css",
   "./css/estimator.css",
   "./css/value_guide.css",
@@ -90,6 +91,7 @@ const SHELL = [
   "./js/office_bookings.js",
   "./js/office_bookings_page.js",
   "./js/office_sites.js",
+  "./js/office_flow.js",
   "./js/office_home.js",
   "./js/records_sync.js",
   "./js/office_desk.js",

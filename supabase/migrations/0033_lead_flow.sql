@@ -139,6 +139,10 @@ language sql stable set search_path to 'public' as $$
   select to_char(p at time zone 'Asia/Manila', 'FMHH12:MI AM') || case (p at time zone 'Asia/Manila')::date - (now() at time zone 'Asia/Manila')::date
     when 0 then ' today' when 1 then ' tomorrow' else ' on ' || to_char(p at time zone 'Asia/Manila', 'FMMonth FMDD') end $$;
 
+-- Words somebody typed, before the next sentence: with its full stop, or nothing.
+create or replace function public.flow_note(p text) returns text
+language sql immutable as $$ select coalesce(regexp_replace(nullif(btrim(p), ''), '([^.!?])$', '\1.') || ' ', '') $$;
+
 create or replace function public.flow_line(p_payload jsonb, p_text text) returns jsonb
 language sql stable set search_path to 'public' as $$
   select coalesce(p_payload, '{}'::jsonb) || jsonb_build_object('activity',
@@ -461,6 +465,7 @@ create or replace function public.notify_on_lead() returns trigger
 language plpgsql security definer set search_path to 'public' as $function$
 declare
   r record;
+  back boolean;
   actor uuid := auth.uid();
   who text := coalesce(nullif(btrim(new.name), ''), 'a new lead');
   src text := case when nullif(btrim(new.payload ->> 'listingTitle'), '') is not null then 'About ' || btrim(new.payload ->> 'listingTitle') || '. '
@@ -474,11 +479,14 @@ begin
       if tg_op = 'UPDATE' and (old.assigned_to_id is null or new.flow is distinct from 'office') then return new; end if;
       for r in select id from public.profiles where registration_status = 'approved' and role::text = 'super-admin' and id is distinct from actor loop
         perform public.notify_user(r.id, 'lead', case when tg_op = 'UPDATE' then 'Sent back to you: ' else 'New lead: ' end || who,
-          src || case when new.flow = 'office' then coalesce(nullif(btrim(new.flow_why), '') || ' ', '') || 'Send it to a broker.' else 'Not assigned to anyone yet.' end, 'leads');
+          src || case when new.flow = 'office' then public.flow_note(new.flow_why) || 'Send it to a broker.' else 'Not assigned to anyone yet.' end, 'leads');
       end loop;
     elsif tg_op = 'INSERT' or new.assigned_to_id is distinct from old.assigned_to_id then
       if new.assigned_to_id is distinct from actor then
-        perform public.notify_user(new.assigned_to_id, 'lead', case when tg_op = 'INSERT' then 'New lead for you: ' else 'Lead assigned to you: ' end || who, src || coalesce(act, ''), 'leads');
+        -- An agent who gives a customer back says why, and a note typed for the next person goes along.
+        back := tg_op = 'UPDATE' and new.assigned_to_id = new.broker_id and old.broker_id = new.broker_id and actor = old.assigned_to_id;
+        perform public.notify_user(new.assigned_to_id, 'lead', case when tg_op = 'INSERT' then 'New lead for you: ' when back then public.person_name(actor) || ' gave back ' else 'Lead assigned to you: ' end || who,
+          src || case when tg_op = 'UPDATE' and new.flow_why !~* '^(they handle the listing|from the page of|lead sharing|this customer is with them)' then public.flow_note(new.flow_why) else '' end || coalesce(act, ''), 'leads');
       end if;
       -- An inquiry that went straight to an agent: their broker knows.
       if tg_op = 'INSERT' and new.from_site and new.broker_id is distinct from new.assigned_to_id and new.broker_id is not null then
@@ -602,7 +610,7 @@ begin
   mine := l.id is not null and (public.is_super_admin() or public.lead_of_my_team(l.broker_id) or (public.crm_current_user_can_manage_leads()
     and (l.assigned_to_id = me or (l.created_by = me and not l.from_site and public.lead_still_here(l.broker_id)))));
   if not mine then raise exception 'This customer is not with you any more.' using errcode = '42501'; end if;
-  words := case p_reason when 'area' then 'Not my town or kind of property' when 'busy' then 'I cannot take it now' when 'listing' then 'The listing is not mine or is gone'
+  words := case p_reason when 'area' then 'Not my town or kind of property' when 'busy' then 'I cannot take them now' when 'listing' then 'The listing is not mine or is gone'
                          when 'other' then '' when 'not_real' then 'Not a real customer' end;
   if words is null then raise exception 'Say why you send it back.'; end if;
   if p_reason = 'other' and coalesce(btrim(p_note), '') = '' then raise exception 'Write the reason in a few words.'; end if;
@@ -1030,7 +1038,7 @@ begin
   else
     insert into public.audit_events (owner_id, event_type, entity_type, entity_id, detail) values (me, 'broker_not_mine', 'profile', p_user::text, jsonb_build_object('broker', me));
     perform public.notify_user(p_user, 'approval', public.person_name(me) || ' did not let you in', 'Choose another broker, or call our office.', '');
-    perform public.tell_office(public.person_name(me) || ' says ' || public.person_name(p_user) || ' is not on their team', coalesce(nullif(btrim(p_note), '') || ' ', '') || 'They still wait in People.', 'users');
+    perform public.tell_office(public.person_name(me) || ' says ' || public.person_name(p_user) || ' is not on their team', public.flow_note(p_note) || 'They still wait in People.', 'users');
   end if;
 end $function$;
 
@@ -1045,7 +1053,7 @@ begin
   delete from public.team_asks where user_id = p_agent;
   insert into public.audit_events (owner_id, event_type, entity_type, entity_id, detail) values (me, 'broker_let_go', 'profile', p_agent::text, jsonb_build_object('broker', me, 'note', left(coalesce(p_note, ''), 300)));
   perform public.notify_user(p_agent, 'system', 'You are not on the team of ' || public.person_name(me) || ' any more', 'You get no new customers until another broker takes you in. Choose one on Today.', 'today');
-  perform public.tell_office(public.person_name(me) || ' took ' || public.person_name(p_agent) || ' off the team', coalesce(nullif(btrim(p_note), '') || ' ', '') || 'They have no broker now. Choose one for them in People, or end their access.', 'users');
+  perform public.tell_office(public.person_name(me) || ' took ' || public.person_name(p_agent) || ' off the team', public.flow_note(p_note) || 'They have no broker now. Choose one for them in People, or end their access.', 'users');
 end $function$;
 
 -- Everything the screens need besides the customers themselves, in one call for whoever is signed in.
@@ -1061,7 +1069,7 @@ begin
   res := jsonb_build_object('role', me.role, 'cfg', public.lead_flow_cfg());
   if me.role = 'super-admin' then
     return res || jsonb_build_object(
-      'brokers', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', public.person_name(p.id), 'away_until', case when public.broker_is_away(p.id) then d.away_until end) order by public.person_name(p.id)), '[]'::jsonb)
+      'brokers', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', public.person_name(p.id), 'phone', coalesce(p.phone, ''), 'away_until', case when public.broker_is_away(p.id) then d.away_until end) order by public.person_name(p.id)), '[]'::jsonb)
                     from public.profiles p left join public.broker_desks d on d.broker_id = p.id where p.role::text = 'broker' and p.registration_status = 'approved'),
       'loose', (select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'title', l.title, 'city', l.city, 'published', l.is_published, 'gone', l.broker_id is not null) order by l.is_published desc, l.updated_at desc), '[]'::jsonb)
                   from public.shared_listings l where not coalesce(public.is_live_broker(l.broker_id), false) and l.status not in ('sold', 'rented', 'withdrawn')),
@@ -1242,7 +1250,7 @@ do $$
 declare f text;
 begin
   -- For the database and the services only.
-  foreach f in array array['is_live_broker(uuid)', 'broker_is_away(uuid)', 'listing_handler(text)', 'lead_flow_cfg()', 'office_due(timestamptz,numeric)', 'flow_time(timestamptz)', 'flow_line(jsonb,text)',
+  foreach f in array array['is_live_broker(uuid)', 'broker_is_away(uuid)', 'listing_handler(text)', 'lead_flow_cfg()', 'office_due(timestamptz,numeric)', 'flow_time(timestamptz)', 'flow_note(text)', 'flow_line(jsonb,text)',
     'desk_pick(uuid,uuid)', 'lead_place(public.crm_leads,uuid,uuid,text,boolean)', 'routing_brokers(jsonb,boolean)', 'lead_same_person(text,jsonb)', 'crm_leads_route()', 'crm_leads_a_keep()', 'crm_leads_follow()', 'crm_leads_touch()',
     'crm_leads_flow_log()', 'lead_move(text,uuid,uuid,text,text,boolean,text)', 'lead_answer(public.crm_leads)', 'lead_send_now(text,uuid,text)', 'lead_flow_sweep(timestamptz)', 'shared_listings_broker()',
     'listing_rights(uuid,text)', 'profiles_flow_moved()', 'my_desk(uuid)', 'team_ask_put(uuid,uuid)', 'office_minutes(timestamptz,timestamptz)', 'team_hand_over(uuid,uuid)',
