@@ -905,3 +905,45 @@ body .modal-overlay .ls-stat-l { letter-spacing: 0; text-transform: none; }
 body :is(.lead-avatar, .pf-balanced-preview) { font-size: 14px !important; }
 body.office-new #content .lead-card :is(.lead-card-name, .lead-card-budget) { font-size: 15px; }
 body.office-new #content .lead-card :is(.lead-card-sub, .tiny, .badge, .lead-card-listing, .lead-card-foot, .lead-card-foot *) { font-size: 14px; }
+
+/* ================= Agent websites (2026-12-31) =================
+   The list of pages for the office and for brokers (js/office_sites.js), the alert switches in Settings, and what
+   My page gained: the wide photo, the best listings, asking for a licence check and the full-size preview. */
+.site-face { position: relative; flex: none; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--surface-2); color: var(--text-dim); overflow: hidden; }
+.site-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.office-sites .office-photo { width: 52px; height: 52px; border-radius: 50%; }
+.site-tick-list { display: grid; gap: 2px; max-height: 46vh; margin: 10px 0 0; overflow: auto; }
+.office-switch { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 14px 0; border-top: 1px solid var(--stroke); }
+.office-switch b { display: block; font-size: 16px; }
+.office-switch div > span { display: block; margin-top: 2px; color: var(--text-dim); max-width: 56ch; }
+.office-switch div > .office-row-flag { color: var(--accent); }
+.office-toggle { flex: none; display: inline-flex; align-items: center; gap: 10px; min-height: 44px; min-width: 96px; padding: 0 4px; border: 0; background: none; color: var(--text); font: 600 16px/1 var(--font-sans); cursor: pointer; }
+.office-toggle i { position: relative; width: 48px; height: 28px; border-radius: 14px; background: color-mix(in srgb, var(--text-dim) 70%, var(--surface)); transition: background-color .15s; }
+.office-toggle i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.office-toggle[aria-checked="true"] i { background: #1F6B45; }
+.office-toggle[aria-checked="true"] i::after { transform: translateX(20px); }
+.office-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
+.site-status.is-hidden { border-color: var(--red); color: var(--red); }
+.site-asked { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0; font-size: 16px; }
+.site-asked svg { flex: none; margin-top: 3px; color: var(--accent); }
+.site-ask { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--stroke); }
+.site-cover { width: 128px; height: 72px; }
+.site-form .card > .field + .field { margin-top: 18px; }
+.site-address + .dim { margin-top: 10px; }
+.site-best { display: grid; gap: 4px; max-height: 420px; overflow: auto; margin-top: 8px; }
+.site-best-one { display: grid; grid-template-columns: 22px 72px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 64px; padding: 6px 4px; border-radius: 10px; cursor: pointer; }
+.site-best-one:hover { background: var(--surface-2); }
+.site-best-one input { width: 20px; height: 20px; }
+.site-best-one:has(input:disabled) { cursor: default; opacity: .6; }
+.site-best-one b, .site-best-one span > span { display: block; overflow-wrap: anywhere; }
+.site-best-one b { font-size: 16px; line-height: 1.3; }
+.site-best-one span > span { color: var(--text-dim); font-size: 15px; }
+.site-best-pic { position: relative; display: grid; place-items: center; width: 72px; height: 52px; border-radius: 8px; background: var(--surface-2); color: var(--text-dim); overflow: hidden; }
+.site-best-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.site-full { position: fixed; inset: 0; z-index: 590; display: flex; flex-direction: column; background: #fff; }
+.site-full-bar { flex: none; display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 8px 16px; border-bottom: 1px solid var(--stroke); background: var(--surface); color: var(--text); }
+.site-full-bar span { color: var(--text-dim); }
+.site-full-bar .btn { margin-left: auto; }
+.site-full-page { flex: 1; overflow: auto; }
+@media (max-width: 620px) { .site-full-bar span { display: none; } .office-switch { align-items: flex-start; } }
+@media (prefers-reduced-motion: reduce) { .office-toggle i, .office-toggle i::after { transition: none; } }

@@ -39,31 +39,36 @@
     const canvas = document.createElement("canvas");
     canvas.width = 1200; canvas.height = 630;
     const g = canvas.getContext("2d");
-    const display = '"Schibsted Grotesk", Inter, Arial, sans-serif';
-    g.fillStyle = "#F7F3EE"; g.fillRect(0, 0, 1200, 630);
-    g.fillStyle = "#0E5F63"; g.fillRect(0, 530, 1200, 100);
-    const textRight = photo ? 760 : 1120;
+    const display = '"Mona Sans", Inter, Arial, sans-serif';
+    const left = 72, edge = photo ? 742 : 1200, room = edge - left - 40, lic = pv.licence;
+    g.fillStyle = "#FFFFFF"; g.fillRect(0, 0, 1200, 630);
     const fit = (txt, font, max) => { g.font = font; let t = String(txt || ""); while (t.length > 3 && g.measureText(t).width > max) t = t.slice(0, -2); return t === String(txt || "") ? t : t.trim() + "\u2026"; };
-    g.fillStyle = "#1C1917"; g.textBaseline = "alphabetic";
-    let size = 84; g.font = "800 " + size + "px " + display;
-    while (size > 48 && g.measureText(pv.name || "").width > textRight - 80) { size -= 4; g.font = "800 " + size + "px " + display; }
-    g.fillText(fit(pv.name, "800 " + size + "px " + display, textRight - 80), 80, 200);
-    g.fillStyle = "#443C36";
-    g.fillText(fit(pv.role_label, "500 34px Inter, Arial, sans-serif", textRight - 80), 80, 262);
-    const towns = P ? P.labels(P.TOWNS, pv.towns || []).slice(0, 3) : [];
-    if (towns.length) g.fillText(fit(towns.join(", ") + ", Batangas", "400 32px Inter, Arial, sans-serif", textRight - 80), 80, 314);
-    g.fillStyle = "#9A4518"; g.fillText("with SEA ESTATES", 80, 380);
-    g.fillStyle = "#FFFFFF";
-    const lic = pv.licence;
-    g.fillText(fit(lic ? "Licence checked by SEA ESTATES on " + (P ? P.day(lic.checked_on) : lic.checked_on) + " \u00b7 Licence no. " + lic.no : "SEA ESTATES", "600 30px Inter, Arial, sans-serif", 1060), 80, 592);
-    if (photo) {
-      const w = 340, h = 420, x = 800, y = 70;
-      const scale = Math.max(w / photo.naturalWidth, h / photo.naturalHeight);
-      const sw = w / scale, sh = h / scale;
-      g.save(); g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, 28); else g.rect(x, y, w, h); g.clip();
-      g.drawImage(photo, (photo.naturalWidth - sw) / 2, (photo.naturalHeight - sh) / 2, sw, sh, x, y, w, h);
-      g.restore();
+    if (photo) { // the photo fills the right side from top to bottom
+      const w = 1200 - edge, h = 630, scale = Math.max(w / photo.naturalWidth, h / photo.naturalHeight), sw = w / scale, sh = h / scale;
+      g.drawImage(photo, (photo.naturalWidth - sw) / 2, (photo.naturalHeight - sh) * .2, sw, sh, edge, 0, w, h);
     }
+    g.fillStyle = "#11252B"; g.textBaseline = "alphabetic";
+    // The name on up to three lines, as large as the longest line allows.
+    const words = String(pv.name || "").trim().split(/\s+/), lines = [];
+    words.forEach((word) => { const last = lines.length - 1; if (last >= 0 && (lines.length === 3 || (lines[last] + " " + word).length <= 10)) lines[last] += " " + word; else lines.push(word); });
+    let size = lines.length > 2 ? 92 : 108;
+    const wide = () => { g.font = "700 " + size + "px " + display; return Math.max.apply(null, lines.map((l) => g.measureText(l).width)); };
+    while (size > 44 && wide() > room) size -= 4;
+    let y = 72 + size * .78;
+    lines.forEach((line) => { g.fillText(fit(line, "700 " + size + "px " + display, room), left, y); y += size * .98; });
+    y = y - size * .98 + 62;
+    g.fillText(fit(pv.role_label, "600 30px Inter, Arial, sans-serif", room), left, y);
+    const towns = P ? P.labels(P.TOWNS, pv.towns || []).slice(0, 3) : [];
+    g.fillStyle = "#475A61";
+    if (towns.length) g.fillText(fit(towns.join(", ") + ", Batangas", "400 30px Inter, Arial, sans-serif", room), left, y + 44);
+    if (lic) { // the mark of a checked licence, as on the page
+      const foil = g.createLinearGradient(left, 500, left + 64, 564);
+      [[0, "#94E6F0"], [.22, "#BCD2FF"], [.42, "#EBC4F3"], [.6, "#FFCFA8"], [.8, "#CBF3D2"], [1, "#94E6F0"]].forEach((c) => foil.addColorStop(c[0], c[1]));
+      g.fillStyle = foil; g.beginPath(); g.arc(left + 32, 532, 32, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = "#11252B"; g.lineWidth = 5; g.lineCap = g.lineJoin = "round"; g.beginPath(); g.moveTo(left + 20, 533); g.lineTo(left + 29, 542); g.lineTo(left + 45, 523); g.stroke();
+      g.fillStyle = "#11252B"; g.fillText(fit("Licence checked by SEA ESTATES", "600 27px Inter, Arial, sans-serif", room - 84), left + 84, 526);
+      g.fillStyle = "#475A61"; g.fillText(fit("No. " + lic.no + ", checked " + (P ? P.day(lic.checked_on) : lic.checked_on), "400 25px Inter, Arial, sans-serif", room - 84), left + 84, 560);
+    } else { g.fillStyle = "#11252B"; g.fillText(fit("with SEA ESTATES", "600 27px Inter, Arial, sans-serif", room), left, 546); }
     return canvas;
   }
   function loadImage(url) {
@@ -74,7 +79,7 @@
     });
   }
   async function cardPng(pv) {
-    try { if (document.fonts && document.fonts.load) await document.fonts.load('800 84px "Schibsted Grotesk"'); } catch (e) { /* Inter then */ }
+    try { if (window.SEA_AGENT_PAGE && window.SEA_AGENT_PAGE.font) await window.SEA_AGENT_PAGE.font(); if (document.fonts && document.fonts.load) await document.fonts.load('700 84px "Mona Sans"'); } catch (e) { /* Inter then */ }
     let photo = null;
     if (pv.photo) { try { photo = await loadImage(pv.photo); } catch (e) { photo = null; } }
     try { return await toBlob(cardCanvas(pv, photo)); }
