@@ -903,3 +903,5 @@ body .modal-overlay :is(.modal-foot, .modal-body) .btn:not(.btn-sm) { font-size:
 body .modal-overlay .modal-head .icon-btn { font-size: 18px !important; }
 body .modal-overlay .ls-stat-l { letter-spacing: 0; text-transform: none; }
 body :is(.lead-avatar, .pf-balanced-preview) { font-size: 14px !important; }
+body.office-new #content .lead-card :is(.lead-card-name, .lead-card-budget) { font-size: 15px; }
+body.office-new #content .lead-card :is(.lead-card-sub, .tiny, .badge, .lead-card-listing, .lead-card-foot, .lead-card-foot *) { font-size: 14px; }
