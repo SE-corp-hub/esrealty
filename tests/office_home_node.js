@@ -39,7 +39,7 @@ const drawn = D.mine({ units: [{ title: evil, side: evil, sub: evil, flag: evil,
   D.owner({ words: evil, figures: "", tenants: [{ title: evil }], homes: [], payments: [], repairs: [], spent: [], papers: [], paidTo: evil, contact: office, folds: {} });
 ok("words people typed are never run as code", drawn.indexOf("<img") < 0);
 const empty = D.mine({ units: [], saved: [], asks: [], contact: office });
-ok("an empty list says what to do first, with one main button", /tap the star/.test(empty) && primary(empty) === 1);
+ok("an empty list says what to do first, with one main button", /press Save to my list/.test(empty) && primary(empty) === 1);
 ok("while the list is fetched it does not say it is empty", /One moment/.test(D.mine({ units: [], saved: [], asks: [], contact: office, looking: true })) && !/Nothing here yet/.test(D.mine({ units: [], saved: [], asks: [], contact: office, looking: true })));
 ok("a seller is asked about selling, a buyer is not", /sell or rent out/.test(D.mine({ units: [], saved: [], asks: [], contact: office, seller: true })) && !/sell or rent out/.test(empty));
 const lease = (id, main) => ({ id, place: "Unit " + id, words: { title: "Paid", text: "" }, bills: [{ name: "Rent", due: "5 Jan", amount: "₱1" }], facts: "", send: true, main });

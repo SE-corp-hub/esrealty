@@ -10,11 +10,39 @@
 --   * a loan without interest stopped with "division by zero";
 --   * the four papers ticked on a unit were kept nowhere. They are now a list of
 --     names on the unit (papers).
+--   * a project could not be saved as "Ready to move in", and one made from an
+--     investment check was seen by nobody else. Such a project now starts as
+--     "draft": only the Super Admin sees it until it is put on sale.
 -- Money of an earlier buyer of the unit ("Earlier buyer, ...", status waived) is
 -- never counted: the app writes it that way when a unit is made free again.
 -- Safe to run twice.
 
 alter table public.presell_units add column if not exists papers jsonb not null default '[]'::jsonb;
+
+-- The page offered "Ready to move in", which this rule refused. "draft" is new: a project that is
+-- still being prepared (no License to Sell yet) is seen by the Super Admin only.
+alter table public.presell_projects drop constraint if exists presell_projects_status_check;
+alter table public.presell_projects add constraint presell_projects_status_check
+  check (status in ('draft', 'active', 'ready_for_occupancy', 'sold_out', 'archived'));
+
+drop policy if exists "presell projects read auth" on public.presell_projects;
+create policy "presell projects read auth" on public.presell_projects as permissive for select to public
+  using (is_super_admin() or (status <> 'draft' and listing_current_user_is_approved()));
+
+create or replace function public.presell_unit_board()
+returns table(id uuid, project_id uuid, unit_no text, tower text, floor integer, unit_type text,
+  price numeric, total_contract_price numeric, status text, reserved_by uuid, reserved_at timestamptz)
+language sql stable security definer set search_path to 'public' as $board$
+  select u.id, u.project_id, u.unit_no, u.tower, u.floor, u.unit_type, u.price, u.total_contract_price, u.status,
+    case when m.mine then auth.uid() end, case when m.mine then u.reserved_at end
+  from public.presell_units u
+  join public.presell_projects p on p.id = u.project_id
+  cross join lateral (select u.reserved_by = auth.uid() or (u.client_email <> '' and lower(u.client_email) = lower(auth.email())) as mine) m
+  where public.listing_current_user_is_approved() and (p.status <> 'draft' or public.is_super_admin())
+  order by u.unit_no;
+$board$;
+revoke all on function public.presell_unit_board() from public, anon, authenticated;
+grant execute on function public.presell_unit_board() to authenticated, service_role;
 
 create or replace function public.generate_presell_schedule(p_unit uuid)
 returns integer

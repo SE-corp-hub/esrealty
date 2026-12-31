@@ -33,7 +33,7 @@
     checks.push({name:"total=8% SP", ok:/₱?5,200,000|5,200,000/.test(html.replace(/\u20b1/g,"₱"))||/520,000/.test(html), detail:(document.querySelector('[data-line="tax-total"]')||{}).textContent});
     document.querySelector('[data-atab="adjust"]').click(); await wait(500);
     var els=document.querySelectorAll(".adj-grid tbody tr td.el-name");
-    checks.push({name:"new elements grid", ok:Array.from(els).some(e=>/Right-of-Way/.test(e.textContent))&&Array.from(els).some(e=>/Geohazard/.test(e.textContent))&&Array.from(els).some(e=>/Corner \/ Lot Type/.test(e.textContent))&&Array.from(els).some(e=>/Zoning \/ Land Use/.test(e.textContent)), detail:String(els.length)});
+    checks.push({name:"new elements grid", ok:Array.from(els).some(e=>/Right-of-Way/.test(e.title))&&Array.from(els).some(e=>/Geohazard/.test(e.title))&&Array.from(els).some(e=>/Corner \/ Lot Type/.test(e.title))&&Array.from(els).some(e=>/Zoning \/ Land Use/.test(e.title)), detail:String(els.length)});
     document.querySelector('[data-atab="reconcile"]').click(); await wait(600);
     html=document.querySelector("#content").innerHTML;
     checks.push({name:"collateral section", ok:!!document.querySelector("[data-appr-loan]"), detail:""});

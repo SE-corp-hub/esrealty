@@ -91,7 +91,7 @@
       return hero("My list", "What you reserved, saved and asked about.", none ? "" : look) + (d.guide || "") +
         (d.seller ? '<div class="office-next" data-home="sell"><b>Do you want to sell or rent out a property?</b><p>Tell us where it is and what you want for it. We will talk you through the next steps.</p>' +
           (d.contact.tel || d.contact.email ? '<div class="office-buttons">' + (d.contact.tel ? '<a class="btn btn-ghost" href="tel:' + esc(d.contact.tel) + '">' + icon("phone", 16) + " Call " + esc(d.contact.phone) + "</a>" : "") + (d.contact.email ? '<a class="btn btn-ghost" href="mailto:' + esc(d.contact.email) + '">' + icon("mail", 16) + " Email us</a>" : "") + "</div>" : "") + "</div>" : "") +
-        (none ? '<div class="office-clear"><b>' + (d.looking ? "Getting your list" : "Nothing here yet") + "</b><span>" + (d.looking ? "One moment." : "Open Homes and lots and tap the star on one you like. It then stays here.") + "</span>" + (d.looking ? "" : look) + "</div>"
+        (none ? '<div class="office-clear"><b>' + (d.looking ? "Getting your list" : "Nothing here yet") + "</b><span>" + (d.looking ? "One moment." : "Open Homes and lots and press Save to my list on one you like. It then stays here.") + "</span>" + (d.looking ? "" : look) + "</div>"
           : rows("Your units", d.units, 0, "units") + rows("Saved", d.saved, 8, "saved") + rows("Questions you sent", d.asks, 5, "asks")) +
         (d.seller ? "" : help(d.contact, "Questions about a home or a unit?"));
     }

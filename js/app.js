@@ -1107,7 +1107,9 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       let paid = 0, outstanding = 0;
       rows.forEach(r => { const a = Number(r.amount || 0); if (r.status === "paid") paid += a; else if (r.status !== "waived") outstanding += a; });
       const tcp = Number(u2.total_contract_price || u2.price || 0), loanPct = u2.loan_percent == null || u2.loan_percent === "" ? 90 : Number(u2.loan_percent), months = Math.max(1, Number(u2.downpayment_months || 24)), years = Number(u2.loan_term_years || 15);
-      if (tcp > 0) {
+      // Agents and brokers read the payments but not the buyer's terms: show no guess of them.
+      if (tcp > 0 && !("loan_percent" in u2)) body += clientsPaint().facts([["Price", C.money(tcp)], ["Paid so far", C.money(paid)], ["Still to pay in this plan", C.money(outstanding)]]);
+      else if (tcp > 0) {
         // The same sums the due dates are made of (generate_presell_schedule).
         const down = tcp * (100 - loanPct) / 100, loan = tcp - down, rate = Number(u2.loan_rate_annual == null ? 7.5 : u2.loan_rate_annual) / 100 / 12, n = years * 12;
         const each = n > 0 ? (rate > 0 ? loan * rate / (1 - Math.pow(1 + rate, -n)) : loan / n) : 0;
@@ -1293,7 +1295,13 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
   async function psReadUnits() {
     if (!psCanManage()) {
       const board = await SB.rpc("presell_unit_board");
-      if (!board.error) return board;
+      if (!board.error) {
+        // The board has no payment terms. A buyer may read those of their own unit, and must: without them the page would show the usual ones.
+        const mine = (board.data || []).filter(u => u.reserved_by === currentUser.id).map(u => u.id);
+        const terms = mine.length ? await SB.from("presell_units").select("id,reservation_fee,downpayment_months,loan_percent,loan_rate_annual,loan_term_years,loan_start_date").in("id", mine) : {};
+        (terms.data || []).forEach(t => Object.assign(board.data.find(u => u.id === t.id) || {}, t));
+        return board;
+      }
       if (!psMissing(board.error)) return board;
     }
     return SB.from("presell_units").select(psCanManage() ? "*" : "id,project_id,unit_no,tower,floor,unit_type,price,total_contract_price,status,reserved_by,reserved_at").order("unit_no");
@@ -1311,7 +1319,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     return r;
   }
   function psProject(id) { return (state.presellProjects || []).find(p => p.id === id); }
-  const PS_UNIT_TYPES = [["Studio", "Studio"], ["1BR", "1-Bedroom"], ["2BR", "2-Bedroom"], ["3BR", "3-Bedroom"], ["Penthouse", "Penthouse"], ["Commercial", "Commercial / Shophouse"]];
+  const PS_UNIT_TYPES = [["Studio", "Studio"], ["1BR", "1-Bedroom"], ["2BR", "2-Bedroom"], ["3BR", "3-Bedroom"], ["Townhouse", "Townhouse"], ["Penthouse", "Penthouse"], ["Commercial", "Commercial / Shophouse"]];
   function psStatusBadge(s) {
     const m = { available: ["Available", "green"], reserved: ["Reserved", "gold"], sold: ["Sold", "red"], blocked: ["Blocked", "blue"] };
     const c = m[s] || [s || "-", "blue"];
@@ -1329,6 +1337,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
   function psField(label, inner) { return '<label class="field"><span>' + esc(label) + "</span>" + inner + "</label>"; }
   function psText(id, val, ph, type) { return '<input class="input" id="' + id + '" type="' + (type || "text") + '" value="' + esc(val == null ? "" : val) + '" placeholder="' + esc(ph || "") + '">'; }
   function psSelect(id, opts, cur) {
+    if (cur && !opts.some(o => (Array.isArray(o) ? o[0] : o) === cur)) opts = [cur].concat(opts); // an older word stays as it was saved
     return '<select class="input" id="' + id + '">' + opts.map(o => { const v = Array.isArray(o) ? o[0] : o; const l = Array.isArray(o) ? o[1] : o; return '<option value="' + esc(v) + '"' + (v === cur ? " selected" : "") + ">" + esc(l) + "</option>"; }).join("") + "</select>";
   }
   function psOpenProjectEditor(id) {
@@ -1340,7 +1349,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       psField("Location", psText("psf-loc", rec ? rec.location : "", "City, Province")) +
       psField("License to Sell number (from DHSUD)", psText("psf-lts", rec ? rec.lts_no : "", "Every ad must show it")) +
       psField("Ready by", psText("psf-turnover", rec ? rec.turnover_date : "", "YYYY-MM-DD", "date")) +
-      psField("Status", psSelect("psf-status", [["active", "Pre-selling"], ["ready_for_occupancy", "Ready to move in"], ["sold_out", "Sold Out"], ["archived", "Archived"]], rec ? rec.status : "active")) +
+      psField("Status", psSelect("psf-status", [["draft", "Getting ready, buyers do not see it"], ["active", "Pre-selling"], ["ready_for_occupancy", "Ready to move in"], ["sold_out", "Sold Out"], ["archived", "Archived"]], rec ? rec.status : "active")) +
       "</div>" +
       psField("Description", '<textarea class="input" id="psf-desc" rows="2">' + esc(rec ? rec.description : "") + "</textarea>") ,
       "Save");
@@ -1392,7 +1401,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     const picked = list.find(p => p.id === state.psProjectId) || null, here = picked || list[0];
     const rows = list.map(p => {
       const c = counts[p.id] || { total: 0, available: 0 }, late = can ? (state.presellUnits || []).filter(u => u.project_id === p.id && RECORDS.unitFlag(psUnitRow(u)).indexOf("late") > 0).length : 0;
-      return { id: p.id, title: p.name || "No name yet", side: c.total ? c.available + " of " + c.total + " free" : "", sub: [p.developer, p.location].filter(Boolean).join(", "), flag: late ? RECORDS.plural(late, "late payment") : p.status === "sold_out" ? "Sold out" : c.total ? "" : "No units yet", late: !!late };
+      return { id: p.id, title: p.name || "No name yet", side: c.total ? c.available + " of " + c.total + " free" : "", sub: [p.developer, p.location].filter(Boolean).join(", "), flag: late ? RECORDS.plural(late, "late payment") : p.status === "sold_out" ? "Sold out" : p.status === "draft" ? "Not for sale yet" : c.total ? "" : "No units yet", late: !!late };
     });
     return P.split(R.rowList([{ id: "projects", rows: rows }], { open: "data-ps-open", here: here.id, more: "data-rows-more", all: rowsShown }), psProjectHTML(here), !!picked, here.name || "Project");
   }
@@ -1425,6 +1434,8 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       (can && all.length ? '<button type="button" class="btn btn-ghost" data-ps-add-unit="' + id + '">' + icon("plus", 15) + " Add a unit</button>" : "") + "</div>" +
       '<div class="office-tags">' + (p.lts_no ? "<span>License to Sell " + esc(p.lts_no) + "</span>" : '<span class="office-late">No License to Sell written yet</span>') + (p.turnover_date ? "<span>Ready by " + esc(new Date(String(p.turnover_date).slice(0, 10) + "T00:00:00").toLocaleDateString("en-PH", { month: "long", year: "numeric" })) + "</span>" : "") +
       (p.status === "ready_for_occupancy" ? "<span>Ready to move in</span>" : p.status === "sold_out" ? "<span>Sold out</span>" : "") + "</div>";
+    if (can && p.status === "draft") html += R.next({ title: "Buyers and agents do not see this project yet", text: p.lts_no ? "Check the units and their prices, then put it on sale." : "Write its License to Sell first. The law asks for one before a unit may be sold." },
+      p.lts_no ? '<button type="button" class="btn btn-ghost" data-ps-sell-project="' + id + '">Put it on sale</button>' : '<button type="button" class="btn btn-ghost" data-ps-edit-project="' + id + '">Write the License to Sell</button>');
     if (!all.length) html += P.empty("No units yet", can ? "Add the first unit with its number and price." : "The units are not listed yet.", can ? '<button type="button" class="btn btn-primary" data-ps-add-unit="' + id + '">' + icon("plus", 15) + " Add a unit</button>" : "");
     else {
       html += R.shows("Which units to show", "data-ps-show", show, RECORDS.UNIT_SHOWS.map(x => [x[0], x[1], x[0] ? n(x[0]) : all.length]));
@@ -1453,7 +1464,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     } else if (row.status === "available") {
       // Online only the office may change a unit, so a buyer calls. The demo has no database and reserves by itself.
       const c = officeContact(), demo = !psCloud();
-      html += R.next({ title: "This unit is free", text: demo ? "Reserve it and our team will call you to finish the agreement." : "Call us and we will reserve it for you." }, !roleIs("buyer") ? "" :
+      html += R.next({ title: "This unit is free", text: demo ? "Reserve it and our team will call you to finish the agreement." : roleIs("broker", "agent") ? "To reserve it for your buyer, ask a Super Admin." : "Call us and we will reserve it for you." }, !roleIs("buyer") ? "" :
         demo ? '<button type="button" class="btn btn-primary" data-ps-self-reserve="' + id + '">Reserve this unit</button>' : c.tel ? '<a class="btn btn-primary" href="tel:' + esc(c.tel) + '">' + icon("phone", 16) + " Call " + esc(c.phone) + "</a>" : "");
     }
     if (taken && see && plan.length) html += '<div class="office-paid"><div class="office-share-bar" aria-hidden="true"><i class="s0" style="flex:' + paid + ' 0 0"></i><i class="s9" style="flex:' + Math.max(0, total - paid) + ' 0 0"></i></div><p><b>' + C.money(paid) + "</b> of " + C.money(total) + " paid</p></div>";
@@ -1671,6 +1682,8 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       if (newProj) { psOpenProjectEditor(""); return; }
       const editProj = q("[data-ps-edit-project]");
       if (editProj) { psOpenProjectEditor(editProj.getAttribute("data-ps-edit-project")); return; }
+      const sellProj = q("[data-ps-sell-project]");
+      if (sellProj) { await psProjectStatus(psProject(sellProj.getAttribute("data-ps-sell-project")), "active", "It is on sale. Buyers and agents see it now"); return; }
       const archProj = q("[data-ps-archive-project]");
       if (archProj) {
         const pid2 = archProj.getAttribute("data-ps-archive-project");
@@ -3731,7 +3744,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     "super-admin": ["How this works, in three steps", [["Start with Today", "It lists what is late, what to do today and what is coming. Open the first one."], ["Add what comes in", "The Add button on top takes a lead, a listing, a sale or a rent payment."], ["Let people in", "Anyone who asks for an account waits in Office, People, until you say yes.", "page|people", "Open People"]]],
     broker: ["How this works, in three steps", [["Start with Today", "It lists what is late, what to do today and what is coming. Open the first one."], ["Add what comes in", "The Add button on top takes a lead, a listing, a sale or a rent payment."], ["Make your public page", "Visitors read about you and message you there. It takes about ten minutes.", "page|website", "Open My page"]]],
     agent: ["How this works, in three steps", [["Start with Today", "It lists who to call and what is late. Open the first one."], ["Work your leads", "Call, write what was said and set the next follow-up. Each lead shows its next step.", "page|leads", "Open Leads"], ["Make your public page", "Visitors read about you and message you there. It takes about ten minutes.", "page|website", "Open My page"]]],
-    buyer: ["How this works, in three steps", [["Look at homes and lots", "Pick a town and a price that fit you.", "page|listings", "See homes and lots"], ["Save the ones you like", "Press Save for later on a home. It stays here in My list."], ["Ask about one", "Press Ask about it on a home. Our office answers by phone or email, and the answer shows here."]]],
+    buyer: ["How this works, in three steps", [["Look at homes and lots", "Pick a town and a price that fit you.", "page|listings", "See homes and lots"], ["Save the ones you like", "Press Save to my list on a home. It stays here."], ["Ask about one", "Press Ask about it on a home. Our office answers by phone or email, and the answer shows here."]]],
     seller: ["How selling with us works", [["Tell us about your property", "Call or email us from this page. We visit, check the papers and agree on a price with you."], ["We list it and bring buyers", "Your property goes on our website. We tell you about each viewing and each offer."], ["You can look around too", "Homes and lots shows what is for sale now and at what price.", "page|listings", "See homes and lots"]]],
     owner: ["How this page works", [["See your money first", "The first boxes show what came in this month and what is late."], ["See each tenant", "Your tenants shows who is paid up and who owes, and until when the lease runs."], ["Keep a copy", "Monthly statement gives you one page to print or save for your records."]]],
     tenant: ["How this page works", [["See what you owe", "The first box shows the amount and the day it is due."], ["Send your receipt", "After you pay, press I paid, send the receipt. The office checks it and confirms."], ["Ask for a repair", "Press Ask for a repair and say what is broken. You see here when it is being fixed."]]]
@@ -3957,15 +3970,26 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
 
   /* Two pages the old menu kept inside others: inquiries (a pop-up of Listings) and the public
    * site's contact details (a card on the old Dashboard). */
+  // The page may be the first one opened (a reload, a tapped alert), so it fetches its own list, at most once a minute.
+  let inquiriesFor = "", inquiriesAt = 0, inquiriesBusy = false;
+  function inquiriesLoad() {
+    const who = String((currentUser && currentUser.id) || "");
+    if (!SB || !who || currentUser.demo || inquiriesBusy || (inquiriesFor === who && Date.now() - inquiriesAt < 60000)) return;
+    const first = inquiriesFor !== who;
+    inquiriesFor = who; inquiriesAt = Date.now(); inquiriesBusy = true;
+    const seen = () => JSON.stringify((state.portalInquiries || []).map(x => [x.id, x.status, x.crmLeadId])), before = seen();
+    loadListingInquiries().then(() => { inquiriesBusy = false; if (state.view === "inquiries" && (first || seen() !== before)) render({ keepScroll: true }); });
+  }
   function renderInquiriesPage() {
     if (!listingCanManage()) return "";
+    inquiriesLoad();
     const rows = (state.portalInquiries || []).slice().sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || ""))).map(x => {
       const meta = inquiryMeta(x.id), listing = (state.listings || []).find(y => y.id === x.listingId);
       const lead = (state.leads || []).find(y => y.id === x.crmLeadId || (meta.leadRef && y.ref === meta.leadRef));
       const done = (meta.status || x.status) === "converted" || meta.leadRef || x.crmLeadId;
       return { id: x.id, name: x.full_name || "No name left", when: officeWhen(x.created_at), about: "About " + (inquiryTitle(x) || "a listing"), message: x.message || "", phone: phSay(x.phone), tel: leadTel(x), email: x.email || "", done: done ? "In Leads" + (lead && lead.ref ? ", " + lead.ref : "") : "", leadId: lead && leadScope().indexOf(lead) >= 0 ? lead.id : "" };
     });
-    return '<div class="hero"><div><h1>Inquiries</h1><p>Questions people sent from a listing. Make each one a lead so nobody is forgotten.</p></div></div><div class="office-clients office-narrow">' + clientsPaint().inquiries(rows) + "</div>";
+    return '<div class="hero"><div><h1>Inquiries</h1><p>Questions people sent from a listing. Make each one a lead so nobody is forgotten.</p></div></div><div class="office-clients office-narrow">' + (!rows.length && inquiriesBusy ? '<div class="office-clear"><b>Getting the inquiries</b><span>One moment.</span></div>' : clientsPaint().inquiries(rows)) + "</div>";
   }
   function officeWhen(iso) {
     const plain = /^\d{4}-\d{2}-\d{2}(T00:00:00)?$/.test(String(iso || "")), d = new Date(plain ? String(iso).slice(0, 10) + "T00:00:00" : iso || 0), day = calendarDateKey(d), now = new Date();
@@ -5171,6 +5195,7 @@ function bindPerView() {
   function fzWarnHtml(plan, pnl, m) {
     let out = "";
     const warn = (title, text) => '<div class="office-now is-late"><b>' + title + "</b><p>" + text + "</p></div>";
+    if (!plan.units) out += warn("One unit is wider than the room to build", "Make the unit narrower, or leave less open space at the sides.");
     if (!plan.fitsUnitDepth) out += warn("The units are too deep for the lot", "One unit is " + plan.unitD + " metres deep. Behind the open space in front there are only " + Math.round(plan.buildD * 10) / 10 + " metres.");
     const list = C.num(m && m.marketValuePerSqm, 0), per = plan.unitSize > 0 ? pnl.unitPrice / plan.unitSize : 0;
     if (list > 0 && per > list * 1.15) out += '<p class="dim">A unit at this price is ' + C.money(Math.round(per)) + " a sqm of floor. Bare land in this town is about " + C.money(Math.round(list)) + " a sqm on our list, so check what finished units sell for near it.</p>";
@@ -5198,7 +5223,7 @@ function bindPerView() {
   }
   function dealFeasibility(m, raw) {
     _fzM = m;
-    const fz = fzCompute(raw), plan = fz.plan, stack = fz.stack, pnl = fz.pnl, sim = fz.sim, P = clientsPaint(), say = fzVerdict(pnl);
+    const fz = fzCompute(raw), plan = fz.plan, stack = fz.stack, pnl = fz.pnl, sim = fz.sim, P = clientsPaint(), say = fzVerdict(pnl, plan);
     const slide = (id, label, min, max, step, val, key) => '<div class="field"><label for="' + id + '-num">' + label + '</label><div class="fz-slide"><input type="range" class="wslider" id="' + id + '" aria-label="' + esc(label) + '" data-fz="' + key + '" data-fzmate="' + id + '-num" min="' + min + '" max="' + max + '" step="' + step + '" value="' + val + '"><input type="number" inputmode="decimal" class="input" id="' + id + '-num" data-fz="' + key + '" data-fzmate="' + id + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + val + '"></div></div>';
     const cell = (label, id, value) => "<div><dt>" + label + '</dt><dd id="' + id + '">' + value + "</dd></div>";
     const table = (id, heads, rows) => '<div class="table-wrap"><table class="data"><thead><tr>' + heads.map((x, i) => "<th" + (i ? ' class="num"' : "") + ">" + x + "</th>").join("") + '</tr></thead><tbody id="' + id + '">' + rows + "</tbody></table></div>";
@@ -5208,19 +5233,19 @@ function bindPerView() {
       '<div id="fz-warnbox">' + fzWarnHtml(plan, pnl, m) + "</div>" +
       '<div class="office-two"><section><h2>The lot and the units</h2>' + slide("fz-lotW", "Width of the lot, metres", 4, 150, 1, plan.siteFront, "siteFront") + slide("fz-lotD", "Depth of the lot, metres", 4, 150, 1, plan.siteDepth, "siteDepth") + slide("fz-uw", "Width of one unit, metres", 3, 15, 0.5, plan.unitW, "unitWidth") + slide("fz-ud", "Depth of one unit, metres", 4, 25, 0.5, plan.unitD, "unitDepth") + slide("fz-setF", "Kept open in front, metres", 0, 20, 0.5, plan.setF, "siteSetF") + slide("fz-setS", "Kept open at each side, metres", 0, 15, 0.5, plan.setS, "siteSetS") + "</section>" +
       '<section><h2>How it looks from above</h2><div id="fz-site-svg">' + fzSiteSvg(plan) + '</div><p id="fz-buildw">' + fzFitWords(plan) + "</p><h2>Price and cost</h2>" + slide("fz-unitPrice", "Price of one unit, pesos", 500000, 20000000, 50000, pnl.unitPrice, "unitPrice") + slide("fz-const", "Cost to build, pesos a sqm", 15000, 80000, 1000, stack.constCost, "constCost") + slide("fz-market", "Ads and selling, pesos", 0, 3000000, 50000, stack.marketing, "marketing") + "</section></div>" +
-      '<div class="office-buttons"><button type="button" class="btn btn-ghost" id="fz-push">' + icon("layers", 15) + " Put these units up for pre-selling</button></div>" +
+      (psCanManage() ? '<div class="office-buttons"><button type="button" class="btn btn-ghost" id="fz-push">' + icon("layers", 15) + " Put these units up for pre-selling</button></div>" : "") +
       P.fold("What it costs", table("fz-costbody", ["Cost", "Pesos", "Share"], fzCostRowsHtml(stack))) +
       P.fold("How the money comes in", '<div class="office-pair">' + slide("fz-resFee", "Reservation fee, pesos", 0, 200000, 5000, sim.resFee, "resFee") + slide("fz-downPct", "Down payment, %", 0, 40, 1, Math.round(sim.downPct * 100), "downPct") + slide("fz-dpTerm", "Months to pay it", 6, 60, 6, sim.dpTerm, "dpTerm") + slide("fz-velocity", "Units sold a month", 1, 30, 1, sim.velocity, "velocity") + slide("fz-cancelPct", "Buyers who back out, %", 0, 40, 1, Math.round(sim.cancel * 100), "cancelPct") + "</div>" +
         '<dl class="office-facts">' + cell("Units that stay sold", "fz-netunits", sim.sold) + cell("Reservation fees", "fz-resfee", C.money(sim.resTotal)) + cell("Down payments", "fz-dptotal", C.money(sim.dpTotal)) + cell("Each buyer pays a month", "fz-dpmonth", C.money(sim.monthlyDp)) + "</dl>" + table("fz-schedbody", ["Month", "New buyers", "Reservations", "Down payments"], fzSchedRowsHtml(sim))) +
       P.fold("If prices or costs change", "<p>What is left of each peso of sales, when one thing changes and the rest stays.</p>" + table("fz-sensbody", ["If", "Left"], fzSensRowsHtml(plan, raw.development, raw.sales, stack, pnl)));
   }
   function fzPct(v) { return (Math.round(v * 1000) / 10) + "%"; }
-  function fzVerdict(pnl) { return pnl.margin < 0 || !(pnl.grossRevenue > 0) ? ["red", "This would lose money"] : pnl.margin < 0.08 ? ["gold", "This would earn very little"] : ["green", "This would earn"]; }
+  function fzVerdict(pnl, plan) { return !plan.units ? ["gold", "No unit fits the lot yet"] : pnl.margin < 0 || !(pnl.grossRevenue > 0) ? ["red", "This would lose money"] : pnl.margin < 0.08 ? ["gold", "This would earn very little"] : ["green", "This would earn"]; }
   function fzFitWords(plan) { return "Room to build is " + (Math.round(plan.buildW * 10) / 10) + " by " + (Math.round(plan.buildD * 10) / 10) + " metres. One unit is " + C.numFmt(plan.unitSize) + " sqm."; }
   function fzRefreshDom() {
     const raw = state.current;
     if (!raw) return;
-    const fz = fzCompute(raw), plan = fz.plan, stack = fz.stack, pnl = fz.pnl, sim = fz.sim, say = fzVerdict(pnl);
+    const fz = fzCompute(raw), plan = fz.plan, stack = fz.stack, pnl = fz.pnl, sim = fz.sim, say = fzVerdict(pnl, plan);
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.innerHTML = v; };
     const top = document.getElementById("fz-verdict"); if (top) { top.className = say[0]; top.textContent = say[1]; }
     set("fz-units", plan.units); set("fz-unitword", plan.units === 1 ? "unit" : "units"); set("fz-floorarea", C.numFmt(plan.floorArea)); set("fz-breakeven", pnl.breakEvenUnits);
@@ -5229,18 +5254,37 @@ function bindPerView() {
     set("fz-netunits", sim.sold); set("fz-resfee", C.money(sim.resTotal)); set("fz-dptotal", C.money(sim.dpTotal)); set("fz-dpmonth", C.money(sim.monthlyDp));
     set("fz-schedbody", fzSchedRowsHtml(sim)); set("fz-sensbody", fzSensRowsHtml(plan, raw.development, raw.sales, stack, pnl));
   }
-  function fzPushToPresell(raw) {
+  /* The units of the plan as a pre-selling project. It starts as "getting ready": nobody outside the office
+   * sees it before its License to Sell is written and it is put on sale. */
+  let fzPushing = false;
+  async function fzPushToPresell(raw) {
     const fz = fzCompute(raw);
     if (!fz.plan.units) { toast("No unit fits the lot yet", "err"); return; }
+    if (fzPushing) return;
     psEnsure();
-    const pid = "psp-fz-" + Date.now();
-    const loc = [raw.property.city, raw.property.province].filter(Boolean).join(", ") || "Philippines";
-    const to = new Date();
+    const loc = [raw.property.city, raw.property.province].filter(Boolean).join(", ") || "Philippines", to = new Date();
     to.setMonth(to.getMonth() + (C.num(raw.development.buildMonths, 14) || 14) + 12);
-    state.presellProjects.push({ id: pid, name: raw.property.name || "Townhouses", developer: "SEA ESTATES Development", location: loc, lts_no: "", turnover_date: calendarDateKey(to), description: "From the investment check: " + fz.plan.units + " units, " + C.numFmt(fz.plan.floorArea) + " sqm in all, " + C.money(fz.pnl.unitPrice) + " each.", status: "active" });
-    for (let i = 1; i <= fz.plan.units; i++) state.presellUnits.push({ id: "psu-" + pid + "-" + i, project_id: pid, unit_no: "TH-" + String(i).padStart(2, "0"), tower: "", floor: 1, unit_type: "Townhouse", price: fz.pnl.unitPrice, status: "available", reserved_for: "", reserved_at: null, notes: "" });
+    const project = { name: raw.property.name || "Townhouses", developer: "SEA ESTATES Development", location: loc, lts_no: "", turnover_date: calendarDateKey(to), description: "From the investment check: " + fz.plan.units + " units, " + C.numFmt(fz.plan.floorArea) + " sqm in all, " + C.money(fz.pnl.unitPrice) + " each.", status: "draft" };
+    const units = Array.from({ length: fz.plan.units }, (x, i) => ({ unit_no: "TH-" + String(i + 1).padStart(2, "0"), tower: "", floor: 1, unit_type: "Townhouse", price: fz.pnl.unitPrice, status: "available" }));
+    if (psCloud()) {
+      fzPushing = true;
+      try {
+        const p = await SB.from("presell_projects").insert(project).select("*").single();
+        if (p.error) { toast("The project was not made: " + esc(friendlyErr(p.error.message)), "err"); return; }
+        const u = await SB.from("presell_units").insert(units.map(x => Object.assign({ project_id: p.data.id }, x))).select("*");
+        state.presellProjects.unshift(p.data); state.presellUnits = state.presellUnits.concat(u.data || []); state.psProjectId = p.data.id;
+        if (u.error) toast("The project is made, but not its units: " + esc(friendlyErr(u.error.message)), "err");
+        else toast(DESK.plural(units.length, "unit") + " made. Write the License to Sell, then put them on sale");
+      } catch (e) { toast("Not made: " + esc(friendlyErr(e.message || e)), "err"); return; }
+      finally { fzPushing = false; }
+    } else {
+      const pid = "psp-fz-" + Date.now();
+      state.presellProjects.push(Object.assign({ id: pid, created_at: new Date().toISOString() }, project));
+      units.forEach((x, i) => state.presellUnits.push(Object.assign({ id: "psu-" + pid + "-" + (i + 1), project_id: pid, reserved_for: "", reserved_at: null, notes: "" }, x)));
+      state.psProjectId = pid;
+      toast(DESK.plural(units.length, "unit") + " made. Write the License to Sell, then put them on sale");
+    }
     save();
-    toast(DESK.plural(fz.plan.units, "unit") + " made. Add the License to Sell before you publish them");
     navigate("presell");
   }
 
@@ -5676,7 +5720,7 @@ html+='</div></div>';
         html += '<div class="table-wrap pf-ledger-table-wrap"><table class="data"><tr><th>Month</th><th class="num">At the start</th><th class="num">In</th><th class="num">Out</th><th class="num">In less out</th><th class="num">At the end</th><th class="num">Expected in</th></tr>';
         if(!months.length) html += '<tr><td colspan="7" class="dim">No money moved in these dates.</td></tr>';
         else months.forEach(mo=>{
-          html += '<tr><td>'+esc(mo.month)+'</td><td class="num">'+C.money(mo.opening)+'</td><td class="num">'+C.money(mo.cashIn)+'</td><td class="num">'+C.money(mo.cashOut)+'</td><td class="num"><span class="'+(mo.net>=0?'pf-in':'pf-out')+'">'+C.money(mo.net)+'</span></td><td class="num"><b>'+C.money(mo.closing)+'</b></td><td class="num">'+C.money(mo.projectedIn)+'</td></tr>';
+          html += '<tr><td>'+esc(pmsMonthText(mo.month))+'</td><td class="num">'+C.money(mo.opening)+'</td><td class="num">'+C.money(mo.cashIn)+'</td><td class="num">'+C.money(mo.cashOut)+'</td><td class="num"><span class="'+(mo.net>=0?'pf-in':'pf-out')+'">'+C.money(mo.net)+'</span></td><td class="num"><b>'+C.money(mo.closing)+'</b></td><td class="num">'+C.money(mo.projectedIn)+'</td></tr>';
         });
         html += '</table></div>';
       }
@@ -5703,7 +5747,7 @@ html+='</div></div>';
           html += '<h4 class="mt-16 mb-8">What buyers should pay, month by month</h4>';
           html += '<div class="table-wrap pf-ledger-table-wrap"><table class="data"><tr><th>Month</th><th class="num">Expected</th></tr>';
           if(!sc.expectedByMonth.length) html += '<tr><td colspan="2" class="dim">No payment is waiting.</td></tr>';
-          else sc.expectedByMonth.forEach(mo=>html+='<tr><td>'+esc(mo.month)+'</td><td class="num">'+C.money(mo.expected)+'</td></tr>');
+          else sc.expectedByMonth.forEach(mo=>html+='<tr><td>'+esc(pmsMonthText(mo.month))+'</td><td class="num">'+C.money(mo.expected)+'</td></tr>');
           html += '</table></div>';
         }
       }
@@ -7012,11 +7056,7 @@ if(editId){
   }
 
   function printHTML(html) {
-    const root = $("#print-root");
-    root.innerHTML = html;
-    root.style.display = "block";
-    window.print();
-    setTimeout(() => { root.innerHTML = ""; root.style.display = "none"; }, 500);
+    printSheet(html);
   }
 
   function genReport(type, raw) {
@@ -7163,8 +7203,8 @@ if(editId){
     const d = state.current;
     if (!d) return;
     apprKeep();
-    const a = freshAppraisal();
-    a.propertyName = d.property.name || "";
+    const a = freshAppraisal(d);
+    a.dealId = d.id || "";
     a.name = (d.property.name || "Property") + ", " + fmtDay(dayToday());
     const pd = {};
     ["name", "region", "province", "city", "barangay", "address", "lat", "lng", "lotArea", "frontage", "depth", "roadWidth", "roadType", "zoning", "landUse", "floodRisk", "propertyType", "growthRate", "titleKind", "titleNo", "lotNo", "surveyNo", "registryDeeds", "landPolygon", "plotArea"].forEach(k => {
@@ -7201,9 +7241,7 @@ if(editId){
       toast("The summary could not be made. Check the numbers and try again", "err");
       return;
     }
-    root.innerHTML = html;
-    window.print();
-    setTimeout(() => { root.innerHTML = ""; }, 800);
+    printSheet(html);
   }
   function dealSummaryReportHTML(raw) {
     if (!raw) return "";
@@ -7367,8 +7405,8 @@ if(editId){
   }
 
   /* ================= APPRAISAL MODULE (PVS 3rd Ed. aligned) ================= */
-  function freshAppraisal() {
-    const raw = state.current;
+  // raw: the investment check it is made from, if it is made from one.
+  function freshAppraisal(raw) {
     const bldgType = raw ? (raw.building || {}).constructionType || "CHB / Masonry" : "CHB / Masonry";
     return {
       id: "appr-" + Date.now(),
@@ -7463,8 +7501,15 @@ premise: "Fee Simple / As Improved",
     ["propertyType", "Property Type", "col-6", "text"]
   ];
 
+  /* The investment check an appraisal was made from, or null. Whatever check happens to be open must never
+   * lend its lot size or town to the appraisal of another property. */
+  function apprDeal(a) {
+    const cur = state.current, name = String((a.propertyDetails || {}).name || "").trim();
+    if (a.dealId) { if (cur && cur.id === a.dealId) return cur; const kept = (state.deals || []).find(d => d.id === a.dealId); return kept ? kept.data : null; }
+    return cur && name && name === String((cur.property || {}).name || "").trim() ? cur : null;
+  }
   function apprProperty(a) {
-    const base = state.current ? state.current.property : {};
+    const deal = apprDeal(a), base = deal ? deal.property : {};
     const pd = a.propertyDetails || {};
     const out = {};
     Object.keys(base).forEach(k => { if (PD_FIELDS.indexOf(k) === -1) out[k] = base[k]; });
@@ -7484,13 +7529,18 @@ premise: "Fee Simple / As Improved",
   }
 
   /* The Appraisal module is a standalone feature: it runs with no New
-   * Investment deal loaded. Returns the subject in deal shape — the live
-   * wizard deal when present (prefill convenience), otherwise synthesized
-   * from the appraisal's own Property Details so the approaches, charts,
-   * narrative, and report all operate on the appraisal's own data. */
+   * Investment deal loaded. Returns the subject in deal shape: the investment
+   * check it was made from, with the appraisal's own Property Details on top,
+   * or one put together from those details, so the approaches, charts,
+   * narrative and report all operate on the appraisal's own data. */
   function appraisalSubjectRaw(a) {
-    if (state.current) return state.current;
-    const p = apprProperty(a);
+    const p = apprProperty(a), deal = apprDeal(a);
+    if (deal) {
+      const own = {};
+      Object.keys(p).forEach(k => { if (p[k] !== "" && p[k] != null) own[k] = p[k]; });
+      ["lotArea", "frontage", "depth", "roadWidth", "growthRate", "plotArea"].forEach(k => { if (own[k] != null) own[k] = C.num(own[k], 0); });
+      return Object.assign({}, deal, { property: Object.assign({}, deal.property, own) });
+    }
     const property = {
       name: p.name || "", region: p.region || "", province: p.province || "", city: p.city || "",
       barangay: p.barangay || "", address: p.address || "", lat: p.lat || "", lng: p.lng || "",
@@ -7513,7 +7563,7 @@ premise: "Fee Simple / As Improved",
   }
 
   function sampleComparables(a) {
-    const p = state.current ? state.current.property : (a ? apprProperty(a) : {});
+    const p = a ? apprProperty(a) : {};
     const bench = D.benchmarkFor(p.city);
     const base = Math.round((p.marketValuePerSqm || bench) * 0.95);
     const lot = Math.round(p.lotArea || 200);
@@ -7616,9 +7666,9 @@ premise: "Fee Simple / As Improved",
     const saved = state.appraisals.some(x => x.id === a.id), last = at === DESK.APPR_STEPS.length - 1, quiet = step[0] === "reconcile" && !a.finalConfirmed;
     return '<div class="hero"><div><h1>Appraisal</h1><p></p></div></div><div class="office-clients appr" data-appr-step="' + step[0] + '">' +
       '<div class="appr-top"><button type="button" class="btn btn-ghost" data-appr-list>' + icon("back", 16) + " All appraisals</button><div><b>" + esc(apprTitle(a)) + "</b><span>" + esc([DESK.apprStatus(a.status), worth].filter(Boolean).join(", ")) + "</span></div>" +
-      moreActions((state.current ? '<button type="button" class="btn btn-ghost" data-view="deal">Open its investment check</button>' : "") + '<button type="button" class="btn btn-ghost danger" data-rm-appr="' + esc(a.id) + '">' + (saved ? "Delete this appraisal" : "Throw this away") + "</button>") + "</div>" +
+      moreActions((state.current && apprDeal(a) === state.current ? '<button type="button" class="btn btn-ghost" data-view="deal">Open its investment check</button>' : "") + '<button type="button" class="btn btn-ghost danger" data-rm-appr="' + esc(a.id) + '">' + (saved ? "Delete this appraisal" : "Throw this away") + "</button>") + "</div>" +
       '<div class="office-stepbar" aria-label="Steps">' + DESK.APPR_STEPS.map((s, i) => '<button type="button" class="' + (i === at ? "active" : "") + (done[s[0]] ? " is-done" : "") + '" data-atab="' + s[0] + '" aria-label="' + esc(i + 1 + ". " + s[2] + (done[s[0]] ? ", done" : "")) + '"><i>' + (done[s[0]] && i !== at ? icon("check", 14) : i + 1) + "</i><span>" + s[1] + "</span></button>").join("") + "</div>" +
-      '<div class="appr-body office-form"><h2>' + step[2] + '</h2><p class="appr-say">' + step[3] + "</p>" + body +
+      '<div class="appr-body office-form"><h2>' + step[2] + '</h2><p class="appr-say">' + step[3] + "</p>" + (a.status === "Certified" ? '<div class="office-now" data-appr-signed><b>This appraisal is signed</b><p>Nothing here can be changed now. If something must change, open it again. It then needs a new signature.</p><div class="office-buttons"><button type="button" class="btn btn-ghost" id="ap-reopen">Open it again</button></div></div>' : "") + body +
       '<div class="office-buttons appr-move">' + (at ? '<button type="button" class="btn btn-ghost" data-atab-go="' + DESK.APPR_STEPS[at - 1][0] + '">' + icon("back", 15) + " Back</button>" : "") +
       (last ? "" : '<button type="button" class="btn ' + (quiet ? "btn-ghost" : "btn-primary") + '" data-atab-go="' + DESK.APPR_STEPS[at + 1][0] + '">Next: ' + DESK.APPR_STEPS[at + 1][2] + "</button>") + "</div></div></div>";
   }
@@ -7658,12 +7708,13 @@ premise: "Fee Simple / As Improved",
   function apprPropertyForm(a) {
     const p = apprProperty(a), F = apprField, region = p.region || "", kinds = D.PROPERTY_TYPES.indexOf(p.propertyType) >= 0 || !p.propertyType ? D.PROPERTY_TYPES : [p.propertyType].concat(D.PROPERTY_TYPES);
     const txt = (k, label) => F(label, '<input class="input" type="text" data-ap-pd="' + k + '" value="' + esc(p[k] || "") + '">'), num = (k, label) => F(label, '<input class="input input-num" inputmode="decimal" autocomplete="off" data-ap-pd="' + k + '" value="' + esc(p[k] === "" || p[k] == null ? "" : C.fmtNum(p[k])) + '">');
-    const pick = (k, label, first, list) => F(label, apprPick('data-ap-pd="' + k + '"', [["", first]].concat(list), p[k] || ""));
+    const pick = (k, label, first, list) => F(label, apprPick('data-ap-pd="' + k + '"', [["", first]].concat(p[k] && !list.some(x => (Array.isArray(x) ? x[0] : x) === p[k]) ? [p[k]] : [], list), p[k] || ""));
+    const condo = /condo/i.test(p.propertyType || ""), zones = ["Residential", "Commercial", "Industrial", "Agricultural", "Mixed"];
     return '<div class="office-pair">' + pick("propertyType", "Kind of property", "Choose", kinds) + txt("name", "Name, if it has one") +
       pick("region", "Region", "Choose", D.regionNames()) + (region ? pick("province", "Province", "Choose", D.provincesFor(region)) : "") + (region && p.province ? pick("city", "City or town", "Choose", D.citiesFor(region, p.province)) : "") + txt("barangay", "Barangay") + txt("address", "Street and number") +
-      num("lotArea", "Lot, sqm") + num("frontage", "Width at the road, metres") + num("depth", "Depth, metres") + "</div>" +
+      num("lotArea", condo ? "Floor area of the unit, sqm" : "Lot, sqm") + (condo ? "" : num("frontage", "Width at the road, metres") + num("depth", "Depth, metres")) + "</div>" +
       pinMapHtml("ap-map", p.lat, p.lng) +
-      clientsPaint().fold("Road, zoning and floods", '<div class="office-pair">' + txt("roadType", "Kind of road") + num("roadWidth", "Road width, metres") + txt("zoning", "Zone") + txt("landUse", "Used now as") + txt("floodRisk", "Floods") + "</div>");
+      clientsPaint().fold("Road, zoning and floods", '<div class="office-pair">' + pick("roadType", "Kind of road", "Choose", ["National Highway", "Provincial Road", "City / Municipal Road", "Barangay Road", "Private Road", ["No road", "No road of its own"]]) + num("roadWidth", "Road width, metres") + pick("zoning", "Zone", "Choose", zones) + pick("landUse", "Used now as", "Choose", zones) + pick("floodRisk", "Does it flood?", "Choose", [["None", "Never"], ["Low", "Rarely"], ["Medium", "Sometimes"], ["High", "Often"]]) + "</div>");
   }
 
   function apprPlotForm(a) {
@@ -7731,9 +7782,9 @@ premise: "Fee Simple / As Improved",
     return apprExamples(a) + say + comps.map((c, i) => {
       const D1 = 'data-id="' + esc(c.id) + '"', num = (k, label) => F(label, '<input class="input input-num" inputmode="decimal" autocomplete="off" data-c="' + k + '" ' + D1 + ' value="' + (c[k] ? C.fmtNum(c[k]) : "") + '">'), txt = (k, label, ph, wide) => F(label, '<input class="input" data-c="' + k + '" ' + D1 + ' value="' + esc(c[k] || "") + '"' + (ph ? ' placeholder="' + ph + '"' : "") + ">", "", wide);
       const psm = C.num(c.price, 0) > 0 && C.num(c.lotArea, 0) > 0 ? C.money(c.price / c.lotArea) + " a sqm" : "", far = km(c), open = state.apprComp === c.id || (!c.price && !state.apprComp);
-      const sources = DATA_SOURCES.indexOf(c.source) >= 0 || !c.source ? DATA_SOURCES : [c.source].concat(DATA_SOURCES);
+      const condo = /condo/i.test(raw.property.propertyType || ""), sources = DATA_SOURCES.indexOf(c.source) >= 0 || !c.source ? DATA_SOURCES : [c.source].concat(DATA_SOURCES);
       return '<details class="office-fold comp-card" data-comp="' + esc(c.id) + '"' + (open ? " open" : "") + '><summary><span>' + (i + 1) + ". " + esc(c.address || "New home") + "</span><em>" + esc([c.sample ? "Example" : "", c.price ? C.money(c.price) : "No price yet", psm, far == null ? "" : far.toFixed(1) + " km away"].filter(Boolean).join(", ")) + "</em></summary>" +
-        '<div class="office-pair">' + txt("address", "Where it is", "Street or subdivision") + txt("city", "City or town") + num("price", "Price") + num("lotArea", "Lot, sqm") + num("floorArea", "Floor area, sqm") +
+        '<div class="office-pair">' + txt("address", "Where it is", "Street or subdivision") + txt("city", "City or town") + num("price", "Price") + num("lotArea", condo ? "Floor area of the unit, sqm" : "Lot, sqm") + (condo ? "" : num("floorArea", "Floor area, sqm")) +
         F("Sold or posted on", '<input class="input" type="date" data-c="saleDate" ' + D1 + ' value="' + esc(c.saleDate || "") + '">') + F("What kind of price", apprPick('data-c="transactionType" ' + D1, [["Arm’s-length Sale", "Sold"], ["Listing", "Asking price"], ["Auction", "Auction"]], c.transactionType)) +
         F("Where you heard it", apprPick('data-c="source" ' + D1, sources, c.source)) + F("How sure are you", apprPick('data-c="verify" ' + D1, [["Unverified", "Not checked"], ["Broker-confirmed", "A broker confirmed it"], ["Portal estimate", "Only a website says so"], ["Registry/Deed verified", "Checked at the Registry or on the deed"]], c.verify || "Unverified")) +
         F("Kind of property", apprPick('data-c="propertyType" ' + D1, D.PROPERTY_TYPES.indexOf(c.propertyType) >= 0 ? D.PROPERTY_TYPES : [c.propertyType || "Vacant Lot"].concat(D.PROPERTY_TYPES), c.propertyType)) + txt("srcUrl", "Link or paper number") + txt("lat", "Latitude").replace('class="input"', 'class="input input-num" inputmode="decimal"') + txt("lng", "Longitude").replace('class="input"', 'class="input input-num" inputmode="decimal"') + "</div>" +
@@ -7741,6 +7792,8 @@ premise: "Fee Simple / As Improved",
     }).join("") + '<div class="office-buttons">' + add + "</div>";
   }
 
+  const ADJ_WORDS = { "Property Rights Conveyed": "Kind of ownership", "Financing Terms": "How it was paid", "Conditions of Sale": "Asking price or forced sale", "Market Conditions (Time)": "Prices since then", "Size": "Size", "Shape / Frontage": "Shape and width at the road",
+    "Improvements": "House and extras", "Zoning / Land Use": "Zone", "Corner / Lot Type": "Corner lot", "Road Right-of-Way & Access": "Road", "Topography / Elevation": "Slope", "Flood / Geohazard": "Floods" };
   function apprAdjust(a) {
     const res = appraisalRes(), comps = (a.comparables || []).filter(c => C.num(c.lotArea, 0) > 0 && C.num(c.price, 0) > 0), here = Math.min(state.apprAdjAt || 0, comps.length - 1);
     if (!comps.length) return clientsPaint().empty("Add a home first", "Each one needs a price and a lot size.", '<button type="button" class="btn btn-ghost" data-atab-go="comps">Go to Homes to compare</button>');
@@ -7749,7 +7802,7 @@ premise: "Fee Simple / As Improved",
       '<div class="office-buttons"><button type="button" class="btn btn-ghost" id="ap-ai-adj">' + icon("spark", 15) + ' Suggest all of them</button>' + (a.adjustments.length ? '<button type="button" class="btn btn-ghost" id="ap-clear-adj">Clear</button>' : "") + "</div>" +
       '<div class="adj-pick">' + recordsPaint().shows("Which home", "data-adj-at", String(here), comps.map((c, i) => [String(i), String(c.address || "Home " + (i + 1)).slice(0, 24), null])) + "</div>" +
       '<div class="table-wrap"><table class="adj-grid"><thead><tr><th>What is different</th>' + comps.map((c, i) => "<th" + at(i) + ">" + esc(c.address || "Home " + (i + 1)) + "<span>" + C.money(c.price / c.lotArea) + " a sqm</span></th>").join("") + "</tr></thead><tbody>" +
-      C.APPRAISAL_ELEMENTS.map(el => '<tr><td class="el-name">' + esc(el) + "</td>" + comps.map((c, i) => { const cell = a.adjustments.find(x => x.comparableId === c.id && x.element === el); return "<td" + at(i) + '><div class="adj-input-wrap"><input class="input input-num adj-input" inputmode="text" autocomplete="off" aria-label="' + esc(el + ", " + (c.address || "home " + (i + 1))) + '" data-adj="' + esc(c.id) + '" data-el="' + esc(el) + '" value="' + C.fmtNum(cell ? cell.value : 0) + '"><span>%</span></div>' + (cell && cell.isAiSuggested && cell.value ? "<em>Suggested</em>" : "") + "</td>"; }).join("") + "</tr>").join("") +
+      C.APPRAISAL_ELEMENTS.map(el => '<tr><td class="el-name" title="' + esc(el) + '">' + esc(ADJ_WORDS[el] || el) + "</td>" + comps.map((c, i) => { const cell = a.adjustments.find(x => x.comparableId === c.id && x.element === el); return "<td" + at(i) + '><div class="adj-input-wrap"><input class="input input-num adj-input" inputmode="text" autocomplete="off" aria-label="' + esc((ADJ_WORDS[el] || el) + ", " + (c.address || "home " + (i + 1))) + '" data-adj="' + esc(c.id) + '" data-el="' + esc(el) + '" value="' + C.fmtNum(cell ? cell.value : 0) + '"><span>%</span></div>' + (cell && cell.isAiSuggested && cell.value ? "<em>Suggested</em>" : "") + "</td>"; }).join("") + "</tr>").join("") +
       '<tr class="totals"><td class="el-name">All together</td>' + comps.map((c, i) => "<td" + at(i) + ">" + apprNetHTML(c, net(c)) + "</td>").join("") + "</tr></tbody></table></div>" +
       (res && res.sales.indicated > 0 ? '<div class="office-now" data-adj-value>' + apprSalesWords(res) + "</div>" : "");
   }
@@ -7758,6 +7811,7 @@ premise: "Fee Simple / As Improved",
 
   function costOutHtml(res) {
     const c = res.cost, pc = v => C.fmtNum(Math.round(v * 10) / 10) + "%";
+    if (c.need) return '<div class="office-now" data-cost-need="' + c.need + '"><b>' + (c.need === "floor" ? "Type the floor area first" : "Type the price of the land first") + "</b><p>" + (c.need === "floor" ? "This way adds the cost of the house to the land, so it needs the size of the house." : "The homes nearby sold with their houses, so their price a square metre is too high for bare land. The house would be counted twice.") + "</p></div>";
     return apprLines([["Land", C.money(c.landValuePerSqm) + " times " + C.numFmt(res.subjectArea) + " sqm", C.money(c.landValue), "land"], ["Building it new", C.money(c.rcnPerSqm) + " times " + C.numFmt(c.bldgArea) + " sqm", C.money(c.rcn), "new"],
       ["Permits, plans and supervision", pc(c.softCostsPct != null ? c.softCostsPct : 10), C.money(c.softCosts || 0), "soft"], c.siteImprovements > 0 && ["Fence, gate and paving", "", C.money(c.siteImprovements), "site"], c.incentive > 0 && ["Builder’s profit", pc(c.incentivePct || 0), C.money(c.incentive), "profit"],
       c.insuranceUplift > 0 && ["Fees and clearing, for insurance", pc(c.insUpliftPct != null ? c.insUpliftPct : 10) + ", with no wear taken off", C.money(c.insuranceUplift), "insurance"], ["Less wear and age", pc(c.depP + c.depF + c.depE), "−" + C.money(c.depAmt), "wear"], ["Value", "", C.money(c.indicated), "value", true]]);
@@ -7766,13 +7820,19 @@ premise: "Fee Simple / As Improved",
     const i = res.income, pc = v => C.fmtNum(Math.round(v * 10) / 10) + "%";
     if (!i) return "<p>Type the rent and the yearly return.</p>";
     const d = i.dcf && i.dcf.indicated != null ? i.dcf : null;
-    return apprLines([["Rent in a year", "", C.money(i.gpi), "rent"], ["After empty months", pc(i.vacancyPct) + " off", C.money(i.egi), "after-empty"], ["After costs", "", C.money(i.noi), "after-costs"], ["Value", i.indicated != null ? "At a return of " + pc(i.capRate) + " a year" : "Type the yearly return", i.indicated != null ? C.money(i.indicated) : "", "value", true],
+    return apprLines([["Rent in a year", "", C.money(i.gpi), "rent"], ["After empty months", pc(C.num((a.income || {}).vacancyPct, 0)) + " off", C.money(i.egi), "after-empty"], ["After costs", pc(C.num((a.income || {}).opexPct, 0)) + " off", C.money(i.noi), "after-costs"], ["Value", i.indicated != null ? "At a return of " + pc(i.capRate) + " a year" : "Type the yearly return", i.indicated != null ? C.money(i.indicated) : "", "value", true],
       i.grmIndicated != null && ["By times the rent", C.numFmt(i.grm) + " times a year’s rent", C.money(i.grmIndicated), "grm"], d && ["Year by year", d.years + " years of rent, then a sale", C.money(d.indicated), "dcf"]]) + (!d && (a.income || {}).useDcf ? "<p>For year by year, type a discount rate and the rent.</p>" : "");
   }
 
-  function apprFVBlock(a, key, live) {
+  // The figure of one way and what to do with it, also while the numbers above it are being typed.
+  function apprFVWords(a, key, live) {
     const val = apprFV(a, key), at = apprFVAt(a, key);
-    return '<div class="office-now appr-fv" data-way-value="' + key + '"><b>' + (val != null ? "You use " + C.money(val) : live > 0 ? "It gives " + C.money(live) : "No figure yet") + '</b><p id="ap-fv-' + key + '-at">' + (key === "sales" && !(live > 0) && val == null ? "Type the lot size in step 2 to get the value." : at && val != null ? "Chosen " + esc(officeWhen(new Date(at).toISOString())) + (live > 0 && Math.round(live) !== Math.round(val) ? ". The sum now gives " + C.money(live) + "." : ".") : "Press Use it, or type your own figure.") + "</p>" +
+    return [val != null ? "You use " + C.money(val) : live > 0 ? "It gives " + C.money(live) : "No figure yet",
+      key === "sales" && !(live > 0) && val == null ? "Type the lot size in step 2 to get the value." : at && val != null ? "Chosen " + esc(officeWhen(new Date(at).toISOString())) + (live > 0 && Math.round(live) !== Math.round(val) ? ". The sum now gives " + C.money(live) + "." : ".") : live > 0 ? "Press Use it, or type your own figure." : "Fill in what is missing above, or type your own figure."];
+  }
+  function apprFVBlock(a, key, live) {
+    const val = apprFV(a, key), w = apprFVWords(a, key, live);
+    return '<div class="office-now appr-fv" data-way-value="' + key + '"><b>' + w[0] + '</b><p id="ap-fv-' + key + '-at">' + w[1] + "</p>" +
       '<div class="office-buttons"><button type="button" class="btn btn-ghost" id="ap-fv-' + key + '-btn">' + (val != null ? "Use the new sum" : "Use it") + '</button><input class="input input-num fv-input" inputmode="decimal" autocomplete="off" aria-label="Your own figure" id="ap-fv-' + key + '-input" value="' + (val != null ? C.fmtNum(val) : "") + '" placeholder="Your own figure"></div></div>';
   }
 
@@ -7802,7 +7862,7 @@ premise: "Fee Simple / As Improved",
     const live = { sales: res ? res.sales.indicated : 0, cost: res ? res.cost.indicated : 0, income: res && res.income ? res.income.indicated : 0 };
     const rows = ["sales", "cost", "income"].map(k => { const v = apprFV(a, k) != null ? apprFV(a, k) : live[k]; return [APPROACH_WORDS[k], w[k], v > 0 ? C.money(v) : "None", "way-" + k]; });
     const spread = a.finalMin > 0 && a.finalMax > a.finalMin ? (a.finalMax - a.finalMin) / ((a.finalMin + a.finalMax) / 2) : 0;
-    const base = a.finalValue != null ? a.finalValue : live.sales, col = C.collateralValue(base, (a.collateral || {}).haircutPct), sp = C.num((a.tax || {}).sellingPrice, 0), rec = state.current ? C.num(C.recommend(raw).maxPrice, 0) : 0;
+    const base = a.finalValue != null ? a.finalValue : live.sales, col = C.collateralValue(base, (a.collateral || {}).haircutPct), sp = C.num((a.tax || {}).sellingPrice, 0), rec = apprDeal(a) ? C.num(C.recommend(raw).maxPrice, 0) : 0;
     const loan = base > 0 ? apprLines([["Value", a.finalValue == null ? "From homes nearby, for now" : "", C.money(base)], ["What the bank cuts", "", C.numFmt(col.haircutPct, 0) + "%"], ["A bank may lend on", sp > 0 ? C.pct(col.mortgageValue / sp) + " of the selling price" : "", C.money(col.mortgageValue), "loan", true]]) : "<p>It shows once there is a value.</p>";
     return apprExamples(a) + apprLines(rows) +
       (a.finalConfirmed && a.finalValue != null ? '<div class="office-now" data-final-set><b>' + C.money(a.finalValue) + (a.finalMin > 0 && a.finalMax > 0 ? ", from " + C.money(a.finalMin) + " to " + C.money(a.finalMax) : "") + "</b><p>Chosen by " + esc(a.confirmedBy) + ", " + esc(officeWhen(new Date(a.confirmedAt).toISOString())) + '.</p><div class="office-buttons"><button type="button" class="btn btn-ghost" id="ap-unconfirm">Change it</button></div></div>' : "") +
@@ -7849,7 +7909,7 @@ premise: "Fee Simple / As Improved",
     return chartWrap(svg);
   }
   function chartCompPsm(res, raw) {
-    const items = [{ short: "Subject", label: "Subject", value: C.num(raw.property.marketValuePerSqm, res.sales.wAvgPsm), color: "#EA580C" }];
+    const items = [{ short: "Subject", label: "This property, on average", value: res.sales.wAvgPsm, color: "#EA580C" }];
     res.sales.adjusted.forEach((x, i) => {
       items.push({ short: "C" + (i + 1), label: x.address + " unadjusted", value: x.rawPsm, color: "#94A3B8" });
       items.push({ short: "C" + (i + 1) + "A", label: x.address + " adjusted", value: x.adjPsm, color: "#F97316" });
@@ -7887,9 +7947,9 @@ premise: "Fee Simple / As Improved",
     try { res = C.appraisalCompute(a, raw); } catch (e) { res = null; }
     const rec = C.recommend(raw);
     const prop = apprProperty(a);
-    const locTxt = (prop.address ? [prop.address, prop.province].filter(Boolean).join(", ") : [prop.barangay, prop.city, prop.province].filter(Boolean).join(", ")) || "—";
+    const locTxt = [prop.address, prop.barangay, prop.city, prop.province].filter((x, i, all) => x && !(i && String(all[0] || "").toLowerCase().indexOf(String(x).toLowerCase()) >= 0)).join(", ") || "—";
     const meta = [
-      ["Client / Subject", prop.name || "Untitled Property"], ["Appraisal", a.name && a.name.trim() ? a.name : "(not named)"], ["Property Location", locTxt],
+      ["Client / Subject", prop.name || a.name || "Not named"], ["Appraisal", a.name && a.name.trim() ? a.name : "(not named)"], ["Property Location", locTxt],
       ["Purpose of Valuation", a.purpose], ["Basis of Value", a.basisOfValue], ["Premise of Value", a.premise || "Fee Simple / As Improved"],
       ["Effective Date of Valuation", a.effectiveDate],
       ["Date of Inspection", (a.inspection && a.inspection.date) ? a.inspection.date + ((a.inspection.inspectedBy) ? " · by " + a.inspection.inspectedBy : "") : "Desk review — no site inspection recorded"],
@@ -7907,13 +7967,13 @@ premise: "Fee Simple / As Improved",
       "<h1 style='font-size:34px;margin:18px 0 6px'>BANK VALUATION REPORT</h1>" +
       "<div style='font-size:13px;color:#667;margin-bottom:36px'>Summary of Appraisal &amp; Final Value Opinion — BSP-aligned credit format</div>" +
       "<table style='max-width:640px;margin:0 auto 28px'>" +
-      r(["Subject Property", prop.name || "Untitled Property"]) +
-      r(["Location", locTxt]) +
+      r(["Subject Property", esc(prop.name || a.name || "Not named")]) +
+      r(["Location", esc(locTxt)]) +
       r(["Purpose", a.purpose || "—"]) +
       r(["Basis of Value", a.basisOfValue || "—"]) +
       r(["Effective Date", a.effectiveDate || "—"]) +
       r(["Final Value Opinion", (a.finalConfirmed && a.finalValue != null) ? C.money(a.finalValue) : "PENDING CONFIRMATION"]) +
-      r(["Appraiser of Record", a.cert.appraiserName || "_______________________"]) +
+      r(["Appraiser of Record", esc(a.cert.appraiserName) || "_______________________"]) +
       "</table>" +
       "<p style='font-size:10px;color:#98A5B8;max-width:560px;margin:0 auto'>This report follows the outline required for loan-security appraisals by Philippine banks under BSP credit guidelines and the PVS; the detailed narrative follows on subsequent pages.</p>" +
       "<div style='page-break-after:always'></div></div>" });
@@ -7923,7 +7983,7 @@ premise: "Fee Simple / As Improved",
       meta.splice(4, 0, ["PFRS 13 FV Hierarchy", a.fvLevel]);
     }
 
-    sections.push({ title: "1. Executive Summary", html: "<table>" + meta.map(r).join("") + "</table>" +
+    sections.push({ title: "1. Executive Summary", html: "<table>" + meta.map(m => r([m[0], esc(m[1])])).join("") + "</table>" +
       "<p style='margin-top:10px'><b>Final Value Opinion:</b> " + (a.finalConfirmed && a.finalValue != null ? C.money(a.finalValue) : "PENDING APPRAISER CONFIRMATION") +
       (a.finalMin != null && a.finalMax != null ? " (range " + C.money(a.finalMin) + " – " + C.money(a.finalMax) + ")" : "") + "</p>" +
       "<p style='font-size:10px;color:#98A5B8'>" + APPRAISAL_NOTICE + "</p>" });
@@ -7932,24 +7992,24 @@ premise: "Fee Simple / As Improved",
 
     sections.push({ title: "3. Subject Property Description", html:
       "<h3>Location</h3><table>" +
-      r(["Address", prop.address || "—"]) + r(["Region", prop.region || "—"]) + r(["Province", prop.province || "—"]) +
-      r(["City / Municipality", prop.city || "—"]) + r(["Barangay", prop.barangay || "—"]) +
-      r(["Coordinates (lat, lng)", (prop.lat && prop.lng) ? (prop.lat + ", " + prop.lng) : "—"]) + "</table>" +
+      r(["Address", esc(prop.address || "—")]) + r(["Region", esc(prop.region || "—")]) + r(["Province", esc(prop.province || "—")]) +
+      r(["City / Municipality", esc(prop.city || "—")]) + r(["Barangay", esc(prop.barangay || "—")]) +
+      r(["Coordinates (lat, lng)", (prop.lat && prop.lng) ? esc(prop.lat + ", " + prop.lng) : "—"]) + "</table>" +
       "<h3>Physical Characteristics</h3><table>" +
-      r(["Property Type", prop.propertyType || "—"]) + r(["Lot Area", C.numFmt(prop.lotArea) + " sqm"]) + r(["Frontage", prop.frontage ? prop.frontage + " m" : "—"]) +
+      r(["Property Type", esc(prop.propertyType || "—")]) + r([/condo/i.test(prop.propertyType || "") ? "Floor Area" : "Lot Area", C.numFmt(prop.lotArea) + " sqm"]) + r(["Frontage", prop.frontage ? prop.frontage + " m" : "—"]) +
       r(["Depth", prop.depth ? prop.depth + " m" : "—"]) +
-      r(["Zoning", prop.zoning || "—"]) + r(["Land Use", prop.landUse || "—"]) + r(["Road", prop.roadType + (prop.roadWidth ? " (" + prop.roadWidth + " m)" : "")]) +
-      r(["Flood Risk", prop.floodRisk || "—"]) + r(["Growth Rate", C.pct(prop.growthRate || 0)]) + "</table>" +
+      r(["Zoning", esc(prop.zoning || "—")]) + r(["Land Use", esc(prop.landUse || "—")]) + r(["Road", esc([prop.roadType, prop.roadWidth ? prop.roadWidth + " m wide" : ""].filter(Boolean).join(", ") || "—")]) +
+      r(["Flood Risk", esc(prop.floodRisk || "—")]) + (C.num(prop.growthRate, 0) > 0 ? r(["Growth Rate", C.pct(C.num(prop.growthRate, 0))]) : "") + "</table>" +
       ((prop.titleKind || prop.titleNo || prop.lotNo || prop.surveyNo || prop.registryDeeds) ?
         "<h3>Land Title &amp; Technical Description</h3><table>" +
-        r(["Title Type", prop.titleKind || "—"]) + r(["Title Number", prop.titleNo || "—"]) +
-        r(["Lot No.", prop.lotNo || "—"]) + r(["Survey No.", prop.surveyNo || "—"]) +
-        r(["Registry of Deeds", prop.registryDeeds || "—"]) +
+        r(["Title Type", esc(prop.titleKind || "—")]) + r(["Title Number", esc(prop.titleNo || "—")]) +
+        r(["Lot No.", esc(prop.lotNo || "—")]) + r(["Survey No.", esc(prop.surveyNo || "—")]) +
+        r(["Registry of Deeds", esc(prop.registryDeeds || "—")]) +
         r(["Plotted Land Area", prop.plotArea ? C.fmtNum(Math.round(prop.plotArea)) + " sqm" : "—"]) + "</table>" : "") });
 
-    sections.push({ title: "4. Market Analysis Narrative", html: "<p>" + C.appraisalNarrative(raw) + "</p>" });
+    sections.push({ title: "4. Market Analysis Narrative", html: "<p>" + esc(C.appraisalNarrative(raw, res)) + "</p>" });
 
-    sections.push({ title: "5. Highest & Best Use", html: "<p><b>" + rec.hbu.recommendation.label + "</b></p><ul>" + rec.hbu.recommendation.reasons.map(x => "<li>" + x + "</li>").join("") + "</ul>" });
+    sections.push({ title: "5. Highest & Best Use", html: !apprDeal(a) ? "<p>Not stated yet. The appraiser gives the highest and best use after checking the zone, the size and the use now" + (prop.zoning || prop.landUse ? " (zone: " + esc(prop.zoning || "not typed") + "; use now: " + esc(prop.landUse || "not typed") + ")" : "") + ".</p>" : "<p><b>" + rec.hbu.recommendation.label + "</b></p><ul>" + rec.hbu.recommendation.reasons.map(x => "<li>" + x + "</li>").join("") + "</ul>" });
 
     const comps = res ? res.sales.adjusted : [];
     const grid = comps.length
@@ -7957,7 +8017,7 @@ premise: "Fee Simple / As Improved",
         C.APPRAISAL_ELEMENTS.map(el => "<tr><td>" + el + "</td>" + comps.map(x => { const cell = x.cells.find(cc => cc.element === el); const v = cell ? cell.value : 0; return "<td>" + (v > 0 ? "+" : "") + v + "%</td>"; }).join("") + "</tr>").join("") +
         "<tr><td><b>Net Adjustment</b></td>" + comps.map(x => "<td><b>" + (x.totalPct > 0 ? "+" : "") + x.totalPct.toFixed(1) + "%</b></td>").join("") + "</tr>" +
         "<tr><td><b>Adjusted Price/sqm</b></td>" + comps.map(x => "<td>" + C.money(x.adjPsm) + "</td>").join("") + "</tr></table>"
-      : "<p><i>No comparables with a lot area entered yet — add them on the Comparables tab to complete the Sales Comparison Approach.</i></p>";
+      : "<p><i>No homes to compare with a price and a size yet. Add them in step 3 to complete the Sales Comparison Approach.</i></p>";
     const wAvgLine = comps.length
       ? "<p>Weighted average computed value: <b>" + C.money(res.sales.indicated) + "</b> (₱" + C.numFmt(res.sales.wAvgPsm) + "/sqm × " + C.numFmt(res.subjectArea) + " sqm).</p>"
       : "";
@@ -7972,12 +8032,12 @@ premise: "Fee Simple / As Improved",
       r(["Entrepreneurial Incentive", C.money(res.cost.incentive || 0) + " (" + C.pct((res.cost.incentivePct || 0) / 100) + ")"]) +
       (res.cost.insuranceUplift > 0 ? r(["Insurance Uplift (PF + debris)", C.money(res.cost.insuranceUplift)]) : "") +
       r(["Less: Total Depreciation on Improvements", "−" + C.money(res.cost.depAmt) + " (" + C.pct((res.cost.depP + res.cost.depF + res.cost.depE) / 100) + " of " + C.money(res.cost.depBase || res.cost.rcn) + ((a.cost.bldgAge > 0) ? "; EA/EL method: " + C.numFmt(a.cost.bldgAge) + "/" + C.numFmt(a.cost.econLife) + " yrs, " + esc(a.cost.condRating || "Average") : "") + ")"]) +
-      r(["Computed Value — Cost", C.money(res.cost.indicated)]) + r(["Final Value — Cost Approach", apprFVLabel(a, "cost", res.cost.indicated)]) + "</table>" + chartDep(res) : "<p>Cost approach could not be computed.</p>") +
+      r(["Computed Value — Cost", res.cost.need ? "Not computed: " + (res.cost.need === "floor" ? "no floor area" : "no price for bare land") : C.money(res.cost.indicated)]) + r(["Final Value — Cost Approach", apprFVLabel(a, "cost", res.cost.indicated)]) + "</table>" + chartDep(res) : "<p>Cost approach could not be computed.</p>") +
       "<h3>Income Capitalization Approach</h3>" + (res && res.income ? "<table>" + r(["Gross Potential Income", C.money(res.income.gpi)]) + r(["Effective Gross Income", C.money(res.income.egi)]) + r(["Net Operating Income", C.money(res.income.noi)]) + r(["Capitalization Rate", C.pct(res.income.capRate / 100) + " (" + esc((a.income && a.income.capRateNote) || "note not provided") + ")"]) + r(["Computed Value — Income", res.income.indicated != null ? C.money(res.income.indicated) : "—"]) + r(["Final Value — Income Capitalization Approach", apprFVLabel(a, "income", res.income.indicated)]) + "</table>" : "<p>Not applied — property not flagged as income-producing.</p>") });
 
     sections.push({ title: "7. Reconciliation & Final Value Opinion", html: "<table>" + r(["Sales Comparison", apprFVLabel(a, "sales", res ? res.sales.indicated : null)]) + r(["Cost Approach", apprFVLabel(a, "cost", res ? res.cost.indicated : null)]) + r(["Income Capitalization", res && res.income && res.income.indicated != null ? apprFVLabel(a, "income", res.income.indicated) : "n/a"]) + "</table>" +
       "<div class='fv-opinion'><div class='fv-opinion-label'>Final Value Opinion</div><div class='fv-opinion-value'>" + (a.finalConfirmed && a.finalValue != null ? C.money(a.finalValue) : "Pending Appraiser Confirmation") + "</div><div class='fv-opinion-sub'>Effective date of valuation: " + esc(a.effectiveDate || "\u2014") + " \u00b7 " + esc(a.purpose || "") + "</div></div>" +
-      "<p style='font-size:10px;color:#98A5B8'>Each approach above carries its own labeled, saved Final Value concluded on the Approaches tab; the Final Value Opinion is the appraiser's reconciliation of those three outputs.</p>" +
+      "<p style='font-size:10px;color:#98A5B8'>Each approach above carries its own labeled, saved Final Value concluded in step 5; the Final Value Opinion is the appraiser's reconciliation of those three outputs.</p>" +
       "<p><b>Reconciliation Notes:</b> " + esc(a.reconciliationNotes || "Not provided — appraiser to complete.") + "</p>" +
       (/financial reporting/i.test(a.purpose || "") && a.fvLevel ? "<h3>PFRS 13 Disclosure</h3><p style='font-size:11px'>Fair value concluded under PFRS 13 using the market and income approaches described above. The subject is classified within <b>Level " + esc(String(a.fvLevel).slice(-1)) + "</b> of the fair value hierarchy" + (a.fvLevel.indexOf("3") !== -1 ? " — significant unobservable inputs; disclose valuation technique, inputs, and transfers between levels in the notes." : " — observable or corroborable market inputs dominate; disclose valuation technique and key inputs.") + " Recurring measurement basis applies for investment property measured at fair value.</p>" : "") +
       "<p style='font-size:10px;color:#98A5B8'>AI-drafted reconciliation is advisory only and is not a substitute for the appraiser's professional judgment.</p>" });
@@ -8034,6 +8094,18 @@ premise: "Fee Simple / As Improved",
     toast("Calculations exported (CSV)");
   }
 
+  /* Puts a report on the page's print sheet and opens the print window. A phone builds the pages after
+   * print() has already come back, so the sheet is cleared a minute later, never while it is being read. */
+  let _printTimer = 0;
+  function printSheet(html) {
+    const root = $("#print-root");
+    root.innerHTML = html; root.style.display = "block";
+    clearTimeout(_printTimer);
+    const clear = () => { root.innerHTML = ""; root.style.display = "none"; };
+    window.addEventListener("afterprint", () => { clearTimeout(_printTimer); _printTimer = setTimeout(clear, 1000); }, { once: true });
+    _printTimer = setTimeout(clear, 60000);
+    window.print();
+  }
   function printReportPDF() {
     const root = $("#print-root");
     let html = "";
@@ -8043,12 +8115,22 @@ premise: "Fee Simple / As Improved",
       toast("Could not build the report: " + (e.message || e), "err");
       return;
     }
-    root.innerHTML = html;
-    window.print();
-    setTimeout(() => { root.innerHTML = ""; }, 2500);
-    toast("Print dialog opened — choose 'Save as PDF' as the destination");
+    printSheet(html);
+    toast("To keep a copy, choose Save as PDF in the print window");
   }
 
+  // A signed appraisal stays as it was signed: only moving, printing and downloading still work.
+  function apprLock() {
+    $$("#content .appr-body input, #content .appr-body select, #content .appr-body textarea").forEach(x => { x.disabled = true; });
+    $$("#content .appr-body button").forEach(b => { if (!b.matches("[data-atab-go], [data-adj-at], #ap-reopen, #ap-preview, #ap-xls-grid, #ap-xls-calc")) b.disabled = true; });
+    $("#ap-reopen").addEventListener("click", async () => {
+      const a = activeAppraisal();
+      if (!(await confirmModal({ title: "Open it again?", message: "It becomes a draft, and the appraiser has to sign it again.", confirmLabel: "Open it again" }))) return;
+      a.status = "Complete"; a.cert.date = "";
+      appraisalAudit("Opened again after signing. It needs a new signature");
+      save(); render(); toast("You can change it now");
+    });
+  }
   function bindAppraisal() {
     const goStep = s => { state.appraisalTab = s; save(); render(); window.scrollTo(0, 0); };
     $$("#content [data-atab]").forEach(b => b.addEventListener("click", () => goStep(b.getAttribute("data-atab"))));
@@ -8121,7 +8203,7 @@ premise: "Fee Simple / As Improved",
     const addComp = $("#ap-add-comp");
     if (addComp) addComp.addEventListener("click", () => {
       const ap = apprProperty(a);
-      a.comparables.push({ id: "c" + Date.now() + "-" + Math.floor(Math.random() * 1000), address: "", city: ap.city || "", saleDate: "", price: 0, lotArea: C.num(ap.lotArea, 0) || 200, floorArea: 0, propertyType: "Vacant Lot", transactionType: "Arm\u2019s-length Sale", source: "Broker", lat: "", lng: "", sample: false });
+      a.comparables.push({ id: "c" + Date.now() + "-" + Math.floor(Math.random() * 1000), address: "", city: ap.city || "", saleDate: "", price: 0, lotArea: C.num(ap.lotArea, 0) || 200, floorArea: 0, propertyType: ap.propertyType || "Vacant Lot", transactionType: "Arm\u2019s-length Sale", source: "Broker", lat: "", lng: "", sample: false });
       state.apprComp = a.comparables[a.comparables.length - 1].id;
       save(); render();
       const card = $$("#content [data-comp]").pop(); if (card) { card.scrollIntoView({ block: "start" }); if (!touchScreen()) card.querySelector("input").focus(); }
@@ -8196,6 +8278,7 @@ premise: "Fee Simple / As Improved",
         a.updatedAt = Date.now();
         save();
         if (k === "region" || k === "province") { _forceMapSearch = true; render(); }
+        else if (k === "propertyType") render();
         else if (k === "city" && inp.value) searchMapOnPicker("ap-map", inp.value);
         if (k === "lotArea") {
           const pe = _mapRegistry["ap-plot"];
@@ -8260,11 +8343,14 @@ premise: "Fee Simple / As Improved",
       a.cost.econLife = C.num(($("#apc-el") || {}).value) || 50;
       a.cost.condRating = (($("#apc-cond") || {}).value) || "Average";
       a.cost.depNote = ($("#apc-depNote") || {}).value || "";
-      a.income.gpi = C.num(($("#api-gpi") || {}).value);
-      a.income.vacancyPct = C.num(($("#api-vac") || {}).value);
-      a.income.opexPct = C.num(($("#api-opex") || {}).value);
-      a.income.capRate = C.num(($("#api-cap") || {}).value);
-      a.income.capRateNote = ($("#api-capNote") || {}).value || "";
+      // The rent's own fields are on the page only when it is rented out: never read them as empty while hidden.
+      if ($("#api-gpi")) {
+        a.income.gpi = C.num($("#api-gpi").value);
+        a.income.vacancyPct = C.num($("#api-vac").value);
+        a.income.opexPct = C.num($("#api-opex").value);
+        a.income.capRate = C.num($("#api-cap").value);
+        a.income.capRateNote = $("#api-capNote").value || "";
+      }
       a.updatedAt = Date.now();
       save();
       const res = appraisalRes();
@@ -8272,6 +8358,10 @@ premise: "Fee Simple / As Improved",
       if (oc && res) oc.innerHTML = costOutHtml(res);
       const oi = $("#api-out");
       if (oi && res) oi.innerHTML = incomeOutHtml(res, a);
+      if (res) [["cost", res.cost.indicated], ["income", (res.income || {}).indicated]].forEach(x => {
+        const box = $('#content [data-way-value="' + x[0] + '"]'); if (!box) return;
+        const w = apprFVWords(a, x[0], x[1]); box.querySelector("b").innerHTML = w[0]; box.querySelector("p").innerHTML = w[1];
+      });
     };
     ["apc-land", "apc-rcn", "apc-bldg", "apc-depP", "apc-depF", "apc-depE", "apc-depNote", "apc-soft", "apc-site", "apc-inc", "apc-age", "apc-el", "api-gpi", "api-vac", "api-opex", "api-cap", "api-capNote"].forEach(id => set(id, recalcApproaches));
     const depSug = $("#apc-depsuggest");
@@ -8342,7 +8432,7 @@ premise: "Fee Simple / As Improved",
       const lo = C.num(($("#ap-final-min") || {}).value);
       const hi = C.num(($("#ap-final-max") || {}).value);
       if (single > 0) { a.finalValue = single; a.finalMin = null; a.finalMax = null; }
-      else if (lo > 0 && hi > 0) { a.finalValue = Math.round((lo + hi) / 2); a.finalMin = lo; a.finalMax = hi; }
+      else if (lo > 0 && hi > 0) { a.finalValue = Math.round((lo + hi) / 2); a.finalMin = Math.min(lo, hi); a.finalMax = Math.max(lo, hi); }
       else { toast("Type the final value first", "err"); return; }
       a.finalConfirmed = true; a.confirmedBy = currentUser ? (currentUser.name || currentUser.email) : "appraiser"; a.confirmedAt = Date.now();
       if (a.status !== "Certified") a.status = "Complete";
@@ -8369,7 +8459,7 @@ premise: "Fee Simple / As Improved",
 
     // Report / certification
     const certEls = { name: "apc-name", prc: "apc-prc", ptr: "apc-ptr", date: "apc-date", valid: "apc-valid" };
-    Object.keys(certEls).forEach(k => set(certEls[k], e => { a.cert[k === "name" ? "appraiserName" : k === "prc" ? "prcNo" : k === "ptr" ? "ptrNo" : k === "valid" ? "prcValidity" : "date"] = e.target.value; a.updatedAt = Date.now(); }));
+    Object.keys(certEls).forEach(k => set(certEls[k], e => { a.cert[k === "name" ? "appraiserName" : k === "prc" ? "prcNo" : k === "ptr" ? "ptrNo" : k === "valid" ? "prcValidity" : "date"] = e.target.value; a.updatedAt = Date.now(); save(); }));
     const preview = $("#ap-preview");
     if (preview) preview.addEventListener("click", printReportPDF);
     const xlsGrid = $("#ap-xls-grid");
@@ -8391,6 +8481,7 @@ premise: "Fee Simple / As Improved",
       save(); render();
       toast("Marked as signed");
     });
+    if ($("#ap-reopen")) apprLock();
   }
 
   function updateAdjTotals() {
@@ -12542,8 +12633,9 @@ function vgMigrateLegacy(f) {
     return base > 0 ? C.num(l.price, 0) / base : 0;
   }
   function listingDisplayPrice(l) {
-    if (l.dealType === "rent") return l.rent ? C.money(l.rent) + "<span class='dim' style='font-size:12px'>/mo</span>" : "—";
-    return l.price ? C.money(l.price) : "—";
+    const none = listingCanManage() ? "No price yet" : "Ask for the price";
+    if (l.dealType === "rent") return l.rent ? C.money(l.rent) + "<span class='dim' style='font-size:14px'> a month</span>" : none;
+    return l.price ? C.money(l.price) : none;
   }
   // The same for a text that is copied or sent: no page code in it.
   function listingPriceWords(l) { return l.dealType === "rent" ? (l.rent ? C.money(l.rent) + " a month" : "") : l.price ? C.money(l.price) : ""; }
@@ -14555,7 +14647,7 @@ function vgMigrateLegacy(f) {
       '<a class="badge green" href="' + wa + '" target="_blank" rel="noopener">WhatsApp</a>' +
       '<a class="badge purple" href="' + vb + '">Viber</a></span>';
   }
-  function leadActLine(a) { return '<div class="lead-act"><div class="lead-act-dot"></div><div class="grow"><div class="lead-act-text">' + esc(a.text || "") + '</div><div class="lead-act-date dim tiny">' + esc(new Date(a.date).toLocaleString()) + "</div></div></div>"; }
+  function leadActLine(a) { return '<div class="lead-act"><div class="lead-act-dot"></div><div class="grow"><div class="lead-act-text">' + esc(a.text || "") + '</div><div class="lead-act-date dim tiny">' + esc(officeWhen(a.date)) + "</div></div></div>"; }
 
   /* ================= CRM AUTOPILOT — self-scheduled follow-up agent + evidence ledger ================= */
   const AGENT_RECHECK_DAYS = { "stale-new": 2, contacted: 0.1, "site-visit": 1, negotiation: 2, dormant: 7 };
@@ -14700,12 +14792,12 @@ function vgMigrateLegacy(f) {
     } else if (s.state === "approved") { actions = '<div class="row mt-8"><span class="badge green">Approved</span></div>'; }
     else if (s.state === "rejected") { actions = '<div class="row mt-8"><span class="badge">Rejected</span></div>'; }
     return '<div class="lead-act"><div class="lead-act-dot"></div><div class="grow"><div class="lead-act-text">' + esc(s.summary || "") + " " + kindChip + "</div>" +
-      '<div class="lead-act-date dim tiny">' + (s.reason ? esc(s.reason) + " · " : "") + esc(new Date(s.ts).toLocaleString()) + (s.cloud ? " · by itself" : "") + "</div>" + actions + "</div></div>";
+      '<div class="lead-act-date dim tiny">' + (s.reason ? esc(s.reason) + " · " : "") + esc(officeWhen(new Date(s.ts).toISOString())) + (s.cloud ? " · by itself" : "") + "</div>" + actions + "</div></div>";
   }
   function agentMetaChips(l) {
     const open = (l.agentSteps || []).filter(s => s.kind === "suggestion" && !s.confident && s.state === "open").length;
     const out = [];
-    if (l.agent && l.agent.lastRun) out.push('<span class="badge blue">last run ' + esc(new Date(l.agent.lastRun).toLocaleString()) + "</span>");
+    if (l.agent && l.agent.lastRun) out.push('<span class="badge blue">last looked ' + esc(officeWhen(new Date(l.agent.lastRun).toISOString())) + "</span>");
     if (l.agent && l.agent.nextRecheck) out.push('<span class="badge purple">Looks again on ' + esc(pmsShortDay(calendarDateKey(new Date(l.agent.nextRecheck)))) + "</span>");
     if (open) out.push('<span class="badge gold">' + open + " suggestion" + (open > 1 ? "s" : "") + " to settle</span>");
     return out.join(" ") || '<span class="dim tiny">Never run</span>';
@@ -15668,11 +15760,8 @@ function vgMigrateLegacy(f) {
       body += "</table>";
     });
     body += '<p class="dim" style="font-size:10px">Generated from the filtered pipeline view. ⚠ marks overdue or due-today follow-ups.</p>';
-    root.innerHTML = body;
-    root.style.display = "block";
-    window.print();
-    setTimeout(() => { root.innerHTML = ""; root.style.display = "none"; }, 2500);
-    toast("Call sheet opened — choose 'Save as PDF'");
+    printSheet(body);
+    toast("To keep a copy, choose Save as PDF in the print window");
   }
   async function leadDelete(id) {
     const l = (state.leads || []).find(x => x.id === id);
@@ -15758,11 +15847,7 @@ function vgMigrateLegacy(f) {
         const digPrint = e.target.closest("[data-digest-print]");
         if (digPrint) {
           const body = (document.querySelector("#digest-modal .digest-body") || {}).innerHTML || "";
-          const root = $("#print-root");
-          root.innerHTML = '<div class="rpt" style="font-family:Georgia,serif;color:#16202E;line-height:1.6;padding:28px"><h1 style="font-size:22px">SEA ESTATES — Weekly Broker Digest</h1>' + body + "</div>";
-          root.style.display = "block";
-          window.print();
-          setTimeout(() => { root.innerHTML = ""; root.style.display = "none"; }, 2500);
+          printSheet('<div class="rpt" style="font-family:Georgia,serif;color:#16202E;line-height:1.6;padding:28px"><h1 style="font-size:22px">SEA ESTATES — Weekly Broker Digest</h1>' + body + "</div>");
           return;
         }
         const digEmail = e.target.closest("[data-digest-email]");
@@ -20053,7 +20138,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     html += pushCardHtml();
     if (roleIs("super-admin")) html += P.fold("Keep a copy of your records", "<p>Saves your leads, people, listings and everything else here as one file on this device. Do it before a big change, and keep it somewhere safe.</p>" +
       '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-backup-json>' + icon("download", 15) + ' Download everything</button><button type="button" class="btn btn-ghost" data-backup-leads-csv>' + icon("download", 15) + ' Only leads</button><button type="button" class="btn btn-ghost" data-backup-listings-csv>' + icon("download", 15) + ' Only listings</button><button type="button" class="btn btn-ghost" data-restore-json>' + icon("upload", 15) + ' Put a copy back</button><input type="file" id="st-restore-file" accept="application/json,.json" style="display:none"></div>' +
-      "<p>Photos and papers are only listed in it by name. The files themselves stay on the server.</p>");
+      "<p>Photos and papers are only listed in it by name. The files themselves stay on the server. Put a copy back brings back your own investment checks, appraisals, loan plans and papers, not the records the office shares.</p>");
     if (HOWTO[userRole()] && howtoHidden()) html += '<section id="st-howto"><h2>Help</h2><p>The three steps you saw on your first page.</p><div class="office-buttons"><button type="button" class="btn btn-ghost" data-howto-show>' + icon("info", 15) + " Show me how this works again</button></div></section>";
     return html + "</div>";
   }
@@ -20316,7 +20401,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
   async function settingsBackupJson(btn) {
-    if (btn) { btn.dataset.label = btn.innerHTML; btn.disabled = true; btn.textContent = "Preparing backup…"; }
+    if (btn) { btn.dataset.label = btn.innerHTML; btn.disabled = true; btn.textContent = "Getting it ready"; }
     try {
       const exportedAt = new Date().toISOString();
       const workspace = JSON.parse(JSON.stringify(state || {}));
@@ -20328,44 +20413,53 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         cloud: await backupCloud()
       };
       backupDownload("esrealty-backup-" + exportedAt.slice(0, 10) + ".json", JSON.stringify(payload, null, 1), "application/json");
-      toast("Backup downloaded — store it in a secure, offline place");
-    } catch (e) { toast("Backup failed: " + esc(friendlyErr(e.message || e)), "err"); }
+      toast("Saved on this device. Keep the file somewhere safe");
+    } catch (e) { toast("The copy was not made: " + esc(friendlyErr(e.message || e)), "err"); }
     finally { if (btn) { btn.disabled = false; btn.innerHTML = btn.dataset.label || "Download full backup (.json)"; } }
   }
   function backupCsvRow(arr) {
     return arr.map(v => { const s = String(v == null ? "" : v).replace(/"/g, '""'); return /[",\n]/.test(s) ? '"' + s + '"' : s; }).join(",");
   }
+  /* What a copy can put back. Signed in, only what this account keeps for itself: leads, listings, sales, rentals,
+   * pre-selling and the cash book are shared by the office in their own tables, and an old copy must never look as if it brought them back. */
+  const OWN_RECORDS = ["deals", "current", "wizardStep", "appraisal", "appraisals", "financingScenarios", "financingDraft", "docVault", "siteVisits", "campaigns", "favorites"];
+  function restorable(ws) {
+    if (!(SB && currentUser && currentUser.id && !currentUser.demo)) return ws;
+    return OWN_RECORDS.reduce((o, k) => { if (ws[k] !== undefined) o[k] = ws[k]; return o; }, {});
+  }
   function settingsRestoreFromFile(inputEl) {
     const file = inputEl && inputEl.files && inputEl.files[0];
     if (!file) return;
-    if (String(file.size || 0) > 20000000) { toast("Backup file too large (max 20 MB)", "err"); if (inputEl) inputEl.value = ""; return; }
+    if (String(file.size || 0) > 20000000) { toast("That file is too large. The most is 20 MB", "err"); if (inputEl) inputEl.value = ""; return; }
     const btn = $("[data-restore-json]");
     const prevLabel = btn ? btn.innerHTML : "";
-    if (btn) { btn.disabled = true; btn.textContent = "Reading backup…"; }
+    if (btn) { btn.disabled = true; btn.textContent = "Reading the file"; }
     const reader = new FileReader();
-    reader.onerror = () => { toast("Could not read the backup file", "err"); if (btn) { btn.disabled = false; btn.innerHTML = prevLabel; } if (inputEl) inputEl.value = ""; };
+    reader.onerror = () => { toast("The file could not be read", "err"); if (btn) { btn.disabled = false; btn.innerHTML = prevLabel; } if (inputEl) inputEl.value = ""; };
     reader.onload = () => {
       try {
         const parsed = JSON.parse(String(reader.result || ""));
         if (!parsed || typeof parsed !== "object" || !parsed.workspace || typeof parsed.workspace !== "object" || Array.isArray(parsed.workspace)) {
-          throw new Error("Not a SEA ESTATES backup file (missing workspace object)");
+          throw new Error("this file is not a copy made with Download everything");
         }
         const ws = parsed.workspace;
         if (!Array.isArray(ws.deals) && (ws.deals === undefined || ws.deals === null)) {
           ws.deals = ws.deals || [];
         }
+        const own = restorable(ws), when = parsed.meta && parsed.meta.exportedAt ? fmtDay(String(parsed.meta.exportedAt).slice(0, 10)) : "";
         const doRestore = async () => {
           const confirmed = await confirmModal({
-            title: "Restore workspace backup?",
-            message: "This will replace your current workspace (deals, portfolio, listings, leads, settings) with the contents of this backup, then save. This cannot be undone. Back up your current workspace first if unsure.",
-            confirmLabel: "Restore workspace",
+            title: "Put this copy back?",
+            message: "Your investment checks, appraisals, loan plans, site visits and saved papers go back to how they were" + (when ? " on " + when : "") + ". What you changed in them since then is lost." +
+              (own === ws ? "" : " Leads, listings, sales, rentals, pre-selling and the cash book are shared by the office, so they stay as they are now."),
+            confirmLabel: "Put it back",
             danger: true,
             typeToConfirm: "RESTORE"
           });
-          if (!confirmed) { toast("Restore cancelled"); if (btn) { btn.disabled = false; btn.innerHTML = prevLabel; } if (inputEl) inputEl.value = ""; return; }
+          if (!confirmed) { if (btn) { btn.disabled = false; btn.innerHTML = prevLabel; } if (inputEl) inputEl.value = ""; return; }
           ws.current = ws.current || null;
           ws.view = ws.view || "dashboard";
-          state = Object.assign(state || {}, ws);
+          state = Object.assign(state || {}, own);
           state.view = firstAllowedView();
           save();
           render({ keepScroll: false });
@@ -20375,7 +20469,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         };
         doRestore();
       } catch (e) {
-        toast("Restore failed: " + esc(friendlyErr(e.message || e)), "err");
+        toast("Not put back: " + esc(friendlyErr(e.message || e)), "err");
         if (btn) { btn.disabled = false; btn.innerHTML = prevLabel; }
         if (inputEl) inputEl.value = "";
       }
@@ -20383,7 +20477,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     reader.readAsText(file);
   }
   async function settingsBackupCsv(kind, btn) {
-    if (btn) { btn.dataset.label = btn.innerHTML; btn.disabled = true; btn.textContent = "Preparing…"; }
+    if (btn) { btn.dataset.label = btn.innerHTML; btn.disabled = true; btn.textContent = "Getting it ready"; }
     try {
       const exportedAt = new Date().toISOString();
       const rows = [];
@@ -20392,13 +20486,13 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         rows.push(backupCsvRow(["ref", "name", "email", "phone", "type", "status", "interest", "createdAt", "assignedTo", "source", "notes"]));
         (state.leads || []).forEach(l => rows.push(backupCsvRow([l.ref, l.name, l.email, l.phone, l.type, l.status, l.interest || "", l.createdAt, l.assignedTo || "", l.source || "", String(l.notes || "").slice(0, 200)])));
         backupDownload("esrealty-leads-" + exportedAt.slice(0, 10) + ".csv", rows.join("\n"), "text/csv");
-        toast("Leads CSV downloaded");
+        toast("Your leads are saved on this device");
       } else {
         const base = location.href.split("#")[0];
         rows.push(backupCsvRow(["id", "ref", "title", "status", "type", "dealType", "price", "city", "province", "barangay", "bedrooms", "bathrooms", "lotArea", "floorArea", "updatedAt", "url"]));
         (state.listings || []).forEach(l => rows.push(backupCsvRow([l.id, l.ref, l.title, l.status, l.type, l.dealType, l.price, l.city, l.province, l.barangay, l.bedrooms, l.bathrooms, l.lotArea, l.floorArea, l.updatedAt, base + "#/listing/" + encodeURIComponent(l.id)])));
         backupDownload("esrealty-listings-" + exportedAt.slice(0, 10) + ".csv", rows.join("\n"), "text/csv");
-        toast("Listings CSV downloaded");
+        toast("Your listings are saved on this device");
       }
     } catch (e) { toast("Export failed: " + esc(friendlyErr(e.message || e)), "err"); }
     finally { if (btn) { btn.disabled = false; btn.innerHTML = btn.dataset.label || "Export"; } }
