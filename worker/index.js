@@ -165,7 +165,7 @@ export function agentPage(page, a, siteUrl, indexable) {
   const towns = (a.towns || []).map(townName);
   const title = a.name + ", " + a.role_label + " | SEA ESTATES";
   const desc = String(a.pitch || "").trim() || (a.role_label + (towns.length ? " in " + towns.slice(0, 3).join(", ") + ", Batangas" : " in Batangas") + ", with SEA ESTATES.");
-  const img = /^https:\/\//.test(a.photo || "") ? a.photo : "";
+  const img = [a.photo, a.cover].find((u) => /^https:\/\//.test(u || "")) || "";
   // The 1200 x 630 preview image made when the page was published (My website); the photo otherwise.
   const share = /^https:\/\//.test(a.og_image || "") ? a.og_image : img;
   const ld = {
@@ -203,6 +203,10 @@ async function agentRoute(request, env, slug) {
     getJson(api + "/agents/" + encodeURIComponent(slug) + "?count=0"),
   ]);
   const agent = found.body && found.body.data;
+  // The office corrected the name: the old address (and printed QR codes) lead to the new one for good.
+  if (agent && agent.slug && agent.slug !== slug.toLowerCase()) {
+    return new Response(null, { status: 301, headers: { ...SECURITY_HEADERS, Location: "/agents/" + encodeURIComponent(agent.slug), "Cache-Control": "no-cache" } });
+  }
   if (agent && agent.slug) return html(agentPage(shell, agent, siteUrl, env.AGENT_PAGES_INDEX === "on"), 200);
   if (found.status === 404) {
     // Not public (unpublished, licence expired, access revoked): gone, so search engines drop it.
