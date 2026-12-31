@@ -55,7 +55,7 @@
     await seedOut("etf manager fee", "1000");
     await seedIn("seed second cashin", "5000");
     check("two entries posted", visibleRows() === 2, "rows=" + visibleRows());
-    check("count shows 2 of 2", /^Showing 2 of 2 entries$/.test(countText()), countText());
+    check("count shows 2 of 2", /^2 of 2 records$/.test(countText()), countText());
 
     var searchInput = document.getElementById("pf-search");
     document.querySelector('[data-fold="cash-find"]').open = true;
@@ -63,14 +63,14 @@
     fill("#pf-search", "seed second cashin");
     await wait(200);
     check("search narrows to one row", visibleRows() === 1, "rows=" + visibleRows());
-    check("count shows 1 of 2", /^Showing 1 of 2 entries$/.test(countText()), countText());
+    check("count shows 1 of 2", /^1 of 2 records$/.test(countText()), countText());
     var active = document.activeElement;
     check("search input keeps focus while filtering", active && active.id === "pf-search", active ? active.id : "none");
 
     document.querySelector("[data-pf-clear-filters]").click();
     await wait(200);
     check("clear restores all rows", visibleRows() === 2, "rows=" + visibleRows());
-    check("count restored after clear", /^Showing 2 of 2 entries$/.test(countText()), countText());
+    check("count restored after clear", /^2 of 2 records$/.test(countText()), countText());
 
     fill("#pf-filter-dir", "in");
     await wait(200);
@@ -86,7 +86,7 @@
     fill("#pf-filter-status", "reversed");
     await wait(200);
     check("reversed status shows both legs", visibleRows() === 2, "rows=" + visibleRows() + " count=" + countText());
-    check("reversed count is 2 of 3", /^Showing 2 of 3 entries$/.test(countText()), countText());
+    check("reversed count is 2 of 3", /^2 of 3 records$/.test(countText()), countText());
     check("reversed badge shown", /Reversed/.test(document.querySelector("#content").textContent), "badge");
 
     document.querySelector("[data-pf-clear-filters]").click();
@@ -99,7 +99,7 @@
     document.querySelector('[data-ptab="ledger"]').click();
     await wait(400);
     check("filters survive tab switch", document.getElementById("pf-search").value === "etf manager fee" && visibleRows() === 1, "val=" + document.getElementById("pf-search").value + " rows=" + visibleRows());
-    check("count survives tab switch", /^Showing 1 of 3 entries$/.test(countText()), countText());
+    check("count survives tab switch", /^1 of 3 records$/.test(countText()), countText());
 
     document.querySelector("[data-pf-clear-filters]").click();
     await wait(200);

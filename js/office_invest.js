@@ -62,6 +62,9 @@
     if (step === 6) {
       if (s.saleMode !== "sell" && dev.devType !== "Vacant Lot" && !(N(s.rentalRatePerSqm) > 0)) out.push(["sales.rentalRatePerSqm", "Type the rent", "the rent"]);
       if (!(N(s.sellPricePerSqm) > 0)) out.push(["sales.sellPricePerSqm", s.saleMode === "rent" ? "Type what it could sell for one day" : "Type the selling price", "the selling price"]);
+      // The whole price typed where one square metre is asked gives an answer in the hundreds of millions.
+      else if (N(s.sellPricePerSqm) > (dev.devType === "Vacant Lot" || dev.devType === "Subdivision" ? 3e6 : 1e6)) out.push(["sales.sellPricePerSqm", "This looks like the whole price. Type the price of one square metre", "the selling price of one square metre"]);
+      if (s.saleMode !== "sell" && N(s.rentalRatePerSqm) > 2e4) out.push(["sales.rentalRatePerSqm", "This looks like the rent of the whole place. Type the rent of one square metre", "the rent of one square metre"]);
     }
     return out;
   }

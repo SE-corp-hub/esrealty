@@ -8,6 +8,14 @@ const check = (name, pass, detail) => { if (pass) { ok++; console.log("[PASS] " 
 const say = n => "P" + n, T = "2027-01-10";
 const stay = (id, a, b, o) => Object.assign({ id, unit_id: "u1", source: "airbnb", kind: "guest", status: "booked", check_in: a, check_out: b, clean_list: [], created_at: "2027-01-01" }, o);
 
+/* Today */
+{
+  const read = f => require("fs").readFileSync(require("path").join(__dirname, "../js/" + f), "utf8");
+  const shell = read("office_shell.js"), mine = [...new Set([...read("office_bookings_page.js").matchAll(/(?:kind: |\bput\()"([a-z]+)", (?:level: )?"/g)].map(m => m[1]))];
+  const theirs = [...shell.matchAll(/\badd\("([a-z]+)"/g)].map(m => m[1]), rank = /var RANK = \{(.*?)\}/.exec(shell)[1], icons = /var KIND_ICON = \{(.*?)\}/.exec(shell)[1];
+  check("every booking task has its own place and picture on Today, shared with no other task", mine.length > 3 && mine.every(k => theirs.indexOf(k) === -1 && new RegExp("\\b" + k + ":").test(rank) && new RegExp("\\b" + k + ":").test(icons)), [mine, theirs]);
+}
+
 /* days */
 check("a month ends where it should", B.addDays("2027-02-28", 1) === "2027-03-01" && B.addDays("2028-02-28", 1) === "2028-02-29" && B.addDays("2027-01-01", -1) === "2026-12-31");
 check("nights are counted over a year's end", B.nights("2026-12-30", "2027-01-02") === 3);

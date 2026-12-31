@@ -539,7 +539,7 @@
       put("arrive", "today", mine.filter(function (s) { return s.check_in === t; }), function (s) { var u = setup(s.unit_id); return { title: B.who(s) + " arrives", detail: unitName(s.unit_id), when: u && u.arrive ? "From " + B.clock(u.arrive) : "Today", phone: s.guest_phone || "", open: ["bookings", "guests", s.id] }; }, function (n) { return { title: n + " guests arrive", detail: "See who and where", when: "Today" }; });
       put("clean", "today", mine.filter(function (s) { return B.needsClean(s, t); }), function (s) { return { title: "Clean " + unitName(s.unit_id), detail: s.check_out === t ? "The guest leaves today" : "The guest left " + B.dayWords(s.check_out), open: ["bookings", "guests", s.id] }; }, function (n) { return { title: n + " units to clean", detail: "See which ones" }; });
       var last = B.monthSum(stays(), B.monthEdge(B.monthOf(t), -1)), owed = last.toSend.reduce(function (a, s) { return a + Math.max(0, ownersShare(s)); }, 0);
-      if (owed > 0) out.push({ kind: "share", level: "soon", title: "Send the owners their share", detail: say(owed) + " for " + B.monthName(B.monthEdge(B.monthOf(t), -1)), open: ["bookings", "money", B.monthEdge(B.monthOf(t), -1)] });
+      if (owed > 0) out.push({ kind: "payowner", level: "soon", title: "Send the owners their share", detail: say(owed) + " for " + B.monthName(B.monthEdge(B.monthOf(t), -1)), open: ["bookings", "money", B.monthEdge(B.monthOf(t), -1)] });
       return out;
     }
     /* One unit, for the Units list: null when it is not rented by the night. */
