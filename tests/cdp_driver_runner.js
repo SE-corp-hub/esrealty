@@ -93,7 +93,8 @@ const { chromium: pw } = chromium;
       // Auto-confirm the in-app confirm modal (replaces native confirm auto-accept).
       const autoConfirm = () => {
         const ov = document.getElementById("cx-modal");
-        if (!ov || ov.dataset.autoconfirmed) return;
+        // A test that checks a pop-up itself sets window.__msOwnConfirm and presses its buttons as a person would.
+        if (!ov || ov.dataset.autoconfirmed || window.__msOwnConfirm) return;
         ov.dataset.autoconfirmed = "1";
         const typeIn = document.getElementById("cx-type");
         if (typeIn) { typeIn.value = typeIn.getAttribute("data-tc") || "DELETE"; typeIn.dispatchEvent(new Event("input", { bubbles: true })); }

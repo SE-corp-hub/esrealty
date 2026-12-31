@@ -45,10 +45,16 @@ select public.generate_presell_schedule('00000000-0000-0000-0000-0000000000d1');
 insert into results select 'the next buyer starts with a full plan', x = '700000.00 in 2', x from
   (select sum(amount) || ' in ' || count(*) x from public.presell_payments where unit_id = '00000000-0000-0000-0000-0000000000d1' and label like 'Equity%') t;
 
+insert into results select 'a project can be ready to move in', x = 'ran', x from (select pg_temp.outcome($q$update public.presell_projects set status = 'ready_for_occupancy' where name = 'Plan Tower'$q$) x) t;
+insert into results select 'and one can wait for its License to Sell', x = 'ran', x from (select pg_temp.outcome($q$insert into public.presell_projects (id, name, status) values ('00000000-0000-0000-0000-0000000000b3', 'Waiting Tower', 'draft')$q$) x) t;
+insert into public.presell_units (project_id, unit_no, price) values ('00000000-0000-0000-0000-0000000000b3', 'W1', 900000);
+insert into results select 'the office sees the waiting one', (select count(*) from public.presell_projects where name = 'Waiting Tower') = 1 and (select count(*) from public.presell_unit_board() where unit_no = 'W1') = 1, '';
 insert into results select 'papers are saved', pg_temp.outcome($q$update public.presell_units set papers = '["Contract to Sell"]' where unit_no = 'P1'$q$) = 'ran', '';
 insert into results select 'and read back', (select papers from public.presell_units where unit_no = 'P1') = '["Contract to Sell"]', '';
 reset role;
 select pg_temp.as_user('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'brokera@x.ph'); set local role authenticated;
+insert into results select 'a broker does not see a project that is still waiting', (select count(*) from public.presell_projects where name = 'Waiting Tower') + (select count(*) from public.presell_unit_board() where unit_no = 'W1') = 0, '';
+insert into results select 'and still sees the others', (select count(*) from public.presell_projects where name = 'Plan Tower') = 1 and (select count(*) from public.presell_unit_board() where unit_no in ('P1', 'P2')) = 2, '';
 insert into results select 'a broker cannot make a plan', x like 'error: Super Admin access required%', x from (select pg_temp.outcome($q$select public.generate_presell_schedule('00000000-0000-0000-0000-0000000000d1')$q$) x) t;
 reset role;
 insert into results select 'a visitor cannot call it', not has_function_privilege('anon', 'public.generate_presell_schedule(uuid)', 'execute'), '';

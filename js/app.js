@@ -4067,7 +4067,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
   function bindAuth() {
     let mode = "signin";
     const title = $("#auth-title"), sub = $("#auth-submit"), nameField = $("#auth-name-field");
-    const emailError = () => { const v = $("#auth-email").value.trim(); if (!v) return "Type your email."; return EMAIL_RE.test(v) ? "" : "This email is not complete. It should look like ana@gmail.com."; };
+    const emailError = () => { const v = $("#auth-email").value.trim(); if (!v) return "Type your email."; return EMAIL_RE.test(v) ? "" : "This email is not complete. It should look like ana@example.com."; };
     const passError = () => { const v = $("#auth-pass").value; if (!v) return "Type your password."; if (mode === "signup" && v.length < 8) return "Use at least 8 letters or numbers."; return ""; };
     const nameError = () => (mode !== "signup" ? "" : ($("#auth-name").value.trim() ? "" : "Type your full name."));
     const confirmError = () => { if (mode !== "signup") return ""; const v = $("#auth-confirm").value; if (!v) return "Type the same password again."; return v === $("#auth-pass").value ? "" : "The two passwords are not the same."; };
@@ -4133,7 +4133,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       if (mode === "forgot") {
         const email = $("#auth-email").value.trim();
         if (!email) { fieldErr("auth-err-email", "Type the email of your account."); $("#auth-email").focus(); return; }
-        if (!EMAIL_RE.test(email)) { fieldErr("auth-err-email", "This email is not complete. It should look like ana@gmail.com."); $("#auth-email").focus(); return; }
+        if (!EMAIL_RE.test(email)) { fieldErr("auth-err-email", "This email is not complete. It should look like ana@example.com."); $("#auth-email").focus(); return; }
         sub.disabled = true;
         sub.textContent = "Sending request…";
         try {
