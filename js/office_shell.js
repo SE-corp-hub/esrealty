@@ -42,7 +42,7 @@
       { id: "rentals", label: "Rentals", fil: "Mga paupahan", words: "property management pms leases tenants owners units maintenance expenses", about: "Your rental units, tenants, leases, payments and repairs.", parts: [{ view: "pms" }] },
       { id: "bookings", label: "Bookings", fil: "Mga booking", words: "airbnb booking.com agoda trip klook traveloka vrbo expedia nightly guests stays calendar cleaning check in check out transient condotel", about: "Guests who stay by the night, from every app in one calendar.", parts: [{ view: "bookings" }] },
       { id: "developers", label: "By developer", fil: "Ayon sa developer", words: "inventory stock", about: "How many listings each developer has, and what is still for sale.", parts: [admin("inventory")] },
-      { id: "ads", label: "Ads", fil: "Mga ad", words: "adverts posts facebook lamudi tiktok sources funnel", about: "Where each ad ran, what it cost and the leads it brought.", firstOnly: true, parts: [admin("ads"), { view: "listings", key: "lsTab", tabs: ["ads"] }] }
+      { id: "ads", label: "Market", fil: "I-market", words: "ads adverts posts share facebook marketplace viber lamudi tiktok flyer signboard qr code picture words chat sources funnel", about: "Pictures, words and links for every listing, service and tool, and what each post brought.", firstOnly: true, parts: [admin("ads"), { view: "listings", key: "lsTab", tabs: ["ads"] }] }
     ] },
     { id: "money", label: "Money", fil: "Pera", icon: "dollar", pages: [
       { id: "sales", label: "Sales", fil: "Mga benta", words: "transactions deals reservation", about: "Every sale from reservation to the final deed.", parts: [{ view: "transactions" }] },
@@ -142,7 +142,7 @@
   function dot() { return Array.prototype.slice.call(arguments).filter(Boolean).join(", "); }
 
   var RANK = { order: 1, clash: 1.5, rent: 2, app: 2.5, arrive: 3.4, clean: 3.6, share: 8.5, payowner: 12.5, permit: 3, viewing: 4, follow: 5, lead: 6, inquiry: 7, payment: 8, payout: 9, repair: 10, account: 11, site: 11.5, lease: 12,
-    accept: 1.2, callnow: 1.3, slow: 1.6, back: 1.7, place: 1.8, chase: 1.9, nobroker: 1.95, draft: 7.5, oldies: 7.6, loose: 7.7, join: 10.5 };
+    accept: 1.2, callnow: 1.3, slow: 1.6, back: 1.7, place: 1.8, chase: 1.9, nobroker: 1.95, draft: 7.5, chat: 1.25, market: 11.7, oldies: 7.6, loose: 7.7, join: 10.5 };
 
   /* Every record that needs a person becomes one row: what to do, for whom, and how long it has
      waited. days is negative when it is late. Rows come back in the order to do them. */
@@ -196,6 +196,8 @@
     (input.leases || []).forEach(function (l) {
       add("lease", "soon", "Talk to " + l.name + " about the lease", l.where, "Ends " + inDays(l.days).toLowerCase(), l.days, { open: ["rentals", "leases", "expiring"] });
     });
+    // Posts to make or to read, and chats that wait (js/office_market.js), ready made.
+    (input.market || []).forEach(function (t) { add(t.kind, t.level, t.title, t.detail, t.when, 0, { open: t.open }); });
     // Whose turn a customer is comes ready made from js/office_flow.js, each with its own kind.
     (input.flow || []).forEach(function (t) { add(t.kind, t.level, t.title, t.detail, t.when, t.order, { open: t.open, phone: t.phone }); });
     // Guests by the night come ready made: {kind, level, title, detail, when, open, phone}.

@@ -125,7 +125,7 @@
         ["Hidden because", r.state === "hidden" && !(n && n.title === "Visitors cannot see this page") ? esc(because(r)) : ""],
         ["Broker", r.role === "agent" ? esc(r.broker || "Nobody yet") + (r.broker && r.licence_no ? (r.broker_ok ? ", confirmed" : ", has not said yes yet") : "") : ""],
         ["Licence", inside ? "" : r.licence_until ? (out(r) ? "Ran out on " : "Good until ") + esc(app.day(r.licence_until)) : "Not checked yet"]]);
-      var more = (r.slug && r.state === "live" ? '<a class="btn btn-ghost" href="' + esc(url(r)) + '" target="_blank" rel="noopener">' + icon("eye", 15) + " Open the page</a>" + b("data-site-link", "Copy the link", "", "link") : "") +
+      var more = (r.slug && r.state === "live" ? '<a class="btn btn-ghost" href="' + esc(url(r)) + '" target="_blank" rel="noopener">' + icon("eye", 15) + " Open the page</a>" + '<button type="button" class="btn btn-ghost" data-market-this="agent|' + esc(r.slug) + '">' + icon("target", 15) + " Market this</button>" + b("data-site-link", "Copy the link", "", "link") : "") +
         (!inside && office() && !(n && n.act === "licence") ? b("data-licence-check", r.licence_no ? "Update the licence check" : "Write down the licence check", "", "shield") : "") +
         (r.published_at && r.state !== "held" ? b("data-site-hold", "Take the page down", "btn-ghost danger", "x") : "");
       if (!office() && r.role === "agent" && r.licence_no && r.broker_ok) more += b("data-site-no", me + " left my team");
@@ -274,7 +274,7 @@
       });
     }
     return { load: load, again: again, render: render, bind: bind, find: find, box: function (id) { var r = find(id); return r ? box(r, true) : ""; }, stop: stop, mayShow: mayShow, pages: pages, handOver: handOver,
-      tasks: function () { return data.off ? [] : tasks(rows(), office()); }, off: function () { return data.off; } };
+      tasks: function () { return data.off ? [] : tasks(rows(), office()); }, off: function () { return data.off; }, live: function () { return data.of === who() ? data.rows.filter(function (r) { return r.state === "live"; }) : []; } };
   }
 
   /* Answers for the demo account, kept in memory. */

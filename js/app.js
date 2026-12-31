@@ -898,7 +898,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     if (navAllowed("bookings") || roleIs("owner")) jobs.bookings = bookings.load;
     if (navAllowed("sites")) jobs.sites = sites.load;
     if (officeStaff()) jobs.flow = flow.load;
-    if (navAllowed("admin") || navAllowed("listings")) jobs.ads = loadCloudAds;
+    if (navAllowed("admin") || navAllowed("listings")) { jobs.ads = loadCloudAds; if (officeStaff()) jobs.market = market.load; }
     if (navAllowed("playbook")) jobs.scripts = loadCloudPlaybooks;
     if (navAllowed("portfolio")) jobs.investments = pfLoadFromCloud;
     return jobs;
@@ -1065,16 +1065,22 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
         toast("Search saved. You will get an alert when a new property matches.");
       } catch (e) { toast("Signed in, but the search could not be saved: " + esc(friendlyErr(e.message)), "err"); }
     }
-    const favoriteId = sessionStorage.getItem("esrealty_post_auth_favorite") || "";
-    if (!favoriteId || !LISTINGS_API || !currentUser || !currentUser.id) return;
+    // One home, or all the homes somebody kept on this phone (js/saved_homes.js).
+    const favoriteIds = (sessionStorage.getItem("esrealty_post_auth_favorite") || "").split(",").filter(Boolean).slice(0, 40);
+    if (!favoriteIds.length || !LISTINGS_API || !currentUser || !currentUser.id) return;
     sessionStorage.removeItem("esrealty_post_auth_favorite");
     try {
-      if ((state.favorites || []).indexOf(favoriteId) < 0) {
-        const result = await LISTINGS_API.toggleFavorite(favoriteId);
-        if (result.saved) state.favorites.push(favoriteId);
+      let gone = 0;
+      for (const favoriteId of favoriteIds) {
+        if ((state.favorites || []).indexOf(favoriteId) >= 0) continue;
+        try {
+          const result = await LISTINGS_API.toggleFavorite(favoriteId);
+          if (result.saved) state.favorites.push(favoriteId);
+        } catch (e) { if (favoriteIds.length === 1) throw e; gone++; } // sold or taken down since
       }
+      if (gone === favoriteIds.length) throw new Error("They are no longer on the website.");
       if (navAllowed("dashboard")) state.view = "dashboard";
-      toast("Property saved to your dashboard");
+      toast(favoriteIds.length > 1 ? "Your saved homes are in your dashboard" : "Property saved to your dashboard");
     } catch (e) { toast("Signed in, but the property could not be saved: " + esc(friendlyErr(e.message)), "err"); }
   }
   /* ================= PRE-SELLING INVENTORY ================= */
@@ -1979,6 +1985,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       else if (lk[0] === "website" && lk[1] === "team") { if (navAllowed("sites")) { sites.again(); openSites(""); } }
       else if (lk[0] === "users" && lk[1] === "reviews") { if (canManageUsers()) { reviewsLoaded = false; state.usersTab = "reviews"; navigate("users"); } }
       else if (info.link === "today") navigate("dashboard");
+      else if (info.link === "ads" && officeStaff()) { loadMyRecords(["ads", "market"]); goMarket(() => { state.adsShow = "ads"; }); }
       else if (info.link && navAllowed(info.link)) {
         if (["leads", "listings", "team", "brokers"].indexOf(info.link) >= 0) loadMyRecords(["leads", "listings", "flow"].filter(j => records.ok[j] || records.failed.indexOf(j) >= 0));
         if (info.link === "website" && !siteDirty) siteData = null; // something about the page changed: read it again
@@ -3688,6 +3695,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     if (can("payout.approve")) input.payouts = closedTransactions().map(t => ({ t: t, p: comPayout(t) })).filter(x => x.p.status !== "paid").map(x => ({ title: x.t.title || x.t.ref || "a sale", approved: x.p.status === "approved" }));
     if (navAllowed("sites")) input.sites = sites.tasks();
     input.flow = flow.tasks();
+    if (officeStaff() && listingCanManage()) input.market = market.tasks();
     if (adminTabAllowed("cobroke") && currentUser && !currentUser.demo) input.shares = (state.cobrokeAgreements || []).filter(cbWaitsForMe).map(r => ({ from: cbPartnerName(r.listing_broker_id, ""), title: cbListingTitle(r.listing_id) }));
     return OFFICE.tasks(input);
   }
@@ -3869,12 +3877,13 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     if (part.view === "admin" && part.tabs[0] === "inventory") refreshAdminInventory();
   }
   /* The page of one agent under Agent websites. Which part of Office, Website that is depends on the person. */
+  function goMarket(then) { officeGo("ads", then); }
   function openSites(id) {
     const page = OFFICE.pageById(OFFICE.menuFor(officeMay, userRole()), "website"), at = page ? page.parts.findIndex(p => p.view === "sites") : -1;
     if (at >= 0) officeGo("website:" + at, () => { state.sitesShow = id ? "all" : ""; state.sitePick = id || null; });
   }
   /* Opens one record or page: "site|agent id", "lead|id", "listing|id", "sale|id", "rentals|tab|filter",
-   * "rentalfind|tab|words", "bookings|part|id", "people|tab|words", "unit|project|id", "flow|what", "page|id". */
+   * "rentalfind|tab|words", "bookings|part|id", "people|tab|words", "unit|project|id", "flow|what", "page|id", "market|listing|id|moment", "post|id". */
   function officeOpen(spec) {
     const b = String(spec).split("|"), kind = b[0], id = b[1];
     const home = { payments: "rent", leases: "homes", tenants: "homes", properties: "homes", units: "homes", maintenance: "repairs" };
@@ -3885,6 +3894,8 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     else if (kind === "unit") officeGo("presell", () => { state.psProjectId = id; state.psUnitId = b[2] || ""; state.psQuery = ""; state.psStatusFilter = ""; });
     else if (kind === "sale") officeGo("sales", () => { state.txDetail = id; });
     else if (kind === "site") openSites(id);
+    else if (kind === "market") goMarket(() => market.open(b.slice(1).join("|")));
+    else if (kind === "post") goMarket(() => { state.adsShow = "ads"; state.adPick = id; });
     else if (kind === "flow") flow.open(id);
     else if (kind === "rentals") officeGo("rentals", () => rentals(id, b[2] || "", ""));
     else if (kind === "rentalfind") officeGo("rentals", () => rentals(id, "", b.slice(2).join("|")));
@@ -4036,9 +4047,11 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
   }
   function renderSiteContactPage() {
     if (!roleIs("super-admin")) return "";
-    const c = siteContactData();
+    const c = siteContactData(), chat = window.ESREALTY_SF_EXTRAS ? window.ESREALTY_SF_EXTRAS.messengerLink(c.messenger || c.facebook) : "";
     return '<div class="office-clients office-narrow"><div class="hero"><div><h1>Website</h1><p></p></div><div class="actions"><button type="button" class="btn btn-ghost" id="edit-site-contact">' + icon("edit", 15) + " Change</button></div></div>" +
-      "<h2>What visitors see under Contact us</h2>" + '<div class="office-said"><p>' + esc(c.title) + "</p><p>" + esc(c.description) + "</p></div>" + clientsPaint().facts([["Phone", esc(c.phone || "")], ["Email", esc(c.email || "")], ["Place", esc(c.address || "")], ["Open", esc(c.hours || "")]]) + "</div>";
+      "<h2>What visitors see under Contact us</h2>" + '<div class="office-said"><p>' + esc(c.title) + "</p><p>" + esc(c.description) + "</p></div>" + clientsPaint().facts([["Phone", esc(c.phone || "")], ["Email", esc(c.email || "")], ["Place", esc(c.address || "")], ["Open", esc(c.hours || "")]]) + "<h2>Buttons on every property</h2>" + clientsPaint().facts([
+        ["Message", chat ? '<a href="' + esc(chat) + '" target="_blank" rel="noopener">' + esc(chat.replace("https://", "")) + "</a>. Open it once to see that it is your Page." : "Opens our own form. Add your Facebook Page, and it opens Messenger."],
+        ["Viber", esc(c.viber || c.phone || "")], ["WhatsApp", c.whatsapp ? esc(c.whatsapp) : "No button"], ["Call", state.marketing && state.marketing.brokerPhone ? "The broker who handles the property" : esc(c.phone || "")]]) + "</div>";
   }
 
   /* ================= DEAL STATUS ================= */
@@ -4420,9 +4433,6 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     fillIcons();
     bindNumFormatting();
     // Listings bulk selection: capture-phase so card-open click never fires
-document.addEventListener("change", e => {
-        if (e.target && e.target.id === "ad-tone") regenAdPreview();
-      });
       document.addEventListener("click", function (e) {
         const pgPrev = e.target.closest("[data-pag-prev]");
       if (pgPrev) { e.preventDefault(); e.stopPropagation(); pagPageGo(pgPrev.getAttribute("data-pag-prev"), -1); return; }
@@ -4438,11 +4448,7 @@ document.addEventListener("change", e => {
       const adCopy = e.target.closest("[data-ad-copy]");
       if (adCopy) { e.preventDefault(); copyAdWords(adCopy.getAttribute("data-ad-copy")); return; }
       const adPick = e.target.closest("[data-ad-pick]");
-      if (adPick) { e.preventDefault(); e.stopPropagation(); adPickListing(); return; }
-      const adFrom = e.target.closest("[data-ad-from-list]");
-      if (adFrom) { e.preventDefault(); e.stopPropagation(); const sel = $("#ad-listing"); const v = sel && sel.value; const m = $("#ad-pick-modal"); if (m) m.remove(); if (v) openAdEditor(v); return; }
-      const adSav = e.target.closest("[data-ad-save]");
-      if (adSav) { e.preventDefault(); e.stopPropagation(); saveAdDraft(); return; }
+      if (adPick) { e.preventDefault(); e.stopPropagation(); state.adsShow = "make"; save(); render(); return; }
       const adPub = e.target.closest("[data-ad-pub]");
       if (adPub) { e.preventDefault(); e.stopPropagation(); publishAd(adPub.getAttribute("data-ad-pub")); return; }
       const adDel = e.target.closest("[data-ad-del]");
@@ -4455,8 +4461,6 @@ document.addEventListener("change", e => {
       if (adPerfCan) { e.preventDefault(); e.stopPropagation(); const m = $("#ad-perf-modal"); if (m) m.remove(); return; }
       const adSync = e.target.closest("[data-ad-sync]");
       if (adSync) { e.preventDefault(); e.stopPropagation(); syncAdPerformance(); return; }
-      const adCan = e.target.closest("[data-ad-cancel], [data-ad-pick-cancel]");
-      if (adCan) { e.preventDefault(); e.stopPropagation(); const m = $("#ad-modal") || $("#ad-pick-modal"); if (m) m.remove(); return; }
       const blk = e.target.closest("[data-ls-bulk]");
       if (blk) {
         e.preventDefault(); e.stopPropagation();
@@ -4722,7 +4726,8 @@ function bindPerView() {
     if (state.view === "bookings") { bookings.bind(); splitDrawn("#bk-list", "bookings"); }
     if (state.view === "sites" || state.view === "users") sites.bind();
     if (state.view === "sites") { if (canManageUsers()) bindUsers(); splitDrawn("#sites-results", "sites"); }
-    if (officeStaff()) flow.bind();
+    if (officeStaff()) { flow.bind(); market.bind(); }
+    if ($("[data-market]")) splitDrawn(state.adsShow === "ads" ? "#ads-results" : "#mk-results", "market");
     if (state.view === "brokers") { if (canManageUsers()) bindUsers(); splitDrawn("#broker-results", "brokers"); }
     if (state.view === "team") splitDrawn("#team-results", "team");
     if (state.view === "listings" || state.view === "dashboard" || state.view === "inquiries") bindListings();
@@ -5402,7 +5407,7 @@ function bindPerView() {
   async function syncSiteSettings() {
     if (!SB || !currentUser || !roleIs("super-admin")) return;
     try {
-      const { data, error } = await SB.from("site_settings").select("key,value").in("key", ["siteContact", "valueGuide"]);
+      const { data, error } = await SB.from("site_settings").select("key,value").in("key", ["siteContact", "valueGuide", "marketing"]);
       if (error || !Array.isArray(data)) return;
       const have = {};
       data.forEach(r => { if (r && r.value && typeof r.value === "object" && !Array.isArray(r.value)) have[r.key] = r.value; });
@@ -5411,6 +5416,7 @@ function bindPerView() {
         const next = Object.assign(siteContactDefaults(), have.siteContact);
         if (JSON.stringify(next) !== JSON.stringify(state.siteContact)) { state.siteContact = next; changed = true; }
       } else await publishSiteSetting("siteContact", siteContactData());
+      if (have.marketing) state.marketing = have.marketing;
       if (have.valueGuide) {
         const d = defaultState().valueGuide, g = have.valueGuide;
         const next = Object.assign({}, d, g, {
@@ -5425,31 +5431,47 @@ function bindPerView() {
   function openSiteContactEditor() {
     if (!roleIs("super-admin")) return;
     const c = siteContactData();
-    const field = (label, id, value, type) => '<div class="field"><label>' + label + '</label><input class="input" id="' + id + '" type="' + (type || "text") + '" value="' + esc(value || "") + '"></div>';
+    const field = (label, id, value, type, hint) => '<div class="field"><label for="' + id + '">' + label + '</label><input class="input" id="' + id + '" type="' + (type || "text") + '" value="' + esc(value || "") + '">' + (hint ? '<span class="field-hint">' + hint + "</span>" : "") + "</div>";
     const ov = document.createElement("div");
     ov.className = "modal-overlay"; ov.id = "site-contact-modal";
     ov.innerHTML = '<div class="modal-card modal-card-wide"><div class="modal-head"><h3>Change the contact details</h3><button class="icon-btn" data-site-contact-cancel title="Close">&times;</button></div><div class="modal-body"><div class="grid grid-2">' +
       field("Small line on top", "sc-eyebrow", c.eyebrow) + field("Heading", "sc-title", c.title) +
       '<div class="field" style="grid-column:span 2"><label>Description</label><textarea class="input" id="sc-description" rows="3">' + esc(c.description || "") + '</textarea></div>' +
       field("Phone", "sc-phone", c.phone, "tel") + field("Email", "sc-email", c.email, "email") + field("Place", "sc-address", c.address) + field("Open", "sc-hours", c.hours) +
-      '</div></div><div class="modal-foot"><button class="btn btn-ghost" data-site-contact-cancel>Cancel</button><button class="btn btn-primary" data-site-contact-save>' + icon("check", 15) + " Save</button></div></div>";
+      '</div><h3>Buttons on every property</h3><div class="grid grid-2">' +
+      field("Facebook Page", "sc-messenger", c.messenger || c.facebook, "text", "Its address or name, such as facebook.com/your.page. The Message button opens a chat with it, and the property is named in it.") +
+      field("Viber number", "sc-viber", c.viber, "tel", "Leave it empty to use the phone number above.") + field("WhatsApp number", "sc-whatsapp", c.whatsapp, "tel", "Leave it empty for no WhatsApp button.") +
+      '</div><label class="office-switch-row"><input type="checkbox" id="sc-broker-phone"' + (state.marketing && state.marketing.brokerPhone ? " checked" : "") + '><span><b>The Call button rings the broker who handles the property</b><span>Off: it rings the phone number above. Ask your brokers before you switch this on, because their mobile number becomes public.</span></span></label></div><div class="modal-foot"><button class="btn btn-ghost" data-site-contact-cancel>Cancel</button><button class="btn btn-primary" data-site-contact-save>' + icon("check", 15) + " Save</button></div></div>";
     document.body.appendChild(ov);
     ov.addEventListener("click", e => { if (e.target === ov) ov.remove(); });
+    if (recordsReal()) SB.from("site_settings").select("value").eq("key", "marketing").maybeSingle().then(r => { if (r.data && r.data.value) { state.marketing = r.data.value; const box = $("#sc-broker-phone"); if (box) box.checked = !!r.data.value.brokerPhone; } }).catch(() => {});
   }
   let siteContactHooked = false;
   function bindSiteContact() {
     if (siteContactHooked) return;
     siteContactHooked = true;
-    document.addEventListener("click", function siteContactHandler(e) {
+    document.addEventListener("click", async function siteContactHandler(e) {
       if (e.target.closest("#edit-site-contact")) { openSiteContactEditor(); return; }
       if (e.target.closest("[data-site-contact-cancel]")) { const modal = $("#site-contact-modal"); if (modal) modal.remove(); return; }
-      if (!e.target.closest("[data-site-contact-save]")) return;
-      const c = siteContactData();
+      const btn = e.target.closest("[data-site-contact-save]"); if (!btn) return;
+      const c = Object.assign({}, siteContactData()), X = window.ESREALTY_SF_EXTRAS;
       const value = id => { const el = $("#" + id); return el ? el.value.trim() : ""; };
+      // The buttons need an address that opens a chat, so a wrong one is refused here and not by a visitor's tap.
+      if (value("sc-messenger") && !X.messengerLink(value("sc-messenger"))) { fieldErr("sc-messenger", "This is not the address of a Facebook Page. Open your Page and copy its address."); return; }
+      for (const id of ["sc-viber", "sc-whatsapp"]) if (value(id) && !X.phDigits(value(id))) { fieldErr(id, "Write a mobile number, such as 0917 123 4567."); return; }
       c.eyebrow = value("sc-eyebrow"); c.title = value("sc-title"); c.description = value("sc-description"); c.phone = value("sc-phone"); c.email = value("sc-email"); c.address = value("sc-address"); c.hours = value("sc-hours");
+      c.messenger = value("sc-messenger"); c.viber = value("sc-viber"); c.whatsapp = value("sc-whatsapp"); delete c.facebook;
+      const marketing = Object.assign({}, state.marketing, { brokerPhone: !!($("#sc-broker-phone") || {}).checked });
+      btn.disabled = true;
+      const sent = publishSiteSetting("siteContact", c);
+      if (recordsReal()) {
+        const ok = await sent;
+        if (ok) try { await saveOfficeSetting("marketing", marketing); } catch (err) { btn.disabled = false; toast("The contact details are saved, but not who the Call button rings. Try again.", "err"); return; }
+        if (!ok) { btn.disabled = false; toast("Not saved. Check your internet, then try again.", "err"); return; }
+      }
+      state.siteContact = c; state.marketing = marketing;
       const modal = $("#site-contact-modal"); if (modal) modal.remove();
       save(); render(); toast("Contact details saved");
-      publishSiteSetting("siteContact", c);
     });
   }
   function renderDashboard() { return officeStaff() ? renderOfficeToday() : renderMyList(); }
@@ -9029,6 +9051,42 @@ premise: "Fee Simple / As Improved",
     pageUrl: slug => window.SEA_AGENT_PAGE ? window.SEA_AGENT_PAGE.pageUrl(slug) : "", listingsAgain: () => recordsReal() ? loadCloudListings() : null,
     copy: (text, said) => { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(said)).catch(() => toast(esc(text), "info")); else toast(esc(text), "info"); }
   });
+  /* The Market page: links, pictures and words for everything we offer, chats, and what each post brought
+     (js/office_market.js, migration 0034). */
+  const MARKET = window.ESREALTY_MARKET;
+  function copyWords(text, said) {
+    const byHand = () => { const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); toast(esc(said)); } catch (e) { toast("Hold the words on the page to copy them.", "err"); } ta.remove(); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(esc(said))).catch(byHand); else byHand();
+  }
+  let marketDemo = null;
+  function officeMarketDemo() { return marketDemo = marketDemo || MARKET.demo({ me: flowMe, listings: () => state.listings || [], add: l => { state.leads = [l].concat(state.leads || []); save(); } }); }
+  // A setting only the office reads: never public. The demo account keeps nothing.
+  async function saveOfficeSetting(key, value) { if (currentUser.demo) return; const r = await SB.from("site_settings").upsert({ key: key, value: value, is_public: false }, { onConflict: "key" }); if (r.error) throw r.error; }
+  function personName(id) { const p = (remoteProfiles || []).concat(flow.team(), flow.brokers()).find(x => String(x.id) === String(id)); return p ? p.full_name || p.name || "" : ""; }
+  /* The company's Facebook Page (supabase/functions/fb-page): put a post on it, or answer a chat. */
+  async function pageCall(what, args, picture) {
+    if (!SB || !currentUser || !currentUser.id || currentUser.demo) return officeMarketDemo()["page_" + what](args);
+    const s = await SB.auth.getSession(), token = s.data && s.data.session ? s.data.session.access_token : "", body = Object.assign({}, args);
+    if (picture) body.picture = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result).split(",")[1]); f.onerror = no; f.readAsDataURL(picture); });
+    const r = await fetch(String(window.ESREALTY_API_BASE || "").replace(/\/listing-api\/api$/, "/fb-page/") + what, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify(body) });
+    const out = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(out.error || (r.status === 404 ? "The Facebook connection is not switched on yet." : "Facebook did not answer. Try again in a minute."));
+    return out;
+  }
+  const market = MARKET.page({
+    call: (fn, args) => !SB || !currentUser || !currentUser.id || currentUser.demo ? Promise.resolve(officeMarketDemo()[fn](args || {})) : SB.rpc(fn, args || {}).then(r => { if (r.error) throw r.error; return r.data; }),
+    real: () => !!(SB && currentUser && currentUser.id && !currentUser.demo), me: flowMe, office: () => roleIs("super-admin"), may: () => officeStaff() && listingCanManage(), state: () => state, save: save, render: o => render(o), swap: splitRedraw, pick: splitPick,
+    esc: esc, icon: icon, clients: clientsPaint, records: recordsPaint, rowsShown: () => rowsShown, toast: toast, confirm: confirmModal, friendly: friendlyErr, notReady: notReady, copy: copyWords, print: printSheet,
+    listings: () => state.listings || [], mine: () => (state.listings || []).filter(l => listingCanEdit(l)), canEdit: listingCanEdit, sites: () => sites.live(), role: roleLabel, name: personName, reportOpen: () => !!(window.ESREALTY_STOREFRONT && window.ESREALTY_STOREFRONT.reportOpen()),
+    money: n => C.money(n), price: listingPriceWords, pays: l => (l.financing || []).map(x => (LISTING_FINANCING.find(z => z[0] === x) || [x, x])[1]), problem: listingShareProblem, legal: listingDisclosure, licenceNote: listingLicenceNote,
+    legalOffice: () => listingDisclosure({}).split(". ")[0].replace(/^Listed by /, "") + ".", person: l => { const c = officeContact(), who = l && listingAdPeople(l); return { phone: c.phone, name: (who && who.brokerName) || "SEA ESTATES" }; },
+    monthly: price => { const X = window.ESREALTY_SF_EXTRAS, pag = X.LENDERS[0], lender = price * (1 - pag.downPct / 100) <= pag.maxLoan ? pag : X.LENDERS[1], r = X.payment(price, lender.downPct, lender.rate, lender.years, lender.id); return { m: C.money(Math.round(r.monthly / 100) * 100), l: lender.label, d: lender.downPct, y: lender.years }; },
+    when: officeWhen, day: pmsShortDay, today: () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10), oldChannel: adPlace, cameWords: () => MARKET.CAME,
+    adsListHTML: () => adsListHTML(), sourcesHTML: () => leadSourcesHTML(), adsMore: () => '<div class="office-buttons">' + moreActions('<button type="button" class="btn btn-ghost" data-ad-sync>' + icon("refresh", 15) + " Get the numbers from the ad websites</button>") + "</div>",
+    savePost: rec => { state.ads = [rec].concat((state.ads || []).filter(a => a.id !== rec.id)); save(); return persistAdToCloud(rec); }, postsAgain: () => recordsReal() ? Promise.all([loadCloudAds(), market.load().catch(() => 0)]) : Promise.resolve(), leadsAgain: () => recordsReal() ? loadMyRecords(["leads"]) : Promise.resolve(),
+    go: then => goMarket(then), facebookPost: (id, blob, at) => pageCall("post", { id, at }, blob), pageCall: pageCall, webhook: () => String(window.ESREALTY_API_BASE || "").replace(/\/listing-api\/api$/, "/fb-leads"),
+    setting: (key, value) => saveOfficeSetting(key, value), lead: id => (state.leads || []).find(l => l.id === id), canLead: l => leadCanEdit(l), quiet: l => !!flow.quiet(l)
+  });
   /* Who has a customer, the Brokers page of the office and the My team page of a broker (js/office_flow.js, migration 0033). */
   const FLOW = window.ESREALTY_FLOW;
   // The demo account has no id: there it is one of the people of the demo.
@@ -9044,7 +9102,7 @@ premise: "Fee Simple / As Improved",
     teamAgain: leadsToo => recordsReal() ? loadMyRecords(leadsToo ? ["team", "leads", "listings", "sites"] : ["team", "sites"]) : null,
     seeLeads: name => officeGo("leads", () => { state.leadFilters = { agent: name }; state.leadShow = "open"; state.leadView = "list"; }),
     joinUrl: code => location.origin + "/?join=" + encodeURIComponent(code || ""),
-    setting: async (key, value) => { if (currentUser.demo) return; const r = await SB.from("site_settings").upsert({ key: key, value: value, is_public: false }, { onConflict: "key" }); if (r.error) throw r.error; },
+    setting: (key, value) => saveOfficeSetting(key, value),
     copy: (text, said) => { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(said)).catch(() => toast(esc(text), "info")); else toast(esc(text), "info"); },
     /* What one broker (with the team) or one agent sold in the last days, and the viewings held. */
     results: (id, days) => {
@@ -12899,7 +12957,7 @@ function vgMigrateLegacy(f) {
     const asks = (state.portalInquiries || []).filter(x => x.listingId === l.id), page = location.origin + "/listing/" + encodeURIComponent(l.id), act = { edit: "data-ls-edit", ad: "data-ls-ad-copy" }[next.act] || 'data-ls-set="' + esc(next.act || "") + '" data-id';
     let html = '<button type="button" class="btn btn-ghost office-back" data-ls-back>' + icon("back", 16) + " Back to listings</button>" +
       '<div class="office-item-head"><div><h2>' + esc(l.title || "No title yet") + "</h2><p>" + esc([l.barangay, l.city, l.province].filter(Boolean).join(", ") || "No place written yet") + "</p></div></div>" +
-      '<div class="office-tags">' + (l.ref ? "<span>" + esc(l.ref) + "</span>" : "") + '<span class="' + (row.live ? "office-done" : "office-late") + '">' + (row.live ? icon("check", 16) + " On the website" : "Not on the website") + "</span><span>" + esc(listStatusLabel(l.status)) + "</span>" +
+      '<div class="office-tags">' + (l.code ? "<span>" + esc(l.code) + "</span>" : l.ref ? "<span>" + esc(l.ref) + "</span>" : "") + '<span class="' + (row.live ? "office-done" : "office-late") + '">' + (row.live ? icon("check", 16) + " On the website" : "Not on the website") + "</span><span>" + esc(listStatusLabel(l.status)) + "</span>" +
       (l.featured ? "<span>Featured</span>" : "") + (roleIs("super-admin") ? "<span>Added by " + esc(listingCreator(l)) + "</span>" : "") + "</div>";
     if (row.photo) { lsCarIndex = Math.max(0, Math.min(lsCarIndex, (l.photos || []).filter(Boolean).length - 1)); html += '<div class="office-photos">' + lsCarouselHTML(l) + "</div>"; }
     // An agent asked for it to go on the website: the broker's next step is to look and say yes.
@@ -12923,14 +12981,14 @@ function vgMigrateLegacy(f) {
     html += fold("ls-words", "What visitors read", (l.description ? "<p>" + esc(l.description) + "</p>" : '<p class="dim">No description yet.</p>') + '<p class="dim">' + esc(listingDisclosure(l)) + "</p>" + (row.live ? '<a class="btn btn-ghost" href="' + esc(page) + '" target="_blank" rel="noopener">' + icon("eye", 15) + " See its page</a>" : ""));
     if (C.num(l.lat, 0) && C.num(l.lng, 0)) html += fold("ls-map", "On the map", '<div id="ls-static-map" class="ls-map"></div>');
     const barred = listingShareProblem(l);
-    html += fold("ls-share", "Share it", barred ? '<p class="office-hint">' + esc(barred) + "</p>" : '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-ls-ad-copy="' + id + '">' + icon("doc", 15) + ' Copy a post</button><button type="button" class="btn btn-ghost" data-ls-mktcopy="' + id + '">' + icon("copy", 15) + " Copy for Marketplace</button>" + (row.live ? '<button type="button" class="btn btn-ghost" data-ls-link="' + esc(page) + '">' + icon("link", 15) + " Copy the link</button>" : "") + "</div>");
+    html += fold("ls-share", "Share it", barred ? '<p class="office-hint">' + esc(barred) + "</p>" : '<div class="office-buttons">' + (row.live ? '<button type="button" class="btn btn-ghost" data-market-this="listing|' + id + '">' + icon("target", 15) + " Market this</button>" : "") + '<button type="button" class="btn btn-ghost" data-ls-ad-copy="' + id + '">' + icon("doc", 15) + ' Copy a post</button><button type="button" class="btn btn-ghost" data-ls-mktcopy="' + id + '">' + icon("copy", 15) + " Copy for Marketplace</button>" + (row.live ? '<button type="button" class="btn btn-ghost" data-ls-link="' + esc(page) + '">' + icon("link", 15) + " Copy the link</button>" : "") + "</div>");
     const spot = { id: l.id, title: l.title, owner: l.createdBy };
     const byWhom = [["Listed by", esc(listingCreator(l) === "—" ? "Our office" : listingCreator(l))]].concat(flow.listingFacts(l));
     if (!sites.mayShow(spot) && flow.on()) html += fold("ls-who", "Who handles it", P.facts(byWhom) + '<p class="dim">Questions about this listing go to the broker who handles it.</p><div class="office-buttons">' + flow.listingButtons(l) + "</div>");
     if (sites.mayShow(spot)) html += fold("ls-who", "Who handles it, and on whose pages", P.facts(flow.on() ? byWhom : [["Belongs to", byWhom[0][1]]]) + '<p class="dim">' + (flow.on() ? "Questions about it go to the broker who handles it, also from an agent’s page." : "A question asked on an agent’s page goes to the broker who handles the listing.") + '</p><div class="office-buttons">' + flow.listingButtons(l) + '<button type="button" class="btn btn-ghost" data-ls-pages="' + id + '">' + icon("users", 15) + " Choose whose pages show it</button>" +
       (roleIs("super-admin") && !flow.on() ? '<button type="button" class="btn btn-ghost" data-ls-hand="' + id + '">' + icon("share", 15) + " Give it to somebody else</button>" : "") + "</div>");
     if (mine) {
-      html += '<div data-ls-perf="' + id + '">' + fold("ls-owner", "Tell the owner how it is doing", '<p class="dim">Views, inquiries and days listed, ready to send. Calls and walk-ins are not counted.</p><div class="office-buttons">' + gmailLink("", "Listing update: " + (l.title || ""), listingOwnerSummary(l, perf) + emailSignature(), "Write an email") + '<button type="button" class="btn btn-ghost" data-ls-perf-copy="' + id + '">' + icon("copy", 15) + " Copy the summary</button></div>") + "</div>";
+      html += '<div data-ls-perf="' + id + '">' + fold("ls-owner", "Tell the owner how it is doing", '<p class="dim">Views, inquiries and days listed, ready to send. Calls and walk-ins are not counted.</p><div class="office-buttons">' + gmailLink("", "Listing update: " + (l.title || ""), listingOwnerSummary(l, perf) + emailSignature(), "Write an email") + '<button type="button" class="btn btn-ghost" data-market-report="' + id + '">' + icon("doc", 15) + ' Print a report</button><button type="button" class="btn btn-ghost" data-ls-perf-copy="' + id + '">' + icon("copy", 15) + " Copy the summary</button></div>") + "</div>";
       const set = (k, t) => '<button type="button" class="btn btn-ghost" data-ls-set="' + k + '" data-id="' + id + '">' + t + "</button>";
       html += fold("ls-more", "Edit, change or delete", '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-ls-edit="' + id + '">' + icon("edit", 15) + " Edit</button>" + (row.live ? set("draft", "Take off the website") : next.act === "publish" ? "" : set("publish", "Put on the website")) +
         (l.status === "available" ? "" : set("available", "Mark as available")) + (l.status === "reserved" ? "" : set("reserved", "Mark as reserved")) + (l.status === "sold" ? "" : set("sold", "Mark as sold")) +
@@ -13351,6 +13409,7 @@ function vgMigrateLegacy(f) {
         lsFld("Developer / Broker", lsTxt("ls-developer", l.developer)) +
         lsFld("DHSUD License to Sell", lsTxt("ls-lts", l.licenseToSell), "Required for pre-selling projects") +
         lsFld("License to Sell valid until", '<input class="input" id="ls-lts-until" type="date" value="' + esc(l.licenseToSellUntil || "") + '">', "A published pre-selling listing hides itself after this date") +
+        lsFld("Approval number of the ad", lsTxt("ls-adok", l.adApprovalNo), "From DHSUD. Pre-selling cannot be posted without it") +
         lsFld("HOA dues (₱/mo)", lsNum("ls-hoa", l.hoaDues)) +
         lsFld("Condo dues (₱/mo)", lsNum("ls-condo", l.condoDues)) +
       "</div>" +
@@ -13391,7 +13450,7 @@ function vgMigrateLegacy(f) {
     ov.addEventListener("click", e => { if (e.target === ov) closeLstModal(); });
     foldFields(ov, [
       ["More about the property", "Floors, facing, furnishing, pets, road", ["ls-floors", "ls-ed-balcony", "ls-facing", "ls-ed-furnishing", "ls-ed-pet", "ls-access"]],
-      ["Title, developer and dues", "Title and tax numbers, License to Sell, HOA and condo dues", ["ls-titletype", "ls-title-no", "ls-taxdec", "ls-zoning", "ls-turnover", "ls-developer", "ls-lts", "ls-lts-until", "ls-hoa", "ls-condo"]],
+      ["Title, developer and dues", "Title and tax numbers, License to Sell, HOA and condo dues", ["ls-titletype", "ls-title-no", "ls-taxdec", "ls-zoning", "ls-turnover", "ls-developer", "ls-lts", "ls-lts-until", "ls-adok", "ls-hoa", "ls-condo"]],
       ["Video, 360° tour and badges", "Links that play on the page, featured, documents checked", ["ls-video", "ls-tour", "ls-feat", "ls-exclusive"]]
     ], "#ls-published");
     const fit = () => {
@@ -13449,7 +13508,7 @@ function vgMigrateLegacy(f) {
     rec.floors = $n("ls-floors");
     rec.region = $v("ls-m-region"); rec.province = $v("ls-m-province"); rec.city = $v("ls-m-city"); rec.barangay = $v("ls-brgy"); rec.address = $v("ls-addr");
     rec.titleType = $v("ls-titletype"); rec.titleNo = $v("ls-title-no"); rec.taxDecNo = $v("ls-taxdec"); rec.zoning = $v("ls-zoning");
-    rec.turnoverDate = $v("ls-turnover"); rec.developer = $v("ls-developer"); rec.licenseToSell = $v("ls-lts"); rec.licenseToSellUntil = $v("ls-lts-until");
+    rec.turnoverDate = $v("ls-turnover"); rec.developer = $v("ls-developer"); rec.licenseToSell = $v("ls-lts"); rec.licenseToSellUntil = $v("ls-lts-until"); rec.adApprovalNo = $v("ls-adok");
     rec.hoaDues = $n("ls-hoa"); rec.condoDues = $n("ls-condo");
     rec.balcony = $v("ls-ed-balcony"); rec.facing = $v("ls-facing");
     rec.furnishing = $v("ls-ed-furnishing"); rec.petFriendly = $v("ls-ed-pet");
@@ -13754,7 +13813,9 @@ function vgMigrateLegacy(f) {
   const CAL_EVENT_TYPES = [["showing", "Property showing", "cyan"], ["follow-up", "Lead follow-up", "blue"], ["meeting", "Client meeting", "purple"], ["offer", "Offer deadline", "gold"], ["closing", "Closing / turnover", "green"], ["documents", "Document deadline", "red"]];
   const LEAD_SOURCES = [["listing", "Listing Inquiry"], ["referral", "Referral"], ["walk-in", "Walk-in"], ["facebook", "Facebook"], ["website", "Website"], ["market", "Market Scan"], ["other", "Other"], ["lamudi", "Lamudi"], ["dotproperty", "DotProperty"], ["property24", "Property24"], ["carousell", "Carousell"], ["fb-marketplace", "FB Marketplace / Groups"], ["tiktok", "TikTok / YouTube Tour"], ["pagibig", "Pag-IBIG Project"], ["bank-leans", "Bank Foreclosed (LEANS)"], ["myproperty", "MyProperty.ph"], ["google", "Google"], ["whatsapp", "WhatsApp"], ["viber", "Viber"], ["site", "Website / Portal"]];
   const COMPLIANCE_TYPES = [["broker_license", "Broker License (PRC)"], ["agent_prc", "Salesperson / Agent PRC ID"], ["entity_reg", "Entity Registration (SEC/DTI)"], ["mayors_permit", "Mayor's Permit"], ["bir_reg", "BIR Registration"], ["dhsud_lts", "DHSUD License-to-Sell"], ["buyer_bond", "Buyer Protection Bond"], ["bank_acc", "Corporate Bank Account"]];
+  // Places of posts saved before the Market page (2026-12-31); the places of today are in js/market_words.js.
   const ADS_CHANNELS = [["lamudi", "Lamudi"], ["property24", "Property24"], ["myproperty", "MyProperty.ph"], ["dotproperty", "DotProperty"], ["fb", "Facebook Marketplace / Groups"], ["tiktok", "TikTok / Reels"]];
+  function adPlace(id) { const now = window.SEA_MARKET_WORDS && window.SEA_MARKET_WORDS.channel(id), old = ADS_CHANNELS.find(c => c[0] === id); return now ? now.label : old ? old[1] : id; }
   const BIZ_BROKER_NAME = "";
   const BIZ_BROKER_LICENSE = "";
   const BIZ_FIRM = "";
@@ -13908,6 +13969,7 @@ function vgMigrateLegacy(f) {
     return Object.assign({}, payload, {
       id: row.id || payload.id,
       ref: row.ref || payload.ref || "",
+      code: row.code || (row.code_no ? "SE-" + row.code_no : ""), // the short code people type (migration 0034)
       title: row.title || payload.title || "",
       description: row.description != null ? row.description : (payload.description || ""),
       propertyType: row.property_type || payload.propertyType || "house-and-lot",
@@ -13981,6 +14043,7 @@ function vgMigrateLegacy(f) {
         developer: rec.developer || "",
         license_to_sell: rec.licenseToSell || "",
         license_to_sell_until: rec.licenseToSellUntil || "",
+        ad_approval_no: rec.adApprovalNo || "",
         pms_unit_id: rec.pmsUnitId || "",
         exclusive: rec.exclusive === true,
         docs_checked: rec.docsChecked === true,
@@ -14017,7 +14080,8 @@ function vgMigrateLegacy(f) {
         merged.set(item.id, previous ? Object.assign({}, previous, item, {
           agentName: item.agentName || previous.agentName || "",
           createdByName: item.createdByName || previous.createdByName || "",
-          brokerName: item.brokerName || previous.brokerName || ""
+          brokerName: item.brokerName || previous.brokerName || "",
+          code: item.code || previous.code || ""
         }) : item);
       });
       state.listings = Array.from(merged.values());
@@ -14260,9 +14324,12 @@ function vgMigrateLegacy(f) {
   async function loadCloudAds() {
     if (!SB || !currentUser || !currentUser.id) return;
     try {
-      const { data, error } = await SB.from("ad_posts").select("id,payload").order("updated_at", { ascending: false });
+      const read = cols => SB.from("ad_posts").select(cols).order("updated_at", { ascending: false });
+      let { data, error } = await read("id,payload,created_by,status,approval,approval_note,page_state,page_at,page_error");
+      if (error && /column|42703|schema cache/i.test(String(error.message || "") + (error.code || ""))) ({ data, error } = await read("id,payload,created_by")); // before migration 0034
       if (error) return false; // the ads kept on this device stay
-      state.ads = Array.isArray(data) ? data.map(r => Object.assign({}, r.payload, { id: r.id })) : [];
+      // Who said yes and what Facebook answered are kept by the database, not by the saved post.
+      state.ads = Array.isArray(data) ? data.map(r => Object.assign({}, r.payload, { id: r.id, createdBy: r.created_by || (r.payload || {}).createdBy || "", approval: r.approval || "", approval_note: r.approval_note || "", page_state: r.page_state || "", page_at: r.page_at || "", page_error: r.page_error || "" }, r.status ? { status: r.status } : {})) : [];
     } catch (e) { return false; }
   }
   async function persistAdToCloud(rec) {
@@ -15384,11 +15451,14 @@ function vgMigrateLegacy(f) {
     let html = '<button type="button" class="btn btn-ghost office-back" data-lead-back>' + icon("back", 16) + " Back to leads</button>" +
       '<div class="office-item-head"><div><h2>' + esc(l.name || "No name yet") + "</h2><p>" + esc([row.want, row.money].filter(Boolean).join(", ")) + "</p></div>" +
       P.stagePick(l, can) + "</div>" +
-      '<div class="office-tags">' + leadScoreChip(l) + "<span>" + (l.assignedTo ? "With " + esc(l.assignedTo) : "Nobody has this lead yet") + "</span>" + (l.ref ? "<span>" + esc(l.ref) + "</span>" : "") + "</div>";
+      '<div class="office-tags">' + leadScoreChip(l) + "<span>" + (l.assignedTo ? "With " + esc(l.assignedTo) : "Nobody has this lead yet") + "</span>" + (l.code ? "<span>" + esc(l.code) + "</span>" : l.ref ? "<span>" + esc(l.ref) + "</span>" : "") + "</div>";
     html += flow.leadBox(l) + leadDuplicateBanner(l, can).replace("btn btn-primary", "btn btn-ghost") + request + final;
-    if (!waits) html += P.nextBox({ id: l.id, status: l.status, phone: tel, tel: tel, email: l.email, mailUrl: mail ? gmailUrl(l.email, mail.subject, mail.body) : "", service: l.serviceTransacted ? "" : l.serviceRequested, convertedTo: l.convertedTxId, canSell: txCanManage(), lostWhy: leadLostLabel(l.lostReason),
+    const chat = waits ? "" : market.chatNext(l);
+    if (chat) html += chat;
+    else if (!waits) html += P.nextBox({ id: l.id, status: l.status, phone: tel, tel: tel, email: l.email, mailUrl: mail ? gmailUrl(l.email, mail.subject, mail.body) : "", service: l.serviceTransacted ? "" : l.serviceRequested, convertedTo: l.convertedTxId, canSell: txCanManage(), lostWhy: leadLostLabel(l.lostReason),
       viewing: next ? new Date(next.date + "T00:00:00").toLocaleDateString("en-PH", { weekday: "short", month: "short", day: "numeric" }) + (next.time ? ", " + next.time : "") : "", viewingPast: booked.length > 0 && !next,
-      followDate: isDate ? String(l.nextFollowUp).slice(0, 10) : "", followNote: isDate ? "" : l.nextFollowUp || "", row: row }, can, /btn-primary/.test(request + final));
+      followDate: isDate ? String(l.nextFollowUp).slice(0, 10) : "", followNote: isDate ? "" : l.nextFollowUp || "", row: row }, can, /btn-primary/.test(request + final) );
+    html += market.chatBox(l);
     html += '<div class="office-contact">' + leadContactButtons(l).replace("btn btn-primary", "btn btn-ghost") + (mail ? gmailLink(l.email, mail.subject, mail.body, "Email", "btn btn-ghost lead-contact-btn") : "") + "</div>";
     if (l.notes) html += '<div class="office-said"><b>Notes</b><p>' + esc(l.notes).replace(/\n/g, "<br>") + "</p></div>";
     if (l.application && typeof l.application === "object") {
@@ -16415,19 +16485,19 @@ function vgMigrateLegacy(f) {
       (who.brokerLic ? " · Licensed Real Estate Broker (PRC " + who.brokerLic + ")" : "") +
       (who.agent ? " · Salesperson " + who.agent.name + (who.agent.prc ? " (PRC " + who.agent.prc + ")" : "") : "");
     if (l.licenseToSell || presell) s += " · DHSUD License-to-Sell " + (l.licenseToSell || "not on record");
+    if (presell) s += (l.adApprovalNo ? " · Ad approval " + l.adApprovalNo : "") + (l.developer ? " · Developer " + l.developer : "") + (l.turnoverDate ? " · Completion " + l.turnoverDate : "");
     s += ". " + (presell ? "Pre-selling shown for information only; not an offer to sell. " : "") + "Verify zoning, title, and financing with your broker before transacting.";
     return s;
   }
-  // Pre-selling may be advertised only with a License to Sell that is still good, the same rule as for
-  // putting it on the website. "" when the listing may be posted.
+  // Pre-selling may be advertised only when the five things the rules ask for are on record, the License to Sell still
+  // good among them. The database asks for the same (listing_ad_gaps, migration 0034). "" when it may be posted.
   function listingShareProblem(l) {
-    const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
-    if (!listingIsPresell(l) || (l.licenseToSell && l.licenseToSellUntil && l.licenseToSellUntil >= today)) return "";
-    return "This is pre-selling and " + (l.licenseToSell && l.licenseToSellUntil ? "its License to Sell has ended" : "its License to Sell number and date are not written yet") + ". Add them to the listing first, then you can post it.";
+    const gaps = window.SEA_MARKET_WORDS.gaps(l, new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10));
+    return gaps.length ? "This is pre-selling. Before any ad it needs " + gaps.join(", ").replace(/, ([^,]*)$/, " and $1") + "." : "";
   }
   // Said after the words are copied, when no broker licence number could be put in them.
   function listingLicenceNote(l) {
-    if (!listingAdPeople(l).brokerLic) toast("There is no broker licence number in it. Real estate ads must carry one: add the PRC number in Settings, or on the broker's account.", "info");
+    if (!listingAdPeople(l || {}).brokerLic) toast("There is no broker licence number in it. Real estate ads must carry one: add the PRC number in Settings, or on the broker's account.", "info");
   }
   function listingAdCaption(l, style) {
     const loc = [l.barangay, l.city, l.province].filter(Boolean).join(", ").trim() || "the Philippines";
@@ -16448,68 +16518,34 @@ function vgMigrateLegacy(f) {
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(caption).then(done).catch(() => { toast(caption, "info"); });
     else { const ta = document.createElement("textarea"); ta.value = caption; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); done(); }
   }
-  function openAdEditor(listingId) {
-    const l = (state.listings || []).find(x => x.id === listingId);
-    if (!l) { toast("Pick a listing first", "err"); return; }
-    const problem = listingShareProblem(l);
-    if (problem) { toast(problem, "err"); return; }
-    state.adDraftListingId = listingId;
-    const ov = document.createElement("div");
-    ov.className = "modal-overlay"; ov.id = "ad-modal";
-    ov.innerHTML = '<div class="modal-card modal-card-wide"><div class="modal-head"><h3>' + icon("target", 16) + " Ad for " + esc((l.title || "").slice(0, 34)) + '</h3><button class="icon-btn" data-ad-cancel title="Close">&times;</button></div>' +
-      '<div class="modal-body" style="max-height:70vh;overflow:auto"><div class="grid grid-2">' +
-      '<div class="field"><label>Where will you post it?</label><select class="input" id="ad-channel">' + leadSelOpt(ADS_CHANNELS, "lamudi") + "</select></div>" +
-      '<div class="field"><label>How should it sound?</label><select class="input" id="ad-tone">' + [["standard", "Plain"], ["hook", "Starts with a question"], ["taglish", "Taglish"]].map(st => '<option value="' + st[0] + '">' + st[1] + "</option>").join("") + "</select></div></div>" +
-      '<div class="field col-full mt-8"><label>The words. You can change them. Your broker details are added at the end.</label><textarea class="input" id="ad-preview" rows="5">' + esc(listingAdCaption(l, "standard")) + "</textarea></div></div>" +
-      '<div class="modal-foot"><button class="btn btn-ghost" data-ad-cancel>Cancel</button><button class="btn btn-primary" data-ad-save>' + icon("check", 15) + " Save the ad</button></div></div>";
-    document.body.appendChild(ov);
-    ov.addEventListener("click", e => { if (e.target === ov) ov.remove(); });
-  }
-  function regenAdPreview() {
-    const tone = ($("#ad-tone") || {}).value || "standard";
-    const id = state.adDraftListingId;
-    const l = (state.listings || []).find(x => x.id === id);
-    if (l && $("#ad-preview")) $("#ad-preview").value = listingAdCaption(l, tone);
-  }
-  function saveAdDraft() {
-    const ov = $("#ad-modal"); if (!ov) return;
-    const listingId = state.adDraftListingId || "";
-    const channel = $("#ad-channel").value;
-    const caption = String(($("#ad-preview") || { value: "" }).value || "").trim();
-    if (!caption) { fieldInErr("ad-preview", "Write the words of the ad first"); return; }
-    const l = (state.listings || []).find(x => x.id === listingId) || {};
-    const rec = { id: "ad-" + Date.now() + "-" + Math.floor(Math.random() * 99999), listingId: listingId, listingTitle: l.title || "", channel: channel, caption: caption, status: "draft", url: "", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), perfViews: 0, perfInquiries: 0, owner: (currentUser && currentUser.name) || "" };
-    if (!state.ads) state.ads = [];
-    state.ads.unshift(rec); state.adPick = rec.id; state.adsShow = "ads";
-    save(); ov.remove(); render();
-    persistAdToCloud(rec);
-    toast("Saved. Now copy the words and post them.", "ok");
-  }
   function publishAd(id) {
     const a = (state.ads || []).find(x => x.id === id);
     if (!a) { toast("Ad not found", "err"); return; }
     const l = (state.listings || []).find(x => x.id === a.listingId) || {}, problem = listingShareProblem(l);
     if (problem) { toast(problem, "err"); return; }
+    if (a.approval === "asked") { toast("Your broker has to say yes first. You get a message.", "err"); return; }
     a.status = "posted";
     a.postedAt = new Date().toISOString();
     a.updatedAt = new Date().toISOString();
-    if (a.caption && a.caption.indexOf("Listed by") === -1) a.caption = a.caption + "\n\n" + listingDisclosure(l);
+    if (a.caption && a.listingId && a.caption.indexOf("Listed by") === -1) a.caption = a.caption + "\n\n" + listingDisclosure(l);
     save(); render();
     persistAdToCloud(a);
     toast("Marked as posted. Add its numbers after a few days.", "ok");
   }
   function delAd(id) {
-    if (!state.ads || !confirm("Delete this ad and its numbers?")) return;
+    if (!state.ads || !confirm("Delete this post and its numbers here? The post itself stays where you put it.")) return;
     state.ads = state.ads.filter(x => x.id !== id);
     save(); render();
     deleteAdFromCloud(id);
-    toast("Ad deleted", "ok");
+    toast("Deleted", "ok");
   }
   /* ---------- Ads: what to post, how each ad is doing, and where the leads come from ---------- */
   function adRowOf(a) {
     const roi = AT && AT.adRoi ? AT.adRoi([a], brokerageLeads(), { visits: state.siteVisits || [] })[0] : { leads: 0, visits: 0, reservations: 0, closed: 0 }, seen = a.perfSyncedAt || a.perfLoggedAt, draft = a.status === "draft";
     const r = Object.assign({}, roi, { id: a.id, draft: draft, channel: adChannelOf(a.id) || "the website you chose", views: C.num(a.perfViews, 0), asked: C.num(a.perfInquiries, 0), days: seen ? Math.max(0, Math.floor((Date.now() - new Date(seen).getTime()) / 864e5)) : null });
-    return Object.assign(r, { title: a.listingTitle || "No listing", side: r.asked ? r.asked + " asked" : "", sub: r.channel + (draft ? "" : ", posted " + officeWhen(a.postedAt || a.createdAt)), flag: RECORDS.adFlag(r) });
+    const wait = market.flag(a), by = a.createdBy && currentUser && a.createdBy !== currentUser.id ? personName(a.createdBy) : "";
+    return Object.assign(r, { title: a.listingTitle || "No listing", side: r.leads ? RECORDS.plural(r.leads, "lead") : r.asked ? r.asked + " asked" : "", wait: market.waits(a), late: !!(wait && wait.late),
+      sub: r.channel + (draft ? "" : ", posted " + officeWhen(a.postedAt || a.createdAt)) + (by ? ", " + by : ""), flag: wait ? wait.text : RECORDS.adFlag(r) });
   }
   function adWords(a) {
     const l = (state.listings || []).find(x => x.id === a.listingId), text = String(a.caption || "");
@@ -16527,25 +16563,21 @@ function vgMigrateLegacy(f) {
     const a = (state.ads || []).find(x => x.id === r.id), P = clientsPaint(), R = recordsPaint(), next = RECORDS.adNext(r), id = esc(a.id), l = (state.listings || []).find(x => x.id === a.listingId), url = /^https?:\/\//i.test(String(a.url || "")) ? String(a.url) : "";
     const act = next.act === "posted" ? '<button type="button" class="btn btn-primary" data-ad-copy="' + id + '">' + icon("copy", 15) + ' Copy the words</button><button type="button" class="btn btn-ghost" data-ad-pub="' + id + '">' + next.label + "</button>" : next.act ? '<button type="button" class="btn btn-primary" data-ad-perf="' + id + '">' + next.label + "</button>" : "";
     const share = (n, of, words) => of > 0 ? Math.round(100 * n / of) + "% of " + words : "";
-    let html = '<button type="button" class="btn btn-ghost office-back" data-ad-back>' + icon("back", 16) + ' Back to ads</button><div class="office-item-head"><div><h2>' + esc(r.title) + "</h2><p>" + esc(r.sub) + "</p></div></div>" + R.next(next, act);
+    const head = market.postHead(a);
+    let html = '<button type="button" class="btn btn-ghost office-back" data-ad-back>' + icon("back", 16) + ' Back to your posts</button><div class="office-item-head"><div><h2>' + esc(r.title) + "</h2><p>" + esc(r.sub) + "</p></div></div>" + (head.html || R.next(next, act)) + head.sums;
     if (!r.draft) html += R.figures([["Saw it", C.numFmt(r.views)], ["Asked about it", C.numFmt(r.asked), share(r.asked, r.views, "those who saw it")], ["Became leads", C.numFmt(r.leads), r.visits ? RECORDS.plural(r.visits, "viewing") : ""], ["Reserved or bought", C.numFmt(r.reservations), r.closed ? RECORDS.plural(r.closed, "sale") + " closed" : ""]]) +
       (a.cost != null ? P.facts([["You spent", C.money(a.cost)], ["For each question", r.costPerInquiry == null ? "" : C.money(r.costPerInquiry)]]) : "");
-    html += pmsFold("ad-words", "The words", '<p class="office-words">' + esc(adWords(a)) + "</p>", r.draft);
-    return html + '<div class="office-buttons">' + (r.draft ? "" : '<button type="button" class="btn btn-ghost" data-ad-copy="' + id + '">' + icon("copy", 15) + " Copy the words</button>" + (next.act ? "" : '<button type="button" class="btn btn-ghost" data-ad-perf="' + id + '">' + icon("edit", 15) + " Change the numbers</button>")) +
+    if (adWords(a)) html += pmsFold("ad-words", "The words", '<p class="office-words">' + esc(adWords(a)) + "</p>" + (a.comment ? '<p class="office-words"><b>First comment</b><br>' + esc(a.comment) + "</p>" : ""), r.draft || head.next && head.next.act === "yes");
+    return html + '<div class="office-buttons">' + (r.draft || !adWords(a) ? "" : '<button type="button" class="btn btn-ghost" data-ad-copy="' + id + '">' + icon("copy", 15) + " Copy the words</button>" + (next.act ? "" : '<button type="button" class="btn btn-ghost" data-ad-perf="' + id + '">' + icon("edit", 15) + " Change the numbers</button>")) +
       (url ? '<a class="btn btn-ghost" target="_blank" rel="noopener noreferrer" href="' + esc(url) + '">' + icon("globe", 15) + " Open the post</a>" : "") + (l ? '<button type="button" class="btn btn-ghost" data-office-open="listing|' + esc(l.id) + '">' + icon("home", 15) + " Open the listing</button>" : "") +
-      '<button type="button" class="btn btn-ghost" data-ad-del="' + id + '">' + icon("trash", 15) + " Delete the ad</button></div>";
+      '<button type="button" class="btn btn-ghost" data-ad-del="' + id + '">' + icon("trash", 15) + " Delete it</button></div>";
   }
   function adsListHTML() {
     const rows = (state.ads || []).map(adRowOf), groups = RECORDS.grouped(rows, RECORDS.AD_GROUPS, RECORDS.adIn), mine = rows.find(r => r.id === state.adPick), here = mine || (groups[0] && groups[0].rows[0]);
-    if (!here) return clientsPaint().empty("No ads yet", "Choose a listing and the words are written for you. You post them on Facebook, Lamudi or TikTok yourself.", '<button type="button" class="btn btn-primary" data-ad-pick>' + icon("plus", 15) + " Write an ad</button>");
+    if (!here) return clientsPaint().empty("No posts yet", "Pick a listing, a service or a free tool. The picture, the words and the link are made for you.", '<button type="button" class="btn btn-primary" data-ad-pick>' + icon("plus", 15) + " Make a post</button>");
     return clientsPaint().split(recordsPaint().rowList(groups, { open: "data-ad-open", here: here.id, more: "data-rows-more", all: rowsShown }), adItemHTML(here), !!mine, here.title);
   }
-  function renderAds() {
-    const n = (state.ads || []).length, from = state.adsShow === "from";
-    let html = '<div class="office-clients office-money" data-ads><div class="office-show-row">' + recordsPaint().shows("Parts of Ads", "data-ads-show", from ? "from" : "ads", [["ads", "Your ads", n], ["from", "Where leads come from", null, true]].map(x => x[0] === "ads" ? [x[0], x[1], n, true] : x)) +
-      (n ? '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-ad-pick>' + icon("plus", 15) + " Write an ad</button>" + moreActions('<button type="button" class="btn btn-ghost" data-ad-sync>' + icon("refresh", 15) + " Get the numbers from the ad websites</button>") + "</div>" : "") + "</div>";
-    return html + (from ? leadSourcesHTML() : '<div id="ads-results">' + adsListHTML() + "</div>") + "</div>";
-  }
+  function renderAds() { return market.render(); }
   // The same two tables as in Office > Results.
   function leadSourcesHTML() {
     return '<section class="card card-pad mb-24"><h2>Where your leads come from</h2>' + stackFunnelHtml() + "</section>" + adRoiCardHtml();
@@ -16554,9 +16586,9 @@ function vgMigrateLegacy(f) {
     let rows = [];
     try { rows = (AT && AT.adRoi) ? AT.adRoi(state.ads || [], brokerageLeads(), { visits: state.siteVisits || [] }) : []; } catch (e) { rows = []; }
     const none = '<span class="dim">none</span>', n = v => v || none;
-    return '<section class="card card-pad mb-24" data-ad-roi><h2>What each ad brought</h2>' + (!rows.length ? '<p class="dim">Nothing yet. Write an ad, post it, then add how many saw it and how many asked.</p>' :
-      '<div class="table-wrap"><table class="data"><thead><tr><th>Ad</th><th class="num">Saw it</th><th class="num">Asked</th><th class="num">Leads</th><th class="num">Viewings</th><th class="num">Reserved</th><th class="num">Sold</th><th class="num">Cost for each question</th></tr></thead><tbody>' +
-      rows.map(r => "<tr><td><b>" + esc(r.title || "No listing") + "</b><br>" + esc((ADS_CHANNELS.find(c => c[0] === r.channel) || [0, r.channel])[1]) + "</td>" + [r.views, r.inquiries, r.leads, r.visits, r.reservations, r.closed].map(v => '<td class="num">' + n(v) + "</td>").join("") + '<td class="num">' + (r.costPerInquiry == null ? none : C.money(r.costPerInquiry)) + "</td></tr>").join("") + "</tbody></table></div>") + "</section>";
+    return '<section class="card card-pad mb-24" data-ad-roi><h2>What each post brought</h2>' + (!rows.length ? '<p class="dim">Nothing yet. Make a post, then add how many saw it and how many asked.</p>' :
+      '<div class="table-wrap"><table class="data"><thead><tr><th>Post</th><th class="num">Saw it</th><th class="num">Asked</th><th class="num">Leads</th><th class="num">Viewings</th><th class="num">Reserved</th><th class="num">Sold</th><th class="num">Cost for each question</th></tr></thead><tbody>' +
+      rows.map(r => "<tr><td><b>" + esc(r.title || "No listing") + "</b><br>" + esc(adPlace(r.channel)) + "</td>" + [r.views, r.inquiries, r.leads, r.visits, r.reservations, r.closed].map(v => '<td class="num">' + n(v) + "</td>").join("") + '<td class="num">' + (r.costPerInquiry == null ? none : C.money(r.costPerInquiry)) + "</td></tr>").join("") + "</tbody></table></div>") + "</section>";
   }
   function openAdPerfModal(id) {
     const a = (state.ads || []).find(x => x.id === id);
@@ -16621,21 +16653,11 @@ function vgMigrateLegacy(f) {
       if (btn) btn.disabled = false;
     }
   }
-  function adPickListing() {
-    const opts = (state.listings || []).map(l => '<option value="' + esc(l.id) + '">' + esc((l.title || "").slice(0, 46)) + "</option>").join("");
-    const ov = document.createElement("div");
-    ov.className = "modal-overlay"; ov.id = "ad-pick-modal";
-    ov.innerHTML = '<div class="modal-card"><div class="modal-head"><h3>Which listing is the ad for?</h3><button class="icon-btn" data-ad-pick-cancel title="Close">&times;</button></div>' +
-      '<div class="modal-body"><div class="field"><label>Listing</label><select class="input" id="ad-listing">' + opts + "</select></div></div>" +
-      '<div class="modal-foot"><button class="btn btn-ghost" data-ad-pick-cancel>Cancel</button><button class="btn btn-primary" data-ad-from-list>' + "Next</button></div></div>";
-    document.body.appendChild(ov);
-    ov.addEventListener("click", e => { if (e.target === ov) ov.remove(); });
-  }
   function adChannelOf(adId) {
     if (!adId) return "";
     const a = (state.ads || []).find(x => x.id === adId);
     if (!a) return "";
-    return (ADS_CHANNELS.find(c => c[0] === a.channel) || [a.channel, a.channel])[1];
+    return adPlace(a.channel);
   }
   function funnelSourceCell(r) {
     const label = k => { const x = LEAD_SOURCES.find(z => z[0] === k); return x ? x[1] : k; };
@@ -19600,7 +19622,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
 
   function renderAdmin() {
     if (!canBroker()) return '<div class="hero"><div><h1>Brokerage</h1></div></div><div class="card card-pad empty">' + icon("shield", 40) + "<h3>Brokers / admins only</h3><p>Commission, payouts, analytics, and inventory are restricted to brokerage roles.</p></div>";
-    const tabs = [["overview", "Overview"], ["commission", "Commission"], ["payouts", "Payouts"], ["analytics", "Analytics"], ["cobroke", "Co-Broke"], ["inventory", "Inventory"], ["compliance", "Compliance"], ["ads", "Ads"], ["value-guide", "Value Guide"], ["report-orders", "Report orders"]].filter(x => adminTabAllowed(x[0]));
+    const tabs = [["overview", "Overview"], ["commission", "Commission"], ["payouts", "Payouts"], ["analytics", "Analytics"], ["cobroke", "Co-Broke"], ["inventory", "Inventory"], ["compliance", "Compliance"], ["ads", "Market"], ["value-guide", "Value Guide"], ["report-orders", "Report orders"]].filter(x => adminTabAllowed(x[0]));
     const tab = adminTabAllowed(state.adminTab) ? state.adminTab : "overview";
     if (state.adminTab !== tab) state.adminTab = tab;
     let html = '<div class="hero"><div><h1>Brokerage</h1><p>Commission management, payouts, team performance, and developer inventory.</p></div>' +

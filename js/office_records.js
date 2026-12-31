@@ -160,8 +160,8 @@
     return { title: m.vendor ? "Ask " + m.vendor + " to come" : "Send someone to fix it", text: m.tenant ? "The tenant then sees \u201cBeing fixed\u201d in their portal." : "", act: "doing", label: "Someone is on it" };
   }
   /* An ad. a: {draft, channel: words, views, asked, days: since its numbers were last written, or null} */
-  var AD_GROUPS = [["draft", "Not posted yet"], ["out", "Posted"]];
-  function adIn(a) { return a.draft ? "draft" : "out"; }
+  var AD_GROUPS = [["wait", "Waiting"], ["draft", "Not posted yet"], ["out", "Posted"]];
+  function adIn(a) { return a.wait ? "wait" : a.draft ? "draft" : "out"; }
   function adFlag(a) { return a.draft ? "" : a.days == null && !a.views && !a.asked ? "No numbers yet" : a.days > 7 ? "Numbers are " + plural(a.days, "day") + " old" : ""; }
   function adNext(a) {
     if (a.draft) return { title: "Post it on " + a.channel, text: "Copy the words, post them there with the photos, then come back and press \u201cI posted it\u201d.", act: "posted", label: "I posted it" };

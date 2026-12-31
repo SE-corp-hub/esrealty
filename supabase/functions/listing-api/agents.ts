@@ -17,13 +17,14 @@ export type AgentDeps = Limits & {
   sha256: (value: string) => Promise<string>;
   pushNow: (admin: SupabaseClient, userId: string | null) => Promise<number>;
   afterLead: (admin: SupabaseClient, leadId: string) => Promise<{ handled_by?: string }>;
+  cameFrom: (admin: SupabaseClient, raw: unknown) => Promise<{ payload: JsonRecord; line: string }>;
   MAX_FORM_BODY: number;
   PRIVACY_NOTICE_VERSION: string;
   PUBLIC_CACHE: Record<string, string>;
 };
 
 export const agentRoutes = (deps: AgentDeps) => {
-  const { HttpError, json, stringValue, phoneValue, enumValue, parseBody, callerAddress, sha256, pushNow, afterLead, limit, firstToday,
+  const { HttpError, json, stringValue, phoneValue, enumValue, parseBody, callerAddress, sha256, pushNow, afterLead, cameFrom, limit, firstToday,
     MAX_FORM_BODY, PRIVACY_NOTICE_VERSION, PUBLIC_CACHE } = deps;
 
   // Agent pages (agent websites plan, Phase 1). The database decides who is public: public_agent()
@@ -84,6 +85,18 @@ export const agentRoutes = (deps: AgentDeps) => {
     const [h, m] = time.split(":").map(Number);
     return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
   };
+  type Viewing = NonNullable<ReturnType<typeof viewingValue>>;
+  const viewingWords = (v: Viewing) => `${v.date} at ${hourText(v.time)}, Philippine time${v.video ? ", by video" : ""}${v.place ? `. They are in ${v.place}` : ""}`;
+  // In the calendar of whoever answers, with the usual reminder. It is what the client asked for, so the note says to
+  // confirm it first.
+  const viewingEvent = (leadId: string, v: Viewing, listing: JsonRecord | undefined, asked: string, now: string) => ({
+    id: `event-${leadId.slice(-12)}`, type: "showing",
+    title: `${v.video ? "Video viewing" : "Viewing"} to confirm${listing ? `: ${listing.title}` : ""}`.slice(0, 160),
+    date: v.date, time: v.time, location: listing ? [listing.barangay, listing.city].filter(Boolean).join(", ") : "",
+    reminder: "3", status: "scheduled",
+    notes: `${asked} Confirm it with them first.${v.place ? ` They are in ${v.place}.` : ""}`,
+    createdAt: now, updatedAt: now,
+  });
 
   const submitAgentInquiry = async (req: Request, slug: string, admin: SupabaseClient, pepper: string) => {
     const body = await parseBody(req, MAX_FORM_BODY);
@@ -133,9 +146,8 @@ export const agentRoutes = (deps: AgentDeps) => {
         toName = String(person?.full_name || "").trim() || "Broker";
       }
     }
-    const viewingText = viewing
-      ? `${viewing.date} at ${hourText(viewing.time)}, Philippine time${viewing.video ? ", by video" : ""}${viewing.place ? `. They are in ${viewing.place}` : ""}`
-      : "";
+    const viewingText = viewing ? viewingWords(viewing) : "";
+    const came = await cameFrom(admin, body.came);
     const lead = {
       id: leadId,
       ref,
@@ -168,19 +180,9 @@ export const agentRoutes = (deps: AgentDeps) => {
         createdBy: adminAccount.id,
         createdAt: now,
         updatedAt: now,
-        // In the calendar of whoever answers, with the usual reminder. It is what the client asked for, so the
-        // note says to confirm it first.
-        calendarEvents: viewing
-          ? [{
-            id: `event-${leadId.slice(-12)}`, type: "showing",
-            title: `${viewing.video ? "Video viewing" : "Viewing"} to confirm${listing ? `: ${listing.title}` : ""}`.slice(0, 160),
-            date: viewing.date, time: viewing.time, location: listing ? [listing.barangay, listing.city].filter(Boolean).join(", ") : "",
-            reminder: "3", status: "scheduled",
-            notes: `The client asked for this time on ${agentName}'s page. Confirm it with them first.${viewing.place ? ` They are in ${viewing.place}.` : ""}`,
-            createdAt: now, updatedAt: now,
-          }]
-          : undefined,
-        activity: [{ date: now, text: `Message from ${agentName}'s page: ${interest}.${viewingText ? ` Asked for ${viewingText}.` : ""}` }],
+        calendarEvents: viewing ? [viewingEvent(leadId, viewing, listing, `The client asked for this time on ${agentName}'s page.`, now)] : undefined,
+        ...came.payload,
+        activity: [{ date: now, text: `Message from ${agentName}'s page: ${interest}.${viewingText ? ` Asked for ${viewingText}.` : ""}` }, ...(came.line ? [{ date: now, text: came.line }] : [])],
       },
     };
     const { error: leadError } = await admin.from("crm_leads").insert(lead);
@@ -261,5 +263,5 @@ export const agentRoutes = (deps: AgentDeps) => {
     return json({ message: "Thank you. Your review was sent and will appear after a quick check." }, 201);
   };
 
-  return { getAgent, recordAgentTap, submitAgentInquiry, listAgents, checkAgent, getReview, submitReview };
+  return { viewingValue, viewingWords, viewingEvent, getAgent, recordAgentTap, submitAgentInquiry, listAgents, checkAgent, getReview, submitReview };
 };

@@ -118,6 +118,7 @@ function harness() {
     callerAddress: () => "1.2.3.4",
     pushNow: async (admin, userId) => { pushed.push(userId); return 1; },
     afterLead: async (admin, leadId) => { const l = leads.find((x) => x.id === leadId); if (away) return {}; pushed.push(l.assigned_to_id); return { handled_by: l.assigned_to }; },
+    cameFrom: async () => ({ payload: {}, line: "" }),
   };
   const fns = agentRoutes({ ...deps, ...makeLimits(deps.sha256, HttpError) });
   const req = (url, body, headers) => ({ url: "https://x/api" + url, body: body && JSON.stringify(body), headers: { get: (k) => (headers || {})[k.toLowerCase()] || null } });

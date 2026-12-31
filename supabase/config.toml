@@ -31,6 +31,10 @@ verify_jwt = false
 [functions.fb-leads]
 verify_jwt = false
 
+# Staff answer chats and put posts on the company's Facebook Page (the function checks the sign-in and role itself).
+[functions.fb-page]
+verify_jwt = false
+
 [functions.agent-dispatch]
 verify_jwt = false
 

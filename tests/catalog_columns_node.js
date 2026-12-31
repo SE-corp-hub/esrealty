@@ -12,7 +12,9 @@ const LIVE_CATALOG = ["id", "ref", "title", "description", "property_type", "off
   // Added by migration 0022 (2026-11-09). Apply 0022 on live BEFORE deploying listing-api.
   "office_checked", "previous_price",
   // Added by migration 0033 (2026-12-31). Apply 0033 on live BEFORE deploying listing-api.
-  "named_id", "broker_name"];
+  "named_id", "broker_name",
+  // Added by migration 0034 (2026-12-31). Apply 0034 on live BEFORE deploying listing-api.
+  "code"];
 const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
 const listOf = (src, name) => {
   const m = new RegExp("const " + name + " = \\[([\\s\\S]*?)\\]").exec(src);
@@ -31,4 +33,7 @@ else console.log("PASS migration 0022 adds office_checked and previous_price");
 const flow = read("supabase/migrations/0033_lead_flow.sql");
 if (!/as named_id/i.test(flow) || !/as broker_name/i.test(flow)) { failed++; console.log("FAIL migration 0033 must add named_id and broker_name"); }
 else console.log("PASS migration 0033 adds named_id and broker_name");
+const market = read("supabase/migrations/0034_market_and_chat.sql");
+if (!/AS code'/.test(market)) { failed++; console.log("FAIL migration 0034 must add code"); }
+else console.log("PASS migration 0034 adds code");
 if (failed) process.exit(1);

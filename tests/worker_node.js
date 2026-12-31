@@ -54,6 +54,10 @@ function setup(mode) {
     if (/\/agents\/maria-santo[sz]$/.test(u.pathname)) return new Response(JSON.stringify({ data: AGENT }), { status: 200 });
     if (/\/agents\/[^/]+$/.test(u.pathname)) return new Response(JSON.stringify({ error: "Agent not found" }), { status: 404 });
     if (/\/listings\/L-77$/.test(u.pathname)) return new Response(JSON.stringify({ data: LISTING }), { status: 200 });
+    if (/\/links\/abc234$/.test(u.pathname)) return new Response(JSON.stringify({ data: { code: "abc234", kind: "listing", key: "L-77" } }), { status: 200 });
+    if (/\/links\/svc222$/.test(u.pathname)) return new Response(JSON.stringify({ data: { code: "svc222", kind: "service", key: "sell" } }), { status: 200 });
+    if (/\/links\//.test(u.pathname)) return new Response(JSON.stringify({ error: "Link not found" }), { status: 404 });
+    if (/\/listings\/SE-101$/.test(u.pathname)) return new Response(JSON.stringify({ data: LISTING }), { status: 200 });
     if (/\/listings\/R-1$/.test(u.pathname)) return new Response(JSON.stringify({ data: RENTAL }), { status: 200 });
     if (/\/listings\/[^/]+$/.test(u.pathname)) return new Response(JSON.stringify({ error: "Listing not found" }), { status: 404 });
     if (/\/listings$/.test(u.pathname)) {
@@ -112,7 +116,7 @@ function setup(mode) {
   const t0 = Date.now();
   res = await worker.fetch(new Request("https://sea.example/listing/L-77"), s.env);
   body = await res.text();
-  c("a slow listing function: the plain site page after about 1.5 s", res.status === 200 && Date.now() - t0 < 3000 && body.includes("<base href=\"/\">") && !body.includes("og:url"), (Date.now() - t0) + " ms");
+  c("a slow listing function: the plain site page after about 1.5 s", res.status === 200 && Date.now() - t0 < 3000 && body.includes("<base href=\"/\">") && !/og:url" content="[^"]*\/listing/.test(body), (Date.now() - t0) + " ms");
   // Facebook does not run the app and keeps the first picture it gets, so it is waited for longer.
   s = setup("late");
   res = await worker.fetch(new Request("https://sea.example/listing/L-77", FACEBOOK), s.env);
@@ -229,6 +233,47 @@ function setup(mode) {
     /new Response\(photoLinks\(JSON\.stringify\(body\)\)/.test(api) && /PHOTO_BASE && text\.includes\(PHOTO_FROM\)/.test(api)
     && /\/storage\/v1\/object\/public\/listing-photos\/`/.test(api));
 
+  // The other pages of the site, short links and property codes (js/share_pages.js, migration 0034).
+  const PAGES = require("../js/share_pages.js");
+  const at = async (p, who) => { s = setup("ok"); const r = await worker.fetch(new Request("https://sea.example" + p, who), s.env); return { r, t: await r.text() }; };
+  const meta = (t, k) => (new RegExp('<meta property="og:' + k + '" content="([^"]*)"').exec(t) || [])[1];
+  const wrong = [];
+  for (const p of PAGES.PAGES.filter((x) => x.path !== "/").concat(PAGES.town("lipa-city"), PAGES.townPrices("taal"))) {
+    const { r, t } = await at(p.path, FACEBOOK);
+    const pics = (t.match(/property="og:image"/g) || []).length;
+    if (r.status !== 200 || pics !== 1 || !(meta(t, "title") || "").startsWith(p.kind === "town" ? "Property in Lipa" : p.title.slice(0, 20).replace(/&/g, "&amp;")) || !/rel="canonical"/.test(t) || !/<base href="\/">/.test(t)) wrong.push(p.path + " " + r.status + " " + pics + " " + meta(t, "title"));
+  }
+  c("every service, tool and town shows its own title and one picture, never the home page's", !wrong.length, wrong.join(" | "));
+  let one = await at("/services/sell");
+  c("a service page needs no answer from the listing function", one.r.status === 200 && s.calls.length === 0 && meta(one.t, "image") === "https://sea.example/assets/share/service-sell.jpg", meta(one.t, "image"));
+  one = await at("/location-report");
+  c("the location report is not for search engines yet", /name="robots" content="noindex"/.test(one.t));
+  one = await at("/s/ABC234");
+  c("a short link leads a person to its page and keeps its code", one.r.status === 302 && one.r.headers.get("location") === "/listing/L-77?s=abc234", one.r.headers.get("location"));
+  one = await at("/s/abc234", FACEBOOK);
+  c("Facebook gets the listing itself at the short address, with its photo", one.r.status === 200 && /^Corner lot/.test(meta(one.t, "title")) && /a\.jpg$/.test(meta(one.t, "image")) && /listing\/L-77/.test(meta(one.t, "url")) && (one.t.match(/og:url/g) || []).length === 1, meta(one.t, "url"));
+  one = await at("/s/svc222");
+  c("a short link to a service", one.r.headers.get("location") === "/services/sell?s=svc222");
+  one = await at("/s/zzzzzz");
+  c("an unknown short link leads home, not to an error", one.r.status === 302 && one.r.headers.get("location") === "/?s=zzzzzz", one.r.headers.get("location"));
+  one = await at("/services/nonsense");
+  c("an address nobody made leads home", one.r.status === 302 && one.r.headers.get("location") === "/");
+  one = await at("/se-101");
+  c("a property's code opens the property", one.r.status === 302 && one.r.headers.get("location") === "/listing/SE-101");
+  one = await at("/listing/SE-101");
+  c("and its page names the one real address", /rel="canonical" href="https:\/\/sea\.example\/listing\/L-77"/.test(one.t));
+  s = setup("down");
+  res = await worker.fetch(new Request("https://sea.example/s/abc234", FACEBOOK), s.env);
+  c("when the link cannot be read now, Facebook is asked to come back", res.status === 503);
+  const soldPage = mod.listingPage(SHELL, Object.assign({}, LISTING, { status: "sold" }), "https://sea.example");
+  c("a sold property says so in the card, without its price", /^Sold · Corner lot/.test(meta(soldPage, "title")) && !/PHP/.test(meta(soldPage, "title")));
+  one = await at("/listing/none", FACEBOOK);
+  c("a listing that is gone no longer shows the home page's words", one.r.status === 404 && /no longer on our website/.test(meta(one.t, "title")));
+  const missing = PAGES.PAGES.map((p) => p.pic).concat(PAGES.TOWNS.map((x) => "town-" + x)).filter((x) => !fs.existsSync(path.join(ROOT, "assets/share", x + ".jpg")) || fs.statSync(path.join(ROOT, "assets/share", x + ".jpg")).size > 300 * 1024);
+  c("every page has its picture, under 300 KB", !missing.length, missing.slice(0, 6).join(", ") + " …" + missing.length);
+  const map = mod.townSlug;
+  c("the towns are the same everywhere", PAGES.TOWNS.length === 34 && PAGES.TOWNS.every((x) => map(PAGES.townName(x)) === x), PAGES.TOWNS.filter((x) => map(PAGES.townName(x)) !== x).join());
+
   // Headers parity with _headers, and the files the Worker must never serve.
   const block = (read("_headers").split(/\r?\n\/\*\r?\n/)[1] || "").split(/\r?\n\r?\n/)[0];
   const fromFile = Object.fromEntries(block.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => [l.slice(0, l.indexOf(":")), l.slice(l.indexOf(":") + 1).trim()]));
@@ -237,7 +282,8 @@ function setup(mode) {
   const ignore = read(".assetsignore").split(/\r?\n/).map((l) => l.trim());
   c("the Worker's code and settings are never served as files", ["worker", "wrangler.jsonc", ".git", ".assetsignore"].every((x) => ignore.includes(x)));
   const cfg = read("wrangler.jsonc");
-  c("only share pages, town pages, the sitemap and photos reach the Worker; everything else is plain files", /"run_worker_first": \["\/listing\/\*", "\/agents\/\*", "\/homes\/\*", "\/sitemap\.xml", "\/photos\/\*"\]/.test(cfg) && /"main": "worker\/index\.js"/.test(cfg));
+  c("only share pages, town pages, the sitemap and photos reach the Worker; everything else is plain files", /"main": "worker\/index\.js"/.test(cfg)
+    && JSON.stringify(JSON.parse("[" + (/"run_worker_first": \[([^\]]*)\]/.exec(cfg) || [])[1] + "]")) === JSON.stringify(["/listing/*", "/agents", "/agents/*", "/homes/*", "/services", "/services/*", "/value-guide", "/town-prices", "/town-prices/*", "/location-report", "/s/*", "/SE-*", "/se-*", "/sitemap.xml", "/photos/*"]));
   c("robots.txt points to the site's own sitemap", /^Sitemap: https:\/\/esrealty\.extraricestore\.workers\.dev\/sitemap\.xml$/m.test(read("robots.txt")));
 
   const sf = read("js/storefront.js");

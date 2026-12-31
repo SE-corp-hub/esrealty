@@ -41,9 +41,19 @@
     return result ? "?" + result : "";
   }
 
+  // Every form tells where the visitor came from (js/came.js): the post, who shared it, or just "Facebook".
+  function withCame(form) {
+    const came = window.SEA_CAME && window.SEA_CAME.value();
+    return came ? Object.assign({ came: came }, form) : form;
+  }
+
   window.ESREALTY_LISTINGS_API = {
     list: function (filters) { return request("/listings" + queryString(filters)); },
-    get: function (id) { return request("/listings/" + encodeURIComponent(id)); },
+    get: function (id, link) { return request("/listings/" + encodeURIComponent(id) + queryString({ s: link })); },
+    // The facts of a card only, and not counted as a view: for the homes somebody saved on this phone.
+    peek: function (id) { return request("/listings/" + encodeURIComponent(id) + "?count=0"); },
+    // An old post of a property that is sold or gone: what happened to it, and what is like it.
+    similar: function (id) { return request("/listings/" + encodeURIComponent(id) + "/similar"); },
     create: function (listing) { return request("/listings", { method: "POST", body: listing }); },
     update: function (id, listing) { return request("/listings/" + encodeURIComponent(id), { method: "PUT", body: listing }); },
     remove: function (id) { return request("/listings/" + encodeURIComponent(id), { method: "DELETE" }); },
@@ -55,11 +65,11 @@
     saveSearch: function (search) { return request("/users/me/searches", { method: "POST", body: search }); },
     deleteSearch: function (id) { return request("/users/me/searches/" + encodeURIComponent(id), { method: "DELETE" }); },
     siteSettings: function () { return request("/site-settings"); },
-    inquire: function (id, inquiry) { return request("/listings/" + encodeURIComponent(id) + "/inquiries", { method: "POST", body: inquiry }); },
-    contact: function (inquiry) { return request("/contacts", { method: "POST", body: inquiry }); },
+    inquire: function (id, inquiry) { return request("/listings/" + encodeURIComponent(id) + "/inquiries", { method: "POST", body: withCame(inquiry) }); },
+    contact: function (inquiry) { return request("/contacts", { method: "POST", body: withCame(inquiry) }); },
     agent: function (slug) { return request("/agents/" + encodeURIComponent(slug)); },
     agentTap: function (slug, kind) { return request("/agents/" + encodeURIComponent(slug) + "/taps", { method: "POST", body: { kind: kind } }); },
-    agentInquire: function (slug, inquiry, key) { return request("/agents/" + encodeURIComponent(slug) + "/inquiries", { method: "POST", body: inquiry, key: key }); },
+    agentInquire: function (slug, inquiry, key) { return request("/agents/" + encodeURIComponent(slug) + "/inquiries", { method: "POST", body: withCame(inquiry), key: key }); },
     agents: function (filters) { return request("/agents" + queryString(filters)); },
     agentCheck: function (q) { return request("/agent-check" + queryString({ q: q })); },
     agentCount: function () { return request("/agents?count=1"); },

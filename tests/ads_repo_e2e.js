@@ -13,7 +13,7 @@
     document.querySelector("#auth-role").value = "super-admin";
     document.querySelector("#auth-test").click(); await wait(600);
     window.__ESREALTY_GO('listings'); await wait(900);
-    checks.push({ name: "Ads is a page beside Listings", ok: !!lsAdsTab() && !!lsCatTab(), detail: "" });
+    checks.push({ name: "Market is a page beside Listings", ok: !!lsAdsTab() && !!lsCatTab(), detail: "" });
     var lsNew = document.querySelector("[data-ls-new]");
     log.push("lsNew=" + !!lsNew);
     checks.push({ name: "can add a listing (UI)", ok: !!lsNew, detail: lsNew ? "add button" : "missing" });
@@ -22,36 +22,35 @@
       checks.push({ name: "listing editor opens", ok: has("#ls-modal") && has("#ls-title"), detail: "editor" });
       document.querySelector("#ls-title").value = "Azumi Cascadia 3BR House & Lot — Silang, Cavite";
       document.querySelector("#ls-m-city").value = "Lipa"; // the town is always chosen on purpose
-      document.querySelector("#ls-price").value = "5600000";
+      document.querySelector("#ls-price").value = "5600000"; document.querySelector("#ls-published").checked = false;
       document.querySelector("[data-ls-save]").click(); await wait(1200);
       log.push("cards after add=" + document.querySelectorAll("[data-ls-open]").length + " stored=" + (stored().listings || []).length);
       checks.push({ name: "listing created and persisted", ok: (stored().listings || []).length >= 1, detail: "saved locally+cloud" });
     }
     var adsFresh = lsAdsTab();
     log.push("adsFresh=" + !!adsFresh);
-    checks.push({ name: "Ads is still there after adding a listing", ok: !!adsFresh, detail: adsFresh ? "tab" : "missing" });
+    checks.push({ name: "Market is still there after adding a listing", ok: !!adsFresh, detail: adsFresh ? "tab" : "missing" });
     if (adsFresh) adsFresh.click(); await wait(900);
-    checks.push({ name: "ads empty state renders", ok: /No ads yet/.test(txt("#content")) && has("[data-ad-pick]"), detail: "empty + create button" });
+    checks.push({ name: "Market opens on what can be shared: listings, services and tools", ok: /No listing is on the website yet/.test(txt("#content")) && /Services/.test(txt("#content")) && has('[data-mk-open^="service|"]'), detail: txt("#content").slice(0, 300) });
+    document.querySelector('[data-ads-show="ads"]').click(); await wait(400);
+    checks.push({ name: "no posts yet: it says what to do", ok: /No posts yet/.test(txt("#content")) && has("[data-ad-pick]"), detail: "empty + make a post" });
     document.querySelector('[data-ads-show="from"]').click(); await wait(500);
     checks.push({ name: "where the leads come from is a table", ok: /Where your leads come from/.test(txt("#content")) && !!document.querySelector("#content table.data"), detail: "sample leads" });
     checks.push({ name: "it shows how long the first answer took, in words", ok: /First answer after/.test(txt("#content")) && /\d+ (minute|hour|day)s?/.test(txt("#content table.data")), detail: txt("#content table.data").slice(0, 200) });
     document.querySelector('[data-ads-show="ads"]').click(); await wait(500);
+    window.__ESREALTY_TEST_HELPERS.getState().listings.forEach(l => { l.isPublished = true; }); // now on the website
     document.querySelector("[data-ad-pick]").click(); await wait(500);
-    checks.push({ name: "ad picker modal opens", ok: has("#ad-pick-modal") && has("#ad-listing"), detail: "picker" });
-    var pickOpts = Array.prototype.slice.call(document.querySelectorAll("#ad-listing option")).length;
-    log.push("pickerOptions=" + pickOpts);
-    checks.push({ name: "picker lists created listing", ok: pickOpts >= 1, detail: "options=" + pickOpts });
-    document.querySelector("[data-ad-from-list]").click(); await wait(700);
-    log.push("afterFromList hasModal=" + has("#ad-modal"));
-    checks.push({ name: "ad editor modal opens", ok: has("#ad-modal") && has("#ad-preview"), detail: "editor" });
-    document.querySelector("#ad-tone").value = "hook";
-    document.querySelector("#ad-tone").dispatchEvent(new Event("change", { bubbles: true }));
-    await wait(300);
-    log.push("previewHook=" + String(document.querySelector("#ad-preview").value).slice(0, 80));
-    checks.push({ name: "tone switch regenerates caption", ok: /Looking for/.test(document.querySelector("#ad-preview").value), detail: "hook caption generated" });
-    document.querySelector("#ad-channel").value = "lamudi";
-    document.querySelector("[data-ad-save]").click(); await wait(900);
-    checks.push({ name: "draft saved to repo", ok: /Not posted yet/.test(txt("#content")) && has("[data-ad-pub]") && has("[data-ad-copy]") && document.querySelectorAll("#content .btn-primary").length === 1, detail: "the words to copy, then I posted it" });
+    var pickRow = document.querySelector('[data-mk-open^="listing|"]');
+    checks.push({ name: "Make a post lists the created listing", ok: !!pickRow, detail: txt("#content").slice(0, 200) });
+    pickRow.click(); await wait(700);
+    checks.push({ name: "the words are ready, with a picture to download", ok: has("#mk-words") && /Azumi Cascadia|house and lot/i.test(document.querySelector("#mk-words").value) && has('[data-mk-do="save"]'), detail: (document.querySelector("#mk-words") || {}).value });
+    var taglish = document.querySelector("#mk-words").value;
+    document.querySelector('[data-mk-set="lang|en"]').click(); await wait(300);
+    checks.push({ name: "another language writes the words again", ok: document.querySelector("#mk-words").value !== taglish && document.querySelector("#mk-words").value.length > 40, detail: document.querySelector("#mk-words").value.slice(0, 120) });
+    document.querySelector("[data-mk-rows], .mk-more").click(); await wait(300);
+    document.querySelector('[data-mk-set="channel|lamudi"]').click(); await wait(300);
+    document.querySelector('[data-mk-do="later"]').click(); await wait(900);
+    checks.push({ name: "kept for later: the words to copy, then I posted it", ok: /Not posted yet/.test(txt("#content")) && has("[data-ad-pub]") && has("[data-ad-copy]") && document.querySelectorAll("#content .btn-primary").length === 1, detail: txt("#content").slice(0, 300) });
     document.querySelector("[data-ad-pub]").click(); await wait(900);
     var stLive = stored();
     var pubAd = (stLive.ads || [])[0] || {};
@@ -104,7 +103,7 @@
       checks.push({ name: "ad perf saved to repo", ok: Number(perfAd.perfViews) === 120 && Number(perfAd.perfInquiries) === 6, detail: "views=" + perfAd.perfViews + " inq=" + perfAd.perfInquiries });
       checks.push({ name: "the ad shows how it did", ok: /Saw it\s*120/.test(txt(".office-item")) && /Asked about it\s*6\s*5% of those who saw it/.test(txt(".office-item")), detail: txt(".office-item").slice(0, 300) });
       document.querySelector('[data-ads-show="from"]').click(); await wait(500);
-      checks.push({ name: "what each ad brought is a table", ok: has("[data-ad-roi] table") && /Lamudi/.test(txt("[data-ad-roi]")), detail: txt("[data-ad-roi]").slice(0, 200) });
+      checks.push({ name: "what each post brought is a table", ok: has("[data-ad-roi] table") && /Lamudi/.test(txt("[data-ad-roi]")), detail: txt("[data-ad-roi]").slice(0, 200) });
     }
     var leadCountBefore = (stored().leads || []).length;
     window.__ESREALTY_GO('leads'); await wait(900);
@@ -166,6 +165,7 @@
       if (stPs) stPs.value = "pre-selling";
       var ltsPs = document.querySelector("#ls-lts");
       if (ltsPs) ltsPs.value = "LTS-6622-01";
+      document.querySelector("#ls-adok").value = "AD-2026-77"; document.querySelector("#ls-brgy").value = "Marawoy"; document.querySelector("#ls-developer").value = "Vista Homes"; document.querySelector("#ls-turnover").value = "2099-06-30";
       document.querySelector("#ls-lts-until").value = "2099-12-31";
       var furnPs = document.querySelector("#ls-ed-furnishing");
       if (furnPs) furnPs.value = "full";
@@ -186,15 +186,13 @@
       checks.push({ name: "pre-selling disclosure carries DHSUD footer", ok: /DHSUD License-to-Sell LTS-6622-01/.test(psDet) && /Pre-selling shown for information only; not an offer to sell/.test(psDet), detail: "DHSUD + disclaimer in disclosure" });
       var backPs2 = document.querySelector("[data-ls-back]");
       if (backPs2) backPs2.click(); await wait(600);
+      window.__ESREALTY_TEST_HELPERS.getState().listings.forEach(l => { l.isPublished = true; }); // now on the website
       var adsPsTab = lsAdsTab();
       if (adsPsTab) adsPsTab.click(); await wait(800);
-      document.querySelector('[data-ads-show="ads"]').click(); await wait(400);
-      if (has("[data-ad-pick]")) { document.querySelector("[data-ad-pick]").click(); await wait(500); }
-      var pickPs = document.querySelector("#ad-listing");
-      if (pickPs) { pickPs.value = psWid; document.querySelector("[data-ad-from-list]").click(); await wait(700); }
-      if (has("#ad-channel")) document.querySelector("#ad-channel").value = "facebook";
-      if (has("[data-ad-save]")) { document.querySelector("[data-ad-save]").click(); await wait(800); }
-      if (has("[data-ad-pub]")) { document.querySelector("[data-ad-pub]").click(); await wait(900); }
+      if (!has('[data-mk-open="listing|' + psWid + '"]')) { document.querySelector('[data-ads-show="make"]').click(); await wait(400); }
+      document.querySelector('[data-mk-open="listing|' + psWid + '"]').click(); await wait(700);
+      if (has('[data-mk-set="channel|facebook-group"]')) { document.querySelector('[data-mk-set="channel|facebook-group"]').click(); await wait(300); }
+      if (has('[data-mk-do="posted"]')) { document.querySelector('[data-mk-do="posted"]').click(); await wait(900); } else log.push("presellAd=" + txt("#mk-results").slice(0, 300));
       var psAd = (stored().ads || []).find(a => String(a.listingId) === String(psWid) && a.status === "posted");
       log.push("presellAdPosted=" + (psAd ? psAd.caption.slice(0, 120) : "none"));
       checks.push({ name: "pre-selling publish appends DHSUD footer", ok: !!psAd && /DHSUD License-to-Sell LTS-6622-01/.test(String(psAd.caption || "")) && /not an offer to sell/.test(String(psAd.caption || "")), detail: psAd ? "published caption carries DHSUD footer" : "no posted ad" });
@@ -202,10 +200,10 @@
     window.__ESREALTY_GO('admin'); await wait(900);
     var adminAds = Array.prototype.slice.call(document.querySelectorAll("[data-admin-tab]")).find(t => t.getAttribute("data-admin-tab") === "ads");
     checks.push({ name: "admin ads tab present", ok: !!adminAds, detail: adminAds ? "tab" : "missing" });
-    if (adminAds) { adminAds.click(); await wait(900); checks.push({ name: "the Ads page opens from the brokerage screen too", ok: /Your ads/.test(txt("#admin-body")), detail: "admin ads body" });
+    if (adminAds) { adminAds.click(); await wait(900); checks.push({ name: "the Market page opens from the brokerage screen too", ok: /What it brought/.test(txt("#admin-body")), detail: "admin ads body" });
       document.querySelector('[data-ads-show="from"]').click(); await wait(500);
       var admBody = txt("#admin-body");
-      checks.push({ name: "and has both tables", ok: /Where your leads come from/.test(admBody) && /What each ad brought/.test(admBody) && /Cost for each question/.test(admBody), detail: "roi card" }); }
+      checks.push({ name: "and has both tables", ok: /Where your leads come from/.test(admBody) && /What each post brought/.test(admBody) && /Cost for each question/.test(admBody), detail: "roi card" }); }
     ok = checks.every(c => c.ok) && checks.length > 8;
   } catch (e) { log.push("ERR:" + e.message); ok = false; }
   window.__msChecks = checks; window.__msOk = ok; window.__msDone = true;

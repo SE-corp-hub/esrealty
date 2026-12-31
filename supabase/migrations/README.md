@@ -115,6 +115,12 @@ broker by itself, accept, give, send back and time limits, brokers let in their 
 the board of the brokers, and a timer every 5 minutes) follows `0032`. Apply it, **then** deploy `listing-api`,
 `location-report`, `report-order` and `fb-leads`, then put the website live. The older app keeps working after it; the
 `listing-api` and the app of this change need it. Only inquiries that arrive after it have a time limit; older ones wait for the office in one list.
+`0034_market_and_chat.sql` (sharing, marketing and Facebook chats, 2026-12-31: short codes SE-101, short links that
+remember who shared them, daily counts, saved posts and who says yes to changed words, customers added from a chat, the
+chats and comments of the company's Facebook Page, what each post brought, the report for an owner) follows `0033`.
+Apply it, **then** deploy `listing-api`, `fb-leads`, `fb-page`, `location-report` and `report-order`, then put the website
+live. The older app keeps working after it; the `listing-api` of this change needs it. Nothing of Facebook is read or sent
+until the office links the Page and switches it on (Market, Our Page).
 
 ## What the tests run on
 `tests/db/00_supabase_stub.sql` stands in for the Supabase parts the schema uses

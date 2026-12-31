@@ -146,18 +146,23 @@ async function openRow(sel, where) {
     check("a listing opens from there", /Corner home/.test(text(".office-item h2")), text(".office-item h2"));
     await back();
 
-    /* ---- Ads ---- */
+    /* ---- Market ---- */
     await page("listings", "ads");
-    check("no ads yet: it says what to do", /No ads yet/.test(text("#content")) && !!q("[data-ad-pick]"));
+    check("Market opens on what can be shared", seen(q('[data-mk-open="listing|l1"]')) && !!q('[data-mk-open^="service|"]') && !q('[data-mk-open="listing|l3"]'), text("#content").slice(0, 200));
+    fits("Market");
+    q('[data-ads-show="ads"]').click(); await wait(300);
+    check("no posts yet: it says what to do", /No posts yet/.test(text("#content")) && !!q("[data-ad-pick]"));
     q("[data-ad-pick]").click(); await wait(300);
-    q("#ad-listing").value = "l1"; q("[data-ad-from-list]").click(); await wait(400);
-    q("[data-ad-save]").click(); await wait(500);
-    if (phone) { check("a new ad opens by itself", seen(q(".office-item")) && !seen(q(".office-list"))); await back(); }
-    await openRow("[data-ad-open]", "Ads");
+    q('[data-mk-open="listing|l1"]').click(); await wait(500);
+    if (phone) check("a phone shows the post alone, with a way back", !seen(q('[data-mk-open="listing|l1"]')) && seen(q("[data-mk-back]")));
+    fits("Making a post");
+    q('[data-mk-do="later"]').click(); await wait(600);
+    if (phone) { check("a new post opens by itself", seen(q(".office-item")) && !seen(q(".office-list"))); await back(); }
+    await openRow("[data-ad-open]", "Posts");
     check("the broker line is already in the words", /Listed by/.test(text(".office-words")), text(".office-words"));
     q("[data-ad-pub]").click(); await wait(400);
     check("I posted it asks for the numbers next", S().ads[0].status === "posted" && !!q("[data-next] [data-ad-perf]"), text("[data-next]"));
-    fits("Ads");
+    fits("Posts");
     const n = S().ads.length; window.confirm = () => false; q("[data-ad-del]").click(); await wait(200);
     check("Delete asks first", S().ads.length === n);
     window.confirm = () => true;

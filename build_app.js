@@ -63,7 +63,15 @@ function stampIn(code, global) {
   return m ? m[1] : "";
 }
 
+/* Words the Facebook service answers with are the ones staff copy on the Market page. Services deploy with only what is
+ * inside supabase/functions, so it gets copies; tests/edge_shared_sync_node.js fails when one is out of date. */
+const SHARED = ["share_pages.js", "market_words.js"];
+function copyShared() {
+  SHARED.forEach(f => fs.copyFileSync(path.join(ROOT, "js", f), path.join(ROOT, "supabase", "functions", "_shared", f)));
+}
+
 async function build() {
+  copyShared();
   const { minify } = terser();
   const src = fs.readFileSync(SRC, "utf8");
   const hash = sourceHash();
