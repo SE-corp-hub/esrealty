@@ -408,7 +408,7 @@
     }
 
     /* ---------------- taps ---------------- */
-    function open(id, from) { var s = st(); s.bkTab = "guests"; s.bkPick = id; ui.back = from || ""; ui.q = ""; redraw(); root.scrollTo(0, 0); }
+    function open(id, from) { var s = st(); s.bkTab = "guests"; s.bkPick = id; ui.back = from || ""; ui.at = 0; ui.q = ""; redraw(); root.scrollTo(0, 0); }
     function step(n) { ui.from = B.addDays(ui.from || today(), n); swap(); }
     /* The calendar and the money pages redraw in place, so the page does not jump. */
     function swap() { var top = root.scrollY; app.render(); root.scrollTo(0, top); }
@@ -432,9 +432,9 @@
       else if ((v = a("month")) !== null) { ui.month = B.monthEdge(ui.month, Number(v)); swap(); var m = $('[data-bk-month="' + v + '"]'); if (m) m.focus({ preventScroll: true }); }
       else if (a("thismonth") !== null) { ui.month = B.monthOf(today()); swap(); }
       else if (a("csv") !== null) csv();
-      else if ((v = a("row")) !== null) { st().bkPick = v; ui.back = ""; app.pick("#bk-list", "bookings", function () { return listHTML(); }); }
+      else if ((v = a("row")) !== null) { st().bkPick = v; ui.back = ""; ui.at = root.scrollY; app.pick("#bk-list", "bookings", function () { return listHTML(); }); }
       else if ((v = a("more")) !== null) { ui.more[v] = true; app.swap("#bk-list", "bookings", listHTML()); }
-      else if (a("back") !== null) { var to = ui.back; ui.back = ""; st().bkPick = ""; if (to && to !== "guests") st().bkTab = to; redraw(); }
+      else if (a("back") !== null) { var to = ui.back; ui.back = ""; st().bkPick = ""; if (to && to !== "guests") st().bkTab = to; redraw(); root.scrollTo(0, to ? 0 : ui.at || 0); }
       else if ((v = a("edit")) !== null) stayForm(v);
       else if ((v = a("money")) !== null) { if (tab() === "guests") st().bkPick = v; moneyForm(v); }
       else if ((v = a("received")) !== null) { st().bkPick = v; if (await change(t, "stay_money", { p_ids: [v], p_step: "received", p_on: today(), p_ref: null }, "The money is in")) redraw(); }

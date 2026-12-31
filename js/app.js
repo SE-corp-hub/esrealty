@@ -18339,7 +18339,12 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   }
   function splitRedraw(box, key, html) { save(); scopedRender(box, html); splitDrawn(box, key); trackScreen(); }
   function splitPick(box, key, html) {
-    if (!$(box + " .office-split") || !window.matchMedia("(min-width: 1100px)").matches) { save(); render(); return; }
+    if (!$(box + " .office-split") || !window.matchMedia("(min-width: 1100px)").matches) {
+      save(); render();
+      const item = $(box + " .office-item"); // on a phone the item takes the list's place: start at its top, not halfway
+      if (item && item.getBoundingClientRect().top < 0) window.scrollTo(0, 0);
+      return;
+    }
     splitRedraw(box, key, html());
   }
   let salePicking = false;

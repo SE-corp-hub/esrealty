@@ -106,6 +106,9 @@ function fits(where, root = "#content") {
     await tap('[data-bk-tab="guests"]');
     check("guests stand in the order of the day", qa(".office-rows h2").map(h => h.textContent.replace(/ \d+$/, "")).join() === "Arriving today,Leaving today,Coming next,Left,Cancelled or left out", qa(".office-rows h2").map(h => h.textContent).join());
     fits("Guests");
+    if (phone) { q('[data-bk-row="old"]').scrollIntoView({ block: "center" }); await wait(100); const at = window.scrollY; await tap('[data-bk-row="old"]');
+      check("on a phone a guest opens at the top, and the way back returns to the same place in the list", at > 100 && q(".office-item h2").getBoundingClientRect().top > 0 && window.scrollY < 10, at + " " + window.scrollY);
+      await tap(".office-back"); check("the list is where it was", Math.abs(window.scrollY - at) < 60, at + " " + window.scrollY); }
     await tap('[data-bk-row="out1"]');
     check("the leaving guest: clean the unit, and who comes next", /Clean the unit/.test(text("[data-next]")) && /next guest arrives today/.test(text("[data-next]")) && !!q('.office-item a[href^="tel:"]'), text("[data-next]"));
     q("[data-bk-tick]").click(); q("#bk-clean-note").value = "Buy a bulb"; await tap('[data-next] [data-bk-clean="1"]', 700);
