@@ -4047,9 +4047,11 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
   }
   function renderSiteContactPage() {
     if (!roleIs("super-admin")) return "";
-    const c = siteContactData();
+    const c = siteContactData(), chat = window.ESREALTY_SF_EXTRAS ? window.ESREALTY_SF_EXTRAS.messengerLink(c.messenger || c.facebook) : "";
     return '<div class="office-clients office-narrow"><div class="hero"><div><h1>Website</h1><p></p></div><div class="actions"><button type="button" class="btn btn-ghost" id="edit-site-contact">' + icon("edit", 15) + " Change</button></div></div>" +
-      "<h2>What visitors see under Contact us</h2>" + '<div class="office-said"><p>' + esc(c.title) + "</p><p>" + esc(c.description) + "</p></div>" + clientsPaint().facts([["Phone", esc(c.phone || "")], ["Email", esc(c.email || "")], ["Place", esc(c.address || "")], ["Open", esc(c.hours || "")]]) + "</div>";
+      "<h2>What visitors see under Contact us</h2>" + '<div class="office-said"><p>' + esc(c.title) + "</p><p>" + esc(c.description) + "</p></div>" + clientsPaint().facts([["Phone", esc(c.phone || "")], ["Email", esc(c.email || "")], ["Place", esc(c.address || "")], ["Open", esc(c.hours || "")]]) + "<h2>Buttons on every property</h2>" + clientsPaint().facts([
+        ["Message", chat ? '<a href="' + esc(chat) + '" target="_blank" rel="noopener">' + esc(chat.replace("https://", "")) + "</a>. Open it once to see that it is your Page." : "Opens our own form. Add your Facebook Page, and it opens Messenger."],
+        ["Viber", esc(c.viber || c.phone || "")], ["WhatsApp", c.whatsapp ? esc(c.whatsapp) : "No button"], ["Call", state.marketing && state.marketing.brokerPhone ? "The broker who handles the property" : esc(c.phone || "")]]) + "</div>";
   }
 
   /* ================= DEAL STATUS ================= */
@@ -5405,7 +5407,7 @@ function bindPerView() {
   async function syncSiteSettings() {
     if (!SB || !currentUser || !roleIs("super-admin")) return;
     try {
-      const { data, error } = await SB.from("site_settings").select("key,value").in("key", ["siteContact", "valueGuide"]);
+      const { data, error } = await SB.from("site_settings").select("key,value").in("key", ["siteContact", "valueGuide", "marketing"]);
       if (error || !Array.isArray(data)) return;
       const have = {};
       data.forEach(r => { if (r && r.value && typeof r.value === "object" && !Array.isArray(r.value)) have[r.key] = r.value; });
@@ -5414,6 +5416,7 @@ function bindPerView() {
         const next = Object.assign(siteContactDefaults(), have.siteContact);
         if (JSON.stringify(next) !== JSON.stringify(state.siteContact)) { state.siteContact = next; changed = true; }
       } else await publishSiteSetting("siteContact", siteContactData());
+      if (have.marketing) state.marketing = have.marketing;
       if (have.valueGuide) {
         const d = defaultState().valueGuide, g = have.valueGuide;
         const next = Object.assign({}, d, g, {
@@ -5428,31 +5431,46 @@ function bindPerView() {
   function openSiteContactEditor() {
     if (!roleIs("super-admin")) return;
     const c = siteContactData();
-    const field = (label, id, value, type) => '<div class="field"><label>' + label + '</label><input class="input" id="' + id + '" type="' + (type || "text") + '" value="' + esc(value || "") + '"></div>';
+    const field = (label, id, value, type, hint) => '<div class="field"><label for="' + id + '">' + label + '</label><input class="input" id="' + id + '" type="' + (type || "text") + '" value="' + esc(value || "") + '">' + (hint ? '<span class="field-hint">' + hint + "</span>" : "") + "</div>";
     const ov = document.createElement("div");
     ov.className = "modal-overlay"; ov.id = "site-contact-modal";
     ov.innerHTML = '<div class="modal-card modal-card-wide"><div class="modal-head"><h3>Change the contact details</h3><button class="icon-btn" data-site-contact-cancel title="Close">&times;</button></div><div class="modal-body"><div class="grid grid-2">' +
       field("Small line on top", "sc-eyebrow", c.eyebrow) + field("Heading", "sc-title", c.title) +
       '<div class="field" style="grid-column:span 2"><label>Description</label><textarea class="input" id="sc-description" rows="3">' + esc(c.description || "") + '</textarea></div>' +
       field("Phone", "sc-phone", c.phone, "tel") + field("Email", "sc-email", c.email, "email") + field("Place", "sc-address", c.address) + field("Open", "sc-hours", c.hours) +
-      '</div></div><div class="modal-foot"><button class="btn btn-ghost" data-site-contact-cancel>Cancel</button><button class="btn btn-primary" data-site-contact-save>' + icon("check", 15) + " Save</button></div></div>";
+      '</div><h3>Buttons on every property</h3><div class="grid grid-2">' +
+      field("Facebook Page", "sc-messenger", c.messenger || c.facebook, "text", "Its address or name, such as facebook.com/your.page. The Message button opens a chat with it, and the property is named in it.") +
+      field("Viber number", "sc-viber", c.viber, "tel", "Leave it empty to use the phone number above.") + field("WhatsApp number", "sc-whatsapp", c.whatsapp, "tel", "Leave it empty for no WhatsApp button.") +
+      '</div><label class="office-switch-row"><input type="checkbox" id="sc-broker-phone"' + (state.marketing && state.marketing.brokerPhone ? " checked" : "") + '><span><b>The Call button rings the broker who handles the property</b><span>Off: it rings the phone number above. Ask your brokers before you switch this on, because their mobile number becomes public.</span></span></label></div><div class="modal-foot"><button class="btn btn-ghost" data-site-contact-cancel>Cancel</button><button class="btn btn-primary" data-site-contact-save>' + icon("check", 15) + " Save</button></div></div>";
     document.body.appendChild(ov);
     ov.addEventListener("click", e => { if (e.target === ov) ov.remove(); });
+    if (recordsReal()) SB.from("site_settings").select("value").eq("key", "marketing").maybeSingle().then(r => { if (r.data && r.data.value) { state.marketing = r.data.value; const box = $("#sc-broker-phone"); if (box) box.checked = !!r.data.value.brokerPhone; } }).catch(() => {});
   }
   let siteContactHooked = false;
   function bindSiteContact() {
     if (siteContactHooked) return;
     siteContactHooked = true;
-    document.addEventListener("click", function siteContactHandler(e) {
+    document.addEventListener("click", async function siteContactHandler(e) {
       if (e.target.closest("#edit-site-contact")) { openSiteContactEditor(); return; }
       if (e.target.closest("[data-site-contact-cancel]")) { const modal = $("#site-contact-modal"); if (modal) modal.remove(); return; }
-      if (!e.target.closest("[data-site-contact-save]")) return;
-      const c = siteContactData();
+      const btn = e.target.closest("[data-site-contact-save]"); if (!btn) return;
+      const c = Object.assign({}, siteContactData()), X = window.ESREALTY_SF_EXTRAS;
       const value = id => { const el = $("#" + id); return el ? el.value.trim() : ""; };
+      // The buttons need an address that opens a chat, so a wrong one is refused here and not by a visitor's tap.
+      if (value("sc-messenger") && !X.messengerLink(value("sc-messenger"))) { fieldErr("sc-messenger", "This is not the address of a Facebook Page. Open your Page and copy its address."); return; }
+      for (const id of ["sc-viber", "sc-whatsapp"]) if (value(id) && !X.phDigits(value(id))) { fieldErr(id, "Write a mobile number, such as 0917 123 4567."); return; }
       c.eyebrow = value("sc-eyebrow"); c.title = value("sc-title"); c.description = value("sc-description"); c.phone = value("sc-phone"); c.email = value("sc-email"); c.address = value("sc-address"); c.hours = value("sc-hours");
+      c.messenger = value("sc-messenger"); c.viber = value("sc-viber"); c.whatsapp = value("sc-whatsapp"); delete c.facebook;
+      const marketing = Object.assign({}, state.marketing, { brokerPhone: !!($("#sc-broker-phone") || {}).checked });
+      btn.disabled = true;
+      if (recordsReal()) {
+        const ok = await publishSiteSetting("siteContact", c);
+        if (ok) try { await saveOfficeSetting("marketing", marketing); } catch (err) { btn.disabled = false; toast("The contact details are saved, but not who the Call button rings. Try again.", "err"); return; }
+        if (!ok) { btn.disabled = false; toast("Not saved. Check your internet, then try again.", "err"); return; }
+      }
+      state.siteContact = c; state.marketing = marketing;
       const modal = $("#site-contact-modal"); if (modal) modal.remove();
       save(); render(); toast("Contact details saved");
-      publishSiteSetting("siteContact", c);
     });
   }
   function renderDashboard() { return officeStaff() ? renderOfficeToday() : renderMyList(); }
@@ -9040,9 +9058,13 @@ premise: "Fee Simple / As Improved",
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(esc(said))).catch(byHand); else byHand();
   }
   let marketDemo = null;
+  function officeMarketDemo() { return marketDemo = marketDemo || MARKET.demo({ me: flowMe, listings: () => state.listings || [], add: l => { state.leads = [l].concat(state.leads || []); save(); } }); }
+  // A setting only the office reads: never public. The demo account keeps nothing.
+  async function saveOfficeSetting(key, value) { if (currentUser.demo) return; const r = await SB.from("site_settings").upsert({ key: key, value: value, is_public: false }, { onConflict: "key" }); if (r.error) throw r.error; }
   function personName(id) { const p = (remoteProfiles || []).concat(flow.team(), flow.brokers()).find(x => String(x.id) === String(id)); return p ? p.full_name || p.name || "" : ""; }
   /* The company's Facebook Page (supabase/functions/fb-page): put a post on it, or answer a chat. */
   async function pageCall(what, args, picture) {
+    if (!SB || !currentUser || !currentUser.id || currentUser.demo) return officeMarketDemo()["page_" + what](args);
     const s = await SB.auth.getSession(), token = s.data && s.data.session ? s.data.session.access_token : "", body = Object.assign({}, args);
     if (picture) body.picture = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result).split(",")[1]); f.onerror = no; f.readAsDataURL(picture); });
     const r = await fetch(String(window.ESREALTY_API_BASE || "").replace(/\/listing-api\/api$/, "/fb-page/") + what, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify(body) });
@@ -9051,7 +9073,7 @@ premise: "Fee Simple / As Improved",
     return out;
   }
   const market = MARKET.page({
-    call: (fn, args) => { if (!SB || !currentUser || !currentUser.id || currentUser.demo) { marketDemo = marketDemo || MARKET.demo({ me: flowMe, listings: () => state.listings || [], add: l => { state.leads = [l].concat(state.leads || []); save(); } }); return Promise.resolve(marketDemo[fn](args || {})); } return SB.rpc(fn, args || {}).then(r => { if (r.error) throw r.error; return r.data; }); },
+    call: (fn, args) => !SB || !currentUser || !currentUser.id || currentUser.demo ? Promise.resolve(officeMarketDemo()[fn](args || {})) : SB.rpc(fn, args || {}).then(r => { if (r.error) throw r.error; return r.data; }),
     real: () => !!(SB && currentUser && currentUser.id && !currentUser.demo), me: flowMe, office: () => roleIs("super-admin"), may: () => officeStaff() && listingCanManage(), state: () => state, save: save, render: o => render(o), swap: splitRedraw, pick: splitPick,
     esc: esc, icon: icon, clients: clientsPaint, records: recordsPaint, rowsShown: () => rowsShown, toast: toast, confirm: confirmModal, friendly: friendlyErr, notReady: notReady, copy: copyWords, print: printSheet,
     listings: () => state.listings || [], mine: () => (state.listings || []).filter(l => listingCanEdit(l)), canEdit: listingCanEdit, sites: () => sites.live(), role: roleLabel, name: personName, reportOpen: () => !!(window.ESREALTY_STOREFRONT && window.ESREALTY_STOREFRONT.reportOpen()),
@@ -9061,7 +9083,8 @@ premise: "Fee Simple / As Improved",
     when: officeWhen, day: pmsShortDay, today: () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10), oldChannel: adPlace, cameWords: () => MARKET.CAME,
     adsListHTML: () => adsListHTML(), sourcesHTML: () => leadSourcesHTML(), adsMore: () => '<div class="office-buttons">' + moreActions('<button type="button" class="btn btn-ghost" data-ad-sync>' + icon("refresh", 15) + " Get the numbers from the ad websites</button>") + "</div>",
     savePost: rec => { state.ads = [rec].concat((state.ads || []).filter(a => a.id !== rec.id)); save(); return persistAdToCloud(rec); }, postsAgain: () => recordsReal() ? Promise.all([loadCloudAds(), market.load().catch(() => 0)]) : Promise.resolve(), leadsAgain: () => recordsReal() ? loadMyRecords(["leads"]) : Promise.resolve(),
-    go: then => goMarket(then), facebookPost: (id, blob, at) => pageCall("post", { id, at }, blob)
+    go: then => goMarket(then), facebookPost: (id, blob, at) => pageCall("post", { id, at }, blob), pageCall: pageCall, webhook: () => String(window.ESREALTY_API_BASE || "").replace(/\/listing-api\/api$/, "/fb-leads"),
+    setting: (key, value) => saveOfficeSetting(key, value), lead: id => (state.leads || []).find(l => l.id === id), canLead: l => leadCanEdit(l), quiet: l => !!flow.quiet(l)
   });
   /* Who has a customer, the Brokers page of the office and the My team page of a broker (js/office_flow.js, migration 0033). */
   const FLOW = window.ESREALTY_FLOW;
@@ -9078,7 +9101,7 @@ premise: "Fee Simple / As Improved",
     teamAgain: leadsToo => recordsReal() ? loadMyRecords(leadsToo ? ["team", "leads", "listings", "sites"] : ["team", "sites"]) : null,
     seeLeads: name => officeGo("leads", () => { state.leadFilters = { agent: name }; state.leadShow = "open"; state.leadView = "list"; }),
     joinUrl: code => location.origin + "/?join=" + encodeURIComponent(code || ""),
-    setting: async (key, value) => { if (currentUser.demo) return; const r = await SB.from("site_settings").upsert({ key: key, value: value, is_public: false }, { onConflict: "key" }); if (r.error) throw r.error; },
+    setting: (key, value) => saveOfficeSetting(key, value),
     copy: (text, said) => { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(said)).catch(() => toast(esc(text), "info")); else toast(esc(text), "info"); },
     /* What one broker (with the team) or one agent sold in the last days, and the viewings held. */
     results: (id, days) => {
@@ -12964,7 +12987,7 @@ function vgMigrateLegacy(f) {
     if (sites.mayShow(spot)) html += fold("ls-who", "Who handles it, and on whose pages", P.facts(flow.on() ? byWhom : [["Belongs to", byWhom[0][1]]]) + '<p class="dim">' + (flow.on() ? "Questions about it go to the broker who handles it, also from an agent’s page." : "A question asked on an agent’s page goes to the broker who handles the listing.") + '</p><div class="office-buttons">' + flow.listingButtons(l) + '<button type="button" class="btn btn-ghost" data-ls-pages="' + id + '">' + icon("users", 15) + " Choose whose pages show it</button>" +
       (roleIs("super-admin") && !flow.on() ? '<button type="button" class="btn btn-ghost" data-ls-hand="' + id + '">' + icon("share", 15) + " Give it to somebody else</button>" : "") + "</div>");
     if (mine) {
-      html += '<div data-ls-perf="' + id + '">' + fold("ls-owner", "Tell the owner how it is doing", '<p class="dim">Views, inquiries and days listed, ready to send. Calls and walk-ins are not counted.</p><div class="office-buttons">' + gmailLink("", "Listing update: " + (l.title || ""), listingOwnerSummary(l, perf) + emailSignature(), "Write an email") + '<button type="button" class="btn btn-ghost" data-ls-perf-copy="' + id + '">' + icon("copy", 15) + " Copy the summary</button></div>") + "</div>";
+      html += '<div data-ls-perf="' + id + '">' + fold("ls-owner", "Tell the owner how it is doing", '<p class="dim">Views, inquiries and days listed, ready to send. Calls and walk-ins are not counted.</p><div class="office-buttons">' + gmailLink("", "Listing update: " + (l.title || ""), listingOwnerSummary(l, perf) + emailSignature(), "Write an email") + '<button type="button" class="btn btn-ghost" data-market-report="' + id + '">' + icon("doc", 15) + ' Print a report</button><button type="button" class="btn btn-ghost" data-ls-perf-copy="' + id + '">' + icon("copy", 15) + " Copy the summary</button></div>") + "</div>";
       const set = (k, t) => '<button type="button" class="btn btn-ghost" data-ls-set="' + k + '" data-id="' + id + '">' + t + "</button>";
       html += fold("ls-more", "Edit, change or delete", '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-ls-edit="' + id + '">' + icon("edit", 15) + " Edit</button>" + (row.live ? set("draft", "Take off the website") : next.act === "publish" ? "" : set("publish", "Put on the website")) +
         (l.status === "available" ? "" : set("available", "Mark as available")) + (l.status === "reserved" ? "" : set("reserved", "Mark as reserved")) + (l.status === "sold" ? "" : set("sold", "Mark as sold")) +
@@ -15429,9 +15452,12 @@ function vgMigrateLegacy(f) {
       P.stagePick(l, can) + "</div>" +
       '<div class="office-tags">' + leadScoreChip(l) + "<span>" + (l.assignedTo ? "With " + esc(l.assignedTo) : "Nobody has this lead yet") + "</span>" + (l.code ? "<span>" + esc(l.code) + "</span>" : l.ref ? "<span>" + esc(l.ref) + "</span>" : "") + "</div>";
     html += flow.leadBox(l) + leadDuplicateBanner(l, can).replace("btn btn-primary", "btn btn-ghost") + request + final;
-    if (!waits) html += P.nextBox({ id: l.id, status: l.status, phone: tel, tel: tel, email: l.email, mailUrl: mail ? gmailUrl(l.email, mail.subject, mail.body) : "", service: l.serviceTransacted ? "" : l.serviceRequested, convertedTo: l.convertedTxId, canSell: txCanManage(), lostWhy: leadLostLabel(l.lostReason),
+    const chat = waits ? "" : market.chatNext(l);
+    if (chat) html += chat;
+    else if (!waits) html += P.nextBox({ id: l.id, status: l.status, phone: tel, tel: tel, email: l.email, mailUrl: mail ? gmailUrl(l.email, mail.subject, mail.body) : "", service: l.serviceTransacted ? "" : l.serviceRequested, convertedTo: l.convertedTxId, canSell: txCanManage(), lostWhy: leadLostLabel(l.lostReason),
       viewing: next ? new Date(next.date + "T00:00:00").toLocaleDateString("en-PH", { weekday: "short", month: "short", day: "numeric" }) + (next.time ? ", " + next.time : "") : "", viewingPast: booked.length > 0 && !next,
-      followDate: isDate ? String(l.nextFollowUp).slice(0, 10) : "", followNote: isDate ? "" : l.nextFollowUp || "", row: row }, can, /btn-primary/.test(request + final));
+      followDate: isDate ? String(l.nextFollowUp).slice(0, 10) : "", followNote: isDate ? "" : l.nextFollowUp || "", row: row }, can, /btn-primary/.test(request + final) );
+    html += market.chatBox(l);
     html += '<div class="office-contact">' + leadContactButtons(l).replace("btn btn-primary", "btn btn-ghost") + (mail ? gmailLink(l.email, mail.subject, mail.body, "Email", "btn btn-ghost lead-contact-btn") : "") + "</div>";
     if (l.notes) html += '<div class="office-said"><b>Notes</b><p>' + esc(l.notes).replace(/\n/g, "<br>") + "</p></div>";
     if (l.application && typeof l.application === "object") {

@@ -295,13 +295,107 @@
 
     function render() {
       var show = st().adsShow || "make", n = posts().length, wait = posts().filter(function (a) { return answers(a, who()) || a.approval === "no"; }).length;
-      if (["make", "ads", "chats", "from"].indexOf(show) < 0) show = "make";
-      var html = '<div class="office-clients office-money office-market" data-market data-ads><div class="office-show-row">' + app.records().shows("Parts of Market", "data-ads-show", show, [["make", "Make a post", null, true], ["ads", "Your posts" + (wait ? ", " + wait + " to look at" : ""), n, true], ["chats", "From a chat", null, true], ["from", "What it brought", null, true]]) + (show === "ads" && n ? app.adsMore() : "") + "</div>";
+      if (["make", "ads", "chats", "from"].concat(who().office ? ["page"] : []).indexOf(show) < 0) show = "make";
+      var html = '<div class="office-clients office-money office-market" data-market data-ads><div class="office-show-row">' + app.records().shows("Parts of Market", "data-ads-show", show, [["make", "Make a post", null, true], ["ads", "Your posts" + (wait ? ", " + wait + " to look at" : ""), n, true], ["chats", "From a chat", null, true], ["from", "What it brought", null, true]].concat(who().office ? [["page", "Our Page", null, true]] : [])) + (show === "ads" && n ? app.adsMore() : "") + "</div>";
       if (show === "make") html += weekHTML() + '<div class="office-look"><label class="field"><span>Search</span><input class="input" id="mk-search" type="search" placeholder="Listing, service or town" autocomplete="off" value="' + esc(ui.q) + '"></label></div><div id="mk-results">' + makeHTML() + "</div>";
-      else html += show === "ads" ? '<div id="ads-results">' + app.adsListHTML() + "</div>" : show === "chats" ? '<div id="mk-chats">' + chatsHTML() + "</div>" : broughtHTML();
+      else html += show === "ads" ? '<div id="ads-results">' + app.adsListHTML() + "</div>" : show === "chats" ? '<div id="mk-chats">' + chatsHTML() + "</div>" : show === "page" ? '<div id="mk-page">' + pageHTML() + "</div>" : broughtHTML();
       return html + "</div>";
     }
-    function redraw() { var show = st().adsShow || "make"; if (show === "make" && $("#mk-results")) app.swap("#mk-results", "market", makeHTML()); else if (show === "chats" && $("#mk-chats")) app.swap("#mk-chats", "market", chatsHTML()); }
+    function redraw() { var show = st().adsShow || "make"; if (show === "make" && $("#mk-results")) app.swap("#mk-results", "market", makeHTML()); else if (show === "chats" && $("#mk-chats")) app.swap("#mk-chats", "market", chatsHTML()); else if (show === "page" && $("#mk-page")) app.swap("#mk-page", "market", pageHTML()); }
+
+    /* ---------- the company's Facebook Page (office only) ---------- */
+    var SWITCHES = [["on", "Chats and questions come in here", "Each one becomes a customer and goes to the broker who handles the property."], ["answers", "A first answer goes out by itself", "In seconds, with the facts of the listing. It says that it is automatic, and stops when one of you answers."],
+      ["comments", "A question under a post gets a private message", "One for each person and post. Facebook allows no more."], ["brokersPost", "Brokers put posts of their team on the Page themselves", "Off: they ask, and you put it there."]];
+    async function readPage(force) {
+      if (ui.pageBusy || (ui.page && !force)) return; ui.pageBusy = true;
+      try { ui.page = await app.pageCall("status", {}); } catch (e) { ui.page = { keys: {}, page: null, missing: [], none: true, problem: String((e && e.message) || e) }; }
+      ui.pageBusy = false; redraw();
+    }
+    function pageHTML() {
+      var P = app.clients(), R = app.records(), s = ui.page, f = Object.assign({ on: false, answers: true, comments: true, brokersPost: false, answerMinutes: 30 }, fb()), btn1 = function (act, words, main, pic) { return '<button type="button" class="btn ' + (main ? "btn-primary" : "btn-ghost") + '" data-mk-do="' + act + '">' + (pic ? icon(pic, 15) + " " : "") + esc(words) + "</button>"; };
+      if (board.off) return P.empty("Not switched on yet", app.notReady("The link with your Facebook Page", "migration 0034"), "");
+      if (!s) { readPage(); return '<p class="dim" role="status">Asking Facebook…</p>'; }
+      var linked = !!s.page && !s.problem && !(s.missing || []).length, html = "";
+      if (linked) html += R.next({ title: f.on ? "Your Page is linked and switched on" : "Your Page is linked. Switch it on below", text: s.page.name + (f.on ? ". Chats and questions under a post come in under Leads." : ". Nothing comes in or goes out yet.") }, (s.page.link ? '<a class="btn btn-ghost" target="_blank" rel="noopener" href="' + esc(s.page.link) + '">' + icon("globe", 15) + " Open the Page</a>" : "") + btn1("pageagain", "Check again", false, "refresh"));
+      else if (s.page && !s.problem) html += R.next({ title: "One step left: ask Facebook to tell us about chats", text: "The key works for " + s.page.name + ". Facebook does not send us its chats and questions yet." }, btn1("pagelink", "Link the Page", true) + btn1("pageagain", "Check again", false, "refresh"));
+      else html += R.next({ title: s.keys && s.keys.page ? "The link with your Page does not work" : "Your Facebook Page is not linked yet", text: (s.problem && !s.none ? s.problem + " " : "") + "Until then everything on this page works by copy and paste, and chats stay in Messenger.", late: !!(s.keys && s.keys.page) }, btn1("pageagain", "Check again", false, "refresh"));
+      if (!linked) {
+        var done = function (ok, title, text) { return "<li" + (ok ? ' class="ok"' : "") + "><i>" + (ok ? icon("check", 15) : "") + "</i><div><b>" + esc(title) + "</b><p>" + text + "</p></div></li>"; }, k = s.keys || {}, url = app.webhook();
+        html += '<section class="office-form mk-steps"><h2>How to link it, once</h2><ol>' +
+          done(k.page && k.secret && k.verify, "Make an app for your Page at Meta for Developers", 'Open <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com/apps</a> with the account that runs the Page. Make a Business app and add Messenger and Webhooks to it.') +
+          done(k.page && k.secret && k.verify, "Save its three keys with the website’s services", "The key of the Page (META_PAGE_TOKEN), the app secret (META_APP_SECRET), and a word you make up (META_VERIFY_TOKEN). They go in Supabase, under Edge Functions, Secrets. Never send them in a chat.") +
+          done(false, "Tell Facebook where to send chats", 'In Webhooks, choose Page and paste this address with your own word:<span class="bk-copy"><input class="input" id="mk-hook" readonly value="' + esc(url) + '" aria-label="Address for Facebook">' + btn1("hook", "Copy", false, "copy") + "</span>") +
+          done(linked, "Come back here and press Check again", "Then this page asks you to link the Page.") + "</ol></section>";
+      }
+      html += '<section class="office-form mk-switches"><h2>What it may do</h2>' + SWITCHES.map(function (x) {
+        var off = x[0] === "on" && !linked && !f.on;
+        return '<label class="office-switch-row"><input type="checkbox" id="mk-fb-' + x[0] + '"' + (f[x[0]] ? " checked" : "") + (off ? " disabled" : "") + "><span><b>" + esc(x[1]) + "</b><span>" + esc(x[2]) + (off ? " Link the Page first." : "") + "</span></span></label>"; }).join("") +
+        '<div class="field mk-goal"><label for="mk-fb-answerMinutes">One of you answers within</label><select class="input" id="mk-fb-answerMinutes">' + [15, 30, 60, 120, 240].map(function (m) { return '<option value="' + m + '"' + (Number(f.answerMinutes) === m ? " selected" : "") + ">" + (m < 60 ? m + " minutes" : plural(m / 60, "hour")) + "</option>"; }).join("") + '</select><span class="field-hint">In office hours. After that the chat shows as late on Today.</span></div>' +
+        (f.on || linked ? '<p class="dim">Switch off the instant reply in Meta Business Suite, or people get two first answers.</p>' : "") + '<div class="office-buttons office-save">' + btn1("pagesave", "Save", linked && !f.on, "check") + "</div></section>";
+      return html;
+    }
+    async function pageAct(kind) {
+      try {
+        if (kind === "hook") return app.copy(app.webhook(), "Address copied");
+        if (kind === "pageagain") { ui.page = null; return redraw(); }
+        if (kind === "pagelink") { ui.page = await app.pageCall("link", {}); app.toast("Your Page is linked."); return redraw(); }
+        var v = {}; SWITCHES.forEach(function (x) { v[x[0]] = !!$("#mk-fb-" + x[0]).checked; }); v.answerMinutes = Number($("#mk-fb-answerMinutes").value) || 30;
+        await app.setting("facebookPage", v); board.page = Object.assign({}, board.page, v); app.toast(v.on ? "Saved. New chats come in here from now on." : "Saved."); redraw();
+      } catch (e) { app.toast(say(e), "err"); }
+    }
+
+    /* ---------- the chat of one customer, on their page ---------- */
+    var talks = {}, INBOX = "https://business.facebook.com/latest/inbox";
+    function talkOf(id) { return (talks[id] = talks[id] || { at: 0, data: null, draft: "", error: "", busy: false }); }
+    function hasTalk(l) { return !board.off && (l.channel === "messenger" || board.chats.some(function (c) { return c.lead === l.id; })); }
+    function talkWaits(l) { return hasTalk(l) && board.chats.some(function (c) { return c.lead === l.id; }); }
+    async function readTalk(l) {
+      var t = talkOf(l.id); if (t.busy) return; t.busy = true;
+      try { t.data = await app.call("chat_of_lead", { p_lead: l.id }); t.error = ""; } catch (e) { t.error = missing(e) ? "" : String((e && e.message) || e); }
+      t.busy = false; t.at = Date.now(); drawTalk(l);
+    }
+    function drawTalk(l) {
+      var box = $('[data-mk-talk="' + String(l.id).replace(/["\\]/g, "") + '"]'); if (!box) return;
+      var list = $(".mk-talk-list", box), typing = document.activeElement && document.activeElement.id === "mk-talk-text";
+      if (typing && list) list.outerHTML = talkList(l); else box.innerHTML = talkHTML(l);
+      list = $(".mk-talk-list", box); if (list) list.scrollTop = list.scrollHeight;
+    }
+    function talkList(l) {
+      var t = talkOf(l.id), d = t.data;
+      if (!d) return '<div class="mk-talk-list"><p class="dim" role="status">' + esc(t.error ? "The chat could not load. " + t.error : t.at ? "There is no chat with them here." : "Getting the chat…") + "</p></div>";
+      return '<div class="mk-talk-list" tabindex="0" role="log" aria-label="Chat with ' + esc(l.name || "the customer") + '">' + (d.messages || []).map(function (m) {
+        return '<div class="mk-say mk-say-' + esc(m.way) + '"><p>' + esc(m.body) + "</p><span>" + esc((m.way === "in" ? (m.kind === "comment" ? "Asked under a post" : "") : m.way === "auto" ? "Automatic" : m.by || "From Facebook’s inbox") + (m.way === "in" && m.kind !== "comment" ? "" : ", ") + app.when(m.at)) + "</span></div>"; }).join("") + "</div>";
+    }
+    function talkHTML(l) {
+      var t = talkOf(l.id), d = t.data, html = '<div class="mk-talk-head"><h3>Chat on Messenger</h3><a href="' + INBOX + '" target="_blank" rel="noopener">Open it in Facebook</a></div>' + talkList(l);
+      if (!d || !app.canLead(l)) return html;
+      var hours = d.last_in_at ? (Date.now() - Date.parse(d.last_in_at)) / 3600000 : 9999, home = listings().filter(function (x) { return x.id === l.listingId; })[0];
+      if (hours > 168) return html + '<p class="dim">Facebook lets us answer for 7 days after somebody writes. Call them instead.</p>';
+      html += '<div class="mk-talk-box"><div class="field"><label for="mk-talk-text">Your answer</label><textarea class="input" id="mk-talk-text" rows="3" maxlength="1900" data-lead="' + esc(l.id) + '">' + esc(t.draft) + "</textarea></div>" +
+        (home ? '<div class="mk-chips" role="group" aria-label="Ready answers">' + W.answers(itemOf(home, FMT, board.drops[home.id]), lang(), "").map(function (a) { return '<button type="button" class="office-chip" data-mk-say="' + a.id + '">' + esc(a.title) + "</button>"; }).join("") + "</div>" : "") +
+        '<p class="dim">' + (hours > 24 ? "It is more than 24 hours since they wrote. If Facebook does not take it here, answer in Facebook." : d.waits ? "You can answer here until " + esc(new Date(Date.parse(d.last_in_at) + 86400000).toLocaleString("en-PH", { weekday: "long", hour: "numeric", minute: "2-digit", timeZone: "Asia/Manila" })) + "." : "You answered them.") + '</p><p class="lc-error" role="alert" id="mk-talk-error"></p>' +
+        '<div class="office-buttons"><button type="button" class="btn ' + (talkWaits(l) && !app.quiet(l) ? "btn-primary" : "btn-ghost") + '" data-mk-talk-send="' + esc(l.id) + '"' + (t.sending ? " disabled" : "") + ">" + icon("arrow", 15) + " Send</button></div></div>";
+      return html;
+    }
+    /* The next step of a customer who waits for an answer in the chat; "" when nobody waits. */
+    function chatNext(l) {
+      var c = talkWaits(l) && board.chats.filter(function (x) { return x.lead === l.id; })[0]; if (!c) return "";
+      return app.records().next({ title: "Answer them in the chat below", text: "They wrote " + app.when(c.since) + (c.about ? ", about " + c.about : "") + "." + (c.late ? " That is longer than your goal." : ""), late: !!c.late }, "");
+    }
+    /* Drawn by the customer's page (js/app.js). Read again while it is open, so an answer of theirs shows by itself. */
+    function chatBox(l) {
+      if (!hasTalk(l)) return "";
+      if (Date.now() - talkOf(l.id).at > 15000) setTimeout(function () { readTalk(l); }, 0);
+      if (!ui.clock) ui.clock = setInterval(function () { var box = $("[data-mk-talk]"), id = box && box.getAttribute("data-mk-talk"), x = id && app.lead(id); if (!x) { clearInterval(ui.clock); ui.clock = 0; } else if (!document.hidden) readTalk(x); }, 30000);
+      return '<section class="office-said mk-talk" data-market data-mk-talk="' + esc(l.id) + '">' + talkHTML(l) + "</section>";
+    }
+    async function answerTalk(id) {
+      var l = app.lead(id), t = talkOf(id), bad = $("#mk-talk-error"), text = t.draft.trim(); if (!l || t.sending) return;
+      if (!text) { if (bad) bad.textContent = "Write the answer first."; var f = $("#mk-talk-text"); if (f) f.focus(); return; }
+      t.sending = true; var b = $("[data-mk-talk-send]"); if (b) b.disabled = true;
+      try { await app.pageCall("send", { lead: id, text: text }); t.draft = ""; t.sending = false; board.chats = board.chats.filter(function (c) { return c.lead !== id; }); await readTalk(l); app.toast("Sent."); await app.leadsAgain(); app.render({ keepScroll: true }); }
+      catch (e) { t.sending = false; if (b) b.disabled = false; bad = $("#mk-talk-error"); if (bad) bad.textContent = app.friendly(String((e && e.message) || e)); }
+    }
 
     /* ---------- a saved post, on "Your posts" ---------- */
     function postHead(a) {
@@ -322,6 +416,7 @@
       return saved;
     }
     async function act(kind) {
+      if (["hook", "pageagain", "pagelink", "pagesave"].indexOf(kind) >= 0) return pageAct(kind);
       var c = choice(); if (!c && ["addchat", "more"].indexOf(kind) < 0) return;
       var text = c ? W.compose(c.body, c.legal, Object.assign({}, c.it, { moment: c.moment })) : "";
       if (kind === "more") { ui.more = true; return redraw(); }
@@ -365,7 +460,7 @@
     }
     async function publish(id, blob, when) {
       app.toast("Sending it to Facebook…", "info");
-      await app.facebookPost(id, blob, when ? when.toISOString() : ""); await app.postsAgain(); app.toast(when ? "It goes on our Page by itself." : "It is on our Page.");
+      var out = await app.facebookPost(id, blob, when ? when.toISOString() : ""); await app.postsAgain(); app.toast((out && out.note) || (when ? "It goes on our Page by itself." : "It is on our Page."), out && out.note ? "info" : undefined);
     }
     function take(a) { // the choices of a saved post, back on the table
       var p = a.kind ? a.kind + "|" + a.key : "listing|" + a.listingId;
@@ -419,6 +514,12 @@
         if (!e.target.closest("[data-market]")) return;
         if ((v = hit("data-mk-post")) != null) { v = v.split("|"); onPost(v[0], v.slice(1).join("|")); }
         else if ((v = hit("data-mk-do")) != null) act(v);
+        else if ((v = hit("data-mk-talk-send")) != null) answerTalk(v);
+        else if ((v = hit("data-mk-say")) != null) {
+          var area = $("#mk-talk-text"), l1 = area && app.lead(area.getAttribute("data-lead")), h1 = l1 && listings().filter(function (x) { return x.id === l1.listingId; })[0]; if (!h1) return;
+          var ans = W.answers(itemOf(h1, FMT, board.drops[h1.id]), lang(), h1.isPublished ? plain({ kind: "listing", key: h1.id }) : "").filter(function (a) { return a.id === v; })[0];
+          area.value = (area.value.trim() ? area.value.trim() + "\n\n" : "") + ans.text; talkOf(l1.id).draft = area.value; area.focus();
+        }
         else if ((v = hit("data-mk-open")) != null) { open(v); app.pick("#mk-results", "market", makeHTML); }
         else if (hit("data-mk-back") != null) { ui.pick = ""; app.render(); }
         else if ((v = hit("data-mk-rows")) != null) { app.rowsShown()[v] = true; redraw(); }
@@ -433,6 +534,7 @@
       });
       document.addEventListener("input", function (e) {
         var id = e.target && e.target.id, c = ui.chat; if (!/^mk-/.test(id || "")) return;
+        if (id === "mk-talk-text") { talkOf(e.target.getAttribute("data-lead")).draft = e.target.value; var no = $("#mk-talk-error"); if (no) no.textContent = ""; return; }
         if (id === "mk-search") { ui.q = e.target.value.trim().toLowerCase(); ui.pick = ""; app.swap("#mk-results", "market", makeHTML()); }
         else if (id === "mk-words") { ui.body = e.target.value; var now = choice(), box = $("#mk-acts"); if (!W.changed(ui.body, now.ready.body)) ui.body = null; if (box) box.innerHTML = acts(choice()); }
         else if (id === "mk-chat") { c.text = e.target.value; var r = W.readChat(c.text), set = function (f, v) { var el = $("#mk-" + f); if (v && el && !c["typed_" + f]) { c[f] = v; el.value = v; } }; set("name", r.name); set("phone", r.phone); if (r.code && !c.typed_about) { var l = listings().filter(function (x) { return x.code === r.code; })[0], s = $("#mk-about"); if (l && s) { c.about = l.id; s.value = l.id; } } }
@@ -446,18 +548,21 @@
         redraw(); var el = $("#" + id); if (el) el.focus();
       });
     }
-    return { load: load, render: render, bind: bind, open: open, report: report, postHead: postHead, flag: function (a) { return flag(a, who()); }, waits: waits, board: function () { return board; },
+    return { load: load, render: render, bind: bind, open: open, report: report, postHead: postHead, flag: function (a) { return flag(a, who()); }, waits: waits, board: function () { return board; }, chatBox: chatBox, chatNext: chatNext,
       tasks: function () { return board.of !== who().me && app.real() ? [] : tasks({ listings: app.mine(), posts: posts(), drops: board.drops, chats: board.chats, who: who(), now: Date.now(), ago: app.when }); } };
   }
 
   /* Answers for the demo account, kept in memory. */
   function demo(o) {
-    var code = 0, abc = "23456789abcdefghjkmnpqrstuvwxyz";
+    var talk = {}, code = 0, abc = "23456789abcdefghjkmnpqrstuvwxyz";
     return {
       market_board: function () { return { days: 30, places: [], drops: {}, links: [], week: { fbOpens: 0, fbContacts: 0, chats: 0, chatsNamed: 0, answerMinutes: null, numbers: 0, viewings: 0, added: 0 } }; },
       chats_waiting: function () { return []; }, share_link_make: function () { code++; return "sample".slice(0, 5).replace(/[^2-9a-hjkmnp-z]/g, "x") + abc.charAt(code % abc.length); },
       lead_from_chat: function (a) { var p = a.p, l = o.listings().filter(function (x) { return x.id === p.listingId; })[0] || {}, me = o.me() || {}, now = new Date().toISOString(); o.add({ id: "lead-" + Date.now(), name: p.name || p.phone, phone: p.phone, email: "", status: "new", type: "buyer", source: "facebook", channel: "chat-added", listingId: l.id || "", listingTitle: l.title || "", notes: p.words, assignedToId: me.id, assignedTo: me.name, createdBy: me.id, createdAt: now, updatedAt: now, activity: [] }); return { away: false, mine: true }; },
-      listing_report: function () { return { views: 0, code: "", days: [], came: {}, taps: {}, posts: [], prices: [], questions: 0, viewings: 0 }; }, post_answer: function () { return null; }, post_page_ask: function () { return null; }
+      listing_report: function () { return { views: 0, code: "", days: [], came: {}, taps: {}, posts: [], prices: [], questions: 0, viewings: 0 }; }, post_answer: function () { return null; }, post_page_ask: function () { return null; },
+      chat_of_lead: function (a) { var at = function (m) { return new Date(Date.now() - m * 60000).toISOString(); }; return (talk[a.p_lead] = talk[a.p_lead] || { name: "", waits: true, auto: true, last_in_at: at(40), messages: [{ id: "1", at: at(42), way: "in", kind: "text", body: "Hi, is this still available?" }, { id: "2", at: at(42), way: "auto", kind: "text", body: "Hi! This is an automatic answer from SEA ESTATES. A person of our team reads this chat and answers you here." }, { id: "3", at: at(40), way: "in", kind: "text", body: "Can we see it on Saturday?" }] }); },
+      page_status: function () { return { keys: { page: false, secret: false, verify: false }, page: null, told: [], missing: [], problem: "" }; }, page_link: function () { return this.page_status(); }, page_post: function () { return { ok: true }; },
+      page_send: function (a) { var t = this.chat_of_lead({ p_lead: a.lead }); t.messages = t.messages.concat({ id: String(Date.now()), at: new Date().toISOString(), way: "person", kind: "text", body: a.text, by: (o.me() || {}).name }); t.waits = false; return { ok: true }; }
     };
   }
   // The same words as listing-api/market.ts (tests/market_words_node.js compares them).

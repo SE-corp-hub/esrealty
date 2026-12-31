@@ -335,6 +335,19 @@ begin
   perform set_config('market.ok', '', true);
 end $function$;
 
+-- A post that was to go out by itself is there now: Facebook tells us, and its first comment (the link) can follow. Once.
+create or replace function public.post_page_live(p_post text, p_photo text default '') returns jsonb
+language plpgsql security definer set search_path to 'public' as $function$
+declare a public.ad_posts;
+begin
+  select * into a from public.ad_posts where page_state = 'scheduled' and page_post_id <> '' and (page_post_id in (p_post, nullif(p_photo, '')) or p_post like '%\_' || page_post_id) limit 1 for update;
+  if a.id is null then return null; end if;
+  perform set_config('market.ok', '1', true);
+  update public.ad_posts set page_state = 'posted', page_post_id = left(p_post, 120) where id = a.id;
+  perform set_config('market.ok', '', true);
+  return jsonb_build_object('id', a.id, 'comment', coalesce(a.payload ->> 'comment', ''));
+end $function$;
+
 -- 7. Customers from a chat -------------------------------------------------------------------------
 
 -- The rule of 0033 learns two things: a chat waits for a shorter time, and a customer an agent added from a chat about a
@@ -435,7 +448,7 @@ revoke all on public.fb_chats, public.fb_messages, public.fb_comments from anon,
 create or replace function public.fb_in(p jsonb) returns jsonb
 language plpgsql security definer set search_path to 'public' as $function$
 declare
-  c public.fb_chats; ld public.crm_leads; l record; office uuid; n integer; made boolean := false; lid text; asked text; handler uuid;
+  c public.fb_chats; ld public.crm_leads; l record; office uuid; n integer; made boolean := false; lid text; asked text; handler uuid; was boolean; sl jsonb;
   t timestamptz := least(coalesce(to_timestamp((p ->> 'at')::numeric / 1000), now()), now()); iso text; ph text := left(btrim(coalesce(p ->> 'phone', '')), 50); body text := left(coalesce(p ->> 'body', ''), 4000);
 begin
   iso := to_char(t at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
@@ -446,18 +459,22 @@ begin
   if n = 0 then return jsonb_build_object('again', true, 'chat', c.id); end if;
   -- The property: what this message names, else what the chat was about.
   select s.id, s.title, s.offer_type, s.status into l from public.shared_listings s where s.id = coalesce(nullif(p ->> 'listing', ''), nullif(c.listing_id, ''));
-  asked := coalesce(l.id, '');
+  asked := coalesce(l.id, ''); was := c.auto;
   update public.fb_chats set last_in_at = greatest(coalesce(last_in_at, t), t), first_in_at = coalesce(first_in_at, t), listing_id = asked, name = coalesce(nullif(name, ''), left(coalesce(p ->> 'name', ''), 120)),
          auto = case when coalesce(p ->> 'person', '') = 'true' then false else auto end where id = c.id returning * into c;
   if c.lead_id is not null then select * into ld from public.crm_leads where id = c.lead_id for update; end if;
   if ld.id is null then
     select id into office from public.profiles where role::text = 'super-admin' order by created_at limit 1;
     lid := 'lead-' || gen_random_uuid(); made := true;
+    -- The link or the post that brought them, so its results count this customer.
+    if coalesce(p ->> 'link', '') <> '' then sl := public.share_link_open(p ->> 'link', false); end if;
     insert into public.crm_leads (id, ref, name, created_by, payload)
     values (lid, 'FBM-' || upper(right(lid, 8)), coalesce(nullif(c.name, ''), 'Facebook chat'), office, jsonb_strip_nulls(jsonb_build_object(
       'id', lid, 'ref', 'FBM-' || upper(right(lid, 8)), 'name', coalesce(nullif(c.name, ''), 'Facebook chat'), 'phone', ph, 'email', '', 'type', case when l.offer_type = 'rent' then 'renter' else 'buyer' end,
       'source', 'facebook', 'status', 'new', 'channel', 'messenger', 'listingId', l.id, 'listingTitle', l.title, 'propertyInterest', l.title, 'notes', body,
-      'cameFrom', jsonb_strip_nulls(jsonb_build_object('from', 'facebook', 'comment', case when p ->> 'kind' = 'comment' then true end)), 'createdBy', office, 'createdAt', iso, 'updatedAt', iso,
+      'adId', coalesce(nullif(sl ->> 'post', ''), nullif(p ->> 'ad', '')),
+      'cameFrom', jsonb_strip_nulls(jsonb_build_object('from', coalesce(nullif(sl ->> 'channel', ''), case when p ->> 'kind' = 'comment' or coalesce(p ->> 'ad', '') <> '' then 'page' else 'messenger' end),
+        'link', sl ->> 'code', 'piece', nullif(sl ->> 'piece', ''), 'by', sl ->> 'by', 'byName', nullif(sl ->> 'by_name', ''), 'comment', case when p ->> 'kind' = 'comment' then true end)), 'createdBy', office, 'createdAt', iso, 'updatedAt', iso,
       'activity', jsonb_build_array(jsonb_build_object('date', iso, 'text', case when p ->> 'kind' = 'comment' then 'Commented on a post of our Facebook Page.' else 'Wrote to our Facebook Page.' end)))))
     returning * into ld;
     update public.fb_chats set lead_id = lid, told_at = now() where id = c.id returning * into c;
@@ -476,7 +493,7 @@ begin
       update public.fb_chats set told_at = now() where id = c.id;
     end if;
   end if;
-  return jsonb_build_object('chat', c.id, 'lead', c.lead_id, 'made', made, 'auto', c.auto, 'listing', asked, 'phone', coalesce(nullif(ph, ''), ld.payload ->> 'phone', ''),
+  return jsonb_build_object('chat', c.id, 'lead', c.lead_id, 'made', made, 'auto', c.auto, 'was', was, 'listing', asked, 'phone', coalesce(nullif(ph, ''), ld.payload ->> 'phone', ''),
     'lastAuto', extract(epoch from now() - c.last_auto_at)::int, 'assigned', (select assigned_to_id from public.crm_leads where id = c.lead_id));
 end $function$;
 
@@ -488,6 +505,8 @@ declare c public.fb_chats; n integer; who uuid := nullif(p ->> 'by', '')::uuid; 
 begin
   select * into c from public.fb_chats where page_id = p ->> 'page' and psid = p ->> 'psid' for update;
   if c.id is null then return jsonb_build_object('chat', null); end if;
+  -- Facebook's own instant reply comes back as a copy seconds after the question. That is a machine, not a person.
+  if person and p ->> 'copy' = 'true' and c.last_in_at is not null and t between c.last_in_at and c.last_in_at + interval '8 seconds' then person := false; end if;
   insert into public.fb_messages (id, chat_id, at, way, by_id, body) values (p ->> 'mid', c.id, t, case when person then 'person' else 'auto' end, who, left(coalesce(p ->> 'body', ''), 4000)) on conflict (id) do nothing;
   get diagnostics n = row_count;
   if n = 0 then return jsonb_build_object('chat', c.id, 'again', true); end if;
@@ -500,20 +519,25 @@ begin
   return jsonb_build_object('chat', c.id);
 end $function$;
 
+-- They came back to the chat through the link of a property without writing: the next question is about that one.
+create or replace function public.fb_about(p_page text, p_psid text, p_listing text) returns void
+language sql security definer set search_path to 'public' as $$
+  update public.fb_chats set listing_id = p_listing where page_id = p_page and psid = p_psid and exists (select 1 from public.shared_listings where id = p_listing) $$;
+
 -- A comment under a post of the Page. The first question of a person under one post gets the one private message
 -- Facebook allows; the rest are only written down.
 create or replace function public.fb_comment(p jsonb) returns jsonb
 language plpgsql security definer set search_path to 'public' as $function$
-declare n integer; lst text; first_one boolean;
+declare n integer; lst text; first_one boolean; ad text;
 begin
-  select coalesce(nullif(a.listing_id, ''), '') into lst from public.ad_posts a where a.page_post_id <> '' and (a.page_post_id = p ->> 'post' or p ->> 'post' like '%\_' || a.page_post_id) limit 1;
+  select coalesce(nullif(a.listing_id, ''), ''), a.id into lst, ad from public.ad_posts a where a.page_post_id <> '' and (a.page_post_id = p ->> 'post' or p ->> 'post' like '%\_' || a.page_post_id) limit 1;
   lst := coalesce(nullif(p ->> 'listing', ''), lst, '');
   first_one := not exists (select 1 from public.fb_comments where post_id = p ->> 'post' and psid = p ->> 'psid' and answered_at is not null);
   insert into public.fb_comments (id, post_id, psid, name, body, at, listing_id)
   values (p ->> 'id', left(coalesce(p ->> 'post', ''), 120), left(coalesce(p ->> 'psid', ''), 60), left(coalesce(p ->> 'name', ''), 120), left(coalesce(p ->> 'body', ''), 2000), least(coalesce(to_timestamp((p ->> 'at')::numeric), now()), now()), lst)
   on conflict (id) do nothing;
   get diagnostics n = row_count;
-  return jsonb_build_object('new', n = 1, 'answer', n = 1 and first_one, 'listing', lst);
+  return jsonb_build_object('new', n = 1, 'answer', n = 1 and first_one, 'listing', lst, 'ad', ad);
 end $function$;
 create or replace function public.fb_comment_done(p_id text, p_chat bigint, p_error text default '') returns void
 language sql security definer set search_path to 'public' as $$
@@ -621,7 +645,7 @@ declare f text;
 begin
   -- For the services only.
   foreach f in array array['share_link_open(text,boolean)', 'page_tap(text,text,text,text)', 'listing_contact(text,text)', 'listing_gone(text)', 'post_page_take(uuid,text,timestamptz)', 'post_page_done(text,text,text,text)',
-    'fb_in(jsonb)', 'fb_out(jsonb)', 'fb_comment(jsonb)', 'fb_comment_done(text,bigint,text)', 'chat_rights(uuid,text)', 'fb_settings()', 'fb_answer_hours()', 'ad_posts_guard()', 'ad_posts_told()', 'market_tell_boss(uuid,text,text)',
+    'fb_in(jsonb)', 'fb_out(jsonb)', 'fb_comment(jsonb)', 'fb_comment_done(text,bigint,text)', 'fb_about(text,text,text)', 'post_page_live(text,text)', 'chat_rights(uuid,text)', 'fb_settings()', 'fb_answer_hours()', 'ad_posts_guard()', 'ad_posts_told()', 'market_tell_boss(uuid,text,text)',
     'shared_listings_code()', 'listing_ad_gaps(public.shared_listings)', 'lead_viewings(jsonb)', 'market_mine(uuid)', 'market_role()'] loop
     execute format('revoke all on function public.%s from public, anon, authenticated', f);
     execute format('grant execute on function public.%s to service_role', f);

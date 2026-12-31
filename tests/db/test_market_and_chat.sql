@@ -172,6 +172,26 @@ insert into results select 'the first question under a post gets one answer', (s
 insert into results select 'the post tells which property', (select listing_id = 'k-alpha' from public.fb_comments where id = 'c1'), '';
 select public.fb_comment_done('c1', null);
 insert into results select 'and only one a person a post', not (public.fb_comment('{"id":"c2","post":"111_222","psid":"u3","body":"up"}') ->> 'answer')::boolean and (public.fb_comment('{"id":"c3","post":"111_222","psid":"u4","body":"up"}') ->> 'answer')::boolean, '';
+-- Facebook's own instant reply comes back seconds later; a person in Facebook's inbox comes back later.
+select public.fb_in('{"page":"P","psid":"u5","name":"Gina","mid":"g1","body":"Hello po"}');
+select public.fb_out('{"page":"P","psid":"u5","mid":"g2","way":"person","copy":"true","body":"Thanks for your message"}');
+insert into results select 'Facebook''s own instant reply is not taken for a person', (select c.auto and c.last_person_at is null and m.way = 'auto' from public.fb_chats c join public.fb_messages m on m.id = 'g2' where c.psid = 'u5'), '';
+update public.fb_chats set last_in_at = now() - interval '5 minutes' where psid = 'u5';
+select public.fb_out('{"page":"P","psid":"u5","mid":"g3","way":"person","copy":"true","body":"Good day, this is Ana"}');
+insert into results select 'an answer written in Facebook''s inbox is a person''s', (select not c.auto and c.last_person_at is not null from public.fb_chats c where c.psid = 'u5'), '';
+select public.fb_about('P', 'u5', 'k-beta'), public.fb_about('P', 'u5', 'no-such-listing');
+insert into results select 'coming back through a property''s link tells what the next question is about', (select listing_id = 'k-beta' from public.fb_chats where psid = 'u5'), '';
+insert into public.share_links (code, kind, key, channel, piece, post_id, created_by, by_name) values ('fbtst2', 'listing', 'k-alpha', 'viber', 'square', 'p-kit', :ALPHA, 'Broker Alpha');
+insert into kept select 'fb6', public.fb_in('{"page":"P","psid":"u6","name":"Hana","mid":"i1","body":"Hi","listing":"k-alpha","link":"fbtst2"}');
+insert into results select 'a chat that came through a shared link counts for that link and its post', (select l.payload -> 'cameFrom' ->> 'link' = 'fbtst2' and l.payload -> 'cameFrom' ->> 'from' = 'viber' and l.payload ->> 'adId' = 'p-kit' from kept, pg_temp.lead(v ->> 'lead') l where k = 'fb6'), (select l.payload::text from kept, pg_temp.lead(v ->> 'lead') l where k = 'fb6');
+insert into results select 'a comment names the post it stands under', (select public.fb_comment('{"id":"c9","post":"111_222","psid":"u7","body":"hm"}') ->> 'ad' = 'p-kit'), '';
+-- A post that was to go out by itself.
+select set_config('market.ok', '1', true); update public.ad_posts set page_state = 'scheduled', page_post_id = '900' where id = 'p-kit'; select set_config('market.ok', '', true);
+insert into kept select 'live', public.post_page_live('111_901', '900');
+insert into results select 'a post that went out by itself is marked, and gives its first comment', (select v ->> 'id' = 'p-kit' and v ? 'comment' from kept where k = 'live') and (select page_state = 'posted' and page_post_id = '111_901' from public.ad_posts where id = 'p-kit'), (select v::text from kept where k = 'live');
+insert into results select 'only once', public.post_page_live('111_901', '900') is null, '';
+update public.ad_posts set page_post_id = '111_222' where id = 'p-kit';
+delete from public.crm_leads where id in (select lead_id from public.fb_chats where psid in ('u5', 'u6')); delete from public.share_links where code = 'fbtst2'; delete from public.fb_comments where id = 'c9';
 delete from public.crm_leads where id = (select v ->> 'lead' from kept where k = 'fb2');
 insert into results select 'erasing a customer erases the chat', not exists (select 1 from public.fb_chats where psid = 'u2') and not exists (select 1 from public.fb_messages where id = 'm4'), '';
 

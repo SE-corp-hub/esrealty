@@ -243,18 +243,18 @@
     listings.forEach(function (l) {
       var soon = function (iso) { var t = Date.parse(iso || ""); return t && now - t < 7 * DAY ? t : 0; }, title = l.title || "A listing", sold = l.status === "sold", held = l.status === "reserved", t, drop = drops && drops[l.id], add = function (moment, words, detail, rank) { out.push({ id: l.id, moment: moment, title: words, detail: detail, rank: rank }); };
       if (sold || held) { if (soon(l.updatedAt) && !lastPost(posts, l.id, l.status)) add(l.status, "Say that " + title + (held ? " is reserved" : l.dealType === "rent" ? " is rented" : " is sold"), "People stop asking about it, and other owners see that you close.", 3); return; }
-      if (!l.isPublished) return;
+      if (!l.isPublished || gaps(l, ph(now)).length) return;
       if (drop && soon(drop.on) && lastPost(posts, l.id) < Date.parse(drop.on)) return add("price", "Post the lower price of " + title, "It went down this week and nobody has posted it yet.", 1);
       if (soon(l.publishedAt || l.createdAt) && !lastPost(posts, l.id)) return add("new", "Post your new listing: " + title, "New on the website and not posted yet.", 0);
       t = lastPost(posts, l.id);
-      if (!t || now - t > 14 * DAY) add("again", "Post " + title + " again", t ? "The last post was " + Math.floor((now - t) / DAY) + " days ago." : "Nobody has posted it yet.", 2);
+      if (!t || now - t > 14 * DAY) add("again", "Post " + title + (t ? " again" : ""), t ? "The last post was " + Math.floor((now - t) / DAY) + " days ago." : "Nobody has posted it yet.", 2);
     });
     return out.sort(function (a, b) { return a.rank - b.rank; });
   }
   /* Three posts a week: a listing, a service and a useful tip. */
   function week(listings, posts, now) {
     var from = weekStart(now), n = Math.floor((from + 3) / 7), inWeek = function (p) { return p.status === "posted" && Math.floor((when(p) + 8 * 3600000) / DAY) >= from; };
-    var live = listings.filter(function (l) { return l.isPublished && ["sold", "reserved"].indexOf(l.status) < 0; }).sort(function (a, b) { return lastPost(posts, a.id) - lastPost(posts, b.id); });
+    var live = listings.filter(function (l) { return l.isPublished && !gaps(l, ph(now)).length && ["sold", "reserved"].indexOf(l.status) < 0; }).sort(function (a, b) { return lastPost(posts, a.id) - lastPost(posts, b.id); });
     var done = function (kinds) { return posts.some(function (p) { return inWeek(p) && kinds.indexOf(p.kind || "listing") >= 0; }); };
     return [{ id: "listing", label: "A listing", kind: "listing", key: live[0] ? live[0].id : "", done: done(["listing"]) }, { id: "service", label: "A service", kind: "service", key: SERVICES[n % SERVICES.length], done: done(["service"]) },
       { id: "tip", label: "A useful tip", kind: "tool", key: TIPS[n % TIPS.length], done: done(["tool", "town", "home"]) }];

@@ -56,6 +56,13 @@ const FUNCTIONS = [
     ],
   },
   {
+    name: "fb-page",
+    // Staff answers and posts on the company's Facebook Page. Until it is deployed the Market page works by copy and paste.
+    skipBlocking: true,
+    deployHint: "Apply migration 0034_market_and_chat.sql, then run the Deploy edge functions workflow with fb-page",
+    probes: [{ path: "/fb-page/status", method: "POST", expect: 401, note: "refuses a visitor", body: {} }],
+  },
+  {
     name: "bookings-sync",
     // Calendars of the booking apps. Until it is deployed the Bookings page works by hand only.
     skipBlocking: true,
@@ -196,6 +203,8 @@ const REST_TABLES = [
   { table: "lead_handovers", note: "who had a customer, step by step (migrations/0033)", anonDenied: true, pending: "0033" },
   { table: "broker_desks", note: "how customers reach a broker's team (migrations/0033)", anonDenied: true, pending: "0033" },
   { table: "team_asks", note: "agents who ask a broker to take them in (migrations/0033)", anonDenied: true, pending: "0033" },
+  { table: "share_links", note: "short links and what they brought (migrations/0034)", anonDenied: true, pending: "0034" },
+  { table: "fb_messages", note: "chats of the Facebook Page (migrations/0034)", anonDenied: true, pending: "0034" },
   { table: "report_orders", note: "paid location report orders (migrations/0024)", anonDenied: true, pending: "0024" },
   { table: "report_events", note: "history of each report order (migrations/0024)", anonDenied: true, pending: "0024" },
   { table: "report_funnel_daily", note: "daily counts for the report page (migrations/0024)", anonDenied: true, pending: "0024" },
@@ -206,6 +215,7 @@ const REST_COLUMNS = [
   { table: "profiles", column: "email", note: "co-broke invites, fb-leads, notify-dispatch (supabase/archive/phase3_broken_features.sql)" },
   { table: "notifications", column: "pushed_at", note: "phone alerts sender (migrations/0003)", pending: "0003" },
   { table: "crm_leads", column: "broker_id", note: "the broker who has a customer (migrations/0033)", pending: "0033" },
+  { table: "shared_listings", column: "code_no", note: "the short code of a property (migrations/0034)", pending: "0034" },
   { table: "shared_listings", column: "broker_id", note: "the broker who handles a listing (migrations/0033)", pending: "0033" },
   { table: "presell_units", column: "client_email", note: "a buyer finds their pre-selling unit by email (migrations/0025)", pending: "0025" },
 ];
@@ -238,6 +248,8 @@ const REST_RPCS = [
   { fn: "agent_message_to", note: "who answers a message from a page, server only (migrations/0032)", pending: "0032", body: { p_agent: "00000000-0000-0000-0000-000000000000" } },
   { fn: "lead_flow_state", note: "whose turn each customer is, staff only (migrations/0033)", pending: "0033", body: {} },
   { fn: "lead_flow_sweep", note: "the time limits, timer only (migrations/0033)", pending: "0033", body: {} },
+  { fn: "market_board", note: "what each post brought, staff only (migrations/0034)", pending: "0034", body: { p_days: 30 } },
+  { fn: "fb_in", note: "a message from Facebook, server only (migrations/0034)", pending: "0034", body: { p: {} } },
   { fn: "commission_move", note: "approve and pay a commission for the whole office (migrations/0027)", pending: "0027", body: { p_sale: "x", p_from: "pending", p_to: "approved", p_terms: {} } },
   { fn: "presell_unit_board", note: "pre-selling units without the buyers' names (migrations/0025)", pending: "0025" },
   { fn: "pms_books", note: "super-admin list of books (pms_v3_books.sql)" },
@@ -318,8 +330,8 @@ const KNOWN_VARS = new Map(Object.entries({
   GITHUB_DISPATCH_TOKEN: "report-order: GitHub token that may start the quick report job the moment a payment arrives; optional (without it the job runs every five minutes)",
   VAPID_PRIVATE_KEY: "listing-api: sends a phone alert as soon as a website lead is saved (same value as the repository secret); optional",
   VAPID_SUBJECT: "listing-api: contact address for the push services; optional",
-  META_VERIFY_TOKEN: "fb-leads: Meta webhook verify token",
-  META_PAGE_TOKEN: "fb-leads: Meta page access token (Graph API)",
+  META_VERIFY_TOKEN: "fb-leads: Meta webhook verify token (also needed for chats and comments)",
+  META_PAGE_TOKEN: "fb-leads, fb-page: Meta page access token (Graph API)",
   META_APP_SECRET: "fb-leads: Meta app secret (signature verification)",
   FB_LEADS_DEFAULT_BROKER_EMAIL: "fb-leads: default broker to auto-assign Facebook leads",
   RESEND_API_KEY: "notify-dispatch: Resend API key for email (only the \"email me this\" mode sends today)",
