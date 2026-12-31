@@ -439,6 +439,7 @@ create table if not exists public.fb_comments (
   error text not null default ''
 );
 create index if not exists fb_comments_post on public.fb_comments (post_id, psid);
+create index if not exists fb_comments_chat on public.fb_comments (chat_id);
 alter table public.fb_chats enable row level security;
 alter table public.fb_messages enable row level security;
 alter table public.fb_comments enable row level security;

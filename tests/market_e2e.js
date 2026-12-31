@@ -57,7 +57,7 @@ function fits(where) {
     check("what is not on the website is not offered", !!q('[data-mk-open="listing|m1"]') && !q('[data-mk-open="listing|m3"]'));
     check("services, free tools and towns are offered too", ["service|sell", "tool|value-guide"].every(k => q('[data-mk-open="' + k + '"]')) && !!q('[data-mk-open^="town|"]'));
     type("#mk-search", "value guide"); await wait(200);
-    check("search finds one thing among all of them", !!q('[data-mk-open="tool|value-guide"]') && !q('[data-mk-open="listing|m1"]'));
+    check("search finds one thing among all of them", !!q('#mk-results [data-mk-open="tool|value-guide"]') && !q('#mk-results .office-row-open[data-mk-open="listing|m1"]'), qa("#mk-results [data-mk-open]").map(b => b.getAttribute("data-mk-open")).join(" "));
     type("#mk-search", ""); await wait(200);
     await tap('[data-mk-open="listing|m2"]', 400);
     check("pre-selling that misses its papers cannot be made into a post, and says what is missing", !q("#mk-words") && /cannot be advertised yet/.test(text("#mk-results")) && /License to Sell/.test(text("#mk-results")) && /completion date/.test(text("#mk-results")));

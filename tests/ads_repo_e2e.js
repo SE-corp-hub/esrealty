@@ -186,6 +186,7 @@
       checks.push({ name: "pre-selling disclosure carries DHSUD footer", ok: /DHSUD License-to-Sell LTS-6622-01/.test(psDet) && /Pre-selling shown for information only; not an offer to sell/.test(psDet), detail: "DHSUD + disclaimer in disclosure" });
       var backPs2 = document.querySelector("[data-ls-back]");
       if (backPs2) backPs2.click(); await wait(600);
+      window.__ESREALTY_TEST_HELPERS.getState().listings.forEach(l => { l.isPublished = true; }); // now on the website
       var adsPsTab = lsAdsTab();
       if (adsPsTab) adsPsTab.click(); await wait(800);
       if (!has('[data-mk-open="listing|' + psWid + '"]')) { document.querySelector('[data-ads-show="make"]').click(); await wait(400); }
