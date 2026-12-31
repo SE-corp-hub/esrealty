@@ -45,7 +45,7 @@ function setup(mode) {
       return new Response(new Uint8Array([255, 216, 255, 1, 2, 3]), { status: 200, headers: { "Content-Type": "image/jpeg" } });
     }
     if (/\/agents$/.test(u.pathname)) return new Response(JSON.stringify({ data: [{ slug: "maria-santos" }, { slug: "Bad Slug" }], total: 2 }), { status: 200 });
-    if (/\/agents\/maria-santos$/.test(u.pathname)) return new Response(JSON.stringify({ data: AGENT }), { status: 200 });
+    if (/\/agents\/maria-santo[sz]$/.test(u.pathname)) return new Response(JSON.stringify({ data: AGENT }), { status: 200 });
     if (/\/agents\/[^/]+$/.test(u.pathname)) return new Response(JSON.stringify({ error: "Agent not found" }), { status: 404 });
     if (/\/listings\/L-77$/.test(u.pathname)) return new Response(JSON.stringify({ data: LISTING }), { status: 200 });
     if (/\/listings\/[^/]+$/.test(u.pathname)) return new Response(JSON.stringify({ error: "Listing not found" }), { status: 404 });
@@ -130,6 +130,8 @@ function setup(mode) {
   res = await worker.fetch(new Request("https://sea.example/agents/not-public"), s.env);
   body = await res.text();
   c("a page that is not public answers 410 Gone with noindex, still showing the site", res.status === 410 && body.includes('content="noindex"') && body.includes("js/app.min.js"));
+  res = await worker.fetch(new Request("https://sea.example/agents/maria-santoz"), s.env);
+  c("an address from before a name was corrected leads to the new one for good", res.status === 301 && res.headers.get("Location") === "/agents/maria-santos", res.status + " " + res.headers.get("Location"));
   s = setup("ok");
   res = await worker.fetch(new Request("https://sea.example/agents/Bad_Slug"), s.env);
   c("a malformed agent address goes to the asset server", s.assets.includes("/agents/Bad_Slug") && s.calls.length === 0);

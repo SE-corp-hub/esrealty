@@ -72,11 +72,12 @@ const loadTs = (p) => import("data:text/javascript;base64," + Buffer.from(stripT
 const OPEN_TOKEN = "a".repeat(64);
 const OPEN_HASH = crypto.createHash("sha256").update(OPEN_TOKEN).digest("hex");
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
-const PAGE = { agent_id: "agent-1", slug: "maria-santos", name: "Maria Santos", listings: [{ id: "L1", title: "Corner lot" }] };
+const PAGE = { agent_id: "agent-1", slug: "maria-santos", name: "Maria Santos", broker: { name: "Alfredo B. Reyes" },
+  listings: [{ id: "L1", title: "Corner lot", offer_type: "sale", barangay: "Sabang", city: "Lipa City" }, { id: "L2", title: "Townhouse", offer_type: "rent", city: "Malvar" }] };
 let agentRoutes, makeLimits; // loaded below
 function harness() {
   const calls = [], leads = [], pushed = [];
-  let firstToday = true, submitted = false;
+  let firstToday = true, submitted = false, handler = "agent-1";
   const admin = {
     rpc: async (name, args) => {
       calls.push(name + ":" + JSON.stringify(args));
@@ -84,6 +85,7 @@ function harness() {
       if (name === "consume_listing_inquiry_rate_limit") return { data: firstToday, error: null };
       if (name === "public_agent_count") return { data: 9, error: null };
       if (name === "public_agents") return { data: { total: 2, agents: [{ slug: "maria-santos" }, { slug: "beatriz-lim" }] }, error: null };
+      if (name === "agent_message_to") return { data: handler, error: null };
       if (name === "agent_check") return { data: args.p_q === "0012345" ? [{ slug: "maria-santos" }, { slug: "x" }, { slug: "y" }, { slug: "z" }] : [], error: null };
       if (name === "review_lookup") return { data: args.p_hash === OPEN_HASH ? { agent: "Maria Santos", open: true, status: "open" } : null, error: null };
       if (name === "review_submit") return { data: args.p_hash === OPEN_HASH && !submitted ? (submitted = true) : false, error: null };
@@ -94,7 +96,7 @@ function harness() {
       const q = {
         select: () => q, order: () => q, limit: () => q,
         eq: (col, val) => { const m = col.match(/^payload->>(.+)$/); filters.push((r) => (m ? r.payload[m[1]] : r[col]) === val); return q; },
-        maybeSingle: async () => ({ data: table === "profiles" ? { id: "admin-1" } : leads.find((r) => filters.every((f) => f(r))) || null, error: null }),
+        maybeSingle: async () => ({ data: table === "profiles" ? { id: "admin-1", full_name: "Alfredo Reyes" } : leads.find((r) => filters.every((f) => f(r))) || null, error: null }),
         insert: async (row) => { leads.push(row); return { error: null }; },
       };
       return q;
@@ -119,7 +121,7 @@ function harness() {
   const fns = agentRoutes({ ...deps, ...makeLimits(deps.sha256, HttpError) });
   const req = (url, body, headers) => ({ url: "https://x/api" + url, body: body && JSON.stringify(body), headers: { get: (k) => (headers || {})[k.toLowerCase()] || null } });
   const run = async (fn, ...args) => { try { return await fn(...args); } catch (e) { return { status: e.status || 500, body: { error: e.message } }; } };
-  return { fns, req, run, calls, leads, pushed, admin, setFirst: (v) => { firstToday = v; } };
+  return { fns, req, run, calls, leads, pushed, admin, setFirst: (v) => { firstToday = v; }, setHandler: (v) => { handler = v; } };
 }
 
 (async () => {
@@ -160,6 +162,35 @@ function harness() {
     h.setFirst(false);
     r = await h.run(h.fns.submitAgentInquiry, h.req("/agents/maria-santos/inquiries", msg, { "idempotency-key": "k2" }), "maria-santos", h.admin, "pepper");
     c("too many messages from one visitor answers 429", r.status === 429);
+
+    // A viewing: the day, the hour, and where the visitor is.
+    h = harness();
+    const dayFrom = (n) => new Date(Date.now() + 8 * 3600000 + n * 86400000).toISOString().slice(0, 10);
+    const send = (body, k) => h.run(h.fns.submitAgentInquiry, h.req("/agents/maria-santos/inquiries", { ...msg, ...body }, { "idempotency-key": k }), "maria-santos", h.admin, "pepper");
+    r = await send({ viewing: { date: dayFrom(2), time: "20:00", place: "Dubai", video: true } }, "v1");
+    const seen = h.leads[0] || { payload: {} }, event = (seen.payload.calendarEvents || [])[0] || {};
+    c("a viewing goes into the calendar of whoever answers, to be confirmed", r.status === 201 && event.type === "showing" && event.date === dayFrom(2) && event.time === "20:00" && event.title === "Video viewing to confirm: Corner lot" && event.location === "Sabang, Lipa City" && /Confirm it with them first\. They are in Dubai\./.test(event.notes), JSON.stringify(event));
+    c("and is written out in the lead's history", /Asked for .* at 8:00 PM, Philippine time, by video\. They are in Dubai/.test(seen.payload.activity[0].text), seen.payload.activity && seen.payload.activity[0].text);
+    c("the visitor gets the reference the office sees, and who will answer", /^AG-[0-9A-Z]{8}$/.test(r.body.ref) && r.body.ref === seen.ref && r.body.answered_by === "Maria Santos", JSON.stringify(r.body));
+    r = await send({ viewing: { date: dayFrom(2), time: "20:00" } }, "v1");
+    c("a resend answers with the same reference", r.status === 201 && h.leads.length === 1 && r.body.ref === seen.ref);
+    for (const [what, viewing] of [["yesterday", { date: dayFrom(-1), time: "10:00" }], ["five months ahead", { date: dayFrom(150), time: "10:00" }], ["31 February", { date: "2027-02-31", time: "10:00" }], ["3 AM", { date: dayFrom(2), time: "03:00" }], ["no hour", { date: dayFrom(2) }]]) {
+      r = await send({ viewing }, "bad" + what);
+      c("a viewing is refused for " + what, r.status === 400 && h.leads.length === 1, JSON.stringify(r));
+    }
+    r = await send({ want: "question", viewing: { date: dayFrom(2), time: "10:00" } }, "v2");
+    c("a question puts nothing in the calendar", r.status === 201 && !h.leads[1].payload.calendarEvents);
+    r = await send({ listing_id: "L2" }, "v3");
+    c("someone asking about a rental is saved as a renter, and a sale as a buyer", r.status === 201 && h.leads[2].payload.type === "renter" && seen.payload.type === "buyer", h.leads[2] && h.leads[2].payload.type);
+
+    // The owner's rule: a question about a listing goes to the broker who handles it.
+    h = harness(); h.setHandler("broker-9");
+    r = await send({}, "b1");
+    c("a message about a listing goes to the broker who handles it", r.status === 201 && h.leads[0].assigned_to_id === "broker-9" && h.leads[0].assigned_to === "Alfredo Reyes" && h.leads[0].payload.agentPageId === "agent-1", JSON.stringify(h.leads[0]));
+    c("the visitor reads the broker's name as the page writes it", r.body.answered_by === "Alfredo B. Reyes", JSON.stringify(r.body));
+    c("both are alerted, and the agent hears no client details", h.pushed.join() === "agent-1,broker-9" && h.calls.some((x) => x.startsWith("notify_user") && /A client asked about Corner lot/.test(x) && !/Ana Cruz|222 3333/.test(x)), h.pushed.join() + " " + h.calls.join(" | "));
+    r = await send({ listing_id: "" }, "b2");
+    c("a message about no listing stays with the person whose page it is", r.status === 201 && h.leads[1].assigned_to_id === "agent-1" && r.body.answered_by === "Maria Santos");
 
     // Phase 2: the directory.
     h = harness();
