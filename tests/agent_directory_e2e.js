@@ -84,7 +84,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     const viber = first.querySelector("[data-agd-viber]");
     chk("a card has a Viber button when the agent published a Viber number, and only then", !!viber && /^viber:\/\/chat\?number=%2B639171234567$/.test(viber.getAttribute("href")) && !qa(".agd-card")[1].querySelector("[data-agd-viber]"));
     document.addEventListener("click", e => { if (e.target.closest && e.target.closest("[data-agd-viber]")) e.preventDefault(); }, { capture: true, once: true });
-    viber.click(); await wait(300);
+    viber.click(); await until(() => sent.some(s => s.kind === "tap"));
     chk("a Viber tap from the directory is counted for that agent", sent.some(s => s.kind === "tap" && /maria-santos-dela-cruz\/taps$/.test(s.url) && s.body.kind === "viber"));
     chk("an agent with 36 months of records shows deals in 3 years", /14\s*deals in 3 years/.test(qa(".agd-card")[4].textContent));
     chk("every card links to the agent's website", qa(".agd-card").every(c => c.querySelector('a.agd-go[href^="#/agents/"]')) && /View website: Maria Santos Dela Cruz/.test(first.querySelector(".agd-go").textContent));

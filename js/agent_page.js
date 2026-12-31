@@ -69,7 +69,7 @@
     },
     fil: {
       listings: "Mga listing", viewings: "Viewing", deals: "Mga bentahan", reviews: "Mga review", language: "Wika", page: "Sa pahinang ito", share: "Ibahagi", copied: "Nakopya ang link", notCopied: "Kopyahin ang address sa itaas ng browser mo",
-      book: "Magplano ng viewing", call: "Tawagan", withUs: "kasama ang SEA ESTATES", inTowns: " sa {t}, Batangas",
+      book: "Magplano ng viewing", call: "Tawagan", withUs: "sa SEA ESTATES", inTowns: " sa {t}, Batangas",
       checked: "Sinuri ang lisensya", how: "Tingnan kung paano sinuri", verified: "Beripikadong ahente", verifiedHow: "Sinuri ang lisensya, ID at telepono", pending: "Hinihintay ang pagsuri", pendingHow: "Itinatala ito ng opisina bago mailathala ang pahina",
       no: "Blg. {x}", until: "May bisa hanggang {x}", broker: "Supervising broker", active: ["aktibong listing", "aktibong listing"], onSite: "Sa SEA ESTATES", deal: ["bentahan", "bentahan"], closedSince: "Natapos mula {x}", closed3y: "Natapos sa nakaraang 3 taon",
       replies: "Sumasagot {x}", usual: "Karaniwang unang sagot, huling 90 araw", clientReview: ["review ng kliyente", "review ng mga kliyente"], fromDeals: "Mula sa mga natapos na bentahan",
@@ -222,8 +222,10 @@
   }
 
   // The name is the page's headline, so its size follows its longest word and how many words it has.
+  // An initial stays with the name before it, so "B." never gets a line of its own.
+  function wholeName(name) { return String(name || "").trim().replace(/\s+(\S{1,3}\.)(?=\s)/g, "\u00a0$1"); }
   function nameStyle(name) {
-    var words = String(name || "").split(/[\s-]+/).filter(Boolean);
+    var words = wholeName(name).split(/[ -]+/).filter(Boolean);
     var long = Math.max.apply(null, words.map(function (x) { return x.length; }).concat([4]));
     return "--len:" + Math.min(26, long) + ";--words:" + Math.min(6, Math.max(2, words.length));
   }
@@ -236,7 +238,7 @@
         (photo ? '<img class="ag-hero-face" src="' + esc(photo) + '" alt="' + w("photoOf", { x: esc(p.name) }) + '">' : "");
     var links = contactList(p, w).slice(0, 2);
     return '<section class="ag-hero ' + (cover ? "ag-hero-cover" : photo ? "ag-hero-land" : "ag-hero-land ag-hero-bare") + '">' + view +
-      '<div class="ag-hello"><h1 style="' + nameStyle(p.name) + '">' + esc(p.name) + "</h1>" +
+      '<div class="ag-hello"><h1 style="' + nameStyle(p.name) + '">' + esc(wholeName(p.name)) + "</h1>" +
       '<p class="ag-role">' + esc(w.role(p.role_label)) + (towns.length ? w("inTowns", { t: esc(w.join(towns.slice(0, 2))) }) : "") + "</p>" +
       (p.pitch ? '<p class="ag-pitch">' + esc(p.pitch) + "</p>" : "") +
       '<div class="ag-actions"><button type="button" class="ag-btn ag-btn-primary" data-ag-jump="ag-contact">' + w("book") + "</button>" + links.join("") + "</div></div>" + strip(p, w) + "</section>";

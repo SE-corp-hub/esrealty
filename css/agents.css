@@ -50,7 +50,7 @@ body.has-office-bar .sf-site.ag { --bar: 56px; }
 .ag-mark { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 10px; background: var(--act); color: #fff; font: 650 16px/1 var(--disp); }
 .ag-brand b { display: block; font: 650 17px/1.2 var(--disp); letter-spacing: -.005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sf-site.ag .ag-brand > span:last-child { display: block; }
-.sf-site.ag .ag-brand a { display: flex; align-items: center; width: max-content; min-height: 44px; margin: -11px 0 -13px; padding: 0; font-size: 15px; line-height: 1.35; color: var(--soft); text-decoration: none; white-space: nowrap; }
+.sf-site.ag .ag-brand a { display: block; width: fit-content; max-width: 100%; min-height: 44px; margin: -11px 0 -13px; padding: 12px 0; overflow: hidden; text-overflow: ellipsis; font-size: 15px; line-height: 1.35; color: var(--soft); text-decoration: none; white-space: nowrap; }
 .sf-site.ag .ag-brand a:hover { color: var(--ink); text-decoration: underline; }
 .ag-head nav { display: flex; gap: 2px; }
 .ag-head nav button { min-height: 44px; padding: 0 13px; border: 0; border-radius: 10px; background: none; font-weight: 500; white-space: nowrap; cursor: pointer; }
@@ -478,8 +478,8 @@ button.al-pin { pointer-events: auto; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   .sf-site.ag :is(*, *::before, *::after), .sf-site .agd :is(*, *::before, *::after) { animation: none !important; transition: none !important; }
 }
-/* The narrowest phones. */
+/* Small phones: the name comes before the initials. */
+@media (max-width: 400px) { .ag:not(.ag-still) .ag-mark { display: none; } }
 @media (max-width: 350px) {
-  .ag:not(.ag-still) .ag-mark { display: none; }
   .sf-site.ag .ag-phonebar .ag-btn { padding: 0 10px; white-space: nowrap; }
 }
