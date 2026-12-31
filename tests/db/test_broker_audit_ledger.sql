@@ -16,8 +16,9 @@ grant all on results to authenticated, anon;
 
 -- ===== Broker team access follows the broker's current role (C4) =====
 update public.profiles set broker = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' where id = '11111111-1111-1111-1111-111111111111';
-insert into public.crm_leads (id, name, created_by) values ('lead-t1', 'Team Lead', '11111111-1111-1111-1111-111111111111');
 set local role authenticated;
+select pg_temp.as_user('11111111-1111-1111-1111-111111111111', 'agent@x.ph');
+insert into public.crm_leads (id, name, created_by) values ('lead-t1', 'Team Lead', '11111111-1111-1111-1111-111111111111');
 select pg_temp.as_user('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'brokera@x.ph');
 insert into results select 'approved broker: sees their agent''s lead', (select count(*) from public.crm_leads where id = 'lead-t1') = 1, '';
 insert into results select 'approved broker: can list the team', (select count(*) from public.broker_team()) = 1, '';
@@ -88,7 +89,8 @@ insert into public.crm_leads (id, name, payload, created_by) values ('lead-a1', 
 insert into results select 'logged: lead created', (select count(*) from public.audit_events where event_type = 'lead_created' and entity_id = 'lead-a1' and owner_id = '11111111-1111-1111-1111-111111111111') = 1, '';
 update public.crm_leads set payload = '{"status":"contacted","source":"manual"}' where id = 'lead-a1';
 insert into results select 'logged: lead status, with old and new', (select count(*) from public.audit_events where event_type = 'lead_status' and entity_id = 'lead-a1' and detail ->> 'from' = 'new' and detail ->> 'to' = 'contacted') = 1, '';
-update public.crm_leads set assigned_to_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' where id = 'lead-a1';
+-- Who has a customer changes through the functions of 0033 only: an agent gives one to their broker.
+select public.lead_return('lead-a1', 'busy');
 insert into results select 'logged: lead assigned', (select count(*) from public.audit_events where event_type = 'lead_assigned' and entity_id = 'lead-a1' and detail ->> 'to' = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') = 1, '';
 update public.crm_leads set name = 'Renamed Lead' where id = 'lead-a1';
 insert into results select 'not logged: a plain edit', (select count(*) from public.audit_events where entity_id = 'lead-a1') = 3, (select count(*) from public.audit_events where entity_id = 'lead-a1')::text;

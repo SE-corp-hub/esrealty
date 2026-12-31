@@ -242,8 +242,8 @@ insert into public.crm_leads (id, ref, name, payload, created_by) values
   ('pf-vg2', 'V2', 'Value Guide Malvar', '{"status":"new","phone":"0911 000 0002","fullReport":{"inputs":{"municipality":"MALVAR"}}}', '77777777-7777-7777-7777-777777777777');
 insert into public.crm_leads (id, ref, name, payload, created_by, assigned_to_id, assigned_to) values
   ('pf-vg3', 'V3', 'From an agent page', '{"status":"new","phone":"0911 000 0003","fullReport":{"inputs":{"municipality":"LIPA CITY"}}}', '77777777-7777-7777-7777-777777777777', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'Beatriz Lim');
-insert into results select 'a Value Guide lead for a town with a rule goes to that town''s agent',
-  (select assigned_to_id = '11111111-1111-1111-1111-111111111111' and payload::text like '%town rule%' from public.crm_leads where id = 'pf-vg1'), (select payload::text from public.crm_leads where id = 'pf-vg1');
+insert into results select 'a Value Guide lead for a town with a rule goes to the broker of that town''s agent, who is offered first (0033)',
+  (select assigned_to_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and first_choice = '11111111-1111-1111-1111-111111111111' and payload::text like '%town rule%' from public.crm_leads where id = 'pf-vg1'), (select payload::text from public.crm_leads where id = 'pf-vg1');
 insert into results select 'a town without a rule falls back to the brokers taking turns',
   (select assigned_to_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and payload::text like '%in turn%' from public.crm_leads where id = 'pf-vg2'), '';
 insert into results select 'a lead sent from an agent''s page stays with that agent', (select assigned_to_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' from public.crm_leads where id = 'pf-vg3'), '';
@@ -252,8 +252,8 @@ insert into public.crm_leads (id, ref, name, payload, created_by) values
   ('pf-vg4', 'V4', 'Broker consultation Lipa', '{"status":"new","phone":"0911 000 0004","channel":"broker-consultation","fullReport":{"inputs":{"municipality":"LIPA CITY"}}}', '77777777-7777-7777-7777-777777777777'),
   ('pf-vg5', 'V5', 'Not a Value Guide lead', '{"status":"new","phone":"0911 000 0005","town":"Lipa City"}', '77777777-7777-7777-7777-777777777777');
 insert into results select 'a broker consultation never goes to a salesperson by town rule',
-  (select assigned_to_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and payload::text like '%in turn%' from public.crm_leads where id = 'pf-vg4'), (select payload::text from public.crm_leads where id = 'pf-vg4');
-insert into results select 'town rules apply only to Value Guide requests', (select payload::text like '%in turn%' from public.crm_leads where id = 'pf-vg5'), '';
+  (select assigned_to_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and first_choice is null from public.crm_leads where id = 'pf-vg4'), (select payload::text from public.crm_leads where id = 'pf-vg4');
+insert into results select 'any other form that knows the town follows the town rule too (0033)', (select payload::text like '%town rule%' from public.crm_leads where id = 'pf-vg5'), '';
 
 select case when ok then 'PASS ' else 'FAIL ' end || name || case when ok then '' else ' :: ' || coalesce(detail, '') end from results;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' from results;

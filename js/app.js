@@ -897,6 +897,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     if (navAllowed("pms")) jobs.rentals = loadRentals;
     if (navAllowed("bookings") || roleIs("owner")) jobs.bookings = bookings.load;
     if (navAllowed("sites")) jobs.sites = sites.load;
+    if (officeStaff()) jobs.flow = flow.load;
     if (navAllowed("admin") || navAllowed("listings")) jobs.ads = loadCloudAds;
     if (navAllowed("playbook")) jobs.scripts = loadCloudPlaybooks;
     if (navAllowed("portfolio")) jobs.investments = pfLoadFromCloud;
@@ -1908,6 +1909,8 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
         if (!row.read_at) notifUnreadTotal += 1;
         notifUpdateChrome();
         toastHtml("<b>" + esc(row.title || "Notification") + "</b>", "info");
+        // A customer came in or moved: the list on screen shows it without a reload.
+        if (["leads", "team", "brokers"].indexOf(row.link_view) >= 0 && !pageInUse()) loadMyRecords(["leads", "flow"]);
         const pnl = document.getElementById("notif-panel");
         if (pnl && !pnl.classList.contains("hidden")) renderNotifPanel();
       })
@@ -1975,7 +1978,9 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       if (lk[0] === "admin" && lk[1] && navAllowed("admin") && adminTabAllowed(lk[1])) { state.adminTab = lk[1]; navigate("admin"); }
       else if (lk[0] === "website" && lk[1] === "team") { if (navAllowed("sites")) { sites.again(); openSites(""); } }
       else if (lk[0] === "users" && lk[1] === "reviews") { if (canManageUsers()) { reviewsLoaded = false; state.usersTab = "reviews"; navigate("users"); } }
+      else if (info.link === "today") navigate("dashboard");
       else if (info.link && navAllowed(info.link)) {
+        if (["leads", "listings", "team", "brokers"].indexOf(info.link) >= 0) loadMyRecords(["leads", "listings", "flow"].filter(j => records.ok[j] || records.failed.indexOf(j) >= 0));
         if (info.link === "website" && !siteDirty) siteData = null; // something about the page changed: read it again
         if (info.link === "users") { remoteProfilesLoaded = false; state.usersTab = "all"; state.personPick = null; }
         navigate(info.link);
@@ -3100,6 +3105,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     if (currentUser && was !== showPublicLink()) render();
   });
 
+  let flowDemoOf = null;
   function render(opts) {
     opts = opts || {};
     if (currentUser && state && !navAllowed(state.view)) state.view = firstAllowedView();
@@ -3124,13 +3130,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       if (window.ESREALTY_STOREFRONT) {
         window.ESREALTY_STOREFRONT.mount({
           host: $("#content"),
-          openAuth: mode => {
-            showAuth();
-            const tab = $(mode === "signup" || mode === "signup-agent" ? "#auth-tab-register" : "#auth-tab-login");
-            if (tab) tab.click();
-            // "Join as an agent" (agent directory): sign-up with the agent role already chosen.
-            if (mode === "signup-agent") { const r = $("#auth-request-role"); if (r) { r.value = "agent"; r.dispatchEvent(new Event("change")); } }
-          }
+          openAuth: openAuthForm
         });
       }
       return;
@@ -3140,6 +3140,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     if (main) main.classList.remove("public-main");
     hideAuth();
     $("#topbar-title").textContent = "SEA ESTATES";
+    if (currentUser.demo && officeStaff() && flowDemoOf !== flowDemo()) { flowDemoOf = flowDemo(); flow.load().then(() => render({ keepScroll: true })); }
     drawOffice();
     const languageToggle = $("#language-toggle");
     if (languageToggle) { languageToggle.textContent = lang === "fil" ? "FIL" : "EN"; languageToggle.title = lang === "fil" ? "Switch to English" : "Lumipat sa Filipino"; }
@@ -3153,6 +3154,8 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     map["site-contact"] = renderSiteContactPage;
     map.bookings = bookings.render;
     map.sites = sites.render;
+    map.brokers = flow.renderBrokers;
+    map.team = flow.renderTeam;
     content.innerHTML = recordsMissing() || (map[state.view] ? map[state.view]() : "");
     officeHeading();
     showOfficeGroups();
@@ -3642,7 +3645,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
   function officeStaff() { return OFFICE.ROLES.indexOf(userRole()) >= 0; }
   function officeOn() { return !!currentUser && !showPublicLink(); }
   /* Only brokers and agents have a public page of their own. */
-  function officeMay(part) { return navAllowed(part.view) && (part.view !== "admin" || adminTabAllowed(part.tabs[0])) && (part.view !== "website" || roleIs("broker") || roleIs("agent")); }
+  function officeMay(part) { return navAllowed(part.view) && (part.view !== "admin" || adminTabAllowed(part.tabs[0])) && (part.view !== "website" || roleIs("broker") || roleIs("agent")) && (part.view !== "team" || roleIs("broker")) && (part.view !== "brokers" || roleIs("super-admin")); }
   function officePaint() { return OFFICE.painter({ esc: esc, icon: icon, lang: lang }); }
   function officeDaysTo(day) { const n = followUpDays(String(day || "").slice(0, 10)); return n == null ? 0 : n; }
   function officeAge(iso) { const t = new Date(iso || Date.now()); t.setHours(0, 0, 0, 0); const n = new Date(); n.setHours(0, 0, 0, 0); return Math.max(0, Math.round((n - t) / 86400000)) || 0; }
@@ -3674,18 +3677,22 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     }
     if (adminTabAllowed("compliance")) input.permits = complianceDue().filter(r => (currentUser && currentUser.demo) || !/^cmp-seed-/.test(String(r.id))).map(r => ({ name: r.name || complianceTypeLabel(r.type), holder: r.holder || "", days: complianceStatusOf(r).days }));
     if (navAllowed("leads")) {
-      const leads = leadScope(), today = calendarDateKey(new Date());
+      // A customer who is with somebody else is that person's work: the office sees only what needs the office.
+      const leads = leadScope().filter(flow.own), today = calendarDateKey(new Date());
       input.follow = leads.filter(l => { const s = leadFollowupState(l); return s && s.due; }).map(l => ({ id: l.id, name: name(l), detail: officeLeadDetail(l), days: officeDaysTo(l.nextFollowUp), phone: l.phone ? phNormalizeMobile(l.phone) : "" }));
-      input.fresh = leads.filter(l => l.status === "new").map(l => ({ id: l.id, name: name(l), detail: officeLeadDetail(l), age: officeAge(l.createdAt), phone: l.phone ? phNormalizeMobile(l.phone) : "", unassigned: !roleIs("agent") && !l.assignedTo && !l.assignedToId }));
-      input.viewings = leadCalendarEvents().filter(ev => ev.date === today && (!ev.status || ev.status === "scheduled")).map(ev => ({ title: calendarType(ev.type)[1], name: ev.leadName, place: ev.location || "", time: ev.time ? new Date(ev.date + "T" + ev.time).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" }) : "", sort: parseInt(String(ev.time || "").replace(":", ""), 10) || 0, leadId: ev.leadId }));
+      input.fresh = leads.filter(l => l.status === "new" && !flow.where(l)).map(l => ({ id: l.id, name: name(l), detail: officeLeadDetail(l), age: officeAge(l.createdAt), phone: l.phone ? phNormalizeMobile(l.phone) : "", unassigned: !roleIs("agent") && !l.assignedTo && !l.assignedToId }));
+      input.viewings = leadCalendarEvents().filter(ev => ev.date === today && (!ev.status || ev.status === "scheduled") && leads.some(l => l.id === ev.leadId)).map(ev => ({ title: calendarType(ev.type)[1], name: ev.leadName, place: ev.location || "", time: ev.time ? new Date(ev.date + "T" + ev.time).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" }) : "", sort: parseInt(String(ev.time || "").replace(":", ""), 10) || 0, leadId: ev.leadId }));
     }
     input.inquiries = officeInquiries().map(x => ({ name: x.full_name || "a visitor", about: inquiryTitle(x), age: officeAge(x.created_at), phone: x.phone ? phNormalizeMobile(x.phone) : "" }));
-    if (canManageUsers()) input.accounts = remoteProfiles.filter(p => p.registration_status === "pending").map(p => ({ name: p.full_name || p.email, role: p.requested_role ? roleLabel(p.requested_role).replace(/\s*\(.*\)/, "").toLowerCase() : "" }));
+    if (canManageUsers()) input.accounts = remoteProfiles.filter(p => p.registration_status === "pending" && !waitsForBroker(p.id)).map(p => ({ name: p.full_name || p.email, role: p.requested_role ? roleLabel(p.requested_role).replace(/\s*\(.*\)/, "").toLowerCase() : "" }));
     if (can("payout.approve")) input.payouts = closedTransactions().map(t => ({ t: t, p: comPayout(t) })).filter(x => x.p.status !== "paid").map(x => ({ title: x.t.title || x.t.ref || "a sale", approved: x.p.status === "approved" }));
     if (navAllowed("sites")) input.sites = sites.tasks();
+    input.flow = flow.tasks();
     if (adminTabAllowed("cobroke") && currentUser && !currentUser.demo) input.shares = (state.cobrokeAgreements || []).filter(cbWaitsForMe).map(r => ({ from: cbPartnerName(r.listing_broker_id, ""), title: cbListingTitle(r.listing_id) }));
     return OFFICE.tasks(input);
   }
+  // An agent who named their broker is that broker's to let in. After two days without an answer the office is asked.
+  function waitsForBroker(id) { const a = (flow.state().asks || {})[id]; return !!a && !a.answered && Date.now() - new Date(a.asked_at).getTime() < 2 * 86400000; }
   function officeOrderPlace(o) { const p = o.place || {}; return typeof p === "string" ? p : [p.barangay, p.town, p.province].filter((x, i, all) => x && all.indexOf(x) === i).join(", "); }
   /* What the board on Today and the Results page draw from (js/office_board.js): plain rows, only what this
    * person may see. Dates are local days. */
@@ -3756,6 +3763,9 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
    * Closing is kept on the device for that account and role; My account brings the card back. */
   const HOWTO = {
     "super-admin": ["How this works, in three steps", [["Start with Today", "It lists what is late, what to do today and what is coming. Open the first one."], ["Add what comes in", "The Add button on top takes a lead, a listing, a sale or a rent payment."], ["Let people in", "Anyone who asks for an account waits in Office, People, until you say yes.", "page|people", "Open People"]]],
+    // Once customers go to the brokers by themselves (js/office_flow.js).
+    "super-admin flow": ["How this works, in three steps", [["Start with Today", "Customers go to your brokers by themselves. Today lists who waits for you and which broker is too slow."], ["Watch your brokers", "See who calls first, who is late and what each one sold.", "page|brokers", "Open Brokers"], ["Let brokers in", "A new broker waits in Office, People. Give each listing a broker, so questions find their way.", "page|people", "Open People"]]],
+    "broker flow": ["How this works, in three steps", [["Accept your customers", "A question about your listings comes to you right away. Accept, then call or give them to an agent."], ["Lead your team", "Let your agents in, publish their listings and see who still has to call.", "page|team", "Open My team"], ["Make your public page", "Visitors read about you and message you there. It takes about ten minutes.", "page|website", "Open My page"]]],
     broker: ["How this works, in three steps", [["Start with Today", "It lists what is late, what to do today and what is coming. Open the first one."], ["Add what comes in", "The Add button on top takes a lead, a listing, a sale or a rent payment."], ["Make your public page", "Visitors read about you and message you there. It takes about ten minutes.", "page|website", "Open My page"]]],
     agent: ["How this works, in three steps", [["Start with Today", "It lists who to call and what is late. Open the first one."], ["Work your leads", "Call, write what was said and set the next follow-up. Each lead shows its next step.", "page|leads", "Open Leads"], ["Make your public page", "Visitors read about you and message you there. It takes about ten minutes.", "page|website", "Open My page"]]],
     buyer: ["How this works, in three steps", [["Look at homes and lots", "Pick a town and a price that fit you.", "page|listings", "See homes and lots"], ["Save the ones you like", "Press Save to my list on a home. It stays here."], ["Ask about one", "Press Ask about it on a home. Our office answers by phone or email, and the answer shows here."]]],
@@ -3763,12 +3773,13 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     owner: ["How this page works", [["See your money first", "The first boxes show what came in this month and what is late."], ["See each tenant", "Your tenants shows who is paid up and who owes, and until when the lease runs."], ["Keep a copy", "Monthly statement gives you one page to print or save for your records."]]],
     tenant: ["How this page works", [["See what you owe", "The first box shows the amount and the day it is due."], ["Send your receipt", "After you pay, press I paid, send the receipt. The office checks it and confirms."], ["Ask for a repair", "Press Ask for a repair and say what is broken. You see here when it is being fixed."]]]
   };
+  function howtoSteps() { return (flow.on() && HOWTO[userRole() + " flow"]) || HOWTO[userRole()] || null; }
   function howtoKey() { return "esrealty_howto_" + String((currentUser && (currentUser.id || currentUser.email)) || "") + "_" + userRole(); }
   function howtoHidden() { try { return localStorage.getItem(howtoKey()) === "1"; } catch (e) { return false; } }
   function howtoSet(hidden) { try { if (hidden) localStorage.setItem(howtoKey(), "1"); else localStorage.removeItem(howtoKey()); } catch (e) { /* private window: the card just stays */ } }
   /* folded: one line that opens, for Today, where the first thing to do must stay on the first screen. */
   function howtoCard(folded) {
-    const g = currentUser ? HOWTO[userRole()] : null;
+    const g = currentUser ? howtoSteps() : null;
     if (!g || howtoHidden()) return "";
     const steps = "<ol>" + g[1].map((x, i) => "<li><i aria-hidden=\"true\">" + (i + 1) + "</i><div><b>" + esc(x[0]) + "</b><span>" + esc(x[1]) + "</span>" + (x[2] ? '<button type="button" class="office-more" data-office-open="' + esc(x[2]) + '">' + esc(x[3]) + "</button>" : "") + "</div></li>").join("") + "</ol>";
     const hide = '<button type="button" class="btn btn-ghost" data-howto-close>Got it, hide this</button>';
@@ -3863,7 +3874,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     if (at >= 0) officeGo("website:" + at, () => { state.sitesShow = id ? "all" : ""; state.sitePick = id || null; });
   }
   /* Opens one record or page: "site|agent id", "lead|id", "listing|id", "sale|id", "rentals|tab|filter",
-   * "rentalfind|tab|words", "bookings|part|id", "people|tab|words", "unit|project|id", "page|id". */
+   * "rentalfind|tab|words", "bookings|part|id", "people|tab|words", "unit|project|id", "flow|what", "page|id". */
   function officeOpen(spec) {
     const b = String(spec).split("|"), kind = b[0], id = b[1];
     const home = { payments: "rent", leases: "homes", tenants: "homes", properties: "homes", units: "homes", maintenance: "repairs" };
@@ -3874,6 +3885,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     else if (kind === "unit") officeGo("presell", () => { state.psProjectId = id; state.psUnitId = b[2] || ""; state.psQuery = ""; state.psStatusFilter = ""; });
     else if (kind === "sale") officeGo("sales", () => { state.txDetail = id; });
     else if (kind === "site") openSites(id);
+    else if (kind === "flow") flow.open(id);
     else if (kind === "rentals") officeGo("rentals", () => rentals(id, b[2] || "", ""));
     else if (kind === "rentalfind") officeGo("rentals", () => rentals(id, "", b.slice(2).join("|")));
     else if (kind === "bookings") officeGo("bookings", () => bookings.go(id, b[2]));
@@ -4088,8 +4100,17 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     m.className = "auth-msg show " + (type === "ok" ? "ok" : "err");
   }
   function hideFormMsg() { const m = $("#auth-form-msg"); m.innerHTML = ""; m.className = "auth-msg"; }
+  /* The link a broker sends to their agents: esrealty…/?join=<code>. */
+  function joinWanted() { try { const c = new URLSearchParams(location.search || "").get("join") || ""; return /^[a-z0-9]{6,20}$/i.test(c) ? c : ""; } catch (e) { return ""; } }
+  function openAuthForm(mode) {
+    showAuth();
+    const tab = $(mode === "signup" || mode === "signup-agent" ? "#auth-tab-register" : "#auth-tab-login");
+    if (tab) tab.click();
+    // "Join as an agent" (agent directory, the link of a broker): sign-up with the agent role already chosen.
+    if (mode === "signup-agent") { const r = $("#auth-request-role"); if (r) { r.value = "agent"; r.dispatchEvent(new Event("change")); } }
+  }
   function bindAuth() {
-    let mode = "signin";
+    let mode = "signin", asked = "";
     const title = $("#auth-title"), sub = $("#auth-submit"), nameField = $("#auth-name-field");
     const emailError = () => { const v = $("#auth-email").value.trim(); if (!v) return "Type your email."; return EMAIL_RE.test(v) ? "" : "This email is not complete. It should look like ana@example.com."; };
     const passError = () => { const v = $("#auth-pass").value; if (!v) return "Type your password."; if (mode === "signup" && v.length < 8) return "Use at least 8 letters or numbers."; return ""; };
@@ -4101,9 +4122,31 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       const r = licenceRole();
       $("#auth-prc-field").style.display = r === "broker" || r === "agent" ? "" : "none";
       $("#auth-broker-field").style.display = r === "agent" ? "" : "none";
+      if (r === "agent") askBrokers();
     };
     const prcError = () => { const r = licenceRole(); return (r === "broker" || r === "agent") && $("#auth-prc").value.trim().length < 3 ? "Type your PRC licence or accreditation number." : ""; };
-    const brokerError = () => (licenceRole() === "agent" && $("#auth-broker").value.trim().length < 3 ? "Type the name of the broker you work under." : "");
+    // The brokers who can take them in, by name. Their own broker then lets them in. Without the list (before migration
+    // 0033, or none yet) they type the name and the office decides.
+    const joinCode = joinWanted(), pick = $("#auth-broker-pick");
+    let brokersAsked = false;
+    const typedBroker = () => pick.hidden || pick.value === "other";
+    const showBrokerBox = () => { $("#auth-broker").hidden = !typedBroker(); };
+    const askBrokers = async () => {
+      if (brokersAsked || !SB) return;
+      brokersAsked = true;
+      try {
+        let got = await SB.rpc("brokers_to_join", { p_code: joinCode });
+        if (!got.error && joinCode && !(got.data || []).length) got = await SB.rpc("brokers_to_join", { p_code: null }); // an old link
+        const list = got.error ? [] : got.data || [];
+        if (!list.length) return;
+        pick.innerHTML = (list.length === 1 && joinCode ? "" : '<option value="">Choose your broker</option>') + list.map(b => '<option value="' + esc(b.id) + '">' + esc(b.name) + "</option>").join("") + '<option value="other">My broker is not in this list</option>';
+        pick.hidden = false; showBrokerBox();
+        document.querySelector('label[for="auth-broker"]').setAttribute("for", "auth-broker-pick");
+      } catch (e) { brokersAsked = false; }
+    };
+    pick.addEventListener("change", () => { showBrokerBox(); clearFieldErr("auth-err-broker"); });
+    const brokerError = () => (licenceRole() !== "agent" ? "" : !pick.hidden && !pick.value ? "Choose the broker you work under." : typedBroker() && $("#auth-broker").value.trim().length < 3 ? "Type the name of the broker you work under." : "");
+    const brokerWanted = () => typedBroker() ? { requested_broker: $("#auth-broker").value.trim().slice(0, 120) } : { requested_broker: pick.options[pick.selectedIndex].text.slice(0, 120), requested_broker_id: pick.value };
     let waitTimer = 0;
     const submitWords = () => mode === "forgot" ? "Ask for a new password" : mode === "signup" ? "Create my account" : "Sign in";
     const setMode = m => {
@@ -4188,7 +4231,8 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
         let auth;
         if (mode === "signup") {
           const licence = requestedRole === "broker" || requestedRole === "agent"
-            ? { requested_prc: $("#auth-prc").value.trim().slice(0, 40), requested_broker: requestedRole === "agent" ? $("#auth-broker").value.trim().slice(0, 120) : "" } : {};
+            ? Object.assign({ requested_prc: $("#auth-prc").value.trim().slice(0, 40) }, requestedRole === "agent" ? brokerWanted() : { requested_broker: "" }) : {};
+          asked = licence.requested_broker_id ? licence.requested_broker : "";
           auth = await withTimeout(SB.auth.signUp({ email, password: pass, options: { data: Object.assign({ full_name: name, requested_role: requestedRole }, licence) } }), 20000);
           if (auth.error) throw auth.error;
           if (!auth.data.session) {
@@ -4196,7 +4240,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
             $("#auth-pass").value = "";
             $("#auth-confirm").value = "";
             setMode("signin");
-            showFormMsg("Your account is made. Open the email we sent to <b>" + esc(email) + "</b> and press the link in it. Our office then looks at your account and lets you in.", "ok");
+            showFormMsg("Your account is made. Open the email we sent to <b>" + esc(email) + "</b> and press the link in it. " + (asked ? esc(asked) + " then sees your name and lets you in." : "Our office then looks at your account and lets you in."), "ok");
             $("#auth-email").focus();
             return;
           }
@@ -4260,7 +4304,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
           // Right after signing up this is good news, not a mistake.
           const fresh = mode === "signup";
           if (fresh) { $("#auth-pass").value = ""; $("#auth-confirm").value = ""; setMode("signin"); }
-          showFormMsg(fresh ? "Your account is made. Our office looks at it first. Once they let you in, you can sign in here with <b>" + esc(email) + "</b> and your password." : "Our office has not let you in yet. If it is urgent, please call or email us.", fresh ? "ok" : "err");
+          showFormMsg(fresh ? "Your account is made. " + (asked ? esc(asked) + " sees your name now. Tell them you are in the list." : "Our office looks at it first.") + " Once they let you in, you can sign in here with <b>" + esc(email) + "</b> and your password." : "Nobody has let you in yet. If you work under a broker, ask them. Otherwise call or email our office.", fresh ? "ok" : "err");
         } else if (/rejected/.test(low)) {
           showFormMsg("This account cannot sign in. Please call or email the office.", "err");
         } else if (/rate limit|too many|throttled/i.test(low)) {
@@ -4429,6 +4473,7 @@ document.addEventListener("change", e => {
         e.preventDefault(); e.stopPropagation();
         const a = act.getAttribute("data-bulk-act"), ids = (window._lsBulkSel || []).slice();
         if (a === "clear") { window._lsBulkSel = []; lsPicking = false; scopedRender("#ls-results", lsResultsHTML()); splitDrawn("#ls-results", "listings"); }
+        else if (ids.length && a === "broker") flow.handle(ids).then(done => { if (done) { window._lsBulkSel = []; lsPicking = false; render({ keepScroll: true }); } });
         else if (ids.length) listingChange(ids, a);
         return;
       }
@@ -4677,6 +4722,9 @@ function bindPerView() {
     if (state.view === "bookings") { bookings.bind(); splitDrawn("#bk-list", "bookings"); }
     if (state.view === "sites" || state.view === "users") sites.bind();
     if (state.view === "sites") { if (canManageUsers()) bindUsers(); splitDrawn("#sites-results", "sites"); }
+    if (officeStaff()) flow.bind();
+    if (state.view === "brokers") { if (canManageUsers()) bindUsers(); splitDrawn("#broker-results", "brokers"); }
+    if (state.view === "team") splitDrawn("#team-results", "team");
     if (state.view === "listings" || state.view === "dashboard" || state.view === "inquiries") bindListings();
     if (state.view === "leads") bindLeads();
     if (state.view === "transactions") bindTransactions();
@@ -8977,9 +9025,34 @@ premise: "Fee Simple / As Improved",
   const SITES = window.ESREALTY_SITES;
   const sites = SITES.page({
     call: (fn, args) => agentCall(fn, args), me: () => currentUser, may: () => navAllowed("sites"), office: () => roleIs("super-admin"), state: () => state, save: save, render: o => render(o), busy: () => recordsReal() && records.busy,
-    esc: esc, icon: icon, clients: clientsPaint, records: recordsPaint, number: n => C.fmtNum(Number(n) || 0), day: pmsShortDay, role: roleLabel, notReady: notReady, toast: toast, confirm: confirmModal, friendly: friendlyErr, pick: splitPick, swap: splitRedraw,
+    flowOn: () => flow.on(), esc: esc, icon: icon, clients: clientsPaint, records: recordsPaint, number: n => C.fmtNum(Number(n) || 0), day: pmsShortDay, role: roleLabel, notReady: notReady, toast: toast, confirm: confirmModal, friendly: friendlyErr, pick: splitPick, swap: splitRedraw,
     pageUrl: slug => window.SEA_AGENT_PAGE ? window.SEA_AGENT_PAGE.pageUrl(slug) : "", listingsAgain: () => recordsReal() ? loadCloudListings() : null,
     copy: (text, said) => { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(said)).catch(() => toast(esc(text), "info")); else toast(esc(text), "info"); }
+  });
+  /* Who has a customer, the Brokers page of the office and the My team page of a broker (js/office_flow.js, migration 0033). */
+  const FLOW = window.ESREALTY_FLOW;
+  // The demo account has no id: there it is one of the people of the demo.
+  function flowMe() { return currentUser && { id: currentUser.id || (currentUser.demo && { "super-admin": "demo-owner", broker: "demo-approved-2", agent: "demo-approved-1" }[userRole()]) || "", name: currentUser.name, role: userRole() }; }
+  const flow = FLOW.page({
+    call: (fn, args) => agentCall(fn, args), me: flowMe, state: () => state, save: save, render: o => render(o), busy: () => recordsReal() && records.busy,
+    esc: esc, icon: icon, clients: clientsPaint, records: recordsPaint, number: n => C.fmtNum(Number(n) || 0), money: n => C.money(n), day: pmsShortDay, phone: phSay, notReady: notReady, toast: toast, confirm: confirmModal, friendly: friendlyErr, fieldError: fieldInErr, pick: splitPick,
+    leads: () => navAllowed("leads") ? leadScope() : [], listings: () => state.listings || [], tel: leadTel, about: l => l.listingTitle || l.propertyInterest || l.serviceRequested || "", putLead: putLead,
+    // Sent back: the office's now, so it leaves the list of the person who had it.
+    dropLead: (id, row) => { if (currentUser.demo && row) { putLead(row); return; } state.leads = (state.leads || []).filter(l => l.id !== id); delete cloudSeen.crm_leads[id]; if (state.leadDetail === id) state.leadDetail = null; },
+    redraw: () => { save(); render({ keepScroll: true }); },
+    listingsAgain: leadsToo => { return recordsReal() ? loadMyRecords(leadsToo ? ["listings", "leads"] : ["listings"]) : null; },
+    teamAgain: leadsToo => recordsReal() ? loadMyRecords(leadsToo ? ["team", "leads", "listings", "sites"] : ["team", "sites"]) : null,
+    seeLeads: name => officeGo("leads", () => { state.leadFilters = { agent: name }; state.leadShow = "open"; state.leadView = "list"; }),
+    joinUrl: code => location.origin + "/?join=" + encodeURIComponent(code || ""),
+    setting: async (key, value) => { if (currentUser.demo) return; const r = await SB.from("site_settings").upsert({ key: key, value: value, is_public: false }, { onConflict: "key" }); if (r.error) throw r.error; },
+    copy: (text, said) => { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(said)).catch(() => toast(esc(text), "info")); else toast(esc(text), "info"); },
+    /* What one broker (with the team) or one agent sold in the last days, and the viewings held. */
+    results: (id, days) => {
+      const from = calendarDateKey(new Date(Date.now() - days * 86400000)), office = roleIs("super-admin"), name = (office ? flow.brokers() : flow.team()).filter(x => x.id === id).map(x => x.name)[0] || "";
+      const theirs = closedTransactions().filter(t => COMX().closedOn(t) >= from && (office ? t.brokerId === id || (!t.brokerId && t.agentName === name) : t.createdBy === id || t.agentName === name));
+      const held = leadCalendarEvents().filter(ev => ev.type === "showing" && ["done", "completed"].indexOf(ev.status) >= 0 && ev.date >= from && (state.leads || []).some(l => l.id === ev.leadId && (office ? l.brokerId === id : l.assignedToId === id)));
+      return { sales: theirs.length, worth: theirs.reduce((n, t) => n + C.num(t.price, 0), 0), fee: office ? theirs.reduce((n, t) => n + (commissionFor(t).gross || 0), 0) : 0, views: held.length };
+    }
   });
   function pmsRedraw() { scopedRender("#pms-list", renderPMSListInner()); splitDrawn("#pms-list", "pms-" + state.pmsTab); }
 
@@ -12685,7 +12758,11 @@ function vgMigrateLegacy(f) {
   function listingCanEdit(l) {
     if (!listingCanManage()) return false;
     if (!l || !l.id || (currentUser && currentUser.demo) || roleIs("super-admin")) return true;
-    return !!(currentUser && currentUser.id && l.createdBy === currentUser.id);
+    if (!currentUser || !currentUser.id) return false;
+    // The broker who handles it changes it too; an agent only while they work under that broker.
+    if (roleIs("broker") && l.brokerId === currentUser.id) return true;
+    const boss = flow.on() && roleIs("agent") && l.brokerId ? (flow.state().broker || {}).id : l.brokerId;
+    return l.createdBy === currentUser.id && (!l.brokerId || l.brokerId === currentUser.id || l.brokerId === boss);
   }
   function listStatusLabel(v) { const f = LISTING_STATUSES.find(x => x[0] === v); return f ? f[1] : (v || "—"); }
   function listStatusBadge(v) {
@@ -12707,7 +12784,7 @@ function vgMigrateLegacy(f) {
   function listingCreator(l) {
     if (!l) return "—";
     if (l.createdByName || l.agentName) return l.createdByName || l.agentName;
-    const profile = (remoteProfiles || []).find(x => String(x.id) === String(l.createdBy));
+    const profile = (remoteProfiles || []).concat(flow.team(), flow.brokers()).find(x => String(x.id) === String(l.createdBy));
     if (profile) return profile.full_name || profile.name || profile.email || l.createdBy;
     if (currentUser && String(currentUser.id) === String(l.createdBy)) return currentUser.name || currentUser.email || l.createdBy;
     return l.createdBy || "—";
@@ -12795,11 +12872,11 @@ function vgMigrateLegacy(f) {
     if (img) r.photo = "<img " + thumbAttrs(img, "this.remove()") + ' alt="" loading="lazy">';
     const look = RECORDS.listingLook(r), status = l.status === "available" ? "" : listStatusLabel(l.status);
     return Object.assign(r, { title: l.title || "No title yet", side: r.price ? C.money(r.price) + (l.dealType === "rent" ? " a month" : "") : "", sub: [listTypeLabel(l.propertyType), l.city || l.province].filter(Boolean).join(", "),
-      flag: look || [status, r.live || l.status === "sold" ? "" : "Not on the website"].filter(Boolean).join(", "), late: !!look, photoIcon: "home" });
+      flag: look || [status, r.live || l.status === "sold" ? "" : l.askedAt ? "Waiting to be published" : "Not on the website"].filter(Boolean).join(", "), late: !!look, photoIcon: "home" });
   }
   function lsPickBar(sel) {
     return lsPicking ? '<div class="office-pickbar" id="ls-bulkbar"><b>' + (sel.length ? sel.length + " chosen" : "Tick the listings to change") + "</b>" +
-      (sel.length ? [["publish", "Put on the website"], ["draft", "Take off the website"], ["reserved", "Mark as reserved"], ["sold", "Mark as sold"]].map(x => '<button type="button" class="btn btn-ghost" data-bulk-act="' + x[0] + '">' + x[1] + "</button>").join("") : "") +
+      (sel.length ? [["publish", "Put on the website"], ["draft", "Take off the website"], ["reserved", "Mark as reserved"], ["sold", "Mark as sold"]].concat(flow.on() && roleIs("super-admin") ? [["broker", "Choose the broker"]] : []).map(x => '<button type="button" class="btn btn-ghost" data-bulk-act="' + x[0] + '">' + x[1] + "</button>").join("") : "") +
       '<button type="button" class="btn btn-ghost" data-bulk-act="clear">Stop choosing</button></div>' : "";
   }
   function lsResultsHTML() {
@@ -12825,8 +12902,12 @@ function vgMigrateLegacy(f) {
       '<div class="office-tags">' + (l.ref ? "<span>" + esc(l.ref) + "</span>" : "") + '<span class="' + (row.live ? "office-done" : "office-late") + '">' + (row.live ? icon("check", 16) + " On the website" : "Not on the website") + "</span><span>" + esc(listStatusLabel(l.status)) + "</span>" +
       (l.featured ? "<span>Featured</span>" : "") + (roleIs("super-admin") ? "<span>Added by " + esc(listingCreator(l)) + "</span>" : "") + "</div>";
     if (row.photo) { lsCarIndex = Math.max(0, Math.min(lsCarIndex, (l.photos || []).filter(Boolean).length - 1)); html += '<div class="office-photos">' + lsCarouselHTML(l) + "</div>"; }
-    html += mine ? R.next(next, next.act ? '<button type="button" class="btn btn-primary" ' + act + '="' + id + '">' + esc(next.label) + "</button>" : "")
-      : '<p class="office-hint">This listing belongs to ' + esc(listingCreator(l) === "—" ? "someone else" : listingCreator(l)) + ". Only they and the Super Admin can change it.</p>";
+    // An agent asked for it to go on the website: the broker's next step is to look and say yes.
+    const asked = l.askedAt && !row.live, answers = asked && mine && !roleIs("agent");
+    if (asked && !answers) html += '<p class="office-hint" data-ls-asked>Waiting for ' + esc(l.brokerName || "your broker") + ", who looks at it before it goes on the website.</p>";
+    html += answers ? R.next({ title: listingCreator(l) + " asks you to put this on the website", text: "Look at the price, the photos and the text first." + (row.photo ? "" : " It has no photo yet.") }, '<button type="button" class="btn btn-primary" data-ls-set="publish" data-id="' + id + '">Put on the website</button>')
+      : mine ? R.next(next, next.act ? '<button type="button" class="btn btn-primary" ' + act + '="' + id + '">' + esc(next.label) + "</button>" : "")
+      : '<p class="office-hint">This listing belongs to ' + esc(listingCreator(l) === "—" ? "someone else" : listingCreator(l)) + ". " + (l.brokerName && flow.on() ? "Only they, " + esc(l.brokerName) + " and" : "Only they and") + " the Super Admin can change it.</p>";
     html += R.figures([["Price", row.price ? listingDisplayPrice(l) : "None yet", (ppsm > 0 ? C.money(Math.round(ppsm)) + " per sqm" : "") + (perf.dropped ? (ppsm > 0 ? ", " : "") + "was " + C.money(perf.previousPrice) : "")],
       ["Page views", String(perf.views), perf.perWeek ? "About " + perf.perWeek + " a week" : ""], ["Inquiries", String(Math.max(perf.inquiries, asks.length)), perf.views >= 50 && !perf.inquiries ? "Look at the price or photos again" : ""], ["Days listed", perf.days == null ? "Not known" : String(perf.days), ""]]);
     if (asks.length) html += '<button type="button" class="office-chip" ' + 'data-office-go="inquiries"' + ">" + esc(RECORDS.plural(asks.length, "person", "people")) + " asked about it</button>";
@@ -12843,8 +12924,10 @@ function vgMigrateLegacy(f) {
     if (C.num(l.lat, 0) && C.num(l.lng, 0)) html += fold("ls-map", "On the map", '<div id="ls-static-map" class="ls-map"></div>');
     html += fold("ls-share", "Share it", '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-ls-ad-copy="' + id + '">' + icon("doc", 15) + ' Copy a post</button><button type="button" class="btn btn-ghost" data-ls-mktcopy="' + id + '">' + icon("copy", 15) + " Copy for Marketplace</button>" + (row.live ? '<button type="button" class="btn btn-ghost" data-ls-link="' + esc(page) + '">' + icon("link", 15) + " Copy the link</button>" : "") + "</div>");
     const spot = { id: l.id, title: l.title, owner: l.createdBy };
-    if (sites.mayShow(spot)) html += fold("ls-who", "Who handles it, and on whose pages", P.facts([["Belongs to", esc(listingCreator(l) === "—" ? "Our office" : listingCreator(l))]]) + '<p class="dim">A question asked on an agent’s page goes to the broker who handles the listing.</p><div class="office-buttons"><button type="button" class="btn btn-ghost" data-ls-pages="' + id + '">' + icon("users", 15) + " Choose whose pages show it</button>" +
-      (roleIs("super-admin") ? '<button type="button" class="btn btn-ghost" data-ls-hand="' + id + '">' + icon("share", 15) + " Give it to somebody else</button>" : "") + "</div>");
+    const byWhom = [["Listed by", esc(listingCreator(l) === "—" ? "Our office" : listingCreator(l))]].concat(flow.listingFacts(l));
+    if (!sites.mayShow(spot) && flow.on()) html += fold("ls-who", "Who handles it", P.facts(byWhom) + '<p class="dim">Questions about this listing go to the broker who handles it.</p><div class="office-buttons">' + flow.listingButtons(l) + "</div>");
+    if (sites.mayShow(spot)) html += fold("ls-who", "Who handles it, and on whose pages", P.facts(flow.on() ? byWhom : [["Belongs to", byWhom[0][1]]]) + '<p class="dim">' + (flow.on() ? "Questions about it go to the broker who handles it, also from an agent’s page." : "A question asked on an agent’s page goes to the broker who handles the listing.") + '</p><div class="office-buttons">' + flow.listingButtons(l) + '<button type="button" class="btn btn-ghost" data-ls-pages="' + id + '">' + icon("users", 15) + " Choose whose pages show it</button>" +
+      (roleIs("super-admin") && !flow.on() ? '<button type="button" class="btn btn-ghost" data-ls-hand="' + id + '">' + icon("share", 15) + " Give it to somebody else</button>" : "") + "</div>");
     if (mine) {
       html += '<div data-ls-perf="' + id + '">' + fold("ls-owner", "Tell the owner how it is doing", '<p class="dim">Views, inquiries and days listed, ready to send. Calls and walk-ins are not counted.</p><div class="office-buttons">' + gmailLink("", "Listing update: " + (l.title || ""), listingOwnerSummary(l, perf) + emailSignature(), "Write an email") + '<button type="button" class="btn btn-ghost" data-ls-perf-copy="' + id + '">' + icon("copy", 15) + " Copy the summary</button></div>") + "</div>";
       const set = (k, t) => '<button type="button" class="btn btn-ghost" data-ls-set="' + k + '" data-id="' + id + '">' + t + "</button>";
@@ -12866,10 +12949,11 @@ function vgMigrateLegacy(f) {
     }
     list.forEach(l => { Object.assign(l, patch, { updatedAt: new Date().toISOString() }); if (what === "publish" || what === "fresh") delete l.autoUnpublishedAt; });
     window._lsBulkSel = []; lsPicking = false; save(); render({ keepScroll: true });
-    const bad = [];
-    if (!local) await Promise.all(list.map((l, i) => persistListingToCloud(l).catch(e => { bad.push(e); Object.keys(l).forEach(k => delete l[k]); Object.assign(l, before[i]); })));
-    if (bad.length) { save(); render({ keepScroll: true }); }
-    const n = list.length - bad.length, it = n === 1 ? "1 listing is" : n + " listings are";
+    const bad = [], waiting = [];
+    if (!local) await Promise.all(list.map((l, i) => persistListingToCloud(l).then(d => { if (d && d.waits) waiting.push(d.waits); }).catch(e => { bad.push(e); Object.keys(l).forEach(k => delete l[k]); Object.assign(l, before[i]); })));
+    if (bad.length || waiting.length) { save(); render({ keepScroll: true }); }
+    if (waiting.length) toast(esc(waiting[0]), "info");
+    const n = list.length - bad.length - waiting.length, it = n === 1 ? "1 listing is" : n + " listings are";
     if (n) toast({ publish: it + " on the website", draft: it + " off the website", fresh: "Noted. It stays on the website.", sold: it + " marked as sold", reserved: it + " marked as reserved", available: it + " available again" }[what]);
     if (bad.length) toast(RECORDS.plural(bad.length, "listing") + " could not be saved: " + esc(friendlyErr(bad[0].message)), "err");
   }
@@ -12911,6 +12995,7 @@ function vgMigrateLegacy(f) {
         '<button class="btn btn-ghost" data-ls-export>' + icon("download", 15) + " Download as a spreadsheet</button>") : "") + "</div></div>";
     html += savedSearchesCard();
     const ads = can && state.lsTab === "ads";
+    if (!ads) html += flow.looseBanner();
     if (!ads && any) html += '<div class="office-filters ' + filtersCardClass("ls") + '" id="ls-filters"><div class="grid grid-4">' +
       '<div class="field filter-keep"><label>Search</label><input class="input" id="ls-q" type="text" enterkeyhint="search" value="' + esc(f.q || "") + '" placeholder="Name, town or listing number"></div>' +
       filtersToggle("ls", f) +
@@ -13397,11 +13482,12 @@ function vgMigrateLegacy(f) {
     if (!rec.createdAt) rec.createdAt = rec.updatedAt;
     if (!rec.createdBy) rec.createdBy = currentUser && currentUser.id;
     const saveButton = document.querySelector("[data-ls-save]");
+    let waits = "";
     if (saveButton) { saveButton.disabled = true; saveButton.textContent = "Saving…"; }
     try {
       if (!(IS_LOCAL_DEV && !currentUser.registrationStatus)) {
         const saved = await persistListingToCloud(rec);
-        if (saved) { rec.id = saved.id || rec.id; rec.ref = saved.ref || rec.ref; rec.createdBy = saved.owner_id || rec.createdBy; }
+        if (saved) { rec.id = saved.id || rec.id; rec.ref = saved.ref || rec.ref; rec.createdBy = saved.owner_id || rec.createdBy; rec.brokerId = saved.broker_id || rec.brokerId || ""; waits = saved.waits || ""; }
       }
       delete rec._isNew;
     if (!state.listings) state.listings = [];
@@ -13418,7 +13504,8 @@ function vgMigrateLegacy(f) {
       syncTransactionsToListings();
       closeLstModal(); save(); render();
       const gaps = rec.isPublished ? listingQualityGaps(rec) : [];
-      if (gaps.length) toast((editId ? "Listing updated and published" : "Listing published") + ". To help it sell, add " + gaps.join(", ") + ".", "info");
+      if (waits) toast("Saved. " + esc(waits), "info");
+      else if (gaps.length) toast((editId ? "Listing updated and published" : "Listing published") + ". To help it sell, add " + gaps.join(", ") + ".", "info");
       else toast(rec.isPublished ? (editId ? "Listing updated and published" : "Listing published") : "Draft saved");
     } catch (e) {
       if (saveButton) { saveButton.disabled = false; saveButton.innerHTML = icon("check", 15) + " Save Listing"; }
@@ -13676,7 +13763,7 @@ function vgMigrateLegacy(f) {
   function leadStatusCfg(v) { return LEAD_STATUSES.find(x => x[0] === v); }
   /* Stage rules (F5). A lead marked lost says why, so the reasons can be counted; a lead moved
      past "Contacted" (viewing, offer, negotiation, won) needs a phone number or an email. */
-  const LEAD_LOST_REASONS = [["price", "Price or budget"], ["financing", "Financing fell through"], ["other-property", "Chose another property"], ["other-agent", "Went with another agent"], ["no-response", "Stopped responding"], ["not-ready", "Not ready / just looking"], ["unavailable", "Property no longer available"], ["other", "Other"]];
+  const LEAD_LOST_REASONS = [["price", "Price or budget"], ["financing", "Financing fell through"], ["other-property", "Chose another property"], ["other-agent", "Went with another agent"], ["no-response", "Stopped responding"], ["not-ready", "Not ready / just looking"], ["not-real", "Not a real customer"], ["unavailable", "Property no longer available"], ["other", "Other"]];
   const LEAD_NEEDS_CONTACT = ["site-visit", "offer", "negotiation", "closed"];
   function leadLostLabel(v) { const r = LEAD_LOST_REASONS.find(x => x[0] === v); return r ? r[1] : (v ? String(v) : ""); }
   function leadStageProblem(lead, status, contact) {
@@ -13716,14 +13803,14 @@ function vgMigrateLegacy(f) {
     if (currentUser && currentUser.demo) return true;
     const myId = currentUser && currentUser.id;
     /* Super-admin edits leads they created (website leads land here) or leads
-       assigned to them. */
-    if (roleIs("super-admin")) return !!myId && (String(l.createdBy) === String(myId) || String(l.assignedToId) === String(myId) || !l.assignedToId);
+       assigned to them; every lead once customers go to the brokers by themselves. */
+    if (roleIs("super-admin")) return !!myId && (flow.on() || String(l.createdBy) === String(myId) || String(l.assignedToId) === String(myId) || !l.assignedToId);
     /* Broker edits leads they created, leads assigned to them, or leads
        assigned to their own team - the routing path is super-admin -> broker
        -> agent, so a broker must be able to pass a website lead down. */
     if (userRole() === "broker") {
       if (!myId) return false;
-      if (String(l.createdBy) === String(myId) || String(l.assignedToId) === String(myId)) return true;
+      if (String(l.createdBy) === String(myId) || String(l.assignedToId) === String(myId) || String(l.brokerId || "") === String(myId)) return true;
       const teamIds = brokerTeamMembers().map(m => m.id).filter(Boolean);
       return teamIds.indexOf(String(l.assignedToId)) >= 0;
     }
@@ -13840,6 +13927,8 @@ function vgMigrateLegacy(f) {
       agentId: row.agent_id || payload.agentId || "",
       agentName: row.agent_name || payload.agentName || "",
       createdByName: row.agent_name || payload.createdByName || "",
+      // Who handles it (migration 0033): questions go there.
+      brokerId: row.broker_id || "", brokerName: row.broker_name || "", askedAt: row.publish_asked_at || "",
       bedrooms: Number(row.bedrooms != null ? row.bedrooms : payload.bedrooms || 0),
       bathrooms: Number(row.bathrooms != null ? row.bathrooms : payload.bathrooms || 0),
       floorArea: Number(row.floor_area_sqm != null ? row.floor_area_sqm : payload.floorArea || 0),
@@ -13928,7 +14017,8 @@ function vgMigrateLegacy(f) {
         const previous = merged.get(item.id);
         merged.set(item.id, previous ? Object.assign({}, previous, item, {
           agentName: item.agentName || previous.agentName || "",
-          createdByName: item.createdByName || previous.createdByName || ""
+          createdByName: item.createdByName || previous.createdByName || "",
+          brokerName: item.brokerName || previous.brokerName || ""
         }) : item);
       });
       state.listings = Array.from(merged.values());
@@ -13968,6 +14058,8 @@ function vgMigrateLegacy(f) {
   async function persistListingToCloud(rec) {
     if (!LISTINGS_API || !currentUser || !currentUser.id || !rec) throw new Error("Listings API is unavailable");
     const result = rec._isNew ? await LISTINGS_API.create(listingToApi(rec)) : await LISTINGS_API.update(rec.id, listingToApi(rec));
+    // An agent's new listing waits until their broker has looked at it.
+    if (result && result.data && "waits_for" in result) { rec.isPublished = false; rec.askedAt = new Date().toISOString(); result.data.waits = result.note || (result.waits_for || "Your broker") + " looks at it first. You are told when it is on the website."; }
     return result && result.data;
   }
   async function deleteListingFromCloud(id) {
@@ -14052,10 +14144,32 @@ function vgMigrateLegacy(f) {
     return { data: rows, error: null };
   }
   let cloudLeadsReady = null;
+  /* Who has a customer and until when (migration 0033). The database keeps these; the app reads them and never writes them. */
+  const LEAD_COLS = "id,payload,assigned_to_id,created_by,updated_at", LEAD_FLOW_COLS = ",broker_id,from_site,flow,flow_why,first_choice,sent_at,due_at,accepted_at,late_at";
+  const LEAD_FLOW_KEYS = ["brokerId", "fromSite", "flow", "flowWhy", "firstChoice", "sentAt", "dueAt", "acceptedAt", "lateAt"], leadStageSeen = {};
+  function leadFromRow(r) {
+    const p = r.payload || {}, l = Object.assign({}, p, { assignedToId: r.assigned_to_id || p.assignedToId || "", createdBy: r.created_by || p.createdBy || "" });
+    if (r.id) leadStageSeen[r.id] = l.status || "new";
+    if ("flow" in r) Object.assign(l, { assignedToId: r.assigned_to_id || "", brokerId: r.broker_id || "", fromSite: !!r.from_site, flow: r.flow || "", flowWhy: r.flow_why || "", firstChoice: r.first_choice || "", sentAt: r.sent_at || "", dueAt: r.due_at || "", acceptedAt: r.accepted_at || "", lateAt: r.late_at || "" });
+    return l;
+  }
+  // The customer as the server answers after a move takes the place of the one on screen.
+  function putLead(row) {
+    if (!row || !row.id) return;
+    const l = leadFromRow(row), at = (state.leads || []).findIndex(x => x.id === row.id);
+    if (row.updated_at) cloudSeen.crm_leads[row.id] = row.updated_at;
+    if (at >= 0) state.leads[at] = l; else (state.leads = state.leads || []).unshift(l);
+  }
+  /* A new customer as the database filed it: it may have chosen the person or started a clock. */
+  async function leadReadBack(id) {
+    try { const r = await SB.from("crm_leads").select(LEAD_COLS + LEAD_FLOW_COLS).eq("id", id).maybeSingle(); if (!r.error && r.data) { putLead(r.data); save(); if (!pageInUse()) redrawQuietly(); } } catch (e) { /* the next refresh brings it */ }
+  }
   async function loadCloudLeads() {
     if (!SB || !currentUser || !currentUser.id) return;
     try {
-      const { data, error } = await selectAllPages(() => SB.from("crm_leads").select("id,payload,assigned_to_id,created_by,updated_at").order("updated_at", { ascending: false }).order("id", { ascending: true }));
+      const ask = cols => selectAllPages(() => SB.from("crm_leads").select(cols).order("updated_at", { ascending: false }).order("id", { ascending: true }));
+      let { data, error } = await ask(LEAD_COLS + LEAD_FLOW_COLS);
+      if (error && /42703|does not exist|could not find/i.test((error.code || "") + " " + error.message) && !/relation/i.test(error.message)) ({ data, error } = await ask(LEAD_COLS)); // before migration 0033
       if (error) {
         if (String(error.message || "").match(/does not exist|schema cache|querying schema|relation "public.crm_leads"/i)) {
           cloudLeadsReady = "missing";
@@ -14066,10 +14180,7 @@ function vgMigrateLegacy(f) {
       }
       cloudLeadsReady = "ok";
       const legacy = Array.isArray(state.leads) ? state.leads : [];
-      const cloud = Array.isArray(data) ? data.map(r => Object.assign({}, r.payload, {
-        assignedToId: r.assigned_to_id || (r.payload && r.payload.assignedToId) || "",
-        createdBy: r.created_by || (r.payload && r.payload.createdBy) || ""
-      })) : [];
+      const cloud = Array.isArray(data) ? data.map(leadFromRow) : [];
       const moved = await moveStrandedLeads(legacy, cloud), fresh = SYNC.keepNewer(state.leads, cloud.concat(moved), cloudWaiting.leads);
       rememberSeen("crm_leads", (data || []).filter(r => !fresh.kept[r.id]));
       state.leads = fresh.list;
@@ -14105,13 +14216,15 @@ function vgMigrateLegacy(f) {
   async function persistLeadToCloud(rec) {
     if (!SB || !currentUser || !currentUser.id) return;
     try {
+      const fresh = !cloudSeen.crm_leads[rec.id], stage = rec.status || "new", payload = Object.assign({}, rec);
+      LEAD_FLOW_KEYS.forEach(k => { delete payload[k]; });
       const row = {
         id: rec.id,
         ref: rec.ref || "",
         name: rec.name || "",
         assigned_to: (rec.assignedTo || "").trim(),
         assigned_to_id: rec.assignedToId || null,
-        payload: rec,
+        payload: payload,
         created_by: rec.createdBy || currentUser.id,
         updated_at: rec.updatedAt || new Date().toISOString()
       };
@@ -14125,7 +14238,13 @@ function vgMigrateLegacy(f) {
         } else {
           toast("The lead was not saved online: " + esc(friendlyErr(error.message)), "err");
         }
+        return;
       }
+      // The first step ends the clock, on the server and here.
+      if (["office", "sent", "accepted", "given"].indexOf(rec.flow) >= 0 && stage !== "new" && stage !== (leadStageSeen[rec.id] || "new")) { rec.flow = "working"; rec.dueAt = rec.lateAt = ""; redrawQuietly(); }
+      leadStageSeen[rec.id] = stage;
+      if (fresh && flow.on()) await leadReadBack(rec.id);
+      return true;
     } catch (e) {
       if (isNetworkError(e)) { cloudWaiting.leads[rec.id] = rec; showNetState(); }
     }
@@ -14245,16 +14364,16 @@ function vgMigrateLegacy(f) {
   function leadScope() {
     if (userRole() === "agent") {
       const me = currentUser ? (currentUser.name || "").trim() : "";
-      const myId = currentUser && currentUser.id;
+      const myId = (flowMe() || {}).id;
       return (state.leads || []).filter(l => (myId && (l.assignedToId === myId || l.createdBy === myId)) || (!l.assignedToId && (l.assignedTo || "").trim() === me));
     }
     if (userRole() === "broker") {
       const members = brokerTeamMembers();
       const teamIds = members.map(m => m.id).filter(Boolean);
       const teamNames = members.map(m => m.name);
-      const myId = currentUser && currentUser.id;
+      const myId = (flowMe() || {}).id;
       return (state.leads || []).filter(l => {
-        if (myId && (l.createdBy === myId || l.assignedToId === myId)) return true;
+        if (myId && (l.createdBy === myId || l.assignedToId === myId || l.brokerId === myId)) return true;
         if (l.assignedToId) return teamIds.indexOf(l.assignedToId) >= 0 || teamIds.indexOf(l.createdBy) >= 0;
         const assigned = (l.assignedTo || "").trim();
         return assigned && teamNames.indexOf(assigned) >= 0;
@@ -14270,7 +14389,8 @@ function vgMigrateLegacy(f) {
     if (f.type) arr = arr.filter(l => l.type === f.type);
     if (f.status) arr = arr.filter(l => l.status === f.status);
     if (f.source) arr = arr.filter(l => l.source === f.source);
-    if (f.agent) arr = arr.filter(l => l.assignedTo === f.agent);
+    // The name of a broker finds the customers of the whole team.
+    if (f.agent) { const team = (roleIs("super-admin") ? flow.brokers() : []).filter(b => b.name === f.agent).map(b => b.id); arr = arr.filter(l => l.assignedTo === f.agent || (l.brokerId && team.indexOf(l.brokerId) >= 0)); }
     if (f.minBudget && C.num(f.minBudget, 0) > 0) arr = arr.filter(l => {
       const b = l.type === "seller" ? l.askingPrice : (l.type === "renter" ? l.rentBudget : l.budget);
       return C.num(b, 0) >= C.num(f.minBudget, 0);
@@ -14578,10 +14698,10 @@ function vgMigrateLegacy(f) {
     const v = l.type === "seller" ? l.askingPrice : l.type === "renter" ? l.rentBudget : l.budget;
     return C.num(v, 0) > 0 ? C.money(v) + (l.type === "renter" ? " a month" : "") : "";
   }
-  function leadWant(l) { return [leadTypeLabel(l.type), l.listingTitle || l.propertyInterest || l.serviceRequested || ""].filter(Boolean).join(", "); }
+  function leadWant(l) { return [l.type && leadTypeLabel(l.type), l.listingTitle || l.propertyInterest || l.serviceRequested || ""].filter(Boolean).join(", "); }
   function leadRowOf(l) {
     const rest = l.snoozedUntil ? new Date(l.snoozedUntil).getTime() : 0, vg = isVgRequest(l) ? vgRequestStatus(l) : "sent";
-    return { id: l.id, name: l.name || "No name yet", want: leadWant(l), money: leadMoney(l), status: l.status, due: followUpDays(l.nextFollowUp), resting: rest > Date.now(), updated: l.updatedAt || l.createdAt || "", who: l.assignedTo || "", tel: leadTel(l), request: vg === "sent" || !vg ? "" : vg === "verified" ? "report" : "call" };
+    return { id: l.id, flow: flow.where(l), name: l.name || "No name yet", want: leadWant(l), money: leadMoney(l), status: l.status, due: followUpDays(l.nextFollowUp), resting: rest > Date.now(), updated: l.updatedAt || l.createdAt || "", who: l.assignedTo || "", tel: leadTel(l), request: vg === "sent" || !vg ? "" : vg === "verified" ? "report" : "call" };
   }
   function leadsAsBoard() { return state.leadView === "board"; }
   function leadsHTML() {
@@ -14631,7 +14751,7 @@ function vgMigrateLegacy(f) {
     const opt = (opts, val, allLabel) => '<option value="">' + esc(allLabel || "All") + "</option>" + opts.map(o => '<option value="' + o[0] + '"' + (val === o[0] ? " selected" : "") + ">" + esc(o[1]) + "</option>").join("");
     const leads = leadScope();
     const brokerAssignments = roleIs("broker") ? [((currentUser && currentUser.name) || "").trim()].concat(brokerTeamNames() || []) : [];
-    const agents = roleIs("agent") ? [] : Array.from(new Set((roleIs("broker") ? brokerAssignments : leads.map(l => l.assignedTo)).filter(Boolean))).sort();
+    const agents = roleIs("agent") ? [] : Array.from(new Set((roleIs("broker") ? brokerAssignments : leads.map(l => l.assignedTo).concat(flow.brokers().map(b => b.name))).filter(Boolean))).sort();
     const agentOpts = '<option value="">Everyone</option>' + agents.map(a => '<option value="' + esc(a) + '"' + (f.agent === a ? " selected" : "") + ">" + esc(a) + "</option>").join("");
     let html = '<div class="office-clients">' + head +
       (can && leads.length ? '<button class="btn btn-ghost" data-lead-new>' + icon("plus", 15) + " Add a lead</button>" : "") +
@@ -14643,6 +14763,7 @@ function vgMigrateLegacy(f) {
         (can ? '<button class="btn btn-ghost" data-lead-agent-all>' + icon("play", 15) + " Run the assistant on all</button>" : "") +
         '<button class="btn btn-ghost" data-lead-csv>' + icon("download", 15) + " Download as a spreadsheet</button>" +
         (can ? '<button class="btn btn-ghost" data-lead-import>' + icon("upload", 15) + " Bring in a spreadsheet</button>" : "")) + "</div></div>";
+    html += flow.oldBanner();
     const dupGroups = can ? leadDuplicateGroups() : [];
     if (dupGroups.length) html += '<div class="notice-banner warn mb-16" data-lead-dup-summary>' + icon("users", 14) + " <span>" + dupGroups.length + (dupGroups.length === 1 ? " person is" : " people are") + " in the list more than once. " +
       '<button type="button" class="btn btn-ghost btn-sm" data-lead-dups="">Review duplicates</button></span></div>';
@@ -15171,7 +15292,8 @@ function vgMigrateLegacy(f) {
    * from the others, combines their history and deletes the others. Nothing merges by itself. */
   function leadDuplicateGroups() {
     if (!AT || !AT.duplicateGroups) return [];
-    return AT.duplicateGroups(leadScope()).filter(g => g.every(x => leadCanEdit(x)));
+    // A copy that was closed as the same person is settled, unless somebody opened it again.
+    return AT.duplicateGroups(leadScope().filter(x => !(x.mergedInto && x.status === "lost"))).filter(g => g.every(x => leadCanEdit(x)));
   }
   function leadDuplicateBanner(l, can) {
     const groups = leadDuplicateGroups().filter(g => g.some(x => x.id === l.id));
@@ -15205,7 +15327,7 @@ function vgMigrateLegacy(f) {
     ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-labelledby", "dup-title");
     ov.innerHTML = '<div class="modal-card modal-card-wide"><div class="modal-head"><h3 id="dup-title">Possible duplicate leads</h3><button class="icon-btn" data-dup-close title="Close">&times;</button></div>' +
       '<div class="modal-body">' + (groups.length
-        ? '<p class="dim">These leads share a phone number or email. Pick the one to keep: its details stay, empty fields are filled from the others, their history and viewings move over, and the others are deleted. The change log keeps a record.</p>' + groups.map(row).join("")
+        ? '<p class="dim">These leads share a phone number or email. Pick the one to keep: its details stay, empty fields are filled from the others, their history and viewings move over, and the others are ' + (roleIs("super-admin") ? "deleted" : "deleted, or closed when the person wrote on the website") + '. The change log keeps a record.</p>' + groups.map(row).join("")
         : '<p class="dim">No duplicates in your leads.</p>') + "</div>" +
       '<div class="modal-foot"><button class="btn btn-ghost" data-dup-close>Close</button></div></div>';
     document.body.appendChild(ov);
@@ -15225,7 +15347,7 @@ function vgMigrateLegacy(f) {
     const others = (group || []).filter(x => x.id !== keepId);
     if (!keep || !others.length) return;
     if (!group.every(x => leadCanEdit(x))) { toast("You can only merge leads you can edit", "err"); return; }
-    const ok = await confirmModal({ title: "Merge leads", message: "Merge " + others.length + " lead" + (others.length === 1 ? "" : "s") + " into " + (keep.name || "this lead") + "? The others are deleted after their details and history move over.", confirmLabel: "Merge" });
+    const ok = await confirmModal({ title: "Merge leads", message: "Merge " + others.length + " lead" + (others.length === 1 ? "" : "s") + " into " + (keep.name || "this lead") + "? The others are " + (roleIs("super-admin") || !others.some(x => x.fromSite) ? "deleted" : "closed or deleted") + " after their details and history move over.", confirmLabel: "Merge" });
     if (!ok) return;
     const who = (currentUser && (currentUser.name || currentUser.email)) || "";
     const merged = AT.mergeLeads(keep, others, who);
@@ -15236,7 +15358,12 @@ function vgMigrateLegacy(f) {
     if (state.leadDetail && gone.indexOf(state.leadDetail) >= 0) state.leadDetail = merged.id;
     save();
     await persistLeadToCloud(merged);
-    for (const id of gone) await deleteLeadFromCloud(id);
+    // Only the office deletes somebody who wrote on the website. For the others the copy is closed instead.
+    for (const x of others) {
+      if (!x.fromSite || roleIs("super-admin")) { await deleteLeadFromCloud(x.id); continue; }
+      const shut = Object.assign({}, x, { status: "lost", mergedInto: merged.id, lostReason: "other", lostNote: "Same person as " + (merged.ref || merged.name || "another lead"), updatedAt: new Date().toISOString() });
+      state.leads.push(shut); await persistLeadToCloud(shut);
+    }
     closeDupModal();
     render();
     toast("Merged into " + (merged.name || "the lead"));
@@ -15253,13 +15380,13 @@ function vgMigrateLegacy(f) {
     const isDate = /^\d{4}-\d{2}-\d{2}/.test(String(l.nextFollowUp || ""));
     const open = CLIENTS.isOpen(l), fold = (key, title, html, on) => P.fold(title, html, key in leadFolds ? leadFolds[key] : !!on, 'data-fold="' + key + '"');
     const mail = l.email ? leadReplyEmail(l) : null, tel = leadTel(l);
-    const final = leadFinalPriceCard(l, can), request = vgRequestCard(l, can);
+    const final = leadFinalPriceCard(l, can), waits = flow.quiet(l), request = waits ? vgRequestCard(l, can).replace(/btn btn-primary/g, "btn btn-ghost") : vgRequestCard(l, can);
     let html = '<button type="button" class="btn btn-ghost office-back" data-lead-back>' + icon("back", 16) + " Back to leads</button>" +
       '<div class="office-item-head"><div><h2>' + esc(l.name || "No name yet") + "</h2><p>" + esc([row.want, row.money].filter(Boolean).join(", ")) + "</p></div>" +
       P.stagePick(l, can) + "</div>" +
       '<div class="office-tags">' + leadScoreChip(l) + "<span>" + (l.assignedTo ? "With " + esc(l.assignedTo) : "Nobody has this lead yet") + "</span>" + (l.ref ? "<span>" + esc(l.ref) + "</span>" : "") + "</div>";
-    html += leadDuplicateBanner(l, can).replace("btn btn-primary", "btn btn-ghost") + request + final;
-    html += P.nextBox({ id: l.id, status: l.status, phone: tel, tel: tel, email: l.email, mailUrl: mail ? gmailUrl(l.email, mail.subject, mail.body) : "", service: l.serviceTransacted ? "" : l.serviceRequested, convertedTo: l.convertedTxId, canSell: txCanManage(), lostWhy: leadLostLabel(l.lostReason),
+    html += flow.leadBox(l) + leadDuplicateBanner(l, can).replace("btn btn-primary", "btn btn-ghost") + request + final;
+    if (!waits) html += P.nextBox({ id: l.id, status: l.status, phone: tel, tel: tel, email: l.email, mailUrl: mail ? gmailUrl(l.email, mail.subject, mail.body) : "", service: l.serviceTransacted ? "" : l.serviceRequested, convertedTo: l.convertedTxId, canSell: txCanManage(), lostWhy: leadLostLabel(l.lostReason),
       viewing: next ? new Date(next.date + "T00:00:00").toLocaleDateString("en-PH", { weekday: "short", month: "short", day: "numeric" }) + (next.time ? ", " + next.time : "") : "", viewingPast: booked.length > 0 && !next,
       followDate: isDate ? String(l.nextFollowUp).slice(0, 10) : "", followNote: isDate ? "" : l.nextFollowUp || "", row: row }, can, /btn-primary/.test(request + final));
     html += '<div class="office-contact">' + leadContactButtons(l).replace("btn btn-primary", "btn btn-ghost") + (mail ? gmailLink(l.email, mail.subject, mail.body, "Email", "btn btn-ghost lead-contact-btn") : "") + "</div>";
@@ -15275,7 +15402,9 @@ function vgMigrateLegacy(f) {
     html += fold("viewings", "Viewings" + (visits.length ? " (" + visits.length + ")" : ""), (visits.length ? '<ul class="office-visits">' + visits.map(v => "<li><div><b>" + esc(v.date) + " " + esc(v.time) + "</b> " + visitBadge(v.status) + "<br>" + esc(v.location || "No place written") + '. <span class="dim">' + (v.remind === "0" ? "No reminder" : "Reminder " + esc(v.remind || "3") + " hours before") + "</span></div>" +
       (can && v.status === "scheduled" ? '<div class="office-buttons"><button class="btn btn-ghost" data-visit-status="done" data-visit-id="' + esc(v.id) + '">It is done</button><button class="btn btn-ghost" data-visit-status="cancelled" data-visit-id="' + esc(v.id) + '">Cancel it</button></div>' : "") + "</li>").join("") + "</ul>" : '<p class="dim">No viewing is booked.</p>') +
       (can ? '<button type="button" class="btn btn-ghost" data-lead-visit="' + id + '">' + icon("calendar", 15) + " Book a viewing</button>" : ""), visits.some(v => v.status === "scheduled"));
-    const yes = v => v ? esc(String(v).charAt(0).toUpperCase() + String(v).slice(1)) : "";
+    html += flow.history(l);
+    const yes = v => v ? esc(String(v).charAt(0).toUpperCase() + String(v).slice(1)) : "", hand = flow.moreButtons(l);
+    if (hand) html += fold("hand", "Give this customer to somebody else", '<div class="office-buttons">' + hand + "</div>");
     html += fold("details", "All details", P.facts([
       ["Phone", l.phone ? esc(l.phone) : ""], ["Email", esc(l.email || "")],
       ["Service asked for", esc(l.serviceRequested || (l.channel === "professional-appraisal-request" ? "Appraisal consultation" : l.channel === "broker-consultation" ? "Broker consultation" : l.channel === "location-analysis" ? "Location analysis report" : ""))],
@@ -15293,7 +15422,8 @@ function vgMigrateLegacy(f) {
       ((l.evidence || []).length ? '<h4 class="mt-16">Where each fact came from</h4><div class="table-wrap mt-8"><table class="data"><thead><tr><th>Field</th><th>Value</th><th>Source</th><th class="num">Confidence</th><th>By</th></tr></thead><tbody>' + agentEvidenceRows(l) + "</tbody></table></div>" : ""));
     if (can) html += fold("more", "Close or delete this lead", '<div class="office-buttons">' +
       (open ? '<button type="button" class="btn btn-ghost" data-lead-transact="' + id + '">The service is done</button><button type="button" class="btn btn-ghost" data-lead-lost="' + id + '">Mark as lost</button>' : "") +
-      '<button type="button" class="btn btn-ghost" data-lead-del="' + id + '">' + icon("trash", 15) + " Delete</button></div>");
+      // Somebody who wrote on the website is marked as lost by a broker or an agent, never deleted.
+      (l.fromSite && !roleIs("super-admin") ? "" : '<button type="button" class="btn btn-ghost" data-lead-del="' + id + '">' + icon("trash", 15) + " Delete</button>") + "</div>");
     return html;
   }
   /* The follow-up date, set beside the next step. An empty date takes it off. */
@@ -15361,7 +15491,7 @@ function vgMigrateLegacy(f) {
     agentPool = agentPool.filter((a, i, arr) => a.name && arr.findIndex(x => x.id && a.id ? x.id === a.id : x.name === a.name) === i).sort((a, b) => a.name.localeCompare(b.name));
     const agentOpts = roleIs("agent")
       ? '<option value="' + esc(defaultAgent) + '" data-agent-id="' + esc(currentUser && currentUser.id || "") + '" selected>' + esc(defaultAgent) + "</option>"
-      : '<option value="">Unassigned</option>' + agentPool.map(a => '<option value="' + esc(a.name) + '" data-agent-id="' + esc(a.id || "") + '"' + (defaultAgent === a.name ? " selected" : "") + ">" + esc(a.name) + (a.own ? " (Myself)" : "") + "</option>").join("");
+      : (flow.on() && l.assignedToId ? "" : '<option value="">Unassigned</option>') + agentPool.map(a => '<option value="' + esc(a.name) + '" data-agent-id="' + esc(a.id || "") + '"' + (defaultAgent === a.name ? " selected" : "") + ">" + esc(a.name) + (a.own ? " (Myself)" : "") + "</option>").join("");
     const body =
       '<div class="grid grid-2">' +
         leadFld("Full name *", leadTxt("ld-name", l.name, "e.g. Maria Santos")) +
@@ -15429,6 +15559,9 @@ function vgMigrateLegacy(f) {
     const agentOption = agentField && agentField.options[agentField.selectedIndex];
     rec.assignedTo = roleIs("agent") ? ((currentUser && currentUser.name) || "").trim() : $v("ld-agent");
     rec.assignedToId = roleIs("agent") ? (currentUser && currentUser.id || "") : (agentOption && agentOption.getAttribute("data-agent-id") || "");
+    // Who has a customer changes in one way only (lead_send), so the record is saved first and then handed on.
+    const handTo = flow.on() && !currentUser.demo && editId && rec.assignedToId && String(rec.assignedToId) !== String(agentPrr.assignedToId || "") ? rec.assignedToId : "";
+    if (flow.on() && !currentUser.demo && editId) { rec.assignedTo = agentPrr.assignedTo || ""; rec.assignedToId = agentPrr.assignedToId || ""; }
     /* Assignment audit: record who moved the lead to whom, so the
        super-admin -> broker -> agent route is traceable. Only logged when the
        assignee actually changed. */
@@ -15495,7 +15628,8 @@ function vgMigrateLegacy(f) {
     if (!rec.createdBy) rec.createdBy = currentUser && currentUser.id;
     closeLeadModal();
     save(); render();
-    persistLeadToCloud(rec);
+    if (handTo) persistLeadToCloud(rec).then(ok => ok && agentCall("lead_send", { p_lead: rec.id, p_to: handTo, p_note: "" }).then(row => { putLead(row); save(); render({ keepScroll: true }); toast(esc(rec.name + " is with " + row.payload.assignedTo + " now.")); }).catch(e => toast("Saved, but not handed on: " + esc(friendlyErr(e.message)), "err")));
+    else persistLeadToCloud(rec);
     toast(editId ? "Lead saved" : "Lead added");
   }
   function leadAdvance(id) {
@@ -15722,6 +15856,13 @@ function vgMigrateLegacy(f) {
       } else {
         const opt = m.ov.querySelector("#lb-agent"), o = opt.options[opt.selectedIndex];
         const id = opt.value, name = o ? o.getAttribute("data-name") : "";
+        if (flow.on() && !currentUser.demo) {
+          const ids = targets.filter(l => String(l.assignedToId || "") !== String(id)).map(l => l.id);
+          m.close();
+          if (!ids.length) { toast("They are with " + esc(name) + " already."); return; }
+          agentCall("lead_send_many", { p_leads: ids, p_to: id, p_note: "" }).then(rows => { (rows || []).forEach(putLead); save(); render(); toast(esc(RECORDS.plural(ids.length, "customer") + (ids.length === 1 ? " is" : " are") + " with " + name + " now.")); }).catch(e => toast("Not done: " + esc(friendlyErr(e.message)), "err"));
+          return;
+        }
         targets.forEach(l => {
           if (String(l.assignedToId || "") === String(id)) return;
           l.assignedToId = id; l.assignedTo = name; l.updatedAt = now; l.activity = l.activity || [];
@@ -16836,7 +16977,7 @@ function vgMigrateLegacy(f) {
  * capability. It is the same professional tool: the same BIR dataset, the same
  * estimator, the same audience. A separate capability would have been one more
  * place to grant by accident in a role list. */
-const VIEW_CAPABILITY = { dashboard: "dashboard.view", wizard: "investments.manage", deal: "investments.manage", appraisal: "appraisal.view", "value-guide": "appraisal.view", market: "market.view", leads: "leads.view", listings: "listings.view", transactions: "transactions.view", financing: "financing.view", portfolio: "portfolio.view", presell: "presell.view", portal: "buyer.portal.view", pms: "pms.view", bookings: "pms.manage", sites: "agents.supervise", assistant: "assistant.view", reports: "reports.view", playbook: "playbook.manage", users: "users.manage", admin: "brokerage.view", website: "website.manage", settings: "settings.view", inquiries: "listings.manage", "site-contact": "site.contact" };
+const VIEW_CAPABILITY = { dashboard: "dashboard.view", wizard: "investments.manage", deal: "investments.manage", appraisal: "appraisal.view", "value-guide": "appraisal.view", market: "market.view", leads: "leads.view", listings: "listings.view", transactions: "transactions.view", financing: "financing.view", portfolio: "portfolio.view", presell: "presell.view", portal: "buyer.portal.view", pms: "pms.view", bookings: "pms.manage", sites: "agents.supervise", brokers: "users.manage", team: "agents.supervise", assistant: "assistant.view", reports: "reports.view", playbook: "playbook.manage", users: "users.manage", admin: "brokerage.view", website: "website.manage", settings: "settings.view", inquiries: "listings.manage", "site-contact": "site.contact" };
   function can(capability) {
     const caps = ROLE_CAPABILITIES[userRole()] || [];
     return caps.indexOf("*") >= 0 || caps.indexOf(capability) >= 0;
@@ -17186,6 +17327,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     return P.split(recordsPaint().rowList([{ id: "people", rows: list }], { open: "data-person-open", here: here.id, more: "data-rows-more", all: rowsShown }), personItem(here), !!mine, here.full_name || here.email);
   }
 
+  function askedBroker(u) { const a = u.registration_status === "pending" && (flow.state().asks || {})[u.id]; return a ? '<span data-asked-broker>' + esc(a.broker + (a.answered ? (a.yes ? ", who said yes" : ", who said no") : ", who has not answered yet")) + "</span>" : ""; }
   /* One person: what to do, what is known, what they may do here, and their password and access. */
   function personItem(u) {
     const P = clientsPaint(), R = recordsPaint(), p = personOf(u), next = DESK.personNext(p), id = esc(u.id), who = DESK.first(p.name), on = p.status === "approved", asked = passwordResetRequests.find(r => String(r.user_id) === String(u.id));
@@ -17206,7 +17348,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       : R.next(next, next.act === "licence" ? licence(v ? "Write down the new check" : "Write down the check") : next.act === "password" ? pass : "");
     if (asked && !on) html += '<p class="office-hint">' + esc(who) + ' also forgot their password.</p><div class="office-buttons">' + askedPass("btn-ghost") + "</div>"; // letting them in comes first
     html += P.facts([["Email", u.email ? '<a href="mailto:' + esc(u.email) + '">' + esc(u.email) + "</a>" : ""], ["Phone", pmsCall(u.phone)], ["Asked to be", p.status === "approved" ? "" : esc(p.want)], ["Company", esc(u.agency || "")],
-      ["Works under", esc(u.broker ? nameOf(u.broker) || "A broker" : "")], ["Broker they named", !u.broker && u.requested_broker ? '<span data-signup-broker>' + esc(u.requested_broker) + "</span>" : ""],
+      ["Works under", esc(u.broker ? nameOf(u.broker) || "A broker" : "")], ["Asked to join", askedBroker(u)], ["Broker they named", !askedBroker(u) && !u.broker && u.requested_broker ? '<span data-signup-broker>' + esc(u.requested_broker) + "</span>" : ""],
       ["PRC licence", esc(u.prc || "")], ["Licence number they gave", !u.prc && u.requested_prc ? '<span data-signup-prc>' + esc(u.requested_prc) + "</span>" : ""], ["Accreditation", esc(u.resa || "")],
       ["Licence check", on && staff && roleIs("super-admin") ? '<span data-licence-chip>' + (v ? (p.licence === "late" ? "Ran out on " : "Good until ") + esc(p.until) : "Not done yet") + "</span>" + (v && p.licence === "ok" && v.id_seen && v.phone_confirmed ? ' <span data-verified-chip>and shown as Verified</span>' : "") : ""],
       ["Last signed in", on && (p.never || p.days != null) ? '<span data-last-signin>' + (p.never ? "Never" : p.days === 0 ? "Today" : DESK.plural(p.days, "day") + " ago") + "</span>" : ""],
@@ -17500,17 +17642,17 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const cfg = routingCfg || { enabled: false, brokers: [] }, chosen = Array.isArray(cfg.brokers) ? cfg.brokers.map(String) : [];
     const now = DESK.sharingWords(!!cfg.enabled, brokers.filter(b => chosen.indexOf(String(b.id)) >= 0).map(b => b.full_name || b.email));
     const removed = chosen.filter(id => !brokers.some(b => String(b.id) === id)).length;
-    return '<div class="routing-card office-form"><div class="office-now" data-sharing><b>' + esc(now.title) + "</b><p>" + esc(now.text) + "</p></div>" +
+    return '<div class="routing-card office-form">' + (flow.on() ? '<p data-sharing-first>A question about a listing goes to the broker who handles it, and a customer who comes back stays with the same broker. This page is for everybody else.</p>' : "") + '<div class="office-now" data-sharing><b>' + esc(now.title) + "</b><p>" + esc(now.text) + "</p></div>" +
       '<label class="office-switch-row"><input type="checkbox" id="rt-enabled"' + (cfg.enabled ? " checked" : "") + "><span><b>Share new leads by themselves</b><span>From the website, the Value Guide and Facebook, when nobody is on them yet.</span></span></label>" +
       '<fieldset class="office-ticks"><legend>Brokers who take turns</legend>' + (brokers.length ? brokers.map(b => '<label class="ms-chk"><input type="checkbox" data-rt-broker value="' + esc(b.id) + '"' + (chosen.indexOf(String(b.id)) >= 0 ? " checked" : "") + "> " + esc(b.full_name || b.email || "Broker") + "</label>").join("") : "<p>No broker can sign in yet. Let one in under People first.</p>") + "</fieldset>" +
       (removed ? "<p>" + DESK.plural(removed, "broker") + " on the list can no longer sign in and will be skipped. Save to take them off.</p>" : "") +
-      routingTownsHtml() + '<div class="office-buttons office-save"><button type="button" class="btn btn-primary" data-routing-save>' + icon("check", 15) + " Save lead sharing</button></div></div>";
+      routingTownsHtml() + '<div class="office-buttons office-save"><button type="button" class="btn btn-primary" data-routing-save>' + icon("check", 15) + " Save lead sharing</button></div></div>" + flow.limits();
   }
   /* Town rules (agent websites, Phase 2, migration 0016): a Value Guide request for a town goes to
    * the people listed for it, in turn, before the brokers' turns. Edited here, saved with the card. */
   let routingTowns = null;
   function routingPeople() {
-    return remoteProfiles.filter(p => (p.role === "broker" || p.role === "agent") && p.registration_status === "approved")
+    return remoteProfiles.filter(p => (p.role === "broker" || (p.role === "agent" && !flow.on())) && p.registration_status === "approved") // agents get their customers from their broker
       .sort((a, b) => String(a.full_name || "").localeCompare(String(b.full_name || "")));
   }
   function routingTownsHtml() {
@@ -17522,7 +17664,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const townName = slug => (P.TOWNS.find(t => t[0] === slug) || [slug, slug])[1];
     const set = Object.keys(routingTowns).filter(t => (routingTowns[t] || []).length).sort((a, b) => townName(a).localeCompare(townName(b)));
     return '<fieldset class="rt-towns"><legend>One town, its own people</legend>' +
-      '<p>When someone asks for a value in a town, it goes to that town’s people first. A request from an agent’s own page always goes to that agent, and a client who comes back stays with the same agent.</p>' +
+      '<p>' + (flow.on() ? "A new customer from a town goes to that town’s brokers first. A request from an agent’s own page always goes to that agent or their broker." : "When someone asks for a value in a town, it goes to that town’s people first. A request from an agent’s own page always goes to that agent, and a client who comes back stays with the same agent.") + "</p>" +
       (set.length ? '<ul class="rt-town-list">' + set.map(t => '<li><b>' + esc(townName(t)) + "</b><span>" + routingTowns[t].map(id => esc(nameOf(id))).join(", ") + '</span><button class="btn btn-ghost btn-sm" data-rt-town-remove="' + esc(t) + '" aria-label="' + esc("Remove the rule for " + townName(t)) + '">Remove</button></li>').join("") + "</ul>"
         : "") +
       '<div class="rt-town-add"><div class="field"><label for="rt-town">Town</label><select class="input" id="rt-town"><option value="">Choose a town</option>' + P.TOWNS.map(t => '<option value="' + esc(t[0]) + '">' + esc(t[1]) + "</option>").join("") + "</select></div>" +
@@ -17883,7 +18025,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     }
     const parts = Object.keys(OWNED_LABELS).filter(k => Number(owned[k]) > 0).map(k => owned[k] + " " + OWNED_LABELS[k][Number(owned[k]) === 1 ? 0 : 1]);
     if (!parts.length) return true;
-    const pool = remoteProfiles.filter(x => x.id !== id && x.registration_status === "approved" && (Number(owned.rentals) > 0 ? ["super-admin", "broker"] : ["super-admin", "broker", "agent"]).indexOf(x.role) >= 0) // an agent cannot keep a rental book
+    const pool = remoteProfiles.filter(x => x.id !== id && x.registration_status === "approved" && (Number(owned.rentals) > 0 || (Number(owned.agents) > 0 && flow.on()) ? ["super-admin", "broker"] : ["super-admin", "broker", "agent"]).indexOf(x.role) >= 0) // an agent cannot keep a rental book or lead other agents
       .sort((a, b) => String(a.full_name || a.email).localeCompare(String(b.full_name || b.email)));
     if (!pool.length) { toast("There is no approved staff account to give " + name + "'s records to", "err"); return false; }
     return new Promise(resolve => {
@@ -19885,10 +20027,16 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     });
   })();
   async function agentCall(fn, args) {
-    if (currentUser.demo) return AGENT_DEMO[fn](args || {});
+    if (currentUser.demo) return (AGENT_DEMO[fn] || flowDemo()[fn])(args || {});
     const r = await (AGENT_READS[fn] ? AGENT_READS[fn]() : SB.rpc(fn, args || {}));
     if (r.error) throw r.error;
     return r.data;
+  }
+  /* The demo's own answers, made again for each role it signs in as. */
+  let flowPretend = null;
+  function flowDemo() {
+    if (!flowPretend || flowPretend.of !== userRole() || flowPretend.seed !== FLOW.seed) flowPretend = { of: userRole(), seed: FLOW.seed, says: FLOW.demo({ me: flowMe, leads: leadScope, listings: () => state.listings || [] }) };
+    return flowPretend.says;
   }
   let siteReviews = null;
   async function loadSiteReviews() {
@@ -20834,8 +20982,8 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         return;
       }
       if (!LISTINGS_API) throw new Error("Listings API is unavailable");
-      await LISTINGS_API.inquire(id, { full_name: name, phone: phone, email: $v("lq-email"), contact_type: $v("lq-type") || "buyer", message: $v("lq-msg") || "Inquiry from listing page.", consent: true });
-      toastHtml("Sent. Thank you, <b>" + esc(name) + "</b>. It is on your list now.");
+      const got = await LISTINGS_API.inquire(id, { full_name: name, phone: phone, email: $v("lq-email"), contact_type: $v("lq-type") || "buyer", message: $v("lq-msg") || "Inquiry from listing page.", consent: true });
+      toastHtml("Sent. Thank you, <b>" + esc(name) + "</b>. " + (got && got.handled_by ? esc(got.handled_by) + " will contact you." : "It is on your list now."));
       portalLoadedKey = "";
       render();
     } catch (e) { toast("Your question was not sent: " + esc(friendlyErr(e.message)), "err"); }
@@ -20920,6 +21068,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     document.body.classList.remove("preload");
     showRecordsNote();
     if (restoredCloud) loadMyRecords();
+    if (!currentUser && joinWanted()) openAuthForm("signup-agent");
     window.__ESREALTY_READY = true;
     // Tests on this computer open a screen by its name, and read which screens the person's menu holds.
     if (IS_LOCAL_DEV) {

@@ -150,7 +150,11 @@ reset role; select pg_temp.as_service(); set local role service_role;
 insert into results select 'the page hides until the new broker confirms', public.public_agent('maria-santos-dela-cruz') is null and public.public_agent_count() = 0, '';
 reset role;
 insert into results select 'the new broker is asked, and she is told', pg_temp.told(:BETA, 'Does Maria Santos Dela Cruz work under you?') and pg_temp.told(:MARIA, 'Your website is hidden for now'), '';
-insert into results select 'the old team''s listing leaves her page, the company''s stays', (select array_agg(id order by id) from public.agent_listing_ids(:MARIA)) = array['ag-office', 'ag-own', 'ag-pre', 'ag-rfo'], '';
+insert into results select 'the old team''s listings leave her page, the company''s stays (0033: a listing stays with the broker who handles it)', (select array_agg(id order by id) from public.agent_listing_ids(:MARIA)) = array['ag-office'], (select array_agg(id order by id)::text from public.agent_listing_ids(:MARIA));
+insert into results select 'her website customers stayed with the old broker, who was told', (select count(*) from public.crm_leads where id in ('ag-l2', 'ag-l3', 'ag-l4') and assigned_to_id = :ALPHA) = 3 and pg_temp.told(:ALPHA, '% customers are back with you'), '';
+-- Three customers and her listings reach her at her new team, for the steps below.
+update public.crm_leads set assigned_to_id = :MARIA where id in ('ag-l2', 'ag-l3', 'ag-l4');
+update public.shared_listings set broker_id = :BETA where owner_id = :MARIA;
 select pg_temp.as_user(:ALPHA); set local role authenticated;
 insert into results select 'the old broker cannot answer any more', pg_temp.fails(format('select public.agent_broker_confirm(%L, true)', :MARIA)) like 'Only the broker%', '';
 insert into results select 'nor see her in the team', not exists (select 1 from jsonb_array_elements(public.agent_sites_list()) e where e ->> 'agent_id' = :MARIA), '';

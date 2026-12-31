@@ -32,6 +32,10 @@
     if(card) card.click(); await wait(450);
     html=document.querySelector("#content").innerHTML;
     checks.push({name:"detail renders", ok:/Advance|Activity|Status/i.test(html), detail:html.length+"c"});
+    // Nobody has her yet: the owner keeps her, instead of sending her to a broker.
+    var keep=document.querySelector("[data-flow-mine]");
+    checks.push({name:"a new customer asks for a broker first", ok:!!keep, detail:""});
+    if(keep) keep.click(); await wait(500);
     var adv=document.querySelector("[data-lead-advance]");
     checks.push({name:"advance btn", ok:!!adv, detail:""});
     if(adv) adv.click(); await wait(400);

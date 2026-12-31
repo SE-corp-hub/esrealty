@@ -11,7 +11,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     q("#auth-role").value = "super-admin";
     q("#auth-test").click(); await wait(600);
-    q('.office-nav-item[data-office-go="people"]').click(); await wait(700);
+    q('.office-nav-item[data-office-go="brokers"]').click(); await wait(700);
     const page = q('.office-page[data-office-go="sharing"]');
     chk("the menu has Lead sharing", !!page);
     page.click(); await wait(700);

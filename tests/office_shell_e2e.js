@@ -13,7 +13,7 @@ const phone = window.innerWidth <= 760;
 const errors = [];
 window.addEventListener("error", e => { if (e && e.error) errors.push(String(e.error.stack || e.message).slice(0, 300)); });
 const role = async r => { const s = q("#user-role-select"); s.value = r; s.dispatchEvent(new Event("change", { bubbles: true })); await wait(400); };
-const AREA = { "report-orders": "leads", log: "people", commission: "sales", cobroke: "sales", website: "people" };
+const AREA = { "report-orders": "leads", log: "brokers", people: "brokers", commission: "sales", cobroke: "sales", website: "brokers" };
 const go = async id => { const area = AREA[id.split(":")[0]]; if (area && !q('.office-page[data-office-go="' + id.split(":")[0] + '"]')) { q('#office-nav [data-office-go="' + area + '"]').click(); await wait(250); } if (id.includes(":")) { const p = q('.office-page[data-office-go="' + id.split(":")[0] + '"]'); if (p) { p.click(); await wait(250); } } const b = qa('[data-office-go="' + id + '"]').find(seen) || q('[data-office-go="' + id + '"]'); if (b) b.click(); await wait(250); return !!b; };
 const h1 = () => { const h = qa("#content h1").find(seen); return h ? h.textContent.trim() : ""; };
 

@@ -1334,6 +1334,8 @@
     // The name links to the agent's page while that page is public (agent websites, Phase 2).
     var agentName = listing.agent_name ? (d.agent_slug && /^[a-z0-9-]{1,70}$/.test(d.agent_slug) ? '<a href="#/agents/' + esc(d.agent_slug) + '">' + esc(listing.agent_name) + '</a>' : esc(listing.agent_name)) : '';
     var agent = agentName ? 'Listed by ' + agentName + (d.agent_prc ? ', PRC no. ' + esc(d.agent_prc) : '') : (d.agent_prc ? 'PRC no. ' + esc(d.agent_prc) : '');
+    // The broker who handles it answers the questions (migration 0033).
+    if (listing.broker_name && listing.broker_name !== listing.agent_name) agent += (agent ? '. ' : '') + 'Your broker: ' + esc(listing.broker_name);
     if (!badges.length && !agent) return '';
     return '<section class="sf-trust" data-sf-trust>' + (badges.length ? '<div class="sf-trust-badges">' + badges.join('') + '</div>' : '') + (agent ? '<p class="sf-trust-agent">' + agent + '</p>' : '') + '</section>';
   }
@@ -2523,8 +2525,9 @@
         }
         var payload = { full_name: data.get("full_name"), email: data.get("email"), phone: data.get("phone"), message: data.get("message"), contact_type: inquiry.getAttribute("data-sf-rent") ? "renter" : "buyer", consent: data.get("consent") === "on" };
         if (application) payload.application = application;
-        API.inquire(inquiry.getAttribute("data-sf-inquiry"), payload).then(function () {
-          inquiry.reset(); status.textContent = application ? "Application sent. The listing agent will contact you to arrange a viewing." : "Inquiry sent. The listing agent will contact you soon."; status.className = "sf-form-status success";
+        API.inquire(inquiry.getAttribute("data-sf-inquiry"), payload).then(function (got) {
+          var who = (got && got.handled_by) || "Our office";
+          inquiry.reset(); status.textContent = application ? "Application sent. " + who + " will contact you to arrange a viewing." : "Inquiry sent. " + who + " will contact you soon."; status.className = "sf-form-status success";
         }).catch(function (error) { status.textContent = error.message || "Could not send inquiry."; status.className = "sf-form-status error"; }).finally(function () { button.disabled = false; });
       }
       /* Project B.T launch notification. Separate inquiry_type from "guide" so

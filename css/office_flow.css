@@ -1,0 +1,39 @@
+/* Who has a customer (2026-12-31): the forms to send, accept and give back, the Brokers and My team pages.
+ * Markup: js/office_flow.js. Loaded after office_bookings.css. */
+
+/* ---------- the small forms ---------- */
+.flow-why { min-width: 0; margin: 0 0 16px; padding: 0; border: 0; }
+.flow-why legend { padding: 0; margin: 0 0 6px; font-weight: 600; }
+.flow-form .flow-why label { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 16px; font-weight: 400; cursor: pointer; }
+.flow-form .modal-body > p { margin: 0 0 16px; font-size: 16px; line-height: 1.5; }
+.flow-form .modal-body > :is(p, .field, fieldset, .flow-all, .flow-ticks) { width: 100%; }
+.flow-form .flow-all { border-bottom: 1px solid var(--stroke); }
+.flow-ticks { max-height: 38vh; margin: 0 0 16px; }
+.flow-ticks .dim { display: block; font-size: 14px; }
+
+/* ---------- one line on top of a list ---------- */
+.office-clients .flow-banner { align-items: center; margin: 0 0 16px; font-size: 16px; }
+.flow-banner > span { flex: 1 1 16em; }
+
+/* ---------- who had this customer ---------- */
+.flow-steps { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.flow-steps li { display: grid; grid-template-columns: 11em minmax(0, 1fr); gap: 2px 16px; }
+.flow-steps time, .flow-steps span { color: var(--text-dim); }
+.flow-steps b { font-weight: 600; }
+.flow-steps span { display: block; }
+@media (max-width: 760px) { .flow-steps li { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- Brokers, My team and the time limits ---------- */
+.office-flow > .office-next { margin: 0 0 24px; }
+.office-flow > .office-next .office-facts { margin: 14px 0 4px; }
+.office-flow > :is(#broker-results, #team-results) { margin: 0 0 28px; }
+.office-flow .bk-copy { margin: 0 0 18px; }
+.office-form .field > .field-hint { margin: 6px 0 0; font-weight: 400; }
+.office-flow > .office-rows { margin: 0 0 24px; }
+.flow-desk .flow-why { margin: 0 0 8px; }
+.flow-desk .flow-why legend { margin: 0 0 12px; }
+.flow-desk .field, .flow-limits .field { max-width: 22em; }
+.flow-limits { margin-top: 32px; }
+.office-flow .btn.danger { color: var(--red); }
+
+#auth-broker-pick[hidden], #auth-broker[hidden] { display: none; }

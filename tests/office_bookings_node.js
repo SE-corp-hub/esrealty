@@ -12,7 +12,7 @@ const stay = (id, a, b, o) => Object.assign({ id, unit_id: "u1", source: "airbnb
 {
   const read = f => require("fs").readFileSync(require("path").join(__dirname, "../js/" + f), "utf8");
   const shell = read("office_shell.js"), mine = [...new Set([...read("office_bookings_page.js").matchAll(/(?:kind: |\bput\()"([a-z]+)", (?:level: )?"/g)].map(m => m[1]))];
-  const theirs = [...shell.matchAll(/\badd\("([a-z]+)"/g)].map(m => m[1]), rank = /var RANK = \{(.*?)\}/.exec(shell)[1], icons = /var KIND_ICON = \{(.*?)\}/.exec(shell)[1];
+  const theirs = [...shell.matchAll(/\badd\("([a-z]+)"/g)].map(m => m[1]), rank = /var RANK = \{([\s\S]*?)\}/.exec(shell)[1], icons = /var KIND_ICON = \{(.*?)\}/.exec(shell)[1];
   check("every booking task has its own place and picture on Today, shared with no other task", mine.length > 3 && mine.every(k => theirs.indexOf(k) === -1 && new RegExp("\\b" + k + ":").test(rank) && new RegExp("\\b" + k + ":").test(icons)), [mine, theirs]);
 }
 
