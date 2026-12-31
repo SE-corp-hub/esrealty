@@ -200,6 +200,8 @@ button.al-pin { pointer-events: auto; cursor: pointer; }
 .ag-next li { margin: 4px 0; }
 .ag-sent { display: grid; gap: 12px; align-content: center; min-height: 320px; }
 .sf-site.ag .ag-sent h3 { font-size: 30px; }
+.sf-site.ag .ag-sent:focus-visible { outline: 0; }
+.ag-plan-in:has(.ag-sent) > :is(h2, h2 + p) { display: none; }
 .sf-site.ag .ag-ref { padding: 14px 16px; border-radius: 10px; background: var(--mist); }
 .ag-ref b { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ag-direct { margin-top: 30px; }
@@ -431,7 +433,7 @@ button.al-pin { pointer-events: auto; cursor: pointer; }
   .ag-seg { grid-template-columns: 1fr; }
   .ag-hours { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
   .sf-site.ag .ag-hours .ag-pick { padding: 8px 2px; }
-  .ag-direct-links .ag-btn { flex: 1 1 45%; padding: 0 12px; }
+  .ag-direct-links .ag-btn { flex: 1 1 auto; padding: 0 16px; white-space: nowrap; }
   .ag-line { min-height: 78px; }
   .ag-line > div { gap: 4px; padding-bottom: 8px; }
   .ag-rows li { grid-template-columns: 1fr auto; }

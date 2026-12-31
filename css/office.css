@@ -928,6 +928,8 @@ body.office-new #content .lead-card :is(.lead-card-sub, .tiny, .badge, .lead-car
 .site-asked svg { flex: none; margin-top: 3px; color: var(--accent); }
 .site-ask { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--stroke); }
 .site-cover { width: 128px; height: 72px; }
+.site-form .card > .field + .field { margin-top: 18px; }
+.site-address + .dim { margin-top: 10px; }
 .site-best { display: grid; gap: 4px; max-height: 420px; overflow: auto; margin-top: 8px; }
 .site-best-one { display: grid; grid-template-columns: 22px 72px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 64px; padding: 6px 4px; border-radius: 10px; cursor: pointer; }
 .site-best-one:hover { background: var(--surface-2); }

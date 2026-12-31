@@ -11,6 +11,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
   let answer = { id: "lead-1", message: "Sent", ref: "SEA-4F2K" };
   try {
     const wait = ms => new Promise(r => setTimeout(r, ms));
+    const until = async (f, ms) => { const end = Date.now() + (ms || 6000); while (Date.now() < end && !f()) await wait(80); };
     const q = s => document.querySelector(s);
     const qa = s => Array.from(document.querySelectorAll(s));
     const PAGE = {
@@ -129,7 +130,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     // A video viewing, from abroad.
     q('[data-ag-how="video"]').click(); form.zone.value = "Asia/Dubai"; form.zone.dispatchEvent(new Event("change", { bubbles: true })); q('[data-ag-hour="20"]').click(); await wait(100);
     chk("someone abroad reads the hour in their own place too", /4 PM/.test(q("[data-ag-there]").textContent), q("[data-ag-there]").textContent);
-    q(".ag-send").click(); await wait(600);
+    q(".ag-send").click(); await until(() => q(".ag-sent"));
     const msg = sent.find(s => s.kind === "message");
     chk("the message is sent with consent, the listing, the viewing and a resend key",
       !!msg && msg.body.consent === true && msg.body.full_name === "Ana Cruz" && msg.body.listing_id === "L1" && msg.body.section === "listing" && msg.body.want === "viewing" && !!msg.key && msg.body.website === ""
@@ -144,7 +145,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     chk("Just ask hides the day and the hour and opens the message", q("[data-ag-when]").hidden && q(".ag-more").open && /Maria/.test(q(".ag-send").textContent), q(".ag-send").textContent);
     form.full_name.value = "Ana Cruz"; form.phone.value = "+971 50 123 4567"; form.consent.checked = true; q(".ag-send").click(); await wait(200);
     chk("a question needs a message", !!q("#ag-err-message") && !sent.length);
-    form.message.value = "Is the title clean?"; q(".ag-send").click(); await wait(600);
+    form.message.value = "Is the title clean?"; q(".ag-send").click(); await until(() => q(".ag-sent"));
     const ask = sent.find(s => s.kind === "message");
     chk("a question is sent without a viewing", !!ask && ask.body.want === "question" && !ask.body.viewing && ask.body.message === "Is the title clean?", JSON.stringify(ask));
     chk("when another person handles it, the visitor reads who will answer", /Beatriz Lim/.test(q(".ag-sent").textContent) && /SEA-9QPL/.test(q(".ag-sent").textContent), q(".ag-sent").textContent);
