@@ -27,7 +27,8 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     chk("a listing for rent offers the application details, folded away", !!form && !!app && !app.open && /Applying to rent\?/.test(app.textContent));
     app.open = true;
     const set = (n, v) => { const el = form.querySelector('[name="' + n + '"]'); el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); };
-    set("full_name", "Rina Renter"); set("phone", "0917 123 4567"); set("email", "rina@example.com");
+    set("full_name", "Rina Renter"); set("phone", "0917 123 4567");
+    chk("a name and a mobile number are enough, no email is asked", !form.querySelector('[name="email"]'));
     set("move_in", "2026-11-15"); set("occupants", "3"); set("employment", "Teacher"); set("income", "40,000 to 79,999"); set("lease_months", "12"); set("pets", "cat");
     const consent = form.querySelector('[name="consent"]'); consent.checked = true;
     form.querySelector("button[type=submit]").click(); await wait(1200);
