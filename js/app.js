@@ -7050,9 +7050,9 @@ if(editId){
     const secs = sections.map(s => (s.cover ? "" : "<h2>" + esc(s.title) + "</h2>") + (s.html || "")).join("");
     return '<div class="rpt" style="font-family:Georgia,serif;color:#16202E;line-height:1.6;max-width:820px;margin:0 auto;padding:32px">' +
       '<h1 style="color:' + (/^#[0-9A-Fa-f]{6}$/.test(accent || "") ? accent : "#EA580C") + ';font-size:26px">' + esc(title) + '</h1>' +
-      '<p style="font-size:11px;color:#98A5B8">SEA ESTATES Investment Intelligence · ' + new Date().toLocaleString() + '</p>' +
+      '<p style="font-size:13px;color:#5B6B82">SEA ESTATES Investment Intelligence · ' + new Date().toLocaleString() + '</p>' +
       '<table>' + rows + '</table>' + secs +
-      '<p style="font-size:10px;color:#98A5B8;margin-top:28px;border-top:1px solid #E3E8EF;padding-top:8px">This is an automated analysis for informational purposes only and does not constitute licensed financial, legal, or investment advice.</p></div>';
+      '<p style="font-size:13px;color:#5B6B82;margin-top:28px;border-top:1px solid #E3E8EF;padding-top:8px">This is an automated analysis for informational purposes only and does not constitute licensed financial, legal, or investment advice.</p></div>';
   }
 
   function printHTML(html) {
@@ -15744,11 +15744,11 @@ function vgMigrateLegacy(f) {
     if (!rows.length) { toast("No leads match the current filters", "err"); return; }
     const root = $("#print-root");
     const today = new Date().toLocaleDateString();
-    let body = '<div class="print-brand"><h2 style="margin:0">Call Sheet — ' + today + "</h2><span>SEA ESTATES</span></div>";
+    let body = '<div class="print-brand"><h2 style="margin:0">Call list, ' + today + "</h2><span>SEA ESTATES</span></div>";
     LEAD_STATUSES.forEach(s => {
       const grp = rows.filter(l => l.status === s[0]);
       if (!grp.length) return;
-      body += "<h3>" + esc(s[1]) + " (" + grp.length + ")</h3><table><tr><th>Name</th><th>Phone</th><th>Interest / Budget</th><th>Follow-up</th><th>Last touch</th></tr>";
+      body += "<h3>" + esc(s[1]) + " (" + grp.length + ")</h3><table><tr><th>Name</th><th>Phone</th><th>Interest / Budget</th><th>Follow-up</th><th>Last contact</th></tr>";
       grp.forEach(l => {
         const fu = leadFollowupState(l);
         body += "<tr><td><b>" + esc(l.name || "—") + "</b> <span style='color:#98A5B8'>" + esc(l.ref || "") + "</span></td>" +
@@ -15759,7 +15759,7 @@ function vgMigrateLegacy(f) {
       });
       body += "</table>";
     });
-    body += '<p class="dim" style="font-size:10px">Generated from the filtered pipeline view. ⚠ marks overdue or due-today follow-ups.</p>';
+    body += '<p class="dim" style="font-size:13px">These are the leads that were on the page when this was printed. ⚠ means the follow-up is today or late.</p>';
     printSheet(body);
     toast("To keep a copy, choose Save as PDF in the print window");
   }
