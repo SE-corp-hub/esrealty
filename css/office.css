@@ -889,14 +889,16 @@ body .modal-overlay .modal-body { align-content: flex-start; }
 .office-howto.is-folded[open] > summary em { visibility: hidden; }
 .office-howto.is-folded ol { margin-top: 4px; }
 .office-howto.is-folded .office-buttons { margin-top: 14px; }
-#broker-panel .team-agent-name { font-size: 16px; }
+body #content .team-agent-name { font-size: 16px; }
+body #content .vault-empty b { font-size: 16px; }
+body #content .vault-empty span { font-size: 14px; }
 #broker-panel .team-agent .dim, #broker-panel .badge { font-size: 14px; }
 
 /* ================= Text you can read in every pop-up =================
    The run of 2026-12-31 pressed every button and measured what opened: questions before a delete stood at
    13.5px, notes and table heads at 12 and 13px. Nothing in a pop-up is under 14px now. */
 body .modal-overlay .cx-msg { font-size: 16px !important; line-height: 1.5 !important; }
-body .modal-overlay :is(.notice-banner, .notice-banner span, .ls-stat-l, th, td, label, .badge, .btn, .vault-row span, .vault-row b, .vault-drop b, .vault-drop small, .pf-balanced-preview, .chip, .digest-body b) { font-size: 14px !important; }
+body .modal-overlay :is(.notice-banner, .notice-banner span, .ls-stat-l, th, td, label, .badge, .btn, .vault-row span, .vault-row b, .vault-drop b, .vault-drop small, .vault-empty b, .vault-empty span, .pf-balanced-preview, .chip, .digest-body b) { font-size: 14px !important; }
 body .modal-overlay :is(.modal-foot, .modal-body) .btn:not(.btn-sm) { font-size: 15px !important; }
 body .modal-overlay .modal-head .icon-btn { font-size: 18px !important; }
 body .modal-overlay .ls-stat-l { letter-spacing: 0; text-transform: none; }
