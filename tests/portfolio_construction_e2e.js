@@ -27,7 +27,7 @@
     await wait(200);
     var modal = document.querySelector("#pf-construction-modal");
     check("project modal opens", modal && getComputedStyle(modal).display === "flex", modal ? getComputedStyle(modal).display : "missing");
-    check("project fields are full width", modal && Array.prototype.every.call(modal.querySelectorAll("input,select"), function (el) { return el.getBoundingClientRect().width >= Math.min(280, window.innerWidth - 60); }), "viewport=" + window.innerWidth);
+    check("project fields are full width", modal && Array.prototype.every.call(modal.querySelectorAll("input,select"), function (el) { return !el.offsetParent || el.getBoundingClientRect().width >= Math.min(280, window.innerWidth - 60); }), "viewport=" + window.innerWidth);
     fill("#pf-proj-name", "Investor Build One");
     fill("#pf-proj-site", "Manila");
     fill("#pf-proj-contractor", "ES Realty Construction");
@@ -40,8 +40,8 @@
     var open = document.querySelector("[data-pf-open-proj]");
     if (open) open.click();
     await wait(300);
-    check("project selection shows phases", /Phases/.test(contentText()), "selected");
-    check("retention column renders", /Retention/.test(contentText()), "header");
+    check("project selection shows phases", /Stages of the work/.test(contentText()), "selected");
+    check("retention column renders", /Kept back until finished/.test(contentText()), "header");
     var add = document.querySelector("[data-pf-add-phase]");
     check("add phase action present", !!add, add ? "present" : "missing");
     if (add) add.click();
@@ -62,8 +62,8 @@
     check("no horizontal overflow", document.documentElement.scrollWidth <= window.innerWidth + 2, "sw=" + document.documentElement.scrollWidth + " vw=" + window.innerWidth);
 
     // Phase 2 depth
-    check("project summary card renders", /Forecast final/.test(contentText()), "forecast");
-    check("project action buttons render", /Change Order/.test(contentText()), "buttons");
+    check("project summary card renders", /Expected final cost/.test(contentText()), "forecast");
+    check("project action buttons render", /Add a change/.test(contentText()), "buttons");
 
     // edit project: retention, allocation, status
     var editProj = document.querySelector("[data-pf-edit-proj]");
@@ -75,7 +75,7 @@
     fill("#pf-proj-status", "under construction");
     document.querySelector("[data-pf-save-proj]").click();
     await wait(500);
-    check("project edit saves retention/allocation/status", /under construction/.test(contentText()) && /floor_area/.test(contentText()), "saved");
+    check("project edit saves retention/allocation/status", /Being built/.test(contentText()) && /by floor area/.test(contentText()), "saved");
     check("retention amount appears in summary", /50,000/.test(contentText()), "retention");
 
     // phase edit
@@ -118,9 +118,11 @@
     // pay invoice (single posted ledger entry)
     var pay = document.querySelector("[data-pf-pay-invoice]");
     check("invoice pay action present", !!pay, pay ? "present" : "missing");
-    if (pay) { pay.click(); }
+    if (pay) { pay.click(); await wait(200); }
+    var ask = document.querySelector("#cx-modal"); // the test driver may already have said yes
+    if (ask) ask.querySelector("[data-cx-ok]").click();
     await wait(600);
-    check("invoice marked paid", /INV-26-001/.test(contentText()) && /paid/.test(contentText()), "paid");
+    check("invoice marked paid", /INV-26-001/.test(contentText()) && /Paid/.test(contentText()), "paid");
     check("phase paid bumped by invoice", /400,000/.test(contentText()), "phase-paid");
 
     // verify exactly one posted construction cash-out in ledger + updated balance
@@ -131,7 +133,7 @@
     var rows = document.querySelectorAll("[data-pf-ledger-row]");
     var outCons = Array.prototype.filter.call(rows, function (r) { return r.getAttribute("data-direction") === "out" && /construction/.test(r.getAttribute("data-search")); }).length;
     check("single posted construction cash-out", outCons === 1, "out rows=" + outCons);
-    check("invoice payment audited", /invoice_paid/.test(document.querySelector("#content").textContent), "audit");
+    check("invoice payment audited", /Bill paid/.test(document.querySelector("#content").textContent), "audit");
 
     // back to construction for the rest
     document.querySelector('[data-ptab="construction"]').click();
@@ -150,7 +152,7 @@
     document.querySelector("[data-pf-save-change]").click();
     await wait(500);
     check("change order saved", /Extra footing depth/.test(contentText()), "saved");
-    check("change order added to forecast", /added to forecast/.test(contentText()), "forecast");
+    check("change order added to forecast", /added to the expected cost/.test(contentText()), "forecast");
 
     // over-budget warning: committed > planned
     var editPhase2 = document.querySelector("[data-pf-edit-phase]");

@@ -26,14 +26,14 @@
         var wnBox = document.querySelector("#agent-what-next");
         var wnTxt = wnBox ? wnBox.textContent : "";
         log.push("whatNext=" + wnTxt.replace(/\s+/g, " ").slice(0, 110));
-        checks.push({ name: "what-next box renders due reason + recommended touch", ok: !!wnBox && /Call to qualify|WhatsApp|site visit|Light WhatsApp/i.test(wnTxt) && /No qualification call yet|promised follow-up|booked viewing|Offer momentum|nothing fabricated/i.test(wnTxt), detail: wnTxt.replace(/\s+/g, " ").slice(0, 90) });
-        checks.push({ name: "what-next degrades gracefully without playbooks", ok: !!document.querySelector("#agent-draft") || /No matching sales playbook/i.test(wnTxt), detail: document.querySelector("#agent-draft") ? "draft rendered" : "fallback copy" });
+        checks.push({ name: "what-next box renders due reason + recommended touch", ok: !!wnBox && /Call|WhatsApp|viewing/.test(wnTxt) && /Nobody has called yet|follow-up|viewing|offer|made up/i.test(wnTxt), detail: wnTxt.replace(/\s+/g, " ").slice(0, 90) });
+        checks.push({ name: "what-next degrades gracefully without playbooks", ok: !!document.querySelector("#agent-draft") || /No message is written for this step yet/i.test(wnTxt), detail: document.querySelector("#agent-draft") ? "draft rendered" : "fallback copy" });
         document.querySelector("[data-agent-run]").click(); await wait(900);
         var stepsTxt = txt("#agent-steps");
         log.push("stepsTxt=" + stepsTxt.slice(0, 160).replace(/\s+/g, " "));
         checks.push({ name: "run now produces observation + suggestion", ok: /Observed/.test(stepsTxt) && /Suggestion/.test(stepsTxt) && has("[data-agent-approve]"), detail: "obs + sugg + approve btn" });
-        checks.push({ name: "agent meta chips show recheck", ok: /recheck/i.test(document.querySelector('#content').textContent), detail: "view level" });
-        checks.push({ name: "what-next box shows next recheck after run", ok: /next recheck/i.test((document.querySelector("#agent-what-next") || {}).textContent || ""), detail: "box recheck" });
+        checks.push({ name: "agent meta chips show recheck", ok: /Looks again on/i.test(document.querySelector('#content').textContent), detail: "view level" });
+        checks.push({ name: "what-next box shows next recheck after run", ok: /looks again on/i.test((document.querySelector("#agent-what-next") || {}).textContent || ""), detail: "box recheck" });
         var approve = document.querySelector("[data-agent-approve]");
         approve.click(); await wait(800);
         var afterApprove = document.querySelector("#content").textContent;
@@ -54,7 +54,7 @@
           var ledTxt = document.querySelector("#content").textContent;
           var claimedBefore = (ledTxt.match(/Claimed/g) || []).length;
           log.push("claimedBefore=" + claimedBefore + " budgetRow=" + /incomeBand/i.test(ledTxt));
-          checks.push({ name: "typed facts recorded as claimed evidence", ok: /Where each fact came from/.test(ledTxt) && /Claimed/.test(ledTxt) && /budget/i.test(ledTxt) && /incomeBand/i.test(ledTxt), detail: "claimed rows for budget+income" });
+          checks.push({ name: "typed facts recorded as claimed evidence", ok: /Where each fact came from/.test(ledTxt) && /Claimed/.test(ledTxt) && /Budget/.test(ledTxt) && /Income/.test(ledTxt), detail: "claimed rows for budget+income" });
           checks.push({ name: "confidence meter rendered", ok: /confidence/.test(document.querySelector("#content").innerHTML), detail: "meter title on ledger cells" });
           var edit2 = document.querySelector("[data-lead-edit]");
           if (edit2) { edit2.click(); await wait(500); document.querySelector("[data-lead-save]").click(); await wait(800); }
@@ -65,7 +65,7 @@
         var cards2 = Array.prototype.slice.call(document.querySelectorAll("[data-lead-open]"));
         var nina2 = cards2.find(c => c.textContent.indexOf("Nina Reyes") >= 0);
         if (nina2) nina2.click(); await wait(500);
-        checks.push({ name: "the lead shows when the assistant looks again", ok: /recheck \d/.test((document.querySelector('.office-item [data-fold="assistant"]') || {}).textContent || ""), detail: nina2 ? "" : "no row" });
+        checks.push({ name: "the lead shows when the assistant looks again", ok: /Looks again on \w/.test((document.querySelector('.office-item [data-fold="assistant"]') || {}).textContent || ""), detail: nina2 ? "" : "no row" });
       }
     }
     ok = checks.every(c => c.ok) && checks.length > 8;

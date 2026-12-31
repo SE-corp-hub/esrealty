@@ -518,7 +518,7 @@ body .toast.err { border-left: 3px solid var(--red); }
   .print-root .print-sched { margin-bottom: 14px; }
   .print-root .print-sched th, .print-root .print-sum th { background: #eee; }
   .print-root .print-sum { width: 60%; margin-left: auto; }
-  .print-root .print-foot { margin-top: 24px; border-top: 1px solid #999; padding-top: 8px; font-size: 10px; color: #667; }
+  .print-root .print-foot { margin-top: 24px; border-top: 1px solid #999; padding-top: 8px; font-size: 12px; color: #556; }
 }
 
 /* ============ MISC ============ */
@@ -1670,7 +1670,7 @@ html.modal-open, html.modal-open body { overflow: hidden; }
   /* Wide statement tables scroll sideways inside the dialog on a phone. */
   .modal-body > .print-root.pms-st table { display: block; overflow-x: auto; max-width: 100%; }
   .modal-body > .print-root .print-brand h1 { font-size: 20px; margin: 0; }
-  .modal-body > .print-root .print-foot { margin-top: 16px; font-size: 12px; color: var(--text-dim); }
+  .modal-body > .print-root .print-foot { margin-top: 16px; font-size: 14px; color: var(--text-dim); }
 }
 /* Row actions in card tables wrap instead of squeezing labels (PMS due rows). */
 .tbl-stack td .row { flex-wrap: wrap; justify-content: flex-end; }

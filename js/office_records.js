@@ -16,12 +16,20 @@
 
   /* ---------------- a sale ---------------- */
   var STEPS = [["reservation", "Reserved"], ["cts", "Contract to Sell"], ["doas", "Deed of Sale"], ["done", "Finished"]];
+  // A rental goes through the same four steps under its own names: no contract to sell, no deed.
+  var RENT_STEPS = { reservation: "Agreed", cts: "Lease signed", doas: "Moved in", done: "Finished" };
+  function stepName(stage, rent) { var s = STEPS[stepAt(stage)]; return rent ? RENT_STEPS[s[0]] : s[1]; }
   function stepAt(stage) { for (var i = 0; i < STEPS.length; i++) if (STEPS[i][0] === stage) return i; return 0; }
 
   /* What to do next on a sale. s: {stage, papers: names still missing for the deed, paid: the
      commission came in, voided}. act says which button does it. */
   function saleNext(s) {
     if (s.voided) return { title: "This sale is cancelled", text: "It is out of every total. Bring it back to go on with it.", act: "restore", label: "Bring it back" };
+    if (s.noPrice && s.stage !== "done") return s.rent ? { title: "Add the monthly rent", text: "The commission is worked out from it.", act: "edit", label: "Add the rent" }
+      : { title: "Add the price", text: "The payments, the taxes and the commission are worked out from it.", act: "edit", label: "Add the price" };
+    if (s.rent && s.stage === "cts") return { title: "Give the keys", text: "The lease is signed. Move the tenant in.", act: "advance", label: "They moved in" };
+    if (s.rent && s.stage === "doas") return { title: "Close the rental", text: "Keep it under Rentals too if the office looks after the place.", act: "advance", label: "The rental is finished" };
+    if (s.rent && s.stage !== "done") return { title: "Sign the lease", text: "The tenant and the owner agreed. Write the terms and sign.", act: "advance", label: "The lease is signed" };
     if (s.stage === "cts" && s.papers.length) return { title: "Get " + plural(s.papers.length, "more paper") + " for the deed", text: "Tick each one when you have it.", papers: true };
     if (s.stage === "cts") return { title: "Sign the Deed of Absolute Sale", text: "Every paper it needs is ticked.", act: "advance", label: "The deed is signed" };
     if (s.stage === "doas") return { title: "Pay the taxes and move the title", text: "Finish when the buyer has the title and the keys.", act: "advance", label: "The sale is finished" };
@@ -30,6 +38,7 @@
   }
   function saleFlag(s) {
     if (s.voided) return "Cancelled";
+    if (s.rent && s.stage !== "done") return stepName(s.stage, true);
     if (s.stage === "cts") return s.papers.length ? plural(s.papers.length, "paper") + " still needed" : "Ready for the deed";
     if (s.stage === "done") return s.paid ? "" : "Commission not in yet";
     return "";
@@ -39,7 +48,7 @@
   function saleGroups(rows, show) {
     var list = rows.filter(function (r) { return saleShow(r) === show; });
     if (show !== "open") return list.length ? [{ id: show, title: show === "done" ? "Finished" : "Cancelled", rows: list }] : [];
-    return STEPS.slice(0, 3).map(function (st) { return { id: st[0], title: st[1], rows: list.filter(function (r) { return r.stage === st[0]; }) }; }).filter(function (g) { return g.rows.length; });
+    return STEPS.slice(0, 3).map(function (st) { return { id: st[0], title: st[1], rows: list.filter(function (r) { return r.stage === st[0] && !r.rent; }) }; }).concat({ id: "rent", title: "Rentals", rows: list.filter(function (r) { return r.rent; }) }).filter(function (g) { return g.rows.length; });
   }
 
   /* ---------------- a commission ---------------- */
@@ -241,7 +250,7 @@
     return out.concat((here || []).filter(function (r) { return r && r.id && !has[r.id] && !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(r.id); }));
   }
 
-  return { fromServer: fromServer, STEPS: STEPS, stepAt: stepAt, saleNext: saleNext, saleFlag: saleFlag, SALE_SHOWS: SALE_SHOWS, saleShow: saleShow, saleGroups: saleGroups,
+  return { fromServer: fromServer, STEPS: STEPS, stepAt: stepAt, stepName: stepName, saleNext: saleNext, saleFlag: saleFlag, SALE_SHOWS: SALE_SHOWS, saleShow: saleShow, saleGroups: saleGroups,
     payGroups: payGroups, payNext: payNext, LISTING_SHOWS: LISTING_SHOWS, listingLook: listingLook, listingIn: listingIn, listingCounts: listingCounts, listingNext: listingNext,
     RENT_GROUPS: RENT_GROUPS, rentIn: rentIn, rentFlag: rentFlag, rentNext: rentNext, homeFlag: homeFlag, homeNext: homeNext, REPAIR_GROUPS: REPAIR_GROUPS, repairIn: repairIn, repairNext: repairNext, grouped: grouped, AD_GROUPS: AD_GROUPS, adIn: adIn, adFlag: adFlag, adNext: adNext, stockWords: stockWords,
     UNIT_SHOWS: UNIT_SHOWS, unitState: unitState, unitNext: unitNext, unitFlag: unitFlag, minutes: minutes, plural: plural, painter: painter };

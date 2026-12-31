@@ -21,7 +21,7 @@
     check("the cash is what the cash book holds", figures["Cash you have"] === "\u20B12,500,000 | In 1 account", all);
     check("worth after the loans is an estimate too", / \| An estimate$/.test(figures["Worth after the loans"] || ""), all);
     check("money still to come from pre-selling buyers", /still owe you \u20B1190,000/.test(html), html.slice(0, 600));
-    check("the next payments are listed with their dates", /Equity 2 of 24Due [A-Z][a-z]{2} \d/.test(html), "sched");
+    check("the next payments are listed with their dates", /Down payment 2 of 24Due [A-Z][a-z]{2} \d/.test(html), "sched");
     check("each account shows its balance", /Cash on HandStarted with \u20B12,500,000/.test(html), "account");
     check("nothing is being built, and it says so", /Nothing is being built\./.test(html), "building");
     check("sold before they are built", figures["Units sold before they are built"] === "\u20B118,150,000" || /Units sold before they are built\u20B118,150,000/.test(html), all);

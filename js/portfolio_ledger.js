@@ -29,6 +29,13 @@
     return Math.round(bal * 100) / 100;
   }
 
+  // What really moved: posted lines, without a mistake that was taken back and without the line that took it back.
+  function standing(entries) {
+    var list = entries || [], back = {}, i;
+    for (i = 0; i < list.length; i++) if (list[i] && list[i].reversalOf) back[list[i].reversalOf] = true;
+    return list.filter(function (x) { return x && x.status === "posted" && !x.reversalOf && !back[x.id]; });
+  }
+
   function linkActive(entries, type, id) {
     if (!type || !id) return false;
     var reversed = {};
@@ -352,7 +359,7 @@
     var phases = Array.isArray(input.phases) ? input.phases : [];
     var changes = Array.isArray(input.changeOrders) ? input.changeOrders : [];
     var units = Array.isArray(input.presellUnits) ? input.presellUnits : [];
-    var payments = Array.isArray(input.presellPayments) ? input.presellPayments : [];
+    var payments = (Array.isArray(input.presellPayments) ? input.presellPayments : []).filter(function (x) { return !x || x.status !== "waived"; }); // an earlier buyer's money is not owed again
     var deals = Array.isArray(input.deals) ? input.deals : [];
     var today = String(input.today || "").slice(0, 10);
 
@@ -507,7 +514,7 @@
     var ledger = input.ledger || {};
     if (!ledger.entries) ledger.entries = [];
     var defaultAccountId = input.defaultAccountId || "";
-    var presellPayments = Array.isArray(input.presellPayments) ? input.presellPayments : [];
+    var presellPayments = (Array.isArray(input.presellPayments) ? input.presellPayments : []).filter(function (x) { return !x || x.status !== "waived"; }); // an earlier buyer's money is not owed again
     var transactions = Array.isArray(input.transactions) ? input.transactions : [];
     var added = [], skipped = [];
 
@@ -518,17 +525,19 @@
       if (k) keys[k] = true;
     }
 
+    // A payment that was brought in and then reversed can be brought in again: it gets a key of its own.
+    var takenBack = {}, stands = {};
+    standing(ledger.entries).forEach(function (x) { stands[x.id] = true; });
+    ledger.entries.forEach(function (x) { if (x && x.idempotencyKey && x.status === "posted" && !stands[x.id]) takenBack[x.idempotencyKey] = true; });
     function keyFor(prefix, id, fallback) {
-      return "migrated:" + prefix + ":" + String(id || fallback).replace(/[^A-Za-z0-9_-]/g, "_");
+      var key = "migrated:" + prefix + ":" + String(id || fallback).replace(/[^A-Za-z0-9_-]/g, "_"), n = 2, k = key;
+      while (takenBack[k]) k = key + ":" + n++;
+      return k;
     }
 
     function presellLinked(id) {
       var s = String(id || "");
-      for (var n = 0; n < ledger.entries.length; n++) {
-        var en = ledger.entries[n];
-        if (!en || en.status !== "posted" || en.reversalOf) continue;
-        if (String(en.linked_presell_payment_id || "") === s) return true;
-      }
+      if (standing(ledger.entries).some(function (en) { return String(en.linked_presell_payment_id || "") === s; })) return true;
       return linkActive(ledger.entries, "payment", s);
     }
 
@@ -544,6 +553,8 @@
       else skipped.push({ key: key, reason: (res.errors || []).join(";") });
     }
 
+    var unitNo = {};
+    (input.presellUnits || []).forEach(function (u) { if (u && u.id) unitNo[u.id] = u.unit_no; });
     for (var p = 0; p < presellPayments.length; p++) {
       var pay = presellPayments[p] || {};
       var amount = toAmount(pay.amount);
@@ -555,7 +566,7 @@
         direction: "in",
         amount: amount,
         link: { type: "payment", id: String(pay.id || "") },
-        description: "Presell collection: " + String(pay.label || "payment") + (pay.unit_id ? " (" + pay.unit_id + ")" : ""),
+        description: "Pre-selling" + (unitNo[pay.unit_id] ? ", unit " + unitNo[pay.unit_id] : "") + ": " + String(pay.label || "payment").replace(/^Equity\b/, "Down payment").replace(/^Amortization\b/, "Loan payment"),
         subcategory: "",
         ref: String(pay.ref || ""),
         entryDate: String(pay.paid_at || pay.paidAt || pay.due_date || "").slice(0, 10)
@@ -714,15 +725,17 @@
     var invoices = Array.isArray(input.invoices) ? input.invoices : [];
     var changes = Array.isArray(input.changeOrders) ? input.changeOrders : [];
     var units = Array.isArray(input.presellUnits) ? input.presellUnits : [];
-    var payments = Array.isArray(input.presellPayments) ? input.presellPayments : [];
+    var payments = (Array.isArray(input.presellPayments) ? input.presellPayments : []).filter(function (x) { return !x || x.status !== "waived"; }); // an earlier buyer's money is not owed again
     var deals = Array.isArray(input.deals) ? input.deals : [];
     var today = String(input.today || "").slice(0, 10);
     var from = String(input.from || "");
     var to = String(input.to || "");
 
+    var moved = {};
+    standing(entries).forEach(function (x) { moved[x.id] = true; });
     function inRangeEntry(e) {
       if (!e) return false;
-      if (e.status !== "posted" || e.reversalOf) return false;
+      if (!moved[e.id]) return false;
       var d = String(e.entry_date || "");
       if (from && d && d < from) return false;
       if (to && d && d > to) return false;
@@ -735,7 +748,7 @@
     var cashIn = 0, cashOut = 0, postedCount = 0, beforeCount = 0;
     for (var i = 0; i < entries.length; i++) {
       var e = entries[i];
-      if (!e || e.status !== "posted" || e.reversalOf) continue;
+      if (!e || !moved[e.id]) continue;
       var d = String(e.entry_date || "");
       if (from && d && d < from) {
         if (e.direction === "in") opening += toAmount(e.amount);
@@ -881,15 +894,15 @@
     input = input || {};
     var accounts = Array.isArray(input.accounts) ? input.accounts : [];
     var entries = Array.isArray(input.entries) ? input.entries : [];
-    var payments = Array.isArray(input.presellPayments) ? input.presellPayments : [];
+    var payments = (Array.isArray(input.presellPayments) ? input.presellPayments : []).filter(function (x) { return !x || x.status !== "waived"; }); // an earlier buyer's money is not owed again
     var from = String(input.from || "");
     var to = String(input.to || "");
     var months = {};
     var order = [];
     var i;
+    entries = standing(entries);
     for (i = 0; i < entries.length; i++) {
       var e = entries[i];
-      if (!e || e.status !== "posted" || e.reversalOf) continue;
       var d = String(e.entry_date || "");
       var m = d.slice(0, 7);
       if (from && d && d < from) m = "prev";
@@ -923,9 +936,8 @@
     for (i = 0; i < accounts.length; i++) opening += Number(accounts[i].opening_balance) || 0;
     for (i = 0; i < entries.length; i++) {
       var e2 = entries[i];
-      if (!e2 || e2.status !== "posted" || e2.reversalOf) continue;
       var d2 = String(e2.entry_date || "");
-      if (!from || (d2 && d2 >= from)) break;
+      if (!from || !d2 || d2 >= from) continue; // the lines are not in the order of their dates
       opening += e2.direction === "in" ? toAmount(e2.amount) : -toAmount(e2.amount);
     }
     var rows = [];
@@ -962,9 +974,9 @@
     var events = [];
     var i, e;
 
+    entries = standing(entries);
     for (i = 0; i < entries.length; i++) {
-      e = entries[i] || {};
-      if (e.status !== "posted") continue;
+      e = entries[i];
       var linked = String(e.linked_asset_id || "") === assetId || (e.link && e.link.type === "deal" && String(e.link.id) === assetId);
       if (!linked) continue;
       var cls = classifyEntry(e);
@@ -1034,7 +1046,7 @@
     var changes = Array.isArray(input.changeOrders) ? input.changeOrders : [];
     var entries = Array.isArray(input.entries) ? input.entries : [];
     var units = Array.isArray(input.presellUnits) ? input.presellUnits : [];
-    var payments = Array.isArray(input.presellPayments) ? input.presellPayments : [];
+    var payments = (Array.isArray(input.presellPayments) ? input.presellPayments : []).filter(function (x) { return !x || x.status !== "waived"; }); // an earlier buyer's money is not owed again
     var today = String(input.today || "").slice(0, 10);
 
     var mine = [];
@@ -1044,9 +1056,9 @@
     var summary = constructionProjectSummary({ contingency: project.contingency, retentionRate: project.retention_rate, changeOrders: chg, phases: mine });
 
     var cashOut = [];
+    entries = standing(entries);
     for (var e = 0; e < entries.length; e++) {
-      var en = entries[e] || {};
-      if (en.status !== "posted" || en.reversalOf) continue;
+      var en = entries[e];
       if (String(en.linked_construction_id || "") === projectId || (en.link && en.link.type === "project" && String(en.link.id) === projectId) || (en.link && en.link.type === "invoice" && String(en.linked_construction_id) === projectId)) {
         cashOut.push({
           id: String(en.id), date: String(en.entry_date || "").slice(0, 10), amount: toAmount(en.amount),
@@ -1091,8 +1103,7 @@
     }
     var ledgerFootprint = 0, ledgerMismatch = false;
     for (e = 0; e < entries.length; e++) {
-      var en2 = entries[e] || {};
-      if (en2.status !== "posted" || en2.reversalOf) continue;
+      var en2 = entries[e];
       var pId = String(en2.linked_presell_payment_id || "");
       if (pId && paidScheduleIds[pId]) {
         ledgerFootprint += toAmount(en2.amount);
@@ -1103,10 +1114,10 @@
 
     var warnings = [];
     if (summary.overpaid && summary.progress > 0) {
-      warnings.push({ type: "overpaid", tone: "warn", message: "Paid (" + summary.paidRate + "%) materially exceeds physical progress (" + summary.progress + "%)." });
+      warnings.push({ type: "overpaid", tone: "warn", message: Math.round(summary.paidRate) + "% is paid but only " + Math.round(summary.progress) + "% of the work is finished." });
     }
     if (summary.variance < 0) {
-      warnings.push({ type: "overbudget", tone: "warn", message: "Forecast final cost (" + summary.forecast + ") exceeds approved planned cost (" + summary.planned + ")." });
+      warnings.push({ type: "overbudget", tone: "warn", message: "The expected final cost, \u20B1" + Math.round(summary.forecast).toLocaleString("en-US") + ", is above the planned budget of \u20B1" + Math.round(summary.planned).toLocaleString("en-US") + "." });
     }
 
     return {
@@ -1175,9 +1186,9 @@
     // Ledger footprint: entries whose linked_presell_payment_id maps to one of
     // this project's payments. No double count vs the paid schedule total.
     var ledgerTotal = 0, ledgerCount = 0, ledgerPaymentIds = {};
+    entries = standing(entries);
     for (var e = 0; e < entries.length; e++) {
-      var en = entries[e] || {};
-      if (en.status !== "posted" || en.reversalOf) continue;
+      var en = entries[e];
       var pid = String(en.linked_presell_payment_id || "");
       if (pid && unitIdSet[String(presellPaymentUnit(minePayments, pid))]) {
         ledgerTotal += toAmount(en.amount);
@@ -1253,6 +1264,7 @@
     STATUSES: STATUSES,
     cashBalance: cashBalance,
     linkActive: linkActive,
+    standing: standing,
     validateCashEntry: validateCashEntry,
     post: post,
     reverse: reverse,

@@ -12,20 +12,20 @@
   "use strict";
 
   var DUE_REASON = {
-    "stale-new": "No qualification call yet",
+    "stale-new": "Nobody has called yet",
     contacted: "A promised follow-up is due",
-    "site-visit": "Keep the booked viewing warm",
-    negotiation: "Offer momentum needs a touch",
-    closed: "Lead finished — agent paused",
-    dormant: "Holding — nothing fabricated"
+    "site-visit": "A viewing is booked",
+    negotiation: "The offer has gone quiet",
+    closed: "This lead is finished",
+    dormant: "Nothing is due"
   };
 
   var TOUCH = {
-    "stale-new": { type: "call", label: "Call to qualify" },
-    contacted: { type: "whatsapp", label: "WhatsApp / Viber check-in" },
-    "site-visit": { type: "site-visit", label: "Confirm the site visit" },
-    negotiation: { type: "call", label: "Call to re-engage on the offer" },
-    dormant: { type: "whatsapp", label: "Light WhatsApp nudge" },
+    "stale-new": { type: "call", label: "Call them for the first time" },
+    contacted: { type: "whatsapp", label: "Message on WhatsApp or Viber" },
+    "site-visit": { type: "site-visit", label: "Remind them of the viewing" },
+    negotiation: { type: "call", label: "Call about the offer" },
+    dormant: { type: "whatsapp", label: "A short hello on WhatsApp" },
     closed: null
   };
 
