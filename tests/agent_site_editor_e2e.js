@@ -42,7 +42,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     await tick(q('[data-site-accent][value="sea"]'), true);
     chk("the colour choice shows in the preview", getComputedStyle(preview().querySelector(".ag-mark")).backgroundColor === "rgb(14, 95, 99)");
     await tick(q('[data-site-section="video"]'), true);
-    chk("optional sections are switches", /Video viewings for buyers abroad/.test(preview().textContent));
+    chk("optional sections are switches", /on video for buyers abroad/.test(preview().textContent) && !!preview().querySelector('[data-ag-how="video"]'));
     chk("the licence card has no switch", !q('[data-site-section="licence"]') && /Your licence card always shows/.test(q(".site-editor").textContent));
 
     q("[data-site-publish]").click(); await wait(900);

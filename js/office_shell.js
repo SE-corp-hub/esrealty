@@ -68,9 +68,9 @@
       { id: "permits", label: "Licences and permits", fil: "Mga lisensya at permit", words: "compliance prc", about: "What must be renewed, and when.", parts: [admin("compliance")] },
       { id: "results", label: "Results", fil: "Mga resulta", words: "analytics reports", about: "Sales, leads, listings and rentals in pictures, for a month, three months or a year.", firstOnly: true, parts: [admin("overview"), admin("analytics")] },
       { id: "website", label: "Website", fil: "Website", soloLabel: true, about: "What visitors see on the public site.", parts: [
+        { view: "website", label: "My page", fil: "Aking pahina" }, { view: "sites", label: "Agent websites", fil: "Mga website ng ahente" },
         users(["reviews"], "Reviews", "Mga review"),
-        { view: "site-contact", label: "Contact details", fil: "Mga contact" }, admin("value-guide", "Value Guide numbers", "Mga numero ng Value Guide"),
-        { view: "website", label: "My page", fil: "Aking pahina" }] },
+        { view: "site-contact", label: "Contact details", fil: "Mga contact" }, admin("value-guide", "Value Guide numbers", "Mga numero ng Value Guide")] },
       { id: "log", label: "Change log", fil: "Talaan ng pagbabago", about: "Who changed what, and when.", parts: [users(["log"])] },
       { id: "account", label: "My account", fil: "Aking account", parts: [{ view: "settings" }] }
     ] }
@@ -139,7 +139,7 @@
   function ago(n) { return n <= 0 ? "Came in today" : n === 1 ? "Came in yesterday" : "Came in " + n + " days ago"; }
   function dot() { return Array.prototype.slice.call(arguments).filter(Boolean).join(", "); }
 
-  var RANK = { order: 1, clash: 1.5, rent: 2, app: 2.5, arrive: 3.4, clean: 3.6, share: 8.5, payowner: 12.5, permit: 3, viewing: 4, follow: 5, lead: 6, inquiry: 7, payment: 8, payout: 9, repair: 10, account: 11, lease: 12 };
+  var RANK = { order: 1, clash: 1.5, rent: 2, app: 2.5, arrive: 3.4, clean: 3.6, share: 8.5, payowner: 12.5, permit: 3, viewing: 4, follow: 5, lead: 6, inquiry: 7, payment: 8, payout: 9, repair: 10, account: 11, site: 11.5, lease: 12 };
 
   /* Every record that needs a person becomes one row: what to do, for whom, and how long it has
      waited. days is negative when it is late. Rows come back in the order to do them. */
@@ -188,6 +188,8 @@
     (input.accounts || []).forEach(function (a) {
       add("account", "today", "Approve " + a.name, a.role ? "Wants to join as " + a.role : "Wants an account", "", 0, { open: ["people", "pending"] });
     });
+    // Agents' websites: a licence to check, a broker's yes, a renewal. {id, title, detail, soon}.
+    (input.sites || []).forEach(function (s) { add("site", s.soon ? "soon" : "today", s.title, s.detail, "", 0, { open: ["site", s.id] }); });
     (input.leases || []).forEach(function (l) {
       add("lease", "soon", "Talk to " + l.name + " about the lease", l.where, "Ends " + inDays(l.days).toLowerCase(), l.days, { open: ["rentals", "leases", "expiring"] });
     });
@@ -263,7 +265,7 @@
       return html;
     }
 
-    var KIND_ICON = { order: "file", rent: "dollar", permit: "shield", viewing: "calendar", follow: "phone", lead: "users", inquiry: "chat", payment: "check", payout: "dollar", repair: "settings", account: "key", lease: "doc", clash: "alert", app: "link", arrive: "calendar", clean: "check", share: "users", payowner: "dollar" };
+    var KIND_ICON = { order: "file", rent: "dollar", permit: "shield", viewing: "calendar", follow: "phone", lead: "users", inquiry: "chat", payment: "check", payout: "dollar", repair: "settings", account: "key", site: "shield", lease: "doc", clash: "alert", app: "link", arrive: "calendar", clean: "check", share: "users", payowner: "dollar" };
     var SHOWN = 6;
     function taskRow(t, hidden) {
       var tel = t.phone ? String(t.phone).replace(/[^\d+]/g, "") : "";

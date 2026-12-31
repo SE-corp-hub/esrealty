@@ -21,6 +21,7 @@
   function personFlag(p) {
     if (p.status === "pending") return { text: p.want ? "Asks to be: " + p.want : "Asks to join", late: false };
     if (p.status === "rejected") return { text: "", late: false };
+    if (p.asked) return { text: "Asks for a licence check", late: false };
     if (p.licence === "late") return { text: "Licence ran out", late: true };
     if (p.licence === "none") return { text: "Licence not checked", late: false };
     if (p.never) return { text: "Never signed in", late: false };
@@ -31,6 +32,7 @@
     var who = first(p.name);
     if (p.status === "pending") return { act: "let", title: "Let " + who + " in, or say no", text: "Make sure you know this person. Then choose what they may do here." };
     if (p.status === "rejected") return { act: "back", title: who + " cannot sign in", text: "Let them back in if this was a mistake." };
+    if (p.asked) return { act: "licence", title: "Check " + who + "’s licence", text: "They asked for it on their page. Look it up on the PRC website, then write down what you saw." };
     if (p.licence === "late") return { act: "licence", title: "Check " + who + "’s licence again", text: "The licence on record ran out" + (p.until ? " on " + p.until : "") + "." };
     if (p.licence === "none") return { act: "licence", title: "Check " + who + "’s licence", text: "Look it up on the PRC website, then write down what you saw. Their public page needs this." };
     if (p.never) return { act: "password", title: who + " has never signed in", text: "If they lost the first password, make a new one and give it to them." };

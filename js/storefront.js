@@ -1882,20 +1882,17 @@
       '<p>The agent may have moved on, or their licence check is being renewed. ' + (viewState.error && !/not found/i.test(viewState.error) ? esc(viewState.error) + " " : "") + '</p>' +
       '<p><a class="sf-outline-btn" href="#/search">Browse properties</a> <a class="sf-outline-btn" href="#/property-value?go=form">Contact SEA ESTATES</a></p></section>');
   }
-  // Agent pages and the directory set headlines in Schibsted Grotesk once it loads (Inter until then).
-  function loadAgentFont() {
-    if (document.getElementById("sf-agent-font")) return;
-    var font = document.createElement("link");
-    font.id = "sf-agent-font"; font.rel = "stylesheet";
-    font.href = "https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@700;800&display=swap";
-    document.head.appendChild(font);
-  }
   function bindAgentPage() {
     var data = viewState.result && viewState.result.data;
     var root = host && host.querySelector(".ag");
     if (!data || !root || !window.SEA_AGENT_PAGE) return;
     try { document.title = data.name + ", " + data.role_label + " | SEA ESTATES"; } catch (e) {}
-    loadAgentFont();
+    // An address the agent had before still opens; the address bar then shows the one they have now.
+    if (data.slug && /^[a-z0-9-]+$/.test(data.slug)) {
+      var hash = /^#\/?agents\/([^/?#]+)/.exec(location.hash), path = !hash && /^\/agents\/([^/?#]+)/.exec(location.pathname), was = hash || path;
+      if (was && decodeURIComponent(was[1]) !== data.slug) try { history.replaceState(history.state, "", hash ? location.hash.replace(was[1], data.slug) : location.pathname.replace(was[1], data.slug) + location.search + location.hash); } catch (e) { /* the old address works too */ }
+    }
+    window.SEA_AGENT_PAGE.font();
     window.SEA_AGENT_PAGE.bind(root, data, { tap: API.agentTap, inquire: API.agentInquire });
   }
 
@@ -2068,7 +2065,7 @@
     if (HOME) HOME.bind(host);
     if (isReportRoute(current.path)) { if (LR) LR.bind(host.querySelector("[data-lr]"), current); else ensureReportModule(); }
     if (current.path.indexOf("agents/") === 0) bindAgentPage();
-    if (current.path === "agents") loadAgentFont();
+    if (current.path === "agents" && window.SEA_AGENT_PAGE) window.SEA_AGENT_PAGE.font();
     if (AGENT_DIR && (current.path === "agents" || current.path.indexOf("review/") === 0)) AGENT_DIR.bind(host.querySelector(".agd, .sf-review"));
     if (current.path === "agents" && current.params.get("check") === "1") {
       setTimeout(function () { var box = document.getElementById("agd-check"); if (box) { box.scrollIntoView({ block: "start" }); var q = box.querySelector("input"); if (q) q.focus({ preventScroll: true }); } }, 60);
@@ -2172,10 +2169,9 @@
     if (current.path.indexOf("listing/") === 0) pending = API.get(current.path.slice(8));
     else if (current.path.indexOf("agents/") === 0) pending = API.agent(current.path.slice(7));
     else if (current.path === "agents") {
-      var agentFilters = {};
-      ["town", "need", "language"].forEach(function (name) { var v = current.params.get(name); if (v && /^[a-z-]{2,40}$/.test(v)) agentFilters[name] = v; });
+      // Everyone at once: the page itself narrows them down, so the land and the list answer without waiting.
       if (AGENT_DIR) AGENT_DIR.reset();
-      pending = API.agents(agentFilters);
+      pending = API.agents({});
     } else if (current.path.indexOf("review/") === 0) {
       if (AGENT_DIR) AGENT_DIR.reset();
       pending = API.review(current.path.slice(7));
@@ -2463,6 +2459,7 @@
     if (AGENT_DIR) AGENT_DIR.use({
       API: API, esc: esc, safeImage: safeImage, telHref: telHref, checkFields: checkFields,
       officePhone: function () { return siteContact.phone; }, go: go, params: function () { return route().params; },
+      setParams: function (query) { try { history.replaceState(history.state, "", location.pathname + location.search + "#/agents" + (query ? "?" + query : "")); } catch (e) { /* the page works without it */ } },
       rerender: renderCurrent, reload: function () { loadCurrent(true); }
     });
     document.addEventListener("input", function (event) {

@@ -105,6 +105,11 @@ the `bookings-sync` function. The app works before and after it. It also adds th
 `0031_client_links.sql` (a client without an account connects their own booking app, 2026-12-31: the private
 links in `booking_invites`, `booking_client()` for the page `connect.html`) follows `0030`. Apply it, **then**
 deploy `bookings-sync` again. The app works before and after it.
+`0032_agent_sites_gaps.sql` (agent websites, the 22 gaps, 2026-12-31: a new broker confirms a salesperson before the
+page shows, addresses kept for good in `agent_site_slugs`, listings shown by the broker or the office in
+`listing_agents`, licence requests and notices, taking a page down, who takes over when access ends, the office's list
+of pages, and a timer that sends the staff alerts the owner switches on in Settings) follows `0031`. Apply it,
+**then** deploy `listing-api`. The app works before and after it.
 
 ## What the tests run on
 `tests/db/00_supabase_stub.sql` stands in for the Supabase parts the schema uses

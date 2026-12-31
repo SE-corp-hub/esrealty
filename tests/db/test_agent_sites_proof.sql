@@ -148,6 +148,11 @@ delete from x;
 update public.broker_transactions set payload = payload || '{"showPrice":true}' where id = 'pf-d1';
 insert into results select 'its price shows only when the client agreed to that too', (public.agent_record('11111111-1111-1111-1111-111111111111') -> 'rows' -> 0 ->> 'price')::numeric = 2850000, '';
 set local role service_role;
+insert into results select 'the chart gets one dot a deal: its month and side, nothing else',
+  (select jsonb_array_length(v -> 'months') = 2 and v -> 'months' -> 0 ->> 0 = '2025-03'
+      and (select bool_and(jsonb_array_length(m) = 2 and m ->> 0 ~ '^\d{4}-\d{2}$' and m ->> 1 in ('b', 's', 'x', 'r')) from jsonb_array_elements(v -> 'months') m)
+      and (select count(distinct m ->> 1) = 2 from jsonb_array_elements(v -> 'months') m)
+     from (select public.agent_record('11111111-1111-1111-1111-111111111111') v) y), public.agent_record('11111111-1111-1111-1111-111111111111')::text;
 insert into results select 'the public page carries the record', (public.public_agent('maria-santos-dela-cruz') -> 'record' ->> 'deals') = '2', '';
 reset role;
 set local role service_role;

@@ -1,7 +1,7 @@
 "use strict";
 /* Agent websites, Phases 2 and 3 in the back office, in demo mode so this runs offline:
    the Verified checks in the licence check, an agent on each side of a deal with the client's say,
-   review links from closed deals, Reviews in Users & Access, town rules in Lead routing, and a
+   review links from closed deals, Reviews under Website, town rules in Lead routing, and a
    one-time reply to a review in My website. Desktop and phone widths in CI. */
 window.__msChecks = [];
 window.__msDone = false;
@@ -86,7 +86,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     chk("a pending broker's sign-up licence number shows on their page", given === "0098765", given);
 
     // Reviews: the published rule, then publish one.
-    await tab("reviews");
+    await tab("reviews"); { const r = qa(".office-part").find(b => /^Reviews/.test(b.textContent.trim())); if (r) { r.click(); await wait(600); } }
     chk("Reviews shows the published rule", /Our review rule/.test(text("#reviews")) && /never decline a review because it is critical/.test(text("#reviews")));
     chk("a sent review waits for a Super Admin", /Waiting for you/.test(text("#reviews")) && qa('[data-review-moderate="approved"]').length === 1 && !/On the website/.test(text("#reviews")));
     q('[data-review-moderate="approved"]').click(); await wait(700);

@@ -48,7 +48,7 @@
 .sf-site h1, .sf-site h2, .sf-site h3 { text-wrap: balance; color: var(--sf-ink); }
 .sf-site p { text-wrap: pretty; }
 .sf-site :is(.sf-search-page, .sf-detail, .sf-compare-page, .sf-prices, .sf-privacy-page) h1,
-.sf-site .sf-est-hero-copy h1, .sf-site .sf-pv-hero h1, .sf-site .sf-cs-hero h1, .sf-site .agd .agd-top h1, .sf-site .sf-agent-missing h1, .sf-site .sf-review h1 {
+.sf-site .sf-est-hero-copy h1, .sf-site .sf-pv-hero h1, .sf-site .sf-cs-hero h1, .sf-site .sf-agent-missing h1, .sf-site .sf-review h1 {
   margin: 0; font-family: var(--sf-font); font-size: var(--pb-h1); font-weight: 700; line-height: 1.04; letter-spacing: -.038em;
 }
 .sf-site :is(.sf-guide-summary, .sf-budget, .sf-services, .sf-featured) h2, .sf-site .sf-pv-h2, .sf-site .sf-close h2 {
@@ -78,11 +78,11 @@
 .sf-site .sf-back:hover { color: var(--sf-accent-hover); }
 
 /* ---- Fields ------------------------------------------------------------ */
-.sf-site :is(.sf-search-form, .sf-contact-card, .sf-pv-form, .sf-cs-notify, .sf-quick, .agd, .sf-pay, .sf-travel, .sf-review, .sf-results-bar) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, textarea) {
+.sf-site :is(.sf-search-form, .sf-contact-card, .sf-pv-form, .sf-cs-notify, .sf-quick, .sf-pay, .sf-travel, .sf-review, .sf-results-bar) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, textarea) {
   box-sizing: border-box; width: 100%; min-height: 52px; padding: .75rem .9rem; border: 1px solid var(--pb-control); border-radius: 10px;
   background-color: #fff; color: var(--sf-ink); font: 400 1rem/1.4 var(--sf-font); box-shadow: none;
 }
-.sf-site :is(.sf-search-form, .sf-contact-card, .sf-pv-form, .sf-cs-notify, .sf-quick, .agd, .sf-pay, .sf-travel, .sf-review, .sf-results-bar) :is(input, select, textarea):focus { border-color: var(--sf-accent); outline: 3px solid rgba(180, 82, 31, .18); outline-offset: 0; }
+.sf-site :is(.sf-search-form, .sf-contact-card, .sf-pv-form, .sf-cs-notify, .sf-quick, .sf-pay, .sf-travel, .sf-review, .sf-results-bar) :is(input, select, textarea):focus { border-color: var(--sf-accent); outline: 3px solid rgba(180, 82, 31, .18); outline-offset: 0; }
 .sf-site :is(input, textarea)::placeholder { color: #64787D; opacity: 1; }
 
 /* =====================================================================
@@ -680,18 +680,6 @@
 .sf-site .sf-privacy-content h2 { margin: 2.5rem 0 .75rem; font: 700 1.375rem/1.3 var(--sf-font); letter-spacing: -.025em; }
 .sf-site .sf-privacy-content p { margin: 0 0 1rem; font-size: 1.0625rem; line-height: 1.7; color: var(--sf-ink-soft); }
 @media (min-width: 1025px) { .sf-site .sf-privacy-page { display: grid; grid-template-columns: minmax(0, 24rem) minmax(0, 1fr); gap: 5rem; } .sf-site .sf-privacy-page .sf-section-head { position: sticky; top: 7rem; align-self: start; } }
-
-/* =====================================================================
-   Find an agent: the same page colour, fields and accent as the rest
-   ===================================================================== */
-.sf-site .agd { --agd-teal: var(--sf-accent); --agd-teal-ink: var(--sf-ink); --agd-teal-soft: var(--pb-mist); --agd-display: var(--sf-font); }
-.sf-site .agd .agd-top { background: none; }
-.sf-site .agd .agd-in { max-width: calc(var(--pb-w) + 2 * var(--sf-gutter)); padding-inline: var(--sf-gutter); box-sizing: border-box; }
-.sf-site .agd :is(h1, h2, h3) { color: var(--sf-ink); }
-.sf-site .agd :is(.agd-btn) { border-radius: 10px; }
-.sf-site .agd .agd-check { border: 0; }
-.sf-site .agd .agd-join { border-color: var(--sf-line); }
-.sf-site .agd .agd-ver { background: var(--pb-sea); }
 
 @media (max-width: 360px) { .sf-site .sf-quick-tag { display: none; } .sf-site .sf-brand b { font-size: 1rem; } .sf-site .sf-brand { gap: .5rem; } }
 
