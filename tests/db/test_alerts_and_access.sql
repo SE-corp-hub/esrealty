@@ -20,32 +20,33 @@ delete from public.notifications;
 -- A second super-admin, so "told every super-admin" can be told apart from "told one".
 insert into auth.users (id, email, raw_user_meta_data, created_at) values ('dddddddd-dddd-dddd-dddd-dddddddddddd', 'admin2@x.ph', '{}', now());
 update public.profiles set role = 'super-admin', registration_status = 'approved', email = 'admin2@x.ph' where id = 'dddddddd-dddd-dddd-dddd-dddddddddddd';
--- A listing owned by the agent.
+-- A listing the agent wrote. Her broker handles it, and hears about it (0033).
+update public.profiles set broker = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' where id = '11111111-1111-1111-1111-111111111111';
 insert into public.shared_listings (id, owner_id, title) values ('lst-1', '11111111-1111-1111-1111-111111111111', 'Test House');
 
 -- ===== Inquiry alerts (A1) =====
 select pg_temp.nobody();
 insert into public.listing_inquiries (listing_id, user_id, full_name, phone, consent_at) values ('lst-1', null, 'Visitor Vera', '0917', now());
-insert into results select 'a visitor''s inquiry tells the listing''s owner',
-  (select count(*) from public.notifications where user_id = '11111111-1111-1111-1111-111111111111' and title = 'New inquiry: Test House') = 1, '';
-insert into public.listing_inquiries (listing_id, user_id, full_name, phone, consent_at) values ('lst-1', '11111111-1111-1111-1111-111111111111', 'Owner Self', '0917', now());
-insert into results select 'the owner inquiring on their own listing is not told',
-  (select count(*) from public.notifications where user_id = '11111111-1111-1111-1111-111111111111' and title = 'New inquiry: Test House') = 1, '';
+insert into results select 'a visitor''s inquiry tells the broker who handles the listing',
+  (select count(*) from public.notifications where user_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and title = 'New inquiry: Test House') = 1, '';
+insert into public.listing_inquiries (listing_id, user_id, full_name, phone, consent_at) values ('lst-1', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Owner Self', '0917', now());
+insert into results select 'the broker inquiring on their own listing is not told',
+  (select count(*) from public.notifications where user_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and title = 'New inquiry: Test House') = 1, '';
 insert into public.listing_inquiries (listing_id, user_id, full_name, phone, consent_at) values ('lst-1', '22222222-2222-2222-2222-222222222222', 'Signed In Sam', '0917', now());
-insert into results select 'a signed-in buyer''s inquiry tells the owner',
-  (select count(*) from public.notifications where user_id = '11111111-1111-1111-1111-111111111111' and title = 'New inquiry: Test House') = 2, '';
+insert into results select 'a signed-in buyer''s inquiry tells the broker',
+  (select count(*) from public.notifications where user_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and title = 'New inquiry: Test House') = 2, '';
 
 -- ===== Lead alerts (A2) =====
 delete from public.notifications;
--- A lead made from a listing inquiry, assigned to the listing's owner: told once (the inquiry alert), not twice.
+-- A lead made from a listing inquiry goes to the broker who handles it, whomever the form wrote on it.
 insert into public.crm_leads (id, ref, name, payload, created_by, assigned_to_id)
   values ('lead-b1', 'L-B1', 'Listing Lena', '{"source":"listing","listingId":"lst-1"}', '11111111-1111-1111-1111-111111111111', '11111111-1111-1111-1111-111111111111');
-insert into results select 'a listing lead for the owner does not alert them a second time',
-  (select count(*) from public.notifications where user_id = '11111111-1111-1111-1111-111111111111') = 0, '';
--- ... but a listing lead for a different agent does.
+insert into results select 'a listing lead tells the broker who handles the listing, once, and not the agent',
+  (select count(*) from public.notifications where user_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and title = 'New lead for you: Listing Lena') = 1
+  and (select count(*) from public.notifications where user_id = '11111111-1111-1111-1111-111111111111') = 0, '';
 insert into public.crm_leads (id, ref, name, payload, created_by, assigned_to_id)
   values ('lead-b2', 'L-B2', 'Listing Leo', '{"source":"listing","listingId":"lst-1"}', '11111111-1111-1111-1111-111111111111', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
-insert into results select 'a listing lead for another agent alerts that agent',
+insert into results select 'and so does the next one',
   (select count(*) from public.notifications where user_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and title = 'New lead for you: Listing Leo') = 1, '';
 -- A website lead nobody is assigned to, saved under the super-admin's own id: every super-admin hears of it.
 insert into public.crm_leads (id, ref, name, payload, created_by)

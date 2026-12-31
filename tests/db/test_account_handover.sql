@@ -15,8 +15,11 @@ grant all on moved to authenticated;
 
 -- Broker A (aaaa) owns things and supervises agent 1111; B (bbbb) takes over.
 update public.profiles set broker = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' where id = '11111111-1111-1111-1111-111111111111';
+-- Typed in by A (somebody signed in); the other one came through the website.
+select pg_temp.as_user('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'brokera@x.ph');
+insert into public.crm_leads (id, name, created_by, assigned_to_id) values ('ho-1', 'Made by A', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', null);
+select set_config('request.jwt.claims', '', true);
 insert into public.crm_leads (id, name, created_by, assigned_to_id) values
-  ('ho-1', 'Made by A', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', null),
   ('ho-2', 'Given to A', '77777777-7777-7777-7777-777777777777', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
 insert into public.shared_listings (id, owner_id, title) values ('ho-l', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'A house');
 insert into public.broker_transactions (id, title, broker_id, created_by) values ('ho-t', 'A deal', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
@@ -50,7 +53,7 @@ insert into results select 'nothing is left for A', (select bool_and(value::text
 insert into public.audit_events (owner_id, event_type, entity_type, entity_id) values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'lead_status', 'crm_lead', 'ho-2');
 delete from auth.users where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 insert into results select 'after deleting A, the handed-over records are still there', (select count(*) from public.crm_leads where id in ('ho-1', 'ho-2')) = 2 and (select count(*) from public.shared_listings where id = 'ho-l') = 1, '';
-insert into results select 'A''s change log entries outlive the account', (select count(*) from public.audit_events where owner_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') = 1, '';
+insert into results select 'A''s change log entries outlive the account', (select count(*) from public.audit_events where owner_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and entity_id = 'ho-2') = 1, '';
 
 -- The app's own way of deleting an account leaves a line in the change log, with the name.
 set local role authenticated;

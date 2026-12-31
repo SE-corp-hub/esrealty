@@ -24,7 +24,7 @@ insert into results select 'a repeat website lead is marked as a possible duplic
 insert into results select 'it goes to the agent who has the earlier lead',
   (select assigned_to_id = '11111111-1111-1111-1111-111111111111' and payload ->> 'assignedToId' = '11111111-1111-1111-1111-111111111111' from public.crm_leads where id = 'dl-new'), '';
 insert into results select 'its activity says why, after the original lines',
-  (select payload -> 'activity' -> 0 ->> 'text' = 'Lead created' and payload -> 'activity' -> 1 ->> 'text' like 'Same phone or email as lead L-0100: possibly the same person. Assigned to Agent One%' from public.crm_leads where id = 'dl-new'), '';
+  (select payload -> 'activity' -> 0 ->> 'text' = 'Lead created' and payload -> 'activity' -> 1 ->> 'text' like 'Same phone or email as lead L-0100: possibly the same person. Assigned to Agent%' from public.crm_leads where id = 'dl-new'), '';
 insert into results select 'the agent gets the usual "New lead for you" alert', (select count(*) from public.notifications where user_id = '11111111-1111-1111-1111-111111111111' and title = 'New lead for you: Ana R.') = 1, '';
 insert into results select 'the earlier lead is not changed', (select payload ->> 'possibleDuplicateOf' is null and assigned_to_id = '11111111-1111-1111-1111-111111111111' from public.crm_leads where id = 'dl-old'), '';
 
@@ -47,7 +47,9 @@ insert into results select 'a new person is not marked, and routing still assign
 update public.crm_leads set assigned_to_id = 'cccccccc-cccc-cccc-cccc-cccccccccccc', assigned_to = 'Broker Pending' where id = 'dl-other';
 update public.site_settings set value = '{"enabled": false}' where key = 'leadRouting';
 insert into public.crm_leads (id, name, payload, created_by) values ('dl-again', 'Ben', '{"phone":"918-765-4321"}', '77777777-7777-7777-7777-777777777777');
-insert into results select 'not given to someone who is not approved staff', (select payload ->> 'possibleDuplicateOf' = 'dl-other' and assigned_to_id is null from public.crm_leads where id = 'dl-again'), '';
+insert into results select 'not given to someone who is not approved staff; only the office reads whose customer it was (0033)',
+  (select payload ->> 'possibleDuplicateOf' is null and assigned_to_id is null from public.crm_leads where id = 'dl-again')
+  and (select other_lead = 'dl-other' from public.lead_handovers where lead_id = 'dl-again' and kind = 'same_customer'), '';
 
 -- No phone or email: nothing to compare.
 insert into public.crm_leads (id, name, payload, created_by) values ('dl-none', 'Walk-in', '{"source":"website"}', '77777777-7777-7777-7777-777777777777');

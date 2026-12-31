@@ -66,8 +66,9 @@ insert into public.crm_leads (id, ref, name, payload, created_by) values
   ('fu-r2', 'R2', 'Lipa two', '{"status":"new","phone":"0911 100 0002","fullReport":{"inputs":{"municipality":"LIPA CITY"}}}', '77777777-7777-7777-7777-777777777777');
 insert into public.crm_leads (id, ref, name, payload, created_by) values
   ('fu-r3', 'R3', 'Lipa appraisal', '{"status":"new","phone":"0911 100 0003","channel":"professional-appraisal-request","fullReport":{"inputs":{"municipality":"LIPA CITY"}}}', '77777777-7777-7777-7777-777777777777');
-insert into results select 'the town rule takes turns in list order, skipping accounts that are not approved',
-  (select assigned_to_id = '11111111-1111-1111-1111-111111111111' from public.crm_leads where id = 'fu-r1')
+-- Since 0033 a customer goes to a broker: an agent on the list stands for their broker, and is offered as the first choice.
+insert into results select 'the town rule skips accounts that are not approved, and an agent on the list stands for their broker',
+  (select assigned_to_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and first_choice = '11111111-1111-1111-1111-111111111111' from public.crm_leads where id = 'fu-r1')
   and (select assigned_to_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' from public.crm_leads where id = 'fu-r2'), '';
 insert into results select 'an appraisal request goes to the town''s brokers only', (select assigned_to_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and payload::text like '%town rule%' from public.crm_leads where id = 'fu-r3'), '';
 insert into results select 'the town''s turn is kept under townNext and the brokers'' turn is left alone',
