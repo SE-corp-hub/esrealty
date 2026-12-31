@@ -12539,6 +12539,8 @@ function vgMigrateLegacy(f) {
     if (l.dealType === "rent") return l.rent ? C.money(l.rent) + "<span class='dim' style='font-size:12px'>/mo</span>" : "—";
     return l.price ? C.money(l.price) : "—";
   }
+  // The same for a text that is copied or sent: no page code in it.
+  function listingPriceWords(l) { return l.dealType === "rent" ? (l.rent ? C.money(l.rent) + " a month" : "") : l.price ? C.money(l.price) : ""; }
   function listingMainPhoto(l) { return (l.photos && l.photos.length) ? l.photos[0] : ""; }
   function listingCreator(l) {
     if (!l) return "—";
@@ -16102,20 +16104,19 @@ function vgMigrateLegacy(f) {
     return s;
   }
   function listingAdCaption(l, style) {
-    const loc = [l.barangay, l.city, l.province].filter(Boolean).join(", ").trim();
-    const price = listingDisplayPrice(l);
-    const beds = C.num(l.bedrooms, 0) > 0 ? l.bedrooms + "BR " : "";
-    const type = listTypeLabel(l.propertyType);
-    const head = esc((l.title || "For sale").slice(0, 60));
-    if (style === "hook") return "Looking for " + beds + type + " in " + (loc || "the Philippines") + "? " + price + " — " + head + ". Message us on WhatsApp for a virtual tour.";
-    if (style === "taglish") return "Baka ito na nga! " + head + " — " + beds + type + " in " + (loc || "") + " for " + price + ". DM niyo kami or send a WhatsApp message.";
-    return head + " — " + beds + type + " in " + (loc || "Philippines") + " for " + price + ".";
+    const loc = [l.barangay, l.city, l.province].filter(Boolean).join(", ").trim() || "the Philippines";
+    const price = listingPriceWords(l);
+    const what = (C.num(l.bedrooms, 0) > 0 ? l.bedrooms + "-bedroom " : "") + listTypeLabel(l.propertyType).toLowerCase();
+    const head = String(l.title || "For sale").slice(0, 60);
+    if (style === "hook") return "Looking for a " + what + " in " + loc + "? " + head + (price ? ", " + price : "") + ". Message us for photos and a visit.";
+    if (style === "taglish") return "Baka ito na nga! " + head + ", " + what + " in " + loc + (price ? " for " + price : "") + ". Message niyo kami para makita ito.";
+    return head + ". " + what.charAt(0).toUpperCase() + what.slice(1) + " in " + loc + (price ? " for " + price : "") + ".";
   }
   function copyListingAd(id) {
     const l = (state.listings || []).find(x => x.id === id);
     if (!l) { toast("Listing not found", "err"); return; }
     const caption = listingAdCaption(l, "standard") + "\n\n" + listingDisclosure(l);
-    const done = () => toast("Ad caption + disclosure copied — paste into Lamudi / FB / TikTok", "ok");
+    const done = () => toast("The words of the ad are copied. Paste them where you post it.", "ok");
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(caption).then(done).catch(() => { toast(caption, "info"); });
     else { const ta = document.createElement("textarea"); ta.value = caption; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); done(); }
   }
@@ -17679,7 +17680,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       loadPasswordResets(true);
     }
   }
-  const OWNED_LABELS = { leads: "leads", listings: "listings", deals: "sales", rentals: "rental records", ledger_entries: "cash book entries", ledger_accounts: "cash accounts", construction_projects: "construction projects", cobroke: "shared deals", compliance: "licences and permits", ads: "ads", agents: "linked agents" };
+  const OWNED_LABELS = { leads: ["lead", "leads"], listings: ["listing", "listings"], deals: ["sale", "sales"], rentals: ["rental record", "rental records"], ledger_entries: ["line in the cash book", "lines in the cash book"], ledger_accounts: ["cash account", "cash accounts"], construction_projects: ["building project", "building projects"], cobroke: ["shared deal", "shared deals"], compliance: ["licence or permit", "licences and permits"], ads: ["ad", "ads"], agents: ["linked agent", "linked agents"] };
   async function handOverBeforeDelete(id, name) {
     let owned;
     try {
@@ -17693,7 +17694,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         : "Could not check what " + name + " still owns: " + friendlyErr(msg), "err");
       return false;
     }
-    const parts = Object.keys(OWNED_LABELS).filter(k => Number(owned[k]) > 0).map(k => owned[k] + " " + OWNED_LABELS[k]);
+    const parts = Object.keys(OWNED_LABELS).filter(k => Number(owned[k]) > 0).map(k => owned[k] + " " + OWNED_LABELS[k][Number(owned[k]) === 1 ? 0 : 1]);
     if (!parts.length) return true;
     const pool = remoteProfiles.filter(x => x.id !== id && x.registration_status === "approved" && (Number(owned.rentals) > 0 ? ["super-admin", "broker"] : ["super-admin", "broker", "agent"]).indexOf(x.role) >= 0) // an agent cannot keep a rental book
       .sort((a, b) => String(a.full_name || a.email).localeCompare(String(b.full_name || b.email)));
@@ -17738,7 +17739,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     if (p && p.registration_status !== "rejected") { toast("Only rejected accounts can be deleted", "err"); return; }
     // A5: their leads, listings, deals and ledger would be deleted with the account. Hand them over first.
     if (!currentUser.demo && !(await handOverBeforeDelete(id, name))) return;
-    if (!(await confirmModal({ title: "Delete the account of " + name + "?", message: "Their sign-in, their profile, their own page, their settings and everything you did not hand over are gone for good.", danger: true, confirmLabel: "Delete it", cancelLabel: "Keep it", typeToConfirm: "DELETE" }))) return;
+    if (!(await confirmModal({ title: "Delete the account of " + name + "?", message: "Their sign-in, their profile, their own page, their settings and everything you did not hand over is gone for good.", danger: true, confirmLabel: "Delete it", cancelLabel: "Keep it", typeToConfirm: "DELETE" }))) return;
     if (currentUser.demo) {
       remoteProfiles = remoteProfiles.filter(x => x.id !== id);
       removeLinkedPmsOwner(id);
@@ -20460,7 +20461,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   function listingMarketCopy(l) {
     const d = l.description || "";
     const ppsm = listingPriceSqm(l);
-    return (l.title || "") + "\n" + listingDisplayPrice(l) + (ppsm ? " (" + C.money(Math.round(ppsm)) + "/sqm)" : "") + "\n" + [l.barangay, l.city, l.province].filter(Boolean).join(", ") + "\n" + (l.lotArea ? "Lot: " + l.lotArea + " sqm" : "") + (l.floorArea ? " Floor: " + l.floorArea + " sqm" : "") + "\n" + (d ? d + "\n" : "") + "More: " + location.origin + "/listing/" + encodeURIComponent(l.id) + "\n#RealEstatePH #ForSale";
+    return (l.title || "") + "\n" + (listingPriceWords(l) || "Ask us for the price") + (ppsm ? " (" + C.money(Math.round(ppsm)) + "/sqm)" : "") + "\n" + [l.barangay, l.city, l.province].filter(Boolean).join(", ") + "\n" + (l.lotArea ? "Lot: " + l.lotArea + " sqm" : "") + (l.floorArea ? " Floor: " + l.floorArea + " sqm" : "") + "\n" + (d ? d + "\n" : "") + "More: " + location.origin + "/listing/" + encodeURIComponent(l.id) + "\n#RealEstatePH #ForSale";
   }
   async function submitListingInquiry(id) {
     const $v = idn => { const el = document.getElementById(idn); return el ? el.value.trim() : ""; };

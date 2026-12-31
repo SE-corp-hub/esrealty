@@ -118,3 +118,31 @@ end;
 $function$;
 revoke all on function public.generate_presell_schedule(uuid) from public, anon;
 grant execute on function public.generate_presell_schedule(uuid) to authenticated, service_role;
+
+-- "Delete the account" asks who takes a person's records. It did not count their rental
+-- records, so a broker who only kept a rental book was deleted without the question, and
+-- the book stayed behind with nobody to open it. The hand-over itself already moves it.
+create or replace function public.admin_records_owned(p_user uuid)
+returns jsonb language plpgsql stable security definer set search_path to 'public' as $function$
+begin
+  if not public.is_super_admin() then raise exception 'Super Admin access required' using errcode = '42501'; end if;
+  return jsonb_build_object(
+    'leads', (select count(*) from public.crm_leads where created_by = p_user or assigned_to_id = p_user),
+    'listings', (select count(*) from public.shared_listings where owner_id = p_user),
+    'deals', (select count(*) from public.broker_transactions where broker_id = p_user or created_by = p_user),
+    'ledger_entries', (select count(*) from public.cash_entries where owner_id = p_user),
+    'ledger_accounts', (select count(*) from public.portfolio_accounts where owner_id = p_user),
+    'construction_projects', (select count(*) from public.construction_projects where owner_id = p_user),
+    'cobroke', (select count(*) from public.cobroke_agreements where listing_broker_id = p_user),
+    'compliance', (select count(*) from public.compliance_records where owner = p_user),
+    'ads', (select count(*) from public.ad_posts where created_by = p_user),
+    'rentals', (select count(*) from public.pms_owners where book_id = p_user) + (select count(*) from public.pms_tenants where book_id = p_user)
+             + (select count(*) from public.pms_properties where book_id = p_user) + (select count(*) from public.pms_units where book_id = p_user)
+             + (select count(*) from public.pms_leases where book_id = p_user) + (select count(*) from public.pms_payments where book_id = p_user)
+             + (select count(*) from public.pms_maintenance where book_id = p_user) + (select count(*) from public.pms_expenses where book_id = p_user)
+             + (select count(*) from public.pms_documents where book_id = p_user),
+    'agents', (select count(*) from public.profiles where broker = p_user));
+end;
+$function$;
+revoke all on function public.admin_records_owned(uuid) from public, anon, authenticated;
+grant execute on function public.admin_records_owned(uuid) to authenticated, service_role;

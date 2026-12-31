@@ -20,6 +20,7 @@ insert into public.crm_leads (id, name, created_by, assigned_to_id) values
   ('ho-2', 'Given to A', '77777777-7777-7777-7777-777777777777', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
 insert into public.shared_listings (id, owner_id, title) values ('ho-l', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'A house');
 insert into public.broker_transactions (id, title, broker_id, created_by) values ('ho-t', 'A deal', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+insert into public.pms_owners (id, data, book_id) values ('ho-o', '{"name":"Lola Fe"}', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
 
 set local role authenticated;
 select pg_temp.as_user('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'brokera@x.ph');
@@ -30,6 +31,8 @@ select pg_temp.as_user('77777777-7777-7777-7777-777777777777', 'admin@x.ph');
 insert into results select 'records cannot go to a buyer', pg_temp.fails($q$select public.admin_handover_records('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '22222222-2222-2222-2222-222222222222')$q$) like 'error: Records can only go to%', '';
 insert into results select 'records cannot go to a pending broker', pg_temp.fails($q$select public.admin_handover_records('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'cccccccc-cccc-cccc-cccc-cccccccccccc')$q$) like 'error: Records can only go to%', '';
 insert into results select 'the owned counts are shown first', (select (public.admin_records_owned('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') ->> 'leads')::int = 2 and (public.admin_records_owned('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') ->> 'agents')::int = 1), public.admin_records_owned('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')::text;
+insert into results select 'a rental book is counted too', (public.admin_records_owned('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') ->> 'rentals')::int = (select count(*) from public.pms_owners where book_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') + (select count(*) from public.pms_tenants where book_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') + (select count(*) from public.pms_properties where book_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') + (select count(*) from public.pms_units where book_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') + (select count(*) from public.pms_leases where book_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') + (select count(*) from public.pms_payments where book_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') + (select count(*) from public.pms_maintenance where book_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') + (select count(*) from public.pms_expenses where book_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') + (select count(*) from public.pms_documents where book_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')
+  and (public.admin_records_owned('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') ->> 'rentals')::int >= 1, public.admin_records_owned('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')::text;
 insert into moved select public.admin_handover_records('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
 reset role;
 insert into results select 'leads made by and given to A now belong to B',
@@ -40,6 +43,7 @@ insert into results select 'listing and deal move', (select owner_id = 'bbbbbbbb
 insert into results select 'A''s agent is now supervised by B', (select broker = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' from public.profiles where id = '11111111-1111-1111-1111-111111111111'), '';
 insert into results select 'the counts come back and go to the change log', (select (j ->> 'leads_created')::int = 1 and (j ->> 'leads_assigned')::int = 1 and (j ->> 'listings')::int = 1 from moved)
   and (select count(*) from public.audit_events where event_type = 'records_handed_over' and entity_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') = 1, (select j::text from moved);
+insert into results select 'the rental book moves to B', (select book_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' from public.pms_owners where id = 'ho-o'), '';
 insert into results select 'nothing is left for A', (select bool_and(value::text in ('0')) from jsonb_each(public.admin_records_owned('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'))), public.admin_records_owned('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')::text;
 
 -- Deleting A now removes only A's own account data; the records and the change log stay.
