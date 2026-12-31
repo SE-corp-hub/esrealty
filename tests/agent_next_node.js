@@ -27,8 +27,8 @@ function run() {
   const checks = [];
   const c = (name, ok, detail, extra) => checks.push({ name, ok, detail: detail + (extra ? " | " + extra : "") });
 
-  c("stale-new due reason", N.dueReason("stale-new") === "No qualification call yet", N.dueReason("stale-new"));
-  c("negotiation due reason", N.dueReason("negotiation") === "Offer momentum needs a touch", N.dueReason("negotiation"));
+  c("stale-new due reason", N.dueReason("stale-new") === "Nobody has called yet", N.dueReason("stale-new"));
+  c("negotiation due reason", N.dueReason("negotiation") === "The offer has gone quiet", N.dueReason("negotiation"));
   c("unknown kind falls back to dormant reason", N.dueReason("nope") === N.DUE_REASON.dormant, N.dueReason("nope"));
 
   c("call touch for stale-new", N.touchFor("stale-new").type === "call", JSON.stringify(N.touchFor("stale-new")));
@@ -58,7 +58,7 @@ function run() {
   c("draft fills {{property}} from the listing", draftPlace.text.indexOf("Cavite Townhouse Unit 12") >= 0 && draftPlace.section === "followUpSequence", draftPlace.section);
 
   const full = N.whatNext({ name: "Nina Reyes", propertyType: "Condominium", agent: { nextRecheck: "2026-10-01T00:00:00.000Z" } }, "stale-new", picks, null);
-  c("whatNext carries reason + touch + draft + recheck", full.reason === "No qualification call yet" && full.touch === "call" && full.draft.indexOf("Kumusta") >= 0 && full.recheck === "2026-10-01T00:00:00.000Z", JSON.stringify({ touch: full.touch, pb: full.playbookTitle }));
+  c("whatNext carries reason + touch + draft + recheck", full.reason === "Nobody has called yet" && full.touch === "call" && full.draft.indexOf("Kumusta") >= 0 && full.recheck === "2026-10-01T00:00:00.000Z", JSON.stringify({ touch: full.touch, pb: full.playbookTitle }));
   c("whatNext without playbooks still recommends a touch", (function () { const r = N.whatNext({ name: "Solo" }, "dormant", [], null); return r.draft === "" && r.touch === "whatsapp"; })(), "graceful degrade");
   c("whatNext for closed exposes no touch", N.whatNext({ name: "Done" }, "closed", picks, null).touch === "", "closed");
 

@@ -46,7 +46,7 @@
   /* ---------------- a buyer's or seller's list ---------------- */
   var ASKED = { "new": "Sent. Waiting for an answer", contacted: "We answered you", qualified: "Being arranged with you", converted: "An agent has your question", closed: "Closed", spam: "Closed" };
   function askWords(status) { return ASKED[status] || ASKED["new"]; }
-  function unitWords(status) { return status === "sold" ? "Sold to you" : "Reserved for you. Our team will call you to finish the papers"; }
+  function unitWords(status, next) { return next ? "Next payment: " + next : status === "sold" ? "Sold to you" : "Reserved for you. Our team will call you to finish the papers"; }
   /* Only units that are really this person's: a free unit can still carry the last buyer's email. */
   function mineOnly(units, id, email) {
     var mail = String(email || "").toLowerCase();

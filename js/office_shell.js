@@ -138,7 +138,7 @@
   function ago(n) { return n <= 0 ? "Came in today" : n === 1 ? "Came in yesterday" : "Came in " + n + " days ago"; }
   function dot() { return Array.prototype.slice.call(arguments).filter(Boolean).join(", "); }
 
-  var RANK = { order: 1, rent: 2, permit: 3, viewing: 4, follow: 5, lead: 6, inquiry: 7, payment: 8, payout: 9, repair: 10, account: 11, lease: 12 };
+  var RANK = { order: 1, rent: 2, permit: 3, viewing: 4, follow: 5, lead: 6, inquiry: 7, payment: 8, payout: 9, repair: 10, account: 11, lease: 12, share: 8.5 };
 
   /* Every record that needs a person becomes one row: what to do, for whom, and how long it has
      waited. days is negative when it is late. Rows come back in the order to do them. */
@@ -174,6 +174,9 @@
     });
     (input.payments || []).forEach(function (p) {
       add("payment", "today", "Check the payment " + p.name + " sent", dot(p.amount, p.forWhat), "", 0, { open: ["rentals", "payments", "submitted"] });
+    });
+    (input.shares || []).forEach(function (d) {
+      add("share", "today", "Answer " + (d.from && d.from !== "Broker" ? d.from : "another broker") + " about a shared deal", d.title, "", 0, { open: ["page", "cobroke"] });
     });
     (input.payouts || []).forEach(function (p) {
       add("payout", "soon", (p.approved ? "Pay" : "Approve") + " the commission for " + p.title, p.approved ? "Approved, not paid yet" : "The sale is closed", "", 0, { open: ["page", "commission"] });
@@ -257,7 +260,7 @@
       return html;
     }
 
-    var KIND_ICON = { order: "file", rent: "dollar", permit: "shield", viewing: "calendar", follow: "phone", lead: "users", inquiry: "chat", payment: "check", payout: "dollar", repair: "settings", account: "key", lease: "doc" };
+    var KIND_ICON = { order: "file", rent: "dollar", permit: "shield", viewing: "calendar", follow: "phone", lead: "users", inquiry: "chat", payment: "check", payout: "dollar", repair: "settings", account: "key", lease: "doc", share: "users" };
     var SHOWN = 6;
     function taskRow(t, hidden) {
       var tel = t.phone ? String(t.phone).replace(/[^\d+]/g, "") : "";

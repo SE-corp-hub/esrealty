@@ -1,0 +1,120 @@
+-- Pre-selling: due dates that keep their day, sums that add up, and the papers of a unit.
+--
+-- Before this:
+--   * a unit reserved on the 31st got due dates on the 31st, the 28th, then the
+--     28th for ever, because each month was counted from the month before. Now
+--     every date is counted from the day of the reservation (Philippine time);
+--   * changing the plan after some payments were made left a total that no longer
+--     matched the down payment. Now what is left is spread over the months left,
+--     and the last month takes the centavos;
+--   * a loan without interest stopped with "division by zero";
+--   * the four papers ticked on a unit were kept nowhere. They are now a list of
+--     names on the unit (papers).
+-- Money of an earlier buyer of the unit ("Earlier buyer, ...", status waived) is
+-- never counted: the app writes it that way when a unit is made free again.
+-- Safe to run twice.
+
+alter table public.presell_units add column if not exists papers jsonb not null default '[]'::jsonb;
+
+create or replace function public.generate_presell_schedule(p_unit uuid)
+returns integer
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  u record;
+  tcp numeric;
+  start_on date;
+  eq_total numeric;
+  eq_paid numeric;
+  eq_left numeric;
+  eq_months int;
+  months_paid int;
+  months_left int;
+  monthly numeric;
+  part numeric;
+  principal numeric;
+  r numeric;
+  m int;
+  amort numeric;
+  i int;
+  created int := 0;
+begin
+  if not public.is_super_admin() then
+    raise exception 'Super Admin access required';
+  end if;
+
+  select * into u from public.presell_units where id = p_unit;
+  if not found then raise exception 'Unit not found'; end if;
+
+  tcp := coalesce(nullif(u.total_contract_price, 0), u.price, 0);
+  if tcp <= 0 then raise exception 'Set the total contract price first'; end if;
+  start_on := coalesce((u.reserved_at at time zone 'Asia/Manila')::date, (now() at time zone 'Asia/Manila')::date);
+
+  -- down payment (interest-free). Labels are 'Equity i of N'; the older bare 'Equity i' counts too.
+  eq_months := greatest(coalesce(u.downpayment_months, 24), 1);
+  eq_total := round(tcp * (100 - coalesce(u.loan_percent, 90)) / 100, 2);
+  select coalesce(sum(amount), 0), count(*) into eq_paid, months_paid
+    from public.presell_payments where unit_id = p_unit and status <> 'pending' and lower(coalesce(label, '')) ~ '^equity [0-9]+';
+  eq_left := greatest(eq_total - eq_paid, 0);
+  months_left := eq_months - months_paid;
+  if eq_left > 0 and months_left < 1 then
+    raise exception '% payments of the down payment are already marked paid. Choose more months.', months_paid;
+  end if;
+
+  -- keep history; drop only untouched pending rows
+  delete from public.presell_payments where unit_id = p_unit and status = 'pending';
+
+  -- reservation fee
+  if not exists (
+    select 1 from public.presell_payments
+    where unit_id = p_unit and lower(coalesce(label, '')) like 'reservation%'
+  ) then
+    insert into public.presell_payments (unit_id, due_date, label, amount, status)
+    values (p_unit, start_on, 'Reservation Fee', coalesce(u.reservation_fee, 0), 'paid');
+    created := created + 1;
+  end if;
+
+  if months_left > 0 then
+    monthly := round(eq_left / months_left, 2);
+    for i in 1..eq_months loop
+      if months_left > 0 and not exists (
+        select 1 from public.presell_payments
+        where unit_id = p_unit
+          and (lower(coalesce(label, '')) = 'equity ' || i
+               or lower(coalesce(label, '')) like 'equity ' || i || ' of %')
+      ) then
+        part := case when months_left = 1 then eq_left else least(monthly, eq_left) end;
+        insert into public.presell_payments (unit_id, due_date, label, amount, status)
+        values (p_unit, (start_on + make_interval(months => i))::date, 'Equity ' || i || ' of ' || eq_months, part, 'pending');
+        created := created + 1; eq_left := eq_left - part; months_left := months_left - 1;
+      end if;
+    end loop;
+  end if;
+
+  -- payments of the bank loan
+  m := least(greatest(coalesce(u.loan_term_years, 0), 0) * 12, 360);
+  if coalesce(u.loan_percent, 0) > 0 and u.loan_start_date is not null and m > 0 then
+    principal := tcp * coalesce(u.loan_percent, 90) / 100;
+    r := coalesce(u.loan_rate_annual, 7.5) / 100 / 12;
+    amort := round(case when r > 0 then principal * r / (1 - power(1 + r, -m)) else principal / m end, 2);
+    for i in 1..m loop
+      if not exists (
+        select 1 from public.presell_payments
+        where unit_id = p_unit
+          and (lower(coalesce(label, '')) = 'amortization ' || i
+               or lower(coalesce(label, '')) like 'amortization ' || i || ' of %')
+      ) then
+        insert into public.presell_payments (unit_id, due_date, label, amount, status)
+        values (p_unit, (u.loan_start_date + make_interval(months => i - 1))::date, 'Amortization ' || i || ' of ' || m, amort, 'pending');
+        created := created + 1;
+      end if;
+    end loop;
+  end if;
+
+  return created;
+end;
+$function$;
+revoke all on function public.generate_presell_schedule(uuid) from public, anon;
+grant execute on function public.generate_presell_schedule(uuid) to authenticated, service_role;

@@ -84,6 +84,15 @@
   const friendlyErr = s => {
     const low = String(s == null ? "" : s).toLowerCase();
     if (low.indexOf("database error querying schema") >= 0 || /querying schema|failed to fetch schema/i.test(low)) return "Please contact the administrator (database schema error).";
+    // The database's own words (table and rule names) help nobody here.
+    if (/violates check constraint|invalid input syntax|out of range|null value in column|value too long/.test(low)) return "one of the answers is not right. Check the numbers and dates, then save again.";
+    if (/duplicate key/.test(low)) return "the same record is already there.";
+    if (/violates foreign key/.test(low)) return "it is still used by another record.";
+    if (/row-level security|permission denied/.test(low)) return "your account may not do this. Ask a Super Admin.";
+    if (/failed to fetch|networkerror|load failed/.test(low)) return "no connection. Check your internet, then try again.";
+    // The listing service names the box it does not like ("bedrooms is invalid"): say it as an instruction.
+    const box = /^([a-z_.]+) is (invalid|too long|required)$/.exec(low);
+    if (box) { const name = box[1].replace(/^(details|application)\./, "").replace(/_/g, " "); return box[2] === "invalid" ? "check the " + name + ", then save again." : box[2] === "required" ? "fill in the " + name + "." : "make the " + name + " shorter."; }
     return String(s == null ? "" : s);
   };
   const safeHttpsUrl = value => {
@@ -115,7 +124,12 @@
     if (hasDot) out += "." + dec;
     return (neg ? "-" : "") + out;
   }
+  /* People write 3.5M and 850k. The letter used to be dropped, which left a price of 3.5 pesos. Money boxes only: "200m" is a size. */
+  const _BIG = /^[\u20b1\s]*([\d,]*\.?\d+)\s*(m|k)$/i;
+  const _isMoneyBox = el => { const w = (el.closest && el.closest(".field")) || el.parentElement, t = w ? w.textContent : ""; return /\u20b1|peso|price|budget|fee|amount|value|cost|rent/i.test(t) && !/sqm|square|%/i.test(t); };
   function _fmtNumInput(el) {
+    const big = _BIG.exec(el.value.trim());
+    if (big && _isMoneyBox(el)) { el.value = _fmtNumLive(String(Math.round(Number(big[1].replace(/,/g, "")) * (/m/i.test(big[2]) ? 1e6 : 1e3)))); return; }
     const start = el.selectionStart, end = el.selectionEnd;
     if (start == null) { el.value = _fmtNumLive(el.value); return; }
     const digitsBefore = el.value.slice(0, start).replace(/\D/g, "").length;
@@ -159,7 +173,7 @@
   ];
   const LISTING_STATUSES = [
     ["available", "Available"], ["reserved", "Reserved"], ["sold", "Sold"],
-    ["rfo", "RFO (Ready for Occupancy)"], ["pre-selling", "Pre-Selling"]
+    ["rfo", "Ready to move in"], ["pre-selling", "Pre-Selling"]
   ];
   const LISTING_TITLES = [
     ["tct", "Transfer Certificate of Title"], ["cct", "Condominium Certificate of Title"], ["none", "No Title Yet"]
@@ -697,7 +711,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       if (synced[rec.id]) synced[rec.id].fp = null;
       // No signal: it stays unsent and goes out on the next save or when the connection is back.
       if (isNetworkError(res.error)) { pmsWaiting[kind + ":" + rec.id] = true; showNetState(); return; }
-      toast("Property Management save failed: " + esc(friendlyErr(res.error.message)), "err");
+      toast("The rental record was not saved: " + esc(friendlyErr(res.error.message)), "err");
       return;
     }
     if (pmsWaiting[kind + ":" + rec.id]) { delete pmsWaiting[kind + ":" + rec.id]; showNetState(); }
@@ -823,7 +837,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     pmsSaveTimer = setTimeout(async () => {
       if (!currentUser || currentUser.id !== ownerId || currentUser.role !== "super-admin") return;
       const { error } = await SB.from("pms_workspaces").upsert({ owner_id: ownerId, payload: payload }, { onConflict: "owner_id" });
-      if (error && !/pms_workspaces|schema cache|does not exist/i.test(String(error.message || ""))) toast("Property Management save failed: " + esc(error.message), "err");
+      if (error && !/pms_workspaces|schema cache|does not exist/i.test(String(error.message || ""))) toast("The rental record was not saved: " + esc(error.message), "err");
     }, 550);
   }
 
@@ -1061,68 +1075,62 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     } catch (e) { toast("Signed in, but the property could not be saved: " + esc(friendlyErr(e.message)), "err"); }
   }
   /* ================= PRE-SELLING INVENTORY ================= */
+  function psPaymentsOf(unitId) { return (state.presellPayments || []).filter(p => p.unit_id === unitId); }
+  // Money of a buyer who left. It stays on record, but never counts for the next buyer of the unit.
+  function psEarlier(p) { return /^Earlier buyer/.test(String(p.label || "")); }
+  // The database names a payment "Equity 3 of 24" or "Amortization 3 of 180".
+  function psPayName(label) { return String(label || "Payment").replace(/^Equity\b/, "Down payment").replace(/^Amortization\b/, "Loan payment").replace(/^Reservation Fee$/, "Reservation fee"); }
+  function psNextPay(unitId) {
+    const d = psScheduleRows(unitId).find(r => r.status === "pending" || r.status === "late");
+    return d ? C.money(Number(d.amount || 0)) + ", " + psPayName(d.label).toLowerCase() + ", " + (String(d.due_date).slice(0, 10) < dayToday() ? "was due " : "due ") + pmsShortDay(d.due_date) : "";
+  }
   function psScheduleRows(unitId) {
-    return (state.presellPayments || []).filter(p => p.unit_id === unitId).slice().sort((a, b) => String(a.due_date || "").localeCompare(String(b.due_date || "")));
+    return psPaymentsOf(unitId).filter(p => !psEarlier(p)).slice().sort((a, b) => String(a.due_date || "").localeCompare(String(b.due_date || "")));
   }
   function psOpenSchedule(unitId) {
     const u = (state.presellUnits || []).find(x => x.id === unitId);
     if (!u) return;
-    psModal("Payment Schedule — Unit " + (u.unit_no || ""),
+    psModal("Payments for unit " + (u.unit_no || ""),
       '<div id="ps-sched-body">' + psScheduleBody(unitId) + "</div>",
       "Close");
     const saveBtn = document.querySelector("#ps-modal [data-ps-save]");
-    if (saveBtn) { saveBtn.setAttribute("data-ps-close", "1"); saveBtn.textContent = "Close"; }
+    if (saveBtn) { saveBtn.setAttribute("data-ps-close", "1"); saveBtn.textContent = "Close"; saveBtn.className = "btn btn-ghost"; }
+    const extra = document.querySelector("#ps-modal .modal-foot [data-ps-cancel]"); // one way out is enough
+    if (extra) extra.remove();
   }
   function psScheduleBody(unitId) {
-    const rows = psScheduleRows(unitId);
+    const rows = psScheduleRows(unitId), u2 = (state.presellUnits || []).find(x => x.id === unitId) || {}, can = managePresell(), days = v => esc(pmsShortDay(v) || "");
     let body = "";
     if (!rows.length) {
-      body = '<p class="dim">No schedule generated yet for this unit.</p>';
+      body = '<p class="dim">No payment is planned for this unit yet.</p>';
     } else {
       let paid = 0, outstanding = 0;
       rows.forEach(r => { const a = Number(r.amount || 0); if (r.status === "paid") paid += a; else if (r.status !== "waived") outstanding += a; });
-      body = '<div class="table-wrap"><table class="data"><tr><th>Due</th><th>Label</th><th class="num">Amount</th><th>Status</th><th></th></tr>';
-      rows.forEach(r => {
-        const canPay = managePresell() && r.status === "pending";
-        body += "<tr><td>" + esc(String(r.due_date || "").slice(0, 10)) + "</td><td>" + esc(r.label || "-") + '</td><td class="num">' + C.money(Number(r.amount || 0)) + "</td><td>" + psStatusBadge(r.status === "pending" && String(r.due_date).slice(0, 10) < new Date().toISOString().slice(0, 10) ? "late" : r.status) + "</td><td>" +
-          (canPay ? '<button class="btn btn-ghost btn-sm" data-ps-pay="' + esc(r.id) + '">Mark Paid</button>' : "") + "</td></tr>";
-      });
-      body += '<tr><td colspan="2"><b>Totals</b></td><td colspan="3"></td></tr>';
-      body += "</table></div>";
-      body += '<div class="row mt-8" style="gap:16px"><span>Paid: <b>' + C.money(paid) + "</b></span><span>Outstanding: <b>" + C.money(outstanding) + "</b></span>" + (managePresell() ? '<button class="btn btn-ghost btn-sm ml-auto" data-ps-regen="' + esc(unitId) + '">Regenerate Schedule</button>' : "") + "</div>";
-      // Financing quick-calc summary
-      const u2 = (state.presellUnits || []).find(x => x.id === unitId) || {};
-      const tcp = Number(u2.total_contract_price || u2.price || 0);
-      const dpMonths = Number(u2.downpayment_months || 24);
-      const loanPct = Number(u2.loan_percent || 90);
-      const rate = Number(u2.loan_rate_annual || 7.5) / 100 / 12;
-      const yrs = Number(u2.loan_term_years || 15);
+      const tcp = Number(u2.total_contract_price || u2.price || 0), loanPct = u2.loan_percent == null || u2.loan_percent === "" ? 90 : Number(u2.loan_percent), months = Math.max(1, Number(u2.downpayment_months || 24)), years = Number(u2.loan_term_years || 15);
       if (tcp > 0) {
-        const resFee = Number(u2.reservation_fee || 0);
-        const netTcp = tcp - resFee;
-        const dpTotal = netTcp * (1 - loanPct / 100);
-        const dpMonthly = dpMonths > 0 ? dpTotal / dpMonths : 0;
-        const loanAmt = netTcp - dpTotal;
-        const nPayments = yrs * 12;
-        const amort = rate > 0 && nPayments > 0 ? loanAmt * rate * Math.pow(1 + rate, nPayments) / (Math.pow(1 + rate, nPayments) - 1) : 0;
-        body += '<div class="card card-pad mt-12" style="background:var(--surface-2)"><h4 class="mb-8">Financing Quick-Calc</h4><div class="grid grid-3">' +
-          '<div><div class="dim tiny">TCP (−res. fee ₱' + C.numFmt(resFee) + ')</div><div style="font-weight:700">' + C.money(netTcp) + '</div></div>' +
-          '<div><div class="dim tiny">Downpayment (' + dpMonths + ' mo)</div><div style="font-weight:700">' + C.money(dpTotal) + '</div><div class="dim tiny">≈ ₱' + C.numFmt(Math.round(dpMonthly)) + '/mo</div></div>' +
-          '<div><div class="dim tiny">Loan (' + loanPct + '%, ' + yrs + ' yr @ ' + C.pct(Number(u2.loan_rate_annual || 7.5) / 100) + ')</div><div style="font-weight:700">' + C.money(loanAmt) + '</div><div class="dim tiny">≈ ₱' + C.numFmt(Math.round(amort)) + '/mo</div></div>' +
-          "</div></div>";
+        // The same sums the due dates are made of (generate_presell_schedule).
+        const down = tcp * (100 - loanPct) / 100, loan = tcp - down, rate = Number(u2.loan_rate_annual == null ? 7.5 : u2.loan_rate_annual) / 100 / 12, n = years * 12;
+        const each = n > 0 ? (rate > 0 ? loan * rate / (1 - Math.pow(1 + rate, -n)) : loan / n) : 0;
+        body += clientsPaint().facts([["Price", C.money(tcp)], ["Reservation fee, apart from the price", C.money(Number(u2.reservation_fee || 0))], ["Down payment, " + C.fmtNum(100 - loanPct) + "%", C.money(down) + '<br><span class="dim">' + C.money(down / months) + " a month for " + months + (months === 1 ? " month" : " months") + "</span>"],
+          ["Loan, " + C.fmtNum(loanPct) + "%", C.money(loan) + (each ? '<br><span class="dim">about ' + C.money(each) + " a month for " + years + (years === 1 ? " year" : " years") + "</span>" : "")], ["Paid so far", C.money(paid)], ["Still to pay in this plan", C.money(outstanding)]]);
       }
+      body += '<div class="table-wrap"><table class="data"><thead><tr><th>Due</th><th>Payment</th><th class="num">Amount</th><th>State</th></tr></thead><tbody>';
+      rows.forEach(r => {
+        const late = r.status === "late" || r.status === "pending" && String(r.due_date).slice(0, 10) < dayToday();
+        body += "<tr><td>" + days(r.due_date) + "</td><td>" + esc(psPayName(r.label)) + '</td><td class="num">' + C.money(Number(r.amount || 0)) + "</td><td>" +
+          (r.status === "paid" ? '<span class="badge green">Paid</span>' + (can && Number(r.amount || 0) > 0 && !/^reservation/i.test(r.label || "") ? ' <button type="button" class="btn btn-ghost" data-ps-unpay="' + esc(r.id) + '" aria-label="' + esc(psPayName(r.label) + " was not paid after all") + '">Undo</button>' : "") : r.status === "waived" ? '<span class="badge blue">Not needed</span>' : (late ? '<span class="badge red">Late</span> ' : "") + (can ? '<button type="button" class="btn btn-ghost" data-ps-pay="' + esc(r.id) + '" aria-label="' + esc(psPayName(r.label) + " is paid") + '">It is paid</button>' : late ? "" : "Not paid yet")) + "</td></tr>";
+      });
+      body += "</tbody></table></div>";
     }
-    if (managePresell()) {
-      body = '<div class="grid grid-2 mb-16">' +
-        psField("Total contract price", psText("psf-tcp", u2val(unitId, "total_contract_price") || "", "", "number")) +
-        psField("Reservation fee", psText("psf-resfee", u2val(unitId, "reservation_fee") || "0", "", "number")) +
-        psField("Equity months", psText("psf-dpmonths", u2val(unitId, "downpayment_months") || "24", "", "number")) +
-        psField("Loan %", psText("psf-loanpct", u2val(unitId, "loan_percent") != null ? u2val(unitId, "loan_percent") : "90", "", "number")) +
-        psField("Loan rate (% p.a.)", psText("psf-rate", u2val(unitId, "loan_rate_annual") != null ? u2val(unitId, "loan_rate_annual") : "7.5", "", "number")) +
-        psField("Loan term (years)", psText("psf-years", u2val(unitId, "loan_term_years") || "15", "", "number")) +
-        psField("Bank take-out start", psText("psf-loanstart", u2val(unitId, "loan_start_date") || "", "", "date")) +
-        "</div>" +
-        '<button class="btn btn-primary btn-sm" data-ps-gen="' + esc(unitId) + '">Generate / Update Schedule</button><hr style="margin:14px 0;border:none;border-top:1px solid var(--stroke)">' + body;
+    const earlier = can ? psPaymentsOf(unitId).filter(psEarlier) : [];
+    if (earlier.length) body += clientsPaint().fold("From an earlier buyer (" + earlier.length + ")", '<ul class="office-lines">' + earlier.map(r => "<li>" + C.money(Number(r.amount || 0)) + ", " + esc(psPayName(String(r.label || "").replace(/^Earlier buyer, /, ""))) + (r.paid_at ? ", paid " + days(r.paid_at) : "") + "</li>").join("") + "</ul>");
+    if (can) {
+      const v = (key, dflt) => { const x = u2[key]; return x == null || x === "" ? dflt : x; }, num = (id, label, val, min, max, step) => '<div class="field"><label for="' + id + '">' + label + '</label><input class="input" id="' + id + '" type="number" inputmode="decimal" min="' + min + '"' + (max ? ' max="' + max + '"' : "") + ' step="' + (step || "any") + '" value="' + esc(val) + '"></div>';
+      const form = '<div class="grid grid-2">' + num("psf-tcp", "Price in the contract (₱)", Number(v("total_contract_price", 0)) || Number(u2.price || 0) || "", 0) + num("psf-resfee", "Reservation fee (₱)", v("reservation_fee", 0), 0) +
+        num("psf-dpmonths", "Months to pay the down payment", v("downpayment_months", 24), 1, 120, 1) + num("psf-loanpct", "Part paid by a loan (%)", v("loan_percent", 90), 0, 100) + num("psf-rate", "Loan interest a year (%)", v("loan_rate_annual", 7.5), 0, 50) + num("psf-years", "Years to pay the loan", v("loan_term_years", 15), 0, 30, 1) +
+        '<div class="field"><label for="psf-loanstart">First loan payment on</label><input class="input" id="psf-loanstart" type="date" value="' + esc(String(v("loan_start_date", "")).slice(0, 10)) + '"><p class="field-hint">Leave it empty until the bank says yes.</p></div></div>' +
+        '<button type="button" class="btn ' + (rows.length ? "btn-ghost" : "btn-primary") + '" data-ps-gen="' + esc(unitId) + '">' + (rows.length ? "Save and work out the dates again" : "Save and work out the dates") + "</button>" + (rows.length ? '<p class="field-hint">Payments already marked paid stay as they are.</p>' : "");
+      body = rows.length ? body + clientsPaint().fold("Change the plan", form) : form + body;
     }
     return body;
   }
@@ -1131,83 +1139,93 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     return u ? u[key] : null;
   }
   function managePresell() { return roleIs("super-admin"); }
-  async function psMarkPaid(paymentId) {
-    const row = (state.presellPayments || []).find(x => x.id === paymentId);
-    if (!row) return;
-    row.status = "paid"; row.paid_at = new Date().toISOString().slice(0, 10); row.method = "Manual";
-    save(); render();
-    const open = document.getElementById("ps-sched-body");
-    if (open) open.innerHTML = psScheduleBody(row.unit_id);
+  async function psMarkPaid(paymentId, undo) {
+    const row = (state.presellPayments || []).find(p => p.id === paymentId);
+    if (!row || !managePresell()) return;
+    const before = { status: row.status, paid_at: row.paid_at, method: row.method }, show = () => { save(); render({ keepScroll: true }); const open = document.getElementById("ps-sched-body"); if (open) open.innerHTML = psScheduleBody(row.unit_id); };
+    const patch = undo ? { status: "pending", paid_at: null, method: "" } : { status: "paid", paid_at: dayToday(), method: "Manual" };
+    Object.assign(row, patch);
+    show();
     if (psCloud()) {
-      const r = await SB.from("presell_payments").update({ status: "paid", paid_at: row.paid_at, method: "Manual" }).eq("id", paymentId);
-      if (r.error) toast("Cloud update failed: " + esc(friendlyErr(r.error.message)), "err");
+      const r = await SB.from("presell_payments").update(patch).eq("id", paymentId).select("id");
+      if (r.error || !(r.data || []).length) { Object.assign(row, before); show(); toast("Not saved: " + esc(r.error ? friendlyErr(r.error.message) : "only the office can change this."), "err"); return; }
     }
+    toast(esc(psPayName(row.label)) + (undo ? " is open again" : " is marked paid"));
   }
   async function psGenerateSchedule(unitId, collectInputs) {
     const u = (state.presellUnits || []).find(x => x.id === unitId);
     if (!u) return;
+    let terms = null;
     if (collectInputs) {
-      const g = id => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
-      Object.assign(u, {
+      const g = id => { const el = document.getElementById(id); return el ? el.value.trim() : ""; }, scope = document.getElementById("ps-sched-body");
+      if (scope && formProblem(scope)) return;
+      if (!(Number(g("psf-tcp")) > 0) && !(Number(u.price) > 0)) { fieldInErr("psf-tcp", "Type the price first"); return; }
+      terms = {
         total_contract_price: Number(g("psf-tcp")) || Number(u.price || 0),
         reservation_fee: Number(g("psf-resfee")) || 0,
         downpayment_months: Math.max(1, parseInt(g("psf-dpmonths"), 10) || 24),
-        loan_percent: Number(g("psf-loanpct")), 
-        loan_rate_annual: Number(g("psf-rate")),
-        loan_term_years: Math.max(0, parseInt(g("psf-years"), 10) || 15),
+        loan_percent: g("psf-loanpct") === "" ? 90 : Number(g("psf-loanpct")),
+        loan_rate_annual: g("psf-rate") === "" ? 7.5 : Number(g("psf-rate")),
+        loan_term_years: g("psf-years") === "" ? 15 : Math.max(0, parseInt(g("psf-years"), 10) || 0),
         loan_start_date: g("psf-loanstart") || null
-      });
+      };
+      if (psCloud()) {
+        // The due dates are worked out in the database from the unit's own terms: they must be there first.
+        const t = await psUpdateUnit(unitId, terms);
+        if (t.error) { toast("The plan was not saved: " + esc(friendlyErr(t.error.message)), "err"); return; }
+      }
+      Object.assign(u, terms);
       save();
     }
+    const fee = Number(u.reservation_fee || 0), feeRow = psScheduleRows(unitId).find(p => /^reservation/i.test(p.label || ""));
     if (!Number(u.total_contract_price || 0) && !Number(u.price)) { toast("Set total contract price first", "err"); return; }
     if (psCloud()) {
       try {
+        if (feeRow && Number(feeRow.amount || 0) !== fee) { const f = await SB.from("presell_payments").update({ amount: fee }).eq("id", feeRow.id); if (f.error) throw f.error; }
         const r = await SB.rpc("generate_presell_schedule", { p_unit: unitId });
         if (r.error) throw r.error;
         const pay = await SB.from("presell_payments").select("*").eq("unit_id", unitId);
         state.presellPayments = (state.presellPayments || []).filter(x => x.unit_id !== unitId).concat(pay.data || []);
-        toast("Schedule generated (" + (r.data || 0) + " rows added)");
+        toast("The payments are planned");
         render();
         const body = document.getElementById("ps-sched-body");
         if (body) body.innerHTML = psScheduleBody(unitId);
-      } catch (e) { toast("Could not generate schedule: " + esc(friendlyErr(e.message)), "err"); }
+      } catch (e) { toast("The payments could not be planned: " + esc(friendlyErr(e.message)), "err"); }
       return;
     }
     // local generator (demo)
     const tcp = Number(u.total_contract_price || u.price || 0);
+    // From here on: the same sums as generate_presell_schedule in the database (migration 0029), for the demo account.
     if (!state.presellPayments) state.presellPayments = [];
+    const paidDown = psPaymentsOf(unitId).filter(p => p.status !== "pending" && /^equity \d+/i.test(p.label || "")), months = Math.max(parseInt(u.downpayment_months, 10) || 24, 1);
+    let left = Math.max(0, Math.round(tcp * (100 - Number(u.loan_percent == null ? 90 : u.loan_percent))) / 100 - paidDown.reduce((n, p) => n + Number(p.amount || 0), 0)), monthsLeft = months - paidDown.length;
+    if (left > 0 && monthsLeft < 1) { toast("The payments could not be planned: " + paidDown.length + " payments of the down payment are already marked paid. Choose more months.", "err"); return; }
     state.presellPayments = state.presellPayments.filter(p => !(p.unit_id === unitId && p.status === "pending"));
-    let created = 0;
     const addRow = (due, label, amount, status) => {
       if ((state.presellPayments || []).some(p => p.unit_id === unitId && String(p.label || "").toLowerCase() === label.toLowerCase())) return;
-      state.presellPayments.push({ id: "ppay-" + Date.now() + "-" + Math.floor(Math.random() * 999), unit_id: unitId, due_date: due, label: label, amount: amount, status: status || "pending", paid_at: status === "paid" ? due : null, notes: "" });
-      created++;
+      state.presellPayments.push({ id: "ppay-" + Date.now() + "-" + state.presellPayments.length, unit_id: unitId, due_date: due, label: label, amount: amount, status: status || "pending", paid_at: status === "paid" ? due : null, notes: "" });
     };
-    const resFee = Number(u.reservation_fee || 0);
-    if (!(state.presellPayments.some(p => p.unit_id === unitId && /reservation/i.test(p.label || "")))) addRow(String(u.reserved_at || "").slice(0, 10) || new Date().toISOString().slice(0, 10), "Reservation Fee", resFee, "paid");
-    const months = Math.max(parseInt(u.downpayment_months, 10) || 24, 1);
-    const eqTotal = tcp * (100 - Number(u.loan_percent)) / 100;
-    const eqMonthly = Math.round(eqTotal / months * 100) / 100;
-    let d = u.reserved_at ? new Date(u.reserved_at.slice(0, 10) + "T00:00:00") : new Date();
-    d.setMonth(d.getMonth() + 1);
-    for (let i = 1; i <= months; i++) {
-      const iso = d.toISOString().slice(0, 10);
-      addRow(iso, "Equity " + i + " of " + months, eqMonthly, "pending");
-      d.setMonth(d.getMonth() + 1);
+    if (feeRow) feeRow.amount = fee;
+    if (!(state.presellPayments.some(p => p.unit_id === unitId && /^reservation/i.test(p.label || "")))) addRow(u.reserved_at ? calendarDateKey(new Date(u.reserved_at)) : dayToday(), "Reservation Fee", fee, "paid");
+    const monthly = monthsLeft > 0 ? Math.round(left / monthsLeft * 100) / 100 : 0;
+    // The same day every month; a month without that day takes its last one.
+    const start = u.reserved_at ? new Date(u.reserved_at) : new Date(), monthOn = (from, n) => { const d = new Date(from.getFullYear(), from.getMonth() + n, 1); d.setDate(Math.min(from.getDate(), new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return calendarDateKey(d); };
+    for (let i = 1; i <= months && monthsLeft > 0; i++) {
+      if (paidDown.some(p => new RegExp("^equity " + i + "( of |$)", "i").test(p.label))) continue;
+      const part = monthsLeft === 1 ? Math.round(left * 100) / 100 : Math.min(monthly, left);
+      addRow(monthOn(start, i), "Equity " + i + " of " + months, part, "pending"); left -= part; monthsLeft--;
     }
     const m = Math.max(parseInt(u.loan_term_years, 10) || 15, 0) * 12;
     if (Number(u.loan_percent) > 0 && u.loan_start_date && m > 0) {
       const principal = tcp * Number(u.loan_percent) / 100;
       const rr = Number(u.loan_rate_annual) / 100 / 12;
-      const amort = Math.round(principal * rr / (1 - Math.pow(1 + rr, -m)) * 100) / 100;
+      const amort = Math.round((rr > 0 ? principal * rr / (1 - Math.pow(1 + rr, -m)) : principal / m) * 100) / 100;
       const ld = new Date(u.loan_start_date + "T00:00:00");
       for (let i = 1; i <= m; i++) {
-        const iso = ld.toISOString().slice(0, 10);
-        addRow(iso, "Amortization " + i + " of " + m, amort, "pending");
-        ld.setMonth(ld.getMonth() + 1);
+        addRow(monthOn(ld, i - 1), "Amortization " + i + " of " + m, amort, "pending");
       }
     }
-    save(); render(); toast("Schedule generated (" + created + " rows)");
+    save(); render(); toast("The payments are planned");
     const bodyEl = document.getElementById("ps-sched-body");
     if (bodyEl) bodyEl.innerHTML = psScheduleBody(unitId);
   }
@@ -1238,7 +1256,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       );
       if (!Array.isArray(state.presellPayments)) state.presellPayments = [];
       if (!state.presellPayments.length) {
-        const pd = m => { const x = new Date(); x.setMonth(x.getMonth() + m); return x.toISOString().slice(0, 10); };
+        const pd = m => { const x = new Date(); x.setMonth(x.getMonth() + m); return calendarDateKey(x); };
         const mkp = (uid, due, label, amount, status) => ({ id: "ppay-" + label.replace(/[^A-Za-z0-9]+/g, "") + uid.slice(-4), unit_id: uid, due_date: due, label: label, amount: amount, status: status, paid_at: status === "paid" ? due : "", notes: "" });
         state.presellPayments.push(
           mkp("psu-psp-seed-1-1206", pd(0), "Equity 1 of 24", 95000, "paid"),
@@ -1320,9 +1338,9 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       psField("Project name *", psText("psf-name", rec ? rec.name : "", "e.g. Solstice Residences")) +
       psField("Developer", psText("psf-dev", rec ? rec.developer : "")) +
       psField("Location", psText("psf-loc", rec ? rec.location : "", "City, Province")) +
-      psField("DHSUD LTS No.", psText("psf-lts", rec ? rec.lts_no : "", "Required on ads")) +
-      psField("Turnover date", psText("psf-turnover", rec ? rec.turnover_date : "", "YYYY-MM-DD", "date")) +
-      psField("Status", psSelect("psf-status", [["active", "Pre-selling"], ["ready_for_occupancy", "Ready for Occupancy"], ["sold_out", "Sold Out"], ["archived", "Archived"]], rec ? rec.status : "active")) +
+      psField("License to Sell number (from DHSUD)", psText("psf-lts", rec ? rec.lts_no : "", "Every ad must show it")) +
+      psField("Ready by", psText("psf-turnover", rec ? rec.turnover_date : "", "YYYY-MM-DD", "date")) +
+      psField("Status", psSelect("psf-status", [["active", "Pre-selling"], ["ready_for_occupancy", "Ready to move in"], ["sold_out", "Sold Out"], ["archived", "Archived"]], rec ? rec.status : "active")) +
       "</div>" +
       psField("Description", '<textarea class="input" id="psf-desc" rows="2">' + esc(rec ? rec.description : "") + "</textarea>") ,
       "Save");
@@ -1339,6 +1357,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       psField("Unit type", psSelect("psf-unit-type", PS_UNIT_TYPES, rec ? rec.unit_type : "")) +
       psField("Price (₱)", psText("psf-unit-price", rec ? rec.price : "", "", "number")) +
       psField("Notes", psText("psf-unit-notes", rec ? rec.notes : "")) +
+      (rec && (rec.status === "reserved" || rec.status === "sold") ? psField("Buyer *", psText("psf-unit-buyer", rec.reserved_for || "")) + psField("Email of the buyer's account. They then see the unit in their list.", psText("psf-unit-email", rec.client_email || "", "buyer@email.com", "email")) : "") +
       "</div>",
       "Save");
     const saveBtn = document.querySelector("#ps-modal [data-ps-save]");
@@ -1348,9 +1367,9 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     const u = (state.presellUnits || []).find(x => x.id === unitId);
     if (!u) return;
     psModal("Reserve unit " + u.unit_no,
-      psField("Client name *", psText("psf-res-name", u.reserved_for || "")) +
+      psField("Name of the buyer *", psText("psf-res-name", u.reserved_for || "")) +
       psField("Email of their account, if they have one. They then see the unit in their list.", psText("psf-res-email", "", "buyer@email.com", "email")),
-      "Reserve Unit");
+      "Reserve it");
     const saveBtn = document.querySelector("#ps-modal [data-ps-save]");
     if (saveBtn) saveBtn.setAttribute("data-ps-reserve", unitId);
   }
@@ -1362,7 +1381,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     if (state.psProjectId && !psProject(state.psProjectId)) state.psProjectId = "";
     const can = psCanManage(), any = psLiveProjects().length > 0;
     return '<div class="office-clients"><div class="hero"><div><h1>Pre-Selling Projects</h1><p>Units sold while they are still being built.</p></div>' +
-      (can && any ? '<div class="actions"><button class="btn btn-ghost" data-ps-new-project>' + icon("plus", 15) + " Add a project</button></div>" : "") + '</div><div id="ps-results">' + psResultsHTML() + "</div></div>";
+      (can && any ? '<div class="actions"><button class="btn btn-ghost" data-ps-new-project>' + icon("plus", 15) + " Add a project</button></div>" : "") + '</div><div id="ps-results">' + psResultsHTML() + "</div>" + psArchivedHTML(can) + "</div>";
   }
   /* The projects on the left, the units of the chosen one on the right. A unit opens where it is. */
   function psLiveProjects() { return (state.presellProjects || []).filter(p => p.status !== "archived"); }
@@ -1377,12 +1396,23 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     });
     return P.split(R.rowList([{ id: "projects", rows: rows }], { open: "data-ps-open", here: here.id, more: "data-rows-more", all: rowsShown }), psProjectHTML(here), !!picked, here.name || "Project");
   }
+  async function psProjectStatus(pj, status, said) {
+    if (!pj) return;
+    if (psCloud()) { const r = await SB.from("presell_projects").update({ status: status }).eq("id", pj.id).select("id"); if (r.error || !(r.data || []).length) { toast("Not saved: " + esc(r.error ? friendlyErr(r.error.message) : "only the office can change this."), "err"); return; } }
+    pj.status = status;
+    if (status === "archived") state.psProjectId = "";
+    save(); render(); toast(said);
+  }
+  function psArchivedHTML(can) {
+    const old = can ? (state.presellProjects || []).filter(p => p.status === "archived") : [];
+    return old.length ? clientsPaint().fold("Archived projects (" + old.length + ")", '<ul class="office-lines">' + old.map(p => "<li>" + esc(p.name || "No name yet") + ' <button type="button" class="btn btn-ghost" data-ps-project-back="' + esc(p.id) + '">Bring it back</button></li>').join("") + "</ul>") : "";
+  }
   function psUnitRow(u) {
     const plan = psScheduleRows(u.id), due = plan.find(r => r.status === "pending"), docs = psUnitDocChecklist(u.id);
-    return { status: u.status || "available", payments: plan.length, due: due ? { id: due.id, what: due.label || "Payment", amount: C.money(Number(due.amount || 0)), days: officeDaysTo(due.due_date) } : null,
+    return { status: u.status || "available", payments: plan.length, due: due ? { id: due.id, what: psPayName(due.label), amount: C.money(Number(due.amount || 0)), days: officeDaysTo(due.due_date) } : null,
       papers: docs.filter(d => !d.done).map(d => d.name), sale: psUnitSale(u) };
   }
-  function psUnitSale(u) { return (state.transactions || []).find(t => t.presellUnitId === u.id || (u.tx_ref && t.ref === u.tx_ref)) || null; }
+  function psUnitSale(u) { return (state.transactions || []).find(t => !t.voided && (t.presellUnitId === u.id || (u.tx_ref && t.ref === u.tx_ref))) || null; }
   function psUnitPlace(u) { return [u.unit_type, u.tower ? "tower " + u.tower : "", u.floor == null || u.floor === "" ? "" : "floor " + u.floor].filter(Boolean).join(", "); }
   function psProjectHTML(p) {
     const P = clientsPaint(), R = recordsPaint(), can = psCanManage(), id = esc(p.id), all = (state.presellUnits || []).filter(u => u.project_id === p.id), n = k => all.filter(u => (u.status || "available") === k).length;
@@ -1429,7 +1459,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     if (taken && see && plan.length) html += '<div class="office-paid"><div class="office-share-bar" aria-hidden="true"><i class="s0" style="flex:' + paid + ' 0 0"></i><i class="s9" style="flex:' + Math.max(0, total - paid) + ' 0 0"></i></div><p><b>' + C.money(paid) + "</b> of " + C.money(total) + " paid</p></div>";
     html += P.facts([["Buyer", can ? esc(u.reserved_for || "") : ""], ["Reserved on", see && u.reserved_at ? esc(officeWhen(u.reserved_at).replace(/^Today,.*/, "Today")) : ""], ["Buyer's email", can ? esc(u.client_email || "") : ""], ["Buyer can see it online", can && u.reserved_by ? "Yes" : ""], ["Notes", can ? esc(u.notes || "") : ""]]);
     if (can && taken && !sale) html += "<h4>Papers</h4>" + '<div class="office-papers">' + docs.map((d, i) => '<label class="office-paper"><input type="checkbox" data-doc-check="' + id + '" data-doc-idx="' + i + '"' + (d.done ? " checked" : "") + "><span>" + esc(d.name) + "</span></label>").join("") + "</div>";
-    html += '<div class="office-buttons">' + (taken && see && (can || plan.length) ? '<button type="button" class="btn btn-ghost" data-ps-sched="' + id + '">' + icon("calendar", 15) + (plan.length ? " See every payment" : " Plan the payments") + "</button>" : "") +
+    html += '<div class="office-buttons">' + (taken && see && (can || plan.length) && next.act !== "plan" ? '<button type="button" class="btn btn-ghost" data-ps-sched="' + id + '">' + icon("calendar", 15) + (plan.length ? " See every payment" : " Plan the payments") + "</button>" : "") +
       (can && taken && txCanManage() ? sale ? '<button type="button" class="btn btn-ghost" data-ps-sale="' + esc(sale.id) + '">' + icon("file", 15) + " Open its sale</button>" : '<button type="button" class="btn btn-ghost" data-ps-to-tx="' + id + '">' + icon("plus", 15) + " Follow it in Sales</button>" : "") +
       (can ? '<button type="button" class="btn btn-ghost" data-ps-edit-unit="' + id + '">' + icon("edit", 15) + " Edit</button>" : "") +
       (can && row.status === "reserved" && next.act !== "sold" ? '<button type="button" class="btn btn-ghost" ' + mark("sold") + ">Mark as sold</button>" : "") +
@@ -1464,6 +1494,12 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     const unitNo = g("psf-unit-no");
     if (!unitNo) { fieldInErr("psf-unit-no", "Type the unit number"); return; }
     const payload = { unit_no: unitNo, tower: g("psf-unit-tower"), floor: g("psf-unit-floor") ? Number(g("psf-unit-floor")) : null, unit_type: g("psf-unit-type"), price: Number(g("psf-unit-price")) || 0, notes: g("psf-unit-notes") };
+    const same = x => String(x || "").trim().toLowerCase(), twin = (state.presellUnits || []).find(x => x.project_id === projectId && x.id !== editId && same(x.unit_no) === same(unitNo) && same(x.tower) === same(payload.tower));
+    if (twin) { fieldInErr("psf-unit-no", "This project already has a unit " + unitNo + (payload.tower ? " in tower " + payload.tower : "") + "."); return; }
+    if (document.getElementById("psf-unit-buyer")) {
+      if (!g("psf-unit-buyer")) { fieldInErr("psf-unit-buyer", "Type the buyer's name"); return; }
+      Object.assign(payload, { reserved_for: g("psf-unit-buyer") }, await psBuyerAccount(g("psf-unit-email")));
+    }
     let rec = Object.assign({ id: "psu-" + Date.now(), project_id: projectId, status: "available", reserved_for: "", reserved_at: null }, payload);
     if (psCloud()) {
       const r = editId ? await psUpdateUnit(editId, payload) : await SB.from("presell_units").insert(Object.assign({ project_id: projectId }, payload)).select("*").single();
@@ -1488,17 +1524,27 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     Object.assign(u, patch);
     save(); render({ keepScroll: true }); toast("Unit reserved! Our team will contact you to complete the reservation agreement.");
   }
+  // The buyer's own account is what opens the unit in their list; the email finds it, now or when they sign up.
+  async function psBuyerAccount(v) {
+    const email = String(v || "").trim().toLowerCase(), find = () => (remoteProfiles || []).find(x => String(x.email || "").toLowerCase() === email);
+    if (email && !find()) await loadCloudProfiles(true); // the list of people is only there once a page asked for it
+    const account = email ? find() : null;
+    return { reserved_by: account ? account.id : null, client_email: email };
+  }
   async function psSetUnitStatus(unitId, status, resName, resContact, resEmail) {
     const u = (state.presellUnits || []).find(x => x.id === unitId);
     if (!u) return;
     const before = Object.assign({}, u), patch = { status: status }, email = String(resEmail || "").toLowerCase();
     if (status === "reserved") {
-      // The buyer's own account is what opens the unit in their portal; the email only helps to find it.
-      const account = email ? (remoteProfiles || []).find(x => String(x.email || "").toLowerCase() === email) : null;
-      Object.assign(patch, { reserved_for: resName || "", reserved_at: new Date().toISOString(), reserved_by: account ? account.id : null, client_email: email });
+      Object.assign(patch, { reserved_for: resName || "", reserved_at: new Date().toISOString() }, await psBuyerAccount(email));
     }
     if (status === "available") Object.assign(patch, { reserved_for: "", reserved_at: null, reserved_by: null, client_email: "" });
     if (status === "sold" && !u.reserved_for && resName) patch.reserved_for = resName;
+    const taken = u.status === "reserved" || u.status === "sold", plan = psScheduleRows(unitId), kept = plan.filter(r => r.status === "paid" && Number(r.amount || 0) > 0), sale = psUnitSale(u);
+    if (status === "available" && taken) {
+      const money = kept.reduce((n, r) => n + Number(r.amount || 0), 0);
+      if (!(await confirmModal({ title: "Make unit " + (u.unit_no || "") + " free again?", message: (u.reserved_for || "The buyer") + " loses this unit and its payment plan is cleared." + (money ? " The " + C.money(money) + " already paid stays on record as an earlier buyer's." : "") + (sale ? " Its sale " + (sale.ref || "") + " stays in Sales: cancel it there too." : ""), danger: true, confirmLabel: "Make it free", cancelLabel: "Keep it" }))) return;
+    }
     Object.assign(u, patch);
     save(); render({ keepScroll: true });
     if (psCloud()) {
@@ -1506,7 +1552,22 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       if (r.error) { Object.assign(u, before); save(); render({ keepScroll: true }); toast("Could not save the unit: " + esc(friendlyErr(r.error.message)), "err"); return; }
       if (status === "reserved" && email && !patch.reserved_by) toast(r.noEmail ? "No account uses " + esc(email) + " yet, so the buyer cannot see the unit online" : "The buyer sees this unit in My list after signing up with " + esc(email), "info");
     }
+    // Also when a free unit is reserved: units freed before 2027 still hold the old plan.
+    if (status === "available" && sale) { sale.presellUnitWas = unitId; delete sale.presellUnitId; delete u.tx_ref; sale.updatedAt = new Date().toISOString(); save(); persistTransactionToCloud(sale); }
+    if ((status === "available" || status === "reserved") && plan.length && (status === "available") === taken) await psClearPlan(unitId, plan, kept);
     toast({ reserved: "Unit reserved", sold: "Marked as sold", available: "The unit is free again", blocked: "The unit is held back" }[status] || "Unit saved");
+  }
+  /* The next buyer must not start with the last one's payments. What was not paid goes; what was paid stays on
+     record without counting. No name is written on it: the next buyer can read the payments of their unit. */
+  async function psClearPlan(unitId, plan, kept) {
+    const gone = plan.filter(r => kept.indexOf(r) < 0), note = "Paid by an earlier buyer. The unit was made free on " + dayToday() + ".";
+    state.presellPayments = (state.presellPayments || []).filter(r => gone.indexOf(r) < 0);
+    kept.forEach(r => { r.label = "Earlier buyer, " + (r.label || "Payment"); r.status = "waived"; r.notes = note; });
+    save(); render({ keepScroll: true });
+    if (!psCloud()) return;
+    const all = [gone.length ? SB.from("presell_payments").delete().in("id", gone.map(r => r.id)) : null].concat(kept.map(r => SB.from("presell_payments").update({ label: r.label, status: "waived", notes: note }).eq("id", r.id)));
+    const res = await Promise.all(all.filter(Boolean)), bad = res.find(x => x && x.error);
+    if (bad) toast("The old payments could not be cleared: " + esc(friendlyErr(bad.error.message)), "err");
   }
   function psAvailabilityGridHtml(projId) {
     const units = (state.presellUnits || []).filter(u => u.project_id === projId), towers = Array.from(new Set(units.map(u => u.tower || "")));
@@ -1517,31 +1578,41 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
         '<button type="button" class="' + esc(u.status || "available") + '" data-ps-unit="' + esc(u.id) + '" aria-label="' + esc("Unit " + (u.unit_no || "") + ", " + RECORDS.unitState(u.status).toLowerCase()) + '">' + esc(u.unit_no || "?") + "</button>").join("") + "</div></div>").join("");
     }).join("");
   }
+  const PS_PAPERS = ["Reservation Agreement", "Contract to Sell", "Deed of Absolute Sale", "Title Transfer"];
+  // Ticks used to stay in this browser until the next loading. They are kept on the unit (column papers, migration 0029).
+  async function psTickPaper(unitId, idx, done) {
+    const u = (state.presellUnits || []).find(x => x.id === unitId);
+    if (!u) return;
+    const before = u.papers, list = psUnitDocChecklist(unitId).filter((d, i) => i === idx ? done : d.done).map(d => d.name);
+    u.papers = list; delete u.doc_checklist;
+    save(); psRedraw();
+    if (!psCloud()) return;
+    const r = await psUpdateUnit(unitId, { papers: list });
+    if (r.error) { u.papers = before; save(); psRedraw(); toast("The tick was not saved: " + esc(psMissing(r.error) ? "the office database needs its next update first." : friendlyErr(r.error.message)), "err"); }
+  }
   function psUnitDocChecklist(unitId) {
     const u = (state.presellUnits || []).find(x => x.id === unitId);
     if (!u) return [];
-    if (!Array.isArray(u.doc_checklist)) {
-      u.doc_checklist = ["Reservation Agreement", "Contract to Sell", "Deed of Absolute Sale", "Title Transfer"].map(n => ({ name: n, done: false }));
-    }
-    return u.doc_checklist;
+    const have = Array.isArray(u.papers) ? u.papers : Array.isArray(u.doc_checklist) ? u.doc_checklist.filter(d => d && d.done).map(d => d.name) : [];
+    return PS_PAPERS.map(n => ({ name: n, done: have.indexOf(n) >= 0 }));
   }
   function psConvertToTransaction(unitId) {
-    if (!txCanManage()) { toast("You don't have permission to create transactions", "err"); return; }
+    if (!txCanManage()) { toast("Only a broker can open a sale", "err"); return; }
     const u = (state.presellUnits || []).find(x => x.id === unitId);
-    if (!u || u.tx_ref) return;
+    if (!u || psUnitSale(u)) return;
     const proj = psProject(u.project_id) || {};
-    const today = new Date().toISOString().slice(0, 10);
+    const today = dayToday();
     const tx = {
       id: "tx-" + Date.now() + "-" + Math.floor(Math.random() * 999),
       ref: txRef(),
       title: (proj.name ? proj.name + ", unit " : "Unit ") + (u.unit_no || ""),
       stage: u.status === "sold" ? "cts" : "reservation",
-      price: Number(u.price || u.total_contract_price || 0),
+      price: Number(u.total_contract_price || u.price || 0),
       buyerName: u.reserved_for || "",
       sellerName: proj.developer || "",
       reservationFee: Number(u.reservation_fee || 0),
       reservationDate: today,
-      dpPct: 20, dpMonths: Number(u.downpayment_months || 24),
+      dpPct: u.loan_percent == null || u.loan_percent === "" ? 20 : Math.max(0, 100 - Number(u.loan_percent)), dpMonths: Number(u.downpayment_months || 24),
       rate: Number(u.loan_rate_annual || 7.5), years: Number(u.loan_term_years || 15),
       listingId: "", presellUnitId: u.id, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
       createdBy: currentUser && currentUser.id
@@ -1566,7 +1637,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       const outstanding = Number(u3.total_contract_price || u3.price || 0) - paid;
       const next = sched.find(r2 => r2.status === "pending");
       lines.push([u3.unit_no, u3.tower || "", u3.floor ?? "", u3.unit_type || "", u3.price || 0, u3.status || "available",
-        u3.reserved_for || "", u3.reserved_by || "", u3.total_contract_price || u3.price || 0, paid, outstanding,
+        u3.reserved_for || "", u3.client_email || "", u3.total_contract_price || u3.price || 0, paid, outstanding,
         next ? next.due_date : "", u3.tx_ref || ""].map(q).join(","));
     });
     const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
@@ -1590,10 +1661,10 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       if (doReserve) {
         const nm = document.getElementById("psf-res-name");
         if (!nm || !nm.value.trim()) { fieldInErr("psf-res-name", "Type the buyer's name"); return; }
-        const uid2 = doReserve.getAttribute("data-ps-reserve");
+        // Read both answers first: closing the form takes the boxes away.
+        const uid2 = doReserve.getAttribute("data-ps-reserve"), em2 = document.getElementById("psf-res-email"), name2 = nm.value.trim(), mail2 = em2 ? em2.value.trim().toLowerCase() : "";
         closePsModal();
-        const em2 = document.getElementById("psf-res-email");
-        await psSetUnitStatus(uid2, "reserved", nm.value.trim(), "", em2 ? em2.value.trim().toLowerCase() : "");
+        await psSetUnitStatus(uid2, "reserved", name2, "", mail2);
         return;
       }
       const newProj = q("[data-ps-new-project]");
@@ -1603,14 +1674,13 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       const archProj = q("[data-ps-archive-project]");
       if (archProj) {
         const pid2 = archProj.getAttribute("data-ps-archive-project");
-        if (!(await confirmModal({ title: "Archive project", message: "Archive this project? Its units stay intact.", confirmLabel: "Archive" }))) return;
+        if (!(await confirmModal({ title: "Archive project", message: "It leaves this list with its units, buyers and payments kept. You can bring it back from Archived projects.", confirmLabel: "Archive it" }))) return;
         const pj = psProject(pid2);
-        if (pj) pj.status = "archived";
-        save();
-        if (psCloud()) { const r = await SB.from("presell_projects").update({ status: "archived" }).eq("id", pid2); if (r.error) toast("Cloud update failed", "err"); }
-        toast("Project archived");
-        render(); return;
+        await psProjectStatus(pj, "archived", "Project archived");
+        return;
       }
+      const backProj = q("[data-ps-project-back]");
+      if (backProj) { await psProjectStatus(psProject(backProj.getAttribute("data-ps-project-back")), "active", "The project is back"); return; }
       const openProj = q("[data-ps-open]");
       if (openProj) { state.psProjectId = openProj.getAttribute("data-ps-open"); state.psQuery = ""; state.psStatusFilter = ""; state.psUnitId = ""; splitPick("#ps-results", "presell", psResultsHTML); return; }
       if (q("[data-ps-back]")) { state.psProjectId = ""; state.psUnitId = ""; render(); return; }
@@ -1643,6 +1713,8 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       if (genBtn) { await psGenerateSchedule(genBtn.getAttribute("data-ps-gen"), true); return; }
       const payBtn = q("[data-ps-pay]");
       if (payBtn) { await psMarkPaid(payBtn.getAttribute("data-ps-pay")); return; }
+      const unpay = q("[data-ps-unpay]");
+      if (unpay) { await psMarkPaid(unpay.getAttribute("data-ps-unpay"), true); return; }
       const closeSched = q("#ps-modal [data-ps-save][data-ps-close]");
       if (closeSched) { closePsModal(); return; }
       const selfRes = q("[data-ps-self-reserve]");
@@ -1669,9 +1741,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       if (docChk) {
         const uid2 = docChk.getAttribute("data-doc-check");
         const idx = parseInt(docChk.getAttribute("data-doc-idx"), 10);
-        const u4 = (state.presellUnits || []).find(x => x.id === uid2);
-        if (u4 && Array.isArray(u4.doc_checklist) && u4.doc_checklist[idx]) u4.doc_checklist[idx].done = docChk.checked;
-        psRedraw();
+        await psTickPaper(uid2, idx, docChk.checked);
         return;
       }
       const toTx = q("[data-ps-to-tx]");
@@ -1740,7 +1810,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       guide: howtoCard(), seller: roleIs("seller"), contact: officeContact(), looking: myListLoading,
       units: HOME.mineOnly(state.presellUnits, currentUser.id, currentUser.email).map(u => {
         const p = psProject(u.project_id) || {};
-        return { title: (p.name || "Pre-selling unit") + ", unit " + [u.tower, u.unit_no].filter(Boolean).join("\u2011"), side: C.num(u.price, 0) > 0 ? C.money(u.price) : "", sub: [u.unit_type, p.location, u.reserved_at ? "since " + pmsShortDay(u.reserved_at) : ""].filter(Boolean).join(", "), flag: HOME.unitWords(u.status), open: p.id ? "unit|" + p.id + "|" + u.id : "" };
+        return { title: (p.name || "Pre-selling unit") + ", unit " + [u.tower, u.unit_no].filter(Boolean).join("\u2011"), side: C.num(u.price, 0) > 0 ? C.money(u.price) : "", sub: [u.unit_type, p.location, u.reserved_at ? "since " + pmsShortDay(u.reserved_at) : ""].filter(Boolean).join(", "), flag: HOME.unitWords(u.status, psNextPay(u.id)), open: p.id ? "unit|" + p.id + "|" + u.id : "" };
       }),
       saved: saved.map(l => { const photo = listingMainPhoto(l); return { title: l.title || "A listing", side: Number(l.price) > 0 ? C.money(Number(l.price)) : "", sub: place(l), flag: open(l.listingId || l.id) ? "" : l.listingId ? "No longer listed" : "", open: open(l.listingId || l.id), photoIcon: "home", photo: photo ? "<img " + thumbAttrs(photo, "this.remove()") + ' alt="" loading="lazy">' : "" }; }),
       asks: (state.portalInquiries || []).map(q => ({ title: q.title || "A listing", side: pmsShortDay(q.created_at), flag: HOME.askWords(q.status), open: open(q.listingId) }))
@@ -1978,7 +2048,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       if (e.key === "Enter" && e.target && e.target.tagName === "TEXTAREA") { refresh(); return; }
       if (e.key === "Enter") {
         const ok = document.getElementById("cx-ok");
-        if (ok && !ok.disabled) close(requireReason ? String((document.getElementById("cx-reason") || {}).value || "").trim() : true);
+        if (ok && !ok.disabled) close(answer());
       }
     }
     function refresh() {
@@ -1996,14 +2066,17 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     const reasonEl = requireReason
       ? '<div class="field" style="margin-top:10px"><label>' + esc(reasonLabel) + ' <b>*</b></label><textarea class="input" id="cx-reason" rows="2" placeholder="Required"></textarea></div>'
       : "";
+    // One choice to make on the way, such as the account a bill is paid from: { label, options: [[value, words]] }.
+    const pick = opts.pick, pickEl = pick ? '<div class="field mt-12"><label for="cx-pick">' + esc(pick.label) + '</label><select class="input" id="cx-pick">' + pick.options.map(o => '<option value="' + esc(o[0]) + '">' + esc(o[1]) + "</option>").join("") + "</select></div>" : "";
+    const answer = () => pick ? document.getElementById("cx-pick").value : requireReason ? String((document.getElementById("cx-reason") || {}).value || "").trim() : true;
     const ov = document.createElement("div");
     ov.className = "modal-overlay";
     ov.id = "cx-modal";
     ov.style.zIndex = "600";
     ov.innerHTML =
       '<div class="modal-card" style="max-width:480px;width:100%"><div class="modal-head"><h3>' + (danger ? icon("alert", 16) : icon("check", 16)) + ' <span> ' + esc(title) + '</span></h3><button class="icon-btn" data-cx-x title="Close">&times;</button></div>' +
-      '<div class="modal-body"><div class="cx-msg" style="font-size:13.5px;line-height:1.6;color:var(--text);white-space:pre-line"></div>' + typeEl + reasonEl + "</div>" +
-      '<div class="modal-foot"><button class="btn btn-ghost" data-cx-cancel>' + esc(cancelLabel) + '</button><button class="btn ' + (danger ? "btn-danger" : "btn-primary") + '" data-cx-ok' + (typeToConfirm || requireReason ? " disabled" : "") + '>' + (danger ? icon("trash", 14) : icon("check", 14)) + ' ' + esc(confirmLabel) + "</button></div></div>";
+      '<div class="modal-body"><div class="cx-msg" style="font-size:13.5px;line-height:1.6;color:var(--text);white-space:pre-line"></div>' + typeEl + reasonEl + pickEl + "</div>" +
+      '<div class="modal-foot"><button class="btn btn-ghost" data-cx-cancel>' + esc(cancelLabel) + '</button><button class="btn ' + (danger ? "btn-danger" : "btn-primary") + '" id="cx-ok" data-cx-ok' + (typeToConfirm || requireReason ? " disabled" : "") + '>' + (danger ? icon("trash", 14) : icon("check", 14)) + ' ' + esc(confirmLabel) + "</button></div></div>";
     document.body.appendChild(ov);
     const msgEl = ov.querySelector(".cx-msg");
     if (msgEl) msgEl.textContent = String(message == null ? "" : message).replace(/\u200b/g, "");
@@ -2011,7 +2084,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       if (e.target === ov) { close(false); return; }
       if (e.target.closest("[data-cx-x]") || e.target.closest("[data-cx-cancel]")) { close(false); return; }
       const ok = e.target.closest("[data-cx-ok]");
-      if (ok && !ok.disabled) close(requireReason ? String((document.getElementById("cx-reason") || {}).value || "").trim() : true);
+      if (ok && !ok.disabled) close(answer());
     });
     const typIn = document.getElementById("cx-type");
     const rsnIn = document.getElementById("cx-reason");
@@ -2057,6 +2130,41 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     input.classList.remove("input-err");
     input.removeAttribute("aria-invalid");
   }
+
+  /* Before a pop-up form is saved, a wrong email, phone or number is said at its own box and nothing is saved.
+   * Forms used to keep such an answer as typed, or as 0, without a word. */
+  const MINUS_OK = ["pf-acc-opening", "pf-change-amount"];
+  const emailOk = v => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v || "").trim());
+  const phoneOk = v => { const n = String(v || "").replace(/\D/g, "").length; return n >= 7 && n <= 20; };
+  function fieldProblem(el) {
+    const v = String(el.value || "").trim();
+    if (el.type === "number" && el.validity && el.validity.badInput) return "Type a number";
+    if (!v) return "";
+    if (el.type === "email") return emailOk(v) ? "" : "Check the email, for example ana@example.com";
+    if (el.type === "tel") return phoneOk(v) ? "" : "Check the number, for example 0917 123 4567";
+    if (el.type !== "number" && !/^(decimal|numeric)$/.test(el.inputMode || "")) return "";
+    const x = Number(v.replace(/[\u20b1,%\s]/g, ""));
+    if (isNaN(x)) return "Type a number";
+    if (x < 0 && MINUS_OK.indexOf(el.id) < 0 && !(el.min !== "" && Number(el.min) < 0)) return "Type 0 or more";
+    if (el.max !== "" && el.max != null && x > Number(el.max)) return "Type " + el.max + " or less";
+    return "";
+  }
+  function formProblem(scope) {
+    const list = Array.prototype.slice.call(scope.querySelectorAll("input")).filter(el => !el.disabled && !el.readOnly && !el.closest("[hidden],.hidden") && !(el.closest(".field") && el.closest(".field").style.display === "none"));
+    for (let i = 0; i < list.length; i++) {
+      const say = fieldProblem(list[i]);
+      if (!say) continue;
+      if (!list[i].id) list[i].id = "fld-check-" + i;
+      fieldInErr(list[i].id, say);
+      return true;
+    }
+    return false;
+  }
+  document.addEventListener("click", e => {
+    const b = e.target && e.target.closest && e.target.closest(".modal-foot .btn-primary, [data-check-form] .btn-primary");
+    const scope = b && !b.disabled && b.closest(".modal-overlay, [data-check-form]");
+    if (scope && formProblem(scope)) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
 
   /* Long forms ask first for what every record needs. The rest is moved into folded parts that say what
    * they hold. groups: [title, what is inside, [field ids]]; the parts go in front of `before`, or last. */
@@ -3131,7 +3239,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     if (!/^\d{10,15}$/.test(d)) return "";
     const who = esc(l.name || "this lead");
     return '<div class="lead-card-contact">' +
-      '<a class="btn btn-primary lead-contact-btn" data-lead-contact="call" href="tel:+' + d + '" aria-label="Call ' + who + '">' + icon("phone", 15) + " Call</a>" +
+      '<a class="btn btn-ghost lead-contact-btn" data-lead-contact="call" href="tel:+' + d + '" aria-label="Call ' + who + '">' + icon("phone", 15) + " Call</a>" +
       '<a class="btn btn-ghost lead-contact-btn" data-lead-contact="whatsapp" href="https://wa.me/' + d + '" target="_blank" rel="noopener" aria-label="WhatsApp ' + who + '">WhatsApp</a>' +
       '<a class="btn btn-ghost lead-contact-btn" data-lead-contact="viber" href="viber://chat?number=%2B' + d + '" aria-label="Viber ' + who + '">Viber</a>' +
       "</div>";
@@ -3550,6 +3658,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     input.inquiries = officeInquiries().map(x => ({ name: x.full_name || "a visitor", about: inquiryTitle(x), age: officeAge(x.created_at), phone: x.phone ? phNormalizeMobile(x.phone) : "" }));
     if (canManageUsers()) input.accounts = remoteProfiles.filter(p => p.registration_status === "pending").map(p => ({ name: p.full_name || p.email, role: p.requested_role ? roleLabel(p.requested_role).replace(/\s*\(.*\)/, "").toLowerCase() : "" }));
     if (can("payout.approve")) input.payouts = closedTransactions().map(t => ({ t: t, p: comPayout(t) })).filter(x => x.p.status !== "paid").map(x => ({ title: x.t.title || x.t.ref || "a sale", approved: x.p.status === "approved" }));
+    if (adminTabAllowed("cobroke") && currentUser && !currentUser.demo) input.shares = (state.cobrokeAgreements || []).filter(cbWaitsForMe).map(r => ({ from: cbPartnerName(r.listing_broker_id, ""), title: cbListingTitle(r.listing_id) }));
     return OFFICE.tasks(input);
   }
   function officeOrderPlace(o) { const p = o.place || {}; return typeof p === "string" ? p : [p.barangay, p.town, p.province].filter((x, i, all) => x && all.indexOf(x) === i).join(", "); }
@@ -3658,11 +3767,12 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     if (officeLoadedFor !== who) { officeOrders = null; officeOrdersNote = ""; }
     officeLoadedFor = who; officeLoadedAt = Date.now();
     setTimeout(freshenRecords, 0);
-    const seen = () => JSON.stringify([officeInquiries().map(x => x.id), officeOrders, officeOrdersNote, remoteProfiles.length]);
+    const seen = () => JSON.stringify([officeInquiries().map(x => x.id), officeOrders, officeOrdersNote, remoteProfiles.length, (state.cobrokeAgreements || []).filter(cbWaitsForMe).length]);
     const before = seen(), jobs = [];
     if (canManageUsers()) jobs.push(loadCloudProfiles());
     if (SB && currentUser && currentUser.id && !currentUser.demo) {
       if (listingCanManage()) jobs.push(loadListingInquiries());
+      if (adminTabAllowed("cobroke")) jobs.push(loadCobroke());
       if (adminTabAllowed("report-orders")) jobs.push(window.ESREALTY_UTIL.loadScriptOnce("js/report_orders.js?v=6", "ESREALTY_REPORT_ORDERS")
         .then(() => window.ESREALTY_REPORT_ORDERS.peek())
         .then(d => { if (officeLoadedFor === who) { officeOrders = (d && d.orders) || []; officeOrdersNote = ""; } },
@@ -3763,7 +3873,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     }));
     if (navAllowed("leads")) leadScope().forEach(l => put("lead", l.name, [leadTypeLabel(l.type), (leadStatusCfg(l.status) || [])[1], l.phone].filter(Boolean).join(", "), [l.ref, l.email, l.propertyInterest, l.preferredLocation, l.assignedTo].join(" "), l.phone, ["lead", l.id]));
     if (navAllowed("listings")) (state.listings || []).forEach(l => put("listing", l.title, [[l.barangay, l.city].filter(Boolean).join(", "), l.price ? C.money(l.price) : ""].filter(Boolean).join(", "), [l.ref, l.address, l.province, l.developer].join(" "), "", ["listing", l.id]));
-    if (navAllowed("transactions")) transactionScope().filter(t => !t.voided).forEach(t => put("sale", t.title, [t.buyerName, txStageCfg(t.stage).label].filter(Boolean).join(", "), [t.ref, t.sellerName].join(" "), "", ["sale", t.id]));
+    if (navAllowed("transactions")) transactionScope().filter(t => !t.voided).forEach(t => put("sale", t.title, [t.buyerName, txStageName(t)].filter(Boolean).join(", "), [t.ref, t.sellerName].join(" "), "", ["sale", t.id]));
     if (officeRentals()) {
       pmsActiveTenants().forEach(t => put("tenant", t.name, t.phone || t.email || "", t.email, t.phone, ["rentalfind", "tenants", t.name]));
       pmsActiveProperties().forEach(p => put("rental", p.title, p.address || p.city || "", p.city, "", ["rentalfind", "properties", p.title]));
@@ -3858,8 +3968,9 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     return '<div class="hero"><div><h1>Inquiries</h1><p>Questions people sent from a listing. Make each one a lead so nobody is forgotten.</p></div></div><div class="office-clients office-narrow">' + clientsPaint().inquiries(rows) + "</div>";
   }
   function officeWhen(iso) {
-    const d = new Date(iso || 0), day = calendarDateKey(d), now = new Date();
+    const plain = /^\d{4}-\d{2}-\d{2}(T00:00:00)?$/.test(String(iso || "")), d = new Date(plain ? String(iso).slice(0, 10) + "T00:00:00" : iso || 0), day = calendarDateKey(d), now = new Date();
     if (!iso || isNaN(d)) return "";
+    if (plain && day === calendarDateKey(now)) return "Today";
     if (day === calendarDateKey(now)) return "Today, " + d.toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" });
     return d.toLocaleDateString("en-PH", Object.assign({ month: "short", day: "numeric" }, d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }));
   }
@@ -4097,7 +4208,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
         } else if (/pending.*approval|registration is pending/i.test(low)) {
           showFormMsg("Your registration is pending Admin approval. You'll be able to log in once approved.", "err");
         } else if (/rejected/.test(low)) {
-          showFormMsg("Your registration was rejected. Contact the Super Admin to resolve this.", "err");
+          showFormMsg("This account cannot sign in. Please call or email the office.", "err");
         } else if (/rate limit|too many|throttled/i.test(low)) {
           showFormMsg("Too many signup attempts. Wait about an hour, then try again.", "err");
         } else if (/at least \d+ characters/.test(low)) {
@@ -4340,6 +4451,8 @@ document.addEventListener("click", e=>{
       const delVendor=e.target.closest("[data-pf-del-vendor]"); if(delVendor){ pfDelVendor(delVendor.getAttribute("data-pf-del-vendor")); return; }
       const addInvoice=e.target.closest("[data-pf-new-invoice]"); if(addInvoice){ pfOpenInvoiceModal(addInvoice.getAttribute("data-pf-new-invoice"), null); return; }
       const delInvoice=e.target.closest("[data-pf-del-invoice]"); if(delInvoice){ pfDelInvoice(delInvoice.getAttribute("data-pf-del-invoice")); return; }
+      const editInvoice=e.target.closest("[data-pf-edit-invoice]"); if(editInvoice){ pfOpenInvoiceModal(null, editInvoice.getAttribute("data-pf-edit-invoice")); return; }
+      const editChange=e.target.closest("[data-pf-edit-change]"); if(editChange){ pfOpenChangeModal(null, editChange.getAttribute("data-pf-edit-change")); return; }
       const payInvoice=e.target.closest("[data-pf-pay-invoice]"); if(payInvoice){ pfPayInvoice(payInvoice.getAttribute("data-pf-pay-invoice")); return; }
       const addChange=e.target.closest("[data-pf-new-change]"); if(addChange){ pfOpenChangeModal(addChange.getAttribute("data-pf-new-change"), null); return; }
       const delChange=e.target.closest("[data-pf-del-change]"); if(delChange){ pfDelChange(delChange.getAttribute("data-pf-del-change")); return; }
@@ -4426,7 +4539,11 @@ document.addEventListener("click", e=>{
       if (e.target && (e.target.id === "pf-collect-account" || e.target.id === "pf-collect-amount" || e.target.id === "pf-collect-date")){ pfCollectPreview(); return; }
       if (e.target && e.target.id === "pf-collect-proof"){ pfCollectProofSelected(e.target.files&&e.target.files[0]); return; }
       if (e.target && e.target.id === "pf-ledger-direction") { updatePurposeOptions(e.target.value); updateSubcategoryOptions(""); }
-      if (e.target && e.target.id === "pf-ledger-purpose") updateSubcategoryOptions(e.target.value);
+      if (e.target && e.target.id === "pf-ledger-purpose") {
+        updateSubcategoryOptions(e.target.value);
+        const lt=document.getElementById("pf-ledger-link-type"), need={ construction:"construction", project_selling:"presell" }[e.target.value];
+        if(lt && need && !lt.value){ lt.value=need; updateLedgerLinkOptions(need, ""); }
+      }
 if (e.target && e.target.id === "pf-ledger-link-type") updateLedgerLinkOptions(e.target.value, "");
       if (e.target && (e.target.id === "pf-proj-presell" || e.target.id === "pf-proj-presell-scope")) populatePresellScopeRef();
       if (e.target && e.target.id === "pf-entry-proof") pfOnEntryProofChange();
@@ -5114,7 +5231,7 @@ function bindPerView() {
     const loc = [raw.property.city, raw.property.province].filter(Boolean).join(", ") || "Philippines";
     const to = new Date();
     to.setMonth(to.getMonth() + (C.num(raw.development.buildMonths, 14) || 14) + 12);
-    state.presellProjects.push({ id: pid, name: raw.property.name || "Townhouses", developer: "SEA ESTATES Development", location: loc, lts_no: "", turnover_date: to.toISOString().slice(0, 10), description: "From the investment check: " + fz.plan.units + " units, " + C.numFmt(fz.plan.floorArea) + " sqm in all, " + C.money(fz.pnl.unitPrice) + " each.", status: "active" });
+    state.presellProjects.push({ id: pid, name: raw.property.name || "Townhouses", developer: "SEA ESTATES Development", location: loc, lts_no: "", turnover_date: calendarDateKey(to), description: "From the investment check: " + fz.plan.units + " units, " + C.numFmt(fz.plan.floorArea) + " sqm in all, " + C.money(fz.pnl.unitPrice) + " each.", status: "active" });
     for (let i = 1; i <= fz.plan.units; i++) state.presellUnits.push({ id: "psu-" + pid + "-" + i, project_id: pid, unit_no: "TH-" + String(i).padStart(2, "0"), tower: "", floor: 1, unit_type: "Townhouse", price: fz.pnl.unitPrice, status: "available", reserved_for: "", reserved_at: null, notes: "" });
     save();
     toast(DESK.plural(fz.plan.units, "unit") + " made. Add the License to Sell before you publish them");
@@ -5221,10 +5338,10 @@ function bindPerView() {
         return { marketValue: dealValue(d), acquisition: m.acquisition.acquisitionCost || 0, invested: (m.acquisition.acquisitionCost || 0) + (m.returns.totalDevCost || 0), loan: m.acquisition.loanAmount || 0, realizedProfit: sold ? (m.returns.profit || 0) : 0, projectedProfit: sold ? 0 : (m.returns.profit || 0) };
       } catch (e) { return { marketValue: 0, acquisition: 0, invested: 0, loan: 0, realizedProfit: 0, projectedProfit: 0 }; }
     });
-    const ov = L && L.overviewRollup ? L.overviewRollup({ accounts: state.portfolioAccounts, entries: state.cashEntries, projects: state.constructionProjects, phases: state.constructionPhases, changeOrders: state.changeOrders, presellUnits: state.presellUnits, presellPayments: state.presellPayments, deals: deals, today: new Date().toISOString().slice(0, 10) }) : null;
+    const ov = L && L.overviewRollup ? L.overviewRollup({ accounts: state.portfolioAccounts, entries: state.cashEntries, projects: state.constructionProjects, phases: state.constructionPhases, changeOrders: state.changeOrders, presellUnits: state.presellUnits, presellPayments: state.presellPayments, deals: deals, today: dayToday() }) : null;
     if (!ov) return P.empty("The totals could not be added up", "Reload the page to try again.");
     const day = v => esc(officeWhen(String(v || "").slice(0, 10) + "T00:00:00")), panel = (key, title, html) => '<section class="office-panel" data-panel="' + key + '"><h2>' + title + "</h2>" + html + "</section>";
-    const due = (list, late) => list.slice(0, 5).map(x => '<li><div><b>' + esc(x.label) + '</b><span' + (late ? ' class="late"' : "") + ">" + (late ? "Late, was due " : "Due ") + day(x.dueDate) + "</span></div><b>" + C.money(x.amount) + "</b></li>").join("");
+    const due = (list, late) => list.slice(0, 5).map(x => '<li><div><b>' + esc(psPayName(x.label)) + '</b><span' + (late ? ' class="late"' : "") + ">" + (late ? "Late, was due " : "Due ") + day(x.dueDate) + "</span></div><b>" + C.money(x.amount) + "</b></li>").join("");
     const over = ov.construction.committed > ov.construction.planned, left = ov.due.upcoming.length + ov.due.overdue.length - Math.min(5, ov.due.upcoming.length) - Math.min(5, ov.due.overdue.length);
     return R.figures([
       ["What it is worth", C.money(ov.deals.portfolioValue), RECORDS.plural(ov.deals.count, "property", "properties") + ", an estimate"],
@@ -5253,7 +5370,7 @@ function bindPerView() {
       return L ? L.cashBalance(acc.opening_balance || 0, entries) : (Number(acc.opening_balance)||0);
     };
     const totalCash = (state.portfolioAccounts || []).reduce((s,a)=> s + accBalance(a), 0);
-    const postedEntries = (state.cashEntries || []).filter(e=> e.status==="posted");
+    const postedEntries = pfStanding();
     const cashIn = postedEntries.filter(e=>e.direction==="in").reduce((s,e)=> s+Number(e.amount||0),0);
     const cashOut = postedEntries.filter(e=>e.direction==="out").reduce((s,e)=> s+Number(e.amount||0),0);
     const cloudNote = !pfCloudWiring.loaded && pfCloud() && pfCloudWiring.missing ? '<p class="office-hint" data-pf-cloud>These records are kept on this device only. The office database does not have a place for them yet.</p>' : "";
@@ -5271,7 +5388,7 @@ function bindPerView() {
         html += '<div class="table-wrap"><table class="data"><tr><th>Property</th><th>Location</th><th>Status</th><th class="num">Put in</th><th class="num">Profit</th><th>Also has</th><th>Actions</th></tr>';
         state.deals.forEach(d=>{
           const m=C.model(d.data);
-          const linkedCash=(state.cashEntries||[]).filter(e=> e.linked_asset_id===d.id && e.status==="posted").length;
+          const linkedCash=pfStanding().filter(e=> e.linked_asset_id===d.id).length;
           const linkedProj=(state.constructionProjects||[]).filter(p=> p.asset_id===d.id).length;
           html += '<tr><td style="cursor:pointer" data-open-deal="'+d.id+'">'+esc(d.data.property.name)+'</td><td>'+esc(d.data.property.city)+'</td><td>'+statusBadge(d.status)+'</td><td class="num">'+C.money(m.returns.investment)+'</td><td class="num">'+C.money(m.returns.profit)+'</td><td><span class="dim tiny">'+[linkedCash? RECORDS.plural(linkedCash,'cash record') : '', linkedProj? RECORDS.plural(linkedProj,'building project') : ''].filter(Boolean).join(', ')+'</span></td><td><div class="row" style="gap:6px"><button class="btn btn-ghost btn-sm" data-pf-asset-cf="'+d.id+'">Its cash</button><button class="btn btn-ghost btn-sm" data-edit-deal="'+d.id+'">Edit</button><button class="btn btn-ghost btn-sm" data-delete-deal="'+d.id+'" aria-label="Delete">'+icon("trash",15)+'</button></div></td></tr>';
         });
@@ -5284,7 +5401,7 @@ function bindPerView() {
       if(!(state.deals||[]).length) html += '<p class="dim mt-8">No linked assets yet — create an investment first.</p>';
       else {
         const adeal = (state.deals||[]).find(d=>d.id===atlSel);
-        const atl = L && L.assetTimeline ? L.assetTimeline({ assetId: adeal.id, asset: (function(){ try{ const m=C.model(adeal.data); return { label: adeal.data.property.name, acquisition: m.acquisition.acquisitionCost||0, loan: m.acquisition.loanAmount||0, invested: (m.acquisition.acquisitionCost||0)+(m.returns.totalDevCost||0), acquiredAt: adeal.data.acquiredAt||adeal.created_at, projectedProfit: statusKey(adeal.status)==="sold"?0:(m.returns.profit||0), projectedAt: adeal.data.projectedAt||adeal.created_at, realizedProfit: statusKey(adeal.status)==="sold"?(m.returns.profit||0):0 }; }catch(e){ return {}; } })(), entries: state.cashEntries, today: new Date().toISOString().slice(0,10) }) : null;
+        const atl = L && L.assetTimeline ? L.assetTimeline({ assetId: adeal.id, asset: (function(){ try{ const m=C.model(adeal.data); return { label: adeal.data.property.name, acquisition: m.acquisition.acquisitionCost||0, loan: m.acquisition.loanAmount||0, invested: (m.acquisition.acquisitionCost||0)+(m.returns.totalDevCost||0), acquiredAt: adeal.data.acquiredAt||adeal.created_at, projectedProfit: statusKey(adeal.status)==="sold"?0:(m.returns.profit||0), projectedAt: adeal.data.projectedAt||adeal.created_at, realizedProfit: statusKey(adeal.status)==="sold"?(m.returns.profit||0):0 }; }catch(e){ return {}; } })(), entries: state.cashEntries, today: dayToday() }) : null;
         const tt = atl.totals;
         html += '<div class="pf-ledger-summary">'
           +'<div><span>Paid so far</span><b>'+C.money(tt.paidCost)+'</b></div>'
@@ -5313,9 +5430,9 @@ function bindPerView() {
       html += '<div class="pf-ledger-summary"><div><span>Records</span><b>'+postedEntries.length+'</b></div><div><span>Money in</span><b class="pf-in">'+C.money(cashIn)+'</b></div><div><span>Money out</span><b class="pf-out">'+C.money(cashOut)+'</b></div><div><span>Cash now</span><b>'+C.money(totalCash)+'</b></div></div>';
 const FL=(state.cashLedgerFilters)||{};
       const flOn=["accountId","direction","status","search","from","to"].some(k=>FL[k]);
-      html += '<details class="office-fold" data-fold="cash-find"'+(leadFolds["cash-find"]!=null? (leadFolds["cash-find"]? " open":"") : (flOn? " open":""))+'><summary><span>Find a record</span></summary>'+'<div class="pf-ledger-filters" aria-label="Find a record"><label class="field"><span>Account</span><select class="input" id="pf-filter-acc"><option value="">All accounts</option>'+(state.portfolioAccounts||[]).map(a=>'<option value="'+esc(a.id)+'"'+(String(FL.accountId||"")===a.id?' selected':'')+'>'+esc(a.label)+'</option>').join("")+'</select></label><label class="field"><span>Direction</span><select class="input" id="pf-filter-dir"><option value="">Cash In & Out</option><option value="in"'+(FL.direction==="in"?' selected':'')+'>Cash In</option><option value="out"'+(FL.direction==="out"?' selected':'')+'>Cash Out</option></select></label><label class="field"><span>Status</span><select class="input" id="pf-filter-status"><option value="">All statuses</option><option value="draft"'+(FL.status==="draft"?' selected':'')+'>Draft</option><option value="pending"'+(FL.status==="pending"?' selected':'')+'>Pending</option><option value="posted"'+(FL.status==="posted"?' selected':'')+'>Posted</option><option value="reversed"'+(FL.status==="reversed"?' selected':'')+'>Reversed</option><option value="voided"'+(FL.status==="voided"?' selected':'')+'>Voided</option></select></label><label class="field pf-ledger-search"><span>Search</span><input class="input" id="pf-search" value="'+esc(FL.search||"")+'" placeholder="Description, counterparty, reference"></label><label class="field"><span>From</span><input class="input" id="pf-date-from" type="date" value="'+esc(FL.from||"")+'"></label><label class="field"><span>To</span><input class="input" id="pf-date-to" type="date" value="'+esc(FL.to||"")+'"></label><button class="btn btn-ghost" type="button" data-pf-clear-filters>Clear</button></div></details>';
-      html += '<div class="row mt-8" style="justify-content:space-between;gap:8px;align-items:center"><span class="dim tiny" id="pf-ledger-count">Showing '+entries.length+' entries</span></div>';
-      html += '<div class="table-wrap mt-8 pf-ledger-table-wrap"><table class="data pf-ledger-table"><thead><tr><th>Date</th><th>Account</th><th>Direction</th><th class="num">Amount</th><th>Purpose</th><th>Linked</th><th>Proof</th><th>Status</th><th class="num">Balance</th><th>Actions</th></tr></thead><tbody>';
+      html += '<details class="office-fold" data-fold="cash-find"'+(leadFolds["cash-find"]!=null? (leadFolds["cash-find"]? " open":"") : (flOn? " open":""))+'><summary><span>Find a record</span></summary>'+'<div class="pf-ledger-filters" aria-label="Find a record"><label class="field"><span>Account</span><select class="input" id="pf-filter-acc"><option value="">All accounts</option>'+(state.portfolioAccounts||[]).map(a=>'<option value="'+esc(a.id)+'"'+(String(FL.accountId||"")===a.id?' selected':'')+'>'+esc(a.label)+'</option>').join("")+'</select></label><label class="field"><span>In or out</span><select class="input" id="pf-filter-dir"><option value="">Both</option><option value="in"'+(FL.direction==="in"?' selected':'')+'>Money in</option><option value="out"'+(FL.direction==="out"?' selected':'')+'>Money out</option></select></label><label class="field"><span>Status</span><select class="input" id="pf-filter-status"><option value="">All statuses</option><option value="draft"'+(FL.status==="draft"?' selected':'')+'>Draft</option><option value="pending"'+(FL.status==="pending"?' selected':'')+'>Waiting</option><option value="posted"'+(FL.status==="posted"?' selected':'')+'>In the book</option><option value="reversed"'+(FL.status==="reversed"?' selected':'')+'>Reversed</option><option value="voided"'+(FL.status==="voided"?' selected':'')+'>Cancelled</option></select></label><label class="field pf-ledger-search"><span>Search</span><input class="input" id="pf-search" value="'+esc(FL.search||"")+'" placeholder="Description, counterparty, reference"></label><label class="field"><span>From</span><input class="input" id="pf-date-from" type="date" value="'+esc(FL.from||"")+'"></label><label class="field"><span>To</span><input class="input" id="pf-date-to" type="date" value="'+esc(FL.to||"")+'"></label><button class="btn btn-ghost" type="button" data-pf-clear-filters>Clear</button></div></details>';
+      html += '<div class="row mt-8" style="justify-content:space-between;gap:8px;align-items:center"><span class="dim tiny" id="pf-ledger-count">'+RECORDS.plural(entries.length,"record")+'</span></div>';
+      html += '<div class="table-wrap mt-8 pf-ledger-table-wrap"><table class="data pf-ledger-table"><thead><tr><th>Date</th><th>Account</th><th>In or out</th><th class="num">Amount</th><th>What it was for</th><th>Belongs to</th><th>Receipt</th><th>Status</th><th class="num">Balance</th><th>Actions</th></tr></thead><tbody>';
       if(!entries.length) html+='<tr><td colspan="10" class="dim">Nothing written yet. Add the first money in or out.</td></tr>';
       else {
         // running balance per account for display
@@ -5332,25 +5449,24 @@ const FL=(state.cashLedgerFilters)||{};
         });
         entries.forEach(e=>{
           const accName=accMap[e.accountId]||String(e.accountId||"").slice(0,8);
-          const purpose=e.direction==="out"? (e.purpose||'')+(e.subcategory? ' / '+esc(e.subcategory):'') : '-';
-          const linked= e.linked_asset_id? 'asset:'+esc(e.linked_asset_id.slice(0,6)) : e.linked_construction_id? 'proj:'+esc(e.linked_construction_id.slice(0,6)) : e.linked_presell_project_id? 'pre-selling:'+esc(e.linked_presell_project_id.slice(0,6)) : e.linked_presell_payment_id? 'pre-selling:'+esc(e.linked_presell_payment_id.slice(0,6)) : '-';
-          const proof= (e.proofs&&e.proofs.length)? e.proofs.length+' proof'+(e.proofs.length>1?'s':'') : e.proof_count? e.proof_count+' proof'+(e.proof_count>1?'s':'') : (e.proof? '1 proof':'-');
+          const purpose='<span>'+esc(e.description||"")+'</span>'+(pfSpentOn(e)||e.counterparty? '<div class="tiny dim">'+esc([pfSpentOn(e), e.counterparty].filter(Boolean).join(". "))+'</div>' : "");
+          const linked=esc(pfBelongsTo(e)||"-"), pics=(e.proofs&&e.proofs.length)||e.proof_count||(e.proof?1:0), proof=pics? RECORDS.plural(pics,"photo") : "-";
           const isRev= !!e.reversalOf;
           const revOf= (state.cashEntries||[]).some(x=>x.reversalOf===e.id);
           const displayStatus= isRev? "reversed" : (e.status==="posted" && revOf)? "reversed" : e.status;
           const stClass= isRev||(e.status==="posted"&&revOf)? "gray" : e.status==="posted"? "green" : e.status==="draft"? "gold" : e.status==="pending"? "blue" : e.status==="voided"? "red" : "gray";
-          const dirLabel= isRev? "Reversal" : (e.direction==="in"?"Cash In":"Cash Out");
+          const dirLabel= isRev? "Taken back" : (e.direction==="in"?"Money in":"Money out");
 let actions;
             if(pfRO){ actions='<span class="dim tiny" >Super Admin only</span>'; }
             else {
             actions='<div class="row" style="gap:4px">';
-            if(isRev || (e.status==="posted"&&revOf)){ actions+='<span class="tiny dim">locked</span>'; }
+            if(isRev || (e.status==="posted"&&revOf)){ actions+='<span class="tiny dim">Taken back</span>'; }
             else if(e.status==="draft"||e.status==="pending"){ actions+='<button class="btn btn-ghost btn-sm" data-pf-edit-entry="'+e.id+'" title="Change this draft">Edit</button><button class="btn btn-ghost btn-sm" data-pf-del-entry="'+e.id+'" title="Cancel this draft">Cancel</button>'; }
             else if(e.status==="posted"){ actions+='<button class="btn btn-ghost btn-sm" data-pf-reverse="'+e.id+'" title="Undo it with an opposite record">Reverse</button>'; }
             else if(e.status==="voided"){ actions+='<button class="btn btn-ghost btn-sm" data-pf-purge-entry="'+e.id+'" title="Delete it for good">Delete</button>'; }
             actions+='</div>';
             }
-          html += '<tr data-pf-ledger-row data-pf-entry-id="'+esc(e.id)+'" data-account="'+esc(e.accountId)+'" data-direction="'+esc(e.direction)+'" data-status="'+esc(displayStatus)+'" data-date="'+esc(e.entry_date||"")+'" data-search="'+esc([e.description,e.counterparty,e.reference_no,e.purpose,e.subcategory].join(" ").toLowerCase())+'"><td>'+esc(e.entry_date||'')+'</td><td>'+esc(accName)+'</td><td><span class="badge '+(e.direction==="in"?"green":"gold")+'">'+dirLabel+(revOf?' <span class="dim tiny" title="Reversed">&#x21A9;</span>':'')+'</span></td><td class="num">'+C.money(e.amount)+'</td><td>'+esc(purpose||'-')+'</td><td>'+linked+'</td><td>'+proof+'</td><td><span class="badge '+stClass+'">'+esc(displayStatus)+'</span></td><td class="num">'+C.money(balAfter[e.id]||0)+'</td><td>'+actions+'</td></tr>';
+          html += '<tr data-pf-ledger-row data-pf-entry-id="'+esc(e.id)+'" data-account="'+esc(e.accountId)+'" data-direction="'+esc(e.direction)+'" data-status="'+esc(displayStatus)+'" data-date="'+esc(e.entry_date||"")+'" data-search="'+esc([e.description,e.counterparty,e.reference_no,e.purpose,e.subcategory].join(" ").toLowerCase())+'"><td>'+esc(e.entry_date||'')+'</td><td>'+esc(accName)+'</td><td><span class="badge '+(e.direction==="in"?"green":"gold")+'">'+dirLabel+(revOf?' <span class="dim tiny" title="Reversed">&#x21A9;</span>':'')+'</span></td><td class="num">'+C.money(e.amount)+'</td><td>'+purpose+'</td><td>'+linked+'</td><td>'+proof+'</td><td><span class="badge '+stClass+'">'+esc({posted:"In the book",draft:"Draft",pending:"Waiting",reversed:"Reversed",voided:"Cancelled"}[displayStatus]||displayStatus)+'</span></td><td class="num">'+C.money(balAfter[e.id]||0)+'</td><td>'+actions+'</td></tr>';
         });
       }
       html+='</tbody></table></div><p class="dim tiny mt-8">A posted record is never changed. To fix a mistake, reverse it and write a new one. Drafts can still be changed.</p>';
@@ -5358,10 +5474,10 @@ let actions;
       html+='<details class="office-fold" data-fold="cash-log"'+(leadFolds["cash-log"]!=null? (leadFolds["cash-log"]? " open":"") : (false? " open":""))+'><summary><span>Who changed what</span></summary>';
       if(!audits.length) html+='<p class="dim tiny">Nothing has been changed yet.</p>';
       else {
-        html+='<div class="table-wrap mt-8"><table class="data pf-audit-table"><tr><th>When</th><th>Who</th><th>What</th><th>Record</th><th>Details</th></tr>';
+        html+='<div class="table-wrap mt-8"><table class="data pf-audit-table"><tr><th>When</th><th>Who</th><th>What</th><th>Record</th></tr>';
         audits.forEach(a=>{
           const actClass= a.action.indexOf("revers")>=0 || a.action==="entry_deleted"||a.action==="entry_voided"? "red" : a.action.indexOf("post")>=0? "green" : a.action==="status_changed"? "blue" : "gold";
-          html+='<tr><td class="tiny">'+esc((a.at||"").slice(0,19).replace("T"," "))+'</td><td>'+esc(a.actor||"")+'</td><td><span class="badge '+actClass+'">'+esc(a.action)+'</span></td><td>'+esc(a.refLabel||String(a.refId||"-").slice(0,10))+'</td><td class="tiny">'+esc(a.detail||"")+'</td></tr>';
+          html+='<tr><td class="tiny">'+esc(a.at? new Date(a.at).toLocaleString("en-PH",{ timeZone:"Asia/Manila", month:"short", day:"numeric", hour:"numeric", minute:"2-digit" }) : "")+'</td><td>'+esc(a.actor||"")+'</td><td><span class="badge '+actClass+'" data-did="'+esc(a.action)+'">'+esc(PF_DID[a.action]||a.action)+'</span></td><td>'+esc(a.refLabel||"")+'</td></tr>';
         });
         html+='</table></div>';
       }
@@ -5370,15 +5486,16 @@ let actions;
 // CONSTRUCTION
     if (state.portfolioTab==="construction") {
       const L=window.ESPOR || (typeof require!=="undefined"? require("./portfolio_ledger.js"):null);
+      const allocW={ equal:"the same for every unit", floor_area:"by floor area", actual:"by what each unit really cost", manual:"worked out by hand" }, stW={ planned:"Not started", "under construction":"Being built", "on hold":"On hold", completed:"Finished", archived:"Put away" }, phW={ "over-budget":"Over budget", paid:"Paid", "in-progress":"Under way", planned:"Not started" }, ivW={ pending:"To check", approved:"To pay", paid:"Paid" };
       const stCls=s=> s==="completed"? "green" : s==="under construction"? "blue" : s==="on hold"? "gold" : s==="archived"? "gray" : "blue";
       html += '<div class="card card-pad"><div class="row" style="justify-content:space-between;align-items:center"><h3>Building projects</h3>'+(pfRO?'':'<button class="btn btn-primary btn-sm" data-pf-new-proj>'+icon("plus",15)+' Add a project</button>')+'</div>';
       if(!(state.constructionProjects||[]).length) html+='<div class="dim mt-8">Nothing is being built. Add a project to follow its budget, builders and bills.</div>';
       else {
-        html+='<div class="table-wrap mt-8"><table class="data"><tr><th>Name</th><th>Asset/Presell</th><th>Status</th><th class="num">Contract</th><th class="num">Contingency</th><th class="num">Retention</th><th>Actions</th></tr>';
+        html+='<div class="table-wrap mt-8"><table class="data"><tr><th>Project</th><th>For</th><th>How it is going</th><th class="num">Contract price</th><th class="num">Set aside for surprises</th><th class="num">Kept back until finished</th><th>Actions</th></tr>';
         (state.constructionProjects||[]).forEach(p=>{
           const asset= (state.deals||[]).find(d=>d.id===p.asset_id);
           const presell= (state.presellProjects||[]).find(x=>x.id===p.presell_project_id);
-          html+='<tr><td>'+esc(p.name)+'</td><td>'+esc(asset?asset.data.property.name:(presell?presell.name:p.asset_id||"-"))+'</td><td><span class="badge '+stCls(p.status)+'">'+esc(p.status||'planned')+'</span></td><td class="num">'+C.money(p.contract_value||0)+'</td><td class="num">'+C.money(p.contingency||0)+'</td><td class="num">'+(p.retention_rate!=null? p.retention_rate+'%':'-')+'</td><td><div class="row" style="gap:4px"><button class="btn btn-ghost btn-sm" data-pf-open-proj="'+p.id+'">'+icon("eye",12)+'</button>'+(pfRO?'':'<button class="btn btn-ghost btn-sm" data-pf-edit-proj="'+p.id+'">'+icon("edit",12)+'</button><button class="btn btn-danger btn-sm" data-pf-del-proj="'+p.id+'" title="Delete project">'+icon("trash",12)+'</button>')+'</div></td></tr>';
+          html+='<tr><td>'+esc(p.name)+'</td><td>'+esc(asset?asset.data.property.name:(presell?presell.name:"-"))+'</td><td><span class="badge '+stCls(p.status)+'">'+esc(stW[p.status]||stW.planned)+'</span></td><td class="num">'+C.money(p.contract_value||0)+'</td><td class="num">'+C.money(p.contingency||0)+'</td><td class="num">'+(p.retention_rate!=null? p.retention_rate+'%':'-')+'</td><td><div class="row" style="gap:4px"><button class="btn btn-ghost btn-sm" data-pf-open-proj="'+p.id+'">'+icon("eye",12)+'</button>'+(pfRO?'':'<button class="btn btn-ghost btn-sm" data-pf-edit-proj="'+p.id+'">'+icon("edit",12)+'</button><button class="btn btn-danger btn-sm" data-pf-del-proj="'+p.id+'" title="Delete project">'+icon("trash",12)+'</button>')+'</div></td></tr>';
         });
         html+='</table></div>';
       }
@@ -5392,96 +5509,96 @@ let actions;
         const changes=(state.changeOrders||[]).filter(x=>x.project_id===selProj.id);
         const psum= L && L.constructionProjectSummary? L.constructionProjectSummary({ contractValue:selProj.contract_value, contingency:selProj.contingency, retentionRate:selProj.retention_rate, allocation:selProj.allocation, changeOrders: changes.reduce((s,x)=>s+Number(x.amount||0),0), phases:phases }) : null;
         // project detail card
-        html+='<div class="card card-pad mt-16"><h3 class="mb-8">'+esc(selProj.name)+' <span class="badge '+stCls(selProj.status)+'">'+esc(selProj.status||"planned")+'</span></h3>';
+        html+='<div class="card card-pad mt-16"><h3 class="mb-8">'+esc(selProj.name)+' <span class="badge '+stCls(selProj.status)+'">'+esc(stW[selProj.status]||stW.planned)+'</span></h3>';
         if(psum){
           html+='<div class="pf-ledger-summary">'
-            +'<div><span>Planned phases</span><b>'+C.money(psum.planned)+'</b></div>'
-            +'<div><span>Committed</span><b class="pf-out">'+C.money(psum.committed)+'</b></div>'
-            +'<div><span>Paid</span><b>'+C.money(psum.paid)+'</b></div>'
-            +'<div><span>Contingency</span><b>'+C.money(psum.contingency)+'</b></div>'
-            +'<div><span>Change orders</span><b>'+C.money(psum.changeOrders)+'</b></div>'
-            +'<div><span>Forecast final</span><b>'+C.money(psum.forecast)+'</b></div>'
-            +'<div><span>Retention ('+(selProj.retention_rate||0)+'%)</span><b>'+C.money(psum.retention)+'</b></div>'
-            +'<div><span>Variance</span><b class="'+(psum.variance<0?'pf-overdraft':'')+'">'+(psum.variance<0?'−':'')+C.money(Math.abs(psum.variance))+'</b></div></div>';
-          if(psum.overbudget) html+='<div class="notice-banner mt-8 warn">'+icon("alert",13)+' <span>Committed <b>'+C.money(psum.committed)+'</b> exceeds planned phases <b>'+C.money(psum.planned)+'</b>. Over budget by '+C.money(psum.variance*-1)+'.</span></div>';
-          if(psum.overpaid) html+='<div class="notice-banner mt-8 warn">'+icon("alert",13)+' <span>Paid <b>'+C.money(psum.paid)+'</b> is ahead of earned progress ('+(psum.progress||0).toFixed(1)+'% → '+C.money(psum.earned)+' earned). Confirm before releasing more.</span></div>';
-        html+='<div class="row mt-8" style="gap:10px;flex-wrap:wrap"><span class="dim tiny">Cost allocation: <b>'+esc(selProj.allocation||psum.allocation||"equal")+'</b>'+(selProj.contractor? ' · Contractor: <b>'+esc(selProj.contractor)+'</b>':'')+(selProj.site? ' · Site: '+esc(selProj.site):'')+'</span></div>';
+            +'<div><span>Planned budget</span><b>'+C.money(psum.planned)+'</b></div>'
+            +'<div><span>Agreed with builders</span><b class="pf-out">'+C.money(psum.committed)+'</b></div>'
+            +'<div><span>Paid so far</span><b>'+C.money(psum.paid)+'</b></div>'
+            +'<div><span>Set aside for surprises</span><b>'+C.money(psum.contingency)+'</b></div>'
+            +'<div><span>Changes in the work</span><b>'+C.money(psum.changeOrders)+'</b></div>'
+            +'<div><span>Expected final cost</span><b>'+C.money(psum.forecast)+'</b></div>'
+            +'<div><span>Kept back until finished ('+(selProj.retention_rate||0)+'%)</span><b>'+C.money(psum.retention)+'</b></div>'
+            +'<div><span>'+(psum.variance<0?'Over the budget by':'Left in the budget')+'</span><b class="'+(psum.variance<0?'pf-overdraft':'')+'">'+C.money(Math.abs(psum.variance))+'</b></div></div>';
+          if(psum.overbudget) html+='<div class="notice-banner mt-8 warn">'+icon("alert",13)+' <span>Over budget by <b>'+C.money(psum.variance*-1)+'</b>: '+C.money(psum.committed)+' is agreed with builders and '+C.money(psum.planned)+' was planned.</span></div>';
+          if(psum.overpaid) html+='<div class="notice-banner mt-8 warn">'+icon("alert",13)+' <span>You have paid <b>'+C.money(psum.paid)+'</b>, but only '+Math.round(psum.progress||0)+'% of the work is finished ('+C.money(psum.earned)+' worth). Look at the work before you pay more.</span></div>';
+        html+='<div class="row mt-8" style="gap:10px;flex-wrap:wrap"><span class="dim tiny">'+[selProj.contractor? 'Main builder: <b>'+esc(selProj.contractor)+'</b>' : "", selProj.site? 'Where: '+esc(selProj.site) : "", 'Cost per unit is shared '+esc(allocW[selProj.allocation||psum.allocation]||allocW.equal)].filter(Boolean).join(". ")+'.</span></div>';
         }
         if(selProj.presell_link){
-          html+='<div class="row mt-8" style="gap:10px;flex-wrap:wrap"><div class="notice-banner mt-8" style="flex:1;min-width:260px">'+icon("link",12)+' <span>Presell link: <b>'+esc(selProj.presell_link.scope==="project"? (()=>{const pp=(state.presellProjects||[]).find(x=>x.id===selProj.presell_project_id); return pp?pp.name:selProj.presell_project_id;})() : selProj.presell_link.scope+' · '+selProj.presell_link.value)+'</b> — cost per unit and collections roll into Overview.</span></div></div>';
+          html+='<div class="row mt-8" style="gap:10px;flex-wrap:wrap"><div class="notice-banner mt-8" style="flex:1;min-width:260px">'+icon("link",12)+' <span>Built for <b>'+esc(selProj.presell_link.scope==="project"? (()=>{const pp=(state.presellProjects||[]).find(x=>x.id===selProj.presell_project_id); return pp?pp.name:selProj.presell_project_id;})() : ({tower:"tower ",unit_type:"kind of unit ",unit:"unit "}[selProj.presell_link.scope]||"")+selProj.presell_link.value)+'</b>. Its cost and what buyers paid are on Overview.</span></div></div>';
         }
         const totalPaid=phases.reduce((s,p)=>s+Number(p.paid||0),0);
-        html+='<div class="row mt-8" style="gap:8px;flex-wrap:wrap">'+(pfRO?'':'<button class="btn btn-ghost btn-sm" data-pf-add-phase="'+selProj.id+'">'+icon("plus",12)+' Add Phase</button><button class="btn btn-ghost btn-sm" data-pf-new-vendor="'+selProj.id+'">'+icon("plus",12)+' Vendor</button><button class="btn btn-ghost btn-sm" data-pf-new-invoice="'+selProj.id+'">'+icon("plus",12)+' Invoice</button><button class="btn btn-ghost btn-sm" data-pf-new-change="'+selProj.id+'">'+icon("plus",12)+' Change Order</button>')+'</div>';
-        html+='<h4 class="mt-16 mb-8">Phases <span class="dim tiny">('+phases.length+')</span></h4>';
-        html+='<div class="table-wrap mt-8"><table class="data"><tr><th>Phase</th><th class="num">Planned</th><th class="num">Approved</th><th class="num">Committed</th><th class="num">Paid</th><th>Alloc</th><th>Status</th><th>Actions</th></tr>';
-        if(!phases.length) html+='<tr><td colspan="8" class="dim">No phases — add foundation, structure, etc.</td></tr>';
+        html+='<div class="row mt-8" style="gap:8px;flex-wrap:wrap">'+(pfRO?'':'<button class="btn btn-ghost btn-sm" data-pf-add-phase="'+selProj.id+'">'+icon("plus",12)+' Add a stage</button><button class="btn btn-ghost btn-sm" data-pf-new-vendor="'+selProj.id+'">'+icon("plus",12)+' Add a builder</button><button class="btn btn-ghost btn-sm" data-pf-new-invoice="'+selProj.id+'">'+icon("plus",12)+' Add a bill</button><button class="btn btn-ghost btn-sm" data-pf-new-change="'+selProj.id+'">'+icon("plus",12)+' Add a change</button>')+'</div>';
+        html+='<h4 class="mt-16 mb-8">Stages of the work <span class="dim tiny">('+phases.length+')</span></h4>';
+        html+='<div class="table-wrap mt-8"><table class="data"><tr><th>Stage</th><th class="num">Planned budget</th><th class="num">Approved budget</th><th class="num">Agreed with builders</th><th class="num">Paid so far</th><th>How it is going</th><th>Actions</th></tr>';
+        if(!phases.length) html+='<tr><td colspan="7" class="dim">No stage yet. Add the first one, such as the foundation.</td></tr>';
         else phases.forEach(ph=>{
           const cs= L&&L.constructionSummary? L.constructionSummary({ planned:ph.planned_budget||0, committed:ph.committed||0, paid:ph.paid||0, contingency:0, progress:ph.percent_complete, allocation:ph.allocation||selProj.allocation }) : null;
           const csBadge= cs? (cs.status==="over-budget"? 'red' : cs.status==="paid"? 'green' : cs.status==="in-progress"? 'blue' : 'gold') : 'gray';
-          const warn= cs&&cs.overpaid? ' <span class="badge red" title="Paid is ahead of earned progress">overpaid</span>' : '';
-          html+='<tr><td>'+esc(ph.name)+(ph.responsible?'<div class="tiny dim">'+esc(ph.responsible)+'</div>':'')+'</td><td class="num">'+C.money(ph.planned_budget||0)+'</td><td class="num">'+C.money(ph.approved_budget||0)+'</td><td class="num">'+C.money(ph.committed||0)+'</td><td class="num">'+C.money(ph.paid||0)+'</td><td class="tiny">'+esc(ph.allocation||selProj.allocation||"equal")+'</td><td><span class="badge '+csBadge+'">'+esc(cs?cs.status:(ph.percent_complete?'in-progress':'planned'))+'</span>'+(ph.percent_complete?' <span class="tiny dim" title="progress">'+ph.percent_complete+'%</span>':'')+warn+'</td><td>'+(pfRO?'<span class="tiny dim">owner only</span>':'<div class="row" style="gap:4px"><button class="btn btn-ghost btn-sm" data-pf-edit-phase="'+ph.id+'" title="Edit phase">'+icon("edit",12)+'</button><button class="btn btn-danger btn-sm" data-pf-del-phase="'+ph.id+'" title="Delete phase">'+icon("trash",12)+'</button></div>')+'</td></tr>';
+          const warn= cs&&cs.overpaid? ' <span class="badge red">Paid ahead of the work</span>' : '';
+          html+='<tr><td>'+esc(ph.name)+(ph.responsible?'<div class="tiny dim">'+esc(ph.responsible)+'</div>':'')+'</td><td class="num">'+C.money(ph.planned_budget||0)+'</td><td class="num">'+C.money(ph.approved_budget||0)+'</td><td class="num">'+C.money(ph.committed||0)+'</td><td class="num">'+C.money(ph.paid||0)+'</td><td><span class="badge '+csBadge+'">'+esc(phW[cs?cs.status:(ph.percent_complete?'in-progress':'planned')]||phW.planned)+'</span>'+(ph.percent_complete?' <span class="tiny dim" title="progress">'+ph.percent_complete+'%</span>':'')+warn+'</td><td>'+(pfRO?'<span class="tiny dim">owner only</span>':'<div class="row" style="gap:4px"><button class="btn btn-ghost btn-sm" data-pf-edit-phase="'+ph.id+'" title="Edit phase">'+icon("edit",12)+'</button><button class="btn btn-danger btn-sm" data-pf-del-phase="'+ph.id+'" title="Delete phase">'+icon("trash",12)+'</button></div>')+'</td></tr>';
         });
         html+='</table></div>';
         // project cash-flow panel
-        const pcf = L && L.projectCashflow ? L.projectCashflow({ projectId:selProj.id, project:selProj, phases:phases, invoices:invoices, changeOrders:changes, entries:state.cashEntries, presellUnits:state.presellUnits, presellPayments:state.presellPayments, today:new Date().toISOString().slice(0,10) }) : null;
+        const pcf = L && L.projectCashflow ? L.projectCashflow({ projectId:selProj.id, project:selProj, phases:phases, invoices:invoices, changeOrders:changes, entries:state.cashEntries, presellUnits:state.presellUnits, presellPayments:state.presellPayments, today:dayToday() }) : null;
         if(pcf){
-          html+='<div class="card card-pad mt-16"><h3 class="mb-0">Cash Flow <span class="dim tiny">(project level)</span></h3>';
+          html+='<div class="card card-pad mt-16"><h3 class="mb-0">Money of this project</h3>';
           html+='<div class="pf-ledger-summary">'
-            +'<div><span>Paid to date <span class="badge green" style="font-weight:600">Posted</span></span><b class="pf-out">'+C.money(pcf.summary.paid)+'</b></div>'
-            +'<div><span>Cash required to complete <span class="badge blue" style="font-weight:600">Forecast</span></span><b class="pf-out">'+C.money(pcf.cashRequiredToComplete)+'</b></div>'
-            +'<div><span>Progress vs paid</span><b>'+(pcf.summary.progress||0).toFixed(1)+'% / '+pcf.summary.paidRate+'%</b></div>'
-            +'<div><span>Collections from presell units <span class="badge green" style="font-weight:600">Posted</span></span><b class="pf-in">'+C.money(pcf.collectedFromPresell)+'</b></div></div>';
+            +'<div><span>Paid so far</span><b class="pf-out">'+C.money(pcf.summary.paid)+'</b></div>'
+            +'<div><span>Still needed to finish</span><b class="pf-out">'+C.money(pcf.cashRequiredToComplete)+'</b></div>'
+            +'<div><span>Work finished, and paid</span><b>'+Math.round(pcf.summary.progress||0)+'% finished, '+Math.round(pcf.summary.paidRate||0)+'% paid</b></div>'
+            +'<div><span>Paid by buyers of units</span><b class="pf-in">'+C.money(pcf.collectedFromPresell)+'</b></div></div>';
           pcf.warnings.forEach(w=>{ html+='<div class="notice-banner mt-8 '+(w.tone==="warn"?'warn':'')+'">'+icon("alert",13)+' <span>'+esc(w.message)+'</span></div>'; });
-          if(pcf.ledgerMismatch) html+='<div class="notice-banner mt-8 warn">'+icon("alert",13)+' <span>Collection ledger footprint ('+C.money(pcf.ledgerFootprint)+') does not reconcile 1:1 with paid schedules — review linked presell collections.</span></div>';
-          html+='<h4 class="mt-16 mb-8">Construction Cash Out entries <span class="badge green" style="font-weight:600">Posted</span></h4>';
-          html+='<div class="table-wrap pf-ledger-table-wrap"><table class="data"><tr><th>Date</th><th>Phase</th><th class="num">Amount</th><th>Description</th><th>Reference</th><th>Proof</th></tr>';
-          if(!pcf.cashOut.length) html+='<tr><td colspan="6" class="dim">No posted cash-out entries linked to this project yet.</td></tr>';
+          if(pcf.ledgerMismatch) html+='<div class="notice-banner mt-8 warn">'+icon("alert",13)+' <span>The cash book holds more from buyers than their payments say. Look for a payment that was written twice.</span></div>';
+          html+='<h4 class="mt-16 mb-8">Money paid for the building</h4>';
+          html+='<div class="table-wrap pf-ledger-table-wrap"><table class="data"><tr><th>Date</th><th>Stage</th><th class="num">Amount</th><th>What it was for</th><th>Receipt number</th><th>Photo</th></tr>';
+          if(!pcf.cashOut.length) html+='<tr><td colspan="6" class="dim">Nothing has been paid yet.</td></tr>';
           else pcf.cashOut.forEach(eo=>{
             const phName=(state.constructionPhases||[]).find(x=>x.id===eo.phaseId);
-            html+='<tr><td>'+esc(eo.date)+'</td><td>'+esc(phName?phName.name:"—")+'</td><td class="num">'+C.money(eo.amount)+'</td><td>'+esc(eo.description||"—")+'</td><td class="tiny">'+esc(eo.reference||"—")+'</td><td class="tiny">'+(eo.proof? eo.proof+' proof':'-')+'</td></tr>';
+            html+='<tr><td>'+esc(eo.date)+'</td><td>'+esc(phName?phName.name:"—")+'</td><td class="num">'+C.money(eo.amount)+'</td><td>'+esc(eo.description||"—")+'</td><td class="tiny">'+esc(eo.reference||"—")+'</td><td class="tiny">'+(eo.proof||'-')+'</td></tr>';
           });
           html+='</table></div>';
-          html+='<h4 class="mt-16 mb-8">Upcoming invoices <span class="badge gold" style="font-weight:600">Payable</span></h4>';
-          html+='<div class="table-wrap pf-ledger-table-wrap"><table class="data"><tr><th>Invoice</th><th>Due</th><th class="num">Amount</th><th>Vendor</th><th>Status</th></tr>';
-          if(!pcf.unpaidInvoices.length) html+='<tr><td colspan="5" class="dim">No unpaid invoices — payables due are held only as committed phase cost until invoiced.</td></tr>';
+          html+='<h4 class="mt-16 mb-8">Bills still to pay</h4>';
+          html+='<div class="table-wrap pf-ledger-table-wrap"><table class="data"><tr><th>Bill</th><th>Date</th><th class="num">Amount</th><th>Builder</th><th>Status</th></tr>';
+          if(!pcf.unpaidInvoices.length) html+='<tr><td colspan="5" class="dim">No bill is waiting.</td></tr>';
           else pcf.unpaidInvoices.forEach(iv=>{
             const v=(state.constructionVendors||[]).find(x=>x.id===iv.vendorId);
-            html+='<tr><td>'+esc(iv.invoice_no||String(iv.id).slice(0,6))+'</td><td>'+esc(iv.date)+'</td><td class="num">'+C.money(iv.amount)+'</td><td>'+esc(v?v.name:"—")+'</td><td><span class="badge gray">'+esc(iv.status)+'</span></td></tr>';
+            html+='<tr><td>'+esc(iv.invoice_no||String(iv.id).slice(0,6))+'</td><td>'+esc(iv.date)+'</td><td class="num">'+C.money(iv.amount)+'</td><td>'+esc(v?v.name:"—")+'</td><td><span class="badge gray">'+esc(ivW[iv.status]||ivW.pending)+'</span></td></tr>';
           });
           html+='</table></div></div>';
         }
         // invoices
-        html+='<div class="card card-pad mt-16"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h3 class="mb-0">Invoices <span class="dim tiny">('+invoices.length+')</span></h3><span class="dim tiny">'+(totalPaid? 'Paid to date '+C.money(totalPaid):'no paid invoices yet')+'</span></div>';
-        if(!invoices.length) html+='<p class="dim tiny mt-8">No invoices yet. Add an invoice and pay it — payment creates exactly one posted cash-out entry linked to this project/phase.</p>';
+        html+='<div class="card card-pad mt-16"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h3 class="mb-0">Bills <span class="dim tiny">('+invoices.length+')</span></h3><span class="dim tiny">'+(totalPaid? C.money(totalPaid)+' paid so far':'')+'</span></div>';
+        if(!invoices.length) html+='<p class="dim tiny mt-8">No bill yet. Add a bill when a builder or supplier asks for payment. Paying it here writes it in the cash book.</p>';
         else {
-          html+='<div class="table-wrap mt-8"><table class="data"><tr><th>Invoice No</th><th>Vendor</th><th>Phase</th><th class="num">Amount</th><th>Status</th><th>Actions</th></tr>';
+          html+='<div class="table-wrap mt-8"><table class="data"><tr><th>Bill</th><th>Builder</th><th>Stage</th><th class="num">Amount</th><th>Status</th><th>Actions</th></tr>';
           invoices.forEach(i=>{
             const v=(state.constructionVendors||[]).find(x=>x.id===i.vendor_id);
             const ph=(state.constructionPhases||[]).find(x=>x.id===i.phase_id);
-            const paidBtn= i.status!=="paid"? '<button class="btn btn-primary btn-sm" data-pf-pay-invoice="'+i.id+'" title="Pay from cash ledger">Pay</button><button class="btn btn-danger btn-sm" data-pf-del-invoice="'+i.id+'" title="Delete invoice">'+icon("trash",12)+'</button>' : '<span class="tiny dim">via '+esc(String(i.ledger_entry_id||"").slice(0,6))+'</span>';
-            html+='<tr><td>'+esc(i.invoice_no)+(i.date?'<div class="tiny dim">'+esc(i.date)+'</div>':'')+'</td><td>'+esc(v?v.name:"—")+'</td><td>'+esc(ph?ph.name:(i.phase_id?String(i.phase_id).slice(0,6):"—"))+'</td><td class="num">'+C.money(i.amount)+'</td><td><span class="badge '+(i.status==="paid"?"green":i.status==="approved"?"blue":"gray")+'">'+esc(i.status)+'</span></td><td><div class="row" style="gap:4px">'+paidBtn+'</div></td></tr>';
+            const paidBtn= i.status!=="paid"? '<button class="btn btn-ghost btn-sm" data-pf-pay-invoice="'+i.id+'" title="Pay this bill">Pay</button><button class="btn btn-ghost btn-sm" data-pf-edit-invoice="'+i.id+'" title="Change this bill" aria-label="Change this bill">'+icon("edit",12)+'</button><button class="btn btn-danger btn-sm" data-pf-del-invoice="'+i.id+'" title="Delete this bill" aria-label="Delete this bill">'+icon("trash",12)+'</button>' : '<span class="tiny dim">'+(i.ledger_entry_id? "In the cash book" : "")+'</span>';
+            html+='<tr><td>'+esc(i.invoice_no)+(i.date?'<div class="tiny dim">'+esc(i.date)+'</div>':'')+'</td><td>'+esc(v?v.name:"—")+'</td><td>'+esc(ph?ph.name:"—")+'</td><td class="num">'+C.money(i.amount)+'</td><td><span class="badge '+(i.status==="paid"?"green":i.status==="approved"?"blue":"gray")+'">'+esc(ivW[i.status]||ivW.pending)+'</span></td><td><div class="row" style="gap:4px">'+paidBtn+'</div></td></tr>';
           });
           html+='</table></div>';
         }
         html+='</div>';
         // vendors
-        html+='<div class="card card-pad mt-16"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h3 class="mb-0">Vendors / Contractors <span class="dim tiny">('+vendors.length+')</span></h3></div>';
-        if(!vendors.length) html+='<p class="dim tiny mt-8">No vendors yet — add contractors so invoices can be attributed.</p>';
+        html+='<div class="card card-pad mt-16"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h3 class="mb-0">Builders and suppliers <span class="dim tiny">('+vendors.length+')</span></h3></div>';
+        if(!vendors.length) html+='<p class="dim tiny mt-8">No builder yet. Add the people and shops that send you bills.</p>';
         else {
-          html+='<div class="table-wrap mt-8"><table class="data"><tr><th>Name</th><th>Contact</th><th>Tax ID</th><th>Actions</th></tr>';
+          html+='<div class="table-wrap mt-8"><table class="data"><tr><th>Name</th><th>How to reach them</th><th>TIN</th><th>Actions</th></tr>';
           vendors.forEach(v=>{
-            html+='<tr><td>'+esc(v.name)+'</td><td>'+esc(v.contact||"—")+'</td><td class="tiny">'+esc(v.tax_id||"—")+'</td><td><div class="row" style="gap:4px"><button class="btn btn-ghost btn-sm" data-pf-edit-vendor="'+v.id+'">'+icon("edit",12)+'</button><button class="btn btn-danger btn-sm" data-pf-del-vendor="'+v.id+'" title="Delete vendor">'+icon("trash",12)+'</button></div></td></tr>';
+            html+='<tr><td>'+esc(v.name)+'</td><td>'+esc(v.contact||"—")+'</td><td class="tiny">'+esc(v.tax_id||"—")+'</td><td><div class="row" style="gap:4px"><button class="btn btn-ghost btn-sm" data-pf-edit-vendor="'+v.id+'" title="Change" aria-label="Change '+esc(v.name)+'">'+icon("edit",12)+'</button><button class="btn btn-danger btn-sm" data-pf-del-vendor="'+v.id+'" title="Delete" aria-label="Delete '+esc(v.name)+'">'+icon("trash",12)+'</button></div></td></tr>';
           });
           html+='</table></div>';
         }
         html+='</div>';
         // change orders
-        html+='<div class="card card-pad mt-16"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h3 class="mb-0">Change Orders <span class="dim tiny">('+changes.length+')</span></h3><span class="dim tiny">'+C.money(changes.reduce((s,x)=>s+Number(x.amount||0),0))+' added to forecast</span></div>';
-        if(!changes.length) html+='<p class="dim tiny mt-8">No change orders. Each approved CO adds to the forecast final cost with an approver and date.</p>';
+        html+='<div class="card card-pad mt-16"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h3 class="mb-0">Changes in the work <span class="dim tiny">('+changes.length+')</span></h3><span class="dim tiny">'+C.money(changes.reduce((s,x)=>s+Number(x.amount||0),0))+' added to the expected cost</span></div>';
+        if(!changes.length) html+='<p class="dim tiny mt-8">No change yet. Extra work that you approve is added to the expected final cost.</p>';
         else {
-          html+='<div class="table-wrap mt-8"><table class="data"><tr><th>Reason</th><th class="num">Amount</th><th>Approver</th><th>Date</th><th>Actions</th></tr>';
+          html+='<div class="table-wrap mt-8"><table class="data"><tr><th>What changed</th><th class="num">Added cost</th><th>Approved by</th><th>Date</th><th>Actions</th></tr>';
           changes.forEach(x=>{
-            html+='<tr><td>'+esc(x.reason)+'</td><td class="num">'+C.money(x.amount)+'</td><td>'+esc(x.approver||"—")+'</td><td>'+esc(x.date||"")+'</td><td><button class="btn btn-danger btn-sm" data-pf-del-change="'+x.id+'" title="Delete change order">'+icon("trash",12)+'</button></td></tr>';
+            html+='<tr><td>'+esc(x.reason)+'</td><td class="num">'+C.money(x.amount)+'</td><td>'+esc(x.approver||"—")+'</td><td>'+esc(x.date||"")+'</td><td><button class="btn btn-ghost btn-sm" data-pf-edit-change="'+x.id+'" title="Change" aria-label="Change it">'+icon("edit",12)+'</button> <button class="btn btn-danger btn-sm" data-pf-del-change="'+x.id+'" title="Delete" aria-label="Delete it">'+icon("trash",12)+'</button></td></tr>';
           });
           html+='</table></div>';
         }
@@ -5491,7 +5608,7 @@ html+='</div></div>';
     // CASH FLOW
     if (state.portfolioTab==="cashflow") {
       const CF = state.cashflowFilters = state.cashflowFilters || {};
-      const todayISO = new Date().toISOString().slice(0,10);
+      const todayISO = dayToday();
       // deal rows for debt/asset filters (same shape as overview)
       const cfDealRows=(state.deals||[]).map(d=>{
         try{
@@ -5661,45 +5778,23 @@ html+='</div></div>';
     if (!p) return "";
     return '<div class="pf-proof-item">'+pfProofThumb(p)
       +'<div class="pf-proof-meta"><b>'+esc(p.filename)+'</b>'
-      +'<span class="tiny dim">'+esc(PROOF_CAT_LABEL[p.category]||p.category||"other")+' · '+esc(p.mimetype)+' · '+pfProofSizeLabel(p.size)+'</span>'
-      +'<span class="tiny dim">'+esc(p.checksum||"")+' · '+esc(p.mode||"local")+'</span>'
+      +'<span class="tiny dim">'+esc(PROOF_CAT_LABEL[p.category]||p.category||"other")+', '+pfProofSizeLabel(p.size)+'</span>'
       +'</div></div>';
   }
+  // A photo from a phone is 4 to 10 MB: it is made smaller first, then checked. The name and the kind follow the new file.
   function pfReadProofFile(file, cb, categoryOverride){
-    if (!file) { cb({ error: "No file selected" }); return; }
+    if (!file) { cb({ error: "Choose a file first" }); return; }
     const L = window.ESPOR || (typeof require!=="undefined"? require("./portfolio_ledger.js"):null);
-    const catEl = document.getElementById("pf-entry-proof-category");
-    const raw = { filename: file.name, mimetype: file.type || "", size: file.size, category: categoryOverride || ((catEl && catEl.value) || "other") };
-    const v = L && L.validateProofFile ? L.validateProofFile(raw) : { valid: true };
-    if (v && !v.valid) { cb({ error: v.errors.join("; ") }); return; }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result);
-      const done = finalUrl => {
-        cb({ dataUrl: finalUrl, filename: raw.filename, mimetype: raw.mimetype || "application/octet-stream", size: raw.size, checksum: L && L.proofChecksum ? L.proofChecksum(finalUrl) : "", category: raw.category });
-      };
-      if (!/^data:image\//.test(dataUrl)) { done(dataUrl); return; }
-      const img = new Image();
-      img.onload = () => {
-        const max = 1280;
-        let w = img.width, h = img.height;
-        if (Math.max(w, h) > max) { const r = max / Math.max(w, h); w = Math.round(w * r); h = Math.round(h * r); }
-        if (w !== img.width || h !== img.height) {
-          try {
-            const cv = document.createElement("canvas");
-            cv.width = w; cv.height = h;
-            cv.getContext("2d").drawImage(img, 0, 0, w, h);
-            done(cv.toDataURL("image/jpeg", 0.82));
-            return;
-          } catch (e) { /* fall through, keep original */ }
-        }
-        done(dataUrl);
-      };
-      img.onerror = () => done(dataUrl);
-      img.src = dataUrl;
-    };
-    reader.onerror = () => cb({ error: "Could not read file" });
-    reader.readAsDataURL(file);
+    const catEl = document.getElementById("pf-entry-proof-category"), category = categoryOverride || ((catEl && catEl.value) || "other");
+    const kind = String(file.type || "").toLowerCase();
+    if (!/^image\/(jpeg|png|gif|webp)$|^application\/pdf$/.test(kind)) { cb({ error: "Use a photo or a PDF" }); return; }
+    (kind === "application/pdf" ? Promise.resolve({ blob: file, contentType: kind }) : lsOptimizeImage(file, 1600)).then(o => {
+      const raw = { filename: o.blob === file ? file.name : file.name.replace(/\.[^.]+$/, "") + ".jpg", mimetype: o.blob === file ? kind : "image/jpeg", size: o.blob.size, category: category };
+      if (raw.size > 2 * 1024 * 1024) { cb({ error: "This file is larger than 2 MB. Choose a smaller one, or take a photo of it." }); return; }
+      const v = L && L.validateProofFile ? L.validateProofFile(raw) : { valid: true };
+      if (v && !v.valid) { cb({ error: "This file cannot be used. Choose a photo or a PDF." }); return; }
+      return lsReadAsDataUrl(o.blob).then(dataUrl => cb({ dataUrl: dataUrl, filename: raw.filename, mimetype: raw.mimetype, size: raw.size, checksum: L && L.proofChecksum ? L.proofChecksum(dataUrl) : "", category: category }));
+    }).catch(() => cb({ error: "The file could not be read. Choose it again." }));
   }
   function pfOnEntryProofChange(){
     const input = document.getElementById("pf-entry-proof");
@@ -5711,7 +5806,7 @@ html+='</div></div>';
       pfPendingProof = res;
       const el = document.getElementById("pf-entry-proof-preview");
       if (el) {
-        el.innerHTML = pfProofMini(Object.assign({}, res, { mode: "local" })) + '<div class="tiny dim mt-4">Pending — attached when this entry is saved.</div>';
+        el.innerHTML = pfProofMini(Object.assign({}, res, { mode: "local" })) + '<div class="tiny dim mt-4">It is added when you save.</div>';
       }
     });
   }
@@ -5724,7 +5819,7 @@ html+='</div></div>';
       if(res && res.error){ toast(res.error,"err"); return; }
       pfPendingCollectProof = res;
       const el=document.getElementById("pf-collect-proof-preview");
-      if(el) el.innerHTML = pfProofMini(Object.assign({}, res, { mode:"local" })) + '<div class="tiny dim mt-4">Pending — attached when this collection is posted.</div>';
+      if(el) el.innerHTML = pfProofMini(Object.assign({}, res, { mode:"local" })) + '<div class="tiny dim mt-4">It is added when you save.</div>';
     });
   }
   // Documented role mapping for the Investor Portfolio.
@@ -5759,8 +5854,8 @@ html+='</div></div>';
   let pfCloudQueue = Promise.resolve();
   function pfCloudRun(label, task){
     pfCloudQueue = pfCloudQueue.then(task).then(
-      r => { if(r && r.error) toast("Cloud save failed ("+label+"): " + esc(friendlyErr(r.error.message)), "err"); },
-      e => { toast("Cloud save error ("+label+"): " + esc(friendlyErr(String((e && e.message) || e))), "err"); }
+      r => { if(r && r.error) toast("Not saved online ("+label+"): " + esc(friendlyErr(r.error.message)), "err"); },
+      e => { toast("Not saved online ("+label+"): " + esc(friendlyErr(String((e && e.message) || e))), "err"); }
     ).catch(() => {});
     return pfCloudQueue;
   }
@@ -5861,7 +5956,7 @@ html+='</div></div>';
       } else {
         pfCloudWiring.available = false;
         pfCloudWiring.loaded = false;
-        toast("Could not load Portfolio from cloud: " + esc(friendlyErr(String(e.message || e))), "err");
+        toast("Your money records could not be loaded: " + esc(friendlyErr(String(e.message || e))), "err");
       }
     } finally {
       pfCloudWiring.loading = false;
@@ -5876,7 +5971,7 @@ html+='</div></div>';
     return { entry:e, arr:arr, idx:idx, proof:arr[idx] };
   }
   async function pfRemoveProof(entryId, proofId){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const found=pfFindProof(entryId, proofId);
     if(!found) return toast("Proof not found","err");
     if(!(await confirmModal({ title: "Remove proof", message: "Remove proof '"+(found.proof.filename||"")+"' ? The removal is audited.", danger: true, confirmLabel: "Remove" }))) return;
@@ -5892,7 +5987,7 @@ html+='</div></div>';
     save(); render(); toast("Proof removed","ok");
   }
   function pfReplaceProof(input){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const file=input && input.files && input.files[0];
     const entryId=input.getAttribute("data-pf-proof-replace");
     const proofId=input.getAttribute("data-pf-proof-id");
@@ -5922,7 +6017,7 @@ html+='</div></div>';
     pfOpenAccountModal(null);
   }
   function pfOpenAccountModal(existing){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const modal=document.getElementById("pf-account-modal");
     if(!modal) return;
     // populate account type options
@@ -5930,7 +6025,7 @@ html+='</div></div>';
     document.getElementById("pf-acc-bank").value = existing? existing.bank_name : "";
     document.getElementById("pf-acc-type").value = existing? existing.account_type : "cash";
     document.getElementById("pf-acc-opening").value = existing? existing.opening_balance : "";
-    document.getElementById("pf-acc-date").value = existing? (existing.as_of||"").slice(0,10) : new Date().toISOString().slice(0,10);
+    document.getElementById("pf-acc-date").value = existing? (existing.as_of||"").slice(0,10) : dayToday();
     modal.dataset.editId = existing? existing.id : "";
     document.getElementById("pf-account-title").textContent = existing? "Edit Account" : "New Account";
     modal.style.display="flex"; modal.classList.remove("hidden");
@@ -5942,7 +6037,7 @@ html+='</div></div>';
     modal.style.display="none"; modal.classList.add("hidden");
   }
   function pfSaveAccount(){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const modal=document.getElementById("pf-account-modal");
     const editId=modal? modal.dataset.editId : "";
     const name=(document.getElementById("pf-acc-name").value||"").trim();
@@ -5951,7 +6046,7 @@ html+='</div></div>';
     if(opening<0) return fieldInErr("pf-acc-opening", "The opening balance cannot be below zero");
     const bank = document.getElementById("pf-acc-bank").value||"";
     const type = document.getElementById("pf-acc-type").value;
-    const as_of = document.getElementById("pf-acc-date").value || new Date().toISOString().slice(0,10);
+    const as_of = document.getElementById("pf-acc-date").value || dayToday();
     if(editId){
       const acc=(state.portfolioAccounts||[]).find(a=>a.id===editId);
       if(!acc) return;
@@ -5969,12 +6064,12 @@ html+='</div></div>';
     pfCloseAccountModal(); save(); render();
   }
   function pfNewEntry(){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     if(!(state.portfolioAccounts||[]).length) return toast("Create an account first","err");
     pfOpenLedgerEntryModal(null);
   }
   function pfOpenLedgerEntryModal(existing){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     if(!(state.portfolioAccounts||[]).length) return toast("Create an account first","err");
     const modal=document.getElementById("pf-ledger-entry-modal");
     if(!modal) return;
@@ -5985,7 +6080,7 @@ html+='</div></div>';
     const subcatSel=document.getElementById("pf-ledger-subcategory");
     const linkTypeSel=document.getElementById("pf-ledger-link-type");
     if(accSel){
-      accSel.innerHTML='<option value="">— Select Account —</option>' + (state.portfolioAccounts||[]).map(a=>'<option value="'+esc(a.id)+'"'+(existing&&existing.accountId===a.id?' selected':'')+'>'+esc(a.label)+' ('+esc(a.account_type)+')</option>').join("");
+      accSel.innerHTML='<option value="">Choose an account</option>' + (state.portfolioAccounts||[]).map(a=>'<option value="'+esc(a.id)+'"'+(existing&&existing.accountId===a.id?' selected':'')+'>'+esc(a.label)+' ('+esc(a.account_type)+')</option>').join("");
     }
     if(existing){
       dirSel.value = existing.direction;
@@ -6000,7 +6095,7 @@ html+='</div></div>';
       updatePurposeOptions("in");
     }
     document.getElementById("pf-ledger-account").value = existing? existing.accountId : ((state.portfolioAccounts[0]||{}).id||"");
-    document.getElementById("pf-ledger-date").value = existing? (existing.entry_date||"").slice(0,10) : new Date().toISOString().slice(0,10);
+    document.getElementById("pf-ledger-date").value = existing? (existing.entry_date||"").slice(0,10) : dayToday();
     document.getElementById("pf-ledger-amount").value = existing? existing.amount : "";
     document.getElementById("pf-ledger-description").value = existing? existing.description : "";
     document.getElementById("pf-ledger-counterparty").value = existing? existing.counterparty : "";
@@ -6024,7 +6119,7 @@ html+='</div></div>';
         pfPrev.innerHTML = "";
       }
     }
-    document.getElementById("pf-ledger-entry-title").textContent = existing? (existing.status==="draft"||existing.status==="pending"? "Edit Draft Entry" : "Edit Cash Entry") : "New Cash Entry";
+    document.getElementById("pf-ledger-entry-title").textContent = existing? (existing.status==="draft"||existing.status==="pending"? "Change this draft" : "Change this record") : "Add money in or out";
     ["pf-ledger-account","pf-ledger-amount","pf-ledger-direction"].forEach(id=>{ const el2=document.getElementById(id); if(el2){ el2.removeEventListener("input", pfLedgerBalancePreview); el2.addEventListener("input", pfLedgerBalancePreview); } });
     modal.style.display="flex"; modal.classList.remove("hidden");
     pfLedgerBalancePreview();
@@ -6033,24 +6128,35 @@ html+='</div></div>';
   function updatePurposeOptions(direction){
     const sel=document.getElementById("pf-ledger-purpose");
     if(!sel) return;
+    // Money in has no purpose and no kind: do not ask.
+    ["pf-ledger-purpose","pf-ledger-subcategory"].forEach(id=>{ const f=document.getElementById(id); if(f && f.closest(".field")) f.closest(".field").style.display= direction==="out"? "" : "none"; });
     if(direction==="out"){
-      sel.innerHTML='<option value="">— Select Purpose —</option><option value="project_selling">Project Selling</option><option value="construction">Construction</option><option value="others">Others</option>';
+      sel.innerHTML='<option value="">Choose one</option><option value="project_selling">Selling a project</option><option value="construction">Building</option><option value="others">Others</option>';
     } else {
-      sel.innerHTML='<option value="">— (not required for Cash In) —</option>';
+      sel.innerHTML='<option value="">Not needed for money in</option>';
     }
+  }
+  // What money out was spent on, and the kind of cost under each (the codes are what the database keeps).
+  const PF_DID = { entry_posted:"Written in the cash book", entry_created:"Draft saved", entry_updated:"Draft changed", status_changed:"Draft moved on", entry_reversed:"Taken back", entry_voided:"Draft cancelled", entry_deleted:"Draft deleted", entry_migrated:"Brought in from Pre-selling", presell_collection_posted:"Buyer's payment written", proof_uploaded:"Receipt added", proof_replaced:"Receipt changed", proof_removed:"Receipt removed", project_created:"Project added", project_edited:"Project changed", project_deleted:"Project deleted", phase_created:"Stage added", phase_edited:"Stage changed", phase_deleted:"Stage deleted", vendor_created:"Builder added", vendor_edited:"Builder changed", vendor_deleted:"Builder deleted", invoice_created:"Bill added", invoice_edited:"Bill changed", invoice_deleted:"Bill deleted", invoice_paid:"Bill paid", change_order_created:"Change added", change_order_edited:"Change edited", change_order_deleted:"Change deleted" };
+  const PF_SPENT = { construction: "Building", project_selling: "Selling a project", others: "Other" };
+  const PF_KINDS = {
+    others: [["tax","Tax or fee"],["salary","Salary"],["marketing","Marketing"],["ops","Office and running costs"],["refund","Refund"],["transfer","Moved to another account"],["other","Other"]],
+    construction: [["materials","Materials"],["labor","Workers"],["permits","Permits and fees"],["contractor","Paid to the builder"],["equipment","Rented equipment"],["other","Other"]],
+    project_selling: [["commission","Commission"],["tax","Tax or fee"],["marketing","Marketing"],["legal","Lawyer and papers"],["other","Other"]]
+  };
+  function pfSpentOn(e){
+    if(e.direction!=="out" || !e.purpose) return "";
+    const k=(PF_KINDS[e.purpose]||[]).find(x=>x[0]===e.subcategory);
+    return (PF_SPENT[e.purpose]||e.purpose)+(k? ", "+k[1].toLowerCase() : "");
+  }
+  function pfBelongsTo(e){
+    const by=(list,id)=>(state[list]||[]).find(x=>x.id===id), deal=e.linked_asset_id && by("deals",e.linked_asset_id), con=e.linked_construction_id && by("constructionProjects",e.linked_construction_id);
+    const pay=e.linked_presell_payment_id && by("presellPayments",e.linked_presell_payment_id), unit=pay && by("presellUnits",pay.unit_id), pp=by("presellProjects", e.linked_presell_project_id || (unit&&unit.project_id));
+    return deal? (deal.data.property.name||"") : con? con.name : pp? pp.name+(unit&&unit.unit_no? ", unit "+unit.unit_no : "") : "";
   }
   function updateSubcategoryOptions(purpose){
     const sel=document.getElementById("pf-ledger-subcategory");
-    if(!sel) return;
-    if(purpose==="others"){
-      sel.innerHTML='<option value="">— Subcategory —</option><option value="tax">Tax / Fee</option><option value="salary">Salary</option><option value="marketing">Marketing</option><option value="ops">Operations</option><option value="refund">Refund</option><option value="transfer">Transfer</option><option value="other">Other</option>';
-    } else if(purpose==="construction"){
-      sel.innerHTML='<option value="">— Subcategory —</option><option value="materials">Materials</option><option value="labor">Labor</option><option value="permits">Permits / Fees</option><option value="contractor">Contractor Payment</option><option value="equipment">Equipment Rental</option><option value="other">Other</option>';
-    } else if(purpose==="project_selling"){
-      sel.innerHTML='<option value="">— Subcategory —</option><option value="commission">Commission</option><option value="tax">Tax / Fee</option><option value="marketing">Marketing</option><option value="legal">Legal</option><option value="other">Other</option>';
-    } else {
-      sel.innerHTML='<option value="">— Select purpose first —</option>';
-    }
+    if(sel) sel.innerHTML='<option value="">Choose one</option>'+(PF_KINDS[purpose]||[]).map(o=>'<option value="'+o[0]+'">'+o[1]+"</option>").join("");
   }
   function pfCloseLedgerEntryModal(){
     const modal=document.getElementById("pf-ledger-entry-modal");
@@ -6061,6 +6167,8 @@ function pfAudit(action, refId, refLabel, detail){
     state.portfolioAuditEvents = state.portfolioAuditEvents || [];
     state.portfolioAuditEvents.push({ id:"aud-"+Date.now()+"-"+Math.floor(Math.random()*1e4), at:new Date().toISOString(), actor:(currentUser&&currentUser.email)||"admin", action:action, refId:refId||"", refLabel:refLabel||"", detail:detail||"" });
   }
+  // Lines that count: posted, and not a mistake that was reversed (portfolio_ledger.js).
+  function pfStanding(){ const L=window.ESPOR; return L? L.standing(state.cashEntries) : (state.cashEntries||[]).filter(e=>e.status==="posted"); }
   function pfNextLedgerId(){
     let max=0;
     (state.cashEntries||[]).forEach(e=>{
@@ -6070,33 +6178,39 @@ function pfAudit(action, refId, refLabel, detail){
     return "E"+(max+1);
   }
   function pfMigratePresell(){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const L = window.ESPOR || (typeof require!=="undefined"? require("./portfolio_ledger.js"):null);
-    if(!L || !L.migrateLegacyCash) return toast("Ledger rules are not loaded","err");
+    if(!L || !L.migrateLegacyCash) return toast("The page did not load fully. Reload it and try again","err");
     const acc=(state.portfolioAccounts||[])[0];
-    if(!acc) return toast("Create a cash account before importing collections","err");
+    if(!acc) return toast("Add an account first: the money has to go into one","err");
     const work=((state.cashEntries)||[]).slice();
     const res=L.migrateLegacyCash({
       ledger:{ opening: acc.opening_balance||0, entries: work },
       defaultAccountId: acc.id,
       presellPayments: (state.presellPayments)||[],
+      presellUnits: state.presellUnits||[],
       transactions: []
     });
     if(!res.added.length){
       const already=res.skipped.filter(x=>x.reason==="duplicate"||x.reason==="already-linked").length;
-      toast(already? "Nothing to import — presell collections are already in the ledger (no double counting)." : "No migratable presell collections — only PAID collections backfill.","");
+      toast(already? "Nothing new: the payments of pre-selling units are already in the cash book." : "No pre-selling payment is marked paid yet.","");
       return;
     }
     res.added.forEach(pe=>{
-      const entry={ id: pfNextLedgerId(), accountId: acc.id, entry_date: pe.entryDate || new Date().toISOString().slice(0,10), direction: pe.direction, amount: pe.amount, description: pe.description, purpose: pe.purpose||"", subcategory: pe.subcategory||"", counterparty:"", reference_no: pe.ref||"", linked_asset_id:"", linked_construction_id:"", linked_presell_project_id:"", linked_presell_payment_id: pe.link && pe.link.type==="payment"? pe.link.id : "", linked_transaction_id:"", status: pe.status||"posted", idempotencyKey: pe.idempotencyKey, proof_count:0, proofs:[], created_at: new Date().toISOString() };
+      const entry={ id: pfNextLedgerId(), accountId: acc.id, entry_date: pe.entryDate || dayToday(), direction: pe.direction, amount: pe.amount, description: pe.description, purpose: pe.purpose||"", subcategory: pe.subcategory||"", counterparty:"", reference_no: pe.ref||"", linked_asset_id:"", linked_construction_id:"", linked_presell_project_id:"", linked_presell_payment_id: pe.link && pe.link.type==="payment"? pe.link.id : "", linked_transaction_id:"", status: pe.status||"posted", idempotencyKey: pe.idempotencyKey, proof_count:0, proofs:[], created_at: new Date().toISOString() };
       state.cashEntries.push(entry);
       pfCloudWriteEntry(entry);
-      pfAudit("entry_migrated", entry.id, entry.description, "backfilled presell collection "+(pe.link&&pe.link.id||""));
+      pfAudit("entry_migrated", entry.id, entry.description, "payment of a pre-selling unit "+(pe.link&&pe.link.id||""));
     });
-    save(); render(); toast("Imported "+res.added.length+" presell collection(s) into the Cash Ledger","ok");
+    save(); render(); toast(RECORDS.plural(res.added.length,"payment")+" of pre-selling units added to the cash book","ok");
+  }
+  function pfAskLink(type, words){
+    const t=document.getElementById("pf-ledger-link-type"), keep=document.getElementById("pf-ledger-link-id").value;
+    if(t.value!==type){ t.value=type; updateLedgerLinkOptions(type, keep); }
+    fieldInErr("pf-ledger-link-id", words);
   }
   function pfSaveLedgerEntry(statusOverride){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const modal=document.getElementById("pf-ledger-entry-modal");
     if(!modal) return;
     const editId=modal.dataset.editId;
@@ -6111,12 +6225,15 @@ function pfAudit(action, refId, refLabel, detail){
     if(!description) return fieldInErr("pf-ledger-description", "Say what the money was for");
     const purpose=direction==="out"? document.getElementById("pf-ledger-purpose").value : "";
     if(direction==="out" && !purpose) return fieldInErr("pf-ledger-purpose", "Choose what the money was spent on");
-    const subcat=direction==="out" && purpose==="others"? document.getElementById("pf-ledger-subcategory").value : "";
+    const subcat=direction==="out"? document.getElementById("pf-ledger-subcategory").value : "";
     if(direction==="out" && purpose==="others" && !subcat) return fieldInErr("pf-ledger-subcategory", "Say what kind of cost this is");
     const counterparty=document.getElementById("pf-ledger-counterparty").value||"";
     const ref=document.getElementById("pf-ledger-ref").value||"";
     const linkType=document.getElementById("pf-ledger-link-type").value;
     const linkId=document.getElementById("pf-ledger-link-id").value||"";
+    // The cash book wants to know which project the money went to (portfolio_ledger.js validateCashEntry).
+    if(direction==="out" && purpose==="construction" && !(linkType==="construction" && linkId)) return pfAskLink("construction", (state.constructionProjects||[]).length ? "Choose the building project" : "There is no building project yet. Choose Others above, or add the project first.");
+    if(direction==="out" && purpose==="project_selling" && !(["asset","construction","presell"].indexOf(linkType)>=0 && linkId)) return pfAskLink(["asset","construction","presell"].indexOf(linkType)>=0 ? linkType : "presell", "Choose the project or property");
     const wantStatus= statusOverride==="draft" ? "draft" : "posted";
     let savedEntry = null;
     const L = window.ESPOR || (typeof require!=="undefined"? require("./portfolio_ledger.js"):null);
@@ -6125,8 +6242,8 @@ function pfAudit(action, refId, refLabel, detail){
     const allEntries = state.cashEntries || [];
     const existing = editId? allEntries.find(x=>x.id===editId) : null;
     if(existing){
-      if(existing.status==="posted"||existing.reversalOf) return toast("Posted entries must be reversed, not edited","err");
-      if(existing.status==="voided") return toast("Voided entries cannot be edited","err");
+      if(existing.status==="posted"||existing.reversalOf) return toast("This is already in the cash book. Reverse it, then write a new one.","err");
+      if(existing.status==="voided") return toast("This draft was cancelled and cannot be changed","err");
       const v = L? L.validateCashEntry(raw): {valid:true};
       if(v && !v.valid) return toast(v.errors.join("; "),"err");
       if(wantStatus==="posted" && direction==="out"){
@@ -6149,7 +6266,7 @@ function pfAudit(action, refId, refLabel, detail){
     } else {
       const ledger={ opening: (state.portfolioAccounts.find(a=>a.id===accountId)||{}).opening_balance||0, entries: allEntries.filter(e=>e.accountId===accountId) };
       const res = L ? L.post(raw, ledger) : {ok:true, entry: raw};
-      if(!res.ok) return toast(res.errors.join("; "), "err");
+      if(!res.ok) return res.errors.indexOf("cash out exceeds current balance")>=0 ? fieldInErr("pf-ledger-amount", "This is more than the account holds") : toast("This was not saved. Check the amount and the account.", "err");
       const entry={ id: res.entry.id, accountId, entry_date, direction, amount: amt, description, purpose, subcategory: subcat, counterparty, reference_no: ref, linked_asset_id: linkType==="asset"?linkId:"", linked_construction_id: linkType==="construction"?linkId:"", linked_presell_project_id: linkType==="presell"?linkId:"", linked_transaction_id: linkType==="transaction"?linkId:"", status: wantStatus, proof_count:0, proofs:[], created_at: new Date().toISOString() };
       state.cashEntries.push(entry);
       savedEntry = entry;
@@ -6165,7 +6282,7 @@ function pfAudit(action, refId, refLabel, detail){
       pfPendingProof = null;
     }
     pfCloudWriteEntry(savedEntry);
-    pfCloseLedgerEntryModal(); save(); render(); toast(wantStatus==="posted"? "Posted "+direction+" "+C.money(amt) : "Saved draft "+direction+" "+C.money(amt), wantStatus==="posted"?"ok":"");
+    pfCloseLedgerEntryModal(); save(); render(); toast(C.money(amt)+(direction==="in"? " in" : " out")+(wantStatus==="posted"? " is in the cash book" : " is saved as a draft"));
   }
   function pfLedgerBalancePreview(){
     const modal=document.getElementById("pf-ledger-entry-modal");
@@ -6181,60 +6298,67 @@ function pfAudit(action, refId, refLabel, detail){
     const cur = L? L.cashBalance((state.portfolioAccounts.find(a=>a.id===accountId)||{}).opening_balance||0, others) : 0;
     const after = direction==="in"? cur+amount : cur-amount;
     el.style.display="block";
-    let html = "Current balance: <b>"+C.money(cur)+"</b>";
+    let html = "In this account now: <b>"+C.money(cur)+"</b>";
     if(amount>0){
       html += " &rarr; After save: <b>"+C.money(after)+"</b>";
       if(after<0) html += ' <span class="pf-overdraft">&#9888; Overdraft&nbsp;<b>'+C.money(Math.abs(after))+'</b></span>';
-      if(direction==="out" && after<0) html += ' <span class="dim tiny">(Save &amp; Post is blocked; Save Draft keeps it as a plan)</span>';
+      if(direction==="out" && after<0) html += ' <span class="dim tiny">(more than this account holds: only a draft can be saved)</span>';
     }
     el.innerHTML = html;
   }
   function pfOpenLedgerEditModal(id){
     const entry=(state.cashEntries||[]).find(x=>x.id===id);
     if(!entry) return toast("Entry not found","err");
-    if(entry.status==="posted"||entry.reversalOf) return toast("Posted entries must be reversed, not edited","err");
-    if(entry.status==="voided") return toast("Voided entries cannot be edited","err");
+    if(entry.status==="posted"||entry.reversalOf) return toast("This is already in the cash book. Reverse it, then write a new one.","err");
+    if(entry.status==="voided") return toast("This draft was cancelled and cannot be changed","err");
     pfOpenLedgerEntryModal(entry);
   }
   async function pfReverse(id){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const e=(state.cashEntries||[]).find(x=>x.id===id);
     if(!e) return toast("Not found","err");
-    if(!(await confirmModal({ title: "Reverse entry", message: "Reverse "+e.id+" ? This creates an auditable reversal.", danger: true, confirmLabel: "Reverse" }))) return;
+    const bill=(state.constructionInvoices||[]).find(i=> i.ledger_entry_id===id), stage=bill && (state.constructionPhases||[]).find(p=>p.id===bill.phase_id);
+    if(!(await confirmModal({ title: "Take back "+C.money(e.amount)+(e.direction==="in"? " that came in?" : " that went out?"), message: (e.description? e.description+". " : "")+"An opposite line is added, so the account goes back to what it was. "+(bill? "The bill becomes unpaid again." : e.linked_presell_payment_id? "The payment stays marked as paid on Pre-selling. If the buyer did not pay, press Undo there too." : "Both lines stay on the list."), danger: true, confirmLabel: "Reverse it", cancelLabel: "Keep it" }))) return;
     const L=window.ESPOR || (typeof require!=="undefined"? require("./portfolio_ledger.js"):null);
     const ledger={ opening: 0, entries: state.cashEntries.slice() };
     const res= L? L.reverse(ledger, id, (currentUser&&currentUser.email)||"admin") : {ok:true, reversal:{id:"R"+id, reversalOf:id, direction: e.direction==="in"?"out":"in", amount:e.amount, accountId:e.accountId, status:"posted"}};
     if(!res.ok) return toast(res.errors.join("; "),"err");
     // The database requires a subcategory and description on "others"
     // entries, so the reversal carries the original's.
-    if(!res.reversal.description) res.reversal.description = "Reversal of " + (e.description || e.id);
+    if(!res.reversal.description) res.reversal.description = "Taken back: " + (e.description || "a cash book line");
     if(!res.reversal.subcategory) res.reversal.subcategory = e.subcategory || "";
+    res.reversal.entry_date = dayToday();
     state.cashEntries.push(res.reversal);
     pfCloudWriteEntry(res.reversal);
-    pfAudit("entry_reversed", e.id, e.description, "reversal "+res.reversal.id); save(); render(); toast("Reversed","ok");
+    if(bill){
+      Object.assign(bill, { status:"approved", ledger_entry_id:"", paid_at:"" });
+      if(stage) stage.paid=Math.max(0, Math.round((Number(stage.paid||0)-Number(e.amount||0))*100)/100);
+      if(pfCloud() && window.ESPFCLOUD){ pfCloudWrite("construction_invoices", window.ESPFCLOUD.invoiceToDb(bill)); if(stage) pfCloudWrite("construction_phases", window.ESPFCLOUD.phaseToDb(stage)); }
+    }
+    pfAudit("entry_reversed", e.id, e.description, "reversal "+res.reversal.id); save(); render(); toast(bill? "Taken back. Bill "+bill.invoice_no+" is unpaid again." : "Taken back. The account is as it was before.","ok");
   }
   async function pfVoidEntry(id){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const e=(state.cashEntries||[]).find(x=>x.id===id);
     if(!e) return toast("Not found","err");
-    if(e.status==="posted") return toast("Posted entries must be reversed, not voided","err");
-    if(e.status==="voided") return toast("Already voided","err");
-    if(e.reversalOf) return toast("Cannot void a reversal","err");
-    if(!(await confirmModal({ title: "Void entry", message: "Void '"+ (e.description||String(e.id).slice(0,8)) +"' ? The record is kept but excluded from active lists.", danger: true, confirmLabel: "Void" }))) return;
+    if(e.status==="posted") return toast("This is already in the cash book. Reverse it instead.","err");
+    if(e.status==="voided") return toast("This draft is already cancelled","err");
+    if(e.reversalOf) return toast("This line cannot be cancelled","err");
+    if(!(await confirmModal({ title: "Cancel this draft?", message: (e.description||"This draft")+", "+C.money(e.amount)+". It stays on the list as cancelled and is never counted.", danger: true, confirmLabel: "Cancel the draft", cancelLabel: "Keep it" }))) return;
     const L=window.ESPOR || (typeof require!=="undefined"? require("./portfolio_ledger.js"):null);
     const res= L? L.voidEntry({entries:state.cashEntries}, id, (currentUser&&currentUser.email)||"admin") : {ok:true};
     if(!res.ok) return toast(res.errors.join("; "),"err");
     e.status="voided"; e.voidedBy=(currentUser&&currentUser.email)||"admin"; e.voidedAt=new Date().toISOString();
     pfCloudWriteEntry(e);
     pfAudit("entry_voided", e.id, e.description, "");
-    save(); render(); toast("Voided","ok");
+    save(); render(); toast("Draft cancelled","ok");
   }
   async function pfPurgeEntry(id){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const e=(state.cashEntries||[]).find(x=>x.id===id);
     if(!e) return toast("Not found","err");
-    if(e.status!=="voided") return toast("Only voided entries can be permanently deleted","err");
-    if(!(await confirmModal({ title: "Delete entry permanently", message: "Permanently delete the voided entry '"+ (e.description||String(e.id).slice(0,8)) +"' ? An audit event is recorded.", danger: true, confirmLabel: "Delete", typeToConfirm: "DELETE" }))) return;
+    if(e.status!=="voided") return toast("Cancel the draft first, then delete it","err");
+    if(!(await confirmModal({ title: "Delete it for good?", message: (e.description||"This draft")+", "+C.money(e.amount)+". This cannot be undone.", cancelLabel: "Keep it", danger: true, confirmLabel: "Delete", typeToConfirm: "DELETE" }))) return;
     if(pfCloud() && window.ESPFCLOUD && window.ESPFCLOUD.isUuid(id)){
       pfCloudDelete("cash_entries", id);
       (e.proofs||[]).forEach(p=>{ if(p && p.id) pfCloudDelete("portfolio_proofs", p.id); });
@@ -6259,7 +6383,7 @@ function pfExportLedger(){
     });
     const csv=rows.map(r=> r.map(v=> '"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\n");
     const blob=new Blob([csv],{type:"text/csv"}); const url=URL.createObjectURL(blob);
-    const a=document.createElement("a"); a.href=url; a.download="portfolio_ledger_"+new Date().toISOString().slice(0,10)+".csv"; a.click(); URL.revokeObjectURL(url);
+    const a=document.createElement("a"); a.href=url; a.download="portfolio_ledger_"+dayToday()+".csv"; a.click(); URL.revokeObjectURL(url);
   }
   function updateLedgerLinkOptions(type, selectedId){
     const sel=document.getElementById("pf-ledger-link-id");
@@ -6270,7 +6394,8 @@ function pfExportLedger(){
     if(type==="presell") options=(state.presellProjects||[]).filter(p=>p.status!=="archived").map(p=>({id:p.id,label:(p.name||p.id)+" - Pre-Selling Project"}));
     if(type==="transaction") options=(state.transactions||[]).map(t=>({id:t.id,label:(t.ref||t.title||t.id)+" - Transaction"}));
     if(selectedId && !options.some(o=>String(o.id)===String(selectedId))) options.unshift({id:selectedId,label:String(selectedId)+" - Existing link"});
-    sel.innerHTML='<option value="">'+(type?"— Select Link —":"— Select Link to first —")+'</option>' + options.map(o=>'<option value="'+esc(o.id)+'">'+esc(o.label)+'</option>').join("");
+    if(sel.closest(".field")) sel.closest(".field").style.display= type? "" : "none";
+    sel.innerHTML='<option value="">'+"Choose one"+'</option>' + options.map(o=>'<option value="'+esc(o.id)+'">'+esc(o.label)+'</option>').join("");
     sel.value=selectedId||"";
     sel.disabled=!type;
   }
@@ -6286,7 +6411,7 @@ function pfGoLedgerFromCashflow(dir){
   function pfOpenLedgerEntry(row){
     const entryId=row.getAttribute("data-pf-entry");
     if(!entryId) return;
-    if(row.getAttribute("data-pf-entry-actual")==="0") return toast("Estimated deal-model row — not a posted ledger entry","");
+    if(row.getAttribute("data-pf-entry-actual")==="0") return toast("This is an estimate, not money in the cash book","");
     state.cashLedgerFilters={ status:"posted", from:"", to:"", accountId:"", direction:"", search:"", project:"", ids:[entryId] };
     state.portfolioTab="ledger"; save(); render();
   }
@@ -6300,7 +6425,7 @@ function pfGoLedgerFromCashflow(dir){
     const others=(state.cashEntries||[]).filter(e=> e.accountId===accountId && e.status==="posted");
     const cur = L? L.cashBalance((state.portfolioAccounts.find(a=>a.id===accountId)||{}).opening_balance||0, others) : 0;
     el.style.display="block";
-    el.innerHTML="Current balance: <b>"+C.money(cur)+"</b>"+(amt>0? " &rarr; After posting: <b>"+C.money(cur+amt)+"</b>" : " <span class=\"dim tiny\">Cash In adds to cash.</span>");
+    el.innerHTML="In this account now: <b>"+C.money(cur)+"</b>"+(amt>0? ", after this: <b>"+C.money(cur+amt)+"</b>" : " <span class=\"dim tiny\"></span>");
   }
   function pfCollectPopulateUnits(){
     const projId=(document.getElementById("pf-collect-project")||{}).value||"";
@@ -6309,7 +6434,7 @@ function pfGoLedgerFromCashflow(dir){
     const units=(state.presellUnits||[]).filter(u=>String(u.project_id)===projId && (u.status==="reserved"||u.status==="sold"));
     unitSel.innerHTML='<option value="">— project first —</option>'+(projId? units.map(u=>'<option value="'+esc(u.id)+'">'+esc(u.unit_no||u.name||u.id)+'</option>').join(""):'');
     unitSel.disabled=!projId;
-    paySel.innerHTML='<option value="">— unit first —</option>';
+    paySel.innerHTML='<option value="">Choose the unit first</option>';
     paySel.disabled=true;
     document.getElementById("pf-collect-amount").value="";
     pfCollectPreview();
@@ -6318,7 +6443,7 @@ function pfGoLedgerFromCashflow(dir){
     const unitId=(document.getElementById("pf-collect-unit")||{}).value||"";
     const paySel=document.getElementById("pf-collect-payment");
     const pays=(state.presellPayments||[]).filter(p=>String(p.unit_id)===unitId && p.status==="pending");
-    paySel.innerHTML='<option value="">— unit first —</option>'+(unitId? pays.map(p=>'<option value="'+esc(p.id)+'">'+esc((p.label||"schedule")+" · "+String(p.due_date||"").slice(0,10)+" · "+C.money(p.amount))+'</option>').join(""):'');
+    paySel.innerHTML='<option value="">Choose the unit first</option>'+(unitId? pays.map(p=>'<option value="'+esc(p.id)+'">'+esc(psPayName(p.label)+", due "+pmsShortDay(p.due_date)+", "+C.money(p.amount))+'</option>').join(""):'');
     paySel.disabled=!unitId;
     document.getElementById("pf-collect-amount").value="";
     pfCollectPreview();
@@ -6336,7 +6461,7 @@ function pfGoLedgerFromCashflow(dir){
     pfCollectPreview();
   }
   function pfCollectPost(){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const accountId=(document.getElementById("pf-collect-account")||{}).value||"";
     if(!accountId) return fieldInErr("pf-collect-account", "Choose the account first");
     const projId=(document.getElementById("pf-collect-project")||{}).value||"";
@@ -6349,11 +6474,12 @@ function pfGoLedgerFromCashflow(dir){
     if((state.cashEntries||[]).some(e=> e.status==="posted" && String(e.linked_presell_payment_id||"")===payId)) return toast("This payment is already in the cash book, so it was not saved twice","err");
     const amt=Number(String((document.getElementById("pf-collect-amount")||{}).value||"").replace(/,/g,""))||0;
     if(!(amt>0)) return fieldInErr("pf-collect-amount","Type the amount");
-    const entry_date=(document.getElementById("pf-collect-date")||{}).value||new Date().toISOString().slice(0,10);
+    const entry_date=(document.getElementById("pf-collect-date")||{}).value||dayToday();
     const method=(document.getElementById("pf-collect-method")||{}).value||"Bank Transfer";
     const counterparty=(document.getElementById("pf-collect-party")||{}).value||"";
     const ref=(document.getElementById("pf-collect-ref")||{}).value||"";
-    const description="Presell collection — "+(pay.label||"payment");
+    if(amt!==Number(pay.amount)) return fieldInErr("pf-collect-amount","This payment is "+C.money(pay.amount)+". If only a part came in, write it with Money in, and come back here when it is complete.");
+    const description="Pre-selling, "+psPayName(pay.label).toLowerCase();
     const L = window.ESPOR || (typeof require!=="undefined"? require("./portfolio_ledger.js"):null);
     const ledger={ opening:(state.portfolioAccounts.find(a=>a.id===accountId)||{}).opening_balance||0, entries:state.cashEntries.filter(e=>e.accountId===accountId) };
     const raw={ id:pfNextLedgerId(), accountId, direction:"in", amount:amt, description, purpose:"", subcategory:"", link:{ type:"payment", id:payId }, status:"posted", idempotencyKey:"collect:"+payId+":"+String(Date.now()).slice(-8) };
@@ -6372,7 +6498,7 @@ function pfGoLedgerFromCashflow(dir){
     }
     pfCloudWriteEntry(entry);
     if(pfCloud() && SB){
-      SB.from("presell_payments").update({ status:"paid", paid_at:pay.paid_at, method:method }).eq("id", payId).then(r=>{ if(r.error) toast("Cloud payment update failed: "+(r.error.message||""),"err"); }).catch(()=>{});
+      SB.from("presell_payments").update({ status:"paid", paid_at:pay.paid_at, method:method }).eq("id", payId).then(r=>{ if(r.error) toast("The payment was not saved online: "+friendlyErr(r.error.message||""),"err"); }).catch(()=>{});
     }
     pfAudit("entry_posted", entry.id, description, "presell collection "+payId+" ("+method+")");
     pfAudit("presell_collection_posted", payId, (u&&u.unit_no)||"", C.money(amt)+" collected via ledger entry "+entry.id);
@@ -6412,21 +6538,26 @@ function pfGoLedgerFromCashflow(dir){
       if(match) row.removeAttribute("hidden"); else row.setAttribute("hidden","");
     });
     const count=document.getElementById("pf-ledger-count");
-    if(count) count.textContent="Showing "+res.filtered+" of "+res.total+" entries";
+    if(count) count.textContent=res.filtered+" of "+RECORDS.plural(res.total,"record");
   }
   function populatePresellScopeRef(){
-    const scopeSel=document.getElementById("pf-proj-presell-scope");
+    const scopeSel=document.getElementById("pf-proj-presell-scope"), ps=document.getElementById("pf-proj-presell");
+    if(scopeSel && ps){
+      if(!ps.value) scopeSel.value="";
+      scopeSel.closest(".field").hidden=!ps.value;
+      document.getElementById("pf-proj-presell-scope-ref").closest(".field").hidden=!scopeSel.value;
+    }
     const refSel=document.getElementById("pf-proj-presell-scope-ref");
     const presellSel=document.getElementById("pf-proj-presell");
     if(!scopeSel||!refSel) return;
-    if(!scopeSel.value){ refSel.innerHTML='<option value="">— None —</option>'; return; }
+    if(!scopeSel.value){ refSel.innerHTML='<option value="">Choose</option>'; return; }
     const pid=presellSel? presellSel.value : "";
     const units=(state.presellUnits||[]).filter(u=> u.project_id===pid);
     let opts=[];
     if(scopeSel.value==="tower") opts=[...new Set(units.map(u=>u.tower).filter(Boolean))];
     else if(scopeSel.value==="unit_type") opts=[...new Set(units.map(u=>u.unit_type).filter(Boolean))];
     else if(scopeSel.value==="unit") opts=units.map(u=>u.unit_no||u.id);
-    refSel.innerHTML='<option value="">— None —</option>' + opts.map(o=>'<option value="'+esc(o)+'">'+esc(o)+'</option>').join("");
+    refSel.innerHTML='<option value="">Choose</option>' + opts.map(o=>'<option value="'+esc(o)+'">'+esc(o)+'</option>').join("");
   }
   function pfOpenConstructionModal(existing){
     const modal=document.getElementById("pf-construction-modal");
@@ -6435,10 +6566,10 @@ function pfGoLedgerFromCashflow(dir){
     const assetSel=document.getElementById("pf-proj-asset");
     const presellSel=document.getElementById("pf-proj-presell");
     if(assetSel){
-      assetSel.innerHTML='<option value="">— None —</option>' + (state.deals||[]).map(d=>'<option value="'+esc(d.id)+'"'+(existing&&existing.asset_id===d.id?' selected':'')+'>'+esc(d.data.property.name||d.id)+'</option>').join("");
+      assetSel.innerHTML='<option value="">None</option>' + (state.deals||[]).map(d=>'<option value="'+esc(d.id)+'"'+(existing&&existing.asset_id===d.id?' selected':'')+'>'+esc(d.data.property.name||d.id)+'</option>').join("");
     }
     if(presellSel){
-      presellSel.innerHTML='<option value="">— None —</option>' + (state.presellProjects||[]).map(p=>'<option value="'+esc(p.id)+'"'+(existing&&existing.presell_project_id===p.id?' selected':'')+'>'+esc(p.name||p.id)+'</option>').join("");
+      presellSel.innerHTML='<option value="">None</option>' + (state.presellProjects||[]).map(p=>'<option value="'+esc(p.id)+'"'+(existing&&existing.presell_project_id===p.id?' selected':'')+'>'+esc(p.name||p.id)+'</option>').join("");
     }
 document.getElementById("pf-proj-name").value = existing? existing.name : "";
     document.getElementById("pf-proj-site").value = existing? existing.site : "";
@@ -6454,7 +6585,7 @@ document.getElementById("pf-proj-name").value = existing? existing.name : "";
       scopeSel.value = existing&&existing.presell_link? existing.presell_link.scope : "";
     }
     if(refSel){
-      refSel.innerHTML='<option value="">— None —</option>';
+      refSel.innerHTML='<option value="">None</option>';
       if(scopeSel && scopeSel.value && existing && existing.presell_link){
         let opts=[];
         const units=(state.presellUnits||[]).filter(u=> u.project_id===existing.presell_project_id);
@@ -6466,22 +6597,23 @@ document.getElementById("pf-proj-name").value = existing? existing.name : "";
       }
     }
     modal.dataset.editId = existing? existing.id : "";
+    [["pf-proj-presell-scope", presellSel && presellSel.value], ["pf-proj-presell-scope-ref", scopeSel && scopeSel.value]].forEach(x=>{ document.getElementById(x[0]).closest(".field").hidden=!x[1]; });
     if(existing) state.portfolioSelectedConstructionId=existing.id;
-    document.getElementById("pf-construction-title").textContent = existing? "Edit Construction Project" : "New Construction Project";
+    document.getElementById("pf-construction-title").textContent = existing? "Change "+existing.name : "Add a building project";
     modal.style.display="flex"; modal.classList.remove("hidden");
     setTimeout(()=> document.getElementById("pf-proj-name").focus(), 50);
   }
 function pfOpenPhaseModal(projectId, phaseId){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const modal=document.getElementById("pf-phase-modal");
     const phase=phaseId? (state.constructionPhases||[]).find(p=>p.id===phaseId): null;
-    if(phaseId && !phase) return toast("Phase not found","err");
+    if(phaseId && !phase) return toast("This stage is no longer here","err");
     const pid = phase? phase.project_id : projectId;
     const project=(state.constructionProjects||[]).find(p=>p.id===pid);
-    if(!project || !modal) return toast("Construction project not found","err");
+    if(!project || !modal) return toast("This building project is no longer here","err");
     modal.dataset.projectId=project.id;
     modal.dataset.editId= phase? phase.id : "";
-    document.getElementById("pf-phase-title").textContent= phase? "Edit Phase - "+project.name : "Add Phase - "+project.name;
+    document.getElementById("pf-phase-title").textContent= phase? "Change "+phase.name : "Add a stage of the work";
     ["pf-phase-name","pf-phase-planned","pf-phase-approved","pf-phase-committed","pf-phase-paid","pf-phase-progress","pf-phase-responsible"].forEach(id=>{ document.getElementById(id).value = phase? (phase[id.replace("pf-phase-","").replace("progress","percent_complete")]??"") : ""; });
     if(phase) document.getElementById("pf-phase-name").value=phase.name;
     document.getElementById("pf-phase-allocation").value = phase? (phase.allocation||project.allocation||"equal") : (project.allocation||"equal");
@@ -6502,7 +6634,7 @@ function pfOpenPhaseModal(projectId, phaseId){
     modal.style.display="none"; modal.classList.add("hidden");
   }
 function pfSavePhase(){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const modal=document.getElementById("pf-phase-modal");
     const projectId=modal && modal.dataset.projectId;
     const editId=modal? modal.dataset.editId : "";
@@ -6514,36 +6646,35 @@ function pfSavePhase(){
     const payload={ name:name, planned_budget:money("pf-phase-planned"), approved_budget:money("pf-phase-approved"), committed:money("pf-phase-committed"), paid:money("pf-phase-paid"), percent_complete:progress, responsible:(document.getElementById("pf-phase-responsible").value||"").trim(), allocation:allocation };
     if(editId){
       const ph=(state.constructionPhases||[]).find(p=>p.id===editId);
-      if(!ph) return toast("Phase not found","err");
+      if(!ph) return toast("This stage is no longer here","err");
       Object.assign(ph,payload);
       if(pfCloud() && window.ESPFCLOUD) pfCloudWrite("construction_phases", window.ESPFCLOUD.phaseToDb(ph));
       pfAudit("phase_edited", ph.id, ph.name, "budget "+payload.planned_budget+" / committed "+payload.committed);
-      toast("Phase updated","ok");
+      toast("Stage saved","ok");
     } else {
       const ph={ id:"cphase-"+Date.now(), project_id:projectId, created_at:new Date().toISOString() };
       Object.assign(ph,payload);
       state.constructionPhases.push(ph);
       if(pfCloud() && window.ESPFCLOUD){ window.ESPFCLOUD.ensureUuid(ph); pfCloudWrite("construction_phases", window.ESPFCLOUD.phaseToDb(ph)); }
       pfAudit("phase_created", ph.id, ph.name, "budget "+payload.planned_budget);
-      toast("Phase created","ok");
+      toast("Stage added","ok");
     }
     state.portfolioSelectedConstructionId=projectId;
     pfClosePhaseModal(); save(); render();
   }
   async function pfDelPhase(id){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const ph=(state.constructionPhases||[]).find(p=>p.id===id);
-    if(!ph) return toast("Phase not found","err");
+    if(!ph) return toast("This stage is no longer here","err");
     const invoices=(state.constructionInvoices||[]).filter(i=> i.phase_id===id);
-    const posted=(state.cashEntries||[]).filter(e=> e.linked_phase_id===id && e.status==="posted");
-    if(invoices.length) return toast("Reassign or delete "+invoices.length+" invoice(s) on this phase first — invoices must be attributed to a phase","err");
-    if(posted.length) return toast("This phase has "+posted.length+" posted cash entry(ies). Reverse them first, then delete the phase. Posted records are never silently removed.","err");
-    const msg="Delete phase '"+ph.name+"' ?\n\nIts planned/committed/paid budget will be removed from the project totals. Invoices and posted cash entries on this phase are blocked from deletion until cleared.";
-    if(!(await confirmModal({ title: "Delete phase", message: msg, danger: true, confirmLabel: "Delete" }))) return;
+    const posted=pfStanding().filter(e=> e.linked_phase_id===id);
+    if(invoices.length) return toast("This stage has "+RECORDS.plural(invoices.length,"bill")+". Move them to another stage or delete them first.","err");
+    if(posted.length) return toast("This stage has "+RECORDS.plural(posted.length,"line")+" in the cash book. Reverse them first, then delete the stage.","err");
+    if(!(await confirmModal({ title: "Delete "+ph.name+"?", message: "Its budget leaves the project's totals.", danger: true, confirmLabel: "Delete", cancelLabel: "Keep it" }))) return;
     if(pfCloud() && window.ESPFCLOUD && window.ESPFCLOUD.isUuid(id)) pfCloudDelete("construction_phases", id);
     state.constructionPhases=(state.constructionPhases||[]).filter(p=>p.id!==id);
     pfAudit("phase_deleted", ph.id, ph.name, "planned budget "+ph.planned_budget);
-    save(); render(); toast("Phase deleted","ok");
+    save(); render(); toast("Stage deleted","ok");
   }
   function pfCloseConstructionModal(){
     const modal=document.getElementById("pf-construction-modal");
@@ -6551,7 +6682,7 @@ function pfSavePhase(){
     modal.style.display="none"; modal.classList.add("hidden");
   }
   function pfSaveConstruction(){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const modal=document.getElementById("pf-construction-modal");
     const editId=modal? modal.dataset.editId : "";
     const name=(document.getElementById("pf-proj-name").value||"").trim();
@@ -6576,28 +6707,28 @@ if(editId){
       proj.name=name; proj.site=site; proj.contractor=contractor; proj.contract_value=val; proj.contingency=cont; proj.asset_id=assetId; proj.presell_project_id=presellId; proj.status=status; proj.retention_rate=retention_rate; proj.allocation=allocation; proj.presell_link=presell_link;
       if(pfCloud() && window.ESPFCLOUD) pfCloudWrite("construction_projects", window.ESPFCLOUD.projectToDb(proj));
       pfAudit("project_edited", proj.id, proj.name, "contract "+val+" / contingency "+cont+" / retention "+retention_rate+"%");
-      toast("Project updated","ok");
+      toast("Project saved","ok");
     } else {
       const proj={ id:"cproj-"+Date.now(), name:name, asset_id:assetId, presell_project_id:presellId, presell_link:presell_link, site:site, contractor:contractor, status:status, contract_value: val, contingency: cont, retention_rate:retention_rate, allocation:allocation, created_at:new Date().toISOString() };
       state.constructionProjects.push(proj); state.portfolioSelectedConstructionId=proj.id;
       if(pfCloud() && window.ESPFCLOUD){ window.ESPFCLOUD.ensureUuid(proj); pfCloudWrite("construction_projects", window.ESPFCLOUD.projectToDb(proj)); }
       pfAudit("project_created", proj.id, proj.name, "contract "+val+" / contingency "+cont+" / retention "+retention_rate+"%");
-      toast("Project created","ok");
+      toast("Project added. Next, add the stages of the work.","ok");
     }
     pfCloseConstructionModal(); save(); render();
   }
   function pfNewProj(){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     pfOpenConstructionModal(null);
   }
   async function pfDeleteConstruction(id){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const proj=(state.constructionProjects||[]).find(p=>p.id===id);
-    if(!proj) return toast("Project not found","err");
+    if(!proj) return toast("This building project is no longer here","err");
     const linkedCash=(state.cashEntries||[]).filter(e=> e.linked_construction_id===id || e.linked_phase_id && (state.constructionPhases||[]).find(ph=>ph.id===e.linked_phase_id && ph.project_id===id)).length;
     const linkedPhases=(state.constructionPhases||[]).filter(ph=>ph.project_id===id).length;
-    const msg="Delete '"+proj.name+"' ?\n\nThis will also remove "+linkedPhases+" phase(s)"+(linkedCash?" and unlink "+linkedCash+" cash entry(ies)":"")+". This cannot be undone.";
-    if(!(await confirmModal({ title: "Delete construction project", message: msg, danger: true, confirmLabel: "Delete" }))) return;
+    const msg="Its stages ("+linkedPhases+"), builders, bills and changes go with it. "+(linkedCash? "What was paid ("+RECORDS.plural(linkedCash,"line")+") stays in the cash book. " : "")+"This cannot be undone.";
+    if(!(await confirmModal({ title: "Delete "+proj.name+"?", message: msg, danger: true, confirmLabel: "Delete", cancelLabel: "Keep it" }))) return;
     if(pfCloud() && window.ESPFCLOUD){
       const P=window.ESPFCLOUD;
       if(P.isUuid(id)) pfCloudDelete("construction_projects", id);
@@ -6618,16 +6749,16 @@ if(editId){
     save(); render(); toast("Project deleted","ok");
   }
   function pfOpenVendorModal(projectId, vendorId){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const modal=document.getElementById("pf-vendor-modal");
     if(!modal) return;
     const vendor=vendorId? (state.constructionVendors||[]).find(v=>v.id===vendorId): null;
-    if(vendorId && !vendor) return toast("Vendor not found","err");
+    if(vendorId && !vendor) return toast("This builder is no longer on the list","err");
     const pid=vendor? vendor.project_id : projectId;
     modal.dataset.projectId=pid;
     modal.dataset.editId=vendor? vendor.id : "";
-    document.getElementById("pf-vendor-title").textContent=vendor? "Edit Vendor/Contractor" : "Vendor/Contractor";
-    ["pf-vendor-name","pf-vendor-contact","pf-vendor-tax"].forEach(id=>{ const k=id.replace("pf-vendor-",""); document.getElementById(id).value=vendor? (vendor[k]||"") : ""; });
+    document.getElementById("pf-vendor-title").textContent=vendor? "Change "+vendor.name : "Add a builder or supplier";
+    ["pf-vendor-name","pf-vendor-contact","pf-vendor-tax"].forEach(id=>{ const k=id.replace("pf-vendor-","").replace("tax","tax_id"); document.getElementById(id).value=vendor? (vendor[k]||"") : ""; });
     modal.style.display="flex"; modal.classList.remove("hidden");
     setTimeout(()=>document.getElementById("pf-vendor-name").focus(),50);
   }
@@ -6637,7 +6768,7 @@ if(editId){
     modal.style.display="none"; modal.classList.add("hidden");
   }
   function pfSaveVendor(){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const modal=document.getElementById("pf-vendor-modal");
     const projectId=modal && modal.dataset.projectId;
     const editId=modal? modal.dataset.editId : "";
@@ -6647,51 +6778,51 @@ if(editId){
     const tax_id=(document.getElementById("pf-vendor-tax").value||"").trim();
     if(editId){
       const v=(state.constructionVendors||[]).find(x=>x.id===editId);
-      if(!v) return toast("Vendor not found","err");
+      if(!v) return toast("This builder is no longer on the list","err");
       v.name=name; v.contact=contact; v.tax_id=tax_id;
       if(pfCloud() && window.ESPFCLOUD) pfCloudWrite("construction_vendors", window.ESPFCLOUD.vendorToDb(v));
       pfAudit("vendor_edited", v.id, v.name, "project "+v.project_id);
-      toast("Vendor updated","ok");
+      toast("Builder saved","ok");
     } else {
       const v={ id:"cvendor-"+Date.now(), project_id:projectId, name:name, contact:contact, tax_id:tax_id, created_at:new Date().toISOString() };
       state.constructionVendors.push(v);
       if(pfCloud() && window.ESPFCLOUD){ window.ESPFCLOUD.ensureUuid(v); pfCloudWrite("construction_vendors", window.ESPFCLOUD.vendorToDb(v)); }
       pfAudit("vendor_created", v.id, v.name, "project "+projectId);
-      toast("Vendor added","ok");
+      toast("Builder added","ok");
     }
     pfCloseVendorModal(); save(); render();
   }
   async function pfDelVendor(id){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const v=(state.constructionVendors||[]).find(x=>x.id===id);
-    if(!v) return toast("Vendor not found","err");
+    if(!v) return toast("This builder is no longer on the list","err");
     const inv=(state.constructionInvoices||[]).filter(i=> i.vendor_id===id);
-    if(inv.length) return toast(inv.length+" invoice(s) reference this vendor — reassign or delete them first","err");
-    if(!(await confirmModal({ title: "Delete vendor", message: "Delete vendor '"+v.name+"' ?\n\nInvoices referencing it must be reassigned first.", danger: true, confirmLabel: "Delete" }))) return;
+    if(inv.length) return toast(v.name+" has "+RECORDS.plural(inv.length,"bill")+". Give them to another builder or delete them first.","err");
+    if(!(await confirmModal({ title: "Delete "+v.name+"?", message: "They leave this project's list of builders and suppliers.", danger: true, confirmLabel: "Delete", cancelLabel: "Keep it" }))) return;
     if(pfCloud() && window.ESPFCLOUD && window.ESPFCLOUD.isUuid(id)) pfCloudDelete("construction_vendors", id);
     state.constructionVendors=(state.constructionVendors||[]).filter(x=>x.id!==id);
     pfAudit("vendor_deleted", v.id, v.name, "project "+v.project_id);
-    save(); render(); toast("Vendor deleted","ok");
+    save(); render(); toast("Builder deleted","ok");
   }
   function pfOpenInvoiceModal(projectId, invoiceId){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const modal=document.getElementById("pf-invoice-modal");
     if(!modal) return;
     const invoice=invoiceId? (state.constructionInvoices||[]).find(i=>i.id===invoiceId): null;
-    if(invoiceId && !invoice) return toast("Invoice not found","err");
+    if(invoiceId && !invoice) return toast("This bill is no longer here","err");
     const pid=invoice? invoice.project_id : projectId;
     const project=(state.constructionProjects||[]).find(p=>p.id===pid);
-    if(!project) return toast("Construction project not found","err");
+    if(!project) return toast("This building project is no longer here","err");
     modal.dataset.projectId=project.id;
     modal.dataset.editId=invoice? invoice.id : "";
-    document.getElementById("pf-invoice-title").textContent=invoice? "Edit Invoice - "+project.name : "Invoice - "+project.name;
+    document.getElementById("pf-invoice-title").textContent=invoice? "Change bill "+(invoice.invoice_no||"") : "Add a bill";
     // phase select
     const phSel=document.getElementById("pf-invoice-phase");
-    phSel.innerHTML= (state.constructionPhases||[]).filter(p=>p.project_id===project.id).map(p=>'<option value="'+esc(p.id)+'"'+(invoice&&invoice.phase_id===p.id?' selected':'')+'>'+esc(p.name)+'</option>').join("") || '<option value="">— No phases yet —</option>';
+    phSel.innerHTML= (state.constructionPhases||[]).filter(p=>p.project_id===project.id).map(p=>'<option value="'+esc(p.id)+'"'+(invoice&&invoice.phase_id===p.id?' selected':'')+'>'+esc(p.name)+'</option>').join("") || '<option value="">No stage yet</option>';
     // vendor select
     const vSel=document.getElementById("pf-invoice-vendor");
     const vends=(state.constructionVendors||[]).filter(v=>v.project_id===project.id);
-    vSel.innerHTML='<option value="">— No vendor —</option>' + vends.map(v=>'<option value="'+esc(v.id)+'"'+(invoice&&invoice.vendor_id===v.id?' selected':'')+'>'+esc(v.name)+'</option>').join("");
+    vSel.innerHTML='<option value="">Choose</option>' + vends.map(v=>'<option value="'+esc(v.id)+'"'+(invoice&&invoice.vendor_id===v.id?' selected':'')+'>'+esc(v.name)+'</option>').join("");
     document.getElementById("pf-invoice-no").value=invoice? (invoice.invoice_no||"") : "";
     document.getElementById("pf-invoice-date").value=invoice? (invoice.date||"") : "";
     document.getElementById("pf-invoice-amount").value=invoice? (invoice.amount||"") : "";
@@ -6705,62 +6836,64 @@ if(editId){
     modal.style.display="none"; modal.classList.add("hidden");
   }
   function pfSaveInvoice(){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const modal=document.getElementById("pf-invoice-modal");
     const projectId=modal && modal.dataset.projectId;
     const editId=modal? modal.dataset.editId : "";
     const invoice_no=(document.getElementById("pf-invoice-no").value||"").trim();
-    if(!projectId || !invoice_no) return fieldInErr("pf-invoice-no", "Type the invoice number");
+    if(!projectId || !invoice_no) return fieldInErr("pf-invoice-no", "Type the number on the bill");
     const amount=Number(String(document.getElementById("pf-invoice-amount").value||"").replace(/,/g,""))||0;
     if(amount<=0) return fieldInErr("pf-invoice-amount","Type the amount");
-    const payload={ invoice_no:invoice_no, phase_id:document.getElementById("pf-invoice-phase").value||"", vendor_id:document.getElementById("pf-invoice-vendor").value||"", date:document.getElementById("pf-invoice-date").value||new Date().toISOString().slice(0,10), amount:amount, status:document.getElementById("pf-invoice-status").value||"pending" };
+    const payload={ invoice_no:invoice_no, phase_id:document.getElementById("pf-invoice-phase").value||"", vendor_id:document.getElementById("pf-invoice-vendor").value||"", date:document.getElementById("pf-invoice-date").value||dayToday(), amount:amount, status:document.getElementById("pf-invoice-status").value||"pending" };
     if(editId){
       const inv=(state.constructionInvoices||[]).find(i=>i.id===editId);
-      if(!inv) return toast("Invoice not found","err");
-      if(inv.status==="paid" && payload.status!=="paid") return toast("Paid invoices are settled against the cash ledger. Correct with a reversal, not an edit.","err");
+      if(!inv) return toast("This bill is no longer here","err");
+      if(inv.status==="paid") return toast("This bill is paid and in the cash book. Reverse the payment there first, then change it.","err");
       Object.assign(inv,payload);
       if(pfCloud() && window.ESPFCLOUD) pfCloudWrite("construction_invoices", window.ESPFCLOUD.invoiceToDb(inv));
       pfAudit("invoice_edited", inv.id, inv.invoice_no, "amount "+amount);
-      toast("Invoice updated","ok");
+      toast("Bill saved","ok");
     } else {
       const inv={ id:"cinv-"+Date.now(), project_id:projectId, created_at:new Date().toISOString() };
       Object.assign(inv,payload);
       state.constructionInvoices.push(inv);
       if(pfCloud() && window.ESPFCLOUD){ window.ESPFCLOUD.ensureUuid(inv); pfCloudWrite("construction_invoices", window.ESPFCLOUD.invoiceToDb(inv)); }
       pfAudit("invoice_created", inv.id, inv.invoice_no, "amount "+amount);
-      toast("Invoice added","ok");
+      toast("Bill added","ok");
     }
     pfCloseInvoiceModal(); save(); render();
   }
   async function pfDelInvoice(id){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const inv=(state.constructionInvoices||[]).find(i=>i.id===id);
-    if(!inv) return toast("Invoice not found","err");
-    if(inv.ledger_entry_id) return toast("This invoice was paid — reverse the posted cash entry instead of deleting it.","err");
-    if(!(await confirmModal({ title: "Delete invoice", message: "Delete invoice '"+inv.invoice_no+"' (₱"+C.money(inv.amount)+") ?", danger: true, confirmLabel: "Delete" }))) return;
+    if(!inv) return toast("This bill is no longer here","err");
+    if(inv.ledger_entry_id) return toast("This bill is paid. Reverse the payment in the Cash book first, then delete the bill.","err");
+    if(!(await confirmModal({ title: "Delete bill "+inv.invoice_no+"?", message: "The bill of "+C.money(inv.amount)+" leaves this project.", danger: true, confirmLabel: "Delete", cancelLabel: "Keep it" }))) return;
     if(pfCloud() && window.ESPFCLOUD && window.ESPFCLOUD.isUuid(id)) pfCloudDelete("construction_invoices", id);
     state.constructionInvoices=(state.constructionInvoices||[]).filter(i=>i.id!==id);
     pfAudit("invoice_deleted", inv.id, inv.invoice_no, "amount "+inv.amount);
-    save(); render(); toast("Invoice deleted","ok");
+    save(); render(); toast("Bill deleted","ok");
   }
-  function pfPayInvoice(id){
-    if(!pfCanWrite()) return toast("Admin only","err");
+  async function pfPayInvoice(id){
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const L=window.ESPOR || (typeof require!=="undefined"? require("./portfolio_ledger.js"):null);
     const inv=(state.constructionInvoices||[]).find(i=>i.id===id);
-    if(!inv) return toast("Invoice not found","err");
-    if(inv.status==="paid") return toast("Invoice already paid","err");
-    const phase=(state.constructionPhases||[]).find(p=>p.id===inv.phase_id);
-    const account=(state.portfolioAccounts||[]).find(a=>a.id===(document.getElementById("pf-ledger-account")&&document.getElementById("pf-ledger-account").value)) || (state.portfolioAccounts||[])[0];
-    if(!account) return toast("Create a cash account first","err");
-    if(!L) return toast("Ledger engine unavailable","err");
-    const amount=Number(inv.amount)||0;
-    const entry={ id: pfNextLedgerId(), accountId: account.id, entry_date: inv.date||new Date().toISOString().slice(0,10), direction:"out", amount:amount, description:"Invoice "+inv.invoice_no+" — "+(phase? phase.name:"construction")+" — vendor "+(((state.constructionVendors||[]).find(v=>v.id===inv.vendor_id)||{}).name||""), purpose:"construction", link:{type:"invoice", id: inv.id}, linked_construction_id:inv.project_id, linked_phase_id:inv.phase_id||"", status:"posted", idempotencyKey:"pf-invoice-"+id };
-    const accountEntries=(state.cashEntries||[]).filter(e=>e.accountId===account.id);
-    const res=L.post(entry,{ opening:account.opening_balance||0, entries:accountEntries });
-    if(!res.ok){
-      if(res.errors && res.errors.indexOf("cash out exceeds current balance")>=0) return toast("Insufficient cash — invoice ₱"+C.money(amount)+" exceeds the available balance in "+account.label+". Add cash first.","err");
-      return toast((res.errors||["cannot post"]).join(", "),"err");
-    }
+    if(!inv) return toast("This bill is no longer here","err");
+    if(inv.status==="paid") return toast("This bill is already paid","err");
+    if(!L) return toast("The page did not load fully. Reload it and try again","err");
+    const phase=(state.constructionPhases||[]).find(p=>p.id===inv.phase_id), vendor=(state.constructionVendors||[]).find(v=>v.id===inv.vendor_id), amount=Number(inv.amount)||0;
+    const holds=a=>L.cashBalance(a.opening_balance||0,(state.cashEntries||[]).filter(e=>e.accountId===a.id));
+    const accounts=(state.portfolioAccounts||[]);
+    if(!accounts.length) return toast("Add the account you pay from first, in the Cash book","err");
+    const able=accounts.filter(a=>holds(a)>=amount);
+    if(!able.length) return toast("No account holds "+C.money(amount)+". Write the money that came in first, in the Cash book.","err");
+    const from=await confirmModal({ title: "Pay "+C.money(amount)+(vendor? " to "+vendor.name : "")+"?", message: "Bill "+inv.invoice_no+(phase? ", "+phase.name : "")+". It is written in the cash book as money out today.", confirmLabel: "Pay the bill", cancelLabel: "Not yet", pick: { label: "Pay it from", options: able.map(a=>[a.id, a.label+" ("+C.money(holds(a))+")"]) } });
+    if(!from || inv.status==="paid") return;
+    const account=accounts.find(a=>a.id===from);
+    const entry={ id: pfNextLedgerId(), accountId: account.id, entry_date: dayToday(), direction:"out", amount:amount, description:"Bill "+inv.invoice_no+(phase? ", "+phase.name : "")+(vendor? ", paid to "+vendor.name : ""), counterparty:(vendor&&vendor.name)||"", reference_no:inv.invoice_no, purpose:"construction", link:{type:"invoice", id: inv.id}, linked_construction_id:inv.project_id, linked_phase_id:inv.phase_id||"", status:"posted", idempotencyKey:"pf-invoice-"+id+"-"+Date.now() };
+    const res=L.post(entry,{ opening:account.opening_balance||0, entries:(state.cashEntries||[]).filter(e=>e.accountId===account.id) });
+    if(!res.ok) return toast("The bill was not paid. Reload the page and try again.","err");
+    Object.assign(res.entry, { counterparty:entry.counterparty, reference_no:entry.reference_no, linked_construction_id:entry.linked_construction_id, linked_phase_id:entry.linked_phase_id });
     // Give the entry its cloud id before the invoice points at it.
     if(pfCloud() && window.ESPFCLOUD) window.ESPFCLOUD.ensureUuid(res.entry);
     state.cashEntries.push(res.entry); inv.status="paid"; inv.ledger_entry_id=res.entry.id; inv.paid_at=new Date().toISOString();
@@ -6774,20 +6907,20 @@ if(editId){
     state.portfolioSelectedConstructionId=inv.project_id;
     pfAudit("invoice_paid", inv.id, inv.invoice_no, "paid "+amount+" via ledger entry "+res.entry.id);
     pfAudit("entry_posted", res.entry.id, "Invoice "+inv.invoice_no, "cash out "+amount+" → "+inv.project_id+" / "+(inv.phase_id||""));
-    save(); render(); toast("Invoice paid — one posted cash-out entry created","ok");
+    save(); render(); toast(C.money(amount)+" paid from "+account.label+". It is in the cash book.","ok");
   }
   function pfOpenChangeModal(projectId, changeId){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const modal=document.getElementById("pf-change-modal");
     if(!modal) return;
     const change=changeId? (state.changeOrders||[]).find(x=>x.id===changeId): null;
-    if(changeId && !change) return toast("Change order not found","err");
+    if(changeId && !change) return toast("This change is no longer here","err");
     const pid=change? change.project_id : projectId;
     const project=(state.constructionProjects||[]).find(p=>p.id===pid);
-    if(!project) return toast("Construction project not found","err");
+    if(!project) return toast("This building project is no longer here","err");
     modal.dataset.projectId=project.id;
     modal.dataset.editId=change? change.id : "";
-    document.getElementById("pf-change-title").textContent=change? "Edit Change Order - "+project.name : "Change Order - "+project.name;
+    document.getElementById("pf-change-title").textContent=change? "Change it" : "Add a change in the work";
     ["pf-change-amount","pf-change-reason","pf-change-approver","pf-change-date"].forEach(id=>{ const k={ "pf-change-amount":"amount", "pf-change-reason":"reason", "pf-change-approver":"approver", "pf-change-date":"date" }[id]; document.getElementById(id).value= change? (change[k]||"") : ""; });
     modal.style.display="flex"; modal.classList.remove("hidden");
     setTimeout(()=>document.getElementById("pf-change-reason").focus(),50);
@@ -6798,7 +6931,7 @@ if(editId){
     modal.style.display="none"; modal.classList.add("hidden");
   }
   function pfSaveChange(){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const modal=document.getElementById("pf-change-modal");
     const projectId=modal && modal.dataset.projectId;
     const editId=modal? modal.dataset.editId : "";
@@ -6806,34 +6939,33 @@ if(editId){
     if(!projectId || !reason) return fieldInErr("pf-change-reason", "Say what changed and why");
     const amount=Number(String(document.getElementById("pf-change-amount").value||"").replace(/,/g,""))||0;
     if(amount<=0) return fieldInErr("pf-change-amount","Type the amount");
-    const payload={ amount:amount, reason:reason, approver:(document.getElementById("pf-change-approver").value||"").trim()||"Unassigned", date:document.getElementById("pf-change-date").value||new Date().toISOString().slice(0,10) };
+    const payload={ amount:amount, reason:reason, approver:(document.getElementById("pf-change-approver").value||"").trim(), date:document.getElementById("pf-change-date").value||dayToday() };
     if(editId){
       const ch=(state.changeOrders||[]).find(x=>x.id===editId);
-      if(!ch) return toast("Change order not found","err");
+      if(!ch) return toast("This change is no longer here","err");
       Object.assign(ch,payload);
       if(pfCloud() && window.ESPFCLOUD) pfCloudWrite("construction_change_orders", window.ESPFCLOUD.changeToDb(ch));
       pfAudit("change_order_edited", ch.id, ch.reason, "amount "+amount);
-      toast("Change order updated","ok");
+      toast("Change saved","ok");
     } else {
       const ch={ id:"cchange-"+Date.now(), project_id:projectId, created_at:new Date().toISOString() };
       Object.assign(ch,payload);
       state.changeOrders.push(ch);
       if(pfCloud() && window.ESPFCLOUD){ window.ESPFCLOUD.ensureUuid(ch); pfCloudWrite("construction_change_orders", window.ESPFCLOUD.changeToDb(ch)); }
-      pfAudit("change_order_created", ch.id, ch.reason, "amount "+amount+" by "+payload.approver);
-      toast("Change order added","ok");
+      pfAudit("change_order_created", ch.id, ch.reason, "amount "+amount+(payload.approver? " by "+payload.approver : ""));
+      toast("Change added to the cost","ok");
     }
     pfCloseChangeModal(); save(); render();
   }
   async function pfDelChange(id){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const ch=(state.changeOrders||[]).find(x=>x.id===id);
-    if(!ch) return toast("Change order not found","err");
-    const msg="Delete change order '"+(ch.reason||ch.id).slice(0,40)+"' (₱"+C.money(ch.amount)+") ?\n\nIts amount will be removed from the project forecast.";
-    if(!(await confirmModal({ title: "Delete change order", message: msg, danger: true, confirmLabel: "Delete" }))) return;
+    if(!ch) return toast("This change is no longer here","err");
+    if(!(await confirmModal({ title: "Delete this change?", message: (ch.reason||"This change")+", "+C.money(ch.amount)+". It is taken off the expected cost.", danger: true, confirmLabel: "Delete", cancelLabel: "Keep it" }))) return;
     if(pfCloud() && window.ESPFCLOUD && window.ESPFCLOUD.isUuid(id)) pfCloudDelete("construction_change_orders", id);
     state.changeOrders=(state.changeOrders||[]).filter(x=>x.id!==id);
     pfAudit("change_order_deleted", ch.id, ch.reason, "amount "+ch.amount);
-    save(); render(); toast("Change order deleted","ok");
+    save(); render(); toast("Change deleted","ok");
   }
 
   /* ================= ASSISTANT ================= */
@@ -7027,7 +7159,7 @@ if(editId){
     apprKeep();
     const a = freshAppraisal();
     a.propertyName = d.property.name || "";
-    a.name = (d.property.name || "Property") + ", " + fmtDay(new Date().toISOString().slice(0, 10));
+    a.name = (d.property.name || "Property") + ", " + fmtDay(dayToday());
     const pd = {};
     ["name", "region", "province", "city", "barangay", "address", "lat", "lng", "lotArea", "frontage", "depth", "roadWidth", "roadType", "zoning", "landUse", "floodRisk", "propertyType", "growthRate", "titleKind", "titleNo", "lotNo", "surveyNo", "registryDeeds", "landPolygon", "plotArea"].forEach(k => {
       if (d.property[k] != null && d.property[k] !== "") pd[k] = d.property[k];
@@ -7240,7 +7372,7 @@ if(editId){
       status: "Draft",
       purpose: "Mortgage/Loan Security",
       basisOfValue: "Market Value",
-      effectiveDate: new Date().toISOString().slice(0, 10),
+      effectiveDate: dayToday(),
       extraordinaryAssumptions: "None",
       scopeOfWork: "",
       comparables: [],
@@ -7275,7 +7407,7 @@ premise: "Fee Simple / As Improved",
     a.status = a.status || "Draft";
     a.purpose = a.purpose || "Mortgage/Loan Security";
     a.basisOfValue = a.basisOfValue || "Market Value";
-    a.effectiveDate = a.effectiveDate || new Date().toISOString().slice(0, 10);
+    a.effectiveDate = a.effectiveDate || dayToday();
     a.extraordinaryAssumptions = a.extraordinaryAssumptions || "None";
     a.scopeOfWork = a.scopeOfWork || "";
     a.reconciliationNotes = a.reconciliationNotes || "";
@@ -7452,7 +7584,7 @@ premise: "Fee Simple / As Improved",
   function apprKeep() {
     const a = state.appraisal, p = (a && a.propertyDetails) || {};
     if (!apprHasWork(a) || String(a.name || "").trim()) return;
-    a.name = (p.name || p.address || p.city || "Appraisal") + ", " + fmtDay(new Date().toISOString().slice(0, 10));
+    a.name = (p.name || p.address || p.city || "Appraisal") + ", " + fmtDay(dayToday());
     if (a.status === "Draft") a.status = "In Progress";
     save();
   }
@@ -8429,7 +8561,7 @@ premise: "Fee Simple / As Improved",
   // Rent and charges received in the last 12 months (paid, by payment date), and the yield on the
   // property's price when one is recorded: received / price.
   function pmsYearFor(prop) {
-    const since = new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10);
+    const since = calendarDateKey(new Date(Date.now() - 365 * 86400000));
     const leaseProp = {};
     pms().leases.forEach(l => { leaseProp[l.id] = l.property_id; });
     const got = pmsActivePayments().filter(x => x.status === "paid" && (leaseProp[x.lease_id] || x.property_id) === prop.id && String(x.date || "").slice(0, 10) >= since)
@@ -8571,7 +8703,7 @@ premise: "Fee Simple / As Improved",
   function pmsPlace(x) { return [pmsPropertyTitle(x.property_id), x.unit_id ? pmsUnitName(x.unit_id) : ""].filter(v => v && v !== "—").join(", "); }
   // "3B" says little by itself; "Ground floor" does not need the word.
   function pmsDoor(u) { const n = String(u.unit_number || "").trim(); return !n ? "No number yet" : n.length < 5 ? "Unit " + n : n; }
-  function pmsShortDay(iso) { const d = pmsDateObj(String(iso || "").slice(0, 10)); return d && !isNaN(d) ? officeWhen(String(iso).slice(0, 10) + "T00:00:00").replace(/^Today,.*/, "today") : ""; }
+  function pmsShortDay(iso) { const d = pmsDateObj(String(iso || "").slice(0, 10)); return d && !isNaN(d) ? officeWhen(String(iso).slice(0, 10)).replace(/^Today$/, "today") : ""; }
   // Every unpaid month and charge of these leases, as rows of their own.
   function pmsOwedRows(leases) {
     const today = pmsToday(), out = [];
@@ -9018,7 +9150,7 @@ premise: "Fee Simple / As Improved",
   }
   function pmsPaymentActions(p) {
     if (p.synthetic) {
-      return '<button class="btn btn-primary btn-sm" data-pms-markpaid="' + esc(p.lease_id) + '|' + esc(p.month || "") + '|' + esc(String(p.amount || 0)) + '|' + esc(p.charge_id || "") + '">' + icon("check", 13) + ' Mark paid</button>' + pmsReminderLinks(p) + pmsEmailButton(p);
+      return '<button class="btn btn-ghost btn-sm" data-pms-markpaid="' + esc(p.lease_id) + '|' + esc(p.month || "") + '|' + esc(String(p.amount || 0)) + '|' + esc(p.charge_id || "") + '">' + icon("check", 13) + ' Mark paid</button>' + pmsReminderLinks(p) + pmsEmailButton(p);
     }
     if (p.status === "submitted") {
       return '<button class="btn btn-primary btn-sm" data-pms-confirm="' + esc(p.id) + '">' + icon("check", 13) + ' Confirm</button>' +
@@ -9567,7 +9699,7 @@ premise: "Fee Simple / As Improved",
       '<div class="pms-chg-row"><div class="row spread" style="gap:8px;flex-wrap:wrap;align-items:flex-start"><b>' + esc(c.label) + '</b>' + pmsStatusBadge({ color: scol[c.status] }, sname[c.status]) + '</div>' +
         '<div class="dim tiny">' + C.money(c.amount) + (c.paid > 0 && c.balance > 0 ? ' \u00B7 ' + C.money(c.balance) + ' left' : "") + (c.due ? ' \u00B7 due ' + esc(pmsDispDate(pmsDateObj(c.due))) : "") + (c.note ? ' \u00B7 ' + esc(c.note) : "") + '</div>' +
         '<div class="row mt-8" style="gap:6px;flex-wrap:wrap">' +
-        (c.balance > 0 ? '<button type="button" class="btn btn-primary btn-sm" data-pms-markpaid="' + esc(l.id) + '|' + esc(c.period || "") + '|' + esc(String(c.balance)) + '|' + esc(c.id) + '">' + icon("check", 13) + ' Mark paid</button>' : "") +
+        (c.balance > 0 ? '<button type="button" class="btn btn-ghost btn-sm" data-pms-markpaid="' + esc(l.id) + '|' + esc(c.period || "") + '|' + esc(String(c.balance)) + '|' + esc(c.id) + '">' + icon("check", 13) + ' Mark paid</button>' : "") +
         (c.paid > 0 ? "" : '<button type="button" class="btn btn-ghost btn-sm" data-pms-chargedel="' + esc(l.id) + '|' + esc(c.id) + '">Remove</button>') + '</div></div>').join("") + '</div>'
       : '<p class="dim col-full">No charges on this lease yet.</p>';
     const late = PL().lateFeesDue(l, pmsActivePayments(), pmsToday());
@@ -9953,7 +10085,7 @@ premise: "Fee Simple / As Improved",
     const proof = safePaymentProofUrl(d.proof);
     // Running leases, plus ended ones still owing; ended and settled ones stay out of the way.
     const leases = pmsActiveLeases().filter(l => l.id === d.lease_id || pmsLeaseLive(l) || pmsLeaseArrears(l) > 0);
-    if (!leases.length) { toast("Add a lease first before recording a payment", "err"); return; }
+    if (!leases.length) { toast("Add a lease first, then record its payment", "err"); return; }
     const leaseId = d.lease_id || leases[0].id;
     const lease = leases.find(l => l.id === leaseId) || leases[0];
     const firstOwed = pmsUnpaidMonths(lease)[0];
@@ -10255,7 +10387,7 @@ premise: "Fee Simple / As Improved",
     let body = pmsField("Property", propSel) +
       pmsField("Category", pmsSel("pms-exp-cat", EXPENSE_CATEGORIES.map(c => [c, c]), d.category || "Utilities")) +
       pmsField("Amount (\u20B1) *", pmsNum("pms-exp-amount", d.amount)) +
-      pmsField("Date", pmsDate("pms-exp-date", d.date || new Date().toISOString().slice(0, 10))) +
+      pmsField("Date", pmsDate("pms-exp-date", d.date || dayToday())) +
       pmsField("Description", pmsTxt("pms-exp-desc", d.description, "e.g. Water bill"), "", true);
     pmsModal(id ? "Edit the expense" : "Add an expense", body, "expense", id);
   }
@@ -10284,7 +10416,7 @@ premise: "Fee Simple / As Improved",
     return Promise.resolve(savePmsFormNow(kind)).then(() => pmsGuideSaved(kind, store, had));
   }
   function savePmsFormNow(kind) {
-    if (!pmsCan("manage")) { toast("You don't have permission to manage Property Management records", "err"); return; }
+    if (!pmsCan("manage")) { toast("Your account cannot change rentals", "err"); return; }
     if (kind === "property") return savePropForm();
     if (kind === "unit") return saveUnitForm();
     if (kind === "owner") return saveOwnerForm();
@@ -10362,7 +10494,7 @@ premise: "Fee Simple / As Improved",
     const canShare = !!(navigator.share);
     const ok = await confirmModal({
       title: "Account created",
-      message: "Give these details to " + (name || "the person") + " privately. " + (pmsCreatedStatus === "approved" ? "They can sign in now." : "The account needs your approval in Users & Access before it works.") + "\n\nEmail: " + email + "\nTemporary password: " + password,
+      message: "Give these details to " + (name || "the person") + " privately. " + (pmsCreatedStatus === "approved" ? "They can sign in now." : "The account needs your approval in People before it works.") + "\n\nEmail: " + email + "\nTemporary password: " + password,
       confirmLabel: canShare ? "Share" : "Copy", cancelLabel: "Done"
     });
     if (!ok) return;
@@ -10567,7 +10699,7 @@ premise: "Fee Simple / As Improved",
     if (!id && email) {
       state.usersTab = "pending";
       const linked = !pmsCreatedPassword && pmsCloudAccounts();
-      toast(linked ? "Owner saved \u2014 linked to their existing login" : ownerRec.accountStatus === "approved" ? "Owner saved \u2014 they can sign in now" : "Owner saved \u2014 approve the account in Users & Access");
+      toast(linked ? "Owner saved \u2014 linked to their existing login" : ownerRec.accountStatus === "approved" ? "Owner saved \u2014 they can sign in now" : "Owner saved \u2014 approve the account in People");
       pmsShowNewLogin(ownerRec.name, email);
       if (!currentUser.demo) loadCloudProfiles(true);
     } else toast("Owner saved");
@@ -10803,7 +10935,7 @@ premise: "Fee Simple / As Improved",
     // The same tenant login can be in several books, so only another kind of account blocks it.
     if ((registered && registered.role !== "tenant") || localRegistered) {
       if (saveButton) { saveButton.disabled = false; saveButton.innerHTML = icon("check", 15) + " Save"; }
-      toast("Email already registered in Users & Access: " + esc(email), "err");
+      toast("Email already registered in People: " + esc(email), "err");
       return;
     }
     const data = {
@@ -11154,7 +11286,7 @@ premise: "Fee Simple / As Improved",
       store.unshift(Object.assign({ id: pmsNewId("m"), createdAt: Date.now(), archived: false }, data));
     }
     if (next) store.unshift(next);
-    save(); closePmsModal(); toast(next ? "Work order saved. The next one is set for " + pmsDispDate(pmsDateObj(next.date)) : "Work order saved"); render();
+    save(); closePmsModal(); toast(next ? "Repair saved. The next one is set for " + pmsDispDate(pmsDateObj(next.date)) : "Repair saved"); render();
   }
 
   function saveExpenseForm() {
@@ -11202,7 +11334,7 @@ premise: "Fee Simple / As Improved",
   }
 
   async function archivePms(kind, id) {
-    if (!pmsCan("manage")) { toast("You don't have permission to manage Property Management records", "err"); return; }
+    if (!pmsCan("manage")) { toast("Your account cannot change rentals", "err"); return; }
     const map = { property: "properties", unit: "units", owner: "owners", tenant: "tenants", lease: "leases", payment: "payments", maintenance: "maintenance", expense: "expenses", document: "documents" };
     const store = pms()[map[kind]] || [];
     const rec = store.find(x => x.id === id);
@@ -11229,7 +11361,7 @@ premise: "Fee Simple / As Improved",
     const msg = unlinkOnly
       ? 'Remove "' + label + '" from your records? Their login stays; they just won\'t see your properties any more.'
       : kind === "owner"
-      ? 'Delete "' + label + '"? It will be hidden from PMS lists and its account removed from Users & Access.'
+      ? 'Delete "' + label + '"? It will be hidden from PMS lists and its account removed from People.'
       : 'Archive "' + label + '"? It will be hidden from lists but kept in the records.' +
         (kind === "lease" && pmsLeaseArrears(rec) > 0 ? " It still owes " + C.money(pmsLeaseArrears(rec)) + ", which will no longer show as due." : "");
     if (!(await confirmModal({ title: unlinkOnly ? "Remove owner" : kind === "owner" ? "Delete owner" : "Archive record", message: msg, danger: kind === "owner", confirmLabel: unlinkOnly ? "Remove" : kind === "owner" ? "Delete" : "Archive" }))) return;
@@ -11427,7 +11559,7 @@ function vgMigrateLegacy(f) {
   /* The government list this town's rate comes from, and when it was last checked. */
   function vgListStatus(d) {
     const EST = vgEst(), config = (EST.reference() || {}).config || {}, row = EST.municipalityRow(d.form.municipality);
-    return { est: EST, status: EST.core.referenceTools.lookup(config.governmentReferenceRegister, row && row.rdo, d.form.municipality, new Date().toISOString().slice(0, 10)) };
+    return { est: EST, status: EST.core.referenceTools.lookup(config.governmentReferenceRegister, row && row.rdo, d.form.municipality, dayToday()) };
   }
   function vgSending(d) { return !!(d.fromLead && d.pdfDoneAt && (state.leads || []).some(x => x.id === d.fromLead && vgRequestStatus(x) !== "sent")); }
   function renderValueGuide() {
@@ -11566,7 +11698,7 @@ function vgMigrateLegacy(f) {
       const meta = {
         preparedFor: d.preparedFor || "",
         preparedBy: d.preparedBy || "",
-        generatedOn: new Date().toISOString().slice(0, 10),
+        generatedOn: dayToday(),
         provenance: vgEst().provenance(),
         tax: tax,
         muniRow: muniRow
@@ -11949,7 +12081,7 @@ function vgMigrateLegacy(f) {
         if (!c) return;
         (byCity[c] = byCity[c] || []).push(psm);
       });
-      const today = new Date().toISOString().slice(0, 10);
+      const today = dayToday();
       let added = 0;
       Object.keys(byCity).forEach(c => {
         const arr = byCity[c].slice().sort((a, b) => a - b);
@@ -12006,7 +12138,7 @@ function vgMigrateLegacy(f) {
       id: "c" + Date.now() + "-" + Math.floor(Math.random() * 1000),
       address: l.title,
       city: city,
-      saleDate: new Date().toISOString().slice(0, 10),
+      saleDate: dayToday(),
       price: l.price || 0,
       lotArea: l.lotArea || 0,
       floorArea: l.floorArea || 0,
@@ -12041,7 +12173,7 @@ function vgMigrateLegacy(f) {
         l.postedAt ? String(l.postedAt).slice(0, 10) : "", l.url || ""
       ]);
     });
-    exportCSV("market_scan_" + new Date().toISOString().slice(0, 10) + ".csv", lines);
+    exportCSV("market_scan_" + dayToday() + ".csv", lines);
     toast("Downloaded " + DESK.plural(rows.length, "home"));
   }
   function marketSaveToListings(i) {
@@ -12821,14 +12953,14 @@ function vgMigrateLegacy(f) {
   }
   // Downscale photos before upload: the site renders cards/detail at <= 1280px,
   // and full-size originals burn storage and egress for no visible benefit.
-  function lsOptimizeImage(file) {
+  function lsOptimizeImage(file, side) {
     return new Promise(function (resolve) {
       const keep = () => resolve({ blob: file, contentType: file.type, ext: (file.name.match(/\.([a-zA-Z0-9]+)$/) || [, "jpg"])[1].toLowerCase() });
       if (!/image\/(jpeg|png|webp|gif|bmp|avif)/.test(file.type || "")) { keep(); return; }
       lsReadAsDataUrl(file).then(function (dataUrl) {
         const img = new Image();
         img.onload = function () {
-          const MAX_SIDE = 1280;
+          const MAX_SIDE = side || 1280;
           const ratio = Math.min(1, MAX_SIDE / Math.max(img.width, img.height));
           const w = Math.max(1, Math.round(img.width * ratio));
           const h = Math.max(1, Math.round(img.height * ratio));
@@ -12848,7 +12980,8 @@ function vgMigrateLegacy(f) {
     });
   }
   async function lsUploadPhotos(files) {
-    const list = Array.from(files || []).filter(f => /^image\//.test(f.type || ""));
+    const all = Array.from(files || []), list = all.filter(f => /^image\//.test(f.type || "")), other = all.filter(f => list.indexOf(f) < 0).map(f => f.name);
+    if (list.length && other.length) toast(esc(other.slice(0, 2).join(", ")) + (other.length > 2 ? " and " + (other.length - 2) + " more" : "") + (other.length === 1 ? " is not a picture and was" : " are not pictures and were") + " left out", "err");
     if (!list.length) { toast("Choose a JPG, PNG or WebP image", "err"); return; }
     /* Cameras produce multi-MB originals, so the checks run against what will
        actually be stored: the photo is optimized first (<=1280px JPEG), then
@@ -13072,6 +13205,8 @@ function vgMigrateLegacy(f) {
     rec.description = $v("ls-desc");
     rec.photos = $v("ls-photos").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
     rec.videoUrl = $v("ls-video");
+    if (rec.bedrooms > 100) { fieldInErr("ls-beds", "The most is 100"); return; }
+    if (rec.bathrooms > 99) { fieldInErr("ls-baths", "The most is 99"); return; }
     if (!rec.city) { fieldInErr("ls-m-city", "Choose the town"); return; }
     rec.tourUrl = $("#ls-tour") ? $v("ls-tour") : (rec.tourUrl || "");
     if (rec.tourUrl && !safeHttpsUrl(rec.tourUrl)) { fieldInErr("ls-tour", "The tour link must start with https://"); return; }
@@ -13262,7 +13397,7 @@ function vgMigrateLegacy(f) {
     const name = x.full_name || "Portal Inquirer";
     const lead = {
       id: "lead-" + Date.now() + "-" + Math.floor(Math.random() * 1000),
-      ref: "LD-" + String((state.leads || []).length + 1).padStart(4, "0"),
+      ref: nextRef("LD", state.leads),
       name: name, type: "buyer", status: "new", source: "listing",
       email: x.email || "", phone: phNormalizeMobile(x.phone),
       propertyInterest: inquiryTitle(x),
@@ -13330,12 +13465,12 @@ function vgMigrateLegacy(f) {
         l.accessNote || "", (l.financing || []).map(finLabel).join(" / "),
         l.developer || "", l.licenseToSell || "", l.turnoverDate || "",
         l.featured ? "Yes" : "No", l.isPublished === false ? "Draft" : "Published",
-        new Date(l.createdAt).toISOString().slice(0, 10)].map(q).join(","));
+        calendarDateKey(new Date(l.createdAt))].map(q).join(","));
     });
     const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "esrealty_listings_" + new Date().toISOString().slice(0, 10) + ".csv";
+    a.download = "esrealty_listings_" + dayToday() + ".csv";
     document.body.appendChild(a); a.click(); a.remove();
     toastHtml("Exported <b>" + rows.length + "</b> listings (CSV)", "ok");
   }
@@ -13498,7 +13633,7 @@ function vgMigrateLegacy(f) {
     try {
       const res = await SB.rpc("broker_team");
       if (res.error) throw res.error;
-      brokerTeamList = (Array.isArray(res.data) ? res.data : []).map(r => ({ id: r.id, name: String(r.full_name || r.name || "").trim(), email: r.email || "" })).filter(m => m.name);
+      brokerTeamList = (Array.isArray(res.data) ? res.data : []).map(r => ({ id: r.id, name: String(r.full_name || r.name || r.email || "").trim(), email: r.email || "" })).filter(m => m.name);
       brokerTeamStatus = "ready";
     } catch (e) {
       brokerTeamList = [];
@@ -13791,7 +13926,7 @@ function vgMigrateLegacy(f) {
     }
     // Only finish the one-time move when nothing failed, so a bad connection retries next sign-in.
     if (moved.length === mine.length) state.leadsMovedToCloud = new Date().toISOString();
-    if (moved.length) toast("Moved " + moved.length + " lead" + (moved.length === 1 ? "" : "s") + " to the cloud");
+    if (moved.length) toast("Moved " + moved.length + " lead" + (moved.length === 1 ? "" : "s") + " online, so your team sees them");
     return moved;
   }
   async function persistLeadToCloud(rec) {
@@ -13815,7 +13950,7 @@ function vgMigrateLegacy(f) {
         if (String(error.message || "").match(/does not exist|schema cache|querying schema|relation "public.crm_leads"/i)) {
           toast(notReady("Sharing leads with your team", "crm_leads"), "err");
         } else {
-          toast("Could not sync lead: " + esc(friendlyErr(error.message)), "err");
+          toast("The lead was not saved online: " + esc(friendlyErr(error.message)), "err");
         }
       }
     } catch (e) {
@@ -13858,7 +13993,7 @@ function vgMigrateLegacy(f) {
         if (String(error.message || "").match(/does not exist|schema cache|querying schema|relation "public.ad_posts"/i)) {
           toast(notReady("Sharing ads with your team", "ad_posts"), "err");
         } else {
-          toast("Could not sync ad: " + esc(friendlyErr(error.message)), "err");
+          toast("The ad was not saved online: " + esc(friendlyErr(error.message)), "err");
         }
       }
     } catch (e) {}
@@ -13917,7 +14052,7 @@ function vgMigrateLegacy(f) {
       if (error && isNetworkError(error)) { cloudWaiting.transactions[rec.id] = rec; showNetState(); return false; }
       if (error) {
         if (String(error.message || "").match(/does not exist|schema cache|querying schema|relation "public.broker_transactions"/i)) toast(notReady("Sharing sales with your team", "broker_transactions"), "err");
-        else toast("Could not sync transaction: " + esc(friendlyErr(error.message)), "err");
+        else toast("The sale was not saved online: " + esc(friendlyErr(error.message)), "err");
         return false;
       }
       return true;
@@ -13930,7 +14065,7 @@ function vgMigrateLegacy(f) {
     if (!SB || !currentUser || !currentUser.id) return;
     try {
       const { error } = await SB.from("broker_transactions").delete().eq("id", id);
-      if (error && !String(error.message || "").match(/does not exist|schema cache|querying schema|relation "public.broker_transactions"/i)) toast("Could not delete transaction: " + esc(friendlyErr(error.message)), "err");
+      if (error && !String(error.message || "").match(/does not exist|schema cache|querying schema|relation "public.broker_transactions"/i)) toast("The sale was not deleted: " + esc(friendlyErr(error.message)), "err");
     } catch (e) {}
   }
   function syncLead(l) { if (l) persistLeadToCloud(l); }
@@ -13971,16 +14106,19 @@ function vgMigrateLegacy(f) {
     return arr;
   }
   function leadConvertToTransaction(id) {
-    if (!txCanManage()) { toast("You don't have permission to create transactions", "err"); return; }
+    if (!txCanManage()) { toast("Only a broker can open a sale", "err"); return; }
     const l = (state.leads || []).find(x => x.id === id);
     if (!l || l.convertedTxId) return;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = dayToday(), home = l.listingId ? (state.listings || []).find(x => x.id === l.listingId) : null, rent = l.type === "renter";
+    // The listing's own price first; without one, what the client said.
+    const price = rent ? C.num(home && home.rent, 0) || C.num(l.rentBudget, 0) : C.num(home && home.price, 0) || C.num(l.type === "seller" ? l.askingPrice : l.budget, 0) || C.num(l.askingPrice, 0);
     const tx = {
       id: "tx-" + Date.now() + "-" + Math.floor(Math.random() * 999),
       ref: txRef(),
-      title: l.name + " — " + (l.listingTitle || l.propertyInterest || (l.type === "renter" ? "lease" : "purchase")),
+      title: l.name + ", " + ((home && home.title) || l.listingTitle || l.propertyInterest || (rent ? "rental" : "purchase")),
+      dealKind: rent ? "rental" : "sale",
       stage: "reservation",
-      price: l.budget || l.askingPrice || 0,
+      price: price,
       buyerName: l.type === "seller" ? "" : l.name,
       sellerName: l.type === "seller" ? l.name : "",
       agentName: l.assignedTo || "",
@@ -13995,12 +14133,13 @@ function vgMigrateLegacy(f) {
     state.transactions.unshift(tx);
     l.convertedTxId = tx.ref;
     l.activity = l.activity || [];
-    l.activity.push({ date: new Date().toISOString(), text: "Converted to transaction " + tx.ref });
+    l.activity.push({ date: new Date().toISOString(), text: "A " + (rent ? "rental" : "sale") + " was opened: " + tx.ref });
     save();
     persistTransactionToCloud(tx);
     syncLead(l);
     navigate("transactions");
-    toastHtml("Transaction <b>" + esc(tx.ref) + "</b> created from lead", "ok");
+    state.txDetail = tx.id; save(); render();
+    toastHtml("Sale <b>" + esc(tx.ref) + "</b> is open", "ok");
   }
   function leadFollowupState(l) {    if (!l.nextFollowUp || l.status === "closed" || l.status === "lost") return null;
     if (l.snoozedUntil) {
@@ -14046,7 +14185,7 @@ function vgMigrateLegacy(f) {
       (l.listingTitle ? '<div class="lead-card-listing dim tiny">' + icon("home", 11) + " " + esc(l.listingTitle) + "</div>" : "") +
       leadContactButtons(l) +
       '<div class="lead-card-foot"><span class="lead-card-when dim tiny">' + icon("calendar", 11) + " " + esc(leadDaysSince(l)) +
-      ((l.agentNextRecheck || (l.agent && l.agent.nextRecheck)) ? '<br>' + icon("spark", 11) + " agent " + esc(new Date(l.agentNextRecheck || l.agent.nextRecheck).toLocaleDateString()) : "") + "</span>" +
+      ((l.agentNextRecheck || (l.agent && l.agent.nextRecheck)) ? '<br>' + icon("spark", 11) + " assistant looks again " + esc(pmsShortDay(calendarDateKey(new Date(l.agentNextRecheck || l.agent.nextRecheck)))) : "") + "</span>" +
       (can ? '<span class="lead-card-actions">' +
         '<button class="icon-btn btn-sm" data-lead-snooze="' + esc(l.id) + '" data-snz-days="' + (snoozing ? 0 : 7) + '" title="' + (snoozing ? "Unsnooze follow-up" : "Snooze follow-up 7 days") + '" aria-label="' + (snoozing ? "Unsnooze follow-up" : "Snooze follow-up 7 days") + '">' + icon("bell", 14) + "</button>" +
         '<button class="icon-btn btn-sm" data-lead-edit="' + esc(l.id) + '" title="Edit" aria-label="Edit ' + esc(l.name || "lead") + '">' + icon("edit", 14) + "</button></span>" : "") + "</div>" +
@@ -14065,6 +14204,8 @@ function vgMigrateLegacy(f) {
     }).join("");
     return '<div class="lead-board">' + cols + "</div>";
   }
+  /* The day on this device. toISOString() gives London's day, which is still yesterday here until 8 in the morning. */
+  function dayToday() { return calendarDateKey(new Date()); }
   function calendarDateKey(d) {
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   }
@@ -14178,6 +14319,7 @@ function vgMigrateLegacy(f) {
     if (!title) { fieldInErr("ce-title", "Say what it is about"); return; }
     lead.calendarEvents = lead.calendarEvents || [];
     const eventId = modal.getAttribute("data-event-id");
+    if (!eventId && date < dayToday() && (($("#ce-status") || {}).value || "scheduled") === "scheduled") { fieldInErr("ce-date", "That day has passed. Choose a later day, or set the status to Completed."); return; }
     let ev = eventId ? lead.calendarEvents.find(x => x.id === eventId) : null;
     const created = !ev;
     if (!ev) { ev = { id: "event-" + Date.now() + "-" + Math.floor(Math.random() * 1000), createdAt: new Date().toISOString() }; lead.calendarEvents.push(ev); }
@@ -14194,7 +14336,7 @@ function vgMigrateLegacy(f) {
     if (created) { lead.activity = lead.activity || []; lead.activity.push({ date: ev.createdAt, text: "Calendar event scheduled: " + ev.title + " — " + ev.date + (ev.time ? " " + ev.time : "") }); }
     closeCalendarEventModal();
     save(); render(); syncLead(lead);
-    toast(created ? "Calendar event scheduled" : "Calendar event updated");
+    toast(created ? "The event is saved" : "Calendar event updated");
   }
   async function calendarDeleteEvent() {
     const modal = $("#ce-modal");
@@ -14237,7 +14379,7 @@ function vgMigrateLegacy(f) {
     }).join("");
     if (members.length) body = '<div class="team-agent-list">' + rows + "</div>";
     return '<div class="card card-pad mb-24" id="team-panel"><h3 class="mb-16">' + icon("users", 15) + " Linked agents <span class='dim tiny'>(" + members.length + ")</span></h3>" +
-      '<p class="dim tiny mb-16">Agents linked to your account — every lead they enter in CRM appears in your pipeline below.</p>' +
+      '<p class="dim tiny mb-16">Agents linked to your account — every lead they add shows in your list too.</p>' +
       body + "</div>";
   }
   function leadBrokerPanel() {
@@ -14409,6 +14551,7 @@ function vgMigrateLegacy(f) {
 
   /* ================= CRM AUTOPILOT — self-scheduled follow-up agent + evidence ledger ================= */
   const AGENT_RECHECK_DAYS = { "stale-new": 2, contacted: 0.1, "site-visit": 1, negotiation: 2, dormant: 7 };
+  const AGENT_FACT_WORDS = { name: "Name", email: "Email", phone: "Phone", budget: "Budget", askingPrice: "Asking price", rentBudget: "Rent budget", propertyInterest: "Looking for", incomeBand: "Income", civilStatus: "Civil status", spaReady: "SPA ready", finMode: "How they will pay" };
   const AGENT_CLAIM_FIELDS = ["name", "email", "phone", "budget", "askingPrice", "rentBudget", "propertyInterest", "incomeBand", "civilStatus", "spaReady", "finMode"];
   let agentCloudReady = null;
   const agentCloudFetched = {};
@@ -14439,23 +14582,23 @@ function vgMigrateLegacy(f) {
   function agentLadder(l) {
     const kind = agentClassify(l);
     const steps = [];
-    const who = ((currentUser && currentUser.name) || "CRM Autopilot").trim();
+    const who = ((currentUser && currentUser.name) || "Assistant").trim();
     const push = o => steps.push(Object.assign({ ts: new Date().toISOString(), by: who }, o));
     if (kind === "closed") {
-      push({ kind: "observation", summary: l.status === "closed" ? "Lead closed — agent paused" : "Lead lost — agent stopped", reason: "Status is " + l.status, confident: true, detail: { field: "status" } });
+      push({ kind: "observation", summary: l.status === "closed" ? "Won. Nothing more to do" : "Lost. Nothing more to do", reason: "The lead is finished", confident: true, detail: { field: "status" } });
     } else if (kind === "stale-new") {
-      push({ kind: "observation", summary: "No touch since " + new Date(agentLastActAt(l) || Date.parse(l.createdAt)).toLocaleDateString(), reason: "New lead never qualified", confident: true, detail: { field: "lastActivity" } });
-      push({ kind: "suggestion", summary: "Call " + (l.name || "the lead") + " to qualify", reason: "First contact within 48h converts best", confident: false, detail: { field: "qualify", suggestion: "Book a discovery call or site visit" } });
+      push({ kind: "observation", summary: "Nobody has been in touch since " + new Date(agentLastActAt(l) || Date.parse(l.createdAt)).toLocaleDateString(), reason: "It is a new lead", confident: true, detail: { field: "lastActivity" } });
+      push({ kind: "suggestion", summary: "Call " + (l.name || "the lead") + "", reason: "A call in the first two days works best", confident: false, detail: { field: "qualify", suggestion: "Call, or book a viewing" } });
     } else if (kind === "contacted") {
-      push({ kind: "observation", summary: "Follow-up (" + l.nextFollowUp + ") is due", reason: "A promise to reconnect was made", confident: true, detail: { field: "nextFollowUp" } });
-      push({ kind: "suggestion", summary: "Re-engage " + (l.name || "the lead") + " today", reason: "Last touch " + (agentLastActAt(l) ? new Date(agentLastActAt(l)).toLocaleDateString() : "unknown"), confident: false, detail: { field: "reengage" } });
+      push({ kind: "observation", summary: "Follow-up (" + l.nextFollowUp + ") is due", reason: "You said you would call back", confident: true, detail: { field: "nextFollowUp" } });
+      push({ kind: "suggestion", summary: "Call or message " + (l.name || "the lead") + " today", reason: "The last contact was " + (agentLastActAt(l) ? new Date(agentLastActAt(l)).toLocaleDateString() : "unknown"), confident: false, detail: { field: "reengage" } });
     } else if (kind === "site-visit") {
-      push({ kind: "suggestion", summary: "Remind " + (l.name || "the lead") + " of the booked site visit", reason: "Visit upcoming — no-shows cost half a day", confident: false, detail: { field: "visit" } });
+      push({ kind: "suggestion", summary: "Remind " + (l.name || "the lead") + " of the viewing", reason: "People forget. A message the day before helps", confident: false, detail: { field: "visit" } });
     } else if (kind === "negotiation") {
-      push({ kind: "observation", summary: l.status + " quiet for " + Math.max(1, Math.round((Date.now() - (agentLastActAt(l) || Date.parse(l.createdAt))) / 86400000)) + "d", reason: "Offer in play", confident: true, detail: { field: "lastActivity" } });
-      push({ kind: "suggestion", summary: "Re-engage on the " + (l.status === "offer" ? "offer" : "counter-offer"), reason: "Momentum fades after 4+ days", confident: false, detail: { field: "negotiation" } });
+      push({ kind: "observation", summary: (l.status === "offer" ? "The offer" : "The price talk") + " has been quiet for " + Math.max(1, Math.round((Date.now() - (agentLastActAt(l) || Date.parse(l.createdAt))) / 86400000)) + " days", reason: "They are still deciding", confident: true, detail: { field: "lastActivity" } });
+      push({ kind: "suggestion", summary: "Call about the " + (l.status === "offer" ? "offer" : "price"), reason: "Four days is long to leave it", confident: false, detail: { field: "negotiation" } });
     } else {
-      push({ kind: "observation", summary: "Nothing due — holding", reason: "Dormant control avoids spamming", confident: true, detail: { field: "dormant" } });
+      push({ kind: "observation", summary: "Nothing is due today", reason: "So nobody is bothered for nothing", confident: true, detail: { field: "dormant" } });
     }
     return { steps, kind, recheck: kind === "closed" ? null : agentRecheckDate(AGENT_RECHECK_DAYS[kind] != null ? AGENT_RECHECK_DAYS[kind] : 7) };
   }
@@ -14463,15 +14606,15 @@ function vgMigrateLegacy(f) {
     const kind = agentClassify(l);
     if (NEXT && NEXT.dueReason) return NEXT.dueReason(kind);
     switch (kind) {
-      case "stale-new": return "No qualification call yet";
+      case "stale-new": return "Nobody has called yet";
       case "contacted": return "A promised follow-up is due";
-      case "site-visit": return "Keep the booked viewing warm";
-      case "negotiation": return "Offer momentum needs a touch";
-      case "closed": return "Lead finished — agent paused";
-      default: return "Holding — nothing fabricated";
+      case "site-visit": return "A viewing is booked";
+      case "negotiation": return "The offer has gone quiet";
+      case "closed": return "This lead is finished";
+      default: return "Nothing is due";
     }
   }
-  const AGENT_TOUCH_FALLBACK = { "stale-new": "Call to qualify", contacted: "WhatsApp / Viber check-in", "site-visit": "Confirm the site visit", negotiation: "Call to re-engage on the offer", dormant: "Light WhatsApp nudge", closed: "" };
+  const AGENT_TOUCH_FALLBACK = { "stale-new": "Call them for the first time", contacted: "Message on WhatsApp or Viber", "site-visit": "Remind them of the viewing", negotiation: "Call about the offer", dormant: "A short hello on WhatsApp", closed: "" };
   function agentWhatNextBox(l) {
     const kind = agentClassify(l);
     const listing = (state.listings || []).find(x => x.id === l.listingId);
@@ -14481,13 +14624,13 @@ function vgMigrateLegacy(f) {
     const recheck = (l.agent && l.agent.nextRecheck) || l.agentNextRecheck || "";
     let html = '<div class="card card-pad mt-16" id="agent-what-next"><div class="row spread" style="flex-wrap:wrap;gap:8px;align-items:center"><h4 class="mt-0">' + icon("target", 15) + ' What next</h4>' +
       (touchLabel ? '<span class="badge purple">' + esc(touchLabel) + "</span>" : "") + "</div>" +
-      '<div class="dim tiny mt-8">' + esc(reason) + (recheck ? " · next recheck <b>" + esc(new Date(recheck).toLocaleDateString()) + "</b>" : "") + "</div>";
+      '<div class="dim tiny mt-8">' + esc(reason) + (recheck ? ", looks again on <b>" + esc(pmsShortDay(calendarDateKey(new Date(recheck)))) + "</b>" : "") + "</div>";
     if (res && res.draft) {
       html += '<div class="field mt-8"><label>' + esc(res.draftSectionLabel ? res.draftSectionLabel + " — " : "Draft message — ") + esc(res.playbookTitle || "No playbook") + "</label>" +
         '<textarea class="input mt-8" id="agent-draft" readonly rows="4" style="white-space:pre-wrap;font:inherit;resize:vertical">' + esc(res.draft) + "</textarea></div>" +
         '<div class="row mt-8"><button class="btn btn-ghost btn-sm" data-agent-copy-draft="' + esc(l.id) + '">' + icon("copy", 12) + " Copy draft</button></div>";
     } else {
-      html += '<div class="dim tiny mt-8">No matching sales playbook draft yet — load starter playbooks or add one in Sales Playbook.</div>';
+      html += '<div class="dim tiny mt-8">No message is written for this step yet. Add one under Tools, Sales scripts.</div>';
     }
     html += "</div>";
     return html;
@@ -14495,7 +14638,7 @@ function vgMigrateLegacy(f) {
   async function agentRunLeadNow(id, quiet) {
     const l = (state.leads || []).find(x => x.id === id);
     if (!l) return 0;
-    if (!leadCanEdit(l)) { if (!quiet) toast("You can only run the agent on leads you can edit", "err"); return 0; }
+    if (!leadCanEdit(l)) { if (!quiet) toast("The assistant works only on leads you can change", "err"); return 0; }
     const res = agentLadder(l);
     const steps = res.steps.map(s => Object.assign({ _tmp: "loc-" + Date.now() + "-" + Math.floor(Math.random() * 99999), state: s.kind === "suggestion" ? "open" : "done" }, s));
     l.agentSteps = (l.agentSteps || []).slice(0, 60).concat(steps);
@@ -14504,7 +14647,7 @@ function vgMigrateLegacy(f) {
     l.updatedAt = new Date().toISOString();
     save();
     persistLeadToCloud(l).then(() => {});
-    if (!quiet) toastHtml("Autopilot ran on <b>" + esc(l.name || "lead") + "</b> — " + (res.recheck ? "next recheck " + new Date(res.recheck).toLocaleDateString() : "agent paused"));
+    if (!quiet) toastHtml("The assistant read <b>" + esc(l.name || "this lead") + "</b>. " + (res.recheck ? "It looks again on " + esc(pmsShortDay(calendarDateKey(new Date(res.recheck)))) + "." : "It has nothing more to do here."));
     if (state.leadDetail === id) render();
     return steps.length;
   }
@@ -14512,7 +14655,7 @@ function vgMigrateLegacy(f) {
     const targets = leadScope().slice(0, 40);
     let n = 0, steps = 0;
     for (const l of targets) { if (!leadCanEdit(l)) continue; steps += await agentRunLeadNow(l.id, true); n++; }
-    toastHtml("Autopilot ticked <b>" + n + "</b> leads in scope (" + steps + " steps)");
+    toastHtml("The assistant read <b>" + n + "</b> " + (n === 1 ? "lead" : "leads") + ". Open a lead to see what it suggests.");
     if (state.view === "leads" && !state.leadDetail) leadsRedraw();
   }
   function agentStepAt(_tmp) {
@@ -14549,13 +14692,13 @@ function vgMigrateLegacy(f) {
     } else if (s.state === "approved") { actions = '<div class="row mt-8"><span class="badge green">Approved</span></div>'; }
     else if (s.state === "rejected") { actions = '<div class="row mt-8"><span class="badge">Rejected</span></div>'; }
     return '<div class="lead-act"><div class="lead-act-dot"></div><div class="grow"><div class="lead-act-text">' + esc(s.summary || "") + " " + kindChip + "</div>" +
-      '<div class="lead-act-date dim tiny">' + (s.reason ? esc(s.reason) + " · " : "") + esc(new Date(s.ts).toLocaleString()) + (s.cloud ? " · scheduled worker" : " · this device") + "</div>" + actions + "</div></div>";
+      '<div class="lead-act-date dim tiny">' + (s.reason ? esc(s.reason) + " · " : "") + esc(new Date(s.ts).toLocaleString()) + (s.cloud ? " · by itself" : "") + "</div>" + actions + "</div></div>";
   }
   function agentMetaChips(l) {
     const open = (l.agentSteps || []).filter(s => s.kind === "suggestion" && !s.confident && s.state === "open").length;
     const out = [];
     if (l.agent && l.agent.lastRun) out.push('<span class="badge blue">last run ' + esc(new Date(l.agent.lastRun).toLocaleString()) + "</span>");
-    if (l.agent && l.agent.nextRecheck) out.push('<span class="badge purple">recheck ' + esc(new Date(l.agent.nextRecheck).toLocaleDateString()) + "</span>");
+    if (l.agent && l.agent.nextRecheck) out.push('<span class="badge purple">Looks again on ' + esc(pmsShortDay(calendarDateKey(new Date(l.agent.nextRecheck)))) + "</span>");
     if (open) out.push('<span class="badge gold">' + open + " suggestion" + (open > 1 ? "s" : "") + " to settle</span>");
     return out.join(" ") || '<span class="dim tiny">Never run</span>';
   }
@@ -14564,7 +14707,7 @@ function vgMigrateLegacy(f) {
       const pct = Math.max(0, Math.min(100, Math.round((e.confidence || 0) * 100)));
       const col = e.src === "observed" ? "var(--green, #22c55e)" : "var(--gold, #F5B940)";
       const meter = '<span title="' + pct + '% confidence" style="display:inline-block;width:46px;height:6px;border-radius:3px;background:rgba(148,163,184,.35);overflow:hidden;vertical-align:middle;margin-right:6px"><span style="display:block;height:100%;width:' + pct + '%;background:' + col + '"></span></span>';
-      return "<tr><td>" + esc(e.field) + "</td><td>" + esc(String(e.value).slice(0, 90)) + "</td><td>" +
+      return "<tr><td>" + esc(AGENT_FACT_WORDS[e.field] || "The assistant") + "</td><td>" + esc(String(e.value).slice(0, 90)) + "</td><td>" +
         (e.src === "observed" ? '<span class="badge green">Observed</span>' : '<span class="badge gold">Claimed</span>') +
         '</td><td class="num">' + meter + pct + '%</td><td>' + esc(e.by || "—") + "</td></tr>";
     }).join("");
@@ -15100,7 +15243,7 @@ function vgMigrateLegacy(f) {
     if (nextStatus === "lost" && !$v("ld-lost")) { fieldInErr("ld-lost", "Choose why the lead was lost"); return; }
     const agentPrr = editId ? JSON.parse(JSON.stringify(rec)) : {};
     rec.id = rec.id || ("lead-" + Date.now() + "-" + Math.floor(Math.random() * 1000));
-    rec.ref = rec.ref || "LD-" + String((state.leads || []).length + 1).padStart(4, "0");
+    rec.ref = rec.ref || nextRef("LD", state.leads);
     rec.name = name;
     rec.type = $v("ld-type") || "buyer";
     rec.email = $v("ld-email");
@@ -15171,7 +15314,7 @@ function vgMigrateLegacy(f) {
             (rec.email && l.email && String(l.email).trim().toLowerCase() === String(rec.email).trim().toLowerCase()))) : null;
       if (dup) {
         closeLeadModal();
-        toastHtml("Duplicate contact: <b>" + esc(dup.ref + " " + (dup.name || "")) + "</b> already has this " + (rec.email && dup.email ? "email" : "mobile") + " — open that lead instead.", "err");
+        toastHtml("Duplicate contact: <b>" + esc(dup.ref + " " + (dup.name || "")) + "</b> already has this " + (rec.email && dup.email ? "email" : "mobile") + ". Open that lead instead.", "err");
         return;
       }
     }
@@ -15180,7 +15323,7 @@ function vgMigrateLegacy(f) {
     closeLeadModal();
     save(); render();
     persistLeadToCloud(rec);
-    toast(editId ? "Lead updated" : "Lead added to pipeline");
+    toast(editId ? "Lead saved" : "Lead added");
   }
   function leadAdvance(id) {
     const l = (state.leads || []).find(x => x.id === id);
@@ -15198,7 +15341,7 @@ function vgMigrateLegacy(f) {
     l.activity.push({ date: l.updatedAt, text: "Status changed: " + prevLabel + " → " + (leadStatusCfg(next) || [0, next])[1] });
     save(); render();
     syncLead(l);
-    toastHtml("Lead → <b>" + esc((leadStatusCfg(next) || [0, next])[1]) + "</b>");
+    toast(esc(l.name || "The lead") + " is now at " + esc(CLIENTS.STAGE[next] || (leadStatusCfg(next) || [0, next])[1]));
   }
   async function leadSetStatus(id, status, lost) {
     const l = (state.leads || []).find(x => x.id === id);
@@ -15296,8 +15439,8 @@ function vgMigrateLegacy(f) {
     const horizon = now.getTime() + 7 * 86400000;
     const upcoming = [];
     leads.forEach(l => (l.calendarEvents || []).forEach(ev => {
-      const d = ev.date ? new Date(ev.date) : null;
-      if (d && d.getTime() >= now.getTime() && d.getTime() <= horizon) upcoming.push({ when: d, what: ev.title || ev.type || "Event", who: l.name, ref: l.ref, id: l.id });
+      const d = ev.date && (ev.status || "scheduled") === "scheduled" ? new Date(String(ev.date).slice(0, 10) + "T" + (/^\d{2}:\d{2}/.test(ev.time || "") ? ev.time : "23:59")) : null;
+      if (d && !isNaN(d) && d.getTime() >= now.getTime() && d.getTime() <= horizon) upcoming.push({ when: d, timed: /^\d{2}:\d{2}/.test(ev.time || ""), what: ev.title || ev.type || "Event", who: l.name, ref: l.ref, id: l.id });
     }));
     upcoming.sort((a, b) => a.when - b.when);
     const wonValue = closedThisWeek.reduce((s, x) => s + (x.l.budget || x.l.askingPrice || 0), 0);
@@ -15309,25 +15452,25 @@ function vgMigrateLegacy(f) {
     const d = leadDigestData();
     const ov = document.createElement("div");
     ov.className = "modal-overlay"; ov.id = "digest-modal";
-    ov.innerHTML = '<div class="modal-card modal-card-wide"><div class="modal-head"><h3>' + icon("trending", 16) + " Weekly Broker Digest</h3>" +
-      '<button class="icon-btn btn-sm" data-digest-close>' + icon("trash", 14) + "</button></div><div class='digest-body'>" +
-      '<p class="dim tiny">Week of ' + esc(d.weekStart.toLocaleDateString()) + " — auto-compiled from your pipeline. Print it or email it to yourself every Monday.</p>" +
+    ov.innerHTML = '<div class="modal-card modal-card-wide"><div class="modal-head"><h3>' + icon("trending", 16) + " This week with your leads</h3>" +
+      '<button class="icon-btn btn-sm" data-digest-close title="Close" aria-label="Close">&times;</button></div><div class="digest-body">' +
+      '<p class="dim tiny">Week of ' + esc(d.weekStart.toLocaleDateString()) + ". Print it, or email it to yourself every Monday.</p>" +
       '<div class="lead-stats">' +
       "<div class='ls-stat'><div class='ls-stat-v'>" + d.newThisWeek.length + '</div><div class="ls-stat-l dim">New leads</div></div>' +
-      "<div class='ls-stat'><div class='ls-stat-v'>" + d.movements + '</div><div class="ls-stat-l dim">Stage moves</div></div>' +
+      "<div class='ls-stat'><div class='ls-stat-v'>" + d.movements + '</div><div class="ls-stat-l dim">Moved a step</div></div>' +
       "<div class='ls-stat'><div class='ls-stat-v'>" + d.closedThisWeek.length + '</div><div class="ls-stat-l dim">Won</div></div>' +
       "<div class='ls-stat'><div class='ls-stat-v'>" + d.lostThisWeek + '</div><div class="ls-stat-l dim">Lost</div></div>' +
-      "<div class='ls-stat'><div class='ls-stat-v'>" + d.conv + '</div><div class="ls-stat-l dim">Win rate</div></div>' +
-      "<div class='ls-stat'><div class='ls-stat-v'>" + C.money(d.wonValue) + '</div><div class="ls-stat-l dim">Won value</div></div>' +
+      "<div class='ls-stat'><div class='ls-stat-v'>" + d.conv + '</div><div class="ls-stat-l dim">Won, of those finished</div></div>' +
+      "<div class='ls-stat'><div class='ls-stat-v'>" + C.money(d.wonValue) + '</div><div class="ls-stat-l dim">Worth of the won ones</div></div>' +
       "</div>" +
-      "<h3 class='mt-16'>Overdue follow-ups (" + d.overdue.length + ")</h3>" +
+      "<h3 class='mt-16'>Follow-ups that are late (" + d.overdue.length + ")</h3>" +
       (d.overdue.length ? "<table class='data'><tr><th>Lead</th><th>Status</th><th>Phone</th><th>Flag</th></tr>" +
         d.overdue.slice(0, 15).map(x => "<tr><td><b>" + esc(x.l.name || x.l.ref) + "</b> <span class='dim tiny'>" + esc(x.l.ref || "") + "</span></td><td>" + esc((leadStatusCfg(x.l.status) || [0, x.l.status])[1]) + "</td><td>" + esc(phNormalizeMobile(x.l.phone) || "—") + "</td><td><span class='badge red'>" + esc(x.s.label) + "</span></td></tr>").join("") + "</table>"
-        : "<p class='dim tiny'>None — you're on top of your follow-ups.</p>") +
+        : "<p class='dim tiny'>None. You are on top of them.</p>") +
       "<h3 class='mt-16'>Next 7 days</h3>" +
       (d.upcoming.length ? "<table class='data'><tr><th>When</th><th>Event</th><th>Lead</th></tr>" +
-        d.upcoming.map(u => "<tr><td>" + esc(u.when.toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })) + "</td><td>" + esc(u.what) + "</td><td>" + esc(u.who || "—") + "</td></tr>").join("") + "</table>"
-        : "<p class='dim tiny'>No scheduled events this week.</p>") +
+        d.upcoming.map(u => "<tr><td>" + esc(u.when.toLocaleString("en-PH", Object.assign({ weekday: "short", month: "short", day: "numeric" }, u.timed ? { hour: "numeric", minute: "2-digit" } : {}))) + "</td><td>" + esc(u.what) + "</td><td>" + esc(u.who || "—") + "</td></tr>").join("") + "</table>"
+        : "<p class='dim tiny'>Nothing is planned.</p>") +
       '<div class="actions mt-16"><button class="btn btn-primary" data-digest-print>' + icon("doc", 14) + " Print / Save PDF</button>" +
       '<button class="btn btn-ghost" data-digest-email>' + icon("mail", 14) + " Email me this (Gmail)</button></div>" +
       "</div></div>";
@@ -15345,7 +15488,7 @@ function vgMigrateLegacy(f) {
       "New leads: " + d2.newThisWeek.length + ", stage moves: " + d2.movements +
       ", won: " + d2.closedThisWeek.length + " (" + C.money(d2.wonValue) + ")" +
       ", lost: " + d2.lostThisWeek + ", win rate: " + d2.conv + "\n\n" +
-      "Overdue follow-ups (" + d2.overdue.length + "):\n" +
+      "Follow-ups that are late (" + d2.overdue.length + "):\n" +
       (d2.overdue.slice(0, 25).map(x => " - " + x.l.ref + " " + (x.l.name || "") + ": " + x.s.label).join("\n") || " - None") +
       (d2.overdue.length > 25 ? "\n ...and " + (d2.overdue.length - 25) + " more (open Leads)" : "");
     openGmail(to, "SEA ESTATES weekly broker digest", txt);
@@ -15424,16 +15567,15 @@ function vgMigrateLegacy(f) {
       "Needed: <b>Name</b> and a <b>Phone</b> or <b>Email</b>. Also read: Source, Type, Interest, Budget, Notes. Up to " + LI.MAX_ROWS + " rows.</p>" +
       '<div class="field mt-8"><label for="li-file">CSV file</label><input class="input" type="file" id="li-file" accept=".csv,text/csv"></div>' +
       '<div id="li-preview" class="mt-8" aria-live="polite"></div>';
-    const m = leadModal("li-modal", "Import leads from CSV", body, "Import");
+    const m = leadModal("li-modal", "Bring in leads from a spreadsheet", body, "Bring them in");
     const ok = m.ov.querySelector("#li-modal-ok");
-    ok.disabled = true;
     let plan = null;
     m.ov.querySelector("#li-file").addEventListener("change", ev => {
       const f = ev.target.files && ev.target.files[0];
-      plan = null; ok.disabled = true;
+      plan = null; ok.textContent = "Bring them in";
       const pv = m.ov.querySelector("#li-preview");
       if (!f) { pv.innerHTML = ""; return; }
-      if (f.size > 2 * 1024 * 1024) { pv.innerHTML = '<p class="dim">That file is larger than 2 MB. Split it and import in parts.</p>'; return; }
+      if (f.size > 2 * 1024 * 1024) { pv.innerHTML = '<p class="dim">That file is larger than 2 MB. Split it and bring it in parts.</p>'; return; }
       const rd = new FileReader();
       rd.onload = () => {
         const res = LI.toLeads(LI.parseCsv(rd.result), { sources: LEAD_SOURCES.map(x => x[0]) });
@@ -15447,34 +15589,34 @@ function vgMigrateLegacy(f) {
         });
         plan = fresh;
         pv.innerHTML = '<p><b>' + fresh.length + "</b> new lead" + (fresh.length === 1 ? "" : "s") + " ready" +
-          (dupes.length ? ", <b>" + dupes.length + "</b> already in the CRM (same phone or email, not imported)" : "") +
+          (dupes.length ? ", <b>" + dupes.length + "</b> already in your list (same phone or email, left out)" : "") +
           (res.skipped.length ? ", <b>" + res.skipped.length + "</b> row" + (res.skipped.length === 1 ? "" : "s") + " skipped" : "") + (res.tooMany ? ". Only the first " + LI.MAX_ROWS + " rows were read" : "") + ".</p>" +
           (res.skipped.length ? '<ul class="dim tiny">' + res.skipped.slice(0, 8).map(x => "<li>Line " + x.line + ": " + esc(x.reason) + "</li>").join("") + (res.skipped.length > 8 ? "<li>…</li>" : "") + "</ul>" : "");
-        ok.disabled = !fresh.length;
-        ok.textContent = fresh.length ? "Import " + fresh.length : "Import";
+        ok.textContent = fresh.length ? "Bring in " + fresh.length : "Bring them in";
       };
       rd.readAsText(f);
     });
     ok.addEventListener("click", () => {
-      if (!plan || !plan.length) return;
+      if (!plan || !plan.length) { fieldInErr("li-file", plan ? "There is no new lead in this file. Choose another one." : "Choose the CSV file first"); return; }
       const now = new Date().toISOString();
-      const me = ((currentUser && currentUser.name) || "").trim();
+      const me = ((currentUser && currentUser.name) || "").trim(), mine = roleIs("agent") || roleIs("broker"); // the broker can hand them on; nobody's leads are called by nobody
       if (!state.leads) state.leads = [];
       plan.forEach((r, k) => {
         const rec = {
           id: "lead-" + Date.now() + "-" + k + "-" + Math.floor(Math.random() * 1000),
-          ref: "LD-" + String(state.leads.length + 1).padStart(4, "0"),
+          ref: nextRef("LD", state.leads),
           name: r.name, type: r.type, email: r.email, phone: r.phone ? phNormalizeMobile(r.phone) : "",
-          status: "new", source: r.source, propertyInterest: r.propertyInterest, budget: r.budget, notes: r.notes,
-          assignedTo: roleIs("agent") ? me : "", assignedToId: roleIs("agent") ? (currentUser && currentUser.id || "") : "",
+          status: "new", source: r.source, propertyInterest: r.propertyInterest, budget: r.type === "renter" || r.type === "seller" ? 0 : r.budget, notes: r.notes,
+          rentBudget: r.type === "renter" ? r.budget : 0, askingPrice: r.type === "seller" ? r.budget : 0,
+          assignedTo: mine ? me : "", assignedToId: mine ? (currentUser && currentUser.id || "") : "",
           createdAt: now, updatedAt: now, createdBy: currentUser && currentUser.id,
-          activity: [{ date: now, text: "Lead created (imported from CSV)" }]
+          activity: [{ date: now, text: "Brought in from a spreadsheet" }]
         };
         state.leads.unshift(rec);
         persistLeadToCloud(rec);
       });
       m.close(); save(); render();
-      toast(plan.length + " lead" + (plan.length === 1 ? "" : "s") + " imported");
+      toast(plan.length + (plan.length === 1 ? " lead is" : " leads are") + " in your list");
     });
   }
 
@@ -15488,12 +15630,12 @@ function vgMigrateLegacy(f) {
       lines.push([l.ref, l.name, leadTypeLabel(l.type), (leadStatusCfg(l.status) || [0, l.status])[1], leadSourceLabel(l.source),
         l.phone, l.email, l.finMode ? ({ pagibig: "Pag-IBIG", bank: "Bank Loan", inhouse: "In-house", cash: "Cash" })[l.finMode] || l.finMode : "",
         l.propertyInterest, l.budget || l.askingPrice || l.rentBudget || 0, l.assignedTo, l.nextFollowUp,
-        new Date(l.createdAt).toISOString().slice(0, 10), l.status === "lost" ? leadLostLabel(l.lostReason) + (l.lostNote ? ": " + l.lostNote : "") : ""].map(q).join(","));
+        calendarDateKey(new Date(l.createdAt)), l.status === "lost" ? leadLostLabel(l.lostReason) + (l.lostNote ? ": " + l.lostNote : "") : ""].map(q).join(","));
     });
     const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "esrealty_leads_" + new Date().toISOString().slice(0, 10) + ".csv";
+    a.download = "esrealty_leads_" + dayToday() + ".csv";
     document.body.appendChild(a); a.click(); a.remove();
     toastHtml("Exported <b>" + rows.length + "</b> leads (CSV)", "ok");
   }
@@ -15727,7 +15869,7 @@ function vgMigrateLegacy(f) {
     return (state.compliance || []).filter(r => r.status !== "revoked" && complianceStatusOf(r).due);
   }
   function seedCompliance() {
-    const d = ms => new Date(Date.now() + ms * 86400000).toISOString().slice(0, 10);
+    const d = ms => calendarDateKey(new Date(Date.now() + ms * 86400000));
     return [
       { id: "cmp-seed-1", type: "broker_license", name: "PRC Real Estate Broker License", number: "L-000123", holder: "Broker Name", issuedAt: d(-800), expiresAt: d(38), status: "active", notes: "CPE hours current through renewal window." },
       { id: "cmp-seed-2", type: "entity_reg", name: "SEC Corporation Registration", number: "CS2019-012345", holder: "SEA ESTATES Brokerage", issuedAt: d(-2000), expiresAt: "", status: "active", notes: "Amended Corporate name filed 2025." },
@@ -15826,6 +15968,8 @@ function vgMigrateLegacy(f) {
     /* Editing one of the sample rows makes it a real record: give it its own id, so it cannot collide
      * with another account's copy of the same sample in the shared table. */
     if (/^cmp-seed-/.test(String(rec.id))) rec.id = "cmp-" + Date.now() + "-" + Math.floor(Math.random() * 99999);
+    const from = String(($("#cmp-issued") || { value: "" }).value || ""), until = String(($("#cmp-expires") || { value: "" }).value || "");
+    if (from && until && until < from) { fieldInErr("cmp-expires", "This is before the day it was given"); return; }
     rec.type = $("#cmp-type").value;
     rec.name = name;
     rec.number = String(($("#cmp-number") || { value: "" }).value || "").trim();
@@ -16214,8 +16358,8 @@ function vgMigrateLegacy(f) {
   function playbookUsesCloud() { return !!(SB && currentUser && currentUser.id && !currentUser.demo && currentUser.registrationStatus === "approved"); }
   function playbookWritable() { return !playbookUsesCloud() || cloudPlaybooksReady === "ok"; }
   async function seedStarterPlaybooks(btn) {
-    if (!playbookAllowed()) { toast("Super Admin access required", "err"); return; }
-    if (!PLAYBOOK_SEED_ITEMS.length) { toast("Starter playbooks unavailable", "err"); return; }
+    if (!playbookAllowed()) { toast("Only a Super Admin can open this", "err"); return; }
+    if (!PLAYBOOK_SEED_ITEMS.length) { toast("The starter scripts are not there yet", "err"); return; }
     if (btn) btn.disabled = true;
     try {
       let n = 0;
@@ -16242,7 +16386,7 @@ function vgMigrateLegacy(f) {
       if (/23514|check constraint/i.test(msg)) {
         toast(notReady("Saving the starter steps", "fix_playbook_constraints"), "err");
       } else {
-        toast("Could not load starter playbooks: " + esc(friendlyErr(error.message)), "err");
+        toast("The starter scripts could not be loaded: " + esc(friendlyErr(error.message)), "err");
       }
     }
   }
@@ -16335,7 +16479,7 @@ function vgMigrateLegacy(f) {
     }
     const { data, error } = result;
     if (error) throw error;
-    if (!data) throw new Error("This playbook was changed by another administrator. Refresh before saving again.");
+    if (!data) throw new Error("Someone else changed this script while you had it open. Reload the page, then make your change again.");
     return playbookFromRow(data);
   }
   async function deletePlaybookCloud(id) {
@@ -16360,12 +16504,12 @@ function vgMigrateLegacy(f) {
     }).sort((a, b) => a.sortOrder - b.sortOrder || String(b.updatedAt).localeCompare(String(a.updatedAt)));
   }
   function renderPlaybook() {
-    if (!playbookAllowed()) return '<div class="notice-banner">' + icon("shield", 15) + "<span><b>Super Admin access required.</b> Sales Playbook content is private.</span></div>";
+    if (!playbookAllowed()) return '<div class="notice-banner">' + icon("shield", 15) + "<span><b>Super Admin access required.</b> The sales scripts are private.</span></div>";
     const all = (state.salesPlaybooks || []).map(normalizePlaybook);
     const filtered = playbookFiltered();
     const f = playbookFilters();
     const migration = cloudPlaybooksReady === "missing" ? '<div class="notice-banner pb-migration">' + icon("shield", 15) + '<span>' + notReady("Steps to follow", "sales_playbooks") + '</span></div>' : "";
-    const loadError = cloudPlaybooksReady === "error" ? '<div class="notice-banner">Could not load Sales Playbooks. Refresh and try again.</div>' : "";
+    const loadError = cloudPlaybooksReady === "error" ? '<div class="notice-banner">The sales scripts could not be loaded. Refresh and try again.</div>' : "";
     const starters = PLAYBOOK_SEED_ITEMS.length > 0 && all.length === 0, write = playbookWritable(), P = clientsPaint();
     const rows = filtered.map(r => ({ id: r.id, title: r.title, stage: r.salesStage, type: r.propertyType, who: r.targetCustomer, status: r.status }));
     const picked = filtered.find(r => r.id === state.scriptPick) || null, rec = picked || (rows.length ? filtered.find(r => r.salesStage === rows[0].stage) : null);
@@ -16379,8 +16523,8 @@ function vgMigrateLegacy(f) {
           : P.empty("No scripts yet", starters ? "Start with 10 ready scripts for the Philippine market: what to say, answers to objections and follow-ups." : "Write the first one.", starters ? '<button type="button" class="btn btn-primary" data-pb-seed' + (write ? "" : " disabled") + ">Load the 10 scripts</button>" : "")) + "</div>";
   }
   function playbookEditor(id) {
-    if (!playbookAllowed()) { toast("Super Admin access required", "err"); return; }
-    if (!playbookWritable()) { toast(cloudPlaybooksReady === "missing" ? "Run supabase/archive/sales_playbooks.sql first" : "Playbooks are unavailable until the cloud data loads successfully", "err"); return; }
+    if (!playbookAllowed()) { toast("Only a Super Admin can open this", "err"); return; }
+    if (!playbookWritable()) { toast(cloudPlaybooksReady === "missing" ? "The office database does not have a place for scripts yet" : "The scripts are still loading. Try again in a moment", "err"); return; }
     let rec = id ? (state.salesPlaybooks || []).map(normalizePlaybook).find(x => x.id === id) : null;
     if (!rec) {
       rec = normalizePlaybook({ status: "draft", sortOrder: (state.salesPlaybooks || []).length });
@@ -16393,7 +16537,7 @@ function vgMigrateLegacy(f) {
     const ov = document.createElement("div");
     playbookReturnFocus = document.activeElement;
     ov.className = "modal-overlay"; ov.id = "pb-modal"; ov.setAttribute("data-pb-editing", rec.id || ""); ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-labelledby", "pb-modal-title");
-    ov.innerHTML = '<div class="modal-card modal-card-wide pb-modal-card"><div class="modal-head"><div><h3 id="pb-modal-title">' + (rec.id ? "Edit the script" : "New script") + '</h3><p class="dim tiny">Only the Super Admin sees the scripts.</p></div><button class="icon-btn" data-pb-cancel title="Close" aria-label="Close playbook editor">&times;</button></div><div class="modal-body pb-modal-body"><div class="grid grid-2"><label class="field"><span>Title *</span><input class="input" id="pb-title" maxlength="200" value="' + esc(rec.title) + '" placeholder="Investor discovery call"></label><label class="field"><span>Status</span><select class="input" id="pb-status"><option value="draft"' + (rec.status === "draft" ? " selected" : "") + '>Draft</option><option value="active"' + (rec.status === "active" ? " selected" : "") + '>Active</option><option value="archived"' + (rec.status === "archived" ? " selected" : "") + '>Archived</option></select></label><label class="field"><span>Category</span><select class="input" id="pb-category">' + playbookOptionList(PLAYBOOK_CATEGORIES, rec.category) + '</select></label><label class="field"><span>Sales stage</span><select class="input" id="pb-stage">' + playbookOptionList(PLAYBOOK_STAGES, rec.salesStage) + '</select></label><label class="field"><span>Property type</span><select class="input" id="pb-property-type">' + playbookOptionList(PLAYBOOK_TYPES, rec.propertyType) + '</select></label><label class="field"><span>Target customer</span><input class="input" id="pb-target-customer" maxlength="200" value="' + esc(rec.targetCustomer) + '" placeholder="First-time investor"></label></div><label class="field"><span>Summary</span><textarea class="input" id="pb-summary" rows="2" maxlength="2000" placeholder="Short internal description">' + esc(rec.summary) + '</textarea></label><div class="pb-editor-sections">' + textareas + '</div><p class="dim tiny pb-draft-note">New playbook drafts are recovered during this browser session.</p></div><div class="modal-foot"><button class="btn btn-ghost" data-pb-cancel>Cancel</button><button class="btn btn-primary" data-pb-save>' + icon("check", 15) + " Save</button></div></div>";
+    ov.innerHTML = '<div class="modal-card modal-card-wide pb-modal-card"><div class="modal-head"><div><h3 id="pb-modal-title">' + (rec.id ? "Edit the script" : "New script") + '</h3><p class="dim tiny">Only the Super Admin sees the scripts.</p></div><button class="icon-btn" data-pb-cancel title="Close" aria-label="Close playbook editor">&times;</button></div><div class="modal-body pb-modal-body"><div class="grid grid-2"><label class="field"><span>Title *</span><input class="input" id="pb-title" maxlength="200" value="' + esc(rec.title) + '" placeholder="Investor discovery call"></label><label class="field"><span>Status</span><select class="input" id="pb-status"><option value="draft"' + (rec.status === "draft" ? " selected" : "") + '>Draft</option><option value="active"' + (rec.status === "active" ? " selected" : "") + '>Active</option><option value="archived"' + (rec.status === "archived" ? " selected" : "") + '>Archived</option></select></label><label class="field"><span>Category</span><select class="input" id="pb-category">' + playbookOptionList(PLAYBOOK_CATEGORIES, rec.category) + '</select></label><label class="field"><span>Sales stage</span><select class="input" id="pb-stage">' + playbookOptionList(PLAYBOOK_STAGES, rec.salesStage) + '</select></label><label class="field"><span>Property type</span><select class="input" id="pb-property-type">' + playbookOptionList(PLAYBOOK_TYPES, rec.propertyType) + '</select></label><label class="field"><span>Target customer</span><input class="input" id="pb-target-customer" maxlength="200" value="' + esc(rec.targetCustomer) + '" placeholder="First-time investor"></label></div><label class="field"><span>Summary</span><textarea class="input" id="pb-summary" rows="2" maxlength="2000" placeholder="Short internal description">' + esc(rec.summary) + '</textarea></label><div class="pb-editor-sections">' + textareas + '</div><p class="dim tiny pb-draft-note">What you type is kept if you close this by mistake.</p></div><div class="modal-foot"><button class="btn btn-ghost" data-pb-cancel>Cancel</button><button class="btn btn-primary" data-pb-save>' + icon("check", 15) + " Save</button></div></div>";
     document.body.appendChild(ov);
     if (!id) ov.addEventListener("input", () => {
       clearTimeout(playbookSearchTimer);
@@ -16414,7 +16558,7 @@ function vgMigrateLegacy(f) {
   }
   function closePlaybookModal() { const modal = document.getElementById("pb-modal"); if (modal) modal.remove(); if (playbookReturnFocus && playbookReturnFocus.isConnected) playbookReturnFocus.focus(); playbookReturnFocus = null; }
   async function savePlaybookFromModal(button) {
-    if (!playbookAllowed()) { toast("Super Admin access required", "err"); return; }
+    if (!playbookAllowed()) { toast("Only a Super Admin can open this", "err"); return; }
     const modal = document.getElementById("pb-modal");
     const id = modal ? modal.getAttribute("data-pb-editing") : "";
     const existing = id ? (state.salesPlaybooks || []).map(normalizePlaybook).find(x => x.id === id) : null;
@@ -16430,16 +16574,16 @@ function vgMigrateLegacy(f) {
       if (index >= 0) state.salesPlaybooks[index] = rec; else state.salesPlaybooks.push(rec);
       if (!playbookUsesCloud()) save();
       sessionStorage.removeItem("esrealty_playbook_new_draft");
-      closePlaybookModal(); render(); toast(isNew ? "Sales playbook created" : "Sales playbook updated");
+      closePlaybookModal(); render(); toast(isNew ? "Script added" : "Script saved");
     } catch (error) {
-      if (playbookMissingSchema(error)) { cloudPlaybooksReady = "missing"; toast("Run supabase/archive/sales_playbooks.sql before saving", "err"); }
-      else if (playbookPermissionError(error)) { toast("The server rejected this save: your session does not pass the Super Admin check. Sign out, sign back in, and confirm this account is an approved Super Admin in Users & Access.", "err"); }
-      else toast("Could not save playbook: " + esc(friendlyErr(error.message)), "err");
+      if (playbookMissingSchema(error)) { cloudPlaybooksReady = "missing"; toast("Not saved. The office database does not have a place for scripts yet.", "err"); }
+      else if (playbookPermissionError(error)) { toast("Not saved. Sign out and in again, then try once more.", "err"); }
+      else toast("The script was not saved: " + esc(friendlyErr(error.message)), "err");
       if (button) button.disabled = false;
     }
   }
   async function updatePlaybookRecord(rec, message) {
-    if (!playbookAllowed()) { toast("Super Admin access required", "err"); return; }
+    if (!playbookAllowed()) { toast("Only a Super Admin can open this", "err"); return; }
     try {
       const expectedUpdatedAt = rec.updatedAt;
       const saved = normalizePlaybook(await persistPlaybook(rec, false, expectedUpdatedAt));
@@ -16447,7 +16591,7 @@ function vgMigrateLegacy(f) {
       if (index >= 0) state.salesPlaybooks[index] = saved;
       if (!playbookUsesCloud()) save();
       render(); if (message) toast(message);
-    } catch (error) { toast("Could not update playbook: " + esc(friendlyErr(error.message)), "err"); }
+    } catch (error) { toast("The script was not saved: " + esc(friendlyErr(error.message)), "err"); }
   }
   async function duplicatePlaybook(id) {
     const source = (state.salesPlaybooks || []).map(normalizePlaybook).find(x => x.id === id);
@@ -16455,16 +16599,16 @@ function vgMigrateLegacy(f) {
     let copy = normalizePlaybook(Object.assign({}, source, { id: "", title: source.title + " (Copy)", status: "draft", sortOrder: state.salesPlaybooks.length, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }));
     if (!playbookUsesCloud()) copy.id = window.crypto && crypto.randomUUID ? crypto.randomUUID() : "pb-" + Date.now();
     try {
-      copy = normalizePlaybook(await persistPlaybook(copy, true)); state.salesPlaybooks.push(copy); if (!playbookUsesCloud()) save(); render(); toast("Playbook duplicated as a draft");
-    } catch (error) { toast("Could not duplicate playbook: " + esc(friendlyErr(error.message)), "err"); }
+      copy = normalizePlaybook(await persistPlaybook(copy, true)); state.salesPlaybooks.push(copy); if (!playbookUsesCloud()) save(); render(); toast("A copy is saved as a draft");
+    } catch (error) { toast("The script was not copied: " + esc(friendlyErr(error.message)), "err"); }
   }
   async function removePlaybook(id) {
-    if (!playbookAllowed()) { toast("Super Admin access required", "err"); return; }
+    if (!playbookAllowed()) { toast("Only a Super Admin can open this", "err"); return; }
     const rec = (state.salesPlaybooks || []).find(x => x.id === id);
     if (!rec) return;
-    if (!(await confirmModal({ title: "Delete playbook", message: 'Permanently delete "' + rec.title + '"?', danger: true, confirmLabel: "Delete", typeToConfirm: "DELETE" }))) return;
-    try { await deletePlaybookCloud(id); state.salesPlaybooks = state.salesPlaybooks.filter(x => x.id !== id); if (!playbookUsesCloud()) save(); render(); toast("Playbook deleted", "err"); }
-    catch (error) { toast("Could not delete playbook: " + esc(friendlyErr(error.message)), "err"); }
+    if (!(await confirmModal({ title: "Delete this script?", message: '"' + rec.title + '" is deleted for good. To only hide it, set it to Archived instead.', cancelLabel: "Keep it", danger: true, confirmLabel: "Delete", typeToConfirm: "DELETE" }))) return;
+    try { await deletePlaybookCloud(id); state.salesPlaybooks = state.salesPlaybooks.filter(x => x.id !== id); if (!playbookUsesCloud()) save(); render(); toast("The script is deleted"); }
+    catch (error) { toast("The script was not deleted: " + esc(friendlyErr(error.message)), "err"); }
   }
   async function movePlaybook(id, direction) {
     if (!playbookAllowed()) return;
@@ -16479,10 +16623,10 @@ function vgMigrateLegacy(f) {
         if (error) throw error;
       }
       state.salesPlaybooks = ordered; if (!playbookUsesCloud()) save(); render();
-    } catch (error) { toast("Could not reorder playbooks: " + esc(friendlyErr(error.message)), "err"); }
+    } catch (error) { toast("The order was not saved: " + esc(friendlyErr(error.message)), "err"); }
   }
   function bindPlaybook() {
-    if (!playbookAllowed()) { if (state.view === "playbook") { state.view = firstAllowedView(); render(); toast("Super Admin access required", "err"); } return; }
+    if (!playbookAllowed()) { if (state.view === "playbook") { state.view = firstAllowedView(); render(); toast("Only a Super Admin can open this", "err"); } return; }
     if (cloudPlaybooksReady === null) loadCloudPlaybooks().then(() => { if (state.view === "playbook") render(); });
     const bindFilter = (id, key, eventName) => { const element = document.getElementById(id); if (!element) return; element.addEventListener(eventName || "change", () => { playbookFilters()[key] = element.value; save(); render(); }); };
     bindFilter("pb-filter-stage", "stage"); bindFilter("pb-filter-category", "category"); bindFilter("pb-filter-property", "propertyType"); bindFilter("pb-filter-status", "status");
@@ -16586,7 +16730,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     if (!state.portfolioSelectedConstructionId) state.portfolioSelectedConstructionId = "";
     // seed a default cash-on-hand for demo/investor
     if (!state.portfolioAccounts.length && mayHaveSamples()) {
-      state.portfolioAccounts.push({ id: "acc-cash-" + Date.now(), label: "Cash on Hand", bank_name: "", account_type: "cash", opening_balance: 2500000, as_of: new Date().toISOString().slice(0,10), currency: "PHP", created_at: new Date().toISOString() });
+      state.portfolioAccounts.push({ id: "acc-cash-" + Date.now(), label: "Cash on Hand", bank_name: "", account_type: "cash", opening_balance: 2500000, as_of: dayToday(), currency: "PHP", created_at: new Date().toISOString() });
     }
   }
   function ensureDeals() {
@@ -16647,7 +16791,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const empty = ["properties", "units", "owners", "tenants", "leases", "payments", "maintenance", "expenses", "documents"];
     empty.forEach(k => { if (!Array.isArray(state.pms[k])) state.pms[k] = []; });
     const today = new Date();
-    const d = n => new Date(today.getTime() - n * 86400000).toISOString().slice(0, 10);
+    const d = n => calendarDateKey(new Date(today.getTime() - n * 86400000));
     if (!state.pms.tenants.length) {
       state.pms.tenants.unshift({
         id: "t-seed-1",
@@ -16848,7 +16992,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const staff = u.role === "broker" || u.role === "agent", v = licenceChecks[u.id], has = Object.prototype.hasOwnProperty.call(u, "last_sign_in_at");
     const seen = u.last_sign_in_at ? new Date(u.last_sign_in_at) : null, days = seen && !isNaN(seen) ? Math.floor((Date.now() - seen.getTime()) / 86400000) : null;
     return { id: u.id, status: u.registration_status, name: u.full_name || u.email || "", role: u.role, wantRole: u.requested_role, want: u.requested_role ? roleLabel(u.requested_role) : "",
-      licence: !roleIs("super-admin") || !staff ? "" : !v ? "none" : String(v.valid_until) < new Date().toISOString().slice(0, 10) ? "late" : "ok", until: v ? pmsShortDay(v.valid_until) : "",
+      licence: !roleIs("super-admin") || !staff ? "" : !v ? "none" : String(v.valid_until) < dayToday() ? "late" : "ok", until: v ? pmsShortDay(v.valid_until) : "",
       never: has && days == null, days: has ? days : null };
   }
   function peopleRows() {
@@ -17097,7 +17241,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         data = r.data;
       }
       const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
-      const a = document.createElement("a"); a.href = url; a.download = "personal-data-" + new Date().toISOString().slice(0, 10) + ".json";
+      const a = document.createElement("a"); a.href = url; a.download = "personal-data-" + dayToday() + ".json";
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
       toast("Downloaded. Send it to the person through a channel you trust.");
     } catch (e) { toast("Could not export: " + esc(friendlyErr(String((e && e.message) || e))), "err"); }
@@ -17387,7 +17531,9 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     remoteProfilesLoading = false;
   }
   async function setCloudProfileAccess(id, status) {
-    const role = $('[data-cloud-role="' + id + '"]');
+    const role = $('[data-cloud-role="' + id + '"]'), who = remoteProfiles.find(x => x.id === id) || {}, was = who.registration_status, called = who.full_name || who.email || "This person";
+    if (status === "rejected" && was === "approved" && !(await confirmModal({ title: "Take away access?", message: called + " can no longer sign in. Their records stay, and you can let them back in later.", danger: true, confirmLabel: "Take away access", cancelLabel: "Keep access" }))) return;
+    const said = status !== "approved" ? called + (was === "approved" ? " can no longer sign in" : " was turned away") : was === "approved" ? "Saved" : called + " can sign in now";
     if (currentUser.demo) {
       const p = remoteProfiles.find(x => x.id === id);
       if (p) { p.role = role ? role.value : "buyer"; p.registration_status = status; }
@@ -17395,18 +17541,18 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       if (owner) { owner.accountStatus = status; owner.updatedAt = Date.now(); save(); }
       const tenant = (pms().tenants || []).find(t => String(t.authUserId || "") === String(id));
       if (tenant) { tenant.accountStatus = status; tenant.updatedAt = Date.now(); save(); }
-      toast(status === "approved" ? "Registration approved" : "Registration rejected");
+      toast(esc(said));
       render();
       return;
     }
     const { error } = await SB.rpc("admin_set_profile_access", { target_id: id, next_role: role ? role.value : "buyer", next_status: status });
-    if (error) { toast("Registration update failed: " + esc(friendlyErr(error.message)), "err"); return; }
+    if (error) { toast("Not saved: " + esc(friendlyErr(error.message)), "err"); return; }
     remoteProfilesLoaded = false;
     const owner = (pms().owners || []).find(o => String(o.authUserId || "") === String(id));
     if (owner) { owner.accountStatus = status; owner.updatedAt = Date.now(); save(); }
     const tenant = (pms().tenants || []).find(t => String(t.authUserId || "") === String(id));
     if (tenant) { tenant.accountStatus = status; tenant.updatedAt = Date.now(); save(); }
-    toast(status === "approved" ? "Registration approved" : "Registration rejected");
+    toast(esc(said));
     loadCloudProfiles(true);
   }
   async function setCloudBroker(id, brokerId) {
@@ -17533,7 +17679,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       loadPasswordResets(true);
     }
   }
-  const OWNED_LABELS = { leads: "leads", listings: "listings", deals: "deals", ledger_entries: "ledger entries", ledger_accounts: "ledger accounts", construction_projects: "construction projects", cobroke: "co-broke agreements", compliance: "compliance records", ads: "ads", agents: "supervised agents" };
+  const OWNED_LABELS = { leads: "leads", listings: "listings", deals: "sales", rentals: "rental records", ledger_entries: "cash book entries", ledger_accounts: "cash accounts", construction_projects: "construction projects", cobroke: "shared deals", compliance: "licences and permits", ads: "ads", agents: "linked agents" };
   async function handOverBeforeDelete(id, name) {
     let owned;
     try {
@@ -17549,7 +17695,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     }
     const parts = Object.keys(OWNED_LABELS).filter(k => Number(owned[k]) > 0).map(k => owned[k] + " " + OWNED_LABELS[k]);
     if (!parts.length) return true;
-    const pool = remoteProfiles.filter(x => x.id !== id && x.registration_status === "approved" && ["super-admin", "broker", "agent"].indexOf(x.role) >= 0)
+    const pool = remoteProfiles.filter(x => x.id !== id && x.registration_status === "approved" && (Number(owned.rentals) > 0 ? ["super-admin", "broker"] : ["super-admin", "broker", "agent"]).indexOf(x.role) >= 0) // an agent cannot keep a rental book
       .sort((a, b) => String(a.full_name || a.email).localeCompare(String(b.full_name || b.email)));
     if (!pool.length) { toast("There is no approved staff account to give " + name + "'s records to", "err"); return false; }
     return new Promise(resolve => {
@@ -17560,7 +17706,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         '<div class="modal-body"><p>' + esc(name) + " still has " + esc(parts.join(", ")) + ". Deleting the account would delete them too. Give them to someone first.</p>" +
         '<div class="field mt-8"><label for="ho-to">Give everything to</label><select class="input" id="ho-to">' +
         pool.map(x => '<option value="' + esc(x.id) + '">' + esc((x.full_name || x.email) + " (" + roleLabel(x.role) + ")") + "</option>").join("") + "</select></div>" +
-        '<p class="dim tiny mt-8">Their property management book moves to a broker you choose (or to the company book for a Super Admin). The handover is written to the change log.</p></div>' +
+        '<p class="dim tiny mt-8">Their rentals go to the broker you choose, or to the company when you choose a Super Admin. The change log keeps a note of it.</p></div>' +
         '<div class="modal-foot"><button class="btn btn-ghost" data-ho-cancel>Cancel</button><button class="btn btn-primary" id="ho-ok">Hand over</button></div></div>';
       document.body.appendChild(ov);
       const done = v => { ov.remove(); resolve(v); };
@@ -17592,7 +17738,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     if (p && p.registration_status !== "rejected") { toast("Only rejected accounts can be deleted", "err"); return; }
     // A5: their leads, listings, deals and ledger would be deleted with the account. Hand them over first.
     if (!currentUser.demo && !(await handOverBeforeDelete(id, name))) return;
-    if (!(await confirmModal({ title: "Delete account", message: "Delete the account for " + name + "? This permanently removes the user, their profile, and their access. This cannot be undone.", danger: true, confirmLabel: "Delete", typeToConfirm: "DELETE" }))) return;
+    if (!(await confirmModal({ title: "Delete the account of " + name + "?", message: "Their sign-in, their profile, their own page, their settings and everything you did not hand over are gone for good.", danger: true, confirmLabel: "Delete it", cancelLabel: "Keep it", typeToConfirm: "DELETE" }))) return;
     if (currentUser.demo) {
       remoteProfiles = remoteProfiles.filter(x => x.id !== id);
       removeLinkedPmsOwner(id);
@@ -17668,8 +17814,10 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
           const town = ($("#rt-town") || {}).value || "";
           if (!town) { fieldInErr("rt-town", "Choose a town first"); return; }
           const ids = $$("[data-rt-town-person]").filter(c => c.checked).map(c => c.value);
+          const had = !!routingTowns[town], picked = $("#rt-town"), called = picked && picked.selectedOptions && picked.selectedOptions[0] ? picked.selectedOptions[0].textContent : town;
+          if (!ids.length && !had) { toast("Tick who gets the leads of " + esc(called), "err"); return; }
           if (ids.length) routingTowns[town] = ids; else delete routingTowns[town];
-          render({ keepScroll: true }); toast(ids.length ? "Town rule set. Save lead routing to keep it." : "Town rule removed. Save lead routing to keep it.");
+          render({ keepScroll: true }); toast(esc(called) + (ids.length ? " is set" : " goes back to everybody") + ". Press Save lead sharing to keep it.");
           return;
         }
         const rvMod = e.target.closest("[data-review-moderate]");
@@ -17678,7 +17826,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         if (e.target.closest("[data-routing-retry]")) { routingError = ""; routingLoaded = false; render(); return; }
         if (e.target.closest("[data-audit-retry]")) { auditError = ""; auditLoaded = false; render(); return; }
         if (e.target.closest("[data-audit-csv]")) {
-          if (AUDIT && auditRows.length) { download("change-log-" + new Date().toISOString().slice(0, 10) + ".csv", "data:text/csv;charset=utf-8," + encodeURIComponent(AUDIT.toCsv(auditRows, auditCtx()))); toast("Change log downloaded (CSV)"); }
+          if (AUDIT && auditRows.length) { download("change-log-" + dayToday() + ".csv", "data:text/csv;charset=utf-8," + encodeURIComponent(AUDIT.toCsv(auditRows, auditCtx()))); toast("Change log downloaded (CSV)"); }
           return;
         }
         const cun = e.target.closest("[data-cloud-user-new]");
@@ -17804,7 +17952,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
           ok++;
         } catch (e2) {}
       }
-      if (ok > 0) { save(); toast("Moved " + ok + " document" + (ok === 1 ? "" : "s") + " to cloud storage"); render(); }
+      if (ok > 0) { save(); toast("Moved " + ok + " file" + (ok === 1 ? "" : "s") + " online"); render(); }
     } catch (e) {}
   }
   function vaultDocs(ownerType, ownerId) {
@@ -17826,10 +17974,10 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     closeVault();
     const docs = vaultDocs(ownerType, ownerId);
     const catOpts = vaultCategories(ownerType).map(c => '<option value="' + esc(c) + '">' + esc(c) + "</option>").join("");
-    const maxLabel = currentUser && currentUser.demo ? "800 KB" : "2 MB";
+    const maxLabel = currentUser && currentUser.demo ? "800 KB" : "3 MB";
     const body =
       '<div class="notice-banner">' + icon("shield", 14) + ' <span>Handle personal and transaction records according to the Data Privacy Act of 2012 (RA 10173). Upload only files required for this transaction.</span></div>' +
-      '<div class="vault-upload"><label class="vault-drop" for="vl-file">' + icon("upload", 22) + '<span><b id="vl-file-name">Choose a document</b><small>PDF, JPG, PNG, DOC or DOCX · maximum ' + maxLabel + '</small></span><input type="file" id="vl-file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"></label>' +
+      '<div class="vault-upload"><label class="vault-drop" for="vl-file">' + icon("upload", 22) + '<span><b id="vl-file-name">Choose a document</b><small>PDF, JPG, PNG, DOC or DOCX · up to ' + maxLabel + ', phone photos are made smaller</small></span><input type="file" id="vl-file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"></label>' +
       '<div class="vault-upload-controls"><div class="field"><label>Document category</label><select class="input" id="vl-cat">' + catOpts + '</select></div><button class="btn btn-primary" data-vault-save>' + icon("upload", 15) + ' Upload Document</button></div></div>' +
       '<div class="vault-list-head"><div><h3>Uploaded documents</h3><span class="dim tiny" id="vl-count">' + docs.length + ' file' + (docs.length === 1 ? "" : "s") + '</span></div></div><div id="vl-docs" class="vault-list">' + vaultListHTML(ownerType, ownerId) + "</div>";
     const ov = document.createElement("div");
@@ -17861,16 +18009,21 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const count = $("#vl-count");
     if (count) count.textContent = docs.length + " file" + (docs.length === 1 ? "" : "s");
   }
-  function vaultSaveDoc() {
+  async function vaultSaveDoc() {
     const catEl = $("#vl-cat");
     const fileEl = $("#vl-file");
     const ov = $("#vl-modal");
     if (!fileEl || !fileEl.files || !fileEl.files.length) { fieldInErr("vl-file", "Choose a file first"); return; }
-    const file = fileEl.files[0];
+    let file = fileEl.files[0];
     const allowed = /\.(pdf|jpe?g|png|docx?)$/i.test(file.name || "");
-    if (!allowed) { toast("Use a PDF, JPG, PNG, DOC or DOCX file", "err"); return; }
-    const maxBytes = currentUser && currentUser.demo ? 800000 : 2000000;
-    if (file.size > maxBytes) { toast("File is too large (maximum " + (maxBytes < 1000000 ? "800 KB" : "2 MB") + ")", "err"); return; }
+    if (!allowed) { fieldInErr("vl-file", "Use a PDF, JPG, PNG, DOC or DOCX file"); return; }
+    const maxBytes = currentUser && currentUser.demo ? 800000 : 3000000; // the bucket takes 3 MB
+    // A photo of a paper from a phone is often 4 to 8 MB: make it smaller, still sharp enough to read.
+    if (/^image\//.test(file.type || "") && file.size > 1000000) {
+      const small = await lsOptimizeImage(file, 2000);
+      if (small.blob !== file) file = new File([small.blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
+    }
+    if (file.size > maxBytes) { fieldInErr("vl-file", "This file is too large. The most is " + (maxBytes < 1000000 ? "800 KB" : "3 MB") + "."); return; }
     const saveButton = $("[data-vault-save]");
     if (saveButton) { saveButton.disabled = true; saveButton.textContent = "Uploading..."; }
     const finishUpload = (rec) => {
@@ -17884,7 +18037,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       save(); render(); vaultRefresh(rec.ownerType, rec.ownerId);
       fileEl.value = ""; vaultFileSelected(fileEl);
       if (saveButton) { saveButton.disabled = false; saveButton.innerHTML = icon("upload", 15) + " Upload Document"; }
-      toast("Document uploaded" + (rec.storagePath ? " (cloud)" : " (this browser)"));
+      toast("The file is saved");
     };
     const failUpload = (msg) => {
       if (saveButton) { saveButton.disabled = false; saveButton.innerHTML = icon("upload", 15) + " Upload Document"; }
@@ -17970,7 +18123,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     document.body.appendChild(ov);
     ov.addEventListener("click", e => { if (e.target === ov) closeVisitModal(); });
     const dt = $("#vs-date");
-    if (dt) { const nd = new Date(Date.now() + 2 * 86400000); dt.value = nd.toISOString().slice(0, 10); }
+    if (dt) { const nd = new Date(Date.now() + 2 * 86400000); dt.value = calendarDateKey(nd); }
     const tm = $("#vs-time");
     if (tm) tm.value = "10:00";
   }
@@ -17980,6 +18133,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const $v = id => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
     const date = $v("vs-date"), time = $v("vs-time");
     if (!date || !time) { fieldInErr(date ? "vs-time" : "vs-date", date ? "Choose the time" : "Choose the date"); return; }
+    if (date < dayToday()) { fieldInErr("vs-date", "That day has passed. Choose today or a later day."); return; }
     const rec = { id: "visit-" + Date.now(), leadId: ov ? ov.getAttribute("data-lead-id") : "", date: date, time: time, location: $v("vs-loc"), remind: $v("vs-remind"), notes: $v("vs-notes"), status: "scheduled", createdAt: new Date().toISOString() };
     if (!state.siteVisits) state.siteVisits = [];
     state.siteVisits.push(rec);
@@ -17995,7 +18149,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     closeVisitModal();
     save(); render();
     syncLead(l);
-    toast("Site viewing scheduled");
+    toast("The viewing is booked");
   }
   function visitSetStatus(id, status) {
     const v = (state.siteVisits || []).find(x => x.id === id);
@@ -18161,6 +18315,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   ];
   const TX_STAGE_ORDER = ["reservation", "cts", "doas", "done"];
   function txStageCfg(s) { return TX_STAGES.find(x => x.value === s) || TX_STAGES[0]; }
+  function txStageName(t) { return t.dealKind === "rental" ? RECORDS.stepName(t.stage, true) : txStageCfg(t.stage).label; }
   function txDocChecklist() {
     return [
       { k: "id", label: "Valid government-issued ID (buyer & seller)" },
@@ -18180,7 +18335,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   const TX_REQUIRED_FOR_CLOSING = ["id", "tin", "title", "taxdec", "authority"];
   const TX_CLOSING_STAGES = ["doas", "done"];
   function txClosingMissing(t, nextStage) {
-    if (TX_CLOSING_STAGES.indexOf(nextStage) < 0) return [];
+    if (TX_CLOSING_STAGES.indexOf(nextStage) < 0 || t && t.dealKind === "rental") return []; // a lease moves no title
     if (TX_CLOSING_STAGES.indexOf(t && t.stage) >= 0) return []; // already there: not a new step
     const done = (t && t.checklist) || [];
     return txDocChecklist().filter(i => TX_REQUIRED_FOR_CLOSING.indexOf(i.k) >= 0 && done.indexOf(i.k) < 0).map(i => i.label);
@@ -18233,8 +18388,8 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const d = state.deals && state.deals.length ? state.deals[0] : null;
     const base = d ? { price: C.num(d.data.purchase.price, 4500000), title: (d.data.property.name || "Sample Deal") + " — sale" } : { price: 4500000, title: "Sample residential lot — sale" };
     return [
-      mk(Object.assign({ stage: "cts", reservationFee: 25000, reservationDate: new Date(Date.now() - 45 * 86400000).toISOString().slice(0, 10), ctsDate: new Date(Date.now() - 20 * 86400000).toISOString().slice(0, 10), buyerName: "Maria Santos", sellerName: "Liza Mendoza", agentName: "Anna Dela Cruz", checklist: ["id", "tin", "income"] }, base), 1),
-      mk({ stage: "reservation", title: "One Orchard 1BR Condo (Pre-Selling) — reservation", price: 7200000, reservationFee: 50000, reservationDate: new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10), buyerName: "Ramon Garcia", sellerName: "Rockwell Land (developer)", agentName: "Joshua Reyes", listingId: "lst-seed-2", checklist: ["id", "spa", "bank"] }, 2)
+      mk(Object.assign({ stage: "cts", reservationFee: 25000, reservationDate: calendarDateKey(new Date(Date.now() - 45 * 86400000)), ctsDate: calendarDateKey(new Date(Date.now() - 20 * 86400000)), buyerName: "Maria Santos", sellerName: "Liza Mendoza", agentName: "Anna Dela Cruz", checklist: ["id", "tin", "income"] }, base), 1),
+      mk({ stage: "reservation", title: "One Orchard 1BR Condo (Pre-Selling) — reservation", price: 7200000, reservationFee: 50000, reservationDate: calendarDateKey(new Date(Date.now() - 10 * 86400000)), buyerName: "Ramon Garcia", sellerName: "Rockwell Land (developer)", agentName: "Joshua Reyes", listingId: "lst-seed-2", checklist: ["id", "spa", "bank"] }, 2)
     ];
   }
   function txCanManage() { return can("transactions.manage") && !roleIs("agent"); }
@@ -18246,7 +18401,12 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     if (roleIs("agent")) return all.filter(t => (currentUser.brokerId && t.brokerId === currentUser.brokerId) || t.buyerAgentId === currentUser.id || t.sellerAgentId === currentUser.id);
     return [];
   }
-  function txRef() { return "TX-" + String(transactionScope().length + 1).padStart(4, "0"); }
+  function txRef() { return nextRef("TX", transactionScope()); }
+  /* One more than the highest number in use. Counting the list gave two records the same number after a delete. */
+  function nextRef(kind, list) {
+    const top = (list || []).reduce((m, r) => { const n = new RegExp("^" + kind + "-(\\d+)$").exec(String((r && r.ref) || "")); return n ? Math.max(m, Number(n[1])) : m; }, 0);
+    return kind + "-" + String(top + 1).padStart(4, "0");
+  }
   function txLinkedTitle(t) {
     if (!t || !t.listingId) return "";
     const l = (state.listings || []).find(x => x.id === t.listingId);
@@ -18305,8 +18465,8 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   }
   let salePicking = false;
   function saleRowOf(t) {
-    const r = { id: t.id, stage: t.stage || "reservation", papers: txClosingMissing(t, "doas"), paid: !!t.feePaid, voided: !!t.voided };
-    return Object.assign(r, { title: t.title || "No name yet", side: C.money(t.price), sub: t.buyerName || "No buyer written yet", flag: RECORDS.saleFlag(r) });
+    const r = { id: t.id, stage: t.stage || "reservation", papers: txClosingMissing(t, "doas"), paid: !!t.feePaid, voided: !!t.voided, noPrice: !(C.num(t.price, 0) > 0), rent: t.dealKind === "rental" };
+    return Object.assign(r, { title: t.title || "No name yet", side: C.money(t.price), sub: t.buyerName || (r.rent ? "No tenant written yet" : "No buyer written yet"), flag: RECORDS.saleFlag(r) });
   }
   function txResultsHTML() {
     const all = transactionScope().slice().sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))), rows = all.map(saleRowOf);
@@ -18338,34 +18498,34 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   function txRow(k, v) { return "<tr><td>" + k + "</td><td>" + (v === "" || v === null ? "—" : v) + "</td></tr>"; }
   /* One sale: where it stands, the next step with its button, the papers, the people and the money. */
   function saleItemHTML(t) {
-    const P = clientsPaint(), R = recordsPaint(), can = txCanManage(), id = esc(t.id), row = saleRowOf(t), next = RECORDS.saleNext(row), c = txCompute(t), est = txCostEstimator(t);
+    const P = clientsPaint(), R = recordsPaint(), can = txCanManage(), id = esc(t.id), row = saleRowOf(t), next = RECORDS.saleNext(row), c = txCompute(t), est = txCostEstimator(t), rent = row.rent;
     const papers = txDocChecklist(), have = t.checklist || [], files = vaultDocs("tx", t.id), l = t.listingId ? (state.listings || []).find(x => x.id === t.listingId) : null;
     const fold = (key, title, html, on) => P.fold(title, html, key in leadFolds ? leadFolds[key] : !!on, 'data-fold="' + key + '"');
     const tick = x => '<label class="office-paper"><input type="checkbox" data-tx-chk="' + id + '" data-chk-key="' + esc(x.k) + '"' + (have.indexOf(x.k) >= 0 ? " checked" : "") + (can ? "" : " disabled") + "><span>" + esc(x.label) + "</span></label>";
     const must = papers.filter(x => TX_REQUIRED_FOR_CLOSING.indexOf(x.k) >= 0), day = v => v ? esc(officeWhen(String(v).slice(0, 10) + "T00:00:00") || v) : "";
-    const act = { advance: "data-tx-advance", paid: "data-tx-fee", restore: "data-tx-restore" }[next.act];
+    const act = { advance: "data-tx-advance", paid: "data-tx-fee", restore: "data-tx-restore", edit: "data-tx-edit" }[next.act];
     let html = '<button type="button" class="btn btn-ghost office-back" data-tx-back>' + icon("back", 16) + " Back to sales</button>" +
-      '<div class="office-item-head"><div><h2>' + esc(t.title || "No name yet") + "</h2><p>" + esc(C.money(c.price) + (t.buyerName ? ", for " + t.buyerName : "")) + "</p></div></div>" +
+      '<div class="office-item-head"><div><h2>' + esc(t.title || "No name yet") + "</h2><p>" + esc(C.money(c.price) + (rent ? " a month" : "") + (t.buyerName ? ", for " + t.buyerName : "")) + "</p></div></div>" +
       '<div class="office-tags">' + (t.ref ? "<span>" + esc(t.ref) + "</span>" : "") + (t.agentName ? "<span>With " + esc(t.agentName) + "</span>" : "") + (t.dealKind === "rental" ? "<span>Rental</span>" : "") + (t.feePaid ? '<span class="office-done">' + icon("check", 16) + " Commission is in</span>" : "") + "</div>" +
-      (t.voided ? "" : R.steps(RECORDS.STEPS.map(x => x[1]), t.stage === "done" ? RECORDS.STEPS.length : RECORDS.stepAt(t.stage)));
-    if (t.voided) next.text = "Cancelled" + (t.voidedAt ? " on " + officeWhen(t.voidedAt) : "") + (t.voidedBy ? " by " + t.voidedBy : "") + ". " + next.text;
+      (t.voided ? "" : R.steps(RECORDS.STEPS.map(x => RECORDS.stepName(x[0], rent)), t.stage === "done" ? RECORDS.STEPS.length : RECORDS.stepAt(t.stage)));
+    if (t.voided) next.text = "Cancelled" + (t.voidedAt ? " " + officeWhen(t.voidedAt).replace(/^(Today|Yesterday)/, w => w.toLowerCase()).replace(/^(?=[A-Z0-9])/, "on ") : "") + (t.voidedBy ? " by " + t.voidedBy : "") + ". " + next.text;
     html += R.next(next, can && next.act ? '<button type="button" class="btn btn-primary" ' + act + '="' + id + '">' + esc(next.label) + "</button>" : "",
       next.papers ? '<div class="office-papers">' + must.filter(x => have.indexOf(x.k) < 0).map(tick).join("") + "</div>" : "");
     html += fold("sale-people", "The people and the dates", P.facts([
-      ["Buyer", esc(t.buyerName || "")], ["Seller", esc(t.sellerName || "")], ["Handled by", esc(t.agentName || "")], ["Referred by", esc(t.referralName || "")],
+      [rent ? "Tenant" : "Buyer", esc(t.buyerName || "")], [rent ? "Owner" : "Seller", esc(t.sellerName || "")], ["Handled by", esc(t.agentName || "")], ["Referred by", esc(t.referralName || "")],
       ["Property", l ? esc(l.title) + '<br><button type="button" class="office-chip" data-tx-goto-listing="' + esc(l.id) + '">Open the listing</button>' : ""],
       ["Kind of deal", t.dealKind === "rental" ? "Rental (lease)" : ""],
       [t.dealKind === "rental" ? "Tenant's agent" : "Buyer's agent", t.buyerAgentId ? esc(t.buyerAgentName || "") : ""], [t.dealKind === "rental" ? "Landlord's agent" : "Seller's agent", t.sellerAgentId ? esc(t.sellerAgentName || "") : ""],
       ["On the agents' pages", t.buyerAgentId || t.sellerAgentId ? (t.showDeal ? (t.showPrice ? "Listed with price (client agreed)" : "Listed without price (client agreed)") : "Counted, not listed") : ""],
-      ["Reserved on", day(t.reservationDate)], ["Contract to Sell", day(t.ctsDate)], ["Deed of Sale", day(t.doasDate)]]) + txReviewButtons(t), true);
-    html += fold("sale-papers", "Papers (" + have.length + " of " + papers.length + ")", '<p class="dim">The first five are needed for the deed. The others depend on the buyer and the property.</p><div class="office-papers">' + must.map(tick).join("") + "</div><h4>If it applies</h4>" + '<div class="office-papers">' + papers.filter(x => must.indexOf(x) < 0).map(tick).join("") + "</div>");
+      ["Reserved on", day(t.reservationDate)], [rent ? "Lease signed" : "Contract to Sell", day(t.ctsDate)], [rent ? "Moved in" : "Deed of Sale", day(t.doasDate)]]) + txReviewButtons(t), true);
+    if (!rent) html += fold("sale-papers", "Papers (" + have.length + " of " + papers.length + ")", '<p class="dim">The first five are needed for the deed. The others depend on the buyer and the property.</p><div class="office-papers">' + must.map(tick).join("") + "</div><h4>If it applies</h4>" + '<div class="office-papers">' + papers.filter(x => must.indexOf(x) < 0).map(tick).join("") + "</div>");
     html += fold("sale-files", "Files (" + files.length + ")", (files.length ? '<div class="vault-list tx-vault-list">' + files.map(d => vaultDocRow(d, !can)).join("") + "</div>" : '<p class="dim">No file yet. Keep the reservation, the contracts, the title and the receipts here.</p>') +
       (can ? '<button type="button" class="btn btn-ghost" data-tx-vault="' + id + '">' + icon("folder", 15) + " Add or sort files</button>" : ""));
-    html += fold("sale-pays", "What the buyer pays", P.facts([
+    if (!rent) html += fold("sale-pays", "What the buyer pays", P.facts([
       ["Price", C.money(c.price)], ["Reservation fee", C.money(c.reservationFee)], ["Down payment, " + c.dpPct + "%", C.money(c.dpTotal)], ["Each month for the down payment", C.money(c.dpMonthly) + ", " + c.dpMonths + (c.dpMonths === 1 ? " month" : " months")],
       ["Left for the loan", C.money(c.loan)], ["Loan each month, about", C.money(c.monthly) + '<br><span class="dim">' + esc(c.rate) + "% a year for " + esc(c.years) + (c.years === 1 ? " year" : " years") + "</span>"], ["Interest in all, about", C.money(c.totalInterest)]]) +
       P.fold("Down payment, month by month", '<div class="table-wrap"><table class="data"><thead><tr><th>Month</th><th class="num">Amount</th><th class="num">Still to pay</th></tr></thead><tbody>' + c.dpSchedule.map(r => "<tr><td>" + r.m + '</td><td class="num">' + C.money(r.amount) + '</td><td class="num">' + C.money(Math.max(r.balance, 0)) + "</td></tr>").join("") + "</tbody></table></div>"));
-    html += fold("sale-costs", "Cost of moving the title, about " + C.money(est.total), P.facts([
+    if (!rent) html += fold("sale-costs", "Cost of moving the title, about " + C.money(est.total), P.facts([
       ["Capital gains tax, 6%", C.money(est.cgt)], ["Documentary stamp tax, 1.5%", C.money(est.dst)], ["Transfer tax, " + est.transferPct + "%", C.money(est.transferTax)], ["Registration", C.money(est.registration)], ["Notary", C.money(est.notarial)]]) +
       '<p class="dim">An estimate only, not tax or legal advice. Check the current rates with the BIR, the city or town, and the Registry of Deeds. The seller usually pays the first two, unless buyer and seller agree otherwise.</p>');
     html += fold("sale-more", can ? "Print, edit or cancel" : "Print", '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-tx-print="' + id + '">' + icon("print", 15) + " Print this sale</button>" +
@@ -18444,7 +18604,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   }
   function printTransaction(id) {
     const t = transactionScope().find(x => x.id === id);
-    if (!t) { toast("Transaction not found", "err"); return; }
+    if (!t) { toast("This sale is no longer here", "err"); return; }
     const c = txCompute(t);
     const est = txCostEstimator(t);
     const checklist = txDocChecklist();
@@ -18452,25 +18612,25 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const docs = vaultDocs("tx", t.id);
     const row = (label, value) => '<tr><td><b>' + esc(label) + '</b></td><td>' + esc(value == null || value === "" ? "—" : String(value)) + '</td></tr>';
     const moneyRow = (label, value) => row(label, C.money(value));
-    const stage = txStageCfg(t.stage);
+    const stage = { label: txStageName(t) }, rent = t.dealKind === "rental";
     const milestones = TX_STAGES.map(s => {
       const reached = TX_STAGE_ORDER.indexOf(s.value) <= TX_STAGE_ORDER.indexOf(t.stage);
-      return '<tr><td>' + esc(s.label) + '</td><td>' + (s.value === t.stage ? '<b>Current</b>' : (reached ? 'Completed' : 'Pending')) + '</td></tr>';
+      return '<tr><td>' + esc(rent ? RECORDS.stepName(s.value, true) : s.label) + '</td><td>' + (s.value === t.stage ? '<b>Current</b>' : (reached ? 'Completed' : 'Pending')) + '</td></tr>';
     }).join("");
     const checklistRows = checklist.map(item => '<tr><td>' + esc(item.label) + '</td><td>' + (done.indexOf(item.k) >= 0 ? 'Collected' : 'Pending') + '</td></tr>').join("");
     const documentRows = docs.map(d => '<tr><td>' + esc(d.name || "Document") + '</td><td>' + esc(d.category || "Other") + '</td><td>' + esc(d.size || "—") + '</td><td>' + esc(d.uploadedAt ? new Date(d.uploadedAt).toLocaleDateString() : "—") + '</td></tr>').join("");
     const scheduleRows = c.dpSchedule.map(r => '<tr><td>' + r.m + '</td><td>' + esc(C.money(r.amount)) + '</td><td>' + esc(C.money(Math.max(r.balance, 0))) + '</td></tr>').join("");
-    const html = '<div class="rpt tx-print-report"><div class="print-brand"><h1>Transaction Report</h1><div>SEA ESTATES</div></div>' +
+    const html = '<div class="rpt tx-print-report"><div class="print-brand"><h1>' + (rent ? "Rental Report" : "Sale Report") + '</h1><div>SEA ESTATES</div></div>' +
       '<div class="print-meta"><div><b>Reference:</b> ' + esc(t.ref || "—") + '</div><div><b>Stage:</b> ' + esc(stage ? stage.label : t.stage || "—") + '</div><div><b>Generated:</b> ' + esc(new Date().toLocaleString()) + '</div><div><b>Prepared by:</b> ' + esc((currentUser && currentUser.name) || "SEA ESTATES") + '</div></div>' +
       '<h1>' + esc(t.title || "Transaction") + '</h1>' +
-      '<h2>Parties and Property</h2><table>' + row("Linked Listing", txLinkedTitle(t) || "—") + row("Buyer / Client", t.buyerName) + row("Seller / Developer", t.sellerName) + row("Handling Agent", t.agentName) + row("Referral", t.referralName) + row("Reservation Date", t.reservationDate) + row("Contract to Sell Date", t.ctsDate) + row("Deed of Absolute Sale Date", t.doasDate) + '</table>' +
-      '<h2>Transaction Computation</h2><table>' + moneyRow("Property Price", c.price) + moneyRow("Reservation Fee", c.reservationFee) + row("Down Payment", c.dpPct + "%") + moneyRow("Total Down Payment", c.dpTotal) + moneyRow("Monthly DP", c.dpMonthly) + moneyRow("Loan Balance", c.loan) + row("Financing", c.rate + "% annually · " + c.years + " years") + moneyRow("Estimated Monthly Amortization", c.monthly) + moneyRow("Estimated Total Interest", c.totalInterest) + '</table>' +
-      '<h2>Estimated Transfer and Closing Costs</h2><table>' + moneyRow("Capital Gains Tax (6%)", est.cgt) + moneyRow("Documentary Stamp Tax (1.5%)", est.dst) + moneyRow("Transfer Tax (" + est.transferPct + "%)", est.transferTax) + moneyRow("Registration Fees", est.registration) + moneyRow("Notarial Fees", est.notarial) + moneyRow("Total Estimated Closing Costs", est.total) + '</table><p>The seller usually pays the capital gains tax and the documentary stamp tax, the buyer the rest, unless they agree otherwise.</p>' +
+      '<h2>Parties and Property</h2><table>' + row("Linked Listing", txLinkedTitle(t) || "—") + row(rent ? "Tenant" : "Buyer / Client", t.buyerName) + row(rent ? "Owner" : "Seller / Developer", t.sellerName) + row("Handling Agent", t.agentName) + row("Referral", t.referralName) + row("Reservation Date", t.reservationDate) + row(rent ? "Lease Signed" : "Contract to Sell Date", t.ctsDate) + row(rent ? "Moved In" : "Deed of Absolute Sale Date", t.doasDate) + (rent ? moneyRow("Monthly Rent", c.price) + moneyRow("Reservation Fee", c.reservationFee) : "") + '</table>' +
+      (rent ? "" : '<h2>Transaction Computation</h2><table>' + moneyRow("Property Price", c.price) + moneyRow("Reservation Fee", c.reservationFee) + row("Down Payment", c.dpPct + "%") + moneyRow("Total Down Payment", c.dpTotal) + moneyRow("Monthly DP", c.dpMonthly) + moneyRow("Loan Balance", c.loan) + row("Financing", c.rate + "% annually · " + c.years + " years") + moneyRow("Estimated Monthly Amortization", c.monthly) + moneyRow("Estimated Total Interest", c.totalInterest) + '</table>' +
+      '<h2>Estimated Transfer and Closing Costs</h2><table>' + moneyRow("Capital Gains Tax (6%)", est.cgt) + moneyRow("Documentary Stamp Tax (1.5%)", est.dst) + moneyRow("Transfer Tax (" + est.transferPct + "%)", est.transferTax) + moneyRow("Registration Fees", est.registration) + moneyRow("Notarial Fees", est.notarial) + moneyRow("Total Estimated Closing Costs", est.total) + '</table><p>The seller usually pays the capital gains tax and the documentary stamp tax, the buyer the rest, unless they agree otherwise.</p>') +
       '<h2>Milestones</h2><table><thead><tr><th>Stage</th><th>Status</th></tr></thead><tbody>' + milestones + '</tbody></table>' +
-      '<h2>Down Payment Schedule</h2><table class="print-sched"><thead><tr><th>Month</th><th>Amount</th><th>Balance</th></tr></thead><tbody>' + scheduleRows + '</tbody></table>' +
-      '<h2>Document Checklist</h2><table><thead><tr><th>Requirement</th><th>Status</th></tr></thead><tbody>' + checklistRows + '</tbody></table>' +
+      (rent ? "" : '<h2>Down Payment Schedule</h2><table class="print-sched"><thead><tr><th>Month</th><th>Amount</th><th>Balance</th></tr></thead><tbody>' + scheduleRows + '</tbody></table>' +
+      '<h2>Document Checklist</h2><table><thead><tr><th>Requirement</th><th>Status</th></tr></thead><tbody>' + checklistRows + '</tbody></table>') +
       '<h2>Attached Documents (' + docs.length + ')</h2><table><thead><tr><th>File</th><th>Category</th><th>Size</th><th>Uploaded</th></tr></thead><tbody>' + (documentRows || '<tr><td colspan="4">No documents attached</td></tr>') + '</tbody></table>' +
-      '<div class="tx-print-signatures"><div><span>Broker / Authorized Representative</span></div><div><span>Buyer / Client</span></div><div><span>Seller / Developer</span></div></div>' +
+      '<div class="tx-print-signatures"><div><span>Broker / Authorized Representative</span></div><div><span>' + (rent ? "Tenant" : "Buyer / Client") + '</span></div><div><span>' + (rent ? "Owner" : "Seller / Developer") + '</span></div></div>' +
       '<div class="print-foot">Estimates are for reference only. Verify taxes, transfer fees, financing terms, title records, and legal documents with the BIR, LGU, Registry of Deeds, financing institution, and licensed professionals.</div></div>';
     printHTML(html);
   }
@@ -18510,7 +18670,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     ov.innerHTML = '<div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="rv-title"><div class="modal-head"><h3 id="rv-title">Review link for ' + esc(name || "the agent") + '</h3><button class="icon-btn" data-rv-close aria-label="Close">&times;</button></div>' +
       '<div class="modal-body"><p>Send this link to the client of <b>' + esc(t.title || "this deal") + '</b>. It works once, for 30 days. Making a new link stops this one.</p>' +
       '<div class="field"><label for="rv-link">Review link</label><input class="input" id="rv-link" readonly value="' + esc(link) + '"></div>' +
-      '<p class="dim tiny">You approve each review in Users &amp; Access, Reviews, before it shows on the agent\'s page.</p></div>' +
+      '<p class="dim tiny">You approve each review under Office, Website, before it shows on the agent\'s page.</p></div>' +
       '<div class="modal-foot"><button class="btn btn-ghost" data-rv-close>Close</button><button class="btn btn-primary" data-rv-copy>' + icon("copy", 14) + " Copy link</button></div></div>";
     document.body.appendChild(ov);
     ov.addEventListener("click", e => {
@@ -18524,7 +18684,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   }
 
   function openTxEditor(id) {
-    if (!txCanManage()) { toast("You don't have permission to manage transactions", "err"); return; }
+    if (!txCanManage()) { toast("Only a broker can change sales", "err"); return; }
     closeTxModal();
     const t = id ? transactionScope().find(x => x.id === id) || {} : {};
     // Fixed once the deal has closed, even if it was moved back a stage since (migration 0019).
@@ -18546,16 +18706,16 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       '<p class="field-hint">Closed deals are counted on the agents\' pages. Tick these only if the client agreed.</p>' +
       '<label class="site-check"><input type="checkbox" id="tx-show-deal"' + (t.showDeal ? " checked" : "") + "> The client agreed to list this deal (month, property type and town, no names)</label>" +
       '<label class="site-check"><input type="checkbox" id="tx-show-price"' + (t.showPrice ? " checked" : "") + "> The client also agreed to show the price</label></fieldset>" +
-      '<div class="field"><label>Reservation fee (₱)</label><input class="input input-num" id="tx-resfee" type="text" inputmode="decimal" value="' + (C.num(t.reservationFee, 0) > 0 ? C.fmtNum(t.reservationFee) : "") + '" placeholder="auto ~5% up to ₱50k"></div>' +
+      '<div class="field"><label>Reservation fee (₱)</label><input class="input input-num" id="tx-resfee" type="text" inputmode="decimal" value="' + (C.num(t.reservationFee, 0) > 0 ? C.fmtNum(t.reservationFee) : "") + '"></div>' +
       '<div class="field"><label>Reservation date</label><input class="input" id="tx-resdate" type="date" value="' + esc(t.reservationDate || "") + '"></div>' +
-      '<div class="field"><label>Down payment (%)</label><input class="input input-num" id="tx-dppct" type="text" inputmode="decimal" value="' + (t.dpPct || 20) + '"></div>' +
+      '<div class="field"><label>Down payment (%)</label><input class="input input-num" id="tx-dppct" type="text" inputmode="decimal" value="' + (t.dpPct == null ? 20 : t.dpPct) + '"></div>' +
       '<div class="field"><label>Down payment, months to pay</label><input class="input input-num" id="tx-dpmon" type="text" inputmode="decimal" value="' + (t.dpMonths || 12) + '"></div>' +
-      '<div class="field"><label>Loan interest (%)</label><input class="input input-num" id="tx-rate" type="text" inputmode="decimal" value="' + (t.rate || 7.5) + '"></div>' +
+      '<div class="field"><label>Loan interest (%)</label><input class="input input-num" id="tx-rate" type="text" inputmode="decimal" value="' + (t.rate == null ? 7.5 : t.rate) + '"></div>' +
       '<div class="field"><label>Loan term (years)</label><input class="input input-num" id="tx-years" type="text" inputmode="decimal" value="' + (t.years || 15) + '"></div>' +
       '<div class="field"><label>Contract to Sell signed on</label><input class="input" id="tx-ctsdate" type="date" value="' + esc(t.ctsDate || "") + '"></div>' +
       '<div class="field"><label>Deed of Absolute Sale signed on</label><input class="input" id="tx-doasdate" type="date" value="' + esc(t.doasDate || "") + '"></div>' +
-      '<div class="field"><label>Transfer tax (%)</label><input class="input input-num" id="tx-transferpct" type="text" inputmode="decimal" value="' + (t.transferPct || 0.5) + '" placeholder="LGU ~0.5–0.75%"></div>' +
-      '<div class="field"><label>Notarial fee (₱)</label><input class="input input-num" id="tx-notarial" type="text" inputmode="decimal" value="' + (t.notarialFee || 5000) + '"></div>' +
+      '<div class="field"><label>Transfer tax (%)</label><input class="input input-num" id="tx-transferpct" type="text" inputmode="decimal" value="' + (t.transferPct == null ? 0.5 : t.transferPct) + '" placeholder="LGU ~0.5–0.75%"></div>' +
+      '<div class="field"><label>Notarial fee (₱)</label><input class="input input-num" id="tx-notarial" type="text" inputmode="decimal" value="' + (t.notarialFee == null ? 5000 : t.notarialFee) + '"></div>' +
       '<div class="field" style="grid-column:span 2"><label>Linked listing</label><select class="input" id="tx-listing">' + listOpts + '</select><div id="tx-listing-detail"></div></div>' +
       "</div>";
     const ov = document.createElement("div");
@@ -18585,11 +18745,11 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   }
   function closeTxModal() { const m = $("#tx-modal"); if (m) m.remove(); }
   function txSaveForm() {
-    if (!txCanManage()) { toast("You don't have permission to manage transactions", "err"); return; }
+    if (!txCanManage()) { toast("Only a broker can change sales", "err"); return; }
     const $v = id => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
     const $n = id => { const el = document.getElementById(id); return el ? C.num(el.value, 0) : 0; };
     const title = $v("tx-title");
-    if (!title) { fieldInErr("tx-title", "Transaction title is required"); return; }
+    if (!title) { fieldInErr("tx-title", "Type what is being sold or leased"); return; }
     const m = $("#tx-modal");
     const editId = m ? (m.getAttribute("data-edit-id") || "") : "";
     const rec = editId ? ((state.transactions || []).find(x => x.id === editId) || {}) : {};
@@ -18614,15 +18774,16 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     }
     rec.reservationFee = $n("tx-resfee");
     rec.reservationDate = $v("tx-resdate");
-    rec.dpPct = $n("tx-dppct") || 20;
+    const orElse = (id, d) => $v(id) === "" ? d : $n(id); // an empty box takes the usual figure, a typed 0 stays 0
+    rec.dpPct = orElse("tx-dppct", 20);
     rec.dpMonths = $n("tx-dpmon") || 12;
-    rec.rate = $n("tx-rate") || 7.5;
+    rec.rate = orElse("tx-rate", 7.5);
     rec.years = $n("tx-years") || 15;
     rec.ctsDate = $v("tx-ctsdate");
     rec.doasDate = $v("tx-doasdate");
     if (rec.stage === "doas" || rec.stage === "done") rec.agentsFixed = true;
-    rec.transferPct = $n("tx-transferpct") || 0.5;
-    rec.notarialFee = $n("tx-notarial") || 5000;
+    rec.transferPct = orElse("tx-transferpct", 0.5);
+    rec.notarialFee = orElse("tx-notarial", 5000);
     rec.listingId = $v("tx-listing");
     rec.updatedAt = new Date().toISOString();
     if (!rec.createdAt) rec.createdAt = rec.updatedAt;
@@ -18635,54 +18796,60 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     closeTxModal();
     save(); render();
     persistTransactionToCloud(rec);
-    toast(editId ? "Transaction updated" : "Transaction created");
+    toast(editId ? "Sale saved" : "Sale added");
   }
   function txAdvance(id) {
-    if (!txCanManage()) { toast("Transactions shared with agents are read-only", "err"); return; }
+    if (!txCanManage()) { toast("Only the broker of this sale can change it", "err"); return; }
     const t = transactionScope().find(x => x.id === id);
     if (!t) return;
     const i = TX_STAGE_ORDER.indexOf(t.stage);
-    if (i < 0 || i >= TX_STAGE_ORDER.length - 1) { toast("Transaction already completed", "err"); return; }
+    if (i < 0 || i >= TX_STAGE_ORDER.length - 1) { toast("This sale is already finished", "err"); return; }
     const next = TX_STAGE_ORDER[i + 1];
     const closingMissing = txClosingMissing(t, next);
     if (closingMissing.length) { toast(txClosingMessage(closingMissing, next), "err"); return; }
-    const prevLabel = txStageCfg(t.stage).label;
     t.stage = next;
     t.updatedAt = new Date().toISOString();
-    if (next === "cts" && !t.ctsDate) t.ctsDate = new Date().toISOString().slice(0, 10);
-    if (next === "doas" && !t.doasDate) t.doasDate = new Date().toISOString().slice(0, 10);
+    if (next === "cts" && !t.ctsDate) t.ctsDate = dayToday();
+    if (next === "doas" && !t.doasDate) t.doasDate = dayToday();
     if (next === "doas" || next === "done") t.agentsFixed = true;
     save(); render();
     persistTransactionToCloud(t);
-    toastHtml("Transaction → <b>" + esc(txStageCfg(next).label) + "</b> (" + esc(prevLabel) + " completed)");
+    toast((t.dealKind === "rental" ? "Saved. The rental is now at " : "Saved. The sale is now at ") + esc(txStageName(t)));
   }
   async function txDelete(id) {
-    if (!txCanManage()) { toast("Transactions shared with agents are read-only", "err"); return; }
+    if (!txCanManage()) { toast("Only the broker of this sale can change it", "err"); return; }
     const t = transactionScope().find(x => x.id === id);
     if (!t) return;
-    if (!(await confirmModal({ title: "Delete transaction", message: 'Delete transaction "' + (t.title || "") + '"?', danger: true, confirmLabel: "Delete" }))) return;
+    if (!(await confirmModal({ title: "Delete this sale?", message: '"' + (t.title || t.ref || "") + '" and its files are deleted for good' + (comPayout(t).status && comPayout(t).status !== "pending" ? ", and so is its commission" : "") + '. To keep a record, choose "Cancel this sale" instead.', danger: true, confirmLabel: "Delete it", cancelLabel: "Keep the sale" }))) return;
     state.transactions = state.transactions.filter(x => x.id !== id);
     state.docVault = (state.docVault || []).filter(d => !(d.ownerType === "tx" && d.ownerId === id));
     if (state.commission && state.commission.payouts) {
       state.commission.payouts = state.commission.payouts.filter(p => p.transactionId !== id);
     }
     delete comShared.payouts[id];
-    save(); render(); toast("Transaction deleted", "err");
+    // Its lead is free again: it would say "The sale is under ..." for ever.
+    (state.leads || []).filter(l => l.convertedTxId && l.convertedTxId === t.ref).forEach(l => {
+      delete l.convertedTxId; l.updatedAt = new Date().toISOString();
+      (l.activity = l.activity || []).push({ date: l.updatedAt, text: "The sale " + t.ref + " was deleted" });
+      syncLead(l);
+    });
+    state.txDetail = null;
+    save(); render(); toast("The sale is deleted");
     deleteTransactionFromCloud(id);
   }
   // Cancelled sales leave every total but keep their record; Sales lists them under Cancelled.
   async function txVoid(ids) {
-    if (!txCanManage()) { toast("You don't have permission to modify transactions", "err"); return; }
+    if (!txCanManage()) { toast("Only a broker can change sales", "err"); return; }
     const list = transactionScope().filter(t => ids.indexOf(t.id) >= 0 && !t.voided), names = list.map(t => t.title || t.ref || t.id);
     if (!list.length) return;
-    if (!(await confirmModal({ title: list.length === 1 ? "Cancel this sale?" : "Cancel " + list.length + " sales?", message: '"' + names.slice(0, 3).join('", "') + '"' + (names.length > 3 ? " and " + (names.length - 3) + " more" : "") + " will leave the list and every total. You can bring a sale back from Cancelled.", confirmLabel: list.length === 1 ? "Cancel the sale" : "Cancel the sales", danger: true }))) return;
+    if (!(await confirmModal({ title: list.length === 1 ? "Cancel this sale?" : "Cancel " + list.length + " sales?", message: '"' + names.slice(0, 3).join('", "') + '"' + (names.length > 3 ? " and " + (names.length - 3) + " more" : "") + " will leave the list and every total. You can bring a sale back from Cancelled.", cancelLabel: list.length === 1 ? "Keep the sale" : "Keep them", confirmLabel: list.length === 1 ? "Cancel the sale" : "Cancel the sales", danger: true }))) return;
     const now = new Date().toISOString();
     list.forEach(t => { t.voided = true; t.voidedAt = now; t.voidedBy = (currentUser && currentUser.name) || "admin"; t.updatedAt = now; persistTransactionToCloud(t); });
     window._txBulkSel = []; salePicking = false; state.txDetail = null;
     save(); render(); toast(list.length === 1 ? "Sale cancelled" : list.length + " sales cancelled", "ok");
   }
   function txPaid(ids) {
-    if (!txCanManage()) { toast("You don't have permission to modify transactions", "err"); return; }
+    if (!txCanManage()) { toast("Only a broker can change sales", "err"); return; }
     const list = transactionScope().filter(t => ids.indexOf(t.id) >= 0 && !t.feePaid), now = new Date().toISOString();
     list.forEach(t => { t.feePaid = true; t.updatedAt = now; persistTransactionToCloud(t); });
     window._txBulkSel = []; salePicking = false;
@@ -18738,7 +18905,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         const cc = e.target.closest("[data-tx-cancel]");
         if (cc) { closeTxModal(); return; }
         const vl = e.target.closest("[data-tx-vault]");
-        if (vl) { openVault("tx", vl.getAttribute("data-tx-vault"), "Transaction Documents"); return; }
+        if (vl) { openVault("tx", vl.getAttribute("data-tx-vault"), "Files of this sale"); return; }
         const rest = e.target.closest("[data-tx-restore]");
         if (rest) { const t = transactionScope().find(x => x.id === rest.getAttribute("data-tx-restore")); if (t && txCanManage()) { t.voided = false; delete t.voidedAt; delete t.voidedBy; t.updatedAt = new Date().toISOString(); state.txDetail = t.id; save(); render(); persistTransactionToCloud(t); toast("The sale is back", "ok"); } return; }
       });
@@ -18924,7 +19091,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const add = roleIs("super-admin") || roleIs("broker") ? '<button type="button" class="btn ' + (rows.length ? "btn-ghost" : "btn-primary") + '" data-cb-new>' + icon("plus", 15) + " Share a listing</button>" : "";
     if (!rows.length) return '<div class="office-clients office-narrow">' + P.empty("No shared deals yet", "Share one of your listings with another licensed broker and agree how to split the commission. Half each is usual.", add) + "</div>";
     const said = { declined: "Declined", completed: "Finished", cancelled: "Cancelled" };
-    const group = r => { const mine = String(r.listing_broker_id) === me; return r.status === "proposed" ? (!mine && (String(r.selling_broker_id) === me || String(r.partner_email || "").toLowerCase() === mail) ? "you" : "them") : r.status === "accepted" ? "on" : "past"; };
+    const group = r => { return r.status === "proposed" ? (cbWaitsForMe(r) ? "you" : "them") : r.status === "accepted" ? "on" : "past"; };
     let main = false;
     const row = r => {
       const mine = String(r.listing_broker_id) === me, who = mine ? cbPartnerName(r.selling_broker_id, r.partner_email) : cbPartnerName(r.listing_broker_id, ""), pct = Number(mine ? r.split_listing_pct : r.split_selling_pct), g = group(r), id = esc(r.id);
@@ -18939,6 +19106,10 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const box = (title, list) => list.length ? '<section class="office-rows"><h2>' + title + " <span>" + list.length + "</span></h2><ul>" + list.map(row).join("") + "</ul></section>" : "", by = g => rows.filter(r => group(r) === g), past = by("past");
     return '<div class="office-clients office-narrow"><div class="office-bar-top">' + add + "</div>" + box("Waiting for your answer", by("you")) + box("Waiting for the other broker", by("them")) + box("Agreed", by("on")) +
       (past.length ? P.fold("Finished or declined (" + past.length + ")", '<div class="office-rows"><ul>' + past.map(row).join("") + "</ul></div>", !!leadFolds["cb-past"], 'data-fold="cb-past"') : "") + "</div>";
+  }
+  function cbWaitsForMe(r) {
+    const me = currentUser ? String(currentUser.id) : "", mail = currentUser ? String(currentUser.email || "").toLowerCase() : "";
+    return !!r && r.status === "proposed" && String(r.listing_broker_id) !== me && (String(r.selling_broker_id) === me || !!mail && String(r.partner_email || "").toLowerCase() === mail);
   }
   function cbListingTitle(listingId) {
     const l = brokerageListings().find(x => x.id === listingId);
@@ -18997,12 +19168,13 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     }
     if (!listings.length) { toast("Put one of your listings on the website first. Then you can share it.", "info"); return; }
     // Picking a name works only when its email came along (migration 0025); before that the email is typed.
-    const partners = (Array.isArray(state.cobrokePartners) ? state.cobrokePartners : []).filter(p => p.email);
+    // Brokers only: an agent has no page to answer on, and works under their broker.
+    const partners = (Array.isArray(state.cobrokePartners) ? state.cobrokePartners : []).filter(p => p.email && p.role !== "agent");
     const ov = document.createElement("div");
     ov.className = "modal-overlay"; ov.id = "cb-modal";
     ov.innerHTML = '<div class="modal-card"><div class="modal-head"><h3>Share a listing</h3><button class="icon-btn" data-cb-close title="Close">&times;</button></div><div class="modal-body">' +
       '<label class="field col-full"><span>Your listing *</span><select class="input" id="cbf-listing">' + listings.map(l => '<option value="' + esc(l.id) + '">' + esc(l.title || l.ref || l.id) + "</option>").join("") + "</select></label>" +
-      (partners.length ? '<label class="field col-full"><span>Share it with *</span><select class="input" id="cbf-partner"><option value="">Choose a broker or agent</option>' + partners.map(p => '<option value="' + esc(p.email) + '">' + esc((p.full_name || p.email) + (p.agency ? ", " + p.agency : "") + (p.role === "agent" ? " (agent)" : "")) + '</option>').join("") + '<option value="other">Someone else, by email</option></select></label>' : "") +
+      (partners.length ? '<label class="field col-full"><span>Share it with *</span><select class="input" id="cbf-partner"><option value="">Choose a broker</option>' + partners.map(p => '<option value="' + esc(p.email) + '">' + esc((p.full_name || p.email) + (p.agency ? ", " + p.agency : "") + (p.role === "agent" ? " (agent)" : "")) + '</option>').join("") + '<option value="other">Someone else, by email</option></select></label>' : "") +
       '<label class="field col-full' + (partners.length ? " hidden" : "") + '"><span>Their email *</span><input class="input" id="cbf-email" type="email" autocomplete="off" placeholder="broker@email.com"><small class="field-hint">Use the email they sign in with here, so they can answer.</small></label>' +
       '<label class="field"><span>Your share, % *</span><input class="input input-num" id="cbf-lpct" type="number" inputmode="decimal" min="0" max="100" value="50"></label>' +
       '<label class="field"><span>Their share, % *</span><input class="input input-num" id="cbf-spct" type="number" inputmode="decimal" min="0" max="100" value="50"></label>' +
@@ -19025,6 +19197,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     if (!listingId) { fieldInErr("cbf-listing", "Choose a listing first"); return; }
     if (!email) { fieldInErr(typed ? "cbf-email" : "cbf-partner", typed ? "Type the broker's email" : "Choose who to share it with"); return; }
     if (typed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { fieldInErr("cbf-email", "This email does not look complete"); return; }
+    if ((state.cobrokePartners || []).some(p => p.role === "agent" && String(p.email || "").toLowerCase() === email)) { fieldInErr("cbf-email", "This is an agent's account. Share the listing with their broker."); return; }
     if (currentUser && email === String(currentUser.email || "").toLowerCase()) { fieldInErr(typed ? "cbf-email" : "cbf-partner", "This is your own email. Choose another broker."); return; }
     if (!(lp >= 0 && lp <= 100) || !(sp >= 0 && sp <= 100) || lp + sp !== 100) { fieldInErr("cbf-lpct", "The two shares must add up to 100"); return; }
     // One open (proposed or accepted) agreement per listing and partner (J6; the database enforces it too).
@@ -19464,7 +19637,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   function siteDemoOpen() {
     const me = currentUser || {};
     const broker = roleIs("broker");
-    const nextYear = new Date(Date.now() + 300 * 86400000).toISOString().slice(0, 10);
+    const nextYear = calendarDateKey(new Date(Date.now() + 300 * 86400000));
     const draft = siteClean(SITE_DEMO.draft || {});
     return {
       slug: SITE_DEMO.slug, published_at: SITE_DEMO.published_at, draft: draft, blockers: [],
@@ -19473,7 +19646,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       preview: Object.assign({}, draft, {
         slug: SITE_DEMO.slug, name: me.name || "Maria Santos", role: broker ? "broker" : "salesperson",
         role_label: broker ? "Real estate broker" : "PRC-accredited real estate salesperson",
-        licence: { no: me.prc || "0012345", valid_until: nextYear, checked_on: new Date().toISOString().slice(0, 10) },
+        licence: { no: me.prc || "0012345", valid_until: nextYear, checked_on: dayToday() },
         broker: broker ? null : { name: "Alfredo B. Reyes", licence_no: "0004321" }, reply: null, listing_count: 0, listings: []
       })
     };
@@ -19852,7 +20025,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const cloud = !!(SB && currentUser && currentUser.id && !currentUser.demo), must = !!(currentUser && currentUser.mustChangePassword);
     const wait = currentUser && currentUser.registrationStatus && currentUser.registrationStatus !== "approved" ? currentUser.registrationStatus === "rejected" ? "not allowed to sign in" : "waiting to be let in" : "";
     const f = (id, label, input, hint) => '<div class="field"><label for="' + id + '">' + label + "</label>" + input + (hint ? '<div class="field-hint" id="' + id + '-hint">' + hint + "</div>" : "") + "</div>";
-    const pass = '<div class="office-pair">' + f("st-pass-cur", "Password now", '<input class="input" id="st-pass-cur" type="password" autocomplete="current-password">') + f("st-pass-new", "New password", '<input class="input" id="st-pass-new" type="password" autocomplete="new-password" aria-describedby="st-pass-new-hint">', "At least 6 letters or numbers.") +
+    const pass = '<div class="office-pair">' + f("st-pass-cur", "Password now", '<input class="input" id="st-pass-cur" type="password" autocomplete="current-password">') + f("st-pass-new", "New password", '<input class="input" id="st-pass-new" type="password" autocomplete="new-password" aria-describedby="st-pass-new-hint">', "At least 8 letters or numbers.") +
       f("st-pass-conf", "New password again", '<input class="input" id="st-pass-conf" type="password" autocomplete="new-password">') + '</div><div class="office-buttons"><button type="button" class="btn ' + (must ? "btn-primary" : "btn-ghost") + '" data-settings-pass>' + icon("key", 15) + " Change my password</button></div>";
     let html = '<div class="office-clients office-narrow office-form"><div class="hero"><div><h1>Settings</h1><p>Your name, password and alerts.</p></div></div>';
     if (must) html += '<div class="office-next password-required"><span>Next step</span><b>Choose your own password</b><p>The one you signed in with was made for you. Change it before you go on.</p>' + pass + "</div>";
@@ -20184,7 +20357,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
           state.view = firstAllowedView();
           save();
           render({ keepScroll: false });
-          toast("Workspace restored from backup", "ok");
+          toast("Your backup is back in place", "ok");
           if (btn) { btn.disabled = false; btn.innerHTML = prevLabel; }
           if (inputEl) inputEl.value = "";
         };

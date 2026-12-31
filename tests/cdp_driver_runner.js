@@ -102,10 +102,6 @@ const { chromium: pw } = chromium;
         const ok = ov.querySelector("[data-cx-ok]");
         const tryClick = () => {
           if (!ok) return;
-          const ti2 = document.getElementById("cx-type");
-          const ri2 = document.getElementById("cx-reason");
-          if (ti2 && ti2.getAttribute("data-tc") && ti2.value === ti2.getAttribute("data-tc")) ok.disabled = false;
-          if (ri2 && String(ri2.value || "").trim().length > 0) ok.disabled = false;
           if (!ok.disabled) ok.click();
         };
         tryClick();

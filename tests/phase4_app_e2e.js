@@ -65,7 +65,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     const after = H.getState().leads || [];
     const one = after.find(l => l.name === "Import One");
     chk("two leads are imported", after.length === before + 2, after.length + " vs " + before);
-    chk("imported fields: source, budget, status New, activity", one && one.source === "facebook" && one.budget === 4000000 && one.status === "new" && /imported from CSV/.test(one.activity[0].text), JSON.stringify(one && { s: one.source, b: one.budget }));
+    chk("imported fields: source, budget, status New, activity", one && one.source === "facebook" && one.budget === 4000000 && one.status === "new" && /Brought in from a spreadsheet/.test(one.activity[0].text), JSON.stringify(one && { s: one.source, b: one.budget }));
 
     // ---- H2 keyword field on the public search page
     chk("listing quality and paging helpers from phase 3 still exist", typeof H.selectAllPages === "function");

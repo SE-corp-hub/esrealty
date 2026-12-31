@@ -113,7 +113,7 @@
     if (paySel) fill("#pf-collect-payment", paySel.options[1].value);
     await wait(300);
     html = content();
-    check("collect balance preview shows after-posting", /After posting/.test(html), "preview");
+    check("collect balance preview shows after-posting", /after this/.test(html), "preview");
 
     // Post the collection
     var paySel2 = document.getElementById("pf-collect-payment");
