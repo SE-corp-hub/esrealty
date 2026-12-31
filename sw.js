@@ -87,6 +87,7 @@ const SHELL = [
   "./js/office_records.js",
   "./js/office_bookings.js",
   "./js/office_bookings_page.js",
+  "./js/office_sites.js",
   "./js/office_home.js",
   "./js/records_sync.js",
   "./js/office_desk.js",

@@ -896,6 +896,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     if (can("payout.approve")) jobs.commission = loadCommissions;
     if (navAllowed("pms")) jobs.rentals = loadRentals;
     if (navAllowed("bookings") || roleIs("owner")) jobs.bookings = bookings.load;
+    if (navAllowed("sites")) jobs.sites = sites.load;
     if (navAllowed("admin") || navAllowed("listings")) jobs.ads = loadCloudAds;
     if (navAllowed("playbook")) jobs.scripts = loadCloudPlaybooks;
     if (navAllowed("portfolio")) jobs.investments = pfLoadFromCloud;
@@ -1972,7 +1973,13 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       // "view:tab" opens a tab inside a view (e.g. admin:compliance for licence renewals).
       const lk = String(info.link || "").split(":");
       if (lk[0] === "admin" && lk[1] && navAllowed("admin") && adminTabAllowed(lk[1])) { state.adminTab = lk[1]; navigate("admin"); }
-      else if (info.link && navAllowed(info.link)) navigate(info.link);
+      else if (lk[0] === "website" && lk[1] === "team") { if (navAllowed("sites")) { sites.again(); openSites(""); } }
+      else if (lk[0] === "users" && lk[1] === "reviews") { if (canManageUsers()) { reviewsLoaded = false; state.usersTab = "reviews"; navigate("users"); } }
+      else if (info.link && navAllowed(info.link)) {
+        if (info.link === "website" && !siteDirty) siteData = null; // something about the page changed: read it again
+        if (info.link === "users") { remoteProfilesLoaded = false; state.usersTab = "all"; state.personPick = null; }
+        navigate(info.link);
+      }
     });
   }
   async function restoreSupabaseSession() {
@@ -3145,6 +3152,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     map.inquiries = renderInquiriesPage;
     map["site-contact"] = renderSiteContactPage;
     map.bookings = bookings.render;
+    map.sites = sites.render;
     content.innerHTML = recordsMissing() || (map[state.view] ? map[state.view]() : "");
     officeHeading();
     showOfficeGroups();
@@ -3674,6 +3682,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     input.inquiries = officeInquiries().map(x => ({ name: x.full_name || "a visitor", about: inquiryTitle(x), age: officeAge(x.created_at), phone: x.phone ? phNormalizeMobile(x.phone) : "" }));
     if (canManageUsers()) input.accounts = remoteProfiles.filter(p => p.registration_status === "pending").map(p => ({ name: p.full_name || p.email, role: p.requested_role ? roleLabel(p.requested_role).replace(/\s*\(.*\)/, "").toLowerCase() : "" }));
     if (can("payout.approve")) input.payouts = closedTransactions().map(t => ({ t: t, p: comPayout(t) })).filter(x => x.p.status !== "paid").map(x => ({ title: x.t.title || x.t.ref || "a sale", approved: x.p.status === "approved" }));
+    if (navAllowed("sites")) input.sites = sites.tasks();
     if (adminTabAllowed("cobroke") && currentUser && !currentUser.demo) input.shares = (state.cobrokeAgreements || []).filter(cbWaitsForMe).map(r => ({ from: cbPartnerName(r.listing_broker_id, ""), title: cbListingTitle(r.listing_id) }));
     return OFFICE.tasks(input);
   }
@@ -3848,7 +3857,12 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     window.scrollTo(0, 0);
     if (part.view === "admin" && part.tabs[0] === "inventory") refreshAdminInventory();
   }
-  /* Opens one record or page: "lead|id", "listing|id", "sale|id", "rentals|tab|filter",
+  /* The page of one agent under Agent websites. Which part of Office, Website that is depends on the person. */
+  function openSites(id) {
+    const page = OFFICE.pageById(OFFICE.menuFor(officeMay, userRole()), "website"), at = page ? page.parts.findIndex(p => p.view === "sites") : -1;
+    if (at >= 0) officeGo("website:" + at, () => { state.sitesShow = id ? "all" : ""; state.sitePick = id || null; });
+  }
+  /* Opens one record or page: "site|agent id", "lead|id", "listing|id", "sale|id", "rentals|tab|filter",
    * "rentalfind|tab|words", "bookings|part|id", "people|tab|words", "unit|project|id", "page|id". */
   function officeOpen(spec) {
     const b = String(spec).split("|"), kind = b[0], id = b[1];
@@ -3859,6 +3873,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     else if (kind === "listing") officeGo("listings", () => { state.listingDetail = id; });
     else if (kind === "unit") officeGo("presell", () => { state.psProjectId = id; state.psUnitId = b[2] || ""; state.psQuery = ""; state.psStatusFilter = ""; });
     else if (kind === "sale") officeGo("sales", () => { state.txDetail = id; });
+    else if (kind === "site") openSites(id);
     else if (kind === "rentals") officeGo("rentals", () => rentals(id, b[2] || "", ""));
     else if (kind === "rentalfind") officeGo("rentals", () => rentals(id, "", b.slice(2).join("|")));
     else if (kind === "bookings") officeGo("bookings", () => bookings.go(id, b[2]));
@@ -4660,6 +4675,8 @@ function bindPerView() {
     if (state.view === "market") bindMarketScan();
     if (state.view === "pms" || state.view === "bookings") bindPMS();
     if (state.view === "bookings") { bookings.bind(); splitDrawn("#bk-list", "bookings"); }
+    if (state.view === "sites" || state.view === "users") sites.bind();
+    if (state.view === "sites") { if (canManageUsers()) bindUsers(); splitDrawn("#sites-results", "sites"); }
     if (state.view === "listings" || state.view === "dashboard" || state.view === "inquiries") bindListings();
     if (state.view === "leads") bindLeads();
     if (state.view === "transactions") bindTransactions();
@@ -8956,6 +8973,14 @@ premise: "Fee Simple / As Improved",
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     }
   });
+  /* The Agent websites page, and what People, Listings and Today say about them (js/office_sites.js). */
+  const SITES = window.ESREALTY_SITES;
+  const sites = SITES.page({
+    call: (fn, args) => agentCall(fn, args), me: () => currentUser, may: () => navAllowed("sites"), office: () => roleIs("super-admin"), state: () => state, save: save, render: o => render(o), busy: () => recordsReal() && records.busy,
+    esc: esc, icon: icon, clients: clientsPaint, records: recordsPaint, number: n => C.fmtNum(Number(n) || 0), day: pmsShortDay, role: roleLabel, notReady: notReady, toast: toast, confirm: confirmModal, friendly: friendlyErr, pick: splitPick, swap: splitRedraw,
+    pageUrl: slug => window.SEA_AGENT_PAGE ? window.SEA_AGENT_PAGE.pageUrl(slug) : "", listingsAgain: () => recordsReal() ? loadCloudListings() : null,
+    copy: (text, said) => { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(said)).catch(() => toast(esc(text), "info")); else toast(esc(text), "info"); }
+  });
   function pmsRedraw() { scopedRender("#pms-list", renderPMSListInner()); splitDrawn("#pms-list", "pms-" + state.pmsTab); }
 
   // Super-admins: which book is on screen. Broker books are view only.
@@ -12817,6 +12842,9 @@ function vgMigrateLegacy(f) {
     html += fold("ls-words", "What visitors read", (l.description ? "<p>" + esc(l.description) + "</p>" : '<p class="dim">No description yet.</p>') + '<p class="dim">' + esc(listingDisclosure(l)) + "</p>" + (row.live ? '<a class="btn btn-ghost" href="' + esc(page) + '" target="_blank" rel="noopener">' + icon("eye", 15) + " See its page</a>" : ""));
     if (C.num(l.lat, 0) && C.num(l.lng, 0)) html += fold("ls-map", "On the map", '<div id="ls-static-map" class="ls-map"></div>');
     html += fold("ls-share", "Share it", '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-ls-ad-copy="' + id + '">' + icon("doc", 15) + ' Copy a post</button><button type="button" class="btn btn-ghost" data-ls-mktcopy="' + id + '">' + icon("copy", 15) + " Copy for Marketplace</button>" + (row.live ? '<button type="button" class="btn btn-ghost" data-ls-link="' + esc(page) + '">' + icon("link", 15) + " Copy the link</button>" : "") + "</div>");
+    const spot = { id: l.id, title: l.title, owner: l.createdBy };
+    if (sites.mayShow(spot)) html += fold("ls-who", "Who handles it, and on whose pages", P.facts([["Belongs to", esc(listingCreator(l) === "—" ? "Our office" : listingCreator(l))]]) + '<p class="dim">A question asked on an agent’s page goes to the broker who handles the listing.</p><div class="office-buttons"><button type="button" class="btn btn-ghost" data-ls-pages="' + id + '">' + icon("users", 15) + " Choose whose pages show it</button>" +
+      (roleIs("super-admin") ? '<button type="button" class="btn btn-ghost" data-ls-hand="' + id + '">' + icon("share", 15) + " Give it to somebody else</button>" : "") + "</div>");
     if (mine) {
       html += '<div data-ls-perf="' + id + '">' + fold("ls-owner", "Tell the owner how it is doing", '<p class="dim">Views, inquiries and days listed, ready to send. Calls and walk-ins are not counted.</p><div class="office-buttons">' + gmailLink("", "Listing update: " + (l.title || ""), listingOwnerSummary(l, perf) + emailSignature(), "Write an email") + '<button type="button" class="btn btn-ghost" data-ls-perf-copy="' + id + '">' + icon("copy", 15) + " Copy the summary</button></div>") + "</div>";
       const set = (k, t) => '<button type="button" class="btn btn-ghost" data-ls-set="' + k + '" data-id="' + id + '">' + t + "</button>";
@@ -13455,6 +13483,12 @@ function vgMigrateLegacy(f) {
         const copy = e.target.closest("[data-ls-copylink]");
         if (copy) { copyListingText(copy.getAttribute("data-ls-copylink") || location.href, "Link copied"); return; }
         if (e.target.closest("[data-ls-ask]")) { const f = $("#ls-inq"); if (f) f.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); return; }
+        const forPages = e.target.closest("[data-ls-pages], [data-ls-hand]");
+        if (forPages) {
+          const give = forPages.hasAttribute("data-ls-hand"), l = (state.listings || []).find(x => x.id === forPages.getAttribute(give ? "data-ls-hand" : "data-ls-pages"));
+          if (l) sites[give ? "handOver" : "pages"]({ id: l.id, title: l.title, owner: l.createdBy });
+          return;
+        }
         const marketCopy = e.target.closest("[data-ls-mktcopy]");
         if (marketCopy) {
           const l = (state.listings || []).find(x => x.id === marketCopy.getAttribute("data-ls-mktcopy"));
@@ -16802,7 +16836,7 @@ function vgMigrateLegacy(f) {
  * capability. It is the same professional tool: the same BIR dataset, the same
  * estimator, the same audience. A separate capability would have been one more
  * place to grant by accident in a role list. */
-const VIEW_CAPABILITY = { dashboard: "dashboard.view", wizard: "investments.manage", deal: "investments.manage", appraisal: "appraisal.view", "value-guide": "appraisal.view", market: "market.view", leads: "leads.view", listings: "listings.view", transactions: "transactions.view", financing: "financing.view", portfolio: "portfolio.view", presell: "presell.view", portal: "buyer.portal.view", pms: "pms.view", bookings: "pms.manage", assistant: "assistant.view", reports: "reports.view", playbook: "playbook.manage", users: "users.manage", admin: "brokerage.view", website: "website.manage", settings: "settings.view", inquiries: "listings.manage", "site-contact": "site.contact" };
+const VIEW_CAPABILITY = { dashboard: "dashboard.view", wizard: "investments.manage", deal: "investments.manage", appraisal: "appraisal.view", "value-guide": "appraisal.view", market: "market.view", leads: "leads.view", listings: "listings.view", transactions: "transactions.view", financing: "financing.view", portfolio: "portfolio.view", presell: "presell.view", portal: "buyer.portal.view", pms: "pms.view", bookings: "pms.manage", sites: "agents.supervise", assistant: "assistant.view", reports: "reports.view", playbook: "playbook.manage", users: "users.manage", admin: "brokerage.view", website: "website.manage", settings: "settings.view", inquiries: "listings.manage", "site-contact": "site.contact" };
   function can(capability) {
     const caps = ROLE_CAPABILITIES[userRole()] || [];
     return caps.indexOf("*") >= 0 || caps.indexOf(capability) >= 0;
@@ -17062,13 +17096,17 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       const rows = await agentCall("agent_verifications");
       licenceChecks = {};
       (rows || []).forEach(v => { licenceChecks[v.agent_id] = v; });
+      await sites.load().catch(() => {}); // who asked for a check, and whether their page shows
       if (state.view === "users") render({ keepScroll: true });
     } catch (e) { /* keep the list usable */ }
   }
-  function openLicenceCheck(id) {
+  async function openLicenceCheck(id) {
+    if (!roleIs("super-admin")) return;
+    if (!remoteProfilesLoaded) await loadCloudProfiles(true);
     const u = remoteProfiles.find(p => String(p.id) === String(id));
-    if (!u || !roleIs("super-admin")) return;
-    const v = licenceChecks[id] || {};
+    if (!u) { toast("Could not open their record. Try again in a moment.", "err"); return; }
+    // What they typed when they asked for the check comes first; the office compares it with the PRC record.
+    const was = licenceChecks[id] || {}, site = sites.find(id) || {}, ask = site.asked_at ? site.ask : null, v = Object.assign({}, was, ask && { licence_no: ask.licence_no || was.licence_no, prc_name: ask.prc_name || was.prc_name, valid_until: ask.valid_until || was.valid_until });
     const agent = u.role === "agent";
     const brokerName = agent && u.broker ? ((remoteProfiles.find(p => p.id === u.broker) || {}).full_name || "their broker") : "";
     const old = $("#lc-modal"); if (old) old.remove();
@@ -17076,11 +17114,12 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     ov.className = "modal-overlay"; ov.id = "lc-modal";
     ov.innerHTML = '<div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="lc-title"><div class="modal-head"><h3 id="lc-title">' + icon("shield", 15) + " Licence check for " + esc(u.full_name || u.email || "") + '</h3><button class="icon-btn" data-lc-cancel aria-label="Close">&times;</button></div>' +
       '<div class="modal-body"><p>Look them up on the PRC website and compare. Their public page needs this. We write down that you checked, and when.</p>' +
+      (ask ? '<div class="notice-banner" data-lc-asked>' + icon("info", 14) + " <span>" + esc(DESK.first(u.full_name)) + " asked for this check " + esc(pmsShortDay(site.asked_at).replace(/^(?!today)/, "on ")) + ". The boxes hold what they typed" + (was.licence_no ? "; the number on record is " + esc(was.licence_no) : "") + ".</span></div>" : "") +
       '<div class="field"><label>Licence type</label><input class="input" value="' + (agent ? "Real estate salesperson, accreditation" : "Real estate broker, licence") + '" readonly></div>' +
       '<div class="field"><label for="lc-no">Licence or accreditation number</label><input class="input" id="lc-no" maxlength="40" value="' + esc(v.licence_no || u.prc || u.requested_prc || "") + '"></div>' +
       '<div class="field"><label for="lc-name">Name, exactly as the PRC has it</label><input class="input" id="lc-name" maxlength="120" value="' + esc(v.prc_name || u.full_name || "") + '"><span class="field-hint">This name shows on their public page.</span></div>' +
       '<div class="field"><label for="lc-until">Good until</label><input class="input" id="lc-until" type="date" value="' + esc(v.valid_until || "") + '"></div>' +
-      (agent ? (u.broker ? '<label class="site-check"><input type="checkbox" id="lc-broker"' + (v.broker_accepted ? " checked" : "") + "> Their broker, " + esc(brokerName) + ", says they work together</label>"
+      (agent ? (u.broker ? '<label class="site-check"><input type="checkbox" id="lc-broker"' + (v.broker_accepted ? " checked" : "") + "> Their broker, " + esc(brokerName) + ", says they work together</label>" + (site.agent_id && !site.broker_ok ? '<p class="field-hint">Their broker can also say yes themselves, under Office, Website.</p>' : "")
                          : '<div class="notice-banner">' + icon("alert", 14) + " <span>Choose the broker they work under first.</span></div>") : "") +
       // Phase 3: the Verified badge shows while both checks are on record and the licence holds.
       '<fieldset class="lc-verify"><legend>To show Verified on their page, tick both</legend>' +
@@ -17111,7 +17150,11 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       try {
         // One call, one transaction: the database applies the date and re-check rules (migration 0018).
         licenceChecks[u.id] = await agentCall("licence_check_save", { p_agent: u.id, p_fields: row, p_recheck: recheck });
-        close(); toast("Licence check saved"); render({ keepScroll: true });
+        if (currentUser.demo) AGENT_DEMO.agent_licence_saved(u.id, row);
+        close(); toast("Licence check saved");
+        if (!currentUser.demo && was.prc_name && was.prc_name !== row.prc_name && site.published_at) await siteCardAgain(u.id); // their share picture still has the old name
+        await sites.load().catch(() => {});
+        render({ keepScroll: true });
       } catch (x) {
         const msg = String((x && x.message) || x || "");
         err.textContent = /licence_check_save|does not exist|schema cache/i.test(msg) ? notReady("Licence checks", "migration 0018") : friendlyErr(msg);
@@ -17124,7 +17167,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const seen = u.last_sign_in_at ? new Date(u.last_sign_in_at) : null, days = seen && !isNaN(seen) ? Math.floor((Date.now() - seen.getTime()) / 86400000) : null;
     return { id: u.id, status: u.registration_status, name: u.full_name || u.email || "", role: u.role, wantRole: u.requested_role, want: u.requested_role ? roleLabel(u.requested_role) : "",
       licence: !roleIs("super-admin") || !staff ? "" : !v ? "none" : String(v.valid_until) < dayToday() ? "late" : "ok", until: v ? pmsShortDay(v.valid_until) : "",
-      never: has && days == null, days: has ? days : null };
+      never: has && days == null, days: has ? days : null, asked: staff && roleIs("super-admin") && !!(sites.find(u.id) || {}).asked_at };
   }
   function peopleRows() {
     const tab = ["pending", "approved", "rejected", "all"].indexOf(state.usersTab) >= 0 ? state.usersTab : "pending";
@@ -17168,6 +17211,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       ["Licence check", on && staff && roleIs("super-admin") ? '<span data-licence-chip>' + (v ? (p.licence === "late" ? "Ran out on " : "Good until ") + esc(p.until) : "Not done yet") + "</span>" + (v && p.licence === "ok" && v.id_seen && v.phone_confirmed ? ' <span data-verified-chip>and shown as Verified</span>' : "") : ""],
       ["Last signed in", on && (p.never || p.days != null) ? '<span data-last-signin>' + (p.never ? "Never" : p.days === 0 ? "Today" : DESK.plural(p.days, "day") + " ago") + "</span>" : ""],
       ["Rental owner", owner ? esc(owner.name || owner.email) : ""], ["Rental tenant", tenant ? esc(tenant.name || tenant.email) : ""], ["Added by", esc(byBroker)]]);
+    if (on && staff && roleIs("super-admin")) { const box = sites.box(u.id); if (box) html += pmsFold("person-site", "Their website", box); }
     if (on) html += pmsFold("person-role", "Change what " + who + " may do", rolePick + '<div class="office-buttons">' + act("approved", "Save", "btn-ghost", "check") + "</div>");
     if (on) html += pmsFold("person-access", "Password, licence and access", '<div class="office-buttons">' + (next && next.act === "password" || asked ? "" : pass) + (staff && roleIs("super-admin") && !(next && next.act === "licence") ? licence(v ? "Update the licence check" : "Write down the licence check") : "") + act("rejected", "Take away access", "btn-ghost danger", "x") + "</div>");
     if (p.status === "rejected") html += '<div class="office-buttons"><button type="button" class="btn btn-ghost danger" data-cloud-del="' + id + '">' + icon("trash", 15) + " Delete the account</button></div>";
@@ -17666,6 +17710,16 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   }
   async function setCloudProfileAccess(id, status) {
     const role = $('[data-cloud-role="' + id + '"]'), who = remoteProfiles.find(x => x.id === id) || {}, was = who.registration_status, called = who.full_name || who.email || "This person";
+    if (status === "rejected" && was === "approved" && !currentUser.demo) {
+      const ended = await sites.stop(who, remoteProfiles);
+      if (ended != null) {
+        if (!ended) return;
+        remoteProfilesLoaded = false;
+        await loadMyRecords(["leads", "listings", "sites"]);
+        loadCloudProfiles(true);
+        return;
+      }
+    }
     if (status === "rejected" && was === "approved" && !(await confirmModal({ title: "Take away access?", message: called + " can no longer sign in. Their records stay, and you can let them back in later.", danger: true, confirmLabel: "Take away access", cancelLabel: "Keep access" }))) return;
     const said = status !== "approved" ? called + (was === "approved" ? " can no longer sign in" : " was turned away") : was === "approved" ? "Saved" : called + " can sign in now";
     if (currentUser.demo) {
@@ -19748,7 +19802,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
    * A broker's or agent's own public page. The draft is edited here and saved with
    * agent_site_save; Publish copies it to the live page (agent_site_publish). The preview is drawn
    * by js/agent_page.js, the same drawing visitors see. Demo mode keeps everything in memory. */
-  let siteData = null, siteDraft = null, siteBusy = "", siteError = "", siteLoading = false;
+  let siteData = null, siteDraft = null, siteBusy = "", siteError = "", siteLoading = false, siteDirty = false, siteAt = 0, siteAsking = false;
   const SITE_DEMO = { slug: null, published_at: null, data: null, draft: {} };
   function sitePhone(p) {
     const d = String(p || "").replace(/\D/g, "");
@@ -19756,6 +19810,11 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     if (/^639\d{9}$/.test(d)) return "+" + d;
     if (/^[1-9]\d{7,14}$/.test(d) && /^\s*\+/.test(String(p))) return "+" + d;
     return "";
+  }
+  /* Until the person touches the boxes, listings and About me show (the database does the same). */
+  function siteSections(j) {
+    const on = ["listings", "about", "video"].filter(x => (Array.isArray(j.sections) ? j.sections : []).indexOf(x) >= 0);
+    return on.length || j.sections_set ? on : ["listings", "about"];
   }
   function siteClean(j) {
     const P = window.SEA_AGENT_PAGE || { TOWNS: [], NEEDS: [], LANGUAGES: [] };
@@ -19768,7 +19827,8 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     return {
       pitch: String(j.pitch || "").trim().slice(0, 160), bio: String(j.bio || "").trim().slice(0, 1500), bio_lang: j.bio_lang === "fil" ? "fil" : "en",
       photo: /^https:\/\//.test(j.photo || "") ? j.photo : "", towns: pick(j.towns, keys(P.TOWNS)), needs: pick(j.needs, keys(P.NEEDS)),
-      languages: pick(j.languages, keys(P.LANGUAGES)), contacts: contacts, sections: pick(j.sections, ["listings", "about", "video"]),
+      languages: pick(j.languages, keys(P.LANGUAGES)), contacts: contacts, sections: siteSections(j), sections_set: !!j.sections_set,
+      cover: /^https:\/\//.test(j.cover || "") ? j.cover : "",
       accent: ["rust", "sea", "forest", "ink"].indexOf(j.accent) >= 0 ? j.accent : "rust", featured: pick(j.featured, (j.featured || []).slice(0, 6)),
       og_image: /^https:\/\//.test(j.og_image || "") ? j.og_image : ""
     };
@@ -19779,7 +19839,8 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const nextYear = calendarDateKey(new Date(Date.now() + 300 * 86400000));
     const draft = siteClean(SITE_DEMO.draft || {});
     return {
-      slug: SITE_DEMO.slug, published_at: SITE_DEMO.published_at, draft: draft, blockers: [],
+      slug: SITE_DEMO.slug, published_at: SITE_DEMO.published_at, public: !!SITE_DEMO.published_at, draft: draft, blockers: [],
+      licence_until: nextYear, licence_ask: SITE_DEMO.ask || null, account_phone: "", choices: [],
       unpublished_changes: !!SITE_DEMO.published_at && JSON.stringify(SITE_DEMO.data) !== JSON.stringify(draft),
       month: { view: 42, viber: 6, call: 3, whatsapp: 2 }, month_leads: 4,
       preview: Object.assign({}, draft, {
@@ -19797,12 +19858,12 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     agent_verifications: () => SB.from("agent_verifications").select("*")
   };
   const AGENT_DEMO = (() => {
-    const licences = {};
+    const licences = {}, office = SITES.demo();
     const reviews = [
       { id: "demo-rv-1", agent_id: "demo-approved-1", status: "submitted", client_label: "Rhea D.", town: "Lipa City", month: "2026-09", body: "We were buying from Dubai. Ana did the viewing on video and sent the title and tax declaration before we paid anything.", submitted_at: new Date().toISOString() }
     ];
     const ownReviews = [{ id: "demo-rv-2", label: "Jun M.", town: "Batangas City", month: "2026-07", body: "She told us honestly that our asking price was too high, then sold it in seven weeks at a price we were happy with.", reply: null }];
-    return {
+    return Object.assign(office, {
       agent_site_open: () => siteDemoOpen(),
       agent_site_save: a => { SITE_DEMO.draft = siteClean(a.p_draft); return siteDemoOpen(); },
       agent_site_publish: () => {
@@ -19813,6 +19874,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         return siteDemoOpen();
       },
       agent_site_unpublish: () => { SITE_DEMO.published_at = null; return siteDemoOpen(); },
+      agent_licence_ask: a => { SITE_DEMO.ask = Object.assign({ asked_at: new Date().toISOString() }, a.p_fields); return siteDemoOpen(); },
       agent_site_reviews: () => ownReviews,
       review_reply: a => { const r = ownReviews.find(x => x.id === a.p_id); if (r) r.reply = a.p_text; },
       agent_reviews_admin: () => reviews,
@@ -19820,7 +19882,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       review_invite: () => "0".repeat(48) + "demo00000000demo",
       agent_verifications: () => Object.values(licences),
       licence_check_save: a => (licences[a.p_agent] = Object.assign({ agent_id: a.p_agent, checked_at: new Date().toISOString() }, a.p_fields))
-    };
+    });
   })();
   async function agentCall(fn, args) {
     if (currentUser.demo) return AGENT_DEMO[fn](args || {});
@@ -19838,25 +19900,40 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     if (siteLoading) return;
     siteLoading = true; siteError = "";
     try {
-      siteData = await agentCall("agent_site_open");
-      siteDraft = JSON.parse(JSON.stringify(siteData.draft || {}));
+      const got = await agentCall("agent_site_open");
+      if (siteDirty) { siteLoading = false; return; } // they started typing while it loaded
+      siteTake(got);
       await loadSiteReviews();
+      // Their name was corrected: the picture Facebook shows still has the old one.
+      if (siteData.card_stale && siteData.public && !currentUser.demo) siteCardAgain(currentUser.id).then(() => { siteData.card_stale = false; });
     } catch (e) {
       const msg = String((e && e.message) || e || "");
-      siteError = /agent_site_open|schema cache|does not exist/i.test(msg) ? notReady("My page", "migration 0015") : friendlyErr(msg);
+      if (!siteData) siteError = /agent_site_open|schema cache|does not exist/i.test(msg) ? notReady("My page", "migration 0015") : friendlyErr(msg);
     }
+    siteAt = Date.now();
     siteLoading = false;
     if (state.view === "website") render();
   }
+  function siteTake(got) {
+    siteData = got; siteDirty = false;
+    siteDraft = JSON.parse(JSON.stringify(siteData.draft || {}));
+    // The number on their account is offered once, for a page that was never public. Nobody sees it before they publish.
+    if (siteData.account_phone && !siteData.published_at && !Object.keys(siteDraft.contacts || {}).length) { siteDraft.contacts = { call: siteData.account_phone }; siteDraft.offered = true; }
+  }
+  /* Can a visitor open the page now? It can be published and still hidden: a licence that ran out, a broker who has not said yes. */
+  function sitePublic() { return !!(siteData && siteData.published_at) && (siteData.public != null ? siteData.public : !(siteData.blockers || []).length); }
   function siteReadiness(d) {
-    const c = d.contacts || {};
-    return [
+    const c = d.contacts || {}, on = siteSections(d), homes = ((siteData && siteData.choices) || []).length, list = [
       ["Photo", !!d.photo], ["Pitch", !!d.pitch], ["About you", String(d.bio || "").length >= 80],
       ["Towns you cover", (d.towns || []).length > 0], ["At least two contact buttons", Object.keys(c).length >= 2]
     ];
+    // Only when something they made does not show.
+    if (on.indexOf("about") < 0 && String(d.bio || "").trim()) list.push(["Show About me", false]);
+    if (on.indexOf("listings") < 0 && homes) list.push(["Show my listings", false]);
+    return list;
   }
   /* Each line of "Ready for visitors" goes to the box it is about. */
-  const SITE_READY_AT = { "Photo": "#site-photo-file", "Pitch": "#site-pitch", "About you": "#site-bio", "Towns you cover": '[data-site-fold="towns"]', "At least two contact buttons": "#site-c-call" };
+  const SITE_READY_AT = { "Photo": "#site-photo-file", "Pitch": "#site-pitch", "About you": "#site-bio", "Towns you cover": '[data-site-fold="towns"]', "At least two contact buttons": "#site-c-call", "Show About me": '[data-site-section="about"]', "Show my listings": '[data-site-section="listings"]' };
   function siteReadyItems(ready) {
     return ready.map(r => '<li class="' + (r[1] ? "is-done" : "") + '"><button type="button" data-site-go="' + esc(r[0]) + '">' + icon(r[1] ? "check" : "circle", 14) + " <span>" + esc(r[0]) + "</span>" + (r[1] ? "" : "<em>Add it</em>") + "</button></li>").join("");
   }
@@ -19877,6 +19954,23 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     intro: ["Your own page on SEA ESTATES. Visitors can message you, call or chat, and see your licence and listings.", "Ang sarili mong page sa SEA ESTATES. Puwede kang i-message, tawagan o i-chat ng mga bisita, at makikita nila ang lisensya at mga listing mo."],
     liveChanged: ["Live, with changes not published yet", "Live, may mga pagbabagong hindi pa naka-publish"],
     notPublished: ["Not published", "Hindi pa naka-publish"],
+    hidden: ["Hidden from visitors", "Hindi nakikita ng mga bisita"],
+    hiddenNow: ["Visitors cannot see your page right now.", "Hindi nakikita ng mga bisita ang page mo ngayon."],
+    ask: ["Ask for a licence check", "Magpa-check ng lisensya"],
+    askAgain: ["Change what I typed", "Baguhin ang inilagay ko"],
+    askHint: ["Type what is on your PRC card. Our office compares it with the PRC record, then your page can go public.", "Ilagay ang nasa PRC card mo. Ikukumpara ito ng opisina sa tala ng PRC, saka puwedeng ilabas ang page mo."],
+    askNo: ["Licence or accreditation number", "Numero ng lisensya o akreditasyon"],
+    askName: ["Your name, exactly as the PRC has it", "Pangalan mo, eksakto gaya ng nasa PRC"],
+    askUntil: ["Good until", "Valid hanggang"],
+    askSend: ["Send to the office", "Ipadala sa opisina"],
+    asked: ["You asked on ", "Humingi ka noong "],
+    askedNote: [". Our office looks it up on the PRC website and tells you here.", ". Titingnan ito ng opisina sa website ng PRC at sasabihan ka dito."],
+    renew: ["Your licence ends on ", "Matatapos ang lisensya mo sa "],
+    renewNote: [". Send us the renewal so your page stays up.", ". Ipadala sa amin ang renewal para manatili ang page mo."],
+    best: ["Your best listings", "Mga pinakamagandang listing mo"],
+    bestHint: ["Pick up to six. They come first on your page.", "Pumili ng hanggang anim. Mauuna sila sa page mo."],
+    bestNone: ["No listing of yours is on the website yet. Add one under Properties, or ask your broker to put one of the team's on your page.", "Wala ka pang listing sa website. Magdagdag sa Properties, o hilingin sa broker mo na ilagay ang isa sa listing ng team sa page mo."],
+    fullSize: ["See it full size", "Tingnan nang buo"],
     viewPage: ["View my page", "Tingnan ang aking page"],
     saving: ["Saving…", "Sine-save…"],
     saveDraft: ["Save draft", "I-save ang draft"],
@@ -19913,17 +20007,17 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     Object.keys(WEBSITE_TEXT).forEach(k => { t[k] = WEBSITE_TEXT[k][i]; });
     return t;
   }
-  function siteStatusText(T) { return siteData.published_at ? (siteData.unpublished_changes ? T.liveChanged : "Live") : T.notPublished; }
+  function siteStatusText(T) { return !siteData.published_at ? T.notPublished : !sitePublic() ? T.hidden : siteData.unpublished_changes || siteDirty ? T.liveChanged : "Live"; }
 
   /* My website, one card at a time. */
   function siteHead(T) {
-    const live = !!siteData.published_at, blockers = siteData.blockers || [];
+    const live = !!siteData.published_at, seen = sitePublic(), blockers = siteData.blockers || [];
     return '<div class="hero"><div><h1>' + T.title + "</h1><p>" + T.intro + "</p></div>" +
-      '<div class="actions"><span class="site-status' + (live ? " is-live" : "") + '" data-site-status>' + esc(siteStatusText(T)) + "</span>" +
-      (live && siteData.slug ? '<a class="btn btn-ghost" href="#/agents/' + esc(siteData.slug) + '">' + T.viewPage + "</a>" : "") +
+      '<div class="actions"><span class="site-status' + (seen ? " is-live" : live ? " is-hidden" : "") + '" data-site-status>' + esc(siteStatusText(T)) + "</span>" +
+      (seen && siteData.slug ? '<a class="btn btn-ghost" href="#/agents/' + esc(siteData.slug) + '">' + T.viewPage + "</a>" : "") +
       '<button class="btn btn-ghost" data-site-save' + (siteBusy ? " disabled" : "") + ">" + (siteBusy === "save" ? T.saving : T.saveDraft) + "</button>" +
       '<button class="btn btn-primary" data-site-publish' + (siteBusy || blockers.length ? " disabled" : "") + ">" + (siteBusy === "publish" ? T.publishing : live ? T.publishChanges : T.publishPage) + "</button></div></div>" +
-      (blockers.length ? '<div class="notice-banner mt-16 site-blockers" role="status">' + icon("shield", 14) + " <div><b>" + T.blocked + "</b><ul>" + blockers.map(b => "<li>" + esc(b) + "</li>").join("") + "</ul></div></div>" : "");
+      (blockers.length ? '<div class="notice-banner mt-16 site-blockers" role="status">' + icon("shield", 14) + " <div><b>" + (live ? T.hiddenNow : T.blocked) + "</b><ul>" + blockers.map(b => "<li>" + esc(b) + "</li>").join("") + "</ul></div></div>" : "");
   }
   function siteAddressCard(T) {
     const P = window.SEA_AGENT_PAGE;
@@ -19938,12 +20032,41 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const lic = pv.licence;
     return '<div class="card card-pad"><h3>' + T.nameLicence + '</h3><p>' + esc(pv.name || "") + " · " + esc(pv.role_label || "") + "</p>" +
       (lic ? '<p class="dim tiny">Licence no. ' + esc(lic.no) + ", valid until " + esc(siteDay(lic.valid_until)) + ". Checked by our office on " + esc(siteDay(lic.checked_on)) + ".</p>" : '<p class="dim tiny">Our office has not recorded your licence check yet.</p>') +
-      '<p class="dim tiny">Your name and licence come from the licence check our office records. Ask a Super Admin to change them.</p></div>';
+      '<p class="dim tiny">Your name and licence come from the licence check our office records. Ask a Super Admin to change them.</p>' + siteAskHTML(T, pv) + "</div>";
+  }
+  /* Asking the office for a licence check: a new one, a renewal, or a correction. */
+  function siteAskHTML(T, pv) {
+    const lic = pv.licence, q = siteData.licence_ask, days = siteData.licence_until ? Math.round((new Date(siteData.licence_until + "T00:00:00") - new Date(dayToday() + "T00:00:00")) / 86400000) : null;
+    const near = days != null && days >= 0 && days <= 30, due = !lic || days == null || days <= 30, say = (q && !siteAsking) ? '<p class="site-asked" data-site-asked>' + icon("check", 16) + " <span>" + esc(T.asked + siteDay(q.asked_at) + T.askedNote) + "</span></p>" : near && !siteAsking ? '<p class="site-asked">' + icon("alert", 16) + " <span>" + esc(T.renew + siteDay(siteData.licence_until) + T.renewNote) + "</span></p>" : "";
+    if (!siteAsking) return say + '<div class="office-buttons"><button type="button" class="btn ' + (due && !q ? "btn-primary" : "btn-ghost") + '" data-site-ask>' + icon("shield", 15) + " " + (q ? T.askAgain : T.ask) + "</button></div>";
+    const v = q || { licence_no: (lic && lic.no) || currentUser.prc || "", prc_name: pv.name || currentUser.name || "", valid_until: "" };
+    return '<div class="site-ask"><p>' + esc(T.askHint) + '</p><div class="field"><label for="site-ask-no">' + esc(T.askNo) + '</label><input class="input" id="site-ask-no" maxlength="40" autocomplete="off" value="' + esc(v.licence_no || "") + '"></div>' +
+      '<div class="field"><label for="site-ask-name">' + esc(T.askName) + '</label><input class="input" id="site-ask-name" maxlength="120" value="' + esc(v.prc_name || "") + '"></div>' +
+      '<div class="field"><label for="site-ask-until">' + esc(T.askUntil) + '</label><input class="input" id="site-ask-until" type="date" value="' + esc(String(v.valid_until || "").slice(0, 10)) + '"></div>' +
+      '<div class="office-buttons"><button type="button" class="btn btn-primary" data-site-ask-send>' + esc(T.askSend) + '</button><button type="button" class="btn btn-ghost" data-site-ask-stop>' + (lang === "fil" ? "Huwag na" : "Cancel") + "</button></div></div>";
+  }
+  async function siteAskSend(btn) {
+    const no = $("#site-ask-no").value.trim(), name = $("#site-ask-name").value.trim(), until = $("#site-ask-until").value;
+    if (no.length < 3) { fieldInErr("site-ask-no", "Type the number on your PRC card"); return; }
+    if (name.length < 3) { fieldInErr("site-ask-name", "Type your name as the PRC has it"); return; }
+    if (!until) { fieldInErr("site-ask-until", "Choose the date on your PRC card"); return; }
+    btn.disabled = true;
+    try {
+      const got = await agentCall("agent_licence_ask", { p_fields: { licence_no: no, prc_name: name, valid_until: until } });
+      siteData.licence_ask = (got && got.licence_ask) || { asked_at: new Date().toISOString(), licence_no: no, prc_name: name, valid_until: until };
+      siteAsking = false; toast("Sent. Our office checks it and tells you here."); render({ keepScroll: true });
+    } catch (e) {
+      const msg = String((e && e.message) || e || "");
+      btn.disabled = false; toast(/agent_licence_ask|schema cache|does not exist/i.test(msg) ? notReady("Asking here", "migration 0032") : "Not sent: " + esc(friendlyErr(msg)), "err");
+    }
   }
   function siteAboutCard(T, d, pv) {
     return '<div class="card card-pad"><h3>' + T.about + "</h3>" +
-      '<div class="field"><label for="site-photo-file">Photo</label><div class="site-photo-row">' + (d.photo ? '<img src="' + esc(d.photo) + '" alt="Your current photo" class="site-photo">' : '<span class="site-photo site-photo-empty" aria-hidden="true">' + esc(String(pv.name || "?").charAt(0)) + "</span>") +
-      '<label class="btn btn-ghost site-photo-pick">' + icon("camera", 16) + " " + (d.photo ? "Change the photo" : "Choose a photo") + '<input id="site-photo-file" type="file" accept="image/*" data-site-photo class="visually-hidden"></label><span class="dim tiny" data-site-photo-status></span></div></div>' +
+      '<div class="field"><label for="site-photo-file">Photo of your face</label><div class="site-photo-row">' + (d.photo ? '<img src="' + esc(d.photo) + '" alt="Your current photo" class="site-photo">' : '<span class="site-photo site-photo-empty" aria-hidden="true">' + esc(String(pv.name || "?").charAt(0)) + "</span>") +
+      '<label class="btn btn-ghost site-photo-pick">' + icon("camera", 16) + " " + (d.photo ? "Change the photo" : "Choose a photo") + '<input id="site-photo-file" type="file" accept="image/*" data-site-photo="photo" class="visually-hidden"></label><span class="dim tiny" data-site-photo-status="photo"></span></div></div>' +
+      '<div class="field"><label for="site-cover-file">Wide photo, the first thing visitors see</label><div class="site-photo-row">' + (d.cover ? '<img src="' + esc(d.cover) + '" alt="Your current wide photo" class="site-photo site-cover">' : '<span class="site-photo site-cover site-photo-empty" aria-hidden="true">' + icon("camera", 20) + "</span>") +
+      '<label class="btn btn-ghost site-photo-pick">' + icon("camera", 16) + " " + (d.cover ? "Change the wide photo" : "Choose a wide photo") + '<input id="site-cover-file" type="file" accept="image/*" data-site-photo="cover" class="visually-hidden"></label>' + (d.cover ? '<button type="button" class="btn btn-ghost" data-site-cover-off>Take it out</button>' : "") + '<span class="dim tiny" data-site-photo-status="cover"></span></div>' +
+      '<span class="field-hint">You outside in daylight, standing on the right side, with space on the left for your name. Hold the phone sideways. Without one, your page opens with the land of your town.</span></div>' +
       '<div class="field"><label for="site-pitch">Pitch, one sentence</label><input class="input" id="site-pitch" data-site-field="pitch" maxlength="160" value="' + esc(d.pitch || "") + '" placeholder="I help families find lots and homes in Lipa, with the title checked first."><span class="field-hint"><span data-site-count="pitch">' + String(d.pitch || "").length + "</span> of 160 characters</span></div>" +
       '<div class="field"><label for="site-bio">About me</label><textarea class="input" id="site-bio" data-site-field="bio" rows="5" maxlength="1500">' + esc(d.bio || "") + '</textarea><span class="field-hint"><span data-site-count="bio">' + String(d.bio || "").length + "</span> of 1,500 characters</span></div>" +
       '<label class="site-check"><input type="checkbox" data-site-fil' + (d.bio_lang === "fil" ? " checked" : "") + "> My About me is in Filipino or Taglish</label></div>";
@@ -19956,10 +20079,17 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const P = window.SEA_AGENT_PAGE, c = d.contacts || {};
     return '<div class="card card-pad"><h3>' + T.contacts + '</h3><p class="dim tiny">' + T.contactsHint + '</p><div class="grid-2">' +
       [["call", "Mobile for calls", "tel"], ["viber", "Viber number", "tel"], ["whatsapp", "WhatsApp number", "tel"], ["messenger", "Messenger username (m.me/…)", "text"]].map(x =>
-        '<div class="field"><label for="site-c-' + x[0] + '">' + esc(x[1]) + '</label><input class="input" id="site-c-' + x[0] + '" type="' + x[2] + '"' + (x[2] === "tel" ? ' inputmode="tel"' : "") + ' data-site-contact="' + x[0] + '" value="' + esc(x[0] === "messenger" ? (c.messenger || "") : (c[x[0]] ? P.phoneText(c[x[0]]) : "")) + '" placeholder="' + (x[2] === "tel" ? "For example 0917 123 4567" : "For example maria.santos") + '"><span class="field-hint" data-site-contact-hint="' + x[0] + '"></span></div>').join("") + "</div></div>";
+        '<div class="field"><label for="site-c-' + x[0] + '">' + esc(x[1]) + '</label><input class="input" id="site-c-' + x[0] + '" type="' + x[2] + '"' + (x[2] === "tel" ? ' inputmode="tel"' : "") + ' data-site-contact="' + x[0] + '" value="' + esc(x[0] === "messenger" ? (c.messenger || "") : (c[x[0]] ? P.phoneText(c[x[0]]) : "")) + '" placeholder="' + (x[2] === "tel" ? "For example 0917 123 4567" : "For example maria.santos") + '"><span class="field-hint" data-site-contact-hint="' + x[0] + '">' + (x[0] === "call" && d.offered ? "From your account. Visitors see it only after you publish. Empty the box to keep it to yourself." : "") + "</span></div>").join("") + "</div></div>";
+  }
+  /* Up to six listings that come first. The choices are what is on the website now: their own, and what their broker put on their page. */
+  function siteBestCard(T, d) {
+    const all = siteData.choices || [], on = (d.featured || []).filter(id => all.some(c => c.id === id)), full = on.length >= 6;
+    if (siteData.choices == null) return "";
+    return '<div class="card card-pad" id="site-best"><h3>' + T.best + '</h3><p class="dim tiny">' + (all.length ? T.bestHint + ' <span data-site-best-count>' + on.length + " of 6</span>" : T.bestNone) + "</p>" + (all.length ? '<div class="site-best">' + all.map(c =>
+      '<label class="site-best-one"><input type="checkbox" data-site-best value="' + esc(c.id) + '"' + (on.indexOf(c.id) >= 0 ? " checked" : full ? " disabled" : "") + '><span class="site-best-pic">' + icon("home", 20) + (/^https:\/\//.test(c.image || "") ? '<img src="' + esc(c.image) + '" alt="" loading="lazy" onerror="this.remove()">' : "") + "</span><span><b>" + esc(c.title || "No title yet") + "</b><span>" + esc([c.price, c.city, c.shared ? "from your team" : ""].filter(Boolean).join(", ")) + "</span></span></label>").join("") + "</div>" : "") + "</div>";
   }
   function siteShowsCard(T, d) {
-    const P = window.SEA_AGENT_PAGE, sections = d.sections || [];
+    const P = window.SEA_AGENT_PAGE, sections = siteSections(d);
     return '<div class="card card-pad"><h3>' + T.shows + "</h3>" +
       [["listings", "My listings"], ["about", "About me"], ["video", "I offer video viewings for buyers abroad"]].map(x =>
         '<label class="site-check"><input type="checkbox" data-site-section="' + x[0] + '"' + (sections.indexOf(x[0]) >= 0 ? " checked" : "") + "> " + esc(x[1]) + "</label>").join("") +
@@ -19998,19 +20128,22 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   }
   function sitePreviewCard(T, pv) {
     const P = window.SEA_AGENT_PAGE;
-    return '<div class="card card-pad"><h3>' + T.preview + '</h3><p class="dim tiny">' + T.previewHint + '</p><div class="site-preview" inert data-site-preview><div class="ag-preview">' + (P ? P.html(pv, { preview: true }) : "") + "</div></div></div>";
+    return '<div class="card card-pad"><h3>' + T.preview + '</h3><p class="dim tiny">' + T.previewHint + '</p><button type="button" class="btn btn-ghost" data-site-full>' + icon("eye", 15) + " " + T.fullSize + '</button><div class="site-preview" inert data-site-preview><div class="ag-preview">' + (P ? P.html(pv, { preview: true }) : "") + "</div></div></div>";
   }
   function renderWebsite() {
     if (!roleIs("broker") && !roleIs("agent")) return '<div class="card card-pad empty"><h3>My website is for brokers and agents</h3><p class="dim">Each approved broker and agent gets a public page here.</p></div>';
     if (!siteData && !siteError) { setTimeout(loadSite, 0); return '<div class="card card-pad empty">Loading your page…</div>'; }
     if (siteError) return '<div class="card card-pad empty"><h3>Could not open My website</h3><p class="dim">' + esc(siteError) + '</p><button class="btn btn-primary mt-8" data-site-retry>' + icon("refresh", 14) + " Try again</button></div>";
+    // Coming back after a while: a check, a review or a broker's yes may have arrived.
+    if (!siteDirty && !siteBusy && !siteLoading && !siteAsking && Date.now() - siteAt > 60000) setTimeout(loadSite, 0);
     const T = websiteText(), d = siteDraft || {}, pv = sitePreviewData();
     return '<section class="site-editor"' + (lang === "fil" ? ' lang="fil"' : "") + ">" + siteHead(T) +
       '<div class="site-grid"><div class="site-form">' +
-      siteAddressCard(T) + siteNameCard(T, pv) + siteAboutCard(T, d, pv) + siteWhereCard(T, d) + siteContactsCard(T, d) + siteShowsCard(T, d) + siteReviewsCard(T) + siteEndCard(T) + siteTakeDownCard(T) +
+      siteAddressCard(T) + siteNameCard(T, pv) + siteAboutCard(T, d, pv) + siteWhereCard(T, d) + siteContactsCard(T, d) + siteBestCard(T, d) + siteShowsCard(T, d) + siteReviewsCard(T) + siteEndCard(T) + siteTakeDownCard(T) +
       '</div><aside class="site-aside">' + siteReadyCard(T, d) + siteMonthCard(T, pv) + sitePreviewCard(T, pv) + "</aside></div></section>";
   }
   function siteRefreshSide() {
+    siteDirty = true;
     const pv = document.querySelector("[data-site-preview] .ag-preview");
     if (pv && window.SEA_AGENT_PAGE) pv.innerHTML = window.SEA_AGENT_PAGE.html(sitePreviewData(), { preview: true });
     const ready = siteReadiness(siteClean(siteDraft || {}));
@@ -20023,7 +20156,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const count = document.querySelector("[data-site-ready-count]");
     if (count) count.textContent = ready.filter(r => r[1]).length + " of " + ready.length + " done";
     const st = document.querySelector("[data-site-status]");
-    if (st && siteData && siteData.published_at) st.textContent = websiteText().liveChanged;
+    if (st && siteData) st.textContent = siteStatusText(websiteText());
   }
   async function siteSave(publish) {
     siteBusy = publish ? "publish" : "save"; render({ keepScroll: true });
@@ -20033,9 +20166,9 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       try { siteDraft = Object.assign({}, siteDraft, { og_image: await siteCardUpload(sitePreviewData()) }); } catch (e) { /* keep publishing */ }
     }
     try {
-      siteData = await agentCall("agent_site_save", { p_draft: siteClean(siteDraft || {}) });
-      if (publish) siteData = await agentCall("agent_site_publish");
-      siteDraft = JSON.parse(JSON.stringify(siteData.draft || {}));
+      let got = await agentCall("agent_site_save", { p_draft: siteClean(siteDraft || {}) });
+      if (publish) got = await agentCall("agent_site_publish");
+      siteTake(got); siteAt = Date.now();
       toast(publish ? "Published. Your page is live." : "Draft saved");
     } catch (e) {
       toast((publish ? "Could not publish: " : "Could not save: ") + esc(friendlyErr(String((e && e.message) || e))), "err");
@@ -20073,12 +20206,19 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         draft()[key] = Array.from(root.querySelectorAll('[data-site-list="' + name + '"]:checked')).map(x => x.value);
       } else if (t.hasAttribute("data-site-section")) {
         draft().sections = Array.from(root.querySelectorAll("[data-site-section]:checked")).map(x => x.getAttribute("data-site-section"));
+        draft().sections_set = true;
+      } else if (t.hasAttribute("data-site-best")) {
+        const on = (draft().featured || []).filter(x => x !== t.value);
+        if (t.checked) on.push(t.value);
+        draft().featured = on.slice(0, 6);
+        root.querySelectorAll("[data-site-best]").forEach(x => { x.disabled = !x.checked && on.length >= 6; });
+        const n = root.querySelector("[data-site-best-count]"); if (n) n.textContent = on.length + " of 6";
       } else if (t.hasAttribute("data-site-accent")) {
         draft().accent = t.value;
       } else if (t.hasAttribute("data-site-fil")) {
         draft().bio_lang = t.checked ? "fil" : "en";
       } else if (t.hasAttribute("data-site-photo")) {
-        sitePhoto(t.files && t.files[0]); return;
+        sitePhoto(t.files && t.files[0], t.getAttribute("data-site-photo")); return;
       } else return;
       siteRefreshSide();
     });
@@ -20094,11 +20234,19 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         }
         return;
       }
+      if (e.target.closest("[data-site-ask-send]")) { siteAskSend(e.target.closest("[data-site-ask-send]")); return; }
+      if (e.target.closest("[data-site-ask], [data-site-ask-stop]")) {
+        siteAsking = !!e.target.closest("[data-site-ask]"); render({ keepScroll: true });
+        const box = siteAsking && $("#site-ask-no"); if (box) { box.closest(".card").scrollIntoView({ block: "nearest" }); box.focus({ preventScroll: true }); }
+        return;
+      }
+      if (e.target.closest("[data-site-cover-off]")) { siteDraft.cover = ""; siteDirty = true; render({ keepScroll: true }); return; }
+      if (e.target.closest("[data-site-full]")) { siteFull(); return; }
       if (e.target.closest("[data-site-save]")) siteSave(false);
       else if (e.target.closest("[data-site-publish]")) siteSave(true);
       else if (e.target.closest("[data-site-unpublish]")) {
         siteBusy = "save";
-        agentCall("agent_site_unpublish").then(r => { siteData = r; toast("Your page is down. Publish again any time."); })
+        agentCall("agent_site_unpublish").then(r => { const keep = siteDirty ? siteDraft : null; siteTake(r); if (keep) { siteDraft = keep; siteDirty = true; } toast("Your page is down. Publish again any time."); })
           .catch(err => toast("Could not take the page down: " + esc(friendlyErr(String((err && err.message) || err))), "err"))
           .then(() => { siteBusy = ""; render({ keepScroll: true }); });
       } else if (e.target.closest("[data-site-reply]")) {
@@ -20139,24 +20287,80 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     return data && data.publicUrl ? data.publicUrl : "";
   }
 
-  async function sitePhoto(file) {
-    const status = document.querySelector("[data-site-photo-status]");
+  /* The share picture of a page that is already public, drawn again after its name was corrected. Best effort. */
+  async function siteCardAgain(id) {
+    try {
+      const url = await siteCardUpload(await agentCall("agent_site_page", { p_agent: id }));
+      if (url) await agentCall("agent_site_card", { p_agent: id, p_url: url });
+    } catch (e) { /* the next time their page is published */ }
+  }
+  /* The draft as a visitor would see it, over the whole screen. Nothing in it can be sent. */
+  function siteFull() {
+    const P = window.SEA_AGENT_PAGE; if (!P) return;
+    const ov = document.createElement("div"), was = document.activeElement, T = websiteText();
+    ov.className = "site-full"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", T.preview);
+    ov.innerHTML = '<div class="site-full-bar"><b>' + esc(T.preview) + "</b><span>" + esc(T.previewHint) + '</span><button type="button" class="btn btn-ghost" data-site-full-x>' + icon("x", 15) + " Close</button></div><div class=\"site-full-page\"><div inert>" + P.html(sitePreviewData(), { preview: true }) + "</div></div>";
+    document.body.appendChild(ov);
+    const done = () => { document.removeEventListener("keydown", key, true); ov.remove(); if (was && was.focus) was.focus({ preventScroll: true }); }, key = e => { if (e.key === "Escape") { e.stopPropagation(); done(); } };
+    document.addEventListener("keydown", key, true);
+    ov.querySelector("[data-site-full-x]").addEventListener("click", done);
+    ov.querySelector("[data-site-full-x]").focus();
+  }
+
+  async function sitePhoto(file, kind) {
+    const wide = kind === "cover", status = document.querySelector('[data-site-photo-status="' + (wide ? "cover" : "photo") + '"]');
     if (!file) return;
     if (currentUser.demo) { if (status) status.textContent = "Photos upload when you are signed in for real."; return; }
     try {
       if (status) status.textContent = "Uploading…";
-      const optimized = await lsOptimizeImage(file);
+      const optimized = await lsOptimizeImage(file, wide ? 2400 : 1280);
       if (optimized.blob.size > 2 * 1024 * 1024) throw new Error("The photo is larger than 2 MB after resizing.");
-      const path = currentUser.id + "/agent-photo-" + (crypto.randomUUID ? crypto.randomUUID() : Date.now()) + "." + optimized.ext;
+      const path = currentUser.id + (wide ? "/agent-cover-" : "/agent-photo-") + (crypto.randomUUID ? crypto.randomUUID() : Date.now()) + "." + optimized.ext;
       const { error } = await storageUpload("listing-photos", path, optimized.blob, { contentType: optimized.contentType, upsert: false, cacheControl: "31536000" });
       if (error) throw error;
       const { data } = SB.storage.from("listing-photos").getPublicUrl(path);
-      siteDraft = Object.assign({}, siteDraft, { photo: data && data.publicUrl ? data.publicUrl : "" });
-      if (status) status.textContent = "Photo added. Save or publish to keep it.";
+      siteDraft = Object.assign({}, siteDraft, { [wide ? "cover" : "photo"]: data && data.publicUrl ? data.publicUrl : "" });
+      siteDirty = true;
       render({ keepScroll: true });
+      toast("Photo added. Save or publish to keep it.");
     } catch (e) {
       if (status) status.textContent = "Could not upload: " + friendlyErr(String((e && e.message) || e));
     }
+  }
+
+  /* Alerts the office sends its people by itself (migration 0032: staff_alert_tick looks every 15 minutes).
+   * Both start switched off, so the first thing shown is how many people would hear from it right away. */
+  let staffAlerts = null, staffAlertsBusy = false, staffAlertsAsked = 0;
+  const STAFF_ALERTS = [["leads", "A new client waits too long", "The person who has the lead hears it after 24 hours without a call. A lead that nobody has comes to you."],
+    ["reminders", "Viewings and papers", "A reminder before each viewing, and before a licence or permit runs out."]];
+  function staffAlertsHTML() {
+    const s = staffAlerts;
+    if (!recordsReal() || (s && s.off)) return '<h2>Alerts to your team</h2><p class="dim">' + (s && s.off ? esc(notReady("Sending these by itself", "migration 0032")) : "In the real office you switch on here what the website tells your team by itself.") + "</p>";
+    if (!s) return '<h2>Alerts to your team</h2><p class="dim" role="status">Looking…</p>';
+    return "<h2>Alerts to your team</h2><p>The website looks every 15 minutes and tells the right person in their notifications. Licence alerts are always on.</p>" +
+      STAFF_ALERTS.map(x => '<div class="office-switch"><div><b id="st-al-' + x[0] + '">' + esc(x[1]) + "</b><span>" + esc(x[2]) + "</span>" + (x[0] === "leads" && !s.leads && s.waiting ? '<span class="office-row-flag">' + esc(DESK.plural(s.waiting, "client") + (s.waiting === 1 ? " has" : " have") + " waited more than a day. The first alerts are about " + (s.first_send === s.waiting ? (s.waiting === 1 ? "that one" : "them") : s.first_send + " of them")) + ".</span>" : "") +
+        '</div><button type="button" role="switch" class="office-toggle" aria-checked="' + !!s[x[0]] + '" aria-labelledby="st-al-' + x[0] + '" data-staff-alert="' + x[0] + '"' + (staffAlertsBusy ? " disabled" : "") + "><i></i><span>" + (s[x[0]] ? "On" : "Off") + "</span></button></div>").join("") +
+      (s.timer ? "" : '<p class="office-row-flag late">The timer is not running, so nothing is sent yet. Tell whoever looks after the website.</p>');
+  }
+  function staffAlertsRedraw() { const el = $("#st-staff-alerts"); if (el) el.innerHTML = staffAlertsHTML(); }
+  async function loadStaffAlerts() {
+    if (!roleIs("super-admin") || !recordsReal() || Date.now() - staffAlertsAsked < 15000) return;
+    staffAlertsAsked = Date.now();
+    const r = await SB.rpc("staff_alerts_state");
+    if (!r.error) staffAlerts = r.data;
+    else if (/schema cache|does not exist|PGRST20/i.test(r.error.code + " " + r.error.message)) staffAlerts = { off: true };
+    staffAlertsRedraw();
+  }
+  async function saveStaffAlert(which) {
+    const on = !staffAlerts[which];
+    if (on && which === "leads" && staffAlerts.first_send > 0 && !(await confirmModal({ title: "Switch this on?", message: "Within 15 minutes your team gets " + DESK.plural(staffAlerts.first_send, "alert") + " about clients who already wait more than a day.", confirmLabel: "Switch it on", cancelLabel: "Not now" }))) return;
+    staffAlertsBusy = true; staffAlertsRedraw();
+    const value = { leads: !!staffAlerts.leads, reminders: !!staffAlerts.reminders, [which]: on };
+    const { error } = await SB.from("site_settings").upsert({ key: "staffAlerts", value: value, is_public: false }, { onConflict: "key" });
+    staffAlertsBusy = false;
+    if (error) toast("Not saved: " + esc(friendlyErr(error.message)), "err"); else { Object.assign(staffAlerts, value); toast(on ? "On" : "Off"); }
+    staffAlertsRedraw();
+    const again = document.querySelector('[data-staff-alert="' + which + '"]'); if (again) again.focus();
   }
 
   function renderSettings() {
@@ -20180,6 +20384,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       '</div><div class="office-buttons"><button type="button" class="btn ' + (must ? "btn-ghost" : "btn-primary") + '" data-settings-save>' + icon("check", 15) + " Save</button></div></section>";
     if (!must) html += P.fold("Change your password", pass);
     html += pushCardHtml();
+    if (roleIs("super-admin")) html += '<section id="st-staff-alerts">' + staffAlertsHTML() + "</section>";
     if (roleIs("super-admin")) html += P.fold("Keep a copy of your records", "<p>Saves your leads, people, listings and everything else here as one file on this device. Do it before a big change, and keep it somewhere safe.</p>" +
       '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-backup-json>' + icon("download", 15) + ' Download everything</button><button type="button" class="btn btn-ghost" data-backup-leads-csv>' + icon("download", 15) + ' Only leads</button><button type="button" class="btn btn-ghost" data-backup-listings-csv>' + icon("download", 15) + ' Only listings</button><button type="button" class="btn btn-ghost" data-restore-json>' + icon("upload", 15) + ' Put a copy back</button><input type="file" id="st-restore-file" accept="application/json,.json" style="display:none"></div>' +
       "<p>Photos and papers are only listed in it by name. The files themselves stay on the server. Put a copy back brings back your own investment checks, appraisals, loan plans and papers, not the records the office shares.</p>");
@@ -20544,9 +20749,12 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   let settingsHooked = false;
   function bindSettings() {
     refreshPushState().then(() => redrawPushCard());
+    loadStaffAlerts().catch(() => {});
     if (!settingsHooked) {
       settingsHooked = true;
       document.addEventListener("click", e => {
+        const al = e.target.closest("[data-staff-alert]");
+        if (al) { saveStaffAlert(al.getAttribute("data-staff-alert")); return; }
         const sv = e.target.closest("[data-settings-save]");
         if (sv) { settingsSaveForm(); return; }
         const cp = e.target.closest("[data-settings-pass]");
