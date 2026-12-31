@@ -40,6 +40,7 @@
       { id: "listings", label: "Listings", fil: "Mga listing", about: "Homes and lots for sale or rent.", parts: [{ view: "listings", key: "lsTab", tabs: ["catalog"] }] },
       { id: "presell", label: "Pre-selling", fil: "Pre-selling", parts: [{ view: "presell" }] },
       { id: "rentals", label: "Rentals", fil: "Mga paupahan", words: "property management pms leases tenants owners units maintenance expenses", about: "Your rental units, tenants, leases, payments and repairs.", parts: [{ view: "pms" }] },
+      { id: "bookings", label: "Bookings", fil: "Mga booking", words: "airbnb booking.com agoda trip klook traveloka vrbo expedia nightly guests stays calendar cleaning check in check out transient condotel", about: "Guests who stay by the night, from every app in one calendar.", parts: [{ view: "bookings" }] },
       { id: "developers", label: "By developer", fil: "Ayon sa developer", words: "inventory stock", about: "How many listings each developer has, and what is still for sale.", parts: [admin("inventory")] },
       { id: "ads", label: "Ads", fil: "Mga ad", words: "adverts posts facebook lamudi tiktok sources funnel", about: "Where each ad ran, what it cost and the leads it brought.", firstOnly: true, parts: [admin("ads"), { view: "listings", key: "lsTab", tabs: ["ads"] }] }
     ] },
@@ -138,7 +139,7 @@
   function ago(n) { return n <= 0 ? "Came in today" : n === 1 ? "Came in yesterday" : "Came in " + n + " days ago"; }
   function dot() { return Array.prototype.slice.call(arguments).filter(Boolean).join(", "); }
 
-  var RANK = { order: 1, rent: 2, permit: 3, viewing: 4, follow: 5, lead: 6, inquiry: 7, payment: 8, payout: 9, repair: 10, account: 11, lease: 12, share: 8.5 };
+  var RANK = { order: 1, clash: 1.5, rent: 2, app: 2.5, arrive: 3.4, clean: 3.6, share: 8.5, payowner: 12.5, permit: 3, viewing: 4, follow: 5, lead: 6, inquiry: 7, payment: 8, payout: 9, repair: 10, account: 11, lease: 12 };
 
   /* Every record that needs a person becomes one row: what to do, for whom, and how long it has
      waited. days is negative when it is late. Rows come back in the order to do them. */
@@ -190,6 +191,8 @@
     (input.leases || []).forEach(function (l) {
       add("lease", "soon", "Talk to " + l.name + " about the lease", l.where, "Ends " + inDays(l.days).toLowerCase(), l.days, { open: ["rentals", "leases", "expiring"] });
     });
+    // Guests by the night come ready made: {kind, level, title, detail, when, open, phone}.
+    (input.nights || []).forEach(function (n) { add(n.kind, n.level, n.title, n.detail, n.when, 0, { open: n.open, phone: n.phone }); });
     var lv = { late: 0, today: 1, soon: 2 };
     return out.sort(function (a, b) { return lv[a.level] - lv[b.level] || RANK[a.kind] - RANK[b.kind] || a.order - b.order || a.title.localeCompare(b.title); });
   }
@@ -260,7 +263,7 @@
       return html;
     }
 
-    var KIND_ICON = { order: "file", rent: "dollar", permit: "shield", viewing: "calendar", follow: "phone", lead: "users", inquiry: "chat", payment: "check", payout: "dollar", repair: "settings", account: "key", lease: "doc", share: "users" };
+    var KIND_ICON = { order: "file", rent: "dollar", permit: "shield", viewing: "calendar", follow: "phone", lead: "users", inquiry: "chat", payment: "check", payout: "dollar", repair: "settings", account: "key", lease: "doc", clash: "alert", app: "link", arrive: "calendar", clean: "check", share: "users", payowner: "dollar" };
     var SHOWN = 6;
     function taskRow(t, hidden) {
       var tel = t.phone ? String(t.phone).replace(/[^\d+]/g, "") : "";
@@ -298,7 +301,7 @@
         }).join("") + "</div></section>" : "") + "</div>";
     }
 
-    var TYPES = { page: "Pages", lead: "Leads", listing: "Listings", tenant: "Tenants", rental: "Rentals", sale: "Sales", order: "Report orders", person: "People" };
+    var TYPES = { page: "Pages", lead: "Leads", listing: "Listings", tenant: "Tenants", guest: "Guests", rental: "Rentals", sale: "Sales", order: "Report orders", person: "People" };
     function results(q, groups) {
       if (!String(q || "").trim()) return '<p class="office-find-hint">Type a name, phone number, address, reference number or page.</p>';
       if (!groups.length) return '<p class="office-find-hint">Nothing found for \u201c' + esc(q) + "\u201d. Try a shorter word or part of the phone number.</p>";

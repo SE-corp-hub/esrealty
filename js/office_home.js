@@ -118,8 +118,8 @@
         return list.length ? '<details class="office-fold" data-fold="own-' + key + '"' + ((d.folds["own-" + key] == null ? open : d.folds["own-" + key]) ? " open" : "") + "><summary><span>" + esc(title) + "</span></summary>" + rows("", list, shown, key) + "</details>" : "";
       }
       return hero("My rentals", d.words, '<button type="button" class="btn btn-ghost" data-pms-ownerstmt="mine">' + icon("print", 16) + " Monthly statement</button>") + d.figures + (d.guide || "") +
-        (d.tenants.length ? rows("Your tenants", d.tenants, 0, "tenants") : '<div class="office-clear"><b>No tenant yet</b><span>When a unit is rented out, the tenant and the rent show here.</span></div>') +
-        fold("payments", "Rent that came in (" + d.payments.length + ")", d.payments, 6, false) + fold("repairs", "Repairs (" + d.repairs.length + ")", d.repairs, 6, d.repairs.some(function (r) { return r.open_now; })) +
+        (d.tenants.length ? rows("Your tenants", d.tenants, 0, "tenants") : (d.guests || []).length ? "" : '<div class="office-clear"><b>No tenant yet</b><span>When a unit is rented out, the tenant and the rent show here.</span></div>') +
+        fold("guests", "Guests by the night (" + (d.guests || []).length + ")", d.guests || [], 6, !d.tenants.length) + fold("payments", "Rent that came in (" + d.payments.length + ")", d.payments, 6, false) + fold("repairs", "Repairs (" + d.repairs.length + ")", d.repairs, 6, d.repairs.some(function (r) { return r.open_now; })) +
         fold("spent", "What was spent (" + d.spent.length + ")", d.spent, 6, false) + fold("homes", "Your properties (" + d.homes.length + ")", d.homes, 0, false) + fold("papers", "Papers (" + d.papers.length + ")", d.papers, 0, false) +
         (d.paidTo ? '<p class="office-help">Your money is sent to ' + esc(d.paidTo) + ".</p>" : "") + help(d.contact, "Questions about a unit or a payment to you?");
     }
