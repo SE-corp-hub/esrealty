@@ -33,7 +33,7 @@ r = B.row("u1", [s2, s3], [], T, 14);
 check("two on one night stand on two lines", r.lanes === 2 && r.bars[0].lane !== r.bars[1].lane, r);
 r = B.row("u1", [stay("a", "2027-01-05", "2027-01-12"), stay("b", "2027-01-20", "2027-01-30")], [], T, 14);
 check("a bar that began earlier or ends later is cut at the edge and says so", r.bars[0].at === 1 && r.bars[0].before && !r.bars[0].after && r.bars[1].after && r.bars[1].at + r.bars[1].wide === 29, r);
-check("a guest who left before the first day is not drawn, one who leaves on it is", B.row("u1", [stay("a", "2027-01-05", "2027-01-09")], [], T, 7).bars.length === 0 && B.row("u1", [stay("a", "2027-01-05", T)], [], T, 7).bars.length === 0);
+check("a guest who is gone by the first night is not drawn", B.row("u1", [stay("a", "2027-01-05", "2027-01-09")], [], T, 7).bars.length === 0 && B.row("u1", [stay("a", "2027-01-05", T)], [], T, 7).bars.length === 0);
 r = B.row("u1", [s1, stay("k", "2027-01-11", "2027-01-18", { kind: "block", source: "booking" })], [], T, 14);
 check("days an app closed show only where nothing else explains them", r.bars.filter(b => b.kind === "block").map(b => b.from + ">" + b.to).join() === "2027-01-11>2027-01-12,2027-01-15>2027-01-18" && r.lanes === 1, r);
 r = B.row("u1", [], [lease], T, 14);

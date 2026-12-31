@@ -150,7 +150,7 @@
       return B.GROUPS.map(function (g) { return { id: g[0], title: g[1], rows: rows.filter(function (r) { return r.g === g[0]; }).sort(function (a, b) { return B.sortIn(g[0], a.s, b.s); }) }; }).filter(function (g) { return g.rows.length; });
     }
     function guestsHTML() {
-      var C = app.clients(), groups = guestRows(clashes()), rows = groups.reduce(function (a, g) { return a.concat(g.rows); }, []), seek = stays().length > 8 || ui.q;
+      var C = app.clients(), groups = guestRows(clashes()), rows = groups.reduce(function (a, g) { return a.concat(g.rows); }, []), seek = stays().length > 6 || ui.q;
       var search = seek ? '<div class="field office-seek"><label for="bk-search">Search</label><input class="input" id="bk-search" type="search" enterkeyhint="search" placeholder="Guest, unit or booking number" value="' + esc(ui.q) + '"></div>' : "";
       if (!rows.length) return search + '<div id="bk-list">' + (ui.q ? C.empty("Nothing matches", "Try another name or unit.", "") : C.empty("No guests yet", "Bookings from connected apps show here by themselves. Add the ones you took by phone or Facebook.", app.can() ? btn("btn-primary", 'data-bk-connect=""', "Connect an app", "link") : "")) + "</div>";
       var mine = rows.filter(function (r) { return r.id === st().bkPick; })[0], here = mine || rows[0];
@@ -296,8 +296,8 @@
       ["fee", "vat", "wht", "cost", "mine"].forEach(function (k) { if (B.has(s[{ fee: "app_fee", vat: "app_vat", wht: "withheld", cost: "clean_cost", mine: "manager_fee" }[k]])) touched["bk-" + k] = 1; });
       /* The other amounts follow the first one until somebody types them. */
       function follow(f) {
-        if (f === "bk-gross") { var u = B.usualShares(B.num(cash("bk-gross")), set, link, s.source); put("bk-fee", u.app_fee); put("bk-vat", u.app_vat); }
-        if (f === "bk-fee") put("bk-vat", Math.round(B.num(cash("bk-fee")) * B.VAT) / 100);
+        if (f === "bk-gross") { var u = B.usualShares(B.num(cash("bk-gross")), set, link, s.source); put("bk-fee", u.app_fee); }
+        if ((f === "bk-fee" || f === "bk-gross") && !direct && cash("bk-fee") !== "") put("bk-vat", Math.round(B.num(cash("bk-fee")) * B.VAT) / 100);
         if (B.has(set.fee_pct)) put("bk-mine", Math.max(0, Math.round((B.num(cash("bk-gross")) - B.num(cash("bk-fee")) - B.num(cash("bk-vat")) - B.num(cash("bk-wht"))) * B.num(set.fee_pct)) / 100));
         left();
       }
@@ -440,7 +440,7 @@
       else if ((v = a("unmark")) !== null) { v = await change(t, "stay_money", { p_ids: [pickedId()], p_step: v, p_on: null, p_ref: null }, "Taken back"); if (v) redraw(); }
       else if ((v = a("send")) !== null) { var s = by(v), u = unitRec(s.unit_id), o = u && app.ownerOf(u.property_id); st().bkPick = v; sendForm([s], o ? o.name : "the owner"); }
       else if ((v = a("sendall")) !== null) { var list = B.monthSum(stays(), ui.month).toSend.filter(function (x) { var u = unitRec(x.unit_id), o = u && app.ownerOf(u.property_id); return (o ? o.id : "") === v; }), who = list.length && unitRec(list[0].unit_id) && app.ownerOf(unitRec(list[0].unit_id).property_id); sendForm(list, who ? who.name : "the owner"); }
-      else if ((v = a("clean")) !== null) { var id = pickedId(); st().bkPick = id; if (await change(t, "stay_clean", { p_id: id, p_done: v === "1", p_list: ticks(), p_note: val("bk-clean-note") }, v === "1" ? "Marked as clean" : "Marked as not clean")) redraw(); }
+      else if ((v = a("clean")) !== null) { var id = pickedId(); st().bkPick = id; ticking++; if (await change(t, "stay_clean", { p_id: id, p_done: v === "1", p_list: ticks(), p_note: val("bk-clean-note") }, v === "1" ? "Marked as clean" : "Marked as not clean")) redraw(); }
       else if ((v = a("drop")) !== null) {
         var x = by(v), hold = x.kind === "hold", apps = !!x.ext_uid, name = B.appName(x.source);
         if (!hold && !await app.confirm({ title: apps ? "Leave this one out?" : "Cancel this booking?", message: apps ? "Its nights open again in our calendar. The booking in " + name + " is not cancelled. Do this when the same guest is here twice." : B.who(x) + ", " + B.span(x) + ". Its nights open again on every app.", confirmLabel: apps ? "Leave it out" : "Cancel the booking", cancelLabel: "Keep it", danger: true })) return;

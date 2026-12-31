@@ -305,7 +305,7 @@
         }).join("") + "</div></div>";
       }).join("");
       var legend = [["ka", "Airbnb"], ["kb", "Booking.com"], ["kc", "Agoda"], ["kd", "Other apps"], ["ke", "Direct"], ["kh", "Closed by us"], ["kx", "Closed in one app only"], ["kt", "Tenant by the month"]].filter(function (x) { return used[x[0]]; });
-      var list = o.stays.filter(function (s) { return live(s) && s.check_in <= end && s.check_out > o.from && o.units.some(function (u) { return u.id === s.unit_id; }); }).sort(function (a, b) { return a.check_in < b.check_in ? -1 : 1; });
+      var list = o.stays.filter(function (s) { return live(s) && s.check_in <= end && s.check_out >= o.from && o.units.some(function (u) { return u.id === s.unit_id; }); }).sort(function (a, b) { return a.check_in < b.check_in ? -1 : 1; });
       return '<div class="bk-bar-top"><div class="bk-steps">' + btn("btn-ghost", 'data-bk-move="-1" aria-label="Earlier"', "", "back") + "<h2>" + esc(dayWords(o.from) + " to " + dayWords(end) + ", " + end.slice(0, 4)) + "</h2>" + btn("btn-ghost bk-fwd", 'data-bk-move="1" aria-label="Later"', "", "back") + "</div>" + (o.from !== o.today ? btn("btn-ghost", "data-bk-now", "Back to today") : "") +
         '<label class="bk-jump"><span>Go to</span><input class="input" type="date" id="bk-date" value="' + esc(o.from) + '"></label></div>' +
         '<div class="bk-cal" style="--d:' + o.days + '"><div class="bk-heads"><div></div><div class="bk-line-heads">' + heads.join("") + "</div></div>" + rows + "</div>" +
