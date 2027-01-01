@@ -1,7 +1,7 @@
 {
  "note": "Value Guide vs the bank and Pag-IBIG prices seen in the last 183 days, today's list included (market-scan/comparables/accuracy.js). error = guide / bank price - 1. Bank 'as is' prices usually sit below resale, so +0% to +25% is expected; the guide aims at a likely sale price, taken as the bank price x 1.10 (likelySale). Headline = project-weighted median. inBand = share of likely sale prices (bank price x 1.10) inside the guide's own range. Every price is left out of its own check against prices nearby; nearby = places where other prices were found, elsewhere = the guide without that check. Report only: nothing here changes a price.",
- "generatedOn": "2026-12-30",
- "snapshotMonth": "2026-12",
+ "generatedOn": "2027-01-01",
+ "snapshotMonth": "2027-01",
  "evidence": {
   "records": 673,
   "listedNow": 316,

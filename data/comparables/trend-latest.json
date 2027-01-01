@@ -1,8 +1,8 @@
 {
  "note": "Town price trend proposals from the monthly bank and Pag-IBIG medians in history.json (market-scan/comparables/trend.js). A row is shown on the site only with status \"reviewed\"; nothing here indexes a price.",
- "generatedOn": "2026-12-30",
- "latestMonth": "2026-12",
- "monthsOfHistory": 3,
+ "generatedOn": "2027-01-01",
+ "latestMonth": "2027-01",
+ "monthsOfHistory": 4,
  "rules": {
   "MIN_MONTHS": 3,
   "MIN_RECORDS": 5,
@@ -15,14 +15,14 @@
   {
    "town": "BATANGAS CITY",
    "kind": "built",
-   "months": 2,
-   "points": 3,
+   "months": 3,
+   "points": 4,
    "from": "2026-10",
-   "to": "2026-12",
+   "to": "2027-01",
    "first": 22523,
    "last": 19457,
    "changePct": -0.136,
-   "annualizedPct": -0.584,
+   "annualizedPct": -0.443,
    "status": "proposed",
    "reviewedBy": "",
    "reviewedOn": "",
@@ -41,16 +41,21 @@
      "month": "2026-12",
      "n": 9,
      "median": 19457
+    },
+    {
+     "month": "2027-01",
+     "n": 9,
+     "median": 19457
     }
    ]
   },
   {
    "town": "BATANGAS CITY",
    "kind": "vacant",
-   "months": 2,
-   "points": 3,
+   "months": 3,
+   "points": 4,
    "from": "2026-10",
-   "to": "2026-12",
+   "to": "2027-01",
    "first": 8500,
    "last": 8500,
    "changePct": 0,
@@ -73,16 +78,21 @@
      "month": "2026-12",
      "n": 6,
      "median": 8500
+    },
+    {
+     "month": "2027-01",
+     "n": 6,
+     "median": 8500
     }
    ]
   },
   {
    "town": "LAUREL",
    "kind": "vacant",
-   "months": 2,
-   "points": 3,
+   "months": 3,
+   "points": 4,
    "from": "2026-10",
-   "to": "2026-12",
+   "to": "2027-01",
    "first": 11500,
    "last": 11500,
    "changePct": 0,
@@ -105,20 +115,25 @@
      "month": "2026-12",
      "n": 11,
      "median": 11500
+    },
+    {
+     "month": "2027-01",
+     "n": 11,
+     "median": 11500
     }
    ]
   },
   {
    "town": "LIPA CITY",
    "kind": "built",
-   "months": 2,
-   "points": 3,
+   "months": 3,
+   "points": 4,
    "from": "2026-10",
-   "to": "2026-12",
+   "to": "2027-01",
    "first": 22367,
    "last": 23343,
    "changePct": 0.044,
-   "annualizedPct": 0.292,
+   "annualizedPct": 0.186,
    "status": "proposed",
    "reviewedBy": "",
    "reviewedOn": "",
@@ -137,16 +152,21 @@
      "month": "2026-12",
      "n": 61,
      "median": 23343
+    },
+    {
+     "month": "2027-01",
+     "n": 61,
+     "median": 23343
     }
    ]
   },
   {
    "town": "LIPA CITY",
    "kind": "vacant",
-   "months": 2,
-   "points": 3,
+   "months": 3,
+   "points": 4,
    "from": "2026-10",
-   "to": "2026-12",
+   "to": "2027-01",
    "first": 5750,
    "last": 5750,
    "changePct": 0,
@@ -169,20 +189,25 @@
      "month": "2026-12",
      "n": 48,
      "median": 5750
+    },
+    {
+     "month": "2027-01",
+     "n": 48,
+     "median": 5750
     }
    ]
   },
   {
    "town": "SAN JOSE",
    "kind": "built",
-   "months": 2,
-   "points": 3,
+   "months": 3,
+   "points": 4,
    "from": "2026-10",
-   "to": "2026-12",
+   "to": "2027-01",
    "first": 19730,
    "last": 17954,
    "changePct": -0.09,
-   "annualizedPct": -0.432,
+   "annualizedPct": -0.314,
    "status": "proposed",
    "reviewedBy": "",
    "reviewedOn": "",
@@ -201,20 +226,25 @@
      "month": "2026-12",
      "n": 21,
      "median": 17954
+    },
+    {
+     "month": "2027-01",
+     "n": 21,
+     "median": 17954
     }
    ]
   },
   {
    "town": "SAN PASCUAL",
    "kind": "built",
-   "months": 2,
-   "points": 3,
+   "months": 3,
+   "points": 4,
    "from": "2026-10",
-   "to": "2026-12",
+   "to": "2027-01",
    "first": 10962,
    "last": 14891,
    "changePct": 0.358,
-   "annualizedPct": 5.284,
+   "annualizedPct": 2.405,
    "status": "proposed",
    "reviewedBy": "",
    "reviewedOn": "",
@@ -233,20 +263,25 @@
      "month": "2026-12",
      "n": 5,
      "median": 14891
+    },
+    {
+     "month": "2027-01",
+     "n": 5,
+     "median": 14891
     }
    ]
   },
   {
    "town": "STO. TOMAS CITY",
    "kind": "built",
-   "months": 2,
-   "points": 3,
+   "months": 3,
+   "points": 4,
    "from": "2026-10",
-   "to": "2026-12",
+   "to": "2027-01",
    "first": 25813,
    "last": 31753,
    "changePct": 0.23,
-   "annualizedPct": 2.465,
+   "annualizedPct": 1.29,
    "status": "proposed",
    "reviewedBy": "",
    "reviewedOn": "",
@@ -265,20 +300,25 @@
      "month": "2026-12",
      "n": 86,
      "median": 31753
+    },
+    {
+     "month": "2027-01",
+     "n": 86,
+     "median": 31753
     }
    ]
   },
   {
    "town": "TAAL",
    "kind": "built",
-   "months": 2,
-   "points": 3,
+   "months": 3,
+   "points": 4,
    "from": "2026-10",
-   "to": "2026-12",
+   "to": "2027-01",
    "first": 31739,
    "last": 30577,
    "changePct": -0.037,
-   "annualizedPct": -0.201,
+   "annualizedPct": -0.139,
    "status": "proposed",
    "reviewedBy": "",
    "reviewedOn": "",
@@ -297,20 +337,25 @@
      "month": "2026-12",
      "n": 7,
      "median": 30577
+    },
+    {
+     "month": "2027-01",
+     "n": 7,
+     "median": 30577
     }
    ]
   },
   {
    "town": "TANAUAN CITY",
    "kind": "built",
-   "months": 2,
-   "points": 3,
+   "months": 3,
+   "points": 4,
    "from": "2026-10",
-   "to": "2026-12",
+   "to": "2027-01",
    "first": 29469,
    "last": 29381,
    "changePct": -0.003,
-   "annualizedPct": -0.018,
+   "annualizedPct": -0.012,
    "status": "proposed",
    "reviewedBy": "",
    "reviewedOn": "",
@@ -327,6 +372,11 @@
     },
     {
      "month": "2026-12",
+     "n": 37,
+     "median": 29381
+    },
+    {
+     "month": "2027-01",
      "n": 37,
      "median": 29381
     }

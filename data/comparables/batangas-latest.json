@@ -1,7 +1,7 @@
 {
  "note": "Bank-acquired properties for sale in Batangas, refreshed monthly by .github/workflows/comparables-monthly.yml. Replaced in full each run: properties no longer listed are removed. Prices are the bank's advertised/selling prices ('as is, where is'), not closed sales. Personal data (sales officers) is never collected.",
- "generatedOn": "2026-12-30",
- "month": "2026-12",
+ "generatedOn": "2027-01-01",
+ "month": "2027-01",
  "sources": [
   {
    "id": "bdo",
@@ -20,7 +20,7 @@
    "priceType": "selling",
    "url": "https://www.bpi.com.ph/group/buenamano/properties-for-sale/luzon",
    "status": "ok",
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "parsed": 14,
    "kept": 14,
    "from": "fetched bpi--luzon.html"
@@ -31,7 +31,7 @@
    "priceType": "minimum_bid",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/",
    "status": "ok",
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "parsed": 215,
    "kept": 209,
    "from": "fetched pagibig--batangas.json"
@@ -94,7 +94,7 @@
    "birClass": "RR",
    "birRate": 3000,
    "ratioToBir": 5.92,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -294,7 +294,7 @@
    "birClass": "RR",
    "birRate": 10500,
    "ratioToBir": 4.94,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.bpi.com.ph/group/buenamano/properties-for-sale/luzon"
   },
   {
@@ -469,7 +469,7 @@
    "birClass": "RR",
    "birRate": 3000,
    "ratioToBir": 6.59,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -494,7 +494,7 @@
    "birClass": "RR",
    "birRate": 3000,
    "ratioToBir": 11.28,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.bpi.com.ph/group/buenamano/properties-for-sale/luzon"
   },
   {
@@ -519,7 +519,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 6.76,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -544,7 +544,7 @@
    "birClass": "RR",
    "birRate": 1500,
    "ratioToBir": 4.74,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -569,7 +569,7 @@
    "birClass": "RR",
    "birRate": 3000,
    "ratioToBir": 4.8,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.bpi.com.ph/group/buenamano/properties-for-sale/luzon"
   },
   {
@@ -794,7 +794,7 @@
    "birClass": "RR",
    "birRate": 13000,
    "ratioToBir": 0.9,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.bpi.com.ph/group/buenamano/properties-for-sale/luzon"
   },
   {
@@ -844,7 +844,7 @@
    "birClass": "RR",
    "birRate": 4500,
    "ratioToBir": 1.86,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -869,7 +869,7 @@
    "birClass": "RR",
    "birRate": 4500,
    "ratioToBir": 2.99,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -894,7 +894,7 @@
    "birClass": "RR",
    "birRate": 4500,
    "ratioToBir": 0.93,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -919,7 +919,7 @@
    "birClass": "RR",
    "birRate": 4500,
    "ratioToBir": 2.69,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -944,7 +944,7 @@
    "birClass": "RR",
    "birRate": 7500,
    "ratioToBir": 4.41,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -969,7 +969,7 @@
    "birClass": "RR",
    "birRate": 7500,
    "ratioToBir": 4.4,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -994,7 +994,7 @@
    "birClass": "RR",
    "birRate": 7500,
    "ratioToBir": 5.1,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -1044,7 +1044,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 2.99,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -2269,7 +2269,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 3.8,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -2294,7 +2294,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 3.43,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -2319,7 +2319,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 7.77,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -2344,7 +2344,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 4.29,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -2369,7 +2369,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 4.62,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -2394,7 +2394,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 7.83,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -2419,7 +2419,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 3.76,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -2444,7 +2444,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 4.78,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -2469,7 +2469,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 3.19,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -2494,7 +2494,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 5.98,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -2519,7 +2519,7 @@
    "birClass": "RR",
    "birRate": 5500,
    "ratioToBir": 4.37,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -2544,7 +2544,7 @@
    "birClass": "RR",
    "birRate": 5500,
    "ratioToBir": 4.54,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -2569,7 +2569,7 @@
    "birClass": "RR",
    "birRate": 5500,
    "ratioToBir": 6.86,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -2594,7 +2594,7 @@
    "birClass": "RR",
    "birRate": 5500,
    "ratioToBir": 4.24,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -2619,7 +2619,7 @@
    "birClass": "RR",
    "birRate": null,
    "ratioToBir": null,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -2644,7 +2644,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 7.19,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -2669,7 +2669,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 6.78,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -2694,7 +2694,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 6.78,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -2744,7 +2744,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 6.78,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -2769,7 +2769,7 @@
    "birClass": "RR",
    "birRate": 4500,
    "ratioToBir": 14.91,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -2794,7 +2794,7 @@
    "birClass": "RR",
    "birRate": 4500,
    "ratioToBir": 14.91,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -2819,7 +2819,7 @@
    "birClass": "RR",
    "birRate": 4500,
    "ratioToBir": 4.62,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -2844,7 +2844,7 @@
    "birClass": "RR",
    "birRate": 4500,
    "ratioToBir": 3.69,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -2869,7 +2869,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 4.7,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -2894,7 +2894,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 4.89,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -2919,7 +2919,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 4.55,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -2944,7 +2944,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 5.05,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -2969,7 +2969,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 6.26,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -2994,7 +2994,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 8.84,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3019,7 +3019,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 5.7,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3044,7 +3044,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 4.68,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3069,7 +3069,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 4.97,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3094,7 +3094,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 4.75,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3119,7 +3119,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 5,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3144,7 +3144,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 5.12,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3169,7 +3169,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 4.89,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3194,7 +3194,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 10.33,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3219,7 +3219,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 5.44,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3244,7 +3244,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 4.5,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3269,7 +3269,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 8.02,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3294,7 +3294,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 9.32,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3319,7 +3319,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 8.96,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3344,7 +3344,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 4.41,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3369,7 +3369,7 @@
    "birClass": "RR",
    "birRate": 1500,
    "ratioToBir": 11.42,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3394,7 +3394,7 @@
    "birClass": "RR",
    "birRate": 1500,
    "ratioToBir": 19.13,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3419,7 +3419,7 @@
    "birClass": "RR",
    "birRate": 1500,
    "ratioToBir": 14.69,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3444,7 +3444,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 3.56,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3494,7 +3494,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 6.18,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3519,7 +3519,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 1.32,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3544,7 +3544,7 @@
    "birClass": "RR",
    "birRate": 12000,
    "ratioToBir": 2.98,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.bpi.com.ph/group/buenamano/properties-for-sale/luzon"
   },
   {
@@ -3569,7 +3569,7 @@
    "birClass": "RR",
    "birRate": null,
    "ratioToBir": null,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3594,7 +3594,7 @@
    "birClass": "RR",
    "birRate": null,
    "ratioToBir": null,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3644,7 +3644,7 @@
    "birClass": "RR",
    "birRate": 4500,
    "ratioToBir": 5.32,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.bpi.com.ph/group/buenamano/properties-for-sale/luzon"
   },
   {
@@ -3669,7 +3669,7 @@
    "birClass": "RR",
    "birRate": 6500,
    "ratioToBir": 1.84,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3694,7 +3694,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 3.44,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3744,7 +3744,7 @@
    "birClass": "RR",
    "birRate": 2500,
    "ratioToBir": 5.03,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3769,7 +3769,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 3.71,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3794,7 +3794,7 @@
    "birClass": "RR",
    "birRate": 8000,
    "ratioToBir": 2.75,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.bpi.com.ph/group/buenamano/properties-for-sale/luzon"
   },
   {
@@ -3819,7 +3819,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 3.41,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3844,7 +3844,7 @@
    "birClass": "RR",
    "birRate": 1200,
    "ratioToBir": 16.6,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3869,7 +3869,7 @@
    "birClass": "RR",
    "birRate": 1200,
    "ratioToBir": 17.98,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3894,7 +3894,7 @@
    "birClass": "RR",
    "birRate": 1200,
    "ratioToBir": 13.61,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3919,7 +3919,7 @@
    "birClass": "RR",
    "birRate": 1200,
    "ratioToBir": 12.25,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3944,7 +3944,7 @@
    "birClass": "RR",
    "birRate": 1200,
    "ratioToBir": 12.14,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3969,7 +3969,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 3.3,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -3994,7 +3994,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 4.01,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4019,7 +4019,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 3.02,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4044,7 +4044,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 4.45,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4069,7 +4069,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 3.78,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4094,7 +4094,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 3.02,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4119,7 +4119,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 3.59,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4144,7 +4144,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 3.02,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4169,7 +4169,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 1.88,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4194,7 +4194,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 3.48,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4219,7 +4219,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 2.7,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4244,7 +4244,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 3.99,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4269,7 +4269,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 3.61,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4294,7 +4294,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 3.73,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4319,7 +4319,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 3.99,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4344,7 +4344,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 3.61,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4369,7 +4369,7 @@
    "birClass": "RR",
    "birRate": null,
    "ratioToBir": null,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.bpi.com.ph/group/buenamano/properties-for-sale/luzon"
   },
   {
@@ -4394,7 +4394,7 @@
    "birClass": "RR",
    "birRate": null,
    "ratioToBir": null,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.bpi.com.ph/group/buenamano/properties-for-sale/luzon"
   },
   {
@@ -4419,7 +4419,7 @@
    "birClass": "RR",
    "birRate": 13000,
    "ratioToBir": 1.25,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.bpi.com.ph/group/buenamano/properties-for-sale/luzon"
   },
   {
@@ -4469,7 +4469,7 @@
    "birClass": "RR",
    "birRate": 6500,
    "ratioToBir": 1.28,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4494,7 +4494,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 6.35,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4519,7 +4519,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 2.11,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.bpi.com.ph/group/buenamano/properties-for-sale/luzon"
   },
   {
@@ -4544,7 +4544,7 @@
    "birClass": "RR",
    "birRate": 6500,
    "ratioToBir": 2.29,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4569,7 +4569,7 @@
    "birClass": "RR",
    "birRate": 7500,
    "ratioToBir": 6.19,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4619,7 +4619,7 @@
    "birClass": "RR",
    "birRate": 11000,
    "ratioToBir": 1.56,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.bpi.com.ph/group/buenamano/properties-for-sale/luzon"
   },
   {
@@ -4644,7 +4644,7 @@
    "birClass": "RR",
    "birRate": 5500,
    "ratioToBir": 2.4,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4694,7 +4694,7 @@
    "birClass": "RR",
    "birRate": 2500,
    "ratioToBir": 11.57,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4719,7 +4719,7 @@
    "birClass": "RR",
    "birRate": 2500,
    "ratioToBir": 11.97,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4744,7 +4744,7 @@
    "birClass": "RR",
    "birRate": 2500,
    "ratioToBir": 11.02,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4769,7 +4769,7 @@
    "birClass": "RR",
    "birRate": 2500,
    "ratioToBir": 19.51,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4794,7 +4794,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 11.79,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4819,7 +4819,7 @@
    "birClass": "RR",
    "birRate": 2500,
    "ratioToBir": 18.1,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4844,7 +4844,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 12.86,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4869,7 +4869,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 8.98,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4894,7 +4894,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 9.41,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4919,7 +4919,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 12.86,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4944,7 +4944,7 @@
    "birClass": "RR",
    "birRate": 2500,
    "ratioToBir": 17.55,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4969,7 +4969,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 8.21,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -4994,7 +4994,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 9.73,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5019,7 +5019,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 9.69,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5044,7 +5044,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 8.01,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5069,7 +5069,7 @@
    "birClass": "RR",
    "birRate": 2500,
    "ratioToBir": 20.11,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5094,7 +5094,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 13.22,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5119,7 +5119,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 9.69,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5144,7 +5144,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 12.86,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5169,7 +5169,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 9.12,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5194,7 +5194,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 12.5,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5219,7 +5219,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 10.67,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5269,7 +5269,7 @@
    "birClass": "RR",
    "birRate": 5500,
    "ratioToBir": 5.72,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5294,7 +5294,7 @@
    "birClass": "RR",
    "birRate": 5500,
    "ratioToBir": 4.08,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5344,7 +5344,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 4.29,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5369,7 +5369,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 9.73,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5394,7 +5394,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 8.49,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5419,7 +5419,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 8.57,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5444,7 +5444,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 9.1,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5469,7 +5469,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 8.29,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5494,7 +5494,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 8.57,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5519,7 +5519,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 8.29,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5544,7 +5544,7 @@
    "birClass": "RR",
    "birRate": 5000,
    "ratioToBir": 7.07,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5569,7 +5569,7 @@
    "birClass": "RR",
    "birRate": 5500,
    "ratioToBir": 4.12,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5594,7 +5594,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 12.17,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5619,7 +5619,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 9.04,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5644,7 +5644,7 @@
    "birClass": "RR",
    "birRate": 5500,
    "ratioToBir": 3.18,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5669,7 +5669,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 15.05,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5694,7 +5694,7 @@
    "birClass": "RR",
    "birRate": 5500,
    "ratioToBir": 2.83,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5719,7 +5719,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 8.07,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5744,7 +5744,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 12.94,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5769,7 +5769,7 @@
    "birClass": "RR",
    "birRate": 5500,
    "ratioToBir": 3.63,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5794,7 +5794,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 8.37,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5819,7 +5819,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 7.93,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5844,7 +5844,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 7.98,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5869,7 +5869,7 @@
    "birClass": "RR",
    "birRate": 5500,
    "ratioToBir": 3.36,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5894,7 +5894,7 @@
    "birClass": "RR",
    "birRate": 5500,
    "ratioToBir": 3.16,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5919,7 +5919,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 8.99,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5944,7 +5944,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 10.86,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5969,7 +5969,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 5.07,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -5994,7 +5994,7 @@
    "birClass": "RR",
    "birRate": 5500,
    "ratioToBir": 3.04,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -6019,7 +6019,7 @@
    "birClass": "RR",
    "birRate": 5500,
    "ratioToBir": 2.07,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -6044,7 +6044,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 3,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -6069,7 +6069,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 11.14,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -6094,7 +6094,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 2.79,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -6119,7 +6119,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 10.59,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -6244,7 +6244,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 13.42,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -6269,7 +6269,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 12.99,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -6294,7 +6294,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 13.42,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -6319,7 +6319,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 10.15,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -6344,7 +6344,7 @@
    "birClass": "RR",
    "birRate": 8000,
    "ratioToBir": 3.98,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -6369,7 +6369,7 @@
    "birClass": "RR",
    "birRate": 8000,
    "ratioToBir": 5.41,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -6394,7 +6394,7 @@
    "birClass": "RR",
    "birRate": 8000,
    "ratioToBir": 4.79,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -6419,7 +6419,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 13.12,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -6444,7 +6444,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 3.46,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -6469,7 +6469,7 @@
    "birClass": "RR",
    "birRate": 3500,
    "ratioToBir": 8.24,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -6494,7 +6494,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 4.21,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -6519,7 +6519,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 4.01,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -6544,7 +6544,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 4,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -6569,7 +6569,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 3.79,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -6594,7 +6594,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 3.37,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -6619,7 +6619,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 5.67,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -6644,7 +6644,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 3.04,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -6669,7 +6669,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 3.88,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -6694,7 +6694,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 6.44,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -6719,7 +6719,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 5.7,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -6744,7 +6744,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 8.04,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -6769,7 +6769,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 3.62,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -6794,7 +6794,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 8.58,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -6819,7 +6819,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 3.46,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7019,7 +7019,7 @@
    "birClass": "RR",
    "birRate": 4500,
    "ratioToBir": 4.39,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7044,7 +7044,7 @@
    "birClass": "RR",
    "birRate": 4500,
    "ratioToBir": 3.56,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7069,7 +7069,7 @@
    "birClass": "RR",
    "birRate": 4500,
    "ratioToBir": 7.04,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7094,7 +7094,7 @@
    "birClass": "RR",
    "birRate": 4500,
    "ratioToBir": 4.31,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7119,7 +7119,7 @@
    "birClass": "RR",
    "birRate": 4500,
    "ratioToBir": 5.68,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7144,7 +7144,7 @@
    "birClass": "RR",
    "birRate": 4500,
    "ratioToBir": 6.81,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7169,7 +7169,7 @@
    "birClass": "RR",
    "birRate": 4500,
    "ratioToBir": 6.55,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7194,7 +7194,7 @@
    "birClass": "RR",
    "birRate": 4500,
    "ratioToBir": 2.97,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7219,7 +7219,7 @@
    "birClass": "RR",
    "birRate": 5500,
    "ratioToBir": 6.57,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7244,7 +7244,7 @@
    "birClass": "RR",
    "birRate": 5500,
    "ratioToBir": 6.78,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7269,7 +7269,7 @@
    "birClass": "RR",
    "birRate": 6500,
    "ratioToBir": 2.83,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7294,7 +7294,7 @@
    "birClass": "RR",
    "birRate": 3000,
    "ratioToBir": 9.37,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7319,7 +7319,7 @@
    "birClass": "RR",
    "birRate": 3000,
    "ratioToBir": 4.97,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7344,7 +7344,7 @@
    "birClass": "RR",
    "birRate": null,
    "ratioToBir": null,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7369,7 +7369,7 @@
    "birClass": "RR",
    "birRate": null,
    "ratioToBir": null,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7394,7 +7394,7 @@
    "birClass": "RR",
    "birRate": null,
    "ratioToBir": null,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7419,7 +7419,7 @@
    "birClass": "RR",
    "birRate": null,
    "ratioToBir": null,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7444,7 +7444,7 @@
    "birClass": "RR",
    "birRate": null,
    "ratioToBir": null,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7469,7 +7469,7 @@
    "birClass": "RR",
    "birRate": null,
    "ratioToBir": null,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7494,7 +7494,7 @@
    "birClass": "RR",
    "birRate": null,
    "ratioToBir": null,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7519,7 +7519,7 @@
    "birClass": "RR",
    "birRate": null,
    "ratioToBir": null,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7544,7 +7544,7 @@
    "birClass": "RR",
    "birRate": null,
    "ratioToBir": null,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7569,7 +7569,7 @@
    "birClass": "RR",
    "birRate": null,
    "ratioToBir": null,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7594,7 +7594,7 @@
    "birClass": "RR",
    "birRate": null,
    "ratioToBir": null,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7619,7 +7619,7 @@
    "birClass": "RR",
    "birRate": null,
    "ratioToBir": null,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7644,7 +7644,7 @@
    "birClass": "RR",
    "birRate": 4500,
    "ratioToBir": 5.06,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7669,7 +7669,7 @@
    "birClass": "RR",
    "birRate": 4500,
    "ratioToBir": 5.71,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7694,7 +7694,7 @@
    "birClass": "RR",
    "birRate": 4500,
    "ratioToBir": 6.92,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7719,7 +7719,7 @@
    "birClass": "RR",
    "birRate": 4500,
    "ratioToBir": 6.87,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7744,7 +7744,7 @@
    "birClass": "RR",
    "birRate": 4500,
    "ratioToBir": 5.06,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7769,7 +7769,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 7.12,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7794,7 +7794,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 9.33,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7819,7 +7819,7 @@
    "birClass": "RR",
    "birRate": 6000,
    "ratioToBir": 5.5,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.bpi.com.ph/group/buenamano/properties-for-sale/luzon"
   },
   {
@@ -7844,7 +7844,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 9.13,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7869,7 +7869,7 @@
    "birClass": "RR",
    "birRate": 4000,
    "ratioToBir": 5.62,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   },
   {
@@ -7894,7 +7894,7 @@
    "birClass": "RR",
    "birRate": 12000,
    "ratioToBir": 1.96,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.bpi.com.ph/group/buenamano/properties-for-sale/luzon"
   },
   {
@@ -7969,7 +7969,7 @@
    "birClass": "RR",
    "birRate": null,
    "ratioToBir": null,
-   "observedOn": "2026-12-30",
+   "observedOn": "2027-01-01",
    "url": "https://www.pagibigfundservices.com/OnlinePublicAuction/"
   }
  ],

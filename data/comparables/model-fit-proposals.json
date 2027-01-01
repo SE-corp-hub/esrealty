@@ -1,7 +1,7 @@
 {
  "note": "Model fit proposals from bank and Pag-IBIG prices (market-scan/comparables/fit-model.js): house-size grades and the measured range. Suggestions only: they reach data/calibration.json through a pull request that a person merges.",
- "generatedOn": "2026-12-30",
- "snapshotMonth": "2026-12",
+ "generatedOn": "2027-01-01",
+ "snapshotMonth": "2027-01",
  "rules": {
   "BANK_GAP": 0.1,
   "PRIOR": 5,
