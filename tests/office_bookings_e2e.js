@@ -169,7 +169,9 @@ function fits(where, root = "#content") {
     /* ---- Money ---- */
     await tap('[data-bk-tab="money"]'); await wait(200);
     const month = text(".bk-steps h2");
-    check("this month: what guests paid and what the owners get", /Guests paid.10,000/.test(text(".office-sums")) && /For the owners.6,988/.test(text(".office-sums")), text(".office-sums"));
+    /* A booking counts in the month its guest leaves: Joy leaves today, Tito Boy (4,000, of which the owner gets 3,100) in five days. */
+    const both = iso(5).slice(0, 7) === iso(0).slice(0, 7), paid = both ? "14,000" : "10,000", owed = both ? "10,088" : "6,988";
+    check("this month: what guests paid and what the owners get", text(".office-sums").includes("Guests paid₱" + paid) && text(".office-sums").includes("For the owners₱" + owed), text(".office-sums"));
     check("the charts have their numbers", qa(".bd-cards .ch").length === 2 && /The apps/.test(text('[data-ch="bk-split"]')) && /Airbnb/.test(text('[data-ch="bk-apps"] table')), text(".bd-cards"));
     check("every owner has their share", /Every owner has their share/.test(text("#content")) || /To send to the owners/.test(text("#content")));
     fits("Money");
