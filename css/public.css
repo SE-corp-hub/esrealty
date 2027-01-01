@@ -302,7 +302,9 @@
 .sf-site .sf-section-head { display: grid; gap: .9rem; margin: 0 0 2rem; }
 .sf-site .sf-section-head p { margin: 0; max-width: 34rem; font-size: 1.0625rem; line-height: 1.6; color: var(--sf-ink-soft); }
 
-/* The story: the words scroll, the picture stays beside them (above them on a phone) and is built up by the scroll. */
+/* The story. With a mouse (.sf-story): the words scroll, one picture stays beside them and is built up by the scroll. On phones and
+ * touch tablets (.sf-flow, chosen in js/public_home.js) every step has its own picture in the page and nothing is pinned: iPhone
+ * Safari shakes a pinned box that is redrawn while the page scrolls. */
 .sf-site .sf-guide-lede { margin: 1rem 0 0; max-width: 32rem; font-size: 1.0625rem; line-height: 1.6; color: var(--sf-ink-soft); }
 .sf-site .sf-story-step h3 { margin: 0; font: 600 clamp(1.25rem, 1.1rem + .6vw, 1.5rem)/1.25 var(--sf-font); letter-spacing: -.022em; }
 .sf-site .sf-story-step p { margin: .6rem 0 0; max-width: 27rem; font-size: 1.0625rem; line-height: 1.6; color: var(--sf-ink-soft); }
@@ -339,30 +341,29 @@
 .sf-site .sf-stage-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin: 0; padding-top: 1rem; border-top: 1px solid var(--pb-tide-line); }
 .sf-site .sf-stage-sum dt { font-size: 1rem; font-weight: 400; color: var(--sf-ink-soft); }
 .sf-site .sf-stage-sum dd { margin: .1rem 0 0; font: 600 clamp(1.0625rem, .9rem + .6vw, 1.375rem)/1.3 var(--sf-font); letter-spacing: -.025em; font-variant-numeric: tabular-nums; color: var(--sf-ink); }
-@media (min-width: 861px) {
-  .sf-site .sf-story { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); grid-template-areas: "head stage" "steps stage"; grid-template-rows: auto 1fr; column-gap: clamp(2rem, 6vw, 6rem); }
-  .sf-site .sf-story-head { grid-area: head; } .sf-site .sf-story-steps { grid-area: steps; }
-  .sf-site .sf-guide-sample { grid-area: stage; align-self: start; position: sticky; top: 92px; }
-  .sf-site .sf-stage { gap: 1rem; height: min(calc(100svh - 150px), 740px); min-height: 500px; padding: clamp(1.4rem, 1rem + 1.6vw, 2.25rem); }
-  .sf-site .sf-story-step { min-height: 56svh; display: flex; flex-direction: column; justify-content: center; }
-  .sf-site .sf-story-step:first-child { min-height: 48svh; }
-  .sf-site .is-live .sf-story-step h3 { transition: color .3s ease; color: #6B8086; }
-  .sf-site .is-live .sf-story-step.is-now h3 { color: var(--sf-ink); }
-  .sf-site .is-still .sf-story-step { min-height: 0; margin-top: 2rem; }
-  .sf-site .sf-guide-cta { padding-bottom: 12svh; }
-  .sf-site .is-still .sf-guide-cta { margin-top: 2rem; padding: 0; }
-}
-@media (max-width: 860px) {
-  .sf-site .sf-story { display: flex; flex-direction: column; }
-  .sf-site .sf-guide-sample { margin-top: 1.5rem; }
-  .sf-site .is-live .sf-guide-sample { position: sticky; top: 64px; z-index: 2; padding: .5rem 0 .75rem; background: var(--sf-paper-warm); box-shadow: 0 14px 14px -8px var(--sf-paper-warm); }
-  .sf-site .sf-stage { gap: .6rem; height: clamp(320px, 56svh, 560px); padding: 1.1rem 1.15rem 1.15rem; border-radius: 16px; }
-  .sf-site .sf-stage-sum { display: none; }
-  .sf-site .sf-stage-range p { margin-top: .55rem; }
-  .sf-site .is-live figcaption { display: none; }
-  .sf-site .sf-story-step { padding-top: 2.5rem; }
-  .sf-site .is-live .sf-story-step { min-height: 46svh; }
-  .sf-site .sf-guide-cta { margin-top: 1rem; }
+.sf-site .sf-story { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); grid-template-areas: "head stage" "steps stage"; grid-template-rows: auto 1fr; column-gap: clamp(2rem, 6vw, 6rem); }
+.sf-site .sf-story .sf-story-head { grid-area: head; } .sf-site .sf-story .sf-story-steps { grid-area: steps; }
+.sf-site .sf-story .sf-guide-sample { grid-area: stage; align-self: start; position: sticky; top: 92px; }
+.sf-site .sf-story .sf-stage { gap: 1rem; height: min(calc(100svh - 150px), 740px); min-height: 500px; padding: clamp(1.4rem, 1rem + 1.6vw, 2.25rem); }
+.sf-site .sf-story .sf-story-step { min-height: 56svh; display: flex; flex-direction: column; justify-content: center; }
+.sf-site .sf-story .sf-story-step:first-child { min-height: 48svh; }
+.sf-site .is-live .sf-story-step h3 { transition: color .3s ease; color: #6B8086; }
+.sf-site .is-live .sf-story-step.is-now h3 { color: var(--sf-ink); }
+.sf-site .is-still .sf-story-step { min-height: 0; margin-top: 2rem; }
+.sf-site .sf-story .sf-guide-cta { padding-bottom: 12svh; }
+.sf-site .is-still .sf-guide-cta { margin-top: 2rem; padding: 0; }
+.sf-site .sf-flow .sf-story-steps { display: grid; gap: clamp(3rem, 2rem + 4vw, 4.5rem); margin-top: 2.5rem; }
+.sf-site .sf-flow .sf-story-step { display: grid; gap: 1.25rem; }
+.sf-site .sf-flow .sf-guide-sample { min-width: 0; max-width: 35rem; }
+.sf-site .sf-flow .sf-stage { container-type: inline-size; gap: .6rem; padding: 1.1rem 1.15rem 1.15rem; border-radius: 16px; }
+.sf-site .sf-flow .sf-stage-fig strong { font-size: clamp(1.25rem, 8.7cqi, 2.75rem); } /* the longest line, "62 of every 100 homes", always fits */
+.sf-site .sf-flow .sf-stage-scene { flex: none; }
+.sf-site .sf-flow .sf-stage-sum { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem .75rem; padding-top: .85rem; }
+.sf-site .sf-flow .sf-stage-sum dd { font-size: clamp(1rem, 5cqi, 1.375rem); }
+.sf-site .sf-flow .sf-stage-range p { margin-top: .55rem; }
+@media (min-width: 700px) {
+  .sf-site .sf-flow .sf-story-step { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: clamp(2rem, 5vw, 5rem); align-items: center; }
+  .sf-site .sf-flow .sf-stage { padding: 1.5rem; }
 }
 
 @media (max-width: 420px) { .sf-site .sf-stage-range p span:nth-child(2) { display: none; } }
@@ -412,6 +413,7 @@
   .sf-site .sf-budget-map .bm-stage { margin-left: calc(-1 * min(var(--sf-gutter) + max(0px, (100vw - var(--pb-w)) / 2 - var(--sf-gutter)) - 1rem, 5.5rem)); }
   .sf-site .sf-budget-map .bm-read { left: auto; right: 0; bottom: -4.5rem; width: 45%; text-align: right; }
 }
+@media (min-width: 1025px) and (hover: none) and (pointer: coarse) { .sf-site .sf-budget-map { position: relative; top: 0; } } /* as the story: the towns rise while the page scrolls */
 
 /* Services: three groups, every service in view */
 .sf-site .sf-services-cols { display: grid; gap: 2.25rem; }
