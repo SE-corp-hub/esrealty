@@ -4,8 +4,10 @@
  * Both take their numbers from js/estimator.js (sample, startingFigures) and never work out a price themselves. The words
  * say everything the drawings show, so both drawings are hidden from screen readers.
  *
- * The story moves only while the page is scrolled: story() turns the scroll position into one number p, and paint(p) draws
- * that moment, forwards or backwards. With reduced motion p stays at the finished picture. */
+ * With a mouse the story has one picture, pinned beside the words: pinned() turns the scroll position into one number p, and
+ * paint(p) draws that moment, forwards or backwards. On phones and touch tablets every step has a picture of its own, in the
+ * page itself, built once when it comes into view: iPhone Safari shakes a pinned box that is redrawn while the page scrolls.
+ * With reduced motion p stays at the finished picture. */
 (function (root) {
   "use strict";
   var MAP = root.ESREALTY_MAP;
@@ -28,17 +30,31 @@
     ["check", "See how often it holds", "Every month we compare the guide with homes that banks and Pag-IBIG are selling, and show how it did."]
   ];
 
+  var TOUCH = root.matchMedia ? root.matchMedia("(max-width: 860px), (hover: none) and (pointer: coarse)") : null;
+  /* Where each step's own picture is cut: [top, height] of the 480 wide scene, and where its build starts. It ends at the step. */
+  var SHOTS = [[88, 264, -0.8], [38, 314, 0.3], [0, 352, 1.3], [0, 352, 2.35], [74, 196, 3.35]];
+
+  /* One picture of the story. With no step it holds everything, for the pinned one; a step's own holds what that step needs. */
+  function stageHtml(at) {
+    var all = at === undefined, box = all ? "" : ' style="aspect-ratio:480/' + SHOTS[at][1] + '"';
+    return '<div class="sf-stage"' + (all ? "" : ' data-at="' + at + '"') + ' aria-hidden="true">' +
+      (at ? "" : '<div class="sf-stage-top"><span class="sf-sample-tag">Example report</span><span>150 sqm house &amp; lot, Lipa City</span></div>') +
+      '<div class="sf-stage-fig"><span data-stage="label">Estimated property value</span><strong data-stage="figure">₱ —</strong>' + (all || at < 2 ? '<p data-stage="key">Each layer is ₱200,000 of land</p>' : "") + '</div>' +
+      '<div class="sf-stage-scene" data-stage="scene"' + box + '></div>' +
+      (all || at === 3 ? '<div class="sf-stage-range" data-stage="range"><div class="sf-stage-bar"><i data-stage="bar"></i><b data-stage="dot"></b></div><p><span data-sample="low">—</span><span>Planning range</span><span data-sample="high">—</span></p></div>' : "") +
+      (all || at === 2 ? '<dl class="sf-stage-sum"><div data-part="land"><dt>Land</dt><dd data-sample="land">—</dd></div><div data-part="house"><dt>House</dt><dd data-sample="house">—</dd></div><div data-part="total"><dt>Together</dt><dd data-sample="value">—</dd></div></dl>' : "") +
+      '</div>';
+  }
+  function sampleHtml(at) {
+    return at ? '<div class="sf-guide-sample">' + stageHtml(at) + '</div>'
+      : '<figure class="sf-guide-sample" aria-labelledby="sf-sample-cap">' + stageHtml(at) + '<figcaption id="sf-sample-cap">Example only, at a typical barangay of Lipa City. Your street and house change the figures.</figcaption></figure>';
+  }
   function storyHtml() {
-    return '<section class="sf-section sf-guide-summary" id="sf-guide-summary"><div class="sf-story">' +
+    var flow = !!(TOUCH && TOUCH.matches);
+    return '<section class="sf-section sf-guide-summary" id="sf-guide-summary"><div class="' + (flow ? "sf-flow" : "sf-story") + '">' +
       '<div class="sf-story-head"><h2>How your value is built.</h2><p class="sf-guide-lede">Three short questions, then one clear page with every number explained. Here is an example, piece by piece.</p></div>' +
-      '<figure class="sf-guide-sample" aria-labelledby="sf-sample-cap"><div class="sf-stage" aria-hidden="true">' +
-      '<div class="sf-stage-top"><span class="sf-sample-tag">Example report</span><span>150 sqm house &amp; lot, Lipa City</span></div>' +
-      '<div class="sf-stage-fig"><span data-stage="label">Estimated property value</span><strong data-stage="figure">₱ —</strong><p data-stage="key">Each layer is ₱200,000 of land</p></div>' +
-      '<div class="sf-stage-scene" data-stage="scene"></div>' +
-      '<div class="sf-stage-range" data-stage="range"><div class="sf-stage-bar"><i data-stage="bar"></i><b data-stage="dot"></b></div><p><span data-sample="low">—</span><span>Planning range</span><span data-sample="high">—</span></p></div>' +
-      '<dl class="sf-stage-sum"><div data-part="land"><dt>Land</dt><dd data-sample="land">—</dd></div><div data-part="house"><dt>House</dt><dd data-sample="house">—</dd></div><div data-part="total"><dt>Together</dt><dd data-sample="value">—</dd></div></dl>' +
-      '</div><figcaption id="sf-sample-cap">Example only, at a typical barangay of Lipa City. Your street and house change the figures.</figcaption></figure>' +
-      '<div class="sf-story-steps">' + STEPS.map(function (s) { return '<div class="sf-story-step" data-step="' + s[0] + '"><h3>' + s[1] + '</h3><p>' + s[2] + '</p><p class="sf-story-eg" data-say="' + s[0] + '"></p></div>'; }).join("") +
+      (flow ? "" : sampleHtml()) +
+      '<div class="sf-story-steps">' + STEPS.map(function (s, i) { return '<div class="sf-story-step" data-step="' + s[0] + '"><div><h3>' + s[1] + '</h3><p>' + s[2] + '</p><p class="sf-story-eg" data-say="' + s[0] + '"></p></div>' + (flow ? sampleHtml(i) : "") + '</div>'; }).join("") +
       '<div class="sf-guide-cta"><a class="sf-hero-btn" href="#sf-estimator" data-est-services>Start My Value Guide</a><span>Free, about 2 minutes</span></div></div>' +
       '</div></section>';
   }
@@ -52,8 +68,8 @@
       poly([at(x1, y0, z0), at(x1, y1, z0), at(x1, y1, z1), at(x1, y0, z1)], cls + " st-right") +
       poly([at(x0, y0, z1), at(x1, y0, z1), at(x1, y1, z1), at(x0, y1, z1)], cls + " st-top");
   }
-  function scene(r) {
-    var lines = "", k, layers = [], count = Math.ceil(r.land / PESOS - 1e-6), low = r.bir / PESOS;
+  function scene(r, step) { // step: only what that one shows
+    var all = step === undefined, lines = "", k, layers = [], low = r.bir / PESOS, count = Math.ceil((step === 0 ? r.bir : r.land) / PESOS - 1e-6);
     for (k = 1; k < W; k++) lines += "M" + at(k, 0).join(" ") + "L" + at(k, D).join(" ");
     for (k = 1; k < D; k++) lines += "M" + at(0, k).join(" ") + "L" + at(W, k).join(" ");
     for (k = 0; k < count; k++) {
@@ -77,10 +93,12 @@
     var path = poly([L(x0 + 2.75, y1, 0), L(x0 + 4.25, y1, 0), L(x0 + 4.25, D, 0), L(x0 + 2.75, D, 0)], "st-path");
     var tree = function (x, y, s) { var g = L(x, y, 0); return '<path class="st-trunk" d="M' + g[0] + ' ' + g[1] + 'v-' + 14 * s + '"/><circle class="st-leaf" cx="' + g[0] + '" cy="' + (g[1] - 22 * s) + '" r="' + 11 * s + '"/><circle class="st-leaf st-leaf-lit" cx="' + (g[0] - 3 * s) + '" cy="' + (g[1] - 26 * s) + '" r="' + 6.5 * s + '"/>'; };
     var homes = "";
-    for (k = 0; k < 100; k++) homes += '<path data-home transform="translate(' + (20 + (k % 20) * 22.2) + ' ' + (90 + Math.floor(k / 20) * 36) + ')" d="M0 8.5L8.5 0L17 8.5V20H0Z"/>';
-    return '<svg viewBox="0 0 480 334" focusable="false"><g data-stage="home"><path class="st-shade" d="M' + [at(0, D, -12), at(W, D, -12), at(W, 0, -12), at(W + 1.2, 0.6, -12), at(W + 1.2, D + 1.2, -12), at(0.6, D + 1.2, -12)].map(function (p) { return p.join(" "); }).join("L") + 'Z"/>' +
-      layers.join("") + piece(path) + piece(tree(0.75, 13.2, 1)) + piece(walls) + piece(open) + piece(roof) + piece(tree(9.2, 13.6, 0.8)) + '</g>' +
-      '<g class="st-homes" data-stage="homes">' + homes + '</g></svg>';
+    if (all || step === 4) for (k = 0; k < 100; k++) homes += '<path data-home transform="translate(' + (20 + (k % 20) * 22.2) + ' ' + (90 + Math.floor(k / 20) * 36) + ')" d="M0 8.5L8.5 0L17 8.5V20H0Z"/>';
+    var svg = '<svg viewBox="0 ' + (all ? "0 480 352" : SHOTS[step][0] + " 480 " + SHOTS[step][1]) + '" focusable="false">';
+    if (step === 4) return svg + '<g class="st-homes" data-stage="homes">' + homes + '</g></svg>';
+    return svg + '<g data-stage="home"><path class="st-shade" d="M' + [at(0, D, -12), at(W, D, -12), at(W, 0, -12), at(W + 1.2, 0.6, -12), at(W + 1.2, D + 1.2, -12), at(0.6, D + 1.2, -12)].map(function (p) { return p.join(" "); }).join("L") + 'Z"/>' +
+      layers.join("") + (step < 2 ? "" : piece(path) + piece(tree(0.75, 13.2, 1)) + piece(walls) + piece(open) + piece(roof) + piece(tree(9.2, 13.6, 0.8))) + '</g>' +
+      (all ? '<g class="st-homes" data-stage="homes">' + homes + '</g>' : "") + '</svg>';
   }
 
   /* The picture when step number p has reached the reading line: 0 is the first step, 4 the last. The pieces follow the
@@ -96,18 +114,116 @@
 
   var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   var leave = null; // stops the listeners of the last drawn page
+  var seen = {};    // the steps whose own picture was built already: a page drawn again does not play them twice
+
+  /* Draws one picture and gives back paint(p). Only what changed is written, so a picture at rest is left alone. */
+  function picture(stage, r, at) {
+    var hold = function (name) { return stage.querySelector('[data-stage="' + name + '"]'); }, part = function (name) { return stage.querySelector('[data-part="' + name + '"]'); };
+    hold("scene").innerHTML = scene(r, at);
+    var was = new Map(), put = function (el, name, value) {
+      if (!el) return;
+      var old = was.get(el); if (!old) was.set(el, old = {});
+      if (old[name] === value) return;
+      old[name] = value;
+      if (name === "text") el.textContent = value; else if (name === "data-p" || el.ownerSVGElement) el.setAttribute(name, value); else el.style[name] = value;
+    };
+    var label = hold("label"), figure = hold("figure"), key = hold("key"), home = hold("home"), homes = hold("homes"), range = hold("range"), bar = hold("bar"), dot = hold("dot"), land = part("land"), house = part("house"), total = part("total");
+    var each = homes ? homes.querySelectorAll("[data-home]") : [], pieces = {}; ["bir", "land", "house"].forEach(function (k) { pieces[k] = Array.prototype.slice.call(stage.querySelectorAll('[data-piece="' + k + '"]')); });
+    if (bar) dot.style.left = bar.style.transformOrigin = ((r.total - r.low) / (r.high - r.low) * 100).toFixed(1) + "%";
+    /* Pieces come down one after another within their step's share of the build. */
+    var lay = function (list, t, from) {
+      var gap = 0.65 / Math.max(1, list.length - 1 || 1);
+      list.forEach(function (g, i) {
+        var own = clamp((t - (list.length > 1 ? i * gap : 0)) / 0.35, 0, 1);
+        put(g, "transform", "translate(0 " + (-(1 - out(own)) * from).toFixed(1) + ")");
+        put(g, "opacity", Math.min(1, own * 2.2).toFixed(2));
+      });
+    };
+    var words = at === undefined ? null : moment(r, at); // a step's own picture says its figure from the start
+    return function (p) {
+      var s = moment(r, p), i;
+      lay(pieces.bir, s.laid, 46); lay(pieces.land, s.lifted, 60); lay(pieces.house, s.built, 90);
+      put(label, "text", (words || s).label); put(figure, "text", (words || s).figure);
+      if (at === undefined) { put(home, "opacity", (1 - s.homes).toFixed(2)); put(homes, "opacity", s.homes.toFixed(2)); put(key, "opacity", (1 - s.homes).toFixed(2)); }
+      for (i = 0; i < each.length; i++) put(each[i], "class", i < s.filled ? "is-in" : "");
+      put(range, "opacity", Math.min(1, s.bar * 3).toFixed(2)); put(bar, "transform", "scaleX(" + s.bar.toFixed(3) + ")");
+      put(land, "opacity", s.land.toFixed(2)); put(house, "opacity", s.house.toFixed(2)); put(total, "opacity", s.house.toFixed(2));
+      put(stage, "data-p", p.toFixed(2));
+    };
+  }
+
+  /* One picture beside the words, held in place and built up by the scroll. */
+  function pinned(section, r) {
+    var stage = section.querySelector(".sf-stage"), paint = picture(stage, r), steps = Array.prototype.slice.call(section.querySelectorAll(".sf-story-step"));
+    if (!r.records) stage.querySelector('[data-stage="homes"]').textContent = "";
+    if (still()) { section.classList.add("is-still"); paint(3); return; }
+    var now = null, frame = 0;
+    var aim = function () {
+      var line = root.innerHeight * 0.52, mids = steps.map(function (el) { var b = el.getBoundingClientRect(); return b.top + Math.min(b.height, 260) / 2; });
+      for (var i = 0; i < mids.length - 1; i++) if (line < mids[i + 1]) return Math.max(-1, i + (line - mids[i]) / (mids[i + 1] - mids[i]));
+      return mids.length - 1;
+    };
+    var tick = function () {
+      frame = 0;
+      if (!stage.isConnected) return;
+      var want = aim();
+      now = now === null || Math.abs(want - now) > 2.5 ? want : now + (want - now) * 0.22; // follows the scroll, without the jumps of a wheel
+      if (Math.abs(want - now) < 0.004) now = want;
+      paint(now);
+      var on = clamp(Math.round(want), 0, steps.length - 1);
+      steps.forEach(function (el, i) { el.classList.toggle("is-now", i === on); });
+      if (now !== want) frame = root.requestAnimationFrame(tick);
+    };
+    var ask = function () { if (!frame) frame = root.requestAnimationFrame(tick); };
+    section.classList.add("is-live");
+    root.addEventListener("scroll", ask, { passive: true }); root.addEventListener("resize", ask);
+    tick();
+    return function () { root.removeEventListener("scroll", ask); root.removeEventListener("resize", ask); if (frame) root.cancelAnimationFrame(frame); };
+  }
+
+  /* A picture in every step. Each is built once, when it comes into view, and then stays as it is. */
+  function flowing(section, r) {
+    var watch = null, stages = Array.prototype.slice.call(section.querySelectorAll(".sf-stage"));
+    var build = function (at, paint, stage) {
+      var from = SHOTS[at][2], start = 0;
+      seen[at] = true;
+      root.requestAnimationFrame(function step(t) {
+        if (!stage.isConnected) return;
+        start = start || t;
+        var done = Math.min(1, (t - start) / 1100);
+        paint(from + (at - from) * done);
+        if (done < 1) root.requestAnimationFrame(step);
+      });
+    };
+    var ready = stages.map(function (stage) {
+      var at = Number(stage.getAttribute("data-at")), paint = picture(stage, r, at), rest = seen[at] || still() || !root.IntersectionObserver;
+      if (at === 4 && !r.records) { stage.parentNode.hidden = true; rest = true; }
+      paint(rest ? at : SHOTS[at][2]);
+      return rest ? null : function () { build(at, paint, stage); };
+    });
+    if (!ready.some(Boolean)) return;
+    watch = new root.IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { if (e.isIntersecting) { watch.unobserve(e.target); ready[stages.indexOf(e.target)](); } });
+    }, { threshold: 0.4 });
+    stages.forEach(function (stage, i) { if (ready[i]) watch.observe(stage); });
+    return function () { watch.disconnect(); };
+  }
 
   function story(section) {
     if (leave) { leave(); leave = null; }
-    var stage = section && section.querySelector(".sf-stage");
-    if (!stage || !guide().sample) return;
+    if (!section || !section.querySelector(".sf-stage") || !guide().sample) return;
+    var gone = function () { Array.prototype.forEach.call(section.querySelectorAll(".sf-guide-sample"), function (el) { el.hidden = true; }); };
+    /* A window made narrow, or a tablet given a mouse: the story is set out again the other way. */
+    var turn = function () { if (!section || !section.isConnected) return; var box = root.document.createElement("div"); box.innerHTML = storyHtml(); var next = box.firstChild; section.parentNode.replaceChild(next, section); story(next); };
+    var stop = null, listen = TOUCH && TOUCH.addEventListener;
+    if (listen) TOUCH.addEventListener("change", turn);
+    leave = function () { if (listen) TOUCH.removeEventListener("change", turn); if (stop) stop(); section = null; };
     guide().sample().then(function (e) {
-      if (!stage.isConnected) return;
-      if (!e || e.available === false || !(e.marketGuideEstimate > 0)) { section.querySelector(".sf-guide-sample").hidden = true; return; }
+      if (!section || !section.isConnected) return;
+      if (!e || e.available === false || !(e.marketGuideEstimate > 0)) { gone(); return; }
       var ev = e.evidence || {}, month = /^(\d{4})-(\d{2})/.exec(ev.month || "");
       var r = { rate: e.birZonalRatePerSqm, area: e.area, bir: e.birZonalRatePerSqm * e.area, land: near(e.landValue), total: near(e.marketGuideEstimate), low: near(e.low), high: near(e.high), floor: e.floorArea, records: ev.level === "checked" && ev.inBand > 0 ? ev.records : 0, inBand: Math.round((ev.inBand || 0) * 100) };
-      var hold = function (name) { return stage.querySelector('[data-stage="' + name + '"]'); };
-      var set = function (k, v) { stage.querySelector('[data-sample="' + k + '"]').textContent = v; };
+      var set = function (k, v) { section.querySelector('[data-sample="' + k + '"]').textContent = v; };
       set("value", peso(r.total)); set("land", peso(r.land)); set("house", peso(r.total - r.land)); set("low", peso(r.low)); set("high", peso(r.high));
       var say = {
         bir: "Here: " + peso(r.rate) + " per sqm, so " + peso(r.bir) + " for " + r.area + " sqm.",
@@ -117,61 +233,8 @@
         check: r.records ? (month ? "In " + MONTHS[month[2] - 1] + " " + month[1] + ": " : "Latest check: ") + r.inBand + " of every 100 homes were priced inside the range, out of " + r.records + " checked." : ""
       };
       Object.keys(say).forEach(function (k) { section.querySelector('[data-say="' + k + '"]').textContent = say[k]; });
-      hold("scene").innerHTML = scene(r);
-      var home = hold("home"), homes = hold("homes"), each = homes.querySelectorAll("[data-home]"), bar = hold("bar"), dot = hold("dot"), label = hold("label"), key = hold("key"), figure = hold("figure");
-      var pieces = {}; ["bir", "land", "house"].forEach(function (k) { pieces[k] = Array.prototype.slice.call(stage.querySelectorAll('[data-piece="' + k + '"]')); });
-      var parts = {}; ["land", "house", "total"].forEach(function (k) { parts[k] = stage.querySelector('[data-part="' + k + '"]'); });
-      var spot = (r.total - r.low) / (r.high - r.low);
-      dot.style.left = bar.style.transformOrigin = (spot * 100).toFixed(1) + "%";
-      if (!r.records) homes.remove();
-      /* Pieces come down one after another within their step's share of the scroll. */
-      var lay = function (list, t, from) {
-        var gap = 0.65 / Math.max(1, list.length - 1 || 1);
-        list.forEach(function (g, i) {
-          var own = clamp((t - (list.length > 1 ? i * gap : 0)) / 0.35, 0, 1);
-          g.setAttribute("transform", "translate(0 " + (-(1 - out(own)) * from).toFixed(1) + ")");
-          g.setAttribute("opacity", Math.min(1, own * 2.2).toFixed(2));
-        });
-      };
-      var last = {};
-      var paint = function (p) {
-        var s = moment(r, p);
-        lay(pieces.bir, s.laid, 46); lay(pieces.land, s.lifted, 60); lay(pieces.house, s.built, 90);
-        if (last.label !== s.label) label.textContent = last.label = s.label;
-        if (last.figure !== s.figure) figure.textContent = last.figure = s.figure;
-        home.setAttribute("opacity", (1 - s.homes).toFixed(2)); homes.setAttribute("opacity", s.homes.toFixed(2)); key.style.opacity = (1 - s.homes).toFixed(2);
-        if (last.filled !== s.filled) { last.filled = s.filled; for (var i = 0; i < each.length; i++) each[i].setAttribute("class", i < s.filled ? "is-in" : ""); }
-        hold("range").style.opacity = Math.min(1, s.bar * 3).toFixed(2); bar.style.transform = "scaleX(" + s.bar.toFixed(3) + ")";
-        parts.land.style.opacity = s.land.toFixed(2); parts.house.style.opacity = s.house.toFixed(2); parts.total.style.opacity = s.house.toFixed(2);
-        stage.setAttribute("data-p", p.toFixed(2));
-      };
-      var steps = Array.prototype.slice.call(section.querySelectorAll(".sf-story-step"));
-      if (still()) { section.classList.add("is-still"); paint(3); return; }
-
-      var now = null, frame = 0;
-      var aim = function () {
-        var phone = root.innerWidth < 861, line = phone ? 130 + clamp(root.innerHeight * 0.52, 320, 560) : root.innerHeight * 0.52; // on a phone, just under the picture
-        var mids = steps.map(function (el) { var b = el.getBoundingClientRect(); return phone ? b.top + 40 : b.top + Math.min(b.height, 260) / 2; });
-        for (var i = 0; i < mids.length - 1; i++) if (line < mids[i + 1]) return Math.max(-1, i + (line - mids[i]) / (mids[i + 1] - mids[i]));
-        return mids.length - 1;
-      };
-      var tick = function () {
-        frame = 0;
-        if (!stage.isConnected) return;
-        var want = aim();
-        now = now === null || Math.abs(want - now) > 2.5 ? want : now + (want - now) * 0.22; // follows the scroll, without the jumps of a wheel
-        if (Math.abs(want - now) < 0.004) now = want;
-        paint(now);
-        var on = clamp(Math.round(want), 0, steps.length - 1);
-        steps.forEach(function (el, i) { el.classList.toggle("is-now", i === on); });
-        if (now !== want) frame = root.requestAnimationFrame(tick);
-      };
-      var ask = function () { if (!frame) frame = root.requestAnimationFrame(tick); };
-      section.classList.add("is-live");
-      root.addEventListener("scroll", ask, { passive: true }); root.addEventListener("resize", ask);
-      leave = function () { root.removeEventListener("scroll", ask); root.removeEventListener("resize", ask); if (frame) root.cancelAnimationFrame(frame); };
-      tick();
-    }).catch(function () { section.querySelector(".sf-guide-sample").hidden = true; });
+      stop = (section.querySelector(".sf-flow") ? flowing : pinned)(section, r);
+    }).catch(function () { if (section) gone(); });
   }
 
   /* =============================== the budget map =============================== */

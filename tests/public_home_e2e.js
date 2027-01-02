@@ -16,13 +16,29 @@ window.__msChecks = []; window.__msDone = false;
     const r = await EST.sample();
     const land = digits(q('[data-sample="land"]')), house = digits(q('[data-sample="house"]')), total = digits(q('[data-sample="value"]'));
     c("land and house add up to the figure of the estimator", total === near(r.marketGuideEstimate) && land === near(r.landValue) && land + house === total, land + " + " + house + " = " + total);
-    c("each layer stands for 200,000 pesos of land", qa('[data-piece="bir"], [data-piece="land"]').length === Math.ceil(land / 2e5) && qa('[data-piece="bir"]').length === Math.ceil(r.birZonalRatePerSqm * r.area / 2e5), qa('[data-piece="bir"], [data-piece="land"]').length);
+    const flow = !!q(".sf-flow"), whole = q('[data-at="2"]') || q(".sf-stage"), layers = (s) => whole.querySelectorAll(s).length;
+    c("each layer stands for 200,000 pesos of land", layers('[data-piece="bir"], [data-piece="land"]') === Math.ceil(land / 2e5) && layers('[data-piece="bir"]') === Math.ceil(r.birZonalRatePerSqm * r.area / 2e5), layers('[data-piece="bir"], [data-piece="land"]'));
     c("the words carry the same figures for those who do not see the picture", q('[data-say="house"]').textContent.replace(/,/g, "").includes(String(house)) && q('[data-say="range"]').textContent.replace(/,/g, "").includes(String(near(r.high))) && q(".sf-stage").getAttribute("aria-hidden") === "true");
     c("the share of homes inside the range is the measured one", r.evidence.level !== "checked" || (q('[data-say="check"]').textContent.includes(Math.round(r.evidence.inBand * 100) + " of every 100") && q('[data-say="check"]').textContent.includes(String(r.evidence.records))), q('[data-say="check"]').textContent);
     const H = window.ESREALTY_HOME, eg = { bir: 6e5, land: 185e4, total: 395e4, low: 336e4, high: 498e4, records: 90, inBand: 61 };
     c("the picture at each step", H.moment(eg, 0).figure === "₱600,000" && H.moment(eg, 1).figure === "₱1,850,000" && H.moment(eg, 2).figure === "₱3,950,000" && /3\.36M to ₱4\.98M/.test(H.moment(eg, 3).figure) && /^61 of/.test(H.moment(eg, 4).figure), [0, 1, 2, 3, 4].map((p) => H.moment(eg, p).figure).join(" | "));
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const steps = qa(".sf-story-step"), top = (el) => el.getBoundingClientRect().top + scrollY;
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, steps = qa(".sf-story-step"), top = (el) => el.getBoundingClientRect().top + scrollY;
+    c("phones and touch tablets get a picture in every step, a mouse gets the pinned one", flow === matchMedia("(max-width: 860px), (hover: none) and (pointer: coarse)").matches && qa(".sf-stage").length === (flow ? 5 : 1));
+    if (flow) {
+      /* An iPhone shakes a pinned box that is redrawn while the page scrolls (seen in a recording of 2027-01-01). */
+      const stages = qa(".sf-stage"), said = [0, 1, 2, 3, 4].map((i) => H.moment({ bir: r.birZonalRatePerSqm * r.area, land, total, low: near(r.low), high: near(r.high), records: r.evidence.level === "checked" ? r.evidence.records : 0, inBand: Math.round(r.evidence.inBand * 100) }, i).figure);
+      c("every picture says the figure of its own step before it is built", stages.every((s, i) => s.querySelector("strong").textContent === said[i]), stages.map((s) => s.querySelector("strong").textContent).join(" | "));
+      c("no figure runs past its picture", stages.every((s) => s.scrollWidth <= s.clientWidth && s.querySelector("strong").scrollWidth <= s.querySelector("strong").clientWidth + 1), stages.map((s) => s.querySelector("strong").scrollWidth + "/" + s.querySelector("strong").clientWidth).join(" "));
+      const pinned = qa("body *").filter((e) => /sticky|fixed/.test(getComputedStyle(e).position) && e.offsetHeight), places = stages.map(top), redrawn = [];
+      const eye = new MutationObserver((l) => l.forEach((m) => redrawn.push((m.target.className.baseVal ?? m.target.className) || m.target.nodeName)));
+      pinned.forEach((e) => eye.observe(e, { subtree: true, childList: true, attributes: true, characterData: true }));
+      for (const s of stages) { window.scrollTo(0, top(s) - 150); await until(() => s.dataset.p === Number(s.dataset.at).toFixed(2), 4000); }
+      c("each is built when it comes into view", stages.every((s, i) => s.dataset.p === i.toFixed(2)), stages.map((s) => s.dataset.p).join(" "));
+      for (const s of stages.slice().reverse()) { window.scrollTo(0, top(s) - 300); await wait(60); }
+      c("and stays built, in its place", stages.every((s, i) => s.dataset.p === i.toFixed(2) && Math.abs(top(s) - places[i]) < 1), stages.map((s, i) => s.dataset.p + "@" + Math.round(top(s) - places[i])).join(" "));
+      c("nothing pinned is redrawn while the page scrolls", !redrawn.length && !pinned.some((e) => e.closest(".sf-guide-summary")), redrawn.length + " " + redrawn.slice(0, 3));
+      eye.disconnect();
+    } else if (!calm) {
       const p = () => Number(q(".sf-stage").dataset.p);
       window.scrollTo(0, top(steps[steps.length - 1]));
       const built = await until(() => p() > 3.5, 5000), late = p();
