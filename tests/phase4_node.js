@@ -49,7 +49,7 @@ c("PostgREST punctuation never survives inside a word", searchWords("lot,price.e
 c("Filipino letters and hyphens are kept", searchWords("Barangay Niño, Sto. Tomas-Batangas").join("|") === "Barangay|Niño|Sto|Tomas-Batangas", searchWords("Barangay Niño, Sto. Tomas-Batangas").join("|"));
 c("at most four words", searchWords("one two three four five six").length === 4);
 c("no query, no filter", searchWords(null).length === 0 && searchWords("").length === 0);
-c("each word is matched in title, description, address, barangay, city and reference", searchFilter("pool") === "title.ilike.*pool*,description.ilike.*pool*,address.ilike.*pool*,barangay.ilike.*pool*,city.ilike.*pool*,ref.ilike.*pool*");
+c("each word is matched in title, description, address, barangay, city, reference and code", searchFilter("pool") === "title.ilike.*pool*,description.ilike.*pool*,address.ilike.*pool*,barangay.ilike.*pool*,city.ilike.*pool*,ref.ilike.*pool*,code.ilike.*pool*");
 c("the list endpoint applies one filter per word", /for \(const word of searchWords\(url\.searchParams\.get\("q"\)\)\) query = query\.or\(searchFilter\(word\)\);/.test(api));
 
 // ---- website form

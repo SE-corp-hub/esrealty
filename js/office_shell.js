@@ -40,8 +40,9 @@
       { id: "listings", label: "Listings", fil: "Mga listing", about: "Homes and lots for sale or rent.", parts: [{ view: "listings", key: "lsTab", tabs: ["catalog"] }] },
       { id: "presell", label: "Pre-selling", fil: "Pre-selling", parts: [{ view: "presell" }] },
       { id: "rentals", label: "Rentals", fil: "Mga paupahan", words: "property management pms leases tenants owners units maintenance expenses", about: "Your rental units, tenants, leases, payments and repairs.", parts: [{ view: "pms" }] },
+      { id: "bookings", label: "Bookings", fil: "Mga booking", words: "airbnb booking.com agoda trip klook traveloka vrbo expedia nightly guests stays calendar cleaning check in check out transient condotel", about: "Guests who stay by the night, from every app in one calendar.", parts: [{ view: "bookings" }] },
       { id: "developers", label: "By developer", fil: "Ayon sa developer", words: "inventory stock", about: "How many listings each developer has, and what is still for sale.", parts: [admin("inventory")] },
-      { id: "ads", label: "Ads", fil: "Mga ad", words: "adverts posts facebook lamudi tiktok sources funnel", about: "Where each ad ran, what it cost and the leads it brought.", firstOnly: true, parts: [admin("ads"), { view: "listings", key: "lsTab", tabs: ["ads"] }] }
+      { id: "ads", label: "Market", fil: "I-market", words: "ads adverts posts share facebook marketplace viber lamudi tiktok flyer signboard qr code picture words chat sources funnel", about: "Pictures, words and links for every listing, service and tool, and what each post brought.", firstOnly: true, parts: [admin("ads"), { view: "listings", key: "lsTab", tabs: ["ads"] }] }
     ] },
     { id: "money", label: "Money", fil: "Pera", icon: "dollar", pages: [
       { id: "sales", label: "Sales", fil: "Mga benta", words: "transactions deals reservation", about: "Every sale from reservation to the final deed.", parts: [{ view: "transactions" }] },
@@ -61,15 +62,17 @@
         { view: "reports", label: "Print or save", fil: "I-print o i-save" }] }
     ] },
     { id: "office", label: "Office", fil: "Opisina", icon: "briefcase", pages: [
+      { id: "brokers", label: "Brokers", fil: "Mga broker", words: "speed first call performance returned late", about: "Who has your customers, how fast each broker calls, and what they sold.", parts: [{ view: "brokers" }] },
+      { id: "team", label: "My team", fil: "Mga ahente ko", words: "agents join link away turns publish", about: "Your agents, who has which customer, and how customers reach you.", parts: [{ view: "team" }] },
       { id: "people", label: "People", fil: "Mga tao", words: "users accounts roles team approve password", about: "Who can sign in, and what each person may do.", parts: [users(["pending", "approved", "rejected", "all", "person", "roles"])] },
-      { id: "sharing", label: "Lead sharing", fil: "Hatian ng lead", about: "Which agent gets the next new lead.", parts: [users(["routing"])] },
+      { id: "sharing", label: "Lead sharing", fil: "Hatian ng lead", about: "Who gets the next new customer, and how fast they have to call.", parts: [users(["routing"])] },
       { id: "notice", label: "Send a notice", fil: "Magpadala ng abiso", words: "announcement announce alert staff", about: "An alert for the people you choose.", parts: [users(["announce"])] },
       { id: "permits", label: "Licences and permits", fil: "Mga lisensya at permit", words: "compliance prc", about: "What must be renewed, and when.", parts: [admin("compliance")] },
-      { id: "results", label: "Results", fil: "Mga resulta", words: "analytics reports", about: "What was sold, what is on the way and who sold it.", firstOnly: true, parts: [admin("overview"), admin("analytics")] },
+      { id: "results", label: "Results", fil: "Mga resulta", words: "analytics reports", about: "Sales, leads, listings and rentals in pictures, for a month, three months or a year.", firstOnly: true, parts: [admin("overview"), admin("analytics")] },
       { id: "website", label: "Website", fil: "Website", soloLabel: true, about: "What visitors see on the public site.", parts: [
+        { view: "website", label: "My page", fil: "Aking pahina" }, { view: "sites", label: "Agent websites", fil: "Mga website ng ahente" },
         users(["reviews"], "Reviews", "Mga review"),
-        { view: "site-contact", label: "Contact details", fil: "Mga contact" }, admin("value-guide", "Value Guide numbers", "Mga numero ng Value Guide"),
-        { view: "website", label: "My page", fil: "Aking pahina" }] },
+        { view: "site-contact", label: "Contact details", fil: "Mga contact" }, admin("value-guide", "Value Guide numbers", "Mga numero ng Value Guide")] },
       { id: "log", label: "Change log", fil: "Talaan ng pagbabago", about: "Who changed what, and when.", parts: [users(["log"])] },
       { id: "account", label: "My account", fil: "Aking account", parts: [{ view: "settings" }] }
     ] }
@@ -138,7 +141,8 @@
   function ago(n) { return n <= 0 ? "Came in today" : n === 1 ? "Came in yesterday" : "Came in " + n + " days ago"; }
   function dot() { return Array.prototype.slice.call(arguments).filter(Boolean).join(", "); }
 
-  var RANK = { order: 1, rent: 2, permit: 3, viewing: 4, follow: 5, lead: 6, inquiry: 7, payment: 8, payout: 9, repair: 10, account: 11, lease: 12 };
+  var RANK = { order: 1, clash: 1.5, rent: 2, app: 2.5, arrive: 3.4, clean: 3.6, share: 8.5, payowner: 12.5, permit: 3, viewing: 4, follow: 5, lead: 6, inquiry: 7, payment: 8, payout: 9, repair: 10, account: 11, site: 11.5, lease: 12,
+    accept: 1.2, callnow: 1.3, slow: 1.6, back: 1.7, place: 1.8, chase: 1.9, nobroker: 1.95, draft: 7.5, chat: 1.25, market: 11.7, oldies: 7.6, loose: 7.7, join: 10.5 };
 
   /* Every record that needs a person becomes one row: what to do, for whom, and how long it has
      waited. days is negative when it is late. Rows come back in the order to do them. */
@@ -175,6 +179,9 @@
     (input.payments || []).forEach(function (p) {
       add("payment", "today", "Check the payment " + p.name + " sent", dot(p.amount, p.forWhat), "", 0, { open: ["rentals", "payments", "submitted"] });
     });
+    (input.shares || []).forEach(function (d) {
+      add("share", "today", "Answer " + (d.from && d.from !== "Broker" ? d.from : "another broker") + " about a shared deal", d.title, "", 0, { open: ["page", "cobroke"] });
+    });
     (input.payouts || []).forEach(function (p) {
       add("payout", "soon", (p.approved ? "Pay" : "Approve") + " the commission for " + p.title, p.approved ? "Approved, not paid yet" : "The sale is closed", "", 0, { open: ["page", "commission"] });
     });
@@ -184,9 +191,17 @@
     (input.accounts || []).forEach(function (a) {
       add("account", "today", "Approve " + a.name, a.role ? "Wants to join as " + a.role : "Wants an account", "", 0, { open: ["people", "pending"] });
     });
+    // Agents' websites: a licence to check, a broker's yes, a renewal. {id, title, detail, soon}.
+    (input.sites || []).forEach(function (s) { add("site", s.soon ? "soon" : "today", s.title, s.detail, "", 0, { open: ["site", s.id] }); });
     (input.leases || []).forEach(function (l) {
       add("lease", "soon", "Talk to " + l.name + " about the lease", l.where, "Ends " + inDays(l.days).toLowerCase(), l.days, { open: ["rentals", "leases", "expiring"] });
     });
+    // Posts to make or to read, and chats that wait (js/office_market.js), ready made.
+    (input.market || []).forEach(function (t) { add(t.kind, t.level, t.title, t.detail, t.when, 0, { open: t.open }); });
+    // Whose turn a customer is comes ready made from js/office_flow.js, each with its own kind.
+    (input.flow || []).forEach(function (t) { add(t.kind, t.level, t.title, t.detail, t.when, t.order, { open: t.open, phone: t.phone }); });
+    // Guests by the night come ready made: {kind, level, title, detail, when, open, phone}.
+    (input.nights || []).forEach(function (n) { add(n.kind, n.level, n.title, n.detail, n.when, 0, { open: n.open, phone: n.phone }); });
     var lv = { late: 0, today: 1, soon: 2 };
     return out.sort(function (a, b) { return lv[a.level] - lv[b.level] || RANK[a.kind] - RANK[b.kind] || a.order - b.order || a.title.localeCompare(b.title); });
   }
@@ -257,7 +272,7 @@
       return html;
     }
 
-    var KIND_ICON = { order: "file", rent: "dollar", permit: "shield", viewing: "calendar", follow: "phone", lead: "users", inquiry: "chat", payment: "check", payout: "dollar", repair: "settings", account: "key", lease: "doc" };
+    var KIND_ICON = { order: "file", rent: "dollar", permit: "shield", viewing: "calendar", follow: "phone", lead: "users", inquiry: "chat", payment: "check", payout: "dollar", repair: "settings", account: "key", site: "shield", lease: "doc", clash: "alert", app: "link", arrive: "calendar", clean: "check", share: "users", payowner: "dollar", accept: "users", callnow: "phone", slow: "alert", back: "refresh", place: "share", chase: "phone", nobroker: "users", draft: "home", oldies: "users", loose: "home", join: "key" };
     var SHOWN = 6;
     function taskRow(t, hidden) {
       var tel = t.phone ? String(t.phone).replace(/[^\d+]/g, "") : "";
@@ -274,21 +289,28 @@
         mine.map(function (t, i) { return taskRow(t, i >= SHOWN); }).join("") + "</ul>" +
         (mine.length > SHOWN ? '<button type="button" class="office-more" data-office-more>Show ' + (mine.length - SHOWN) + " more</button>" : "") + "</section>";
     }
-    /* figures: {label, value, note, open}. loading: a list that is still being fetched. */
+    /* figures: {label, value, note, open}. opts.board: {deck, cards} drawn by js/office_board.js; without it the page is the
+       plain list. waiting: a list that is still being fetched. */
     function today(list, figures, opts) {
       opts = opts || {};
-      return '<div class="office-today"><div class="hero office-hero"><div><h1>' + (fil ? "Ngayon" : "Today") + "</h1><p>" + esc(opts.date || "") + (opts.date ? ". " : "") + esc(opts.waiting && !list.length ? (fil ? "Kinukuha ang mga tala mo." : "Getting your records.") : opts.missing && !list.length ? "" : summary(list, opts.waiting || opts.missing)) + "</p></div></div>" +
-        (!list.length && opts.waiting ? '<div class="office-clear" role="status"><b>Getting your records…</b><span>What needs you today shows here in a moment.</span></div>'
+      var words = opts.waiting && !list.length ? (fil ? "Kinukuha ang mga tala mo." : "Getting your records.") : opts.missing && !list.length ? "" : summary(list, opts.waiting || opts.missing);
+      var body = (!list.length && opts.waiting ? '<div class="office-clear" role="status"><b>Getting your records…</b><span>What needs you today shows here in a moment.</span></div>'
           : !list.length && opts.missing ? '<div class="office-clear"><b>We cannot tell yet what needs you.</b><span>' + esc(opts.missing) + "</span></div>"
           : list.length ? group("late", "Late", list) + group("today", "Do today", list) + group("soon", "Coming up", list)
           : '<div class="office-clear">' + icon("check", 28) + "<b>You are all caught up.</b><span>New leads, late rent, follow-ups and renewals show here as they come.</span></div>") +
-        (opts.note ? '<p class="office-note">' + esc(opts.note) + "</p>" : "") +
+        (opts.note ? '<p class="office-note">' + esc(opts.note) + "</p>" : "");
+      if (opts.board) {
+        var cards = opts.board.cards || "";
+        return '<div class="office-today is-board' + (opts.arriving ? " is-arriving" : "") + '">' + (opts.guide || "") + opts.board.deck({ title: fil ? "Ngayon" : "Today", date: opts.date || "", words: words, next: list[0], adds: opts.adds, gap: opts.waiting ? "The map and the figures light up when your records are in." : "The map and the figures come back when your records can be read.", levels: ["late", "today", "soon"].map(function (l) { return list.filter(function (t) { return t.level === l; }).length; }) }) +
+          '<div class="bd-main' + (cards ? list.length < 5 ? " is-few" : "" : " is-one") + '"><div class="bd-tasks">' + body + "</div>" + (cards ? '<div class="bd-cards">' + cards + "</div>" : "") + "</div></div>";
+      }
+      return '<div class="office-today"><div class="hero office-hero"><div><h1>' + (fil ? "Ngayon" : "Today") + "</h1><p>" + esc(opts.date || "") + (opts.date ? ". " : "") + esc(words) + "</p></div></div>" + body +
         (figures.length ? '<section class="office-group"><h2>' + esc(opts.figuresTitle || "The numbers") + '</h2><div class="office-figures">' + figures.map(function (f) {
           return '<button type="button" class="office-figure" data-office-open="' + esc(f.open.join("|")) + '"><span>' + esc(f.label) + "</span><b>" + esc(f.value) + "</b><em>" + esc(f.note || "") + "</em></button>";
         }).join("") + "</div></section>" : "") + "</div>";
     }
 
-    var TYPES = { page: "Pages", lead: "Leads", listing: "Listings", tenant: "Tenants", rental: "Rentals", sale: "Sales", order: "Report orders", person: "People" };
+    var TYPES = { page: "Pages", lead: "Leads", listing: "Listings", tenant: "Tenants", guest: "Guests", rental: "Rentals", sale: "Sales", order: "Report orders", person: "People" };
     function results(q, groups) {
       if (!String(q || "").trim()) return '<p class="office-find-hint">Type a name, phone number, address, reference number or page.</p>';
       if (!groups.length) return '<p class="office-find-hint">Nothing found for \u201c' + esc(q) + "\u201d. Try a shorter word or part of the phone number.</p>";

@@ -60,6 +60,16 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     chk("finance-page-title", document.title === "Financing support | SEA ESTATES", "title=" + document.title);
     chk("finance-preselects-fallback", (q(".sf-pv-form select[name=message]") || {}).value === "Financing options", "value=" + ((q(".sf-pv-form select[name=message]") || {}).value));
 
+    /* What was picked goes along by its key: it names the lead (it used to be "Shophouse consultation" for all). */
+    const sent = [], api = window.ESREALTY_LISTINGS_API, realContact = api.contact;
+    api.contact = body => { sent.push(body); return Promise.resolve({}); };
+    const fill = () => { const f = q(".sf-pv-form"); f.querySelector("[name=name]").value = "Test Person"; f.querySelector("[name=phone]").value = "0917 123 4567"; f.querySelector("[name=consent]").checked = true; return f; };
+    fill().querySelector("button[type=submit]").click(); await wait(400);
+    chk("the request says which service it is for", sent.length === 1 && sent[0].service === "finance" && sent[0].message === "Financing options", JSON.stringify(sent));
+    const again = fill(); again.querySelector("select").value = "Property management"; again.querySelector("button[type=submit]").click(); await wait(400);
+    chk("a changed choice is the one that is sent", sent.length === 2 && sent[1].service === "manage", JSON.stringify(sent[1]));
+    api.contact = realContact;
+
     /* ---- the default landing keeps the first-person CTA promise ---- */
     await go("#/property-value", 2200);
     chk("default-landing-hero", /Get expert help with your property/.test((q(".sf-pv-hero h1") || {}).textContent || ""), "h1=" + ((q(".sf-pv-hero h1") || {}).textContent));

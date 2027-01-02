@@ -21,7 +21,7 @@
  * Deploy note: bump VERSION when you ship. The activate handler deletes every
  * cache not named here, so a bump evicts the previous generation.
  */
-const VERSION = "esrealty-pages-v108";
+const VERSION = "esrealty-pages-v120";
 const SHELL_CACHE = VERSION + "-shell";
 const ASSET_CACHE = VERSION + "-asset";
 const VENDOR_CACHE = VERSION + "-vendor";
@@ -33,14 +33,26 @@ const SHELL = [
   "./css/reboot-shim.css",
   "./css/styles.css",
   "./css/office.css",
+  "./css/office_board.css",
+  "./css/office_bookings.css",
+  "./css/office_flow.css",
+  "./css/contact.css",
+  "./css/office_market.css",
   "./css/storefront-legacy.css",
   "./css/estimator.css",
   "./css/value_guide.css",
   "./css/storefront.css",
   "./css/public.css",
+  "./css/agents.css",
   "./js/supabase-config.js",
   "./js/util.js",
   "./js/listings-api.js",
+  "./js/share_pages.js",
+  "./js/came.js",
+  "./js/saved_homes.js",
+  "./js/share_sheet.js",
+  "./js/contact_bar.js",
+  "./js/agent_land.js",
   "./js/agent_page.js",
   "./js/agent_directory.js",
   "./js/agent_share.js",
@@ -77,9 +89,19 @@ const SHELL = [
   "./js/lead_import.js",
   "./js/xlsx_lite.js",
   "./js/agent_next.js",
+  "./js/office_stats.js",
+  "./js/office_charts.js",
+  "./js/office_board.js",
   "./js/office_shell.js",
   "./js/office_clients.js",
   "./js/office_records.js",
+  "./js/office_bookings.js",
+  "./js/office_bookings_page.js",
+  "./js/office_sites.js",
+  "./js/office_flow.js",
+  "./js/market_words.js",
+  "./js/market_kit.js",
+  "./js/office_market.js",
   "./js/office_home.js",
   "./js/records_sync.js",
   "./js/office_desk.js",
@@ -176,6 +198,9 @@ self.addEventListener("fetch", (event) => {
     }
     return;
   }
+
+  // A client's private link (connect.html): never kept on the device, and never answered with another page.
+  if (/\/connect(\.html)?$/.test(url.pathname)) return;
 
   if (req.mode === "navigate") {
     event.respondWith(networkFirst(req, SHELL_CACHE, "./index.html"));

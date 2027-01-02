@@ -154,17 +154,18 @@
       to("index", "Yearly change you entered", r.timeIndex ? pct(r.timeIndex.annualPct) + " a year for " + fmt(r.timeIndex.elapsedYears) + " years" : "", r.landValue);
     } else {
       to("bir", "BIR zonal value of the land", fmt(r.area) + " sqm at " + money(r.birZonalRatePerSqm) + " per sqm. This is a tax rate, not a selling price.", r.birZonalValue, "start");
-      if (r.planningReference) to("street", "Typical listed street here", "Without a listed street, the middle rate of the " + fmt(r.planningReference.streets) + " listed streets here is used", r.planningReference.ratePerSqm * r.area);
+      if (r.planningReference) to("street", "Typical listed street here", "Without a listed street, the " + (r.planningReference.streets === 1 ? "rate of the one listed street" : "middle rate of the " + fmt(r.planningReference.streets) + " listed streets") + " here is used", r.planningReference.ratePerSqm * r.area);
       var corner = r.corner && r.corner.applied ? 1 + r.corner.pct : 1, before = r.landBeforeAdjustments;
       to("market", "From tax rate to market level", "The step from the tax rate to what buyers pay. It is a planning factor, not a record of sales.", before / corner);
       if (corner > 1) to("corner", "Corner lot", pct(r.corner.pct * 100) + " for two road fronts", before);
       var size = Number(r.lotSizeFactor) || 1, site = r.siteAdjustment || { pct: 0 };
       to("size", "Large lot", "Bigger lots sell for less per sqm", before * size);
       to("site", "Road, flood, shape and services", "Your answers about the land come to " + pct(site.pct || 0) + (site.clamped ? ", the most this guide allows" : ""), before * size * (1 + (site.pct || 0) / 100));
-      to("town", "Check for this town", "Corrected from bank and Pag-IBIG lot prices in the town", r.landValue);
+      var near = r.placeCalibration;
+      to("town", near ? "Check against prices nearby" : "Check for this town", near ? "Corrected from " + fmt(near.records) + " bank and Pag-IBIG " + (r.type === "vacant_lot" ? "lot" : "house") + (near.records === 1 ? " price" : " prices") + (near.level === "street" ? " on this street or subdivision" : " in this barangay") : "Corrected from bank and Pag-IBIG lot prices in the town", r.landValue);
       /* a peso of rounding belongs to the step before it, not to a step of its own */
-      if (now !== r.landValue || (list.length > 1 && list[list.length - 1].key === "town" && !r.townCalibration)) {
-        if (list[list.length - 1].key === "town" && !r.townCalibration) { list.pop(); now = list[list.length - 1].to; }
+      if (now !== r.landValue || (list.length > 1 && list[list.length - 1].key === "town" && !r.townCalibration && !near)) {
+        if (list[list.length - 1].key === "town" && !r.townCalibration && !near) { list.pop(); now = list[list.length - 1].to; }
         var last = list[list.length - 1];
         last.to = r.landValue; last.add = last.to - last.from; now = r.landValue;
       }
@@ -209,9 +210,9 @@
     rows.push({ key: "place", ok: where === 2, screen: 1, label: where === 2 || say.streets === "none" ? "Change the place" : "Pick the street", at: where < 2 && say.streets === "many" ? "street" : "",
       text: where === 2 ? say.streets === "one" ? "Matched to " + barangay + ", where one rate covers every street" : "Matched to your street" + (r.streetName ? ", " + say.titleCase(r.streetName) : "")
         : where === 1 && why ? why + ", so we used " + (r.planningReference ? "the middle rate of the streets in " + barangay : say.streets === "none" ? "the rate for the whole barangay" : "the rate for other streets in " + barangay)
-        : where === 0 && why ? why + ", so we used the middle rate of " + (depth === 3 ? town : "the province")
+        : where === 0 && why ? why + ", so we used the middle rate of " + (r.planningReference ? "the streets in " + barangay : depth === 3 ? town : "the province")
         : where === 1 ? "Matched to " + barangay + ", not to a street" + (r.planningReference ? ". We used the middle rate of its listed streets" : a.allOther ? ". We used its rate for streets that are not listed" : "")
-        : "Matched to " + (depth === 3 ? town : "the province") + " only, because the tax list has no rate for this kind of land in " + barangay });
+        : r.planningReference ? "Matched to " + barangay + ", not to a street. We used the middle rate of its listed streets" : "Matched to " + (depth === 3 ? town : "the province") + " only, because the tax list has no rate for this kind of land in " + barangay });
     var known = true;
     if (r.improvement > 0) {
       known = Number(a.floorArea) > 0 && !(a.assumed && a.assumed.floorArea);
@@ -220,7 +221,8 @@
     var what = r.type === "vacant_lot" ? "lots" : "houses", off = Math.round((e.medianAbs || 0) * 100), check = 0;
     if (e.level === "checked") {
       check = off <= 20 ? 2 : off <= 35 ? 1 : 0;
-      rows.push({ key: "check", ok: check === 2, text: "Half of the " + fmt(e.records) + " " + what + " we checked were " + (check === 2 ? "within " + off + "% of their bank or Pag-IBIG price" : "more than " + off + "% away from their bank or Pag-IBIG price") });
+      var near = r.placeCalibration;
+      rows.push({ key: "check", ok: check === 2, text: (near ? "We corrected it with " + fmt(near.records) + " bank and Pag-IBIG " + (near.records === 1 ? "price" : "prices") + (near.level === "street" ? " on this street or subdivision" : " in this barangay") + ". " : "") + "Half of the " + fmt(e.records) + " " + what + " we checked " + (near ? "this way " : e.nearby === false ? "without prices nearby " : "") + "were " + (check === 2 ? "within " + off + "% of their bank or Pag-IBIG price" : "more than " + off + "% away from their bank or Pag-IBIG price") });
     } else rows.push({ key: "check", ok: false, text: e.level === "low" ? "We found too few prices of this kind of land to check it against" : "Not yet checked against real prices" });
     var skipped = ["titleStatus", "occupancy", "inheritanceStatus"].filter(function (k) { return !a[k] || a[k] === "not_sure"; }).length;
     rows.push({ key: "owner", ok: !skipped, screen: 2, label: "Answer the title questions", text: skipped ? "You skipped " + (skipped === 3 ? "the 3 questions" : skipped + " of 3 questions") + " on the title and who lives there. They can lower the price" : "You told us about the title and who lives there" });

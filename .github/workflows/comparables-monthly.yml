@@ -2,8 +2,9 @@ name: Comparables - monthly refresh
 
 # Once a month: download the bank listings (BDO, BPI), rebuild
 # data/comparables/batangas-latest.json from scratch (properties no longer listed
-# disappear), add one summary line to data/comparables/history.json, test, and
-# commit. Any problem - a source that failed, a sharp drop in rows, a low
+# disappear from it; their prices stay in data/comparables/evidence.json for 183
+# days, which is what the accuracy check and the proposals read), add one
+# summary line to data/comparables/history.json, test, and commit. Any problem - a source that failed, a sharp drop in rows, a low
 # barangay match rate - opens (or updates) one issue so a site redesign is
 # noticed instead of silently shrinking the data.
 #
@@ -84,6 +85,11 @@ jobs:
         run: |
           node tests/comparables_pipeline_node.js
           node tests/value_guide_market_accuracy_node.js
+          # the suites that read the files this run has just rewritten: a refresh
+          # that would turn main red is not committed, and the issue below says so
+          node tests/value_guide_phase1_node.js
+          node tests/value_guide_phase2_node.js
+          node tests/value_guide_places_node.js
 
       - name: Commit
         run: |
@@ -126,6 +132,9 @@ jobs:
             if (f.proposals.indexOf("range") >= 0) lines.push("", "**Measured range** (where 68% of developments fell relative to the guide; merging changes the range shown with every residential figure):", "",
               "| Segment | Prices | Developments | Band now | Proposed | Prices inside |", "|---|---|---|---|---|---|",
               ...f.range.segments.map(s => "| " + s.kind + " | " + s.records + " | " + s.projects + " | " + (s.current ? s.current.lowFactor + "-" + s.current.highFactor : "none") + " | " + (s.lowFactor == null ? "-" : s.lowFactor + "-" + s.highFactor) + " | " + (s.inBand == null ? "-" : Math.round(s.inBand * 100) + "%") + (s.status === "proposed" ? "" : " (" + s.status + ")") + " |"));
+            if (f.proposals.indexOf("places") >= 0) lines.push("", "**Check against prices nearby** (land factor by barangay, from bank and Pag-IBIG prices in the same barangay; merging changes residential land values there):", "",
+              "| Kind | Barangay | Prices | Factor now | Proposed |", "|---|---|---|---|---|",
+              ...f.places.changes.map(c => "| " + (c.kind === "house_lot" ? "house" : "lot") + " | " + c.place.replace("|", ", ") + " | " + c.records + " | " + c.current + " | " + c.proposed + " |"));
             if (f.proposals.length) lines.push("", "Details: data/comparables/model-fit-proposals.json");
             require("fs").writeFileSync("/tmp/cal.md", lines.join("\n"));
           '

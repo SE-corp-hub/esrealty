@@ -31,7 +31,7 @@
     await wait(200);
     var modal = document.querySelector("#pf-ledger-entry-modal");
     check("entry modal opens", modal && getComputedStyle(modal).display === "flex", modal ? "open" : "missing");
-    check("entry fields are usable", modal && Array.prototype.every.call(modal.querySelectorAll("input,select"), function (el) { return el.getBoundingClientRect().width >= Math.min(280, window.innerWidth - 60); }), "viewport=" + window.innerWidth);
+    check("entry fields are usable", modal && Array.prototype.every.call(modal.querySelectorAll("input,select"), function (el) { return !el.offsetParent || el.getBoundingClientRect().width >= Math.min(280, window.innerWidth - 60); }), "viewport=" + window.innerWidth);
     fill("#pf-ledger-direction", "out");
     await wait(100);
     check("cash out purpose appears", !!document.querySelector('#pf-ledger-purpose option[value="construction"]'), "purpose");

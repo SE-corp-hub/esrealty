@@ -93,6 +93,34 @@ and the empty table `"es realty"` dropped) follows `0022`. No function deploy de
 shared-deals list, a Super Admin may share a listing, the buyer's email on a pre-selling unit, and
 buyers' names on units for Super Admins and the buyer only; everyone else reads
 `presell_unit_board()`) follows `0024`. Apply it **after** the app version with sw.js v105 is live.
+`0027_commissions.sql` (one shared record of commissions, 2026-12-30: approvals, payments and the usual
+shares in `commission_payouts` and `commission_shares`, changed only through `commission_move()` and
+`commission_shares_save()`; what people had saved privately is copied over) follows `0025` and does not
+depend on `0026`. The app works before and after it.
+`0030_bookings.sql` (bookings by the night from Airbnb, Booking.com, Agoda and the others, 2026-12-31:
+`booking_units`, `booking_links`, `pms_stays`, one booking a night kept by an exclusion constraint, and
+a timer every 15 minutes) follows `0028` and does not depend on `0026` or `0029`. Apply it, **then** deploy
+the `bookings-sync` function. The app works before and after it. It also adds the three tables to
+`pms_transfer_book()` and guest names to `retention_sweep()`.
+`0031_client_links.sql` (a client without an account connects their own booking app, 2026-12-31: the private
+links in `booking_invites`, `booking_client()` for the page `connect.html`) follows `0030`. Apply it, **then**
+deploy `bookings-sync` again. The app works before and after it.
+`0032_agent_sites_gaps.sql` (agent websites, the 22 gaps, 2026-12-31: a new broker confirms a salesperson before the
+page shows, addresses kept for good in `agent_site_slugs`, listings shown by the broker or the office in
+`listing_agents`, licence requests and notices, taking a page down, who takes over when access ends, the office's list
+of pages, and a timer that sends the staff alerts the owner switches on in Settings) follows `0031`. Apply it,
+**then** deploy `listing-api`. The app works before and after it.
+`0033_lead_flow.sql` (who has a customer, 2026-12-31: every listing has a broker who handles it, an inquiry goes to that
+broker by itself, accept, give, send back and time limits, brokers let in their own agents and publish their listings,
+the board of the brokers, and a timer every 5 minutes) follows `0032`. Apply it, **then** deploy `listing-api`,
+`location-report`, `report-order` and `fb-leads`, then put the website live. The older app keeps working after it; the
+`listing-api` and the app of this change need it. Only inquiries that arrive after it have a time limit; older ones wait for the office in one list.
+`0034_market_and_chat.sql` (sharing, marketing and Facebook chats, 2026-12-31: short codes SE-101, short links that
+remember who shared them, daily counts, saved posts and who says yes to changed words, customers added from a chat, the
+chats and comments of the company's Facebook Page, what each post brought, the report for an owner) follows `0033`.
+Apply it, **then** deploy `listing-api`, `fb-leads`, `fb-page`, `location-report` and `report-order`, then put the website
+live. The older app keeps working after it; the `listing-api` of this change needs it. Nothing of Facebook is read or sent
+until the office links the Page and switches it on (Market, Our Page).
 
 ## What the tests run on
 `tests/db/00_supabase_stub.sql` stands in for the Supabase parts the schema uses

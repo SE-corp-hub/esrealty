@@ -34,7 +34,7 @@ function check(cond, msg) { if (!cond) errors.push(msg); }
 
 const CONFIG = {
   version: 2,
-  calculationVersion: "2026.11.2",
+  calculationVersion: "2026.12.1",
   riskPolicy: "Answer-led: each site answer moves land by a stated % (net capped -40%/+10%) and each ownership answer deducts a stated % from the total (capped 30%); answers stay unverified until documents are reviewed",
   scenarioRange: { lowFactor: 0.85, highFactor: 1.3, meaning: "Planning scenarios, not statistical accuracy" },
   askingPrice: { premiumPct: 7, basis: "Suggested asking price = guide total x (1 + premiumPct / 100). Resale asking prices in the 2026-10 Batangas listings sat roughly 5-10% above where deals close, so a seller lists a little above the guide and negotiates down to it. The 130% figure is the top of the planning range, not a price to list at. Read by js/estimator.js and js/value_guide_flow.js so both surfaces print one asking figure." },
@@ -102,6 +102,7 @@ const CONFIG = {
       lowRate: 2000,
       highRate: 25000,
       floor: 1.4,
+      residential: {"lowRate": 2000, "highRate": 10000, "floor": 1.4, "shape": "value", "meaning": "Residential land has its own, faster descent since 2026.12.1. Among 17 developments with bank lot prices the likely sale price sat near 1.6x the BIR rate at 4,000 to 8,000 per sqm and near 1.4x above that, not 2.4x and 2.2x. An end point of 5,000 fitted bank lots no better than 10,000 and sat further under broker asking prices, so the gentler one is used. shape value: the land price per sqm runs in a straight line between the ends, so a higher BIR rate never gives a lower price."},
       meaning: "The residential band mid descends linearly from its full value at BIR <= 2000/sqm to the floor at BIR >= 25000/sqm. High-BIR streets (beachfront, prime town centres) already carry the location premium in the BIR rate itself, so applying a flat 2.5x on top double-counts it. LandValuePH's own published code uses a 1.5x-2.5x rural band - the top matches our flat value, and the descent lands inside their range. Evidence: Catalina 6000 -> 2.22x observed, Playa Laiya 25000 -> 0.84x-1.70x observed.",
       source: "Gathered market evidence 2026-10-08 + reverse-engineered LandValuePH rural residential band (1.5x-2.5x). See docs/reference/landvalueph-reverse-engineering.md"
     },

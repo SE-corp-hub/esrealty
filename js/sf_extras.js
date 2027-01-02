@@ -60,10 +60,13 @@
     var n = phDigits(phone);
     return n ? "viber://chat?number=" + encodeURIComponent(n) : "";
   }
-  /* A page username ("seaestates.ph") or a facebook.com / m.me address -> https://m.me/<username>. */
+  /* A page username ("seaestates.ph") or a facebook.com / m.me address -> https://m.me/<username>. A Page without a
+   * username has a number instead (facebook.com/profile.php?id=…, /people/Name/<number>): m.me takes that too. */
   function messengerLink(value) {
     var v = String(value || "").trim();
     if (!v) return "";
+    var byNumber = v.match(/^https:\/\/(?:www\.|m\.|web\.)?facebook\.com\/(?:profile\.php\?(?:.*&)?id=|(?:people|pages)\/[^/?#]+\/)(\d{6,20})(?:[/?&#].*)?$/);
+    if (byNumber) return "https://m.me/" + byNumber[1];
     var m = v.match(/^https:\/\/(?:www\.|m\.)?(?:facebook\.com|m\.me|fb\.com)\/([A-Za-z0-9.\-]{3,80})\/?(?:\?.*)?$/);
     var name = m ? m[1] : (/^@?[A-Za-z0-9.\-]{3,80}$/.test(v) ? v.replace(/^@/, "") : "");
     if (!name || /^(profile\.php|pages|groups|people)$/i.test(name)) return "";
@@ -339,7 +342,82 @@
     "Planning a business on a lot?": "May balak na negosyo sa isang lote?",
     "See what the area backs": "Alamin kung ano ang bagay sa lugar",
     "Loading…": "Naglo-load…",
-    "Español": "Español"
+    "Español": "Español",
+    // Asking about a property, sharing and saving (js/contact_bar.js, js/share_sheet.js)
+    "Ask for the price": "Itanong ang presyo",
+    "Share": "Ibahagi",
+    "Share this page": "Ibahagi ang page na ito",
+    "Copy the link": "Kopyahin ang link",
+    "Copied. Paste it where you want to share it.": "Nakopya na. I-paste kung saan mo ibabahagi.",
+    "Close": "Isara",
+    "Ask on Messenger": "Magtanong sa Messenger",
+    "Send a message": "Magpadala ng message",
+    "Call": "Tumawag",
+    "See it": "Tingnan",
+    "Choose a day to see it": "Pumili ng araw para makita ito",
+    "More ways to ask": "Iba pang paraan",
+    "Ask about this property": "Magtanong tungkol sa property na ito",
+    "Broker": "Broker",
+    "Agent": "Ahente",
+    "Property code": "Code ng property",
+    "Copy": "Kopyahin",
+    "Copied": "Nakopya",
+    "Copied:": "Nakopya:",
+    "We copy the question. Paste it in the chat.": "Kokopyahin namin ang tanong. I-paste sa chat.",
+    "Opens with your question written.": "Bubukas na may nakasulat na tanong.",
+    "Leave your number": "Iwan ang number mo",
+    "We call you back.": "Tatawagan ka namin.",
+    "Copy the code": "Kopyahin ang code",
+    "Say it when you call or write.": "Sabihin ito kapag tumawag o nag-message.",
+    "Send it to somebody": "Ipadala sa iba",
+    "When would you like to see it?": "Kailan mo gustong makita?",
+    "Day": "Araw",
+    "Hour, Philippine time": "Oras, sa Pilipinas",
+    "I am far away. Show it to me by video.": "Nasa malayo ako. Ipakita sa video.",
+    "Your name": "Pangalan mo",
+    "Mobile number": "Mobile number",
+    "Your question, if you have one": "Tanong mo, kung mayroon",
+    "You may contact me about this property.": "Puwede ninyo akong kontakin tungkol sa property na ito.",
+    "Privacy notice": "Privacy notice",
+    "Ask for this time": "Hilingin ang oras na ito",
+    "Send my number": "Ipadala ang number ko",
+    "Sending…": "Ipinapadala…",
+    "Your answers are still here. Please try again.": "Nandito pa ang mga sagot mo. Subukan ulit.",
+    "Sent. Thank you.": "Naipadala. Salamat.",
+    "Our office": "Ang aming opisina",
+    "will call you to confirm the time.": "ay tatawag para kumpirmahin ang oras.",
+    "will call you.": "ay tatawag sa iyo.",
+    "We call during office hours:": "Tumatawag kami sa oras ng opisina:",
+    "Go on in Messenger now": "Ituloy sa Messenger ngayon",
+    "Your question is copied. Paste it in Viber.": "Nakopya ang tanong mo. I-paste sa Viber.",
+    "Viber did not open? Leave your number instead, or call us.": "Hindi bumukas ang Viber? Iwan ang number mo o tumawag.",
+    "Or let us call you": "O kami ang tatawag sa iyo",
+    "Save": "I-save",
+    "Saved": "Naka-save",
+    "Saved on this phone": "Naka-save sa phone na ito",
+    "Your saved homes": "Mga na-save mong bahay",
+    "Kept on this phone only. We do not see them until you ask about one.": "Nasa phone mo lang ang mga ito. Hindi namin nakikita hangga’t hindi ka nagtatanong.",
+    "Sign in to keep them on every phone": "Mag-sign in para nasa lahat ng phone mo",
+    "Tap the heart on a home to keep it here.": "Pindutin ang puso sa isang bahay para manatili ito rito.",
+    "No longer on our website.": "Wala na sa website namin.",
+    "No longer on our website": "Wala na sa website namin",
+    "See homes like it": "Tingnan ang mga katulad nito",
+    "Remove": "Alisin",
+    "It was": "Dati itong",
+    "when you saved it.": "noong na-save mo.",
+    "Somebody has reserved this property. Ask us if it opens again, or for one like it.": "May naka-reserve na sa property na ito. Itanong kung magbubukas ulit, o kung may katulad.",
+    "Developer": "Developer",
+    "Ready by": "Matatapos sa",
+    "Ad approval no.": "Approval no. ng ad",
+    "Sold": "Nabenta na",
+    "Rented": "Naupahan na",
+    "This property is no longer on our website": "Wala na sa website namin ang property na ito",
+    "Tell us what you liked about it. We look for one like it.": "Sabihin mo kung ano ang nagustuhan mo. Hahanap kami ng katulad.",
+    "Homes like it": "Mga katulad nito",
+    "More homes and lots": "Iba pang bahay at lote",
+    "Nothing like it is on our website today.": "Walang katulad nito sa website namin ngayon.",
+    "See everything": "Tingnan lahat",
+    "We cannot find this property. The link may be cut short.": "Hindi namin makita ang property na ito. Baka putol ang link."
   };
   var LANG_KEY = "esrealty_sf_lang";
   var current = "en";

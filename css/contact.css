@@ -1,0 +1,118 @@
+/* Asking about a property, sharing it and keeping it (js/contact_bar.js, js/share_sheet.js, js/saved_homes.js).
+   Loaded last. Tokens from css/storefront.css and css/public.css. One orange button at a time: on a phone the bar's
+   "Message" has it, so the form further down is quiet until its panel is open. */
+
+/* ---- The buttons ---- */
+.sf-site .cb-btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-width: 0; min-height: 48px; padding: .5rem .9rem; border: 1px solid var(--pb-control); border-radius: 12px; background: #fff; color: var(--sf-ink); font: 700 1rem/1.2 var(--sf-font); text-decoration: none; cursor: pointer; transition: transform .16s var(--sf-out), background-color .16s, border-color .16s; }
+.sf-site .cb-btn svg { flex: none; }
+.sf-site .cb-btn:active { transform: scale(.98); }
+.sf-site .cb-main { background: var(--sf-accent); border-color: var(--sf-accent); color: #fff; }
+@media (hover: hover) {
+  .sf-site .cb-btn:hover { border-color: var(--sf-ink); }
+  .sf-site .cb-main:hover { background: var(--sf-accent-hover); border-color: var(--sf-accent-hover); }
+}
+
+.sf-site .cb-ways { display: grid; gap: .55rem; margin: 0 0 .75rem; }
+
+/* On a phone: always in reach, under the thumb. */
+.sf-site .cb { display: none; }
+@media (max-width: 899px) {
+  .sf-site .cb { position: fixed; inset: auto 0 0; z-index: 45; display: flex; gap: .5rem; padding: .6rem max(.75rem, env(safe-area-inset-right, 0px)) calc(.6rem + env(safe-area-inset-bottom, 0px)) max(.75rem, env(safe-area-inset-left, 0px)); background: #fff; box-shadow: 0 -1px 0 var(--sf-line), 0 -8px 24px rgba(15, 66, 77, .08); }
+  .sf-site .cb .cb-btn { flex: 1 1 0; padding: .5rem .5rem; }
+  .sf-site .cb .cb-main { flex-grow: 1.35; }
+  .sf-site .cb .cb-more { flex: 0 0 48px; padding: 0; }
+  body.cb-on .sf-site .sf-footer { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)); }
+  .sf-site .cb-ways { display: none; }
+  body.cb-on .sf-site .sf-contact-card form button[type="submit"] { background: #fff; border: 1px solid var(--pb-control); color: var(--sf-ink); }
+  /* Typing in the form of the page: the keyboard is up, so the bar steps aside. */
+  .sf-site:has(.sf-contact-card :is(input, textarea, select):focus) .cb { display: none; }
+  body.sf-menu-open .sf-site .cb { display: none; }
+}
+@media (max-width: 380px) {
+  .sf-site .cb .cb-btn { font-size: .9375rem; gap: .35rem; }
+  .sf-site .cb .cb-btn:not(.cb-main) svg { display: none; }
+  .sf-site .cb .cb-more svg { display: block !important; }
+}
+
+/* On a computer: in the card beside the text. The form's own button stays quiet, "Ask on Messenger" is the main one. */
+.sf-site .cb-ways .cb-more { border-color: transparent; background: none; color: var(--sf-ink-soft); }
+.sf-site .cb-who { margin: 0 0 .75rem; font-size: 1rem; color: var(--sf-ink-soft); }
+.sf-site .cb-who b, .sf-site .cb-who a { color: var(--sf-ink); }
+@media (min-width: 900px) {
+  .sf-site .sf-contact-card:has(.cb-ways) form button[type="submit"] { background: #fff; border: 1px solid var(--pb-control); color: var(--sf-ink); }
+  .sf-site .sf-contact-card:has(.cb-ways) form button[type="submit"]:hover { background: var(--pb-mist); }
+  .sf-site .sf-gone .cb-ways { grid-template-columns: repeat(auto-fit, minmax(200px, max-content)); }
+}
+.sf-site .cb-code { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; margin: .5rem 0 0; font-size: 1rem; color: var(--sf-ink-soft); }
+.sf-site .cb-code b { color: var(--sf-ink); font-variant-numeric: tabular-nums; }
+.sf-site .cb-code .sf-link-btn { min-height: 44px; padding: 0 .4rem; }
+.sf-site .cb-sent h2 { margin: 0; font: 700 1.375rem/1.25 var(--sf-font); }
+.sf-site .cb-sent p { margin: .6rem 0 0; }
+.sf-site .cb-wide { width: 100%; margin-top: 1rem; box-sizing: border-box; }
+
+/* ---- The panel: from the bottom on a phone, a small window on a computer ---- */
+.ssh { box-sizing: border-box; width: min(100vw, 30rem); max-width: 100vw; max-height: min(92dvh, 46rem); margin: auto; padding: 0; border: 0; border-radius: 18px; background: #fff; color: var(--sf-ink); overflow: auto; overscroll-behavior: contain; box-shadow: 0 24px 70px rgba(15, 66, 77, .28); font-family: var(--sf-font); }
+.ssh.sf-site { min-height: 0; background: #fff; }
+.ssh::backdrop { background: rgba(14, 40, 46, .42); }
+.ssh.ssh-plain { position: fixed; inset: auto 0 0; z-index: 120; }
+body.ssh-open { overflow: hidden; }
+.ssh-in { position: relative; padding: 1.5rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom, 0px)); }
+.ssh.sf-site h2 { margin: 0 3rem 0 0; font: 700 1.375rem/1.25 var(--sf-font); letter-spacing: -.02em; }
+.ssh.sf-site h2:focus { outline: none; }
+.ssh p { margin: .5rem 0 0; font-size: 1rem; line-height: 1.5; color: var(--sf-ink-soft); }
+.ssh .ssh-what { margin: .35rem 0 1rem; }
+.ssh .ssh-note:empty { display: none; }
+.ssh .ssh-note { margin-top: 1rem; padding: .75rem .9rem; border-radius: 10px; background: var(--pb-mist); color: var(--sf-ink); }
+.sf-site .ssh-x { position: absolute; top: .9rem; right: .75rem; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: var(--sf-ink); cursor: pointer; }
+.ssh-list { display: grid; }
+.sf-site .ssh-row { display: grid; grid-template-columns: 26px minmax(0, 1fr); align-items: center; gap: .9rem; min-height: 56px; padding: .4rem .25rem; border: 0; border-top: 1px solid var(--sf-line-soft); background: none; color: var(--sf-ink); font: 600 1.0625rem/1.3 var(--sf-font); text-align: left; text-decoration: none; cursor: pointer; }
+.sf-site .ssh-row small { display: block; font-weight: 400; font-size: .9375rem; color: var(--sf-ink-mute); }
+.sf-site .ssh-row > svg { width: 26px; height: 26px; }
+@media (hover: hover) { .sf-site .ssh-row:hover { background: var(--pb-mist); } }
+@media (max-width: 600px) { .ssh { width: 100vw; margin: auto 0 0; border-radius: 18px 18px 0 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .ssh[open] { animation: ssh-up .28s cubic-bezier(.23, 1, .32, 1); }
+  @keyframes ssh-up { from { transform: translateY(28px); opacity: 0; } }
+}
+
+.cb-form { display: grid; gap: .95rem; }
+/* styles.css sets every label of the site small with !important. */
+.cb-form .cb-field { display: grid; gap: .35rem; margin: 0; font: 600 1rem/1.3 var(--sf-font) !important; color: var(--sf-ink); }
+.sf-site .cb-form .cb-field :is(input, select, textarea) { box-sizing: border-box; width: 100%; min-height: 50px; padding: .7rem .85rem; border: 1px solid var(--pb-control); border-radius: 10px; background: #fff; color: var(--sf-ink); font: 400 1.0625rem/1.4 var(--sf-font); }
+.sf-site .cb-form .cb-field textarea { min-height: 76px; resize: vertical; }
+.sf-site .cb-form [aria-invalid="true"] { border-color: #B3261E; }
+.cb-form .cb-check { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: start; gap: .7rem; min-height: 44px; margin: 0; padding-top: .3rem; font: 400 1rem/1.45 var(--sf-font) !important; color: var(--sf-ink-soft); }
+.cb-form .cb-check input { width: 22px; height: 22px; margin: .05rem 0 0; accent-color: var(--sf-accent); }
+.cb-form .cb-check a { color: var(--sf-accent-hover); }
+.cb-form .cb-check .sf-field-err { grid-column: 1 / -1; }
+.sf-site .cb-form .sf-primary-btn { width: 100%; min-height: 52px; }
+.cb-form .sf-form-status:empty { display: none; }
+.cb-days { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; margin: 0; padding: 0; border: 0; min-width: 0; }
+.cb-days legend { padding: 0; margin-bottom: .4rem; font: 600 1rem/1.3 var(--sf-font); }
+.cb-day { position: relative; margin: 0; cursor: pointer; }
+.cb-day input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.cb-day span { display: grid; place-items: center; min-height: 56px; border: 1px solid var(--pb-control); border-radius: 10px; background: #fff; font-size: 1rem; line-height: 1.25; color: var(--sf-ink-soft); text-transform: capitalize; }
+.cb-day b { color: var(--sf-ink); }
+.cb-day input:checked + span { background: var(--pb-sea); border-color: var(--pb-sea); color: #fff; }
+.cb-day input:checked + span b { color: #fff; }
+.cb-day input:focus-visible + span { outline: 3px solid var(--sf-accent); outline-offset: 2px; }
+
+/* ---- Share, saved, sold ---- */
+.sf-site .sf-share-btn { gap: .5rem; }
+.sf-site .sf-detail-bar { flex-wrap: wrap; }
+.sf-site .sf-detail-bar .sf-share-btn { margin-left: auto; min-height: 44px; padding-block: .4rem; }
+@media (max-width: 600px) { .sf-site .sf-detail-bar { gap: .5rem; } .sf-site .sf-detail-bar .sf-share-btn { width: 44px; padding: 0; } .sf-site .sf-detail-bar .sf-share-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+.sf-site .sf-foot-about .sf-share-btn { margin-top: .75rem; }
+.sf-site .sf-saved-link { display: inline-flex; align-items: center; justify-content: center; gap: .3rem; min-width: 44px; min-height: 44px; padding: 0 .35rem; color: var(--sf-ink); font-weight: 700; text-decoration: none; }
+.sf-site .sf-saved-link span, .sf-site .sf-save[aria-pressed="true"] { color: var(--sf-accent); }
+.sf-site .sf-saved-note { margin: .6rem 0 0; font-size: .9375rem; color: var(--sf-ink-soft); }
+.sf-site .sf-saved-gone { align-self: start; border: 1px dashed var(--pb-control); border-radius: 14px; }
+.sf-site .sf-saved-foot { margin-top: 2rem; }
+.sf-site .sf-saved-page > p { margin: .75rem 0 2rem; max-width: 36rem; }
+.sf-site .sf-gone-state { display: inline-block; margin: 0 0 .75rem; padding: .35rem .8rem; border-radius: 8px; background: var(--pb-tide); color: var(--pb-sea-dark); font-weight: 700; font-size: 1rem; }
+.sf-site .sf-gone-lede { margin: .75rem 0 1.5rem; max-width: 38rem; font-size: 1.125rem; }
+.sf-site .sf-gone > h2 { margin: 3rem 0 1.25rem; font-size: var(--pb-h2); font-weight: 700; letter-spacing: -.032em; }
+.sf-site .sf-gone > p:last-child { margin-top: 2rem; }
+.sf-site .sf-held { margin: .75rem 0 0; padding: .75rem .9rem; border-radius: 10px; background: var(--pb-tide); color: var(--sf-ink); }
+@media (max-width: 899px) { .sf-site .sf-gone .cb-who { margin-top: 1rem; } }
+@media (prefers-reduced-motion: reduce) { .ssh[open], .sf-site .cb-btn { animation: none; transition: none; } }

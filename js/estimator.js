@@ -137,10 +137,17 @@
        applies. Older configs carried a single string. */
     var applies = [].concat(ramp.appliesTo || "residential");
     if (applies.indexOf(use) === -1) return mid;
+    /* Residential land has its own, faster descent (accuracy work of 2026-12,
+       docs/plans/2026-12-30-value-guide-local-prices.md): bank lot prices put
+       the likely sale price near 1.6x a BIR rate of 4,000 to 8,000 per sqm and
+       near 1.4x above that, not 2.4x and 2.2x. "value" shape: the land price per sqm itself runs in a straight
+       line between the two ends, so a higher BIR rate never gives a lower price. */
+    if (use === "residential" && ramp.residential) ramp = ramp.residential;
     var lo = Number(ramp.lowRate || 2000), hi = Number(ramp.highRate || 25000), floor = Number(ramp.floor || 1.4);
     if (!(lo > 0) || !(hi > lo) || !(floor < mid)) return mid;
     if (!(base > lo)) return mid;
     if (base >= hi) return floor;
+    if (ramp.shape === "value") return Math.round((mid * lo + (floor * hi - mid * lo) * (base - lo) / (hi - lo)) / base * 100000) / 100000;
     return mid - ((base - lo) / (hi - lo)) * (mid - floor);
   }
 
@@ -231,6 +238,28 @@
     return { factor: f, month: t.month || "", records: t.records || 0, projects: t.projects || 0 };
   }
 
+  /* Check against prices nearby (data/calibration.json places), fitted by
+     market-scan/comparables/fit-model.js from bank and Pag-IBIG prices in the
+     same barangay, and closer still on the same listed street or subdivision.
+     One factor on the land, separate for houses and for empty lots. It takes the
+     place of the town correction where it exists. Residential land on the factor
+     method, matched to a street or barangay; a factor outside 0.4-2.5 is ignored
+     as a bad file. A listed street with no prices of its own gets no factor: held
+     back from their own check, houses on such streets came out further from their
+     prices with the rest of the barangay's factor than without it. */
+  function placeCalibrationFor(cfg, municipality, barangay, streetKey, typeKey, use, landMethod, depth) {
+    var places = cfg && cfg.townCalibration && cfg.townCalibration.places;
+    var rows = places && places[typeKey];
+    if (!rows || landMethod !== "factor" || use !== "residential" || depth > 2) return null;
+    var row = rows[normKey(municipality) + "|" + normKey(barangay)];
+    if (!row) return null;
+    var st = depth === 1 && row.streets ? row.streets[normKey(streetKey)] : null, hit = st || row;
+    if (!st && depth === 1 && !/^ALL STREETS?$/.test(normKey(streetKey))) return null;
+    var f = Number(hit.factor);
+    if (!(f >= 0.4 && f <= 2.5)) return null;
+    return { level: st ? "street" : "barangay", factor: f, records: hit.records || 0, projects: st ? 1 : row.projects || 0, month: places.month || "" };
+  }
+
   /* House-size grade on the construction rate (accuracy plan item 1.1), from
      data/calibration.json houseSize, fitted by market-scan/comparables/fit-model.js
      on bank and Pag-IBIG house prices. The cost approach at one rate under-priced
@@ -267,13 +296,15 @@
      fell relative to the guide, one development counted once); a location
      matched only at town or province level widens it by the stated factor.
      Everything else keeps the 85%-130% planning scenarios. */
-  function rangeFactors(cfg, typeKey, use, depth) {
+  function rangeFactors(cfg, typeKey, use, depth, nearby) {
     var sr = (cfg && cfg.scenarioRange) || {};
     var out = { lowFactor: Number(sr.lowFactor) > 0 ? Number(sr.lowFactor) : 0.85, highFactor: Number(sr.highFactor) > 0 ? Number(sr.highFactor) : 1.30,
       measured: null, widened: false, method: "85%-130% planning scenarios; not a statistical confidence interval" };
     var rg = cfg && cfg.townCalibration && cfg.townCalibration.range;
     var seg = rg && rg.segments && rg.segments[typeKey];
     if (!seg || use !== "residential") return out;
+    /* where prices nearby were found the guide is closer, so the range is its own */
+    if (nearby && seg.nearby) seg = seg.nearby;
     var low = Number(seg.lowFactor), high = Number(seg.highFactor);
     if (!(low > 0 && low < 1 && high > 1)) return out;
     if (depth >= 3) {
@@ -282,7 +313,7 @@
     }
     out.lowFactor = Math.round(Math.max(0.1, low) * 1000) / 1000;
     out.highFactor = Math.round(high * 1000) / 1000;
-    out.measured = { records: seg.records || 0, projects: seg.projects || 0, month: rg.month || "", inBand: seg.inBand != null ? seg.inBand : null, kind: typeKey };
+    out.measured = { records: seg.records || 0, projects: seg.projects || 0, month: rg.month || "", inBand: seg.inBand != null ? seg.inBand : null, kind: typeKey, nearby: !!(nearby && rg.segments[typeKey].nearby) };
     out.method = "Measured: 68% of " + (rg.month || "") + " bank and Pag-IBIG " + (typeKey === "house_lot" ? "house" : "lot") + " prices (" + (seg.records || 0) + " prices, " + (seg.projects || 0) + " developments, one development counted once) fell between " + Math.round(seg.lowFactor * 100) + "% and " + Math.round(seg.highFactor * 100) + "% of the guide" + (out.widened ? "; widened by " + Math.round(((Number(rg.derivedMatchWidening) > 1 ? Number(rg.derivedMatchWidening) : 1.25) - 1) * 100) + "% because the location was matched only at town or province level" : "");
     return out;
   }
@@ -349,13 +380,17 @@
      enough prices of that use to check them (20 farm, 10 industrial, 10
      commercial), and "unmeasured" once it does but the check does not yet
      cover that use. */
-  function evidenceLevel(cfg, use, typeKey) {
+  function evidenceLevel(cfg, use, typeKey, nearby) {
     var ev = (cfg && cfg.evidence) || null;
     var u = use || "residential", e;
     if (u === "residential") {
       var seg = ev && ev.accuracy && ev.accuracy[typeKey];
+      /* with and without prices nearby are measured apart: say the one that fits this figure */
+      if (seg && nearby != null) seg = (nearby ? seg.nearby : seg.elsewhere) || seg;
+      /* the share inside the range: the lower of price by price and development by development */
+      var share = !seg || seg.inBand == null ? null : seg.inBandByProject != null ? Math.min(seg.inBand, seg.inBandByProject) : seg.inBand;
       e = seg
-        ? { level: "checked", use: u, kind: typeKey, month: ev.accuracy.month || ev.month, records: seg.n || 0, projects: seg.projects || 0, medianAbs: seg.medianAbs != null ? seg.medianAbs : null, inBand: seg.inBand != null ? seg.inBand : null, needed: 0 }
+        ? { level: "checked", use: u, kind: typeKey, month: ev.accuracy.month || ev.month, nearby: nearby == null ? null : !!nearby, records: seg.n || 0, projects: seg.projects || 0, medianAbs: seg.medianAbs != null ? seg.medianAbs : null, inBand: share, needed: 0 }
         : { level: "unchecked", use: u, kind: typeKey, month: ev ? ev.month : "", records: 0, projects: 0, medianAbs: null, inBand: null, needed: 0 };
     } else {
       var needed = EVIDENCE_NEEDED[u] || 10;
@@ -370,7 +405,7 @@
     if (!e) return "";
     var what = e.kind === "vacant_lot" ? "lots" : "houses";
     if (e.level === "checked") {
-      return "Monthly check (" + monthLabel(e.month) + "): " + what + " were typically within " + Math.round((e.medianAbs || 0) * 100) + "% of bank and Pag-IBIG prices" +
+      return "Monthly check (" + monthLabel(e.month) + "): " + what + (e.nearby === true ? " with bank prices nearby" : e.nearby === false ? " with no bank prices nearby" : "") + " were typically within " + Math.round((e.medianAbs || 0) * 100) + "% of bank and Pag-IBIG prices" +
         (e.inBand != null ? ", and " + Math.round(e.inBand * 100) + "% of those prices fell inside the guide's range" : "") +
         (short ? "." : " (" + fmt(e.records) + " prices, " + fmt(e.projects) + " developments).");
     }
@@ -469,15 +504,21 @@
        the barangay's MEDIAN listed street put it 6% above (expected +0 to +25%).
        The lowest listed street was worse (-24%): it is often below all-other.
        Vacant lots keep all-other - too few developments to judge. Never lowers
-       the base. */
+       the base.
+       Where the barangay has listed streets but NO all-other rate (depth 3), the
+       fallback was the middle rate of the whole town, often a multiple of
+       anything in the barangay. The barangay's own middle street is used there for
+       houses and lots alike, up or down (2026-12; where the all-other rate IS
+       known, that middle street sits closer to it than the town's middle in 299
+       of 482 barangays). */
     var planningReference = null;
     var typeKeyEarly = opts.type === "house_lot" ? "house_lot" : "vacant_lot";
-    if (hit.depth === 2 && typeKeyEarly === "house_lot" && landMethod === "factor") {
+    if (((hit.depth === 2 && typeKeyEarly === "house_lot") || (hit.depth === 3 && opts.barangay)) && landMethod === "factor") {
       var brRow = null;
       Object.keys(muniData.barangays || {}).forEach(function (k) { if (!brRow && normKey(k) === normKey(opts.barangay)) brRow = muniData.barangays[k]; });
       var named = [];
       Object.keys((brRow && brRow.streets) || {}).forEach(function (k) {
-        if (normKey(k) === "ALL STREETS") return;
+        if (/^ALL STREETS?$/.test(normKey(k))) return;
         var c = brRow.streets[k].classes && brRow.streets[k].classes[cls];
         var v = c ? Number(c.value) : 0;
         if (v > 0) named.push(v);
@@ -486,8 +527,8 @@
       if (named.length) {
         var mid = named.length >> 1;
         var medianStreet = named.length % 2 ? named[mid] : (named[mid - 1] + named[mid]) / 2;
-        if (medianStreet > base) planningReference = { kind: "barangay-median-street", ratePerSqm: medianStreet, birRatePerSqm: base, streets: named.length,
-          note: "Street not listed: the land estimate uses the barangay's median listed-street rate (" + named.length + " streets), not the lower all-other-streets rate. The BIR reference above still shows the all-other rate." };
+        if (medianStreet > base || hit.depth === 3) planningReference = { kind: "barangay-median-street", ratePerSqm: medianStreet, birRatePerSqm: base, streets: named.length,
+          note: hit.depth === 3 ? "This barangay has no rate for other streets: the land estimate uses the middle rate of its " + named.length + " listed street" + (named.length === 1 ? "" : "s") + ", not the middle rate of the whole town. The reference above still shows the town's." : "Street not listed: the land estimate uses the barangay's median listed-street rate (" + named.length + " streets), not the lower all-other-streets rate. The BIR reference above still shows the all-other rate." };
       }
     }
     var planningBase = planningReference ? planningReference.ratePerSqm : base;
@@ -526,8 +567,9 @@
     var sizeFactor = lotSizeFactor(area);
     var site = siteAdjustments(opts, hit.streetName || opts.streetKey);
     var landBeforeAdjustments = Math.round(landPerSqm * area);
-    var townCal = townCalibrationFor(cfg, muniRow.name, use, landMethod);
-    var landValue = Math.round(landBeforeAdjustments * sizeFactor * (1 + site.pct / 100) * (townCal ? townCal.factor : 1));
+    var placeCal = opts.skipPlaceCheck ? null : placeCalibrationFor(cfg, muniRow.name, opts.barangay, opts.streetKey, typeKey, use, landMethod, hit.depth);
+    var townCal = placeCal ? null : townCalibrationFor(cfg, muniRow.name, use, landMethod);
+    var landValue = Math.round(landBeforeAdjustments * sizeFactor * (1 + site.pct / 100) * (placeCal ? placeCal.factor : townCal ? townCal.factor : 1));
     var factorLandValue = landValue;
     var timeIndex = null;
     if (landMethod === "time-indexed") {
@@ -589,10 +631,10 @@
     }
     var unadjustedTotal = landValue + improvement;
     var total = Math.round(unadjustedTotal * (1 - ownershipAdjustmentPct / 100));
-    var rng = rangeFactors(cfg, typeKey, use, hit.depth);
+    var rng = rangeFactors(cfg, typeKey, use, hit.depth, !!placeCal);
     var rangeLowFactor = rng.lowFactor, rangeHighFactor = rng.highFactor;
     var val = validity(cfg);
-    var evid = evidenceLevel(cfg, use, typeKey);
+    var evid = evidenceLevel(cfg, use, typeKey, use === "residential" ? !!placeCal : null);
     var hz = hazardContext(muniRow.name);
     var trend = trendFor(cfg, muniRow.name, typeKey);
     var rangePct = 0.30; // compatibility field; new range is asymmetric
@@ -677,6 +719,7 @@
       lotSizeFactor: sizeFactor,
       landBeforeAdjustments: landBeforeAdjustments,
       townCalibration: townCal,
+      placeCalibration: placeCal,
       legacyOwnershipScenario: { pct: legacyOwnershipScenarioPct, value: Math.round(unadjustedTotal * (1 - legacyOwnershipScenarioPct / 100)), applied: false, basis: "Superseded 2026-10-14: ownership answers are now applied (ownershipAdjustment)" },
       ownership: { occupancy: opts.occupancy || "not_sure", titleStatus: opts.titleStatus || "not_sure", inheritanceStatus: opts.inheritanceStatus || "not_sure" },
       siteReview: { community: opts.community || "not stated", floodRisk: opts.floodRisk || "not stated", roadAccess: opts.roadAccess || "not stated", frontage: opts.frontage || "not stated", lotShape: opts.lotShape || "not stated", rightOfWay: opts.rightOfWay || "not stated", elevation: opts.elevation || "not stated", utilities: opts.utilities || "not stated" },
@@ -822,6 +865,8 @@
     typicalBarangay: typicalBarangay,
     houseSizeGrade: houseSizeGrade,
     rangeFactors: rangeFactors,
+    placeCalibrationFor: placeCalibrationFor,
+    rampBandMid: rampBandMid,
     evidenceContext: evidenceContext,
     validity: validity,
     evidenceLevel: evidenceLevel,
@@ -1517,6 +1562,7 @@ out += "</div>";
       "<p class=\"sf-est-rdp\">Site answers net <b>" + pct(sa.pct || 0) + "</b> on land" +
       (sa.clamped ? " (limited from " + pct(sa.rawPct) + ")" : "") + "." +
       (size < 1 ? " Large-lot adjustment: land rate × <b>" + size.toFixed(3) + "</b> for " + fmt(r.area) + " sqm (price per sqm falls on bigger lots)." : "") +
+      (r.placeCalibration ? " " + esc(nearbyText(r)) : "") +
       (r.townCalibration ? " Town correction for " + esc(titleCase(r.municipality)) + ": land × <b>" + r.townCalibration.factor.toFixed(3) + "</b>, reviewed and approved from " + r.townCalibration.records + " bank and Pag-IBIG lot prices across " + r.townCalibration.projects + " developments (" + esc(r.townCalibration.month) + ")." : "") + "</p>" +
       (ownRows ? "<ul class=\"sf-est-rdl\">" + ownRows + "</ul><p class=\"sf-est-rdp\">Ownership answers net <b>−" + (oa.pct || 0) + "%</b> on the total" + (oa.clamped ? " (capped at 30%)" : "") + ".</p>"
         : "<p class=\"sf-est-rdp\">No ownership deductions: title, occupancy and inheritance answers were clean or skipped.</p>") +
@@ -1765,6 +1811,10 @@ out += "</div>";
   }
 
   /* One sentence on what the range is, from the result's own basis. */
+  function nearbyText(r) {
+    var p = r.placeCalibration;
+    return p ? "Check against prices nearby: land × " + p.factor.toFixed(3) + ", from " + fmt(p.records) + " bank and Pag-IBIG " + (r.type === "vacant_lot" ? "lot" : "house") + " price" + (p.records === 1 ? "" : "s") + (p.level === "street" ? " on this street or subdivision" : " in this barangay") + " (" + monthLabel(p.month) + ")." : "";
+  }
   function rangeNote(r) {
     var m = r.rangeBasis && r.rangeBasis.measured;
     if (!m) return "85%–130% planning scenarios, not a statistical confidence interval";
@@ -1785,7 +1835,7 @@ out += "</div>";
   function amountOrUnknown(value) { return value == null || !isFinite(Number(value)) ? "Not determined" : money(value); }
   function transactionHtml(r, tax) {
     if (tax.quotationRequired) return '<p class="sf-est-rdp"><b>Developer / unclassified transaction.</b> ' + esc(tax.note) + '</p><p class="sf-est-rdp">Quoted charges outside price: <b>' + amountOrUnknown(tax.quotedDeveloperFees) + '</b> · acquisition budget: <b>' + amountOrUnknown(tax.buyerTotal) + '</b>. Other unquoted costs and financing are not included.</p>';
-    return '<div class="sf-est-tax"><span>Illustrative tax base: <b>' + money(tax.base) + '</b> · ' + esc(tax.baseBasis) + '</span><b>CGT 6% ≈ ' + money(tax.cgt) + '</b><b>DST 1.5% ≈ ' + money(tax.dst) + '</b><b>Broker commission ' + fmt(tax.brokerPct * 100) + '% ≈ ' + money(tax.broker) + '</b><b>Transfer ' + (tax.transferBasis === "city" ? "up to " : "~") + fmt(Math.round(tax.transferPct * 10000) / 100) + '% ≈ ' + money(tax.transfer) + '</b><b>Registration (LRA schedule) ≈ ' + money(tax.registration) + '</b></div><p class="sf-est-rdp"><b>Estimated seller costs:</b> ' + money(tax.sellerCosts) + ' · <b>estimated net proceeds:</b> ' + amountOrUnknown(tax.projectedNetProceeds) + ' · <b>Buyer acquisition budget:</b> ' + amountOrUnknown(tax.buyerTotal) + '</p><p class="sf-est-rdp">Qualifying capital-asset resale assumed. CGT, commission and quoted notary are seller-paid; DST, transfer and registration buyer-paid in this illustration. Registration follows the LRA fee schedule; the Registry adds small entry and IT fees. ' + (tax.transferBasis === "city" ? 'City transfer tax is shown at the legal ceiling of 0.75%; the city ordinance may set less. ' : '') + 'Costs and allocation are negotiable; local rates and exemptions require confirmation. Derived locality medians are not confirmed parcel tax-floor inputs.</p>';
+    return '<div class="sf-est-tax"><span>Illustrative tax base: <b>' + money(tax.base) + '</b> · ' + esc(tax.baseBasis) + '</span><b>CGT 6% ≈ ' + money(tax.cgt) + '</b><b>DST 1.5% ≈ ' + money(tax.dst) + '</b><b>Broker commission ' + fmt(tax.brokerPct * 100) + '% ≈ ' + money(tax.broker) + '</b><b>Transfer ' + (tax.transferBasis === "city" ? "up to " : "~") + fmt(Math.round(tax.transferPct * 10000) / 100) + '% ≈ ' + money(tax.transfer) + '</b><b>Registration (LRA schedule) ≈ ' + money(tax.registration) + '</b></div><p class="sf-est-rdp"><b>Estimated seller costs:</b> ' + money(tax.sellerCosts) + ' · <b>estimated net proceeds:</b> ' + amountOrUnknown(tax.projectedNetProceeds) + ' · <b>Buyer acquisition budget:</b> ' + amountOrUnknown(tax.buyerTotal) + '</p><p class="sf-est-rdp">Qualifying capital-asset resale assumed. CGT, DST, commission and quoted notary are seller-paid; transfer and registration buyer-paid in this illustration. Buyer and seller can agree on another split. Registration follows the LRA fee schedule; the Registry adds small entry and IT fees. ' + (tax.transferBasis === "city" ? 'City transfer tax is shown at the legal ceiling of 0.75%; the city ordinance may set less. ' : '') + 'Costs and allocation are negotiable; local rates and exemptions require confirmation. Derived locality medians are not confirmed parcel tax-floor inputs.</p>';
   }
   /* The money question of the reader's purpose: what is kept, what is paid, the estate tax, the loan. The answer is the
      heading; what is counted, and what is not, is one tap below it. */
@@ -1811,7 +1861,7 @@ out += "</div>";
     } else {
       title = '<span data-vg-money-title></span>'; line = '<span data-vg-money-line></span>';
       notes.push(buying ? "Price plus assumed buyer-paid costs; financing excluded." : "Price less assumed seller-paid costs; not a guaranteed sale outcome.");
-      notes.push("The usual split is used: the seller pays the capital gains tax and the broker, the buyer pays the stamp tax, transfer tax and registration. You can agree on another split.");
+      notes.push("The usual split is used: the seller pays the capital gains tax, the documentary stamp tax and the broker, the buyer pays the transfer tax and registration. Buyer and seller can agree on another split.");
     }
     if (r.purpose === "Loan") notes.push("Bank acceptance, loan-to-value, interest and approval are not determined by this guide.");
     if (offered) notes.push(money(r.salePrice) + " is " + fmt(Math.abs(r.salePrice / r.total - 1) * 100) + "% " + (r.salePrice < r.total ? "below" : "above") + " the estimate. This difference does not establish a fair transaction price.");
@@ -2047,6 +2097,7 @@ var displayRange = '';
       ((r.landBeforeAdjustments != null && r.landBeforeAdjustments !== r.landValue)
         ? ", then " + ((Number(r.lotSizeFactor) || 1) < 1 ? "large-lot × " + Number(r.lotSizeFactor).toFixed(3) + " and " : "") +
           "site answers " + (((r.siteAdjustment && r.siteAdjustment.pct) || 0) >= 0 ? "+" : "−") + Math.abs((r.siteAdjustment && r.siteAdjustment.pct) || 0) + "%" +
+          (r.placeCalibration ? " and the check against prices nearby × " + r.placeCalibration.factor.toFixed(3) : "") +
           (r.townCalibration ? " and town correction × " + r.townCalibration.factor.toFixed(3) : "") + " = <b>" + money(r.landValue) + "</b>"
         : "") + " land value.</p>" +
       multipleNoteHtml });
@@ -2912,7 +2963,7 @@ function missingScreen1Field() {
     if (!DATA || !est.muniData) return null;
     var typical = opts.barangay ? null : core.typicalBarangay(est.muniData, opts.classification);
     if (!opts.barangay && !typical) return null;
-    var r = core.computeEstimate(DATA.config, DATA.index, est.muniData, typical ? Object.assign({}, opts, { barangay: typical.name, streetKey: "" }) : opts);
+    var r = core.computeEstimate(DATA.config, DATA.index, est.muniData, typical ? Object.assign({}, opts, { barangay: typical.name, streetKey: "", skipPlaceCheck: true }) : opts);
     return r && r.available ? r : null;
   }
 
@@ -3719,7 +3770,7 @@ return {
            town's barangays) instead of the town-wide median rate, which runs low
            for homes. The result names the barangay used. */
         var tb = opts && opts.typicalBarangay && !opts.barangay ? core.typicalBarangay(md, opts.classification) : null;
-        var runOpts = tb ? Object.assign({}, opts, { barangay: tb.name, streetKey: "", allOther: true }) : opts;
+        var runOpts = tb ? Object.assign({}, opts, { barangay: tb.name, streetKey: "", allOther: true, skipPlaceCheck: true }) : opts;
         var result = core.computeEstimate(d.config, d.index, md, runOpts);
         if (tb) result.typicalBarangay = tb;
         result.integrity = core.integrityCheck(result);

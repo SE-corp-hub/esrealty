@@ -49,7 +49,10 @@ chk("styles-before-estimator", iStyles > -1 && iEstimator > -1 && iStyles < iEst
 chk("estimator-before-storefront", iEstimator > -1 && iStorefront > -1 && iEstimator < iStorefront,
   "order=" + order.join(" > "));
 /* public.css (2026-12-30) is the look every public page shares; it builds on the tokens in storefront.css. */
-chk("storefront-before-public-which-is-last", iStorefront > -1 && iStorefront < iPublic && iPublic === order.length - 1, "order=" + order.join(" > "));
+chk("storefront-before-public", iStorefront > -1 && iStorefront < iPublic, "order=" + order.join(" > "));
+/* agents.css (2026-12-31) is the agent websites and Find an agent. It is boxed to .ag and .agd, and comes last. */
+const iAgents = order.indexOf("css/agents.css");
+chk("agents-after-public-and-last", iPublic > -1 && iPublic < iAgents && iAgents === order.length - 1, "order=" + order.join(" > "));
 
 /* The extracted file must still carry the base rule the override layer expects,
    and the override must still live in styles.css. If either moves, the pairing

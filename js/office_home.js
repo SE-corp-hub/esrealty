@@ -46,7 +46,7 @@
   /* ---------------- a buyer's or seller's list ---------------- */
   var ASKED = { "new": "Sent. Waiting for an answer", contacted: "We answered you", qualified: "Being arranged with you", converted: "An agent has your question", closed: "Closed", spam: "Closed" };
   function askWords(status) { return ASKED[status] || ASKED["new"]; }
-  function unitWords(status) { return status === "sold" ? "Sold to you" : "Reserved for you. Our team will call you to finish the papers"; }
+  function unitWords(status, next) { return next ? "Next payment: " + next : status === "sold" ? "Sold to you" : "Reserved for you. Our team will call you to finish the papers"; }
   /* Only units that are really this person's: a free unit can still carry the last buyer's email. */
   function mineOnly(units, id, email) {
     var mail = String(email || "").toLowerCase();
@@ -88,10 +88,10 @@
     /* d: {units, saved, asks: rows; seller, contact, looking: still being fetched} */
     function mine(d) {
       var none = !d.units.length && !d.saved.length && !d.asks.length, look = '<button type="button" class="btn ' + (none ? "btn-primary" : "btn-ghost") + '" data-office-go="listings">' + icon("home", 16) + " See homes and lots</button>";
-      return hero("My list", "What you reserved, saved and asked about.", none ? "" : look) +
+      return hero("My list", "What you reserved, saved and asked about.", none ? "" : look) + (d.guide || "") +
         (d.seller ? '<div class="office-next" data-home="sell"><b>Do you want to sell or rent out a property?</b><p>Tell us where it is and what you want for it. We will talk you through the next steps.</p>' +
           (d.contact.tel || d.contact.email ? '<div class="office-buttons">' + (d.contact.tel ? '<a class="btn btn-ghost" href="tel:' + esc(d.contact.tel) + '">' + icon("phone", 16) + " Call " + esc(d.contact.phone) + "</a>" : "") + (d.contact.email ? '<a class="btn btn-ghost" href="mailto:' + esc(d.contact.email) + '">' + icon("mail", 16) + " Email us</a>" : "") + "</div>" : "") + "</div>" : "") +
-        (none ? '<div class="office-clear"><b>' + (d.looking ? "Getting your list" : "Nothing here yet") + "</b><span>" + (d.looking ? "One moment." : "Open Homes and lots and tap the star on one you like. It then stays here.") + "</span>" + (d.looking ? "" : look) + "</div>"
+        (none ? '<div class="office-clear"><b>' + (d.looking ? "Getting your list" : "Nothing here yet") + "</b><span>" + (d.looking ? "One moment." : "Open Homes and lots and press Save to my list on one you like. It then stays here.") + "</span>" + (d.looking ? "" : look) + "</div>"
           : rows("Your units", d.units, 0, "units") + rows("Saved", d.saved, 8, "saved") + rows("Questions you sent", d.asks, 5, "asks")) +
         (d.seller ? "" : help(d.contact, "Questions about a home or a unit?"));
     }
@@ -102,12 +102,13 @@
         (d.leases.length ? d.leases.map(function (l) {
           return '<section class="office-lease" data-lease="' + esc(l.id) + '"><h2>' + esc(l.place) + "</h2>" +
             '<div class="office-next' + (l.words.late ? " late" : "") + '" data-home="rent"><b>' + esc(l.words.title) + "</b>" + (l.words.text ? "<p>" + esc(l.words.text) + "</p>" : "") +
-            (l.sent ? '<p class="office-sent">' + icon("info", 16) + " You sent " + esc(l.sent) + ". The office is checking it, so it is already left out of what you owe.</p>" : "") +
+            (l.pay ? '<p class="office-pay" data-home="pay"><b>How to pay</b> ' + esc(l.pay) + "</p>" : "") +
+            (l.sent ? '<p class="office-sent">' + icon("info", 16) + " You sent " + esc(l.sent) + ". The office is checking it. It comes off what you owe when they confirm it.</p>" : "") +
             '<div class="office-buttons">' + (l.send ? '<button type="button" class="btn ' + (l.main ? "btn-primary" : "btn-ghost") + '" data-pms-sendpay="' + esc(l.id) + '">' + icon("upload", 16) + ' I paid, send the receipt</button><button type="button" class="btn btn-ghost" data-pms-askfix="' + esc(l.id) + '">' + icon("settings", 16) + " Ask for a repair</button>" : "") +
             '<button type="button" class="btn btn-ghost" data-pms-print="lease:' + esc(l.id) + '">' + icon("print", 16) + " Print a statement</button></div></div>" +
             (l.bills.length > 1 ? '<ul class="office-lines" data-home="bills">' + l.bills.map(function (b) { return "<li><div><b>" + esc(b.name) + "</b><span>Due " + esc(b.due) + "</span></div><b>" + esc(b.amount) + "</b></li>"; }).join("") + "</ul>" : "") + l.facts + "</section>";
         }).join("") : '<div class="office-clear"><b>No lease here yet</b><span>The office adds it when your papers are signed.</span></div>') +
-        rows("What you paid", d.payments, 6, "payments") + rows("Repairs you asked for", d.repairs, 4, "repairs") + rows("Past leases", d.past, 0, "past") +
+        (d.guide || "") + rows("What you paid", d.payments, 6, "payments") + rows("Repairs you asked for", d.repairs, 4, "repairs") + rows("Past leases", d.past, 0, "past") +
         help(d.contact, "Questions about your rent or the place?");
     }
 
@@ -116,9 +117,9 @@
       function fold(key, title, list, shown, open) {
         return list.length ? '<details class="office-fold" data-fold="own-' + key + '"' + ((d.folds["own-" + key] == null ? open : d.folds["own-" + key]) ? " open" : "") + "><summary><span>" + esc(title) + "</span></summary>" + rows("", list, shown, key) + "</details>" : "";
       }
-      return hero("My rentals", d.words, '<button type="button" class="btn btn-ghost" data-pms-ownerstmt="mine">' + icon("print", 16) + " Monthly statement</button>") + d.figures +
-        (d.tenants.length ? rows("Your tenants", d.tenants, 0, "tenants") : '<div class="office-clear"><b>No tenant yet</b><span>When a unit is rented out, the tenant and the rent show here.</span></div>') +
-        fold("payments", "Rent that came in (" + d.payments.length + ")", d.payments, 6, false) + fold("repairs", "Repairs (" + d.repairs.length + ")", d.repairs, 6, d.repairs.some(function (r) { return r.open_now; })) +
+      return hero("My rentals", d.words, '<button type="button" class="btn btn-ghost" data-pms-ownerstmt="mine">' + icon("print", 16) + " Monthly statement</button>") + d.figures + (d.guide || "") +
+        (d.tenants.length ? rows("Your tenants", d.tenants, 0, "tenants") : (d.guests || []).length ? "" : '<div class="office-clear"><b>No tenant yet</b><span>When a unit is rented out, the tenant and the rent show here.</span></div>') +
+        fold("guests", "Guests by the night (" + (d.guests || []).length + ")", d.guests || [], 6, !d.tenants.length) + fold("payments", "Rent that came in (" + d.payments.length + ")", d.payments, 6, false) + fold("repairs", "Repairs (" + d.repairs.length + ")", d.repairs, 6, d.repairs.some(function (r) { return r.open_now; })) +
         fold("spent", "What was spent (" + d.spent.length + ")", d.spent, 6, false) + fold("homes", "Your properties (" + d.homes.length + ")", d.homes, 0, false) + fold("papers", "Papers (" + d.papers.length + ")", d.papers, 0, false) +
         (d.paidTo ? '<p class="office-help">Your money is sent to ' + esc(d.paidTo) + ".</p>" : "") + help(d.contact, "Questions about a unit or a payment to you?");
     }

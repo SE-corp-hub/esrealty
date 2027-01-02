@@ -1,7 +1,7 @@
 "use strict";
 /* Agent websites, Phases 2 and 3 in the back office, in demo mode so this runs offline:
    the Verified checks in the licence check, an agent on each side of a deal with the client's say,
-   review links from closed deals, Reviews in Users & Access, town rules in Lead routing, and a
+   review links from closed deals, Reviews under Website, town rules in Lead routing, and a
    one-time reply to a review in My website. Desktop and phone widths in CI. */
 window.__msChecks = [];
 window.__msDone = false;
@@ -86,7 +86,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     chk("a pending broker's sign-up licence number shows on their page", given === "0098765", given);
 
     // Reviews: the published rule, then publish one.
-    await tab("reviews");
+    await tab("reviews"); { const r = qa(".office-part").find(b => /^Reviews/.test(b.textContent.trim())); if (r) { r.click(); await wait(600); } }
     chk("Reviews shows the published rule", /Our review rule/.test(text("#reviews")) && /never decline a review because it is critical/.test(text("#reviews")));
     chk("a sent review waits for a Super Admin", /Waiting for you/.test(text("#reviews")) && qa('[data-review-moderate="approved"]').length === 1 && !/On the website/.test(text("#reviews")));
     q('[data-review-moderate="approved"]').click(); await wait(700);
@@ -96,15 +96,15 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     await tab("routing");
     chk("Lead routing has town rules for Value Guide requests", /One town, its own people/.test(text("#routing")) && !q(".rt-town-list"));
     q("#rt-town").value = "lipa-city"; q("#rt-town").dispatchEvent(new Event("change", { bubbles: true }));
-    const person = q('[data-rt-town-person][value="demo-approved-1"]');
+    const person = q('[data-rt-town-person][value="demo-approved-2"]');
     person.checked = true;
     q("[data-rt-town-set]").click(); await wait(500);
-    chk("a town rule lists the town and its people", /Lipa City\s*Ana Lopez/.test(text(".rt-town-list")), text(".rt-town-list"));
+    chk("a town rule lists the town and its people", /Lipa City\s*Marco Villanueva/.test(text(".rt-town-list")), text(".rt-town-list"));
     q("#rt-enabled").checked = true;
     q("[data-routing-save]").click(); await wait(700);
-    chk("saving keeps the rule, even with no broker ticked", /Lipa City\s*Ana Lopez/.test(text(".rt-town-list")) && q("#rt-enabled").checked);
+    chk("saving keeps the rule, even with no broker ticked", /Lipa City\s*Marco Villanueva/.test(text(".rt-town-list")) && q("#rt-enabled").checked);
     q("#rt-town").value = "lipa-city"; q("#rt-town").dispatchEvent(new Event("change", { bubbles: true })); await wait(100);
-    chk("choosing a town ticks the people already set for it", q('[data-rt-town-person][value="demo-approved-1"]').checked === true);
+    chk("choosing a town ticks the people already set for it", q('[data-rt-town-person][value="demo-approved-2"]').checked === true);
     q('[data-rt-town-remove="lipa-city"]').click(); await wait(400);
     chk("a rule can be removed", !q(".rt-town-list"));
 

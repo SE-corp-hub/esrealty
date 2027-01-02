@@ -139,13 +139,13 @@ checkAsync("the two surfaces agree on BIR, land and building", () => {
 
     /* Land: the storefront now applies the rate-ramped residential band
        (marketBand.rateRamp) instead of a flat 2.5. Binay St is 11,500/sqm, so the
-       multiplier descends toward the 1.4 floor: mid - t*(mid-floor) with
-       t = (11500-2000)/(25000-2000) = 0.4130 -> 2.0457. The ramp is what makes a
+       residential descent (rateRamp.residential, ends at 10,000/sqm since
+       2026.12.1) has reached its 1.4 floor. The ramp is what makes a
        beachfront street (25,000/sqm, already premium in the BIR rate) not get
        charged the location premium twice. */
     const rampMid = (mid, rate, lo, hi, floor) =>
       rate <= lo ? mid : rate >= hi ? floor : mid - ((rate - lo) / (hi - lo)) * (mid - floor);
-    const expectedMult = rampMid(2.5, 11500, 2000, 25000, 1.4);
+    const expectedMult = rampMid(2.5, 11500, 2000, 10000, 1.4);
     assert.ok(Math.abs(s.appliedMultiple - expectedMult) < 1e-6,
       "storefront residential multiplier is not the ramped value (" + s.appliedMultiple + " vs " + expectedMult + ")");
     assert.strictEqual(s.landValue, Math.round(REPORT.birBase * s.appliedMultiple),

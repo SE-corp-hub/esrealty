@@ -10,12 +10,12 @@ const q = selector => document.querySelector(selector), wait = ms => new Promise
     const opts = { municipality: "BAUAN", barangay: "POBLACION III", streetKey: "binay st ressurreccion st", classification: "RR", area: 100, type: "vacant_lot", purpose: "Selling", salePrice: 3000000 };
     async function result(changes) { const r = await api.estimate({ ...opts, ...changes }); Object.assign(api._state(), { result: r, purpose: r.purpose, saleContext: r.saleContext }); api.debug.render(4); return r; }
     const selling = await result({});
-    check("seller guidance and net proceeds", /You would keep about ₱2\.73 million/.test(q("[data-est-decision] h4").textContent) && /2,730,000/.test(q("[data-est-decision]").textContent));
+    check("seller guidance and net proceeds", /You would keep about ₱2\.69 million/.test(q("[data-est-decision] h4").textContent) && /2,685,000/.test(q("[data-est-decision]").textContent));
     const buying = await result({ purpose: "Buying" });
-    check("buyer shares underlying valuation", buying.total === selling.total && q(".sf-est-result-value").textContent === "₱2,352,500");
-    /* 3,000,000 + DST 45,000 + transfer 15,000 + LRA registration 14,646 (the
+    check("buyer shares underlying valuation", buying.total === selling.total && q(".sf-est-result-value").textContent === "₱1,610,000");
+    /* 3,000,000 + transfer 15,000 + LRA registration 14,646 (the
        fee schedule since 2026-11, not the old flat 0.1%). */
-    check("buyer acquisition budget is distinct", /You would pay about ₱3\.07 million in all/.test(q("[data-est-decision] h4").textContent) && /3,074,646/.test(q("[data-est-decision]").textContent));
+    check("buyer acquisition budget is distinct", /You would pay about ₱3\.03 million in all/.test(q("[data-est-decision] h4").textContent) && /3,029,646/.test(q("[data-est-decision]").textContent));
     check("price comparison is not a fairness guarantee", /does not establish a fair transaction price/.test(q("[data-est-decision]").textContent));
     await result({ purpose: "Buying", saleContext: "developer", developerFees: 100000 });
     check("developer budget uses quote without extra CGT", /3,100,000/.test(q("[data-est-decision]").textContent));

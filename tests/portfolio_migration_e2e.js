@@ -26,13 +26,13 @@
     var row = document.querySelector("[data-pf-ledger-row]");
     var rowText = row ? row.textContent : "";
     var cells = row ? row.querySelectorAll("td") : [];
-    check("migrated row is a posted cash-in", /Cash In/.test(rowText) && /posted/.test(rowText), "row");
-    check("migrated row carries amount and label", cells.length >= 4 && cells[3].textContent.trim() === "\u20B195,000" && /presell collection: equity 1/.test(row.getAttribute("data-search") || ""), cells.length >= 4 ? cells[3].textContent.trim() : "no cell");
-    check("migrated row links the presell payment", /pre-selling:ppay-E/.test(rowText), "link");
+    check("migrated row is a posted cash-in", /Money in/.test(rowText) && /In the book/.test(rowText), "row");
+    check("migrated row carries amount and label", cells.length >= 4 && cells[3].textContent.trim() === "\u20B195,000" && /pre-selling[^"]*: down payment 1/.test(row.getAttribute("data-search") || ""), cells.length >= 4 ? cells[3].textContent.trim() : "no cell");
+    check("migrated row links the presell payment", cells[5].textContent.trim() !== "-" && /unit/.test(cells[5].textContent), "link");
     check("running balance after migration is 2.595M", cells.length >= 9 && cells[8].textContent.indexOf("\u20B12,595,000") >= 0, cells.length >= 9 ? cells[8].textContent : "no cell");
-    check("ledger count reports one entry", document.getElementById("pf-ledger-count") && /^Showing 1 of 1 entries$/.test(document.getElementById("pf-ledger-count").textContent), "count");
-    check("import success toast shown", /Imported 1 presell collection/.test(bodyText()), "toast");
-    check("audit trail records backfill event", /entry_migrated/.test(bodyText()) && /backfilled presell collection/.test(bodyText()), "audit");
+    check("ledger count reports one entry", document.getElementById("pf-ledger-count") && /^1 (of 1 )?records?$/.test(document.getElementById("pf-ledger-count").textContent), "count");
+    check("import success toast shown", /1 payment of pre-selling units added/.test(bodyText()), "toast");
+    check("audit trail records backfill event", /Brought in from Pre-selling/.test(bodyText()), "audit");
 
     document.querySelector('[data-ptab="overview"]').click();
     await wait(500);
@@ -56,7 +56,7 @@
     document.querySelector("[data-pf-migrate-presell]").click();
     await wait(700);
     check("re-import does not double count", rowCount() === 1, "rows=" + rowCount());
-    check("re-import reports already in ledger", /already in the ledger/.test(bodyText()), "toast");
+    check("re-import reports already in ledger", /already in the cash book/.test(bodyText()), "toast");
   } catch (e) {
     window.__msErr = String(e && e.stack || e);
   }

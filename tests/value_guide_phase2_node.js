@@ -61,7 +61,13 @@ const INDUSTRIAL = { purpose: "Selling", type: "vacant_lot", municipality: "BATA
   /* ---- the evidence context compacted at load ---- */
   ok("the config carries the evidence context from the bank snapshot", ev && ev.month === SNAP.month && ev.date === SNAP.generatedOn && ev.records === SNAP.records.length, JSON.stringify(ev && { month: ev.month, date: ev.date, records: ev.records }));
   ok("every snapshot record is counted under one use", ev.counts.house_lot + ev.counts.vacant_lot + ev.counts.agricultural + ev.counts.industrial + ev.counts.commercial === SNAP.records.length, JSON.stringify(ev.counts));
-  ok("houses and townhouses count as houses, the accuracy report's own count", ev.counts.house_lot === ACC.overall.house_lot.n, ev.counts.house_lot + " vs " + ACC.overall.house_lot.n);
+  /* The accuracy report reads the kept prices (data/comparables/evidence.json): today's list plus the
+     prices seen in the last 183 days that have left it. So it never holds fewer houses than today's list. */
+  const KEPT = read("data/comparables/evidence.json");
+  ok("the accuracy report counts the houses and townhouses in the kept prices, today's list included", KEPT.month === SNAP.month && KEPT.generatedOn === SNAP.generatedOn
+    && KEPT.records.filter(r => r.kind === "house_lot" || r.kind === "townhouse").length === ACC.overall.house_lot.n && ACC.overall.house_lot.n >= ev.counts.house_lot
+    && KEPT.records.filter(r => r.listed).length === SNAP.records.length && ACC.evidence && ACC.evidence.records === KEPT.records.length,
+    ev.counts.house_lot + " listed, " + ACC.overall.house_lot.n + " in the report");
   ok("the accuracy report rides along", ev.accuracy && ev.accuracy.calculationVersion === ACC.calculationVersion && ev.accuracy.house_lot.medianAbs === ACC.overall.house_lot.medianAbs);
   ok("a missing accuracy file or trend file leaves nulls, not a crash", (() => { const c = core.evidenceContext({ records: [] }, null, null, null); return c.accuracy === null && c.trend === null && c.records === 0 && c.date === ""; })());
 
@@ -73,7 +79,7 @@ const INDUSTRIAL = { purpose: "Selling", type: "vacant_lot", municipality: "BATA
 
   /* ---- evidence level by use ---- */
   const eh = core.evidenceLevel(cfg, "residential", "house_lot"), el = core.evidenceLevel(cfg, "residential", "vacant_lot");
-  ok("residential houses are checked monthly, with the report's own numbers", eh.level === "checked" && eh.records === ACC.overall.house_lot.n && eh.projects === ACC.overall.house_lot.projects && eh.medianAbs === ACC.overall.house_lot.medianAbs && eh.inBand === ACC.overall.house_lot.inBand, JSON.stringify(eh));
+  ok("residential houses are checked monthly, with the report's own numbers", eh.level === "checked" && eh.records === ACC.overall.house_lot.n && eh.projects === ACC.overall.house_lot.projects && eh.medianAbs === ACC.overall.house_lot.medianAbs && eh.inBand === Math.min(ACC.overall.house_lot.inBand, ACC.overall.house_lot.inBandByProject), JSON.stringify(eh));
   ok("the sentence states the typical miss and the share inside the range", new RegExp("^Monthly check \\(" + "[A-Z][a-z]{2} \\d{4}" + "\\): houses were typically within " + Math.round(eh.medianAbs * 100) + "% of bank and Pag-IBIG prices, and " + Math.round(eh.inBand * 100) + "% of those prices fell inside the guide's range \\(" + eh.records.toLocaleString("en-US") + " prices, " + eh.projects + " developments\\)\\.$").test(eh.text), eh.text);
   ok("the short form drops the counts", eh.shortText.length < eh.text.length && !/prices, \d+ developments/.test(eh.shortText), eh.shortText);
   ok("residential lots are checked too", el.level === "checked" && el.records === ACC.overall.vacant_lot.n && /lots were typically/.test(el.text));

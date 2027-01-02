@@ -1,17 +1,9 @@
 {
  "note": "Reviewed town corrections to residential land (plan stage F). Applied by js/estimator.js. Changed only by merging a calibration pull request opened by the monthly comparables workflow (market-scan/comparables/calibrate.js).",
- "towns": {
-  "LIPA CITY": {
-   "residentialLandFactor": 0.959,
-   "month": "2026-10",
-   "records": 49,
-   "projects": 4,
-   "basis": "median of project medians of bank/Pag-IBIG lot price x 1.1 / guide land, shrunk by 0.286, from 1"
-  }
- },
+ "towns": {},
  "houseSize": {
   "note": "House-size grade on the construction rate, from bank and Pag-IBIG house prices (market-scan/comparables/fit-model.js). Applied by js/estimator.js houseSizeGrade: the rate for a floor-area band is the config rate x factor, blended across band boundaries. Changed only by merging a pull request opened by the monthly comparables workflow.",
-  "month": "2026-11",
+  "month": "2026-12",
   "bankGap": 0.1,
   "prior": 5,
   "basis": "median per development of (price x 1.10 - guide land) / guide building, then the median across developments, shrunk by developments / (developments + 5) toward 1, capped 0.3-2.5",
@@ -19,70 +11,561 @@
    {
     "label": "under 30 sqm",
     "to": 30,
-    "factor": 0.951,
-    "ratio": 0.937,
-    "records": 72,
+    "factor": 1.235,
+    "ratio": 1.3,
+    "records": 78,
     "projects": 18,
     "weight": 0.783
    },
    {
     "label": "30-49 sqm",
     "to": 50,
-    "factor": 1.382,
-    "ratio": 1.433,
-    "records": 152,
-    "projects": 37,
-    "weight": 0.881
+    "factor": 1.779,
+    "ratio": 1.872,
+    "records": 163,
+    "projects": 42,
+    "weight": 0.894
    },
    {
     "label": "50-79 sqm",
     "to": 80,
-    "factor": 1.5,
-    "ratio": 1.593,
-    "records": 88,
-    "projects": 27,
-    "weight": 0.844
+    "factor": 1.967,
+    "ratio": 2.134,
+    "records": 101,
+    "projects": 29,
+    "weight": 0.853
    },
    {
     "label": "80-149 sqm",
     "to": 150,
-    "factor": 1.219,
-    "ratio": 1.328,
-    "records": 17,
-    "projects": 10,
-    "weight": 0.667
+    "factor": 1.47,
+    "ratio": 1.666,
+    "records": 21,
+    "projects": 12,
+    "weight": 0.706
    },
    {
     "label": "150 sqm and up",
     "to": null,
-    "factor": 0.786,
-    "ratio": 0.668,
-    "records": 12,
-    "projects": 9,
-    "weight": 0.643
+    "factor": 1.195,
+    "ratio": 1.293,
+    "records": 13,
+    "projects": 10,
+    "weight": 0.667
    }
   ]
  },
  "range": {
   "note": "Measured range by segment, from bank and Pag-IBIG prices (market-scan/comparables/fit-model.js). Applied by js/estimator.js rangeFactors to houses and lots on residential land; everything else keeps the 85%-130% planning scenarios. Changed only by merging a pull request opened by the monthly comparables workflow.",
-  "month": "2026-11",
+  "month": "2026-12",
   "bankGap": 0.1,
-  "basis": "16th to 84th percentile across developments of the median (price x 1.10 / guide) per development, with the house-size grade in force; one development counts once",
+  "basis": "16th to 84th percentile of price x 1.10 / guide, every development weighing the same; nearby = places with a check against prices nearby, each price left out of its own check",
   "derivedMatchWidening": 1.25,
   "segments": {
    "house_lot": {
-    "lowFactor": 0.85,
-    "highFactor": 1.26,
-    "records": 341,
-    "projects": 72,
-    "inBand": 0.672
+    "lowFactor": 0.88,
+    "highFactor": 1.3,
+    "records": 376,
+    "projects": 80,
+    "inBand": 0.697,
+    "nearby": {
+     "lowFactor": 0.88,
+     "highFactor": 1.2,
+     "records": 336,
+     "projects": 55,
+     "inBand": 0.711
+    }
    },
    "vacant_lot": {
-    "lowFactor": 0.51,
-    "highFactor": 1.51,
-    "records": 82,
+    "lowFactor": 0.7,
+    "highFactor": 1.65,
+    "records": 75,
     "projects": 12,
-    "inBand": 0.683
+    "inBand": 0.893
+   }
+  }
+ },
+ "places": {
+  "note": "Check against prices nearby: land factor by barangay and by street or subdivision (market-scan/comparables/places.js). Applied by js/estimator.js placeCalibrationFor to residential land, in place of the town correction. Changed only by merging a pull request opened by the monthly comparables workflow.",
+  "month": "2026-12",
+  "house_lot": {
+   "BATANGAS CITY|ALANGILAN": {
+    "factor": 0.654,
+    "records": 4,
+    "projects": 1,
+    "streets": {
+     "MEGA HEIGHTS SUBDIVISION": {
+      "factor": 0.493,
+      "records": 4
+     }
+    }
+   },
+   "BATANGAS CITY|BANABA SOUTH (IBABA)": {
+    "factor": 1.091,
+    "records": 2,
+    "projects": 1
+   },
+   "BATANGAS CITY|DUMANTAY": {
+    "factor": 1.218,
+    "records": 5,
+    "projects": 1,
+    "streets": {
+     "BETZAIDA VILLAGE": {
+      "factor": 1.402,
+      "records": 5
+     }
+    }
+   },
+   "BAUAN|AS-IS": {
+    "factor": 2.02,
+    "records": 4,
+    "projects": 3,
+    "streets": {
+     "AMAIA SCAPES": {
+      "factor": 2.5,
+      "records": 1
+     },
+     "LUMINA HOMES": {
+      "factor": 1.768,
+      "records": 3
+     }
+    }
+   },
+   "LIPA CITY|ANILAO": {
+    "factor": 0.522,
+    "records": 9,
+    "projects": 2,
+    "streets": {
+     "FIRST WORLD HOMES": {
+      "factor": 0.4,
+      "records": 7
+     }
+    }
+   },
+   "LIPA CITY|ANTIPOLO DEL NORTE": {
+    "factor": 1.472,
+    "records": 6,
+    "projects": 2,
+    "streets": {
+     "NUVISTA": {
+      "factor": 1.62,
+      "records": 6
+     }
+    }
+   },
+   "LIPA CITY|BALINTAWAK": {
+    "factor": 1.266,
+    "records": 2,
+    "projects": 1
+   },
+   "LIPA CITY|INOSLUBAN": {
+    "factor": 2.1,
+    "records": 2,
+    "projects": 2,
+    "streets": {
+     "IDESIA LIPA": {
+      "factor": 2.5,
+      "records": 1
+     }
+    }
+   },
+   "LIPA CITY|KAYUMANGGI": {
+    "factor": 1.334,
+    "records": 5,
+    "projects": 2,
+    "streets": {
+     "NUVISTA HOMES": {
+      "factor": 1.304,
+      "records": 5
+     }
+    }
+   },
+   "LIPA CITY|LATAG": {
+    "factor": 1.104,
+    "records": 2,
+    "projects": 2,
+    "streets": {
+     "LYNVILLE": {
+      "factor": 1.017,
+      "records": 1
+     }
+    }
+   },
+   "LIPA CITY|MABINI": {
+    "factor": 1.004,
+    "records": 6,
+    "projects": 1,
+    "streets": {
+     "MABINI HEIGHTS": {
+      "factor": 1.007,
+      "records": 6
+     }
+    }
+   },
+   "LIPA CITY|MUNTING PULO": {
+    "factor": 0.706,
+    "records": 8,
+    "projects": 2,
+    "streets": {
+     "BON GIORNO HOMES": {
+      "factor": 0.4,
+      "records": 7
+     },
+     "LYNVILLE RESIDENCES": {
+      "factor": 0.884,
+      "records": 1
+     }
+    }
+   },
+   "LIPA CITY|PANGAO": {
+    "factor": 1.295,
+    "records": 5,
+    "projects": 2,
+    "streets": {
+     "AZALEA VISTA": {
+      "factor": 1.362,
+      "records": 4
+     },
+     "MK LINA ST": {
+      "factor": 1.376,
+      "records": 1
+     }
+    }
+   },
+   "LIPA CITY|PINAGKAWITAN": {
+    "factor": 2.317,
+    "records": 4,
+    "projects": 1
+   },
+   "LIPA CITY|QUEZON": {
+    "factor": 1.228,
+    "records": 3,
+    "projects": 3
+   },
+   "LIPA CITY|SABANG": {
+    "factor": 0.909,
+    "records": 5,
+    "projects": 2,
+    "streets": {
+     "MONTE CLARO HOMES": {
+      "factor": 0.63,
+      "records": 4
+     }
+    }
+   },
+   "LIPA CITY|SAMPAGUITA": {
+    "factor": 0.833,
+    "records": 44,
+    "projects": 2
+   },
+   "LIPA CITY|TANGUAY": {
+    "factor": 0.966,
+    "records": 7,
+    "projects": 1,
+    "streets": {
+     "LUMINA": {
+      "factor": 0.94,
+      "records": 7
+     }
+    }
+   },
+   "LIPA CITY|TIBIG": {
+    "factor": 1.515,
+    "records": 3,
+    "projects": 3,
+    "streets": {
+     "BLOOMFIELDS HEIGHTS": {
+      "factor": 1.513,
+      "records": 1
+     },
+     "CAMELLA HOMES": {
+      "factor": 1.815,
+      "records": 1
+     }
+    }
+   },
+   "ROSARIO|QUILIB": {
+    "factor": 0.882,
+    "records": 5,
+    "projects": 2,
+    "streets": {
+     "ECOVERDE HOMES": {
+      "factor": 0.971,
+      "records": 5
+     }
+    }
+   },
+   "SAN JOSE|CALANSAYAN": {
+    "factor": 0.892,
+    "records": 26,
+    "projects": 1,
+    "streets": {
+     "GREEN MEADOWS AXEIA": {
+      "factor": 0.801,
+      "records": 26
+     }
+    }
+   },
+   "SAN PASCUAL|GELERANG KAWAYAN": {
+    "factor": 2.5,
+    "records": 3,
+    "projects": 2
+   },
+   "STO. TOMAS CITY|SAN ANTONIO": {
+    "factor": 0.867,
+    "records": 7,
+    "projects": 3,
+    "streets": {
+     "LE MOUBREZA": {
+      "factor": 1.307,
+      "records": 4
+     },
+     "SAN ANTONIO HEIGHTS PHASE 3 & 4": {
+      "factor": 0.805,
+      "records": 3
+     }
+    }
+   },
+   "STO. TOMAS CITY|SAN FRANCISCO": {
+    "factor": 1.189,
+    "records": 8,
+    "projects": 1
+   },
+   "STO. TOMAS CITY|SAN ISIDRO NORTH": {
+    "factor": 1.793,
+    "records": 18,
+    "projects": 3,
+    "streets": {
+     "CASA ISABEL SUBD": {
+      "factor": 1.459,
+      "records": 15
+     }
+    }
+   },
+   "STO. TOMAS CITY|SAN MIGUEL": {
+    "factor": 1.064,
+    "records": 3,
+    "projects": 3,
+    "streets": {
+     "CAMELLA": {
+      "factor": 1.04,
+      "records": 2
+     },
+     "SOUTH SPRING HEIGHTS": {
+      "factor": 1.119,
+      "records": 1
+     }
+    }
+   },
+   "STO. TOMAS CITY|SAN PABLO": {
+    "factor": 1.039,
+    "records": 22,
+    "projects": 3,
+    "streets": {
+     "VALLE PIO SUBD": {
+      "factor": 1.392,
+      "records": 19
+     }
+    }
+   },
+   "STO. TOMAS CITY|SAN PEDRO": {
+    "factor": 0.829,
+    "records": 2,
+    "projects": 2,
+    "streets": {
+     "PRIMERA DE STO TOMAS": {
+      "factor": 0.826,
+      "records": 1
+     },
+     "STONEWELL": {
+      "factor": 0.782,
+      "records": 1
+     }
+    }
+   },
+   "STO. TOMAS CITY|SAN VICENTE": {
+    "factor": 0.717,
+    "records": 46,
+    "projects": 4,
+    "streets": {
+     "IMPERIAL HOMES": {
+      "factor": 0.4,
+      "records": 7
+     },
+     "LUMINA HOMES BRIA HOMES": {
+      "factor": 1.106,
+      "records": 17
+     }
+    }
+   },
+   "STO. TOMAS CITY|STA. ANA": {
+    "factor": 1.59,
+    "records": 5,
+    "projects": 1,
+    "streets": {
+     "VALLE SANTANA": {
+      "factor": 2.214,
+      "records": 5
+     }
+    }
+   },
+   "STO. TOMAS CITY|STA. ANASTACIA": {
+    "factor": 1.286,
+    "records": 2,
+    "projects": 1
+   },
+   "STO. TOMAS CITY|STA. MARIA": {
+    "factor": 1.038,
+    "records": 4,
+    "projects": 1
+   },
+   "STO. TOMAS CITY|STA. TERESITA": {
+    "factor": 1.212,
+    "records": 22,
+    "projects": 3
+   },
+   "TAAL|BULI": {
+    "factor": 1.039,
+    "records": 6,
+    "projects": 2,
+    "streets": {
+     "CAMELLA SUBD": {
+      "factor": 1.363,
+      "records": 3
+     },
+     "VILLAS DEL PUEBLO": {
+      "factor": 0.811,
+      "records": 3
+     }
+    }
+   },
+   "TANAUAN CITY|BALELE": {
+    "factor": 0.962,
+    "records": 23,
+    "projects": 2,
+    "streets": {
+     "DECA HOMES": {
+      "factor": 0.945,
+      "records": 23
+     }
+    }
+   },
+   "TANAUAN CITY|BANJO EAST": {
+    "factor": 0.924,
+    "records": 17,
+    "projects": 1,
+    "streets": {
+     "ECOVERDE HOMES": {
+      "factor": 0.861,
+      "records": 17
+     }
+    }
+   },
+   "TANAUAN CITY|PAGASPAS": {
+    "factor": 1.095,
+    "records": 7,
+    "projects": 3,
+    "streets": {
+     "PLANTACION DEL SOL": {
+      "factor": 0.94,
+      "records": 5
+     }
+    }
+   },
+   "TANAUAN CITY|SAMBAT": {
+    "factor": 1.307,
+    "records": 3,
+    "projects": 2,
+    "streets": {
+     "JOSEFA SUBD": {
+      "factor": 1.309,
+      "records": 1
+     }
+    }
+   }
+  },
+  "vacant_lot": {
+   "BATANGAS CITY|PALLOCAN KANLURAN (WEST)": {
+    "factor": 1.036,
+    "records": 5,
+    "projects": 1,
+    "streets": {
+     "GC BERBERABE SUBD": {
+      "factor": 1.063,
+      "records": 5
+     }
+    }
+   },
+   "BATANGAS CITY|PALLOCAN SILANGAN (EAST)": {
+    "factor": 0.852,
+    "records": 8,
+    "projects": 1,
+    "streets": {
+     "GC BERBERABE SUBD": {
+      "factor": 0.75,
+      "records": 8
+     }
+    }
+   },
+   "LAUREL|SAN GREGORIO": {
+    "factor": 0.87,
+    "records": 10,
+    "projects": 1,
+    "streets": {
+     "CANYON WOODS SUBD": {
+      "factor": 0.775,
+      "records": 10
+     }
+    }
+   },
+   "LIAN|LUMANIAG": {
+    "factor": 1.993,
+    "records": 79,
+    "projects": 1,
+    "streets": {
+     "NEW PORT HILL": {
+      "factor": 2.5,
+      "records": 79
+     }
+    }
+   },
+   "LIPA CITY|CUMBA": {
+    "factor": 0.934,
+    "records": 45,
+    "projects": 1
+   },
+   "STO. TOMAS CITY|SANTIAGO": {
+    "factor": 1.112,
+    "records": 4,
+    "projects": 2,
+    "streets": {
+     "RANCHO VISTA SUBD": {
+      "factor": 1.017,
+      "records": 3
+     }
+    }
+   },
+   "TALISAY|BALAS": {
+    "factor": 1.005,
+    "records": 33,
+    "projects": 1,
+    "streets": {
+     "FIL ESTATE SUBD - PALM RIDGE": {
+      "factor": 1.009,
+      "records": 33
+     }
+    }
+   },
+   "TANAUAN CITY|SULPOC": {
+    "factor": 1.284,
+    "records": 3,
+    "projects": 1,
+    "streets": {
+     "PLANTATION HILLS": {
+      "factor": 1.491,
+      "records": 3
+     }
+    }
    }
   }
  }

@@ -11,7 +11,11 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="SEA ESTATES — Properties &amp; Batangas Value Guide">
 <meta property="og:description" content="Explore available properties or start the BATANGAS VALUE GUIDE. BIR references and planning estimates are shown separately, with calculation details and next steps.">
-<meta name="twitter:card" content="summary">
+<meta property="og:url" content="https://esrealty.extraricestore.workers.dev/">
+<meta property="og:image" content="https://esrealty.extraricestore.workers.dev/assets/share/home.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
     <link rel="manifest" href="manifest.webmanifest">
     <meta name="theme-color" content="#1e2a3a">
@@ -25,10 +29,16 @@
   <link rel="stylesheet" href="css/storefront-legacy.css">
   <link rel="stylesheet" href="css/styles.css">
   <link rel="stylesheet" href="css/office.css">
+  <link rel="stylesheet" href="css/office_board.css">
+  <link rel="stylesheet" href="css/office_bookings.css">
+  <link rel="stylesheet" href="css/office_flow.css">
+  <link rel="stylesheet" href="css/office_market.css">
   <link rel="stylesheet" href="css/estimator.css">
   <link rel="stylesheet" href="css/value_guide.css">
   <link rel="stylesheet" href="css/storefront.css">
   <link rel="stylesheet" href="css/public.css">
+  <link rel="stylesheet" href="css/contact.css">
+  <link rel="stylesheet" href="css/agents.css">
 
   <!-- Some browsers, for example inside another app or with all cookies blocked, refuse storage. The whole site stopped there: it now keeps things in memory until the page closes. -->
   <script>["localStorage", "sessionStorage"].forEach(function (name) { try { window[name].getItem("x"); } catch (e) { var kept = {}; Object.defineProperty(window, name, { configurable: true, value: { getItem: function (k) { return Object.prototype.hasOwnProperty.call(kept, k) ? kept[k] : null; }, setItem: function (k, v) { kept[k] = String(v); }, removeItem: function (k) { delete kept[k]; }, clear: function () { kept = {}; }, key: function (i) { return Object.keys(kept)[i] || null; }, get length() { return Object.keys(kept).length; } } }); } });</script>
@@ -41,6 +51,9 @@
   <script src="js/util.js" defer></script>
   <script src="js/supabase-config.js" defer></script>
   <script src="js/listings-api.js" defer></script>
+  <script src="js/share_pages.js" defer></script>
+  <script src="js/came.js" defer></script>
+  <script src="js/agent_land.js" defer></script>
   <script src="js/agent_page.js" defer></script>
   <script src="js/agent_directory.js" defer></script>
   <script src="js/agent_share.js" defer></script>
@@ -49,6 +62,9 @@
   <script src="js/batangas_map.js" defer></script>
   <script src="js/public_home.js" defer></script>
   <script src="js/public_motion.js" defer></script>
+  <script src="js/saved_homes.js" defer></script>
+  <script src="js/share_sheet.js" defer></script>
+  <script src="js/contact_bar.js" defer></script>
   <script src="js/storefront.js" defer></script>
   <script src="js/data.js" defer></script>
   <script src="js/playbook_seed.js" defer></script>
@@ -77,9 +93,19 @@
 <script src="js/lead_import.js" defer></script>
 <script src="js/xlsx_lite.js" defer></script>
   <script src="js/agent_next.js" defer></script>
+<script src="js/office_stats.js" defer></script>
+<script src="js/office_charts.js" defer></script>
+<script src="js/office_board.js" defer></script>
 <script src="js/office_shell.js" defer></script>
 <script src="js/office_clients.js" defer></script>
 <script src="js/office_records.js" defer></script>
+<script src="js/office_bookings.js" defer></script>
+<script src="js/office_bookings_page.js" defer></script>
+<script src="js/office_sites.js" defer></script>
+<script src="js/office_flow.js" defer></script>
+<script src="js/market_words.js" defer></script>
+<script src="js/market_kit.js" defer></script>
+<script src="js/office_market.js" defer></script>
 <script src="js/office_home.js" defer></script>
 <script src="js/records_sync.js" defer></script>
 <script src="js/office_desk.js" defer></script>
@@ -107,44 +133,44 @@
         </div>
       </div>
       <h2 id="auth-title">Sign in to SEA ESTATES</h2>
-      <p class="auth-sub">Analyze Philippine real estate opportunities — from input to recommendation in under 60 seconds.</p>
+      <p class="auth-sub">For clients, tenants, owners and staff of SEA ESTATES.</p>
       <div class="auth-tabs">
-        <button type="button" class="auth-tab active" id="auth-tab-login">Login</button>
-        <button type="button" class="auth-tab" id="auth-tab-register">Register</button>
-        <button type="button" class="auth-tab" id="auth-tab-forgot">Forgot Password</button>
+        <button type="button" class="auth-tab active" id="auth-tab-login">Sign in</button>
+        <button type="button" class="auth-tab" id="auth-tab-register">New account</button>
+        <button type="button" class="auth-tab" id="auth-tab-forgot">New password</button>
       </div>
       <div class="auth-msg" id="auth-form-msg" role="status"></div>
       <form id="auth-form" novalidate>
         <div class="field" id="auth-name-field" style="display:none">
-          <label>Full Name</label>
+          <label for="auth-name">Your full name</label>
           <input class="input" id="auth-name" type="text" placeholder="Juan Dela Cruz" autocomplete="name">
           <div class="field-err" id="auth-err-name"></div>
         </div>
         <div class="field">
-          <label>Email</label>
+          <label for="auth-email">Email</label>
           <input class="input" id="auth-email" type="email" placeholder="you@email.com" autocomplete="username">
           <div class="field-err" id="auth-err-email"></div>
         </div>
         <div class="field" id="auth-pass-field">
-          <label>Password</label>
+          <label for="auth-pass">Password</label>
           <input class="input" id="auth-pass" type="password" placeholder="••••••••" autocomplete="current-password">
           <div class="field-err" id="auth-err-pass"></div>
         </div>
         <div class="field" id="auth-confirm-field" style="display:none">
-          <label>Confirm Password</label>
+          <label for="auth-confirm">The same password again</label>
           <input class="input" id="auth-confirm" type="password" placeholder="••••••••" autocomplete="new-password">
           <div class="field-err" id="auth-err-confirm"></div>
         </div>
         <div class="field" id="auth-request-role-field" style="display:none">
-          <label>Requested role <span class="field-hint">(final role is assigned by Admin)</span></label>
+          <label for="auth-request-role">Who are you to us? <span class="field-hint">Our office checks this.</span></label>
           <select class="input" id="auth-request-role">
-            <option value="">— No preference —</option>
-            <option value="broker">Licensed Broker</option>
-            <option value="agent">Agent</option>
-            <option value="buyer">Buyer / Client</option>
-            <option value="seller">Seller / Developer</option>
-            <option value="owner">Owner</option>
-            <option value="tenant">Tenant</option>
+            <option value="">I am not sure</option>
+            <option value="buyer">I want to buy or rent a home</option>
+            <option value="seller">I am selling a property</option>
+            <option value="owner">You look after my rental property</option>
+            <option value="tenant">I rent a home from you</option>
+            <option value="agent">I am an agent</option>
+            <option value="broker">I am a licensed broker</option>
           </select>
         </div>
         <!-- Brokers and agents (agent websites): the office checks these before a public page goes live. -->
@@ -155,8 +181,9 @@
           <div class="field-err" id="auth-err-prc"></div>
         </div>
         <div class="field" id="auth-broker-field" style="display:none">
-          <label for="auth-broker">Your supervising broker</label>
-          <input class="input" id="auth-broker" type="text" maxlength="120" autocomplete="off" placeholder="Full name of the licensed broker who supervises you">
+          <label for="auth-broker">The broker you work under</label>
+          <select class="input" id="auth-broker-pick" hidden></select>
+          <input class="input" id="auth-broker" type="text" maxlength="120" autocomplete="off" placeholder="Their full name">
           <div class="field-err" id="auth-err-broker"></div>
         </div>
         <div class="field" id="auth-role-field" style="display:none">
@@ -171,16 +198,16 @@
             <option value="tenant">Tenant</option>
           </select>
         </div>
-        <button type="submit" class="btn btn-primary btn-block" id="auth-submit">Login</button>
+        <button type="submit" class="btn btn-primary btn-block" id="auth-submit">Sign in</button>
       </form>
       <div class="auth-links" id="auth-links">
         <button type="button" class="link-btn" id="auth-forgot">Forgot password?</button>
       </div>
       <div class="auth-links" id="auth-back-links" style="display:none">
-        <button type="button" class="link-btn" id="auth-back-login">‹ Back to Login</button>
+        <button type="button" class="link-btn" id="auth-back-login">Back to sign in</button>
       </div>
       <button type="button" class="btn btn-test btn-block" id="auth-test">
-        <span data-ic="zap"></span> Test Login
+        <span data-ic="zap"></span> Test sign-in
       </button>
       <p class="auth-note" id="auth-note">Sign in securely with your SEA ESTATES account.</p>
     </div>
@@ -273,115 +300,115 @@
 
   <div id="pf-construction-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pf-construction-title" style="display:none">
     <div class="modal-card" style="max-width:560px">
-      <div class="modal-head"><h3 id="pf-construction-title">New Construction Project</h3><button class="icon-btn" data-pf-close-proj aria-label="Close">✕</button></div>
+      <div class="modal-head"><h3 id="pf-construction-title">Add a building project</h3><button class="icon-btn" data-pf-close-proj aria-label="Close">&times;</button></div>
       <div class="modal-body" style="display:flex;flex-direction:column;gap:12px">
-        <label class="field"><span>Project name *</span><input class="input" id="pf-proj-name" placeholder="e.g. Acacia Villas Phase 1" autocomplete="off"></label>
-        <label class="field"><span>Site / Address</span><input class="input" id="pf-proj-site" placeholder="Barangay, City"></label>
-        <label class="field"><span>Contractor</span><input class="input" id="pf-proj-contractor" placeholder="Contractor name"></label>
-        <label class="field"><span>Contract value PHP</span><input class="input input-num" id="pf-proj-value" type="text" inputmode="decimal" placeholder="e.g. 5000000"></label>
-        <label class="field"><span>Contingency PHP</span><input class="input input-num" id="pf-proj-cont" type="text" inputmode="decimal" placeholder="e.g. 250000"></label>
-        <label class="field"><span>Retention (%)</span><input class="input input-num" id="pf-proj-retention" type="text" inputmode="decimal" placeholder="e.g. 10"></label>
-        <label class="field"><span>Cost allocation method</span><select class="input" id="pf-proj-allocation"><option value="equal">Equal</option><option value="floor_area">Floor area</option><option value="actual">Actual cost</option><option value="manual">Manual</option></select></label>
-        <label class="field"><span>Status</span><select class="input" id="pf-proj-status"><option value="planned">Planned</option><option value="under construction">Under construction</option><option value="on hold">On hold</option><option value="completed">Completed</option><option value="archived">Archived</option></select></label>
-        <label class="field"><span>Linked asset (deal id, optional)</span><select class="input" id="pf-proj-asset"><option value="">— None —</option></select></label>
-        <label class="field"><span>Linked presell project (optional)</span><select class="input" id="pf-proj-presell"><option value="">— None —</option></select></label>
-        <label class="field"><span>Presell link scope (optional)</span><select class="input" id="pf-proj-presell-scope"><option value="">— Whole project —</option><option value="tower">Tower</option><option value="unit_type">Unit type</option><option value="unit">Unit</option></select></label>
-        <label class="field"><span>Presell tower / unit type / unit</span><select class="input" id="pf-proj-presell-scope-ref"><option value="">— None —</option></select></label>
+        <label class="field"><span>Name of the project *</span><input class="input" id="pf-proj-name" placeholder="For example Acacia Villas Phase 1" autocomplete="off"></label>
+        <label class="field"><span>Where it is</span><input class="input" id="pf-proj-site" placeholder="Barangay, City"></label>
+        <label class="field"><span>Main builder</span><input class="input" id="pf-proj-contractor" placeholder="For example Mang Ben Builders"></label>
+        <label class="field"><span>Contract price (₱)</span><input class="input input-num" id="pf-proj-value" type="text" inputmode="decimal" placeholder="For example 5000000"></label>
+        <label class="field"><span>Set aside for surprises (₱)</span><input class="input input-num" id="pf-proj-cont" type="text" inputmode="decimal" placeholder="For example 250000"></label>
+        <label class="field"><span>Kept back from the builder until the work is finished (%)</span><input class="input input-num" id="pf-proj-retention" type="text" inputmode="decimal" placeholder="For example 10"></label>
+        <label class="field"><span>How is the cost shared between units?</span><select class="input" id="pf-proj-allocation"><option value="equal">The same for every unit</option><option value="floor_area">By floor area</option><option value="actual">By what each unit really cost</option><option value="manual">I work it out by hand</option></select></label>
+        <label class="field"><span>Status</span><select class="input" id="pf-proj-status"><option value="planned">Not started</option><option value="under construction">Being built</option><option value="on hold">On hold</option><option value="completed">Finished</option><option value="archived">Put away</option></select></label>
+        <label class="field"><span>Which of your properties is it for?</span><select class="input" id="pf-proj-asset"><option value="">None</option></select></label>
+        <label class="field"><span>Which pre-selling project is it for?</span><select class="input" id="pf-proj-presell"><option value="">None</option></select></label>
+        <label class="field"><span>Which part of that project?</span><select class="input" id="pf-proj-presell-scope"><option value="">The whole project</option><option value="tower">One tower</option><option value="unit_type">One kind of unit</option><option value="unit">One unit</option></select></label>
+        <label class="field"><span>Which one?</span><select class="input" id="pf-proj-presell-scope-ref"><option value="">None</option></select></label>
       </div>
-      <div class="modal-foot" style="display:flex;gap:10px;justify-content:flex-end"><button class="btn btn-ghost" data-pf-close-proj>Cancel</button><button class="btn btn-primary" data-pf-save-proj>Save Project</button></div>
+      <div class="modal-foot" style="display:flex;gap:10px;justify-content:flex-end"><button class="btn btn-ghost" data-pf-close-proj>Cancel</button><button class="btn btn-primary" data-pf-save-proj>Save the project</button></div>
     </div>
   </div>
   <div id="pf-phase-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pf-phase-title" style="display:none">
     <div class="modal-card" style="max-width:560px">
-      <div class="modal-head"><h3 id="pf-phase-title">Add Construction Phase</h3><button class="icon-btn" data-pf-close-phase aria-label="Close">X</button></div>
+      <div class="modal-head"><h3 id="pf-phase-title">Add a stage of the work</h3><button class="icon-btn" data-pf-close-phase aria-label="Close">&times;</button></div>
       <div class="modal-body">
-        <label class="field"><span>Phase name *</span><input class="input" id="pf-phase-name" placeholder="e.g. Foundation" autocomplete="off"></label>
-        <label class="field"><span>Planned budget PHP</span><input class="input input-num" id="pf-phase-planned" type="text" inputmode="decimal" placeholder="e.g. 1000000"></label>
-        <label class="field"><span>Approved budget PHP</span><input class="input input-num" id="pf-phase-approved" type="text" inputmode="decimal" placeholder="e.g. 1000000"></label>
-        <label class="field"><span>Committed PHP</span><input class="input input-num" id="pf-phase-committed" type="text" inputmode="decimal" placeholder="e.g. 500000"></label>
-        <label class="field"><span>Paid PHP</span><input class="input input-num" id="pf-phase-paid" type="text" inputmode="decimal" placeholder="e.g. 250000"></label>
-        <label class="field"><span>Progress (%)</span><input class="input input-num" id="pf-phase-progress" type="number" min="0" max="100" step="0.1" placeholder="0"></label>
-        <label class="field"><span>Responsible party</span><input class="input" id="pf-phase-responsible" placeholder="Contractor / project lead"></label>
-        <label class="field"><span>Cost allocation method</span><select class="input" id="pf-phase-allocation"><option value="equal">Equal</option><option value="floor_area">Floor area</option><option value="actual">Actual cost</option><option value="manual">Manual</option></select></label>
+        <label class="field"><span>Name of the stage *</span><input class="input" id="pf-phase-name" placeholder="For example foundation" autocomplete="off"></label>
+        <label class="field"><span>Planned budget (₱)</span><input class="input input-num" id="pf-phase-planned" type="text" inputmode="decimal" placeholder="For example 1000000"></label>
+        <label class="field"><span>Approved budget (₱)</span><input class="input input-num" id="pf-phase-approved" type="text" inputmode="decimal" placeholder="For example 1000000"></label>
+        <label class="field"><span>Agreed with builders (₱)</span><input class="input input-num" id="pf-phase-committed" type="text" inputmode="decimal" placeholder="For example 500000"></label>
+        <label class="field"><span>Paid so far (₱)</span><input class="input input-num" id="pf-phase-paid" type="text" inputmode="decimal" placeholder="For example 250000"></label>
+        <label class="field"><span>How much is finished (%)</span><input class="input input-num" id="pf-phase-progress" type="number" min="0" max="100" step="0.1" placeholder="0"></label>
+        <label class="field"><span>Who is in charge</span><input class="input" id="pf-phase-responsible" placeholder="Name"></label>
+        <label class="field"><span>How is the cost shared between units?</span><select class="input" id="pf-phase-allocation"><option value="equal">The same for every unit</option><option value="floor_area">By floor area</option><option value="actual">By what each unit really cost</option><option value="manual">I work it out by hand</option></select></label>
       </div>
-      <div class="modal-foot"><button class="btn btn-ghost" data-pf-close-phase>Cancel</button><button class="btn btn-primary" data-pf-save-phase>Save Phase</button></div>
+      <div class="modal-foot"><button class="btn btn-ghost" data-pf-close-phase>Cancel</button><button class="btn btn-primary" data-pf-save-phase>Save the stage</button></div>
     </div>
   </div>
   <div id="pf-vendor-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pf-vendor-title" style="display:none">
     <div class="modal-card" style="max-width:480px">
-      <div class="modal-head"><h3 id="pf-vendor-title">Vendor / Contractor</h3><button class="icon-btn" data-pf-close-vendor aria-label="Close">X</button></div>
+      <div class="modal-head"><h3 id="pf-vendor-title">Add a builder or supplier</h3><button class="icon-btn" data-pf-close-vendor aria-label="Close">&times;</button></div>
       <div class="modal-body">
-        <label class="field"><span>Vendor / contractor name *</span><input class="input" id="pf-vendor-name" placeholder="e.g. Megabuild Construction Corp." autocomplete="off"></label>
-        <label class="field"><span>Contact / phone</span><input class="input" id="pf-vendor-contact" placeholder="Contact person / phone"></label>
-        <label class="field"><span>Tax ID</span><input class="input" id="pf-vendor-tax" placeholder="TIN, optional"></label>
+        <label class="field"><span>Name *</span><input class="input" id="pf-vendor-name" placeholder="For example Batangas Hardware" autocomplete="off"></label>
+        <label class="field"><span>How to reach them</span><input class="input" id="pf-vendor-contact" placeholder="Name and mobile number"></label>
+        <label class="field"><span>TIN</span><input class="input" id="pf-vendor-tax" placeholder="If they gave one"></label>
       </div>
-      <div class="modal-foot"><button class="btn btn-ghost" data-pf-close-vendor>Cancel</button><button class="btn btn-primary" data-pf-save-vendor>Save Vendor</button></div>
+      <div class="modal-foot"><button class="btn btn-ghost" data-pf-close-vendor>Cancel</button><button class="btn btn-primary" data-pf-save-vendor>Save the builder</button></div>
     </div>
   </div>
   <div id="pf-invoice-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pf-invoice-title" style="display:none">
     <div class="modal-card" style="max-width:520px">
-      <div class="modal-head"><h3 id="pf-invoice-title">Invoice</h3><button class="icon-btn" data-pf-close-invoice aria-label="Close">X</button></div>
+      <div class="modal-head"><h3 id="pf-invoice-title">Add a bill</h3><button class="icon-btn" data-pf-close-invoice aria-label="Close">&times;</button></div>
       <div class="modal-body">
-        <label class="field"><span>Invoice number *</span><input class="input" id="pf-invoice-no" placeholder="e.g. INV-2026-001" autocomplete="off"></label>
-        <label class="field"><span>Phase</span><select class="input" id="pf-invoice-phase"></select></label>
-        <label class="field"><span>Vendor</span><select class="input" id="pf-invoice-vendor"></select></label>
+        <label class="field"><span>Number on the bill *</span><input class="input" id="pf-invoice-no" placeholder="For example 1045" autocomplete="off"></label>
+        <label class="field"><span>For which stage?</span><select class="input" id="pf-invoice-phase"></select></label>
+        <label class="field"><span>From whom?</span><select class="input" id="pf-invoice-vendor"></select></label>
         <label class="field"><span>Date</span><input class="input" id="pf-invoice-date" type="date"></label>
-        <label class="field"><span>Amount PHP *</span><input class="input input-num" id="pf-invoice-amount" type="text" inputmode="decimal" placeholder="e.g. 250000"></label>
-        <label class="field"><span>Status</span><select class="input" id="pf-invoice-status"><option value="pending">Pending</option><option value="approved">Approved</option><option value="paid">Paid</option></select></label>
+        <label class="field"><span>Amount (₱) *</span><input class="input input-num" id="pf-invoice-amount" type="text" inputmode="decimal" placeholder="For example 250000"></label>
+        <label class="field"><span>Status</span><select class="input" id="pf-invoice-status"><option value="pending">Still to check</option><option value="approved">Checked, to pay</option></select></label>
       </div>
-      <div class="modal-foot"><button class="btn btn-ghost" data-pf-close-invoice>Cancel</button><button class="btn btn-primary" data-pf-save-invoice>Save Invoice</button></div>
+      <div class="modal-foot"><button class="btn btn-ghost" data-pf-close-invoice>Cancel</button><button class="btn btn-primary" data-pf-save-invoice>Save the bill</button></div>
     </div>
   </div>
   <div id="pf-change-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pf-change-title" style="display:none">
     <div class="modal-card" style="max-width:480px">
-      <div class="modal-head"><h3 id="pf-change-title">Change Order</h3><button class="icon-btn" data-pf-close-change aria-label="Close">X</button></div>
+      <div class="modal-head"><h3 id="pf-change-title">Add a change in the work</h3><button class="icon-btn" data-pf-close-change aria-label="Close">&times;</button></div>
       <div class="modal-body">
-        <label class="field"><span>Reason / description *</span><input class="input" id="pf-change-reason" placeholder="e.g. Extra footing depth" autocomplete="off"></label>
-        <label class="field"><span>Amount PHP *</span><input class="input input-num" id="pf-change-amount" type="text" inputmode="decimal" placeholder="e.g. 85000"></label>
-        <label class="field"><span>Approver</span><input class="input" id="pf-change-approver" placeholder="Approved by"></label>
+        <label class="field"><span>What changed, and why? *</span><input class="input" id="pf-change-reason" placeholder="For example a deeper foundation" autocomplete="off"></label>
+        <label class="field"><span>Amount (₱) *</span><input class="input input-num" id="pf-change-amount" type="text" inputmode="decimal" placeholder="For example 85000"></label>
+        <label class="field"><span>Approved by</span><input class="input" id="pf-change-approver" placeholder="Name"></label>
         <label class="field"><span>Date</span><input class="input" id="pf-change-date" type="date"></label>
       </div>
-      <div class="modal-foot"><button class="btn btn-ghost" data-pf-close-change>Cancel</button><button class="btn btn-primary" data-pf-save-change>Save Change Order</button></div>
+      <div class="modal-foot"><button class="btn btn-ghost" data-pf-close-change>Cancel</button><button class="btn btn-primary" data-pf-save-change>Save the change</button></div>
     </div>
   </div>
   <div id="pf-ledger-entry-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pf-ledger-entry-title" style="display:none">
     <div class="modal-card" style="max-width:560px">
-      <div class="modal-head"><h3 id="pf-ledger-entry-title">New Cash Entry</h3><button class="icon-btn" data-pf-close-ledger-entry aria-label="Close">X</button></div>
+      <div class="modal-head"><h3 id="pf-ledger-entry-title">Add money in or out</h3><button class="icon-btn" data-pf-close-ledger-entry aria-label="Close">&times;</button></div>
       <div class="modal-body">
         <label class="field"><span>Account *</span><select class="input" id="pf-ledger-account"></select></label>
         <label class="field"><span>Date *</span><input class="input" id="pf-ledger-date" type="date"></label>
-        <label class="field"><span>Direction *</span>
+        <label class="field"><span>In or out *</span>
           <select class="input" id="pf-ledger-direction">
-            <option value="in">Cash In</option>
-            <option value="out">Cash Out</option>
+            <option value="in">Money in</option>
+            <option value="out">Money out</option>
           </select>
         </label>
-        <label class="field"><span>Amount PHP *</span><input class="input input-num" id="pf-ledger-amount" type="text" inputmode="decimal" placeholder="e.g. 500000"></label>
-        <label class="field"><span>Purpose</span>
+        <label class="field"><span>Amount (₱) *</span><input class="input input-num" id="pf-ledger-amount" type="text" inputmode="decimal" placeholder="For example 500000"></label>
+        <label class="field"><span>What it was for *</span>
           <select class="input" id="pf-ledger-purpose">
-            <option value="">— Select direction first —</option>
+            <option value="">Choose one</option>
           </select>
         </label>
-        <label class="field"><span>Subcategory</span>
+        <label class="field"><span>Kind *</span>
           <select class="input" id="pf-ledger-subcategory">
-            <option value="">— Select purpose first —</option>
+            <option value="">Choose one</option>
           </select>
         </label>
-        <label class="field"><span>Description *</span><input class="input" id="pf-ledger-description" placeholder="e.g. Buyer payment for Unit 5B"></label>
-        <label class="field"><span>Counterparty</span><input class="input" id="pf-ledger-counterparty" placeholder="e.g. Juan Dela Cruz"></label>
-        <label class="field"><span>Reference No.</span><input class="input" id="pf-ledger-ref" placeholder="e.g. OR-2024-001"></label>
-        <label class="field"><span>Link to</span>
+        <label class="field"><span>In your own words *</span><input class="input" id="pf-ledger-description" placeholder="Buyer payment for unit 5B"></label>
+        <label class="field"><span>From or to whom</span><input class="input" id="pf-ledger-counterparty" placeholder="Juan Dela Cruz"></label>
+        <label class="field"><span>Receipt or reference number</span><input class="input" id="pf-ledger-ref" placeholder="OR 2026-001"></label>
+        <label class="field"><span>It belongs to</span>
           <select class="input" id="pf-ledger-link-type">
-            <option value="">— None —</option>
-            <option value="asset">Asset (Deal)</option>
-            <option value="construction">Construction Project</option>
-            <option value="presell">Pre-Selling Projects</option>
-            <option value="transaction">Transaction</option>
+            <option value="">Nothing in particular</option>
+            <option value="asset">A property you own</option>
+            <option value="construction">A building project</option>
+            <option value="presell">A pre-selling project</option>
+            <option value="transaction">A sale</option>
           </select>
         </label>
-        <label class="field"><span>Link ID</span><select class="input" id="pf-ledger-link-id"><option value="">— Select Link to first —</option></select></label>
+        <label class="field"><span>Which one</span><select class="input" id="pf-ledger-link-id"><option value="">Choose one</option></select></label>
         <div class="field pf-proof-field">
-          <span>Proof <span class="dim tiny">(image or PDF, max 5MB)</span></span>
+          <span>Photo or PDF of the receipt (a PDF up to 2 MB)</span>
           <input type="file" id="pf-entry-proof" class="input" accept="image/jpeg,image/png,image/gif,image/webp,application/pdf">
           <select class="input" id="pf-entry-proof-category">
             <option value="receipt">Receipt</option>
@@ -395,28 +422,28 @@
         </div>
       </div>
       <div class="pf-balance-preview" id="pf-ledger-balance-preview"></div>
-      <div class="modal-foot"><button class="btn btn-ghost" data-pf-close-ledger-entry>Cancel</button><button class="btn btn-ghost" data-pf-save-draft>Save Draft</button><button class="btn btn-primary" data-pf-save-ledger-entry>Save &amp; Post</button></div>
+      <div class="modal-foot"><button class="btn btn-ghost" data-pf-close-ledger-entry>Cancel</button><button class="btn btn-ghost" data-pf-save-draft>Save as a draft</button><button class="btn btn-primary" data-pf-save-ledger-entry>Save it</button></div>
     </div>
   </div>
   <div id="pf-account-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pf-account-title" style="display:none">
     <div class="modal-card" style="max-width:560px">
-      <div class="modal-head"><h3 id="pf-account-title">New Account</h3><button class="icon-btn" data-pf-close-account aria-label="Close">X</button></div>
+      <div class="modal-head"><h3 id="pf-account-title">Add an account</h3><button class="icon-btn" data-pf-close-account aria-label="Close">&times;</button></div>
       <div class="modal-body">
-        <label class="field"><span>Account Name *</span><input class="input" id="pf-acc-name" placeholder="e.g. BPI Checking"></label>
-        <label class="field"><span>Bank Name</span><input class="input" id="pf-acc-bank" placeholder="e.g. BPI, BDO, Metrobank"></label>
-        <label class="field"><span>Account Type</span>
+        <label class="field"><span>Name of the account *</span><input class="input" id="pf-acc-name" placeholder="BPI Checking"></label>
+        <label class="field"><span>Bank</span><input class="input" id="pf-acc-bank" placeholder="BPI, BDO, Metrobank"></label>
+        <label class="field"><span>Kind of account</span>
           <select class="input" id="pf-acc-type">
-            <option value="cash">Cash on Hand</option>
-            <option value="bank">Bank Account</option>
-            <option value="ewallet">E-Wallet</option>
+            <option value="cash">Cash on hand</option>
+            <option value="bank">Bank account</option>
+            <option value="ewallet">E-wallet</option>
             <option value="escrow">Escrow</option>
           </select>
         </label>
-        <label class="field"><span>Opening Balance PHP</span><input class="input input-num" id="pf-acc-opening" type="text" inputmode="decimal" placeholder="e.g. 2500000"></label>
-        <label class="field"><span>As of Date</span><input class="input" id="pf-acc-date" type="date"></label>
-        <label class="field"><span>Currency</span><input class="input" id="pf-acc-currency" value="PHP" readonly></label>
+        <label class="field"><span>Money in it to start with (₱)</span><input class="input input-num" id="pf-acc-opening" type="text" inputmode="decimal" placeholder="0"></label>
+        <label class="field"><span>On this day</span><input class="input" id="pf-acc-date" type="date"></label>
+        <input type="hidden" id="pf-acc-currency" value="PHP">
       </div>
-      <div class="modal-foot"><button class="btn btn-ghost" data-pf-close-account>Cancel</button><button class="btn btn-primary" data-pf-save-account>Save Account</button></div>
+      <div class="modal-foot"><button class="btn btn-ghost" data-pf-close-account>Cancel</button><button class="btn btn-primary" data-pf-save-account>Save</button></div>
     </div>
   </div>
   <script>

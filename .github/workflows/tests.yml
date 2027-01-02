@@ -168,6 +168,10 @@ jobs:
       # both attempts.
       - name: e2e estimator_e2e
         run: pwsh -NoProfile -File tests/run_all.ps1 -Test estimator_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test estimator_e2e
+      - name: e2e office_board_e2e
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test office_board_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test office_board_e2e
+      - name: e2e office_board_e2e (mobile)
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test office_board_e2e -Mobile || pwsh -NoProfile -File tests/run_all.ps1 -Test office_board_e2e -Mobile
       - name: e2e office_shell_e2e
         run: pwsh -NoProfile -File tests/run_all.ps1 -Test office_shell_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test office_shell_e2e
       - name: e2e office_shell_e2e (mobile)
@@ -176,14 +180,42 @@ jobs:
         run: pwsh -NoProfile -File tests/run_all.ps1 -Test office_clients_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test office_clients_e2e
       - name: e2e office_clients_e2e (mobile)
         run: pwsh -NoProfile -File tests/run_all.ps1 -Test office_clients_e2e -Mobile || pwsh -NoProfile -File tests/run_all.ps1 -Test office_clients_e2e -Mobile
+      - name: e2e office_flow_e2e
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test office_flow_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test office_flow_e2e
+      - name: e2e office_flow_e2e (mobile)
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test office_flow_e2e -Mobile || pwsh -NoProfile -File tests/run_all.ps1 -Test office_flow_e2e -Mobile
       - name: e2e office_records_e2e
         run: pwsh -NoProfile -File tests/run_all.ps1 -Test office_records_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test office_records_e2e
       - name: e2e office_records_e2e (mobile)
         run: pwsh -NoProfile -File tests/run_all.ps1 -Test office_records_e2e -Mobile || pwsh -NoProfile -File tests/run_all.ps1 -Test office_records_e2e -Mobile
+      - name: e2e market_e2e
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test market_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test market_e2e
+      - name: e2e market_e2e (mobile)
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test market_e2e -Mobile || pwsh -NoProfile -File tests/run_all.ps1 -Test market_e2e -Mobile
+      - name: e2e contact_bar_e2e
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test contact_bar_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test contact_bar_e2e
+      - name: e2e contact_bar_e2e (mobile)
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test contact_bar_e2e -Mobile || pwsh -NoProfile -File tests/run_all.ps1 -Test contact_bar_e2e -Mobile
       - name: e2e office_home_e2e
         run: pwsh -NoProfile -File tests/run_all.ps1 -Test office_home_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test office_home_e2e
       - name: e2e office_home_e2e (mobile)
         run: pwsh -NoProfile -File tests/run_all.ps1 -Test office_home_e2e -Mobile || pwsh -NoProfile -File tests/run_all.ps1 -Test office_home_e2e -Mobile
+      - name: e2e office_bookings_e2e
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test office_bookings_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test office_bookings_e2e
+      - name: e2e office_bookings_e2e (mobile)
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test office_bookings_e2e -Mobile || pwsh -NoProfile -File tests/run_all.ps1 -Test office_bookings_e2e -Mobile
+      - name: e2e client_link_e2e
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test client_link_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test client_link_e2e
+      - name: e2e client_link_e2e (mobile)
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test client_link_e2e -Mobile || pwsh -NoProfile -File tests/run_all.ps1 -Test client_link_e2e -Mobile
+      - name: e2e every_button_fixes_e2e
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test every_button_fixes_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test every_button_fixes_e2e
+      - name: e2e every_button_fixes_e2e (mobile)
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test every_button_fixes_e2e -Mobile || pwsh -NoProfile -File tests/run_all.ps1 -Test every_button_fixes_e2e -Mobile
+      - name: e2e every_role_upgrade_e2e
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test every_role_upgrade_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test every_role_upgrade_e2e
+      - name: e2e every_role_upgrade_e2e (mobile)
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test every_role_upgrade_e2e -Mobile || pwsh -NoProfile -File tests/run_all.ps1 -Test every_role_upgrade_e2e -Mobile
       - name: e2e records_signin_e2e
         run: pwsh -NoProfile -File tests/run_all.ps1 -Test records_signin_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test records_signin_e2e
       - name: e2e records_signin_e2e (mobile)

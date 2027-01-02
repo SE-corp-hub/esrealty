@@ -315,7 +315,7 @@ chk("all six parts are present", starts.every(v => v >= 0), SECTIONS.map((s, i) 
   chk("ladder: central estimate is not asymmetric range midpoint", GUIDE.indexOf(M(r.marketGuideEstimate)) >= 0, M(r.marketGuideEstimate));
   chk("ladder: central estimate caption", /factor-based estimate/.test(GUIDE), "");
   chk("ladder: taxes and fees", /TAXES AND FEES/.test(GUIDE), "");
-  chk("ladder: seller and buyer allocation disclosed", /Seller-paid CGT, broker/.test(GUIDE) && /buyer-paid/.test(GUIDE), "");
+  chk("ladder: seller and buyer allocation disclosed", /Seller-paid CGT, DST, broker/.test(GUIDE) && /buyer-paid/.test(GUIDE), "");
   chk("ladder: tax caption warns a higher price can raise CGT and DST", /higher selling price can raise CGT and DST/i.test(GUIDE), "");
   chk("ladder: cash you would receive", /CASH YOU WOULD RECEIVE/.test(GUIDE), "");
   chk("ladder: cash caption ties to net proceeds after seller costs", /net proceeds at the guide estimate after those seller costs/i.test(GUIDE), "");

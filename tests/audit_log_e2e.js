@@ -24,7 +24,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     chk("demo log shows five entries", rows.length === 5, "rows=" + rows.length);
     const text = rows.map(r => r.textContent).join("\n");
     chk("money entry reads as a sentence with pesos", /Posted ₱25,000 money in/.test(text), text.slice(0, 200));
-    chk("lead status entry reads as a sentence", /Changed a lead from new to contacted/.test(text));
+    chk("lead status entry reads as a sentence", /Changed a lead from New to Contacted/.test(text), rows.map(r => r.textContent).join(" | ").slice(0, 400));
     chk("price change shows both prices", /Changed a listing price from ₱5,200,000 to ₱4,950,000/.test(text));
     chk("role change names the person", /role from agent to broker/.test(text));
     chk("every row says who and when", rows.every(r => r.querySelector("time").textContent.trim() !== "" && r.querySelector("div > span").textContent.trim() !== ""), "");

@@ -38,7 +38,7 @@ c("backend check prints each failure as a GitHub annotation", /::error title=Bac
 // The storefront router: /listing/<id> opens the same page as #/listing/<id>; a #/ route wins.
 const sf = read("js/storefront.js");
 const routeSrc = sf.slice(sf.indexOf("  function route() {"), sf.indexOf("  /* A new page starts at the top."));
-const routeAt = (pathname, hash) => new Function("location", "URLSearchParams", routeSrc + "\nreturn route();")({ pathname, hash }, URLSearchParams).path;
+const routeAt = (pathname, hash) => new Function("location", "URLSearchParams", "PAGES", routeSrc + "\nreturn route();")({ pathname, hash }, URLSearchParams, require("../js/share_pages.js")).path;
 c("router: /listing/<id> opens that listing", routeAt("/listing/abc-123", "") === "listing/abc-123", routeAt("/listing/abc-123", ""));
 c("router: a trailing slash works too", routeAt("/listing/abc-123/", "") === "listing/abc-123");
 c("router: a #/ route wins over the path", routeAt("/listing/abc-123", "#/search") === "search");
@@ -53,7 +53,7 @@ const runGet = async (query) => {
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: "L1", agent_id: null }, error: null }) }) }) }),
     rpc: async (name) => { rpcs.push(name); return { data: true, error: null }; },
   };
-  const deps = { json: (body) => body, publicDetails: async () => ({}), firstToday: async () => { rpcs.push("first-today"); return true; }, callerAddress: () => "1.2.3.4", HttpError: Error, PUBLIC_LISTING_COLUMNS: "*" };
+  const deps = { json: (body) => body, publicDetails: async () => { rpcs.push("details"); return { agent_prc: "1" }; }, contactOf: async () => { rpcs.push("contact"); return { name: "Broker Alpha" }; }, firstToday: async () => { rpcs.push("first-today"); return true; }, callerAddress: () => "1.2.3.4", HttpError: Error, PUBLIC_LISTING_COLUMNS: "*" };
   const getListing = new Function(...Object.keys(deps), getSrc + "\nreturn getListing;")(...Object.values(deps));
   const body = await getListing({ url: "https://x/functions/v1/listing-api/api/listings/L1" + query }, "L1", admin, "pepper");
   return { body, rpcs };
@@ -63,7 +63,9 @@ const runGet = async (query) => {
   try {
     const worker = await runGet("?count=0");
     c("listing API: the Worker's read (?count=0) counts no view", worker.rpcs.length === 0 && worker.body.data.id === "L1", JSON.stringify(worker.rpcs));
+    c("listing API: the Worker's read makes one database read, so a shared link is in time for Facebook", !("details" in worker.body.data));
     const visitor = await runGet("");
+    c("listing API: a visitor still gets the licence details", visitor.rpcs.includes("details") && visitor.body.data.details.agent_prc === "1" && visitor.body.data.details.contact.name === "Broker Alpha", JSON.stringify(visitor));
     c("listing API: a visitor's read still counts a view", visitor.rpcs.includes("increment_public_listing_view"), JSON.stringify(visitor.rpcs));
   } catch (e) {
     c("listing API reader runs in Node", false, e && e.message);
