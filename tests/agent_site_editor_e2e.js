@@ -73,10 +73,11 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     q("#lc-no").value = "0012345"; q("#lc-name").value = "Ana M. Lopez"; q("#lc-until").value = "";
     q("[data-lc-save]").click(); await wait(200);
     chk("a missing date is explained", /date it is good until/.test(q("[data-lc-error]").textContent));
-    q("#lc-no").value = "0012345"; q("#lc-name").value = "Ana M. Lopez"; q("#lc-until").value = "2027-08-31";
+    const nextYear = new Date().getFullYear() + 1; // a date in this year is written without its year
+    q("#lc-no").value = "0012345"; q("#lc-name").value = "Ana M. Lopez"; q("#lc-until").value = nextYear + "-08-31";
     const bk = q("#lc-broker"); if (bk) bk.checked = true;
     q("[data-lc-save]").click(); await wait(700);
-    chk("saving closes the box and their page shows the check", !q("#lc-modal") && /Good until .*2027/.test(q("[data-licence-chip]").textContent), (q("[data-licence-chip]") || {}).textContent);
+    chk("saving closes the box and their page shows the check", !q("#lc-modal") && new RegExp("Good until .*" + nextYear).test(q("[data-licence-chip]").textContent), (q("[data-licence-chip]") || {}).textContent);
     chk("the button now updates the check", /Update the licence check/.test((q('[data-licence-check="demo-approved-1"]') || {}).textContent || ""));
   } catch (e) {
     chk("test ran without error", false, String(e && e.stack || e));

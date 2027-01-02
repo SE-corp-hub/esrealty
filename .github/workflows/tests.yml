@@ -466,6 +466,22 @@ jobs:
         run: pwsh -NoProfile -File tests/run_all.ps1 -Test location_report_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test location_report_e2e
       - name: e2e location_report_e2e (mobile)
         run: pwsh -NoProfile -File tests/run_all.ps1 -Test location_report_e2e -Mobile || pwsh -NoProfile -File tests/run_all.ps1 -Test location_report_e2e -Mobile
+      - name: e2e location_form_e2e
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test location_form_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test location_form_e2e
+      - name: e2e location_form_e2e (mobile)
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test location_form_e2e -Mobile || pwsh -NoProfile -File tests/run_all.ps1 -Test location_form_e2e -Mobile
+      - name: e2e location_calc_e2e
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test location_calc_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test location_calc_e2e
+      - name: e2e location_calc_e2e (mobile)
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test location_calc_e2e -Mobile || pwsh -NoProfile -File tests/run_all.ps1 -Test location_calc_e2e -Mobile
+      - name: e2e location_report_lighter_e2e
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test location_report_lighter_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test location_report_lighter_e2e
+      - name: e2e location_report_lighter_e2e (mobile)
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test location_report_lighter_e2e -Mobile || pwsh -NoProfile -File tests/run_all.ps1 -Test location_report_lighter_e2e -Mobile
+      - name: e2e location_report_see_first_e2e
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test location_report_see_first_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test location_report_see_first_e2e
+      - name: e2e location_report_see_first_e2e (mobile)
+        run: pwsh -NoProfile -File tests/run_all.ps1 -Test location_report_see_first_e2e -Mobile || pwsh -NoProfile -File tests/run_all.ps1 -Test location_report_see_first_e2e -Mobile
       - name: e2e location_report_bad_days_e2e
         run: pwsh -NoProfile -File tests/run_all.ps1 -Test location_report_bad_days_e2e || pwsh -NoProfile -File tests/run_all.ps1 -Test location_report_bad_days_e2e
       - name: e2e location_report_bad_days_e2e (mobile)

@@ -380,6 +380,12 @@ def lots(G,sale=.65):
     for n,a in (("BP 220 socialized row house",28),("BP 220 socialized duplex",48),("BP 220 socialized single detached",64),("BP 220 economic row house",36),("BP 220 economic duplex",54),("BP 220 economic single detached",72),("PD 957 medium cost row house",50),("PD 957 medium cost duplex",80),("PD 957 medium cost single detached",100),("PD 957 open market row house",60),("PD 957 open market duplex",96),("PD 957 open market single detached",120),("Farm lot",1000)):
         q=int(G*sale/a); d=q/(G/1e4); p=3.5 if d<=150 else 4 if d<=160 else 5 if d<=175 else 6 if d<=200 else 7 if d<=225 else 9; f=1 if d<=150 else 1.5 if d<=225 else 2
         print(f"  {n} | {a} | {q} | {d:.0f} | "+("25% of each lot buildable" if a==1000 else "not required under 1 ha" if G<1e4 else f"{p}% = {G*p/100:,.0f} sqm | {f}% = {G*f/100:,.0f} sqm" if n[0]=="B" else "30% of gross must stay open space; parks 3.5% to 9% by density"))
+THIN=175  # ENOUGH in js/location_shops.js and sure.py: fewer places on the map within 1 km is a thin map
+def need():
+    """need.json (sure.py): for each kind, the people around its shops in thinly mapped places; nothing when the file is not there."""
+    try:
+        with open(os.path.join(os.path.dirname(COUNTRY),"need.json"),encoding="utf-8") as f: return json.load(f)["kinds"]
+    except (OSError,ValueError,KeyError): return None
 def rounded(v):  # two leading figures: 1,284 people is not known better than 1,300
     v=float(v); p=10**max(0,len(str(int(v)))-2); return int(round(v/p)*p)
 def data(lat,lon):
@@ -446,6 +452,8 @@ def data(lat,lon):
         if math.hypot((q.y-lat)*111e3,(q.x-lon)*111e3*k)<=1000 and g.area*111e3*111e3*k<150: homes.append(((q.x-lon)*111320*k,(lat-q.y)*110900))
     roofs=len(homes)
     out["roof_check"]={"house_roofs_1km":roofs,"people_from_roofs":round(roofs*HH),"people_on_map_1km":int(hold[1])}
+    needs=need(); thin=needs if out["coverage"]["places_1km"]<THIN else None  # not `table`: that is the reader of the map, which scene.py is handed below
+    if thin: out["coverage"]["thin_rule"]=True
     B_=[]
     for b in B:
         f=A.find(b); r=B[b][2]
@@ -454,8 +462,13 @@ def data(lat,lon):
         # level three in four of them pass. A spot with fewer people than that has too few to live on.
         at=[(int((p[0]-A.y0)/S),int((p[1]-A.x0)/S)) for p in f]; lives=[pr[r][i,j] for i,j in at if 0<=i<A.n and 0<=j<A.n]
         live=np.quantile(lives,[.25,.5]) if len(lives)>=20 else None
+        # Where the map around the pin is thin, the region's mapped shops stand in its few well-mapped centres and set the
+        # bar too high. There the figures come from the shops of this kind in thinly mapped places of the whole country.
+        if thin and b in thin: live=thin[b][1:]
         if b=="sari-sari store": live=(ONE_FOR,ONE_FOR)
-        B_.append({"name":b,"kind":KIND[B[b][4]],"size":"bigger" if b in BIGGER else "micro","radius_km":r,"here":here,**({"people_low":rounded(live[0]),"people_typical":rounded(live[1])} if live is not None else {}),"usual":round(float(v.mean()),1) if v.size else 0,"usual_low":int(q[0]),"usual_high":int(q[1]),"peers_with_fewer_pct":round(100*float((v<here).mean())) if v.size else 0,"peers_with_more_pct":round(100*float((v>here).mean())) if v.size else 0,
+        B_.append({"name":b,"kind":KIND[B[b][4]],"size":"bigger" if b in BIGGER else "micro","radius_km":r,"here":here,**({"people_low":rounded(live[0]),"people_typical":rounded(live[1])} if live is not None else {}),
+            # The same two figures from the country's thinly mapped places, whatever the map here is like: the lighter report reads these (quick_report.js).
+            **({"country_low":rounded(needs[b][1]),"country_typical":rounded(needs[b][2])} if needs and b in needs and b!="sari-sari store" else {}),"usual":round(float(v.mean()),1) if v.size else 0,"usual_low":int(q[0]),"usual_high":int(q[1]),"peers_with_fewer_pct":round(100*float((v<here).mean())) if v.size else 0,"peers_with_more_pct":round(100*float((v>here).mean())) if v.size else 0,
             "spending_group":B[b][3],"spending_month":round(hold[r]/HH*FAM*SPEND[B[b][3]]/12) if B[b][3] else 0,"nearest":nearest[2] if nearest else "","nearest_km":round(A.km(nearest),2 if A.km(nearest)<1 else 1) if nearest else None,**({"nearest_at":A.at(nearest)} if FULL and nearest else {}),
             # `id` names the shop on the map from one release to the next, so a word that it closed can be kept (js/location_shops.js).
             "rivals":[{"name":p[2],"km":round(A.km(p),2 if A.km(p)<1 else 1),"id":p[8],**({"at":A.at(p)} if FULL else {})} for p in sorted(f,key=A.km)[:12] if A.km(p)<=r],
@@ -466,10 +479,12 @@ def data(lat,lon):
             **({"official":official.says(b)} if official.says(b) else {}),**({"missed":True} if b in MISSED else {}),
             **({"dots":" ".join(A.at(p) for p in sorted(f,key=A.km)[:60] if A.km(p)<=r)} if FULL else {})})
     out["businesses"]=sorted(B_,key=lambda x:x["here"]/(x["usual"]+.5))
-    bad=[]
+    # `refund`: no report can be made here. `light`: the shop map cannot carry a comparison of shops, so only the lighter
+    # report can be made (quick_report.js); the rest of the record (way in, ground, photo) is worked out all the same.
+    bad=[]; light=[]
     if out["people"]["10"]==0: bad.append("The pin is in the sea")
-    if out["peers"]["count"]<100: bad.append("Fewer than 25 similar places to compare with")
-    if out["coverage"]["usual"] and out["coverage"]["here"]<.5*out["coverage"]["usual"]: bad.append("Map coverage is under half of what similar places show")
+    if out["peers"]["count"]<100: light.append("Fewer than 25 similar places to compare with")
+    if out["coverage"]["usual"] and out["coverage"]["here"]<.5*out["coverage"]["usual"]: light.append("Map coverage is under half of what similar places show")
     if CENSUS and tp and abs(tp/CENSUS-1)>.25: bad.append("The population map differs from the census count by more than 25%")
     if FULL:
         import access  # what the pin stands on and how people reach it: access.py beside this file
@@ -477,6 +492,7 @@ def data(lat,lon):
         except Exception as e: out["standing"]={}; print("standing step failed:",e,file=sys.stderr)
         if "water" in out["standing"]: bad.insert(0,"The pin is in the water")
     out["refund"]=bad
+    if light: out["light"]=light
     if FULL and not bad:
         import scene  # the satellite photo, the maps and the traffic: scene.py beside this file
         from concurrent.futures import ThreadPoolExecutor

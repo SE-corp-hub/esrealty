@@ -48,7 +48,8 @@ def day(text):
     except ValueError: return None
 
 def name(text):
-    return re.sub(r"\s+", " ", string.capwords(str(text or "").lower())).strip()[:60]
+    # The site sends some names with a backslash before the apostrophe.
+    return re.sub(r"\s+", " ", string.capwords(str(text or "").replace("\\", "").lower())).strip()[:60]
 
 def clean(found, today):
     """The drugstores of the search's rows that can be counted: [lat, lon, name, id], and why the others were left."""

@@ -104,7 +104,8 @@ set local role authenticated;
 select pg_temp.as_user('77777777-7777-7777-7777-777777777777','admin@x.ph');
 insert into results select 'manager: sees the request in work orders, marked as from the tenant', (select count(*) from public.pms_maintenance where id = (select v from ids where k = 'repair') and data ->> 'source' = 'tenant' and unit_id = 'u-1') = 1, '';
 update public.pms_payments set data = data || '{"status":"paid"}' where id = (select v from ids where k = 'sent');
-insert into results select 'manager: confirming a sent payment gives it a receipt number', pg_temp.rno((select v from ids where k = 'sent')) = 'AR-2026-0005', coalesce(pg_temp.rno((select v from ids where k = 'sent')), 'none');
+-- It was sent today: fifth of 2026 after the four above, or the first of a later year.
+insert into results select 'manager: confirming a sent payment gives it a receipt number', pg_temp.rno((select v from ids where k = 'sent')) = (select case when y = '2026' then 'AR-2026-0005' else 'AR-' || y || '-0001' end from to_char(now() at time zone 'Asia/Manila', 'YYYY') y), coalesce(pg_temp.rno((select v from ids where k = 'sent')), 'none');
 reset role;
 
 select case when ok then 'PASS ' else 'FAIL ' end || name || case when ok then '' else ' :: ' || coalesce(detail, '') end from results;

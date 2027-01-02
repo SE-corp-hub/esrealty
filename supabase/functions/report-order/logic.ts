@@ -5,7 +5,15 @@
 export const PRIVACY_NOTICE_VERSION = "2026-12-31";
 export const PRODUCT = "location-business-report";
 export const DEFAULT_PRICE_CENTAVOS = 99900;
+// The lighter report, for a spot outside the sure areas (tools/location/quick_report.js). Off until the owner turns it on.
+export const DEFAULT_LIGHT_PRICE_CENTAVOS = 49900;
+// Batangas has its own two prices (the owner, 2026-12-29).
+export const HOME_PROVINCE = "Batangas";
+export const DEFAULT_HOME_PRICE_CENTAVOS = 49900;
+export const DEFAULT_HOME_LIGHT_PRICE_CENTAVOS = 29900;
 export const ORDER_EXPIRES_MS = 60 * 60 * 1000;
+// "See first": the most free first results in one day unless the owner sets another number.
+export const DEFAULT_LOOK_CAP = 40;
 export const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000;
 export const STATUSES = ["awaiting_payment", "paid", "preparing", "ready", "refunded", "expired"];
 
@@ -194,6 +202,12 @@ export function readySlot(nowMs: number, cutoffHour = 14, extraDays = 0): { dueM
   return { dueMs: dayStartMs + dueHour * 3600000, dayStartMs, dayEndMs: dayStartMs + 24 * 3600000 };
 }
 
+// The moment the promise for an order paid now stops holding: the cut-off, and after it midnight.
+export function slotEnds(nowMs: number, cutoffHour = 14): number {
+  const p = manilaParts(nowMs);
+  return Date.UTC(p.y, p.m, p.d, p.hour < cutoffHour ? cutoffHour : 24) - MANILA_OFFSET_MS;
+}
+
 // ---- The order form ----------------------------------------------------------------------------
 
 export function inPhilippines(lat: number, lon: number): boolean {
@@ -223,6 +237,26 @@ export function cleanFacts(raw: unknown) { return cleanMap(raw, FACT_KEYS, 600);
  * stands in, by PSA's names, or null where we are not sure enough to sell a report. js/location_sure.js does the same on
  * the page and explains the file; tests/location_sure_node.js compares the two. */
 export const NOT_COVERED = "We do not cover this spot yet. Choose another area";
+/* Which report a pin gets and what it costs. Inside the sure areas: the full report. Anywhere else, when the lighter
+ * report is switched on and the customer chose the town and barangay from the lists: the lighter one, marked on the
+ * order's place as `report: "lighter"` (the quick report job reads it there). Null: no report is sold for this pin. */
+export type Prices = { lighter: boolean; priceCentavos: number; lightPriceCentavos: number; homePriceCentavos: number; homeLightPriceCentavos: number };
+/* Whether a spot pays the Batangas prices. Outside the sure areas the province is the customer's own word, so the pin
+ * must also stand in the frame around the province's barangays (data/location-snapshot/areas/batangas.json, and the 5 km
+ * a pin may stand from its barangay). */
+export function atHome(place: any, lat: number, lon: number): boolean {
+  return !!place && place.province === HOME_PROVINCE && lat >= 13.48 && lat <= 14.27 && lon >= 120.55 && lon <= 121.50;
+}
+export function priceFor(tier: "full" | "lighter", place: any, lat: number, lon: number, s: Prices): number {
+  const home = atHome(place, lat, lon);
+  return tier === "lighter" ? (home ? s.homeLightPriceCentavos : s.lightPriceCentavos) : home ? s.homePriceCentavos : s.priceCentavos;
+}
+export function reportFor(sure: { barangay: string; town: string; province: string } | null, chosen: unknown, s: Prices, lat: number, lon: number): { place: Record<string, string>; tier: "full" | "lighter"; price: number } | null {
+  if (sure) return { place: sure, tier: "full", price: priceFor("full", sure, lat, lon, s) };
+  const place = cleanPlace(chosen);
+  if (!s.lighter || !place.town || !place.barangay || !place.province) return null;
+  return { place: { ...place, report: "lighter" }, tier: "lighter", price: priceFor("lighter", place, lat, lon, s) };
+}
 export function sureAt(areas: any, lat: number, lon: number, chosen?: any): { barangay: string; town: string; province: string } | null {
   const row = Math.floor((lat - areas.lat0) / areas.step + 1e-9), col = Math.floor((lon - areas.lon0) / areas.step + 1e-9);
   let hit: any = null, mine: any = null;
@@ -330,6 +364,26 @@ export function sameOrder(a: any, b: any): boolean {
   const d = Math.hypot((Number(a.lat) - Number(b.lat)) * 111000, (Number(a.lon) - Number(b.lon)) * 108000);
   const ask = (o: any) => { const g = o.goal || {}; return (g.mode === "idea" ? (g.ideas || []).map((x: unknown) => String(x).trim().toLowerCase()).sort().join("|") : "best"); };
   return d <= 60 && ask(a) === ask(b);
+}
+
+// The answers the count rests on, compared whatever order their keys come in (the database sorts them its own way).
+// A free first result is counted again only when one of them changed.
+export function sameAnswers(a: any, b: any): boolean {
+  const flat = (v: unknown): string => Array.isArray(v) ? "[" + v.map(flat).join(",") + "]"
+    : v && typeof v === "object" ? "{" + Object.keys(v as Record<string, unknown>).sort().filter((k) => (v as Record<string, unknown>)[k] != null).map((k) => JSON.stringify(k) + ":" + flat((v as Record<string, unknown>)[k])).join(",") + "}"
+    : JSON.stringify(v ?? null);
+  const of = (o: any) => flat([Number(o.lat).toFixed(5), Number(o.lon).toFixed(5), o.goal || {}, o.lot || {}]);
+  return of(a) === of(b);
+}
+
+// What the order page may show of a count before payment: the teaser the job saved, and where the count stands.
+//   ready   the teaser is there            coming  asked less than `waitMs` ago, the job is counting
+//   late    not there yet, it may still come          none    it cannot be made for this spot
+export function lookView(o: any, quickOn: boolean, nowMs: number, waitMs: number): { state: "ready" | "coming" | "late" | "none"; teaser: unknown; asked_at: string } | null {
+  if (!o || !o.look_asked_at || (o.status !== "awaiting_payment" && o.status !== "expired")) return null;
+  const asked = Date.parse(o.look_asked_at) || 0;
+  const state = o.look_teaser ? "ready" : o.quick_note || !quickOn ? "none" : nowMs - asked < waitMs ? "coming" : nowMs - asked < 24 * 3600 * 1000 ? "late" : "none";
+  return { state, teaser: o.look_teaser || null, asked_at: o.look_asked_at };
 }
 
 export function contactMatches(order: { contact_email?: string | null; contact_phone?: string | null }, typed: string): boolean {
@@ -447,6 +501,8 @@ export function validateReport(report: unknown, orderNo: string): Problem[] {
     if (!isText(about.map_release, 40)) bad("about.map_release", "Needs the map release date");
     if (!Array.isArray(about.sources) || !about.sources.length || about.sources.length > 20) bad("about.sources", "Needs 1 to 20 sources");
     else about.sources.forEach((s: any, i: number) => { if (!isObj(s) || !isText(s.name, 160)) bad("about.sources[" + i + "]", "Needs a name"); });
+    // The lighter report (tools/location/quick_report.js): for a spot outside the sure areas. It carries no score.
+    if (about.tier != null && about.tier !== "lighter") bad("about.tier", "Is lighter or left out");
     // What the AI check read, left out and doubted (tools/location/claude_check.js): names from the map and fixed words only.
     const ai = about.ai, marks = (x: any, most: number, words: string[]) => Array.isArray(x) && x.length <= most && x.every((r: any) => isObj(r) && isText(r.name, 80) && words.includes(r.why));
     if (ai != null && !(isObj(ai) && ai.by === "claude" && Number.isInteger(ai.read) && ai.read >= 0 && marks(ai.left_out, 200, AI_WHY) && marks(ai.doubts, 6, AI_DOUBT))) bad("about.ai", "Needs what was read, left out and doubted");
@@ -456,7 +512,7 @@ export function validateReport(report: unknown, orderNo: string): Problem[] {
   if (!isObj(place) || !isNum(place.lat) || !isNum(place.lon)) bad("place", "Needs the pin");
   else if (!isText(place.town, 120)) bad("place.town", "Needs the town");
 
-  const v = report.verdict;
+  const v = report.verdict, lighter = isObj(about) && about.tier === "lighter";
   if (!isObj(v)) bad("verdict", "Missing");
   else {
     if (!isText(v.sentence, 400)) bad("verdict.sentence", "Needs one sentence (400 characters at most)");
@@ -464,8 +520,16 @@ export function validateReport(report: unknown, orderNo: string): Problem[] {
     else v.reasons.forEach((r: any, i: number) => { if (!isObj(r) || !isText(r.text, 300)) bad("verdict.reasons[" + i + "]", "Needs text"); });
     if (!CONFIDENCE.includes(v.confidence)) bad("verdict.confidence", "Must be high, medium or low");
     if (!isText(v.confidence_why, 400)) bad("verdict.confidence_why", "Say why");
-    if (!isNum(v.score) || v.score < 0 || v.score > 100) bad("verdict.score", "Must be 0 to 100");
-    if (!Array.isArray(v.score_parts) || v.score_parts.length !== 4) bad("verdict.score_parts", "Needs four parts");
+    const names = (x: any) => Array.isArray(x) && x.length <= 60 && x.every((t: any) => isText(t, 80));
+    if (lighter) {
+      // Three of the four parts of a score rest on the shop map, which is too thin here: the groups stand in its place.
+      if (v.score != null || v.score_parts != null) bad("verdict.score", "A lighter report carries no score");
+      if (v.confidence !== "low") bad("verdict.confidence", "A lighter report is low");
+      if (!isObj(v.groups) || !["enough", "low", "few"].every((k) => names(v.groups[k]))) bad("verdict.groups", "Needs the businesses with enough people, on the low side and with too few");
+    } else if (v.groups != null) bad("verdict.groups", "Only a lighter report sorts by people alone");
+    else if (!isNum(v.score) || v.score < 0 || v.score > 100) bad("verdict.score", "Must be 0 to 100");
+    if (lighter) { /* no score to check */ }
+    else if (!Array.isArray(v.score_parts) || v.score_parts.length !== 4) bad("verdict.score_parts", "Needs four parts");
     else {
       let sum = 0;
       v.score_parts.forEach((s: any, i: number) => {
@@ -500,6 +564,8 @@ export function validateReport(report: unknown, orderNo: string): Problem[] {
     // Counted from a government licence list as well; or a kind of shop that maps miss.
     if (x.official != null && !isText(x.official, 120)) bad(w + ".official", "Needs the name of the list");
     if (x.missed != null && x.missed !== true) bad(w + ".missed", "Is true or left out");
+    // In a lighter report: its shops are shown as the map has them and compared with nothing.
+    if (x.loose != null && (x.loose !== true || !lighter)) bad(w + ".loose", "Only in a lighter report, and true");
     for (const k of ["on_map", "sure", "may_close"]) if (x[k] != null && !(Number.isInteger(x[k]) && x[k] >= 0)) bad(w + "." + k, "Needs a count");
     if (x.on_map != null && isNum(x.here) && x.here > x.on_map + ((x.extra || []) as unknown[]).length) bad(w + ".here", "Is more than the map and the added shops together");
     if (x.start != null) {
@@ -507,6 +573,9 @@ export function validateReport(report: unknown, orderNo: string): Problem[] {
       else x.start.forEach((o: any, j: number) => { if (!isObj(o) || !isText(o.label, 80) || !isNum(o.low) || o.low <= 0 || (o.high != null && (!isNum(o.high) || o.high < o.low)) || !isText(o.source, 120)) bad(w + ".start[" + j + "]", "Needs what it buys, the lowest and highest cost, and the source"); });
     }
   });
+  // The count sheet of a lighter report: each business with enough people or nearly, and what is known of its shops.
+  const sheet = report.count_sheet;
+  if (sheet != null && (!lighter || !Array.isArray(sheet) || sheet.length > 60 || !sheet.every((x: any) => isObj(x) && isText(x.name, 80) && isNum(x.radius_km) && x.radius_km > 0 && x.radius_km <= 1 && (x.level === 1 || x.level === 2) && isNum(x.people_here) && x.people_here >= 0 && isNum(x.people_typical) && x.people_typical > 0 && isNum(x.here) && x.here >= 0 && ["list", "likely", "map", "none"].includes(x.from)))) bad("count_sheet", "Only in a lighter report: up to 60 businesses, each with its distance, people and shops");
   if (report.bigger != null && (!Array.isArray(report.bigger) || report.bigger.length > 20 || !report.bigger.every((x: any) => isObj(x) && isText(x.name, 80) && ["here", "usual_low", "usual_high"].every((k) => isNum(x[k]) && x[k] >= 0)))) bad("bigger", "Needs up to 20 bigger businesses, each with the number here and the usual range");
   sceneProblems(report.scene, bad);
   trafficProblems(report.traffic, bad);
@@ -635,15 +704,25 @@ export function numberGuard(report: any, extraAllowed: number[] = []): Problem[]
 
 // ---- Notices -----------------------------------------------------------------------------------
 
-export function noticeText(kind: "paid" | "ready" | "refunded" | "link", lang: string, v: { orderNo: string; link: string; readyBy?: string; quick?: boolean; claim?: string }): { subject: string; text: string; sms: string } {
+export function noticeText(kind: "paid" | "ready" | "refunded" | "link" | "look", lang: string, v: { orderNo: string; link: string; readyBy?: string; quick?: boolean; claim?: string; paid?: number }): { subject: string; text: string; sms: string } {
   const fil = lang === "fil";
-  // With the quick report on, the page behind the link shows a first, unchecked report within minutes.
-  const due = (v.quick ? (fil ? " Lalabas sa link ang mabilis na report sa loob ng ilang minuto." : " A quick report appears at the link within a few minutes.") : "")
+  // With the quick report on, the page behind the link shows a first, unchecked report within minutes. Where the map
+  // holds too little it does not come, so it is not promised.
+  const due = (v.quick ? (fil ? " Karaniwang lalabas sa link ang mabilis na report sa loob ng ilang minuto." : " A quick report usually appears at the link within a few minutes.") : "")
     + (v.readyBy ? (fil ? (v.quick ? " Ang report na sinuri ng tao ay handa bago mag-" : " Handa ito bago mag-") + v.readyBy + "." : (v.quick ? " The report checked by a person will be ready by " : " It will be ready by ") + v.readyBy + ".") : "");
   if (kind === "paid") {
+    // What was paid, as on the pay page. A text with the peso sign in it is sent, and charged, as more messages.
+    const sum = v.paid ? String(Math.round(v.paid / 100)).replace(/\B(?=(\d{3})+$)/g, ",") : "";
+    const of = sum ? (fil ? " na \u20b1" : " of \u20b1") + sum : "", smsOf = sum ? " (P" + sum + ")" : "";
     return fil
-      ? { subject: "Natanggap ang bayad: " + v.orderNo, text: "Salamat. Natanggap namin ang bayad para sa Location Business Report " + v.orderNo + "." + due + "\n\nTingnan ang status dito (pribadong link, huwag ibahagi sa hindi dapat makakita):\n" + v.link + "\n\nSEA ESTATES", sms: "SEA ESTATES: Bayad na ang report " + v.orderNo + "." + due + " Status: " + v.link }
-      : { subject: "Payment received: " + v.orderNo, text: "Thank you. We received your payment for Location Business Report " + v.orderNo + "." + due + "\n\nFollow it here (a private link, share it only with people who should see the report):\n" + v.link + "\n\nSEA ESTATES", sms: "SEA ESTATES: Report " + v.orderNo + " is paid." + due + " Status: " + v.link };
+      ? { subject: "Natanggap ang bayad: " + v.orderNo, text: "Salamat. Natanggap namin ang bayad" + of + " para sa Location Business Report " + v.orderNo + "." + due + "\n\nTingnan ang status dito (pribadong link, huwag ibahagi sa hindi dapat makakita):\n" + v.link + "\n\nSEA ESTATES", sms: "SEA ESTATES: Bayad na ang report " + v.orderNo + smsOf + "." + due + " Status: " + v.link }
+      : { subject: "Payment received: " + v.orderNo, text: "Thank you. We received your payment" + of + " for Location Business Report " + v.orderNo + "." + due + "\n\nFollow it here (a private link, share it only with people who should see the report):\n" + v.link + "\n\nSEA ESTATES", sms: "SEA ESTATES: Report " + v.orderNo + " is paid" + smsOf + "." + due + " Status: " + v.link };
+  }
+  // A free first result, asked for before paying. It says what it is, and that nothing was charged.
+  if (kind === "look") {
+    return fil
+      ? { subject: "Ang libreng unang resulta mo: " + v.orderNo, text: "Ito ang pribadong link ng libreng unang resulta ng lugar mo (order " + v.orderNo + "). Karaniwang lalabas ito sa loob ng ilang minuto:\n" + v.link + "\n\nUnang bilang ito ng computer mula sa mapa, hindi pa nasusuri ng tao. Wala kang binayaran. Bubukas ang buong report kapag nagbayad ka.\n\nKung hindi ikaw ang humiling nito, huwag pansinin ang mensaheng ito.\n\nSEA ESTATES", sms: "SEA ESTATES: Libreng unang resulta ng lugar mo, " + v.orderNo + ": " + v.link }
+      : { subject: "Your free first result: " + v.orderNo, text: "Here is the private link to the free first result for your spot (order " + v.orderNo + "). It usually appears within a few minutes:\n" + v.link + "\n\nIt is a first count by computer from the map, not yet checked by a person. You paid nothing. The full report opens when you pay.\n\nIf you did not ask for this, ignore this message.\n\nSEA ESTATES", sms: "SEA ESTATES: Free first result for your spot, " + v.orderNo + ": " + v.link };
   }
   if (kind === "ready") {
     return fil

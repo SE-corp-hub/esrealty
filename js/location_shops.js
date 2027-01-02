@@ -20,7 +20,11 @@
  *   `official`  its shops come from a government licence list as well (drugstores: the FDA). A valid licence is
  *               a shop that is open, so nothing is taken off for closed ones, and "none here" is news on any map;
  *   `missed`    maps hold almost none of its shops (LPG: 4 of 198 licensed in 11 towns of Batangas), so the
- *               map cannot say there is a gap, in a town or in a city. */
+ *               map cannot say there is a gap, in a town or in a city.
+ *
+ * And in the lighter report, sold outside the sure areas (tools/location/quick_report.js):
+ *   `loose`     the map holds too few shops around the pin to compare them, so the shops of this business are
+ *               shown as the map has them and held against nothing. LOOSE is the sentence that says so. */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
   else root.ESREALTY_LR_SHOPS = factory();
@@ -140,6 +144,9 @@
   /* What the reader should know about the shops of one business, a sentence each. In a list of businesses the
      advice (SLOW) stands once, above them or with the first, and the others are `short`. */
   var SLOW = "Maps are slow to drop a closed shop, so count on foot.", MISS = "Maps miss most shops of this kind, so count on foot.";
+  var LOOSE = "Shops are not compared in this lighter report, so count on foot.";
+  /* What the map holds of a business whose shops are not compared (`loose`). */
+  function loose(b, far) { return (n(b.here) ? "Our map shows " + nf(b.here) : "Our map shows none") + " within " + far + ". " + LOOSE; }
   function lines(b, short) {
     var out = [], gone = b.gone || [], extra = b.extra || [], may = n(b.may_close), left = n(b.on_map != null ? b.on_map - gone.length : b.here) - n(b.sure);
     if (gone.length) out.push("Not counted, because " + whose(gone) + " said " + (gone.length === 1 ? "it has closed: " : "they have closed: ") + names(gone) + ".");
@@ -172,5 +179,5 @@
     }).filter(function (x) { return x.kind && (want.length || x.m <= 400); }).sort(function (a, b) { return a.m - b.m; });
   }
 
-  return { GONE: GONE, SRC: SRC, SLOW: SLOW, MISS: MISS, ENOUGH: ENOUGH, filled: filled, thin: thin, unsure: unsure, mark: mark, countsFor: counts_for, LISTED: LISTED, clean: clean, counts: counts, tell: tell, merge: merge, wordOn: wordOn, apply: apply, shows: shows, lines: lines, tag: tag, files: files, near: near, names: names };
+  return { GONE: GONE, SRC: SRC, SLOW: SLOW, MISS: MISS, LOOSE: LOOSE, loose: loose, ENOUGH: ENOUGH, filled: filled, thin: thin, unsure: unsure, mark: mark, countsFor: counts_for, LISTED: LISTED, clean: clean, counts: counts, tell: tell, merge: merge, wordOn: wordOn, apply: apply, shows: shows, lines: lines, tag: tag, files: files, near: near, names: names };
 });

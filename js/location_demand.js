@@ -49,6 +49,7 @@
       : { level: null, text: "No household spending figure fits this business." };
     var more = Math.round(usual) - here;
     out.room = b.likely != null ? { level: null, text: "Maps miss most of them. About " + nf(b.likely) + (b.likely === 1 ? " is" : " are") + " likely within " + WAY.reach(b.radius_km) + ", so count on foot." }
+      : b.loose ? { level: null, text: (here ? "Our map shows " + nf(here) : "Our map shows none") + " within " + WAY.reach(b.radius_km) + ". Shops are not compared in this lighter report, so count on foot." }
       : here === 0 && b.unsure ? { level: null, text: "Our map misses shops here, so it cannot say. Check Google Maps first." }
       : usual < 0.5 && here === 0 ? { level: null, text: "Similar places rarely have one, so the map cannot say." }
       : { level: here < lo || (more >= 1 && here < 0.6 * usual) ? 2 : here <= hi ? 1 : 0, more: Math.max(0, more),
@@ -95,15 +96,23 @@
     return best.s.level === 0 ? "No business shows strong signs of demand" : best.s.level === 2 ? nice(best.name) + " shows the strongest signs of demand" : nice(best.name) + " shows the best signs of demand, but not strong ones";
   }
   /* The most searched words, ready to draw: the first `most`, then the businesses in `keep` that stand
-   * lower. One word far above the rest would flatten the others, so its bar is cut and marked as cut. */
+   * lower. One word far above the rest would flatten the others, and so would two or three that stand up there
+   * together (restaurant and hotel in Batangas), so every bar before the first big drop is cut and marked as cut. */
   function top(r, most, keep) {
-    var all = list(r), rows = all.slice(0, most), second = all[1] ? all[1].n : 1, cut = all.length > 1 && all[0].n > 3 * second, full = cut ? second * 1.25 : all.length ? all[0].n : 1;
+    var all = list(r), rows = all.slice(0, most), lead = 0, i;
+    for (i = 1; i <= 3 && i < all.length; i++) if (all[i - 1].n > 3 * all[i].n) { lead = i; break; }
+    var full = lead ? all[lead].n * 1.25 : all.length ? all[0].n : 1;
     all.slice(most).forEach(function (x) { if ((keep || []).indexOf(x.name) !== -1) rows.push(x); });
-    return rows.map(function (x) { return { row: x, place: rank(r, x.name).place, part: Math.max(0.012, Math.min(1, x.n / full)), cut: cut && x === all[0], low: all.indexOf(x) >= most }; });
+    return rows.map(function (x) { var at = all.indexOf(x); return { row: x, place: rank(r, x.name).place, part: Math.max(0.012, Math.min(1, x.n / full)), cut: at < lead, low: at >= most }; });
+  }
+  /* The line under the list that says which bars were cut. */
+  function cutNote(rows) {
+    var n = (rows || []).filter(function (x) { return x.cut; }).length;
+    return n === 1 ? "The first bar is cut short to fit." : n ? "The first " + n + " bars are cut short to fit." : "";
   }
   function note(r) {
     var s = (r && r.search) || {};
     return "Google searches a month made inside " + s.area + ", the average of the 12 months to " + month(r) + ", from the Google Ads keyword figures. They cover the whole province, not only the streets around the spot, and some people look for a place elsewhere. Google rounds them.";
   }
-  return { SIGNS: SIGNS, WORD: WORD, rank: rank, signs: signs, table: table, head: head, top: top, note: note, peopleSay: peopleSay, outside: outside, month: month, list: list };
+  return { SIGNS: SIGNS, WORD: WORD, rank: rank, signs: signs, table: table, head: head, top: top, cutNote: cutNote, note: note, peopleSay: peopleSay, outside: outside, month: month, list: list };
 });

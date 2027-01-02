@@ -35,7 +35,7 @@ function entry(b, note) {
   // Shops left out as closed, added by name or confirmed open, and how many of the rest may have closed.
   for (const k of ["on_map", "gone", "extra", "sure", "may_close"]) if (b[k] != null) out[k] = b[k];
   // Counted from a licence list as well, or a kind that maps miss (js/location_shops.js).
-  for (const k of ["official", "missed"]) if (b[k]) out[k] = b[k];
+  for (const k of ["official", "missed", "loose"]) if (b[k]) out[k] = b[k];
   if (!rivals.length && b.nearest) rivals.push(b.nearest_at ? { name: b.nearest, km: b.nearest_km, at: b.nearest_at } : { name: b.nearest, km: b.nearest_km });
   if (rivals.length) out.rivals = rivals;
   if (b.dots) out.dots = b.dots;

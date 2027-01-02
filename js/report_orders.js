@@ -19,7 +19,7 @@
   "use strict";
 
   var STATUS = { awaiting_payment: "Waiting for payment", paid: "Paid, not started", preparing: "Being prepared", ready: "Delivered", refunded: "Refunded", expired: "Not paid in time" };
-  var FUNNEL = [["snapshot", "Saw the free numbers"], ["order_started", "Started an order"], ["paid", "Paid"], ["delivered", "Delivered"], ["refunded", "Refunded"], ["broker_lead", "Asked for a broker"]];
+  var FUNNEL = [["snapshot", "Saw the free numbers"], ["order_started", "Started an order"], ["look", "Asked for the free first result"], ["paid", "Paid"], ["delivered", "Delivered"], ["refunded", "Refunded"], ["broker_lead", "Asked for a broker"]];
 
   function esc(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function peso(centavos) { return "\u20b1" + new Intl.NumberFormat("en-PH", { maximumFractionDigits: 2 }).format((Number(centavos) || 0) / 100); }
@@ -36,6 +36,11 @@
     return { text: late ? "Late by " + words : words + " left", late: late };
   }
 
+  /* "See first": saw the free first result of their own spot and has not paid. Someone to follow up, but only when
+   * they ticked that a broker may contact them. */
+  function sawFirst(order) { return !!order && !!order.look_asked_at && (order.status === "awaiting_payment" || order.status === "expired"); }
+  function mayCall(order) { return sawFirst(order) && order.broker_followup === true; }
+
   /* What the customer waits for, besides the report. Staff clear it with "Mark as answered", or by doing it. */
   var ASKS = { refund: "Wants the money back", wrong: "Says something is wrong", question: "Asked a question", shops: "Marked shops" };
   function waitsFor(order) { return ((order && order.asks) || []).map(function (a) { return ASKS[a] || a; }); }
@@ -50,7 +55,7 @@
   /* Paid work first (the one due soonest on top), with finished orders whose customer waits for something,
      then unpaid, then finished, newest first. */
   function sortQueue(orders) {
-    var rank = function (o) { return o.status === "paid" || o.status === "preparing" ? 0 : refundFailed(o) || (o.asks || []).length ? 1 : o.status === "awaiting_payment" ? 2 : 3; };
+    var rank = function (o) { return o.status === "paid" || o.status === "preparing" ? 0 : refundFailed(o) || (o.asks || []).length ? 1 : sawFirst(o) ? 2 : o.status === "awaiting_payment" ? 3 : 4; };
     return orders.slice().sort(function (a, b) {
       var d = rank(a) - rank(b);
       if (d) return d;
@@ -109,14 +114,25 @@
 
   function settingsFromForm(get) {
     var price = Math.round(Number(get("price")) * 100), cap = Math.round(Number(get("cap"))), cutoff = Math.round(Number(get("cutoff")));
+    // The lighter report for the areas outside the sure list: its own switch and its own price (499 when left empty).
+    var light = get("lightPrice") == null || get("lightPrice") === "" ? 49900 : Math.round(Number(get("lightPrice")) * 100);
+    // Batangas has its own two prices (499 and 299 when left empty).
+    // "See first": a free first result before payment, and the most of them in one day (40 when left empty).
+    var looks = get("lookCap") == null || get("lookCap") === "" ? 40 : Math.round(Number(get("lookCap")));
+    var home = get("homePrice") == null || get("homePrice") === "" ? 49900 : Math.round(Number(get("homePrice")) * 100);
+    var homeLight = get("homeLightPrice") == null || get("homeLightPrice") === "" ? 29900 : Math.round(Number(get("homeLightPrice")) * 100);
     var problems = [];
+    if (!(home >= 2000 && home <= 10000000)) problems.push("The Batangas price must be between \u20b120 and \u20b1100,000.");
+    if (!(homeLight >= 2000 && homeLight <= 10000000)) problems.push("The Batangas price of the lighter report must be between \u20b120 and \u20b1100,000.");
     if (!(price >= 2000 && price <= 10000000)) problems.push("The price must be between \u20b120 and \u20b1100,000.");
+    if (!(light >= 2000 && light <= 10000000)) problems.push("The price of the lighter report must be between \u20b120 and \u20b1100,000.");
     if (!(cap >= 0 && cap <= 200)) problems.push("The daily cap must be between 0 and 200. Use 0 to pause orders.");
     if (!(cutoff >= 6 && cutoff <= 20)) problems.push("The cut-off hour must be between 6 and 20.");
-    return { problems: problems, value: { enabled: get("enabled") === true, quick: get("quick") !== false, priceCentavos: price, dailyCap: cap, cutoffHour: cutoff, sellerName: String(get("sellerName") || "").trim().slice(0, 160), sellerAddress: String(get("sellerAddress") || "").trim().slice(0, 240), sellerTin: String(get("sellerTin") || "").trim().slice(0, 40) } };
+    if (!(looks >= 0 && looks <= 500)) problems.push("The free first results a day must be between 0 and 500.");
+    return { problems: problems, value: { enabled: get("enabled") === true, quick: get("quick") !== false, priceCentavos: price, lighter: get("lighter") === true, lightPriceCentavos: light, seeFirst: get("seeFirst") === true, lookCap: looks, homePriceCentavos: home, homeLightPriceCentavos: homeLight, dailyCap: cap, cutoffHour: cutoff, sellerName: String(get("sellerName") || "").trim().slice(0, 160), sellerAddress: String(get("sellerAddress") || "").trim().slice(0, 240), sellerTin: String(get("sellerTin") || "").trim().slice(0, 40) } };
   }
 
-  var pure = { STATUS: STATUS, timeLeft: timeLeft, sortQueue: sortQueue, funnelTotals: funnelTotals, waitsFor: waitsFor, quickMissing: quickMissing, refundFailed: refundFailed, makerFile: makerFile, fromQuick: fromQuick, shopsToCheck: shopsToCheck, settingsFromForm: settingsFromForm, peso: peso };
+  var pure = { STATUS: STATUS, timeLeft: timeLeft, sortQueue: sortQueue, funnelTotals: funnelTotals, waitsFor: waitsFor, quickMissing: quickMissing, sawFirst: sawFirst, mayCall: mayCall, refundFailed: refundFailed, makerFile: makerFile, fromQuick: fromQuick, shopsToCheck: shopsToCheck, settingsFromForm: settingsFromForm, peso: peso };
   if (!win) return pure;
 
   /* ---------------- browser part ---------------- */
@@ -148,9 +164,14 @@
     listError = ""; lastLoad = Date.now();
     return call("GET", "/admin/orders").then(function (d) { list = d; }, function (e) { listError = e.message; }).then(draw);
   }
+  /* The list stands beside the open order: its row follows what was done here, without asking for the whole list. */
+  function freshRow(o) {
+    var row = o && ((list && list.orders) || []).filter(function (x) { return x.id === o.id; })[0];
+    if (row) Object.keys(row).forEach(function (k) { if (k in o) row[k] = o[k]; });
+  }
   function loadOne(id) {
     openId = id; one = null; checked = null; draft = ""; byHand = ""; refundWhy = ""; draw();
-    return call("GET", "/admin/orders/" + id).then(function (d) { if (openId === id) one = d; }, function (e) { toast(e.message, "err"); openId = ""; }).then(draw);
+    return call("GET", "/admin/orders/" + id).then(function (d) { if (openId === id) one = d; freshRow(d.order); }, function (e) { toast(e.message, "err"); openId = ""; }).then(draw);
   }
 
   function ready(flag, yes, no) { return '<span class="badge ' + (flag ? "green" : "gold") + '">' + esc(flag ? yes : no) + '</span>'; }
@@ -172,9 +193,15 @@
     return '<div class="card card-pad mb-24"><h3>Page settings</h3>' +
       '<label class="row mt-8" style="gap:10px;align-items:center;min-height:44px"><input type="checkbox" id="ro-enabled"' + (s.enabled ? " checked" : "") + ' style="width:20px;height:20px"><span><b>The page is open to the public</b><br><span class="dim tiny">Off: only signed-in staff can place a test order. Turn it on only after the lawyer\u2019s go-ahead, with live PayMongo keys and a working notice channel.</span></span></label>' +
       '<label class="row mt-8" style="gap:10px;align-items:center;min-height:44px"><input type="checkbox" id="ro-quick"' + (s.quick !== false ? " checked" : "") + ' style="width:20px;height:20px"><span><b>Quick report a few minutes after payment</b><br><span class="dim tiny">Written automatically from the map figures and shown to the customer as not yet checked, until you publish the checked report. Off: the customer waits for the checked report only.</span></span></label>' +
-      '<div class="grid grid-3 mt-16">' + f("price", "Price in pesos", (s.priceCentavos / 100), 'type="number" min="20" max="100000" step="1" inputmode="numeric"') +
+      '<label class="row mt-8" style="gap:10px;align-items:center;min-height:44px"><input type="checkbox" id="ro-lighter"' + (s.lighter ? " checked" : "") + ' style="width:20px;height:20px"><span><b>Sell the lighter report outside the sure areas</b><br><span class="dim tiny">On: every barangay where people live can order. A spot outside the sure areas gets the lighter report at its own price: people, spending, way in and ground as usual, shops not compared, no score. Off: only the sure areas can order.</span></span></label>' +
+      '<label class="row mt-8" style="gap:10px;align-items:center;min-height:44px"><input type="checkbox" id="ro-seeFirst"' + (s.seeFirst ? " checked" : "") + ' style="width:20px;height:20px"><span><b>Free first result before payment</b><br><span class="dim tiny">On: the form offers \u201cSee my free result\u201d first. The customer sees the score of their own spot, two of the eleven answers and how the rest came out, then pays to open the full report. Needs the quick report. No AI check is used for a free result. The link goes by email; a text is sent only when the customer gave no email.</span></span></label>' +
+      '<div class="grid grid-2 mt-16">' + f("homePrice", "Full report in Batangas, pesos", ((s.homePriceCentavos || 49900) / 100), 'type="number" min="20" max="100000" step="1" inputmode="numeric"') +
+      f("price", "Full report elsewhere, pesos", (s.priceCentavos / 100), 'type="number" min="20" max="100000" step="1" inputmode="numeric"') +
+      f("homeLightPrice", "Lighter report in Batangas, pesos", ((s.homeLightPriceCentavos || 29900) / 100), 'type="number" min="20" max="100000" step="1" inputmode="numeric"', "Used only while the lighter report is on.") +
+      f("lightPrice", "Lighter report elsewhere, pesos", ((s.lightPriceCentavos || 49900) / 100), 'type="number" min="20" max="100000" step="1" inputmode="numeric"', "Used only while the lighter report is on.") + '</div><div class="grid grid-3 mt-8">' +
       f("cap", "Orders a day", s.dailyCap, 'type="number" min="0" max="200" step="1" inputmode="numeric"', "0 pauses new orders.") +
-      f("cutoff", "Same-day cut-off hour", s.cutoffHour, 'type="number" min="6" max="20" step="1" inputmode="numeric"', "Paid before this hour: ready by 6 PM. Later: 12 noon next day.") + '</div>' +
+      f("cutoff", "Same-day cut-off hour", s.cutoffHour, 'type="number" min="6" max="20" step="1" inputmode="numeric"', "Paid before this hour: ready by 6 PM. Later: 12 noon next day.") +
+      f("lookCap", "Free first results a day", s.lookCap == null ? 40 : s.lookCap, 'type="number" min="0" max="500" step="1" inputmode="numeric"', "Used only while the free first result is on. Paid orders are always counted first.") + '</div>' +
       '<div class="grid grid-3 mt-8">' + f("sellerName", "Seller name on the pay page", s.sellerName, 'maxlength="160"') + f("sellerAddress", "Seller address", s.sellerAddress, 'maxlength="240"') + f("sellerTin", "TIN", s.sellerTin, 'maxlength="40"') + '</div>' +
       '<button type="button" class="btn btn-primary mt-16" data-ro-save-settings>Save settings</button> <span class="dim tiny" data-ro-settings-status role="status"></span></div>';
   }
@@ -189,8 +216,8 @@
     var html = '<p class="office-tags"><span class="badge ' + (s.enabled ? "green" : "gold") + '">' + (s.enabled ? "Open to the public" : "The page is switched off") + '</span><span>' + esc(says) + '</span></p>';
     if (!orders.length) html += '<div class="office-clear"><b>No orders yet</b><span>While the page is off you can place a test order yourself: stay signed in, open the public site and go to #/location-report.</span></div>';
     else {
-      var groups = [["To do", []], ["Not paid yet", []], ["Finished", []]];
-      orders.forEach(function (o) { groups[o.status === "paid" || o.status === "preparing" || refundFailed(o) || (o.asks || []).length ? 0 : o.status === "awaiting_payment" ? 1 : 2][1].push(o); });
+      var groups = [["To do", []], ["Saw the free result, not paid", []], ["Not paid yet", []], ["Finished", []]];
+      orders.forEach(function (o) { groups[o.status === "paid" || o.status === "preparing" || refundFailed(o) || (o.asks || []).length ? 0 : sawFirst(o) ? 1 : o.status === "awaiting_payment" ? 2 : 3][1].push(o); });
       html += groups.map(function (g) { return g[1].length ? '<section class="office-rows"><h2>' + g[0] + ' <span>' + g[1].length + '</span></h2><ul>' + g[1].map(rowHtml).join("") + '</ul></section>' : ""; }).join("");
     }
     var setup = '<p>What works now:</p><p class="mt-8" style="display:flex;flex-wrap:wrap;gap:8px">' + ready(list.payments_ready, "PayMongo key set", "No PayMongo key") + ready(list.webhook_ready, "Webhook secret set", "No webhook secret") + ready(list.email_ready, "Email notices on", "No email service") + ready(list.sms_ready, "SMS notices on", "No SMS service") + ready(list.google_ready, "Google Maps list on", "Google Maps list off") + '</p>' +
@@ -201,7 +228,7 @@
   function rowHtml(o) {
     var t = timeLeft(o, Date.now()), flags = waitsFor(o).concat(refundFailed(o) ? ["Refund did not arrive"] : [], quickMissing(o, Date.now()) ? ["No quick report yet"] : []);
     return '<li class="office-row' + (o.id === openId ? " on" : "") + '"><button type="button" class="office-row-open" data-ro-open="' + esc(o.id) + '"' + (o.id === openId ? ' aria-current="true"' : "") + '><span class="office-row-top"><b>' + esc(placeText(o)) + '</b><span' + (t.late ? ' class="office-row-flag late"' : "") + '>' + esc(t.text || (o.delivered_at ? "Sent " + manila(o.delivered_at) : "")) + '</span></span>' +
-      '<span class="office-row-sub">' + esc(question(o)) + '</span><span class="office-row-sub">' + esc(o.order_no) + ', ' + esc(String(STATUS[o.status] || o.status).toLowerCase()) + '</span>' + (flags.length ? '<span class="office-row-flag late">' + esc(flags.join(", ")) + '</span>' : "") + '</button></li>';
+      '<span class="office-row-sub">' + esc(question(o)) + '</span><span class="office-row-sub">' + esc(o.order_no) + ', ' + esc(sawFirst(o) ? "saw the free result " + manila(o.look_asked_at) + (mayCall(o) ? ", a broker may contact them" : ", did not ask to be contacted") : String(STATUS[o.status] || o.status).toLowerCase()) + '</span>' + (flags.length ? '<span class="office-row-flag late">' + esc(flags.join(", ")) + '</span>' : "") + '</button></li>';
   }
   /* Parts that open and close. What a person opened stays open when the page is drawn again. */
   var folds = {};
@@ -212,7 +239,7 @@
     var o = one.order, t = timeLeft(o, Date.now()), paidWork = o.status === "paid" || o.status === "preparing", canReport = paidWork || o.status === "ready";
     var kv = function (k, v) { return v ? '<div><dt>' + esc(k) + '</dt><dd>' + v + '</dd></div>' : ""; };
     var pairs = function (obj) { return Object.keys(obj || {}).filter(function (k) { return obj[k] !== "" && obj[k] != null; }).map(function (k) { return esc(k) + ": " + esc(Array.isArray(obj[k]) ? obj[k].join(", ") : obj[k]); }).join("<br>"); };
-    var next = refundFailed(o) ? ["The refund did not arrive", "Send it again below, under Invoice and refund."] : o.status === "paid" ? ["Start the report", "The customer paid and reads the quick report until yours is ready."] : o.status === "preparing" ? ["Load the checked report and publish it", "The steps are below."] : o.status === "ready" ? ["Nothing to do", "The customer has the report."] : o.status === "awaiting_payment" ? ["Wait for the payment", "Nothing to prepare yet."] : ["Nothing to do", "This order is closed."];
+    var next = refundFailed(o) ? ["The refund did not arrive", "Send it again below, under Invoice and refund."] : o.status === "paid" ? ["Start the report", "The customer paid and reads the quick report until yours is ready."] : o.status === "preparing" ? ["Load the checked report and publish it", "The steps are below."] : o.status === "ready" ? ["Nothing to do", "The customer has the report."] : mayCall(o) ? ["Follow up", "This customer saw the free first result of their spot and has not paid. They ticked that a broker may contact them."] : sawFirst(o) ? ["Nothing to do", "This customer saw the free first result and has not paid. They did not ask to be contacted, so do not call or message them."] : o.status === "awaiting_payment" ? ["Wait for the payment", "Nothing to prepare yet."] : ["Nothing to do", "This order is closed."];
     var html = '<button type="button" class="btn btn-ghost office-back" data-ro-back>Back to the orders</button>' +
       '<div class="office-item-head"><div><h2>' + esc(placeText(o)) + '</h2><p>' + esc(o.order_no) + '</p></div>' + badge(o) + '</div>' +
       '<div class="office-next"><span>Next step</span><b>' + esc((o.asks || []).length ? "Answer the customer" : next[0]) + '</b><p>' + ((o.asks || []).length ? askBadges(o) : esc(next[1])) + '</p>' +
@@ -228,6 +255,8 @@
       kv("Question", esc(question(o))) + kv("About the lot", pairs(o.lot)) + kv("Extra answers", pairs(o.facts)) + kv("Shops, the customer says", (o.shops || []).map(function (x) { return esc(x.name) + ": " + (x.state === "new" ? "missing from the map" + (x.kind ? " (" + esc(x.kind) + ")" : "") : esc(x.state)); }).join("<br>")) + kv("Follow-up question", esc(o.question || "")) +
       kv("Customer", esc([o.contact_name, o.contact_email, o.contact_phone].filter(Boolean).join(", ")) + (o.lang === "fil" ? " (reads the pages in Filipino)" : "")) +
       kv("Broker follow-up", o.broker_followup ? "Asked for a broker to call" : "") + kv("From listing", esc(o.listing_id || "")) +
+      kv("Report", (o.place || {}).report === "lighter" ? "Lighter report (outside the sure areas): no score, shops not compared" : "") +
+      kv("Free first result", o.look_asked_at ? esc("Asked " + manila(o.look_asked_at) + (o.paid_at ? ", paid after it" : o.look_teaser ? ", shown to the customer" : o.quick_note ? ", could not be counted: " + o.quick_note : ", being counted")) : "") +
       kv("Paid", o.paid_at ? esc(peso(o.price_centavos) + " on " + manila(o.paid_at) + (o.payment_method ? " by " + o.payment_method : "")) : "") +
       kv("Quick report", o.quick_at ? esc("Shown to the customer since " + manila(o.quick_at) + ", marked as not yet checked") : o.quick_note ? esc("Not made: " + o.quick_note + ". Prepare this one by hand.") : "") +
       kv("Delivered", o.delivered_at ? esc(manila(o.delivered_at) + ", version " + o.report_version + (o.first_opened_at ? ", opened " + manila(o.first_opened_at) : ", not opened yet")) : "") +
@@ -317,8 +346,8 @@
   var TRY = [["Bauan town", 13.7925, 121.0085], ["San Nicolas town", 13.9284, 120.951], ["Lipa City", 13.9411, 121.1631], ["Batangas City", 13.7565, 121.0583]];
   function tryGoogle() {
     var util = win.ESREALTY_UTIL, key = list && list.google_key; if (!key) return;
-    util.loadScriptOnce("js/location_google.js?v=2", "ESREALTY_LR_GOOGLE").then(function () {
-      if (!document.querySelector('link[href^="css/location_report.css"]')) { var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/location_report.css?v=18"; document.head.appendChild(l); }
+    util.loadScriptOnce("js/location_google.js?v=3", "ESREALTY_LR_GOOGLE").then(function () {
+      if (!document.querySelector('link[href^="css/location_report.css"]')) { var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/location_report.css?v=25"; document.head.appendChild(l); }
       var say = function (text, v) { return text.replace(/\{(\w+)\}/g, function (_m, k) { return v && v[k]; }); };
       var page = win.ESREALTY_LR_GOOGLE.page({ E: function (x, v) { return esc(say(x, v)); }, T: say, nice: function (n) { return n; }, lang: function () { return "en"; }, reach: function (km) { return km + " km"; } });
       var box = document.createElement("dialog");
@@ -386,7 +415,7 @@
       var out2 = el.querySelector("[data-ro-preview-out]");
       // The same shared files the public page loads, so the preview shows the maps and the calculator too.
       var load = win.ESREALTY_UTIL.loadScriptOnce, skip = function () {};
-      load("js/location_way.js?v=1", "ESREALTY_LR_WAY").then(function () { return load("js/location_place.js?v=1", "ESREALTY_LR_PLACE"); }).then(function () { return load("js/location_land.js?v=2", "ESREALTY_LR_LAND"); }).then(function () { return Promise.all([load("js/location_idea.js?v=4", "ESREALTY_LR_IDEA").catch(skip), load("js/location_money.js?v=4", "ESREALTY_LR_MONEY"), load("js/location_demand.js?v=3", "ESREALTY_LR_DEMAND"), load("js/location_shops.js?v=2", "ESREALTY_LR_SHOPS")]); }).then(function () { return Promise.all([load("js/location_plan.js?v=1", "ESREALTY_LR_PLAN"), load("js/location_screen.js?v=1", "ESREALTY_LR_SCREEN")]); }).then(function () { return Promise.all([load("js/location_brief.js?v=8", "ESREALTY_LR_BRIEF"), load("js/location_info.js?v=2", "ESREALTY_LR_INFO")]); }).then(function () { return load("js/location_scene.js?v=9", "ESREALTY_LR_SCENE"); }).catch(skip).then(function () { return load("js/location_report.js?v=16", "ESREALTY_LOCATION_REPORT"); }).then(function (LR) {
+      load("js/location_way.js?v=1", "ESREALTY_LR_WAY").then(function () { return load("js/location_place.js?v=1", "ESREALTY_LR_PLACE"); }).then(function () { return load("js/location_land.js?v=2", "ESREALTY_LR_LAND"); }).then(function () { return Promise.all([load("js/location_idea.js?v=5", "ESREALTY_LR_IDEA").catch(skip), load("js/location_money.js?v=6", "ESREALTY_LR_MONEY"), load("js/location_demand.js?v=5", "ESREALTY_LR_DEMAND"), load("js/location_shops.js?v=3", "ESREALTY_LR_SHOPS")]); }).then(function () { return Promise.all([load("js/location_plan.js?v=3", "ESREALTY_LR_PLAN"), load("js/location_screen.js?v=4", "ESREALTY_LR_SCREEN")]); }).then(function () { return Promise.all([load("js/location_brief.js?v=11", "ESREALTY_LR_BRIEF"), load("js/location_info.js?v=4", "ESREALTY_LR_INFO"), load("js/location_shop.js?v=1", "ESREALTY_LR_SHOP").catch(skip).then(function () { return load("js/location_calc.js?v=3", "ESREALTY_LR_CALC"); })]); }).then(function () { return load("js/location_scene.js?v=14", "ESREALTY_LR_SCENE"); }).catch(skip).then(function () { return load("js/location_report.js?v=27", "ESREALTY_LOCATION_REPORT"); }).then(function (LR) {
         LR = LR || win.ESREALTY_LOCATION_REPORT;
         if (out2 && LR && LR.preview) out2.innerHTML = '<div class="sf-site mt-16" style="border:1px solid var(--border);border-radius:12px;min-height:0">' + LR.preview(rep) + '</div>';
       });

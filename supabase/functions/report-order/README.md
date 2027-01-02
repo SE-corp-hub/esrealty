@@ -52,7 +52,11 @@ Staff (approved Super Admin or Broker, `Authorization: Bearer <token>`):
 
 The switch, price, daily cap, cut-off hour, seller details and the quick report switch are one row
 of `site_settings` (key `locationReport`), edited in Brokerage > Report orders. No row means the
-page is off. The quick report is on unless the row says `quick: false`.
+page is off. The quick report is on unless the row says `quick: false`. The lighter report for spots outside
+the sure areas has its own switch and price in the same row (`lighter`, `lightPriceCentavos`), off unless the row
+says `lighter: true` (see "The lighter report"). The free first result before payment has its switch and its
+daily limit there too (`seeFirst`, `lookCap`), off unless the row says `seeFirst: true` (see "A free first result
+before payment").
 
 Function secrets (Supabase > Edge Functions > Secrets):
 
@@ -71,6 +75,10 @@ Function secrets (Supabase > Edge Functions > Secrets):
 
 With no email or SMS key the customer still sees the link on screen after paying, and staff can
 fetch it with "Get the customer's link".
+
+`/config` also answers `pay_by`: until when the promised time holds (the cut-off, and after it midnight). The page asks
+again once it has passed, or when its answer is ten minutes old, so a page left open never shows an old promise or an
+old price. In the last two hours it says "if you pay before 2 PM".
 
 ## Not confirmed without a PayMongo key
 
@@ -196,6 +204,49 @@ How the quick report decides, so nobody has to guess:
 In Report orders, "Start from the quick report" puts it in the box as the starting point of the
 checked report. Publishing removes its "not yet checked" mark.
 
+When no quick report can be made, the order carries `quick_missed` and the customer's page says that a person prepares
+the report. The paid notice says "usually", because of these. The paid notice also states what was paid: with the peso
+sign in the email, as "P499" in the text message, where the sign would make one message count as several.
+
+## A free first result before payment
+
+Off unless the settings row says `seeFirst: true` (Report orders > Settings, "Free first result before payment"),
+and only while the quick report is on. With it on, the last step of the form asks "See my free result" and nothing is
+paid there; "Or pay now" stays beside it as a second choice. Why: a customer who has seen their own spot counted is
+asked to pay for something they can judge, not for a sample of another place.
+
+- The order is saved unpaid with `look_asked_at`, no PayMongo page is opened, and the quick report job is started.
+  The customer gets one notice with the link (email; a text message only when there is no email).
+- The job (`tools/location/quick_job.js`) counts paid orders first, then these. It makes the whole report, saves it,
+  and cuts the teaser from it (`tools/location/look_teaser.js`). No Claude check is spent on an unpaid order.
+- Before payment the order service sends only the teaser (`look` in the order's answer), never the report:
+
+  | Free | Only in the paid report |
+  | --- | --- |
+  | The score, or for the lighter report the people within 1 km | The other nine answers |
+  | How the eleven answers came out, as counts | Every shop and competitor, and the map of them |
+  | Two answers in full: the way in, and the people close by | The kinds of business compared, with their names |
+  | The questions of the other nine, with a lock | The money figures, the calculator, the PDF and the spreadsheet |
+
+  When the customer asked which business is best, no business is named before payment.
+- Paying uses the order's own "Open the full report" button (`POST /orders/:no/pay`). Once paid, the count that was
+  made opens at once and the order is counted again as a paid order, with the Claude check, then a person checks it.
+- Limits, so the free count cannot be used up: 6 an hour from one connection, 3 a day for one email or number, and
+  `lookCap` a day in all (40 unless the settings say otherwise, 0 to 500). The same press twice keeps one order; changed
+  answers count again. Over a limit the page says so and offers to order the report as before.
+- A spot the computer cannot count is told so plainly ("If you order, a person prepares your report"), and staff are
+  not alerted for an unpaid order. An order whose PayMongo page was never opened does not expire after an hour.
+- Staff see these people in Report orders under "Saw the free result, not paid". They may be contacted only when they
+  ticked that a broker may contact them; the row says which. Like every unpaid order, theirs is deleted after 7 days,
+  as the privacy notice promises.
+- The page promises nothing new: the result is "a first count by computer", the refund rule and the data-report
+  disclaimer stand beside the button, and no price is crossed out.
+
+To turn it on: merge, apply migration `0026_report_see_first.sql`, deploy `report-order`, then tick the box. To turn
+it off, untick it: a form that is open at that moment says the free result is not offered and offers to pay.
+Tests: `tests/report_order_node.js` (section 13), `tests/quick_report_node.js`, `tests/db/test_report_see_first.sql`,
+`tests/location_report_see_first_e2e.js`.
+
 ## Making a report
 
 ```
@@ -230,6 +281,8 @@ and take their names and section headings from one file, `js/location_idea.js`:
   numbers to the right, the unit once in the heading. Four columns on the page, so it fits a phone.
 - The customer never reads the calculator's own names: `title()` and `group()` turn
   "tutorial/daycare" and "housing+utilities" into plain names.
+- In the PDF a headline never stands alone at the foot of a page: `sectionTable()` measures the table before it
+  draws the headline. Do not guess the height.
 - In the PDF a table stays on one page when it can fit and repeats its heading row when it cannot;
   a title never sits alone at the foot of a page; what the customer told us, how to read the
   figures, the limits and the sources come last. If the last page would hold only a few lines, the
@@ -243,9 +296,23 @@ and take their names and section headings from one file, `js/location_idea.js`:
   with Back, the main button and one line that says what is chosen so far. The bar lets go while the
   customer types, so it never covers a field or the keyboard.
 - **The customer sees their own place.** Step 4 is the map itself. The pay step, the waiting page, the saved
-  orders and, on a wide screen, the card beside the form carry a still map with the pin. Once the pin is
+  orders and, from the area step on, the card beside a wide form carry a still map with the pin. Once the pin is
   confirmed, the size step also draws the lot on such a map at its real size, as a square, and says the shape
   is a guess. The people counts of step 5 stand on the map inside the 1 km circle.
+- **A model grows with the answers** (`js/location_draw.js`): the place, the lot at its size and front, the road,
+  what stands there, what will be built, the business idea. It is a drawing of the answers and says so beside it. Only
+  what the last answer added moves into place. Its colours are in `css/location_report.css`. When the file does not
+  load, the form works without it.
+- **Type a name, or pick from the lists.** The box on step 1 (`js/location_find.js`) offers only barangays and towns
+  that are on the lists; free text never becomes the place. While the lighter report is sold it reads
+  `data/location-snapshot/find.json`, once, when somebody first uses the box. `tools/location/sure.py` writes that file
+  together with the lists, so they cannot disagree; `tests/location_form_node.js` holds them side by side.
+- **A slider, a card or a number for the size.** All three show the same size, and below them the kinds of business it
+  has room for, each by name behind a tap.
+- **"Your report so far"** holds the drawing, every answer with a way back to it, and the price: beside the form on a
+  wide screen, in a sheet behind the round button on a phone.
+- **Answers are kept on the device.** A customer who comes back is offered the step where they stopped. "Start over"
+  asks once more before it clears.
 - **A question folds to its answer.** On the place step an answered question shows only the card that
   was tapped, with Change beside it, so the next question is always in view.
 - **Ask with pictures, keep the rest folded.** Lot sizes are cards with a comparison ("a basketball
@@ -276,16 +343,21 @@ raise `?v=` in `lookInside()`.
 ## Eleven questions first, proof below
 
 The report opens with the score and **eleven plain questions**, each with one mark (Good, Careful,
-Problem, You check). Everything else is proof, folded under its finding. A tap on "See the proof"
-opens it; one button opens every section. The page, pages 1 and 2 of the PDF and the sheet
-"Eleven questions" read the same list from `js/location_brief.js`.
+Problem, You check). The page, pages 1 and 2 of the PDF and the sheet "Eleven questions" read the same list
+from `js/location_brief.js`.
 
-**The answers are drawn as one picture.** `js/location_info.js` turns each question that has a figure into a
-panel: one big figure, one drawing, one sentence. The page (`js/location_scene.js`) and page 1 of the PDF draw the
-same panels from it. A question without a figure (is it allowed there?) stays a line of text under them.
+**On the page each question is one closed line**: the question, the mark and the short answer. A tap opens its
+picture, one sentence and "See the proof". Under the questions stands the start-up calculator, and everything else
+(maps, people, shops, roads, costs, papers) waits behind one button, "See all the details". "See the proof" opens
+that button and the right section. So the page is four things: the score, the questions, the calculator, the details.
+The PDF keeps every figure.
 
-- The ranking opens the picture and what to do next closes it. The customer's own idea is shown with its
-  true place in the ranking even when it is far down.
+**The answers have pictures.** `js/location_info.js` turns each question that has a figure into a
+panel: one big figure, one drawing, one sentence. The page (`js/location_scene.js`) draws it inside the line, page 1
+of the PDF draws them all as one picture. A question without a figure (is it allowed there?) is text only.
+
+- The ranking and what to do next stand beside the questions (below them on a phone). The customer's own idea is
+  shown with its true place in the ranking even when it is far down.
 - Small counts are rows of the thing itself, a shop or a person, with the number always written
   beside them. A person can stand for 10 or 1,000 people; the panel says how many. Counts too large
   for a row are bars.
@@ -596,6 +668,96 @@ it is full (Bauan 10 of 29, Lipa 52 of 170).
 
 Tests: `location_official.py`, `location_shops_node` (the two marks), `location_sure_node` (the mark of a part).
 
+### The lighter report: every barangay where people live
+
+**The owner's words** (2026-12-28): "The goal is entire country can access buy this service." On a card the same day
+they chose "Build it, lighter at P499". Only 4,848 barangays are on the sure list, about one in four people. Everywhere
+else the free map holds too few shops to compare them, but the people, the spending, the way in, the ground, the costs
+and the plan are measured as well as anywhere.
+
+**Batangas has its own two prices (the owner, 2026-12-29: "499 for batangas only 999 for rest of the country", then
+"Lighter report, batangas 299").**
+
+| | Full report | Lighter report |
+|---|---|---|
+| Batangas | P499 (`homePriceCentavos`) | P299 (`homeLightPriceCentavos`) |
+| Rest of the country | P999 (`priceCentavos`) | P499 (`lightPriceCentavos`; on a card the owner chose "P999 only for the full report") |
+
+The Super Admin changes all four in Report orders. `atHome()` in `logic.ts` decides: the place's province is Batangas and
+the pin stands in the frame around the province, because outside the sure areas the province is the customer's own word.
+An order also carries `report_seen`: two reports can be set to one price, and a customer who was shown the other report
+gets a 409 before paying. A paid pin cannot move between Batangas and the rest of the country while its report has two
+prices. `/config` gives `home_price_centavos` and `home_light_price_centavos`; a page or a function from before this
+change works with the other, and the customer always sees the charged price first.
+
+**Two reports, two prices, one switch.** The pin decides. On a sure dot it is the full report at `priceCentavos`.
+Anywhere else, while `lighter` is on in `site_settings.locationReport` and the customer chose a barangay from the
+lists, it is the lighter report at `lightPriceCentavos` (default 49900). The switch is off until the owner turns it on
+in Brokerage > Report orders, and with it off nothing below is read and the form is as it was.
+
+- `reportFor` in `logic.ts` gives the report and the price of a pin. The function marks the order's `place` with
+  `report: "lighter"`; a customer cannot send that mark. There is no new column and no migration.
+- `/config` tells the page `lighter` and `light_price_centavos`. An order carries `price_seen`; when it is not the
+  price of the report that pin gets, the answer is 409 with `price_centavos` and `report`, and the page shows the new
+  price before anything is charged.
+- The one pin change of a paid order cannot cross from one report into the other, since the prices differ. A lighter
+  order paid before the switch was turned off keeps its pin change.
+- Outside the sure dots the function trusts the barangay the page sends: it does not hold the lists, so it does not
+  measure how far the pin stands from that barangay. The page allows 5 km (`REACH` in `js/location_report.js`). The
+  name only labels the report; every figure is counted from the pin.
+- When `sure.json` cannot be read, the price the customer saw says which report the page offered.
+
+**What is in it.** The quick report (`tools/location/quick_report.js`, `lighter`) keeps everything that does not rest
+on the shop map, and changes the answer:
+
+- No score, no best business, no gap. `verdict.groups` sorts the micro businesses into `enough`, `low` and `few` by
+  the people who live within the walk of each kind. `about.tier` is `"lighter"` and `verdict.confidence` is always
+  `"low"`. `validateReport` refuses a lighter report with a score and a full report with groups.
+- `count_sheet`: one row for every kind with enough people or nearly: the walk, the people there, what one shop
+  usually has, and what is known of the shops (`from`: `list` for a licence list, `likely` for sari-sari stores,
+  `map` or `none` for our map). The page has a box for the customer's own count, and the PDF prints the sheet.
+- Shops are shown as our map has them and compared with nothing (`loose: true` on the business). Drugstores still come
+  from the FDA's licence list and are compared as in the full report.
+- A customer's own idea is held against the people only: enough people is "worth a test, count the shops on foot",
+  too few is "not backed".
+
+**The bar for "enough people".** A region's own figures come from mapped shops, and where the map is thin those stand
+in the few busy centres: Balete town (4,700 people within 1 km, five licensed drugstores) was told "too few people" for
+36 of 37 kinds. So `sure.py` writes `data/location-snapshot/need.json`: for each kind with 100 shops or more in thinly
+mapped places of the whole country (under 175 places within 1 km), the quarter and the middle of the people around
+them (bakery 1,100 and 2,200 within 500 m). `loc.py` writes both figures into every business as `country_low` and
+`country_typical`, and every lighter report uses them in place of the region's. A sari-sari store keeps one for every
+87 people. Visitors are not counted, and a visitor town's report says so.
+
+**The calculator.** The two refund rules that only speak of the shop map ("Fewer than 25 similar places to compare
+with", "Map coverage is under half of what similar places show") no longer end the run before the way in, the ground
+and the photo are measured: `loc.py` writes them to `light`, not to `refund`. A full order on such a record is still
+handed to a person; a lighter order gets its report. The other refund rules (no road within 1.5 km, a pin in water,
+nobody on the population map) stop both.
+
+**The lists.** `sure.py` also writes `data/location-snapshot/areas/`: `index.json` (every province with its file) and
+one file a province, each barangay with the spot where most of its people live, the people within 1 km, the kinds
+with enough people and on the low side, and its report (2 full, 1 full in part, 0 lighter). December 2026: 41,776
+barangays in 85 provinces, 4,848 of them with the full report; 230 are left out because nobody is on the population
+map there or no dry point was found. The form reads the index when the switch is on and one province file when the
+province is chosen. The barangays of a town stand under "Full report" and "Lighter report".
+
+**Before paying** the pin step names the report and its price as the pin moves, the area step shows the people and the
+kinds from the list with what the lighter report leaves out, and the check before payment has one line to tick
+(`light` in `js/location_screen.js`), which travels with the order in `noted`.
+
+**Upkeep.** The monthly job makes `need.json` and `areas/` with `sure.json` (about four and a half minutes in all) and
+commits the folder. `THIN` in `loc.py`, `ENOUGH` in `sure.py` and the 175 of `js/location_shops.js` are one number.
+Change the three groups in `quick_report.js` and in `need()` of `sure.py` together, since the lists show the same
+count before paying.
+
+**Not checked on the ground.** At 14 places where the full report is not sold, 13 got a lighter report and one was
+refused (no road near). That shows the program holds together, not that a shop there would do well. The 5 km reach and
+the wording of the three groups are Claude's choices.
+
+Tests: `location_lighter_node`, `report_order_node` (9c), `location_report_lighter_e2e` (desktop and phone), and
+`location_report_e2e` for the switch off.
+
 ### Names under the wrong business, and the Claude check
 
 Asked for by the owner on 2026-12-27 ("can claude ... check the location first and improve the result"). Reading the
@@ -658,6 +820,26 @@ the PDF and the spreadsheet leave its section out.
 | `drivers` | Malls, factories, ports and the rest within 10 km | `drivers.py` |
 | `economy`, `location.volcano` | Town and region growth, prices, loans, jobs; the nearest active volcano | `economy.js`, `economy.json`, `towns.csv`, `volcanoes.csv` |
 | `businesses[].start`, `what_if` | Published startup costs with their sources; what could change at the spot | `js/location_money.js`, `draft_report.js` |
+
+**The start-up calculator** (`js/location_calc.js`, sums in `js/location_money.js`) lets the customer type every
+figure of their start: what is paid once, what is paid every month, what is sold, and the money they have, with up
+to eight lines of their own in each cost group. It answers with the money to open, how much is short, the sales
+that pay the bills, and what a month leaves. The same figures go into the PDF and the spreadsheet. It also stands
+on a page of its own, `#/location-report?step=calculator`, free and without an order, in English and Filipino.
+
+- **A shop goes up from the figures** (`js/location_shop.js`). Every cost puts one piece in the picture, the sales walk
+  in from the street (four people stand for the sales that pay the bills, eight at twice that), and the lights go on
+  exactly when the bills are paid. Rentals are drawn as a house whose windows light up. It is built piece by piece the
+  first time it is seen and for another business; after that only what a figure changed moves. The box being typed in
+  lights up its own piece. Motion is on transform and opacity only and is off when the visitor asks for less.
+- The picture and the bar with the two sums are hidden from a screen reader: the same facts stand in words beside them.
+- On a phone that bar stays at the top while the boxes pass under it, with the shop in small.
+- The first figures are examples and say so. A cost with no published figure starts at nothing, never at a guess.
+- Money borrowed is not counted as their own money to win back, because its payment is already in the bills. When
+  money is borrowed and no payment is typed, the page says that it is missing.
+- It says "worked out from the figures you see here", never what a business will earn.
+- What is typed stays on the customer's device. "Start over" asks once more.
+- Tests: `tests/location_calc_node.js`, `tests/location_calc_e2e.js`.
 
 A report with its pictures is 90 to 200 KB. The function takes up to 450 KB (`REPORT_MAX_BYTES`), and
 migration 0024 holds the same line in the table. Drawings are letters and numbers only, and the photo

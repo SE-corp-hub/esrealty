@@ -1,7 +1,7 @@
 import {
-  cleanFacts, cleanMobile, cleanNoted, cleanPlace, cleanShops, contactMatches, DEFAULT_PRICE_CENTAVOS, inPhilippines, isLinkCode, isOrderNo, isPhMobile, linkCode,
+  cleanFacts, cleanMobile, cleanNoted, cleanPlace, cleanShops, contactMatches, atHome, DEFAULT_HOME_LIGHT_PRICE_CENTAVOS, DEFAULT_HOME_PRICE_CENTAVOS, DEFAULT_LIGHT_PRICE_CENTAVOS, DEFAULT_LOOK_CAP, DEFAULT_PRICE_CENTAVOS, lookView, sameAnswers, priceFor, type Prices, reportFor, inPhilippines, isLinkCode, isOrderNo, isPhMobile, linkCode,
   looksLikeEmail, looksLikePhone, manilaLabel, maskContact, mergeShops, noticeText, numberGuard, ORDER_EXPIRES_MS, orderNoFrom,
-  NOT_COVERED, PRIVACY_NOTICE_VERSION, PRODUCT, readPaidEvent, readRefundEvent, readSession, readySlot, refundRefusal, sameOrder, sameText, sha256Hex, SHOPS_MOST, str, sureAt, validateOrder,
+  NOT_COVERED, PRIVACY_NOTICE_VERSION, PRODUCT, readPaidEvent, readRefundEvent, readSession, readySlot, slotEnds, refundRefusal, sameOrder, sameText, sha256Hex, SHOPS_MOST, str, sureAt, validateOrder,
   validateReport, verifyPaymongoSignature, wrongSpot, type SessionPay,
 } from "./logic.ts";
 
@@ -134,12 +134,18 @@ async function settings(ctx: Ctx) {
     const { data } = await ctx.admin.from("site_settings").select("value").eq("key", "locationReport").maybeSingle();
     if (data && data.value && typeof data.value === "object") v = data.value;
   } catch (_e) { /* table not there yet: defaults, switched off */ }
-  const price = Number(v.priceCentavos);
+  const price = Number(v.priceCentavos), light = Number(v.lightPriceCentavos), home = Number(v.homePriceCentavos), homeLight = Number(v.homeLightPriceCentavos);
   const cap = Number(v.dailyCap);
   const cutoff = Number(v.cutoffHour);
   return {
     enabled: v.enabled === true,
     priceCentavos: Number.isInteger(price) && price >= 2000 && price <= 10_000_000 ? price : DEFAULT_PRICE_CENTAVOS,
+    // The lighter report for the areas outside the sure list, and its price. Off unless the owner switched it on.
+    lighter: v.lighter === true,
+    lightPriceCentavos: Number.isInteger(light) && light >= 2000 && light <= 10_000_000 ? light : DEFAULT_LIGHT_PRICE_CENTAVOS,
+    // Batangas has its own two prices.
+    homePriceCentavos: Number.isInteger(home) && home >= 2000 && home <= 10_000_000 ? home : DEFAULT_HOME_PRICE_CENTAVOS,
+    homeLightPriceCentavos: Number.isInteger(homeLight) && homeLight >= 2000 && homeLight <= 10_000_000 ? homeLight : DEFAULT_HOME_LIGHT_PRICE_CENTAVOS,
     dailyCap: Number.isInteger(cap) && cap >= 0 && cap <= 200 ? cap : 5,
     cutoffHour: Number.isInteger(cutoff) && cutoff >= 6 && cutoff <= 20 ? cutoff : 14,
     sellerName: str(v.sellerName, 160),
@@ -147,6 +153,10 @@ async function settings(ctx: Ctx) {
     sellerTin: str(v.sellerTin, 40),
     // The quick report a few minutes after payment. On unless the owner switched it off.
     quick: v.quick !== false,
+    // A free first result before payment ("see first"). Off unless the owner switched it on; it needs the quick report.
+    seeFirst: v.seeFirst === true && v.quick !== false,
+    // The most free first results in one day, so they cannot hold up the reports of paying customers.
+    lookCap: Number.isInteger(Number(v.lookCap)) && Number(v.lookCap) >= 0 && Number(v.lookCap) <= 500 ? Number(v.lookCap) : DEFAULT_LOOK_CAP,
   };
 }
 
@@ -198,8 +208,8 @@ function canSend() { return { email: !!RESEND_API_KEY, sms: !!SEMAPHORE_API_KEY 
 const QUICKLY = () => AbortSignal.timeout(4000);
 
 // Email and SMS are best-effort: the link always shows on the customer's screen as well.
-async function notify(order: any, kind: "paid" | "ready" | "refunded" | "link", code: string, quick = false): Promise<{ email: boolean; sms: boolean }> {
-  const msg = noticeText(kind, order.lang, { orderNo: order.order_no, link: reportUrl(order.order_no, code), readyBy: order.ready_by && kind === "paid" ? manilaLabel(Date.parse(order.ready_by)) : undefined, quick, claim: order.refund_state === "claim" ? order.refund_link : undefined });
+async function notify(order: any, kind: "paid" | "ready" | "refunded" | "link" | "look", code: string, quick = false): Promise<{ email: boolean; sms: boolean }> {
+  const msg = noticeText(kind, order.lang, { orderNo: order.order_no, link: reportUrl(order.order_no, code), readyBy: order.ready_by && kind === "paid" ? manilaLabel(Date.parse(order.ready_by)) : undefined, quick, paid: Number(order.price_centavos) || 0, claim: order.refund_state === "claim" ? order.refund_link : undefined });
   const post = async (what: string, url: string, headers: Record<string, string>, body: unknown) => {
     try {
       const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body), signal: QUICKLY() });
@@ -209,7 +219,8 @@ async function notify(order: any, kind: "paid" | "ready" | "refunded" | "link", 
   };
   const [email, sms] = await Promise.all([
     RESEND_API_KEY && order.contact_email ? post("email", "https://api.resend.com/emails", { Authorization: "Bearer " + RESEND_API_KEY }, { from: MAIL_FROM, to: [order.contact_email], subject: msg.subject, text: msg.text }) : false,
-    SEMAPHORE_API_KEY && order.contact_phone && isPhMobile(order.contact_phone) ? post("sms", "https://api.semaphore.co/api/v4/messages", {}, { apikey: SEMAPHORE_API_KEY, number: cleanMobile(order.contact_phone), message: msg.sms, sendername: SEMAPHORE_SENDER }) : false,
+    // A text costs money and a free first result does not: it gets one only when there is no email to send to.
+    SEMAPHORE_API_KEY && order.contact_phone && isPhMobile(order.contact_phone) && !(kind === "look" && RESEND_API_KEY && order.contact_email) ? post("sms", "https://api.semaphore.co/api/v4/messages", {}, { apikey: SEMAPHORE_API_KEY, number: cleanMobile(order.contact_phone), message: msg.sms, sendername: SEMAPHORE_SENDER }) : false,
   ]);
   return { email, sms };
 }
@@ -303,7 +314,7 @@ async function paidAlready(ctx: Ctx, o: any): Promise<boolean | "gone" | null> {
   return done.taken;
 }
 
-const PUBLIC_COLUMNS = "id, order_no, link_hash, status, product, price_centavos, lat, lon, place, goal, lot, facts, shops, lang, ready_by, paid_at, created_at, checkout_at, paymongo_session_id, report, report_version, quick_report, quick_at, quick_note, quick_again, quick_asked_at, delivered_at, first_opened_at, rating, pin_changes, question, asks, refunded_at, refund_state, refund_link, contact_email, contact_phone, contact_name";
+const PUBLIC_COLUMNS = "id, order_no, link_hash, status, product, price_centavos, lat, lon, place, goal, lot, facts, shops, lang, ready_by, paid_at, created_at, checkout_at, paymongo_session_id, report, report_version, quick_report, quick_at, quick_note, quick_again, quick_asked_at, look_asked_at, look_teaser, delivered_at, first_opened_at, rating, pin_changes, question, asks, refunded_at, refund_state, refund_link, contact_email, contact_phone, contact_name";
 
 // Finds the order for a customer call. The same answer for "no such order" and "wrong code".
 async function customerOrder(ctx: Ctx, req: Request, orderNo: string): Promise<any> {
@@ -323,7 +334,8 @@ async function customerOrder(ctx: Ctx, req: Request, orderNo: string): Promise<a
     }
   }
   // An unpaid order lapses an hour after its checkout was opened. A late payment still reopens it.
-  if (data.status === "awaiting_payment" && Date.now() - Date.parse(data.checkout_at || data.created_at) > ORDER_EXPIRES_MS) {
+  // One that asked to see first has no payment page yet: it waits for the customer until the clean-up of unpaid orders.
+  if (data.status === "awaiting_payment" && !(data.look_asked_at && !data.paymongo_session_id) && Date.now() - Date.parse(data.checkout_at || data.created_at) > ORDER_EXPIRES_MS) {
     const { data: moved } = await ctx.admin.from("report_orders").update({ status: "expired" }).eq("id", data.id).eq("status", "awaiting_payment").select("id");
     if (moved && moved.length) { data.status = "expired"; await expireCheckout(data.paymongo_session_id); await event(ctx, data.id, "expired"); }
   }
@@ -333,22 +345,27 @@ async function customerOrder(ctx: Ctx, req: Request, orderNo: string): Promise<a
 // How long the order page says "your quick report is being made" before it stops promising one.
 const QUICK_WAIT_MS = 20 * 60 * 1000;
 
-function publicView(o: any, s: { priceCentavos: number; quick: boolean }) {
+function publicView(o: any, s: { quick: boolean }) {
   const waiting = o.status === "paid" || o.status === "preparing", asks: string[] = o.asks || [];
+  // Asked to see first and not paid yet: only the teaser of the count leaves the server, never the report itself.
+  const look = lookView(o, s.quick, Date.now(), QUICK_WAIT_MS);
   // The job was asked at the payment, and again after a change.
   const asked = Math.max(Date.parse(o.paid_at || "") || 0, Date.parse(o.quick_asked_at || "") || 0), soon = asked > 0 && Date.now() - asked < QUICK_WAIT_MS;
   return {
     order_no: o.order_no, status: o.status, product: o.product, price_centavos: o.price_centavos,
     lat: o.lat, lon: o.lon, place: o.place, goal: o.goal, lot: o.lot, facts: o.facts, shops: o.shops || [], lang: o.lang,
     ready_by: o.ready_by, paid_at: o.paid_at, created_at: o.created_at, refunded_at: o.refunded_at,
-    can_change_pin: (o.status === "awaiting_payment" || o.status === "paid") && o.pin_changes < 1,
-    can_add_facts: o.status === "awaiting_payment" || o.status === "paid",
+    can_change_pin: !look && (o.status === "awaiting_payment" || o.status === "paid") && o.pin_changes < 1,
+    can_add_facts: !look && (o.status === "awaiting_payment" || o.status === "paid"),
+    look,
     question_asked: !!o.question, rating: o.rating,
     report: o.status === "ready" ? o.report : null,
     report_version: o.status === "ready" ? o.report_version : 0,
     // The quick report shows only until the checked one is published.
     quick: waiting && o.quick_report ? o.quick_report : null,
     quick_coming: waiting && !o.quick_report && !o.quick_note && s.quick && soon,
+    // Promised at the payment and not made: the map holds too little here, or the job did not answer in time.
+    quick_missed: waiting && s.quick && !o.quick_report && (!!o.quick_note || !soon),
     // The shops were corrected, so the quick report is being counted again. The old one stays until then.
     quick_again: waiting && !!o.quick_report && o.quick_again === true && soon,
     quick_at: waiting && o.quick_report ? o.quick_at : null,
@@ -361,7 +378,6 @@ function publicView(o: any, s: { priceCentavos: number; quick: boolean }) {
     refund_state: o.status === "refunded" ? o.refund_state || "sent" : null,
     refund_link: o.status === "refunded" && o.refund_state === "claim" ? o.refund_link : null,
     sent_to: maskContact(o.contact_email, o.contact_phone),
-    current_price_centavos: s.priceCentavos,
     // Only with a report to show it in.
     google_key: GOOGLE_MAPS_BROWSER_KEY && (o.status === "ready" || (waiting && o.quick_report)) ? GOOGLE_MAPS_BROWSER_KEY : null,
   };
@@ -420,11 +436,19 @@ async function getConfig(ctx: Ctx) {
     enabled: s.enabled && !!PAYMONGO_SECRET_KEY && due !== null,
     paused: s.enabled && due === null,
     price_centavos: s.priceCentavos,
+    lighter: s.lighter,
+    light_price_centavos: s.lightPriceCentavos,
+    home_price_centavos: s.homePriceCentavos,
+    home_light_price_centavos: s.homeLightPriceCentavos,
     ready_by: due ? new Date(due).toISOString() : null,
+    // Until when that time holds. The page asks again after it, and says it when it is near.
+    pay_by: due ? new Date(slotEnds(Date.now(), s.cutoffHour)).toISOString() : null,
     seller: { name: s.sellerName, address: s.sellerAddress, tin: s.sellerTin },
     notice_version: PRIVACY_NOTICE_VERSION,
     methods: PAYMONGO_METHODS,
     quick: s.quick,
+    // The form may offer "See my free result" beside the pay button.
+    see_first: s.seeFirst,
     sends: canSend(),
   });
 }
@@ -432,15 +456,24 @@ async function getConfig(ctx: Ctx) {
 // The areas a report can be ordered for. The file comes from the site itself and changes every month, so it is read
 // again after an hour. When the site does not answer, the page's own check has to do: a sale is not refused for that.
 let areas: any = null, areasAt = 0;
-async function coveredPlace(lat: number, lon: number, chosen: any) {
+async function coveredPlace(lat: number, lon: number, chosen: any, s: Prices, seen?: { price?: number; report?: unknown }) {
   if (!areas || Date.now() - areasAt > 3600_000) {
     try {
       const r = await fetch(SITE_URL + "/data/location-snapshot/sure.json", { signal: QUICKLY() }), d = r.ok ? await r.json() : null;
       if (!d || !Array.isArray(d.towns) || !d.towns.length) throw new Error("status " + r.status);
       areas = d; areasAt = Date.now();
-    } catch (err) { console.error("report-order areas", (err as Error).message); if (!areas) return cleanPlace(chosen); }
+    } catch (err) {
+      console.error("report-order areas", (err as Error).message);
+      // Without the list, the page's own word says which report it offered. A page from before it sent that word is known
+      // by the price it showed, where the two reports have two prices.
+      if (!areas) {
+        const place = cleanPlace(chosen), full = priceFor("full", place, lat, lon, s), light = priceFor("lighter", place, lat, lon, s);
+        const lite = seen?.report === "lighter" || (seen?.report == null && seen?.price === light && light !== full);
+        return s.lighter && lite ? reportFor(null, chosen, s, lat, lon) : { place, tier: "full" as const, price: full };
+      }
+    }
   }
-  return sureAt(areas, lat, lon, chosen);
+  return reportFor(sureAt(areas, lat, lon, chosen), chosen, s, lat, lon);
 }
 
 async function createOrder(ctx: Ctx, req: Request) {
@@ -450,30 +483,37 @@ async function createOrder(ctx: Ctx, req: Request) {
   if (!s.enabled && !(await staff(ctx, req))) return json({ error: "Location reports are not open for orders yet" }, 403);
   const v = validateOrder(body);
   if (!v.ok) return json({ error: v.error }, 400);
-  const covered = await coveredPlace(v.order.lat, v.order.lon, v.order.place);
+  const seen = Number(body.price_seen);
+  const covered = await coveredPlace(v.order.lat, v.order.lon, v.order.place, s, { price: seen, report: body.report_seen });
   if (!covered) return json({ error: NOT_COVERED }, 400);
-  v.order.place = covered;
+  v.order.place = covered.place;
+  const price = covered.price;
   // Twenty, not five: a mobile network puts many customers behind one address.
   if (!(await allow(ctx, "order", 20))) return json({ error: "Too many orders from this connection. Please try again in an hour" }, 429);
+  // "See first": the order is saved unpaid and counted, and the customer pays after seeing the first result.
+  const look = body.look === true;
+  if (look && !s.seeFirst) return json({ error: "The free first result is not offered right now. You can still order the report", look_off: true }, 409);
   const due = await promise(ctx, s, Date.now());
   if (due === null) return json({ error: "Orders are paused for now. Please try again tomorrow" }, 503);
   if (!PAYMONGO_SECRET_KEY) return json({ error: "Online payment is not set up yet" }, 503);
-  // The page may have been open since before the price changed. Nobody pays a price they did not see.
-  const seen = Number(body.price_seen);
-  if (body.price_seen != null && seen !== s.priceCentavos) return json({ error: "The price has changed. Look at the new price, then press Pay again", price_centavos: s.priceCentavos }, 409);
+  // The page may have been open since before the price changed. Nobody pays a price they did not see, or gets another
+  // report than the one they saw (two reports can be set to one price, so the price alone would not tell).
+  if ((body.price_seen != null && seen !== price) || (body.report_seen != null && body.report_seen !== covered.tier)) return json({ error: "The price has changed. Look at the new price, then press Pay again", price_centavos: price, report: covered.tier }, 409);
 
   const key = str(req.headers.get("idempotency-key") || "", 200) || null;
-  let order: any = null;
+  let order: any = null, lookedSame = false;
   if (key) {
     const { data } = await ctx.admin.from("report_orders").select("*").eq("idempotency_key", key).maybeSingle();
     if (data) order = data;
+    // A second tap on "See my free result" with nothing changed: the count that was asked for stands.
+    lookedSame = !!(order && order.look_asked_at && sameAnswers(order, v.order));
     // The payment page did not open the first time, or the customer came back from it and changed an answer. The
     // order stays one order: it takes the new answers and today's price, and its old payment page is closed.
     if (order && (order.status === "awaiting_payment" || order.status === "expired")) {
       if ((await paidAlready(ctx, order)) === true) order.status = "paid";
       else {
         await expireCheckout(order.paymongo_session_id);
-        const { data: fresh, error } = await ctx.admin.from("report_orders").update({ ...v.order, status: "awaiting_payment", price_centavos: s.priceCentavos }).eq("id", order.id).in("status", ["awaiting_payment", "expired"]).select("*").maybeSingle();
+        const { data: fresh, error } = await ctx.admin.from("report_orders").update({ ...v.order, status: "awaiting_payment", price_centavos: price }).eq("id", order.id).in("status", ["awaiting_payment", "expired"]).select("*").maybeSingle();
         if (error) { console.error("report-order retry", error.message); throw new HttpError(500, "Could not save the order. Please try again"); }
         if (fresh) order = fresh;
       }
@@ -485,6 +525,15 @@ async function createOrder(ctx: Ctx, req: Request) {
   if (!order && body.again !== true) {
     if (await paidTwin(ctx, v.order)) return json({ error: "You already paid for this report. Your link was sent when you paid", twice: true }, 409);
   }
+  // Free first results are limited three ways, so they cannot be used to keep the job busy or to send mail to strangers:
+  // by connection, by the email or number that asks, and by a number a day for everybody together.
+  if (look && !lookedSame && (!order || order.status === "awaiting_payment")) {
+    const who = (v.order.contact_email || v.order.contact_phone || "").toLowerCase();
+    if (!(await allow(ctx, "look", 6)) || (who && !(await allow(ctx, "look-contact", 3, 86400, who)))) return json({ error: "Too many free first results asked for. You can still order the report, or try again tomorrow", look_full: true }, 429);
+    const { data: today, error: countError } = await ctx.admin.rpc("report_looks_today");
+    if (countError) { console.error("report-order look count", countError.message); throw new HttpError(500, "Could not process the request. Please try again"); }
+    if (Number(today) >= s.lookCap) return json({ error: "The free first results for today are all taken. You can still order the report, or try again tomorrow", look_full: true }, 429);
+  }
   if (!order) {
     const now = new Date().toISOString();
     for (let tries = 0; tries < 4 && !order; tries++) {
@@ -493,7 +542,7 @@ async function createOrder(ctx: Ctx, req: Request) {
       const code = await linkCode(ctx.pepper, id, orderNo);
       const { data, error } = await ctx.admin.from("report_orders").insert({
         id, order_no: orderNo, link_hash: await sha256Hex(code), status: "awaiting_payment", product: PRODUCT,
-        price_centavos: s.priceCentavos, ...v.order, consent_at: now, notice_version: PRIVACY_NOTICE_VERSION,
+        price_centavos: price, ...v.order, consent_at: now, notice_version: PRIVACY_NOTICE_VERSION,
         idempotency_key: key, checkout_at: now,
       }).select("*").maybeSingle();
       if (data) order = data;
@@ -508,6 +557,20 @@ async function createOrder(ctx: Ctx, req: Request) {
   }
   const code = await linkCode(ctx.pepper, order.id, order.order_no);
   if (order.status !== "awaiting_payment") return json({ ok: true, order_no: order.order_no, code, status: order.status, duplicated: true });
+  if (look) {
+    if (!lookedSame) {
+      // A first ask, or the answers changed since the last one: the old count was about other answers.
+      const first = !order.look_asked_at;
+      const { data: asked, error } = await ctx.admin.from("report_orders").update({ look_asked_at: new Date().toISOString(), look_teaser: null, quick_report: null, quick_at: null, quick_note: null, quick_again: false, quick_tries: 0, quick_claimed_at: null, paymongo_session_id: null })
+        .eq("id", order.id).eq("status", "awaiting_payment").select("*").maybeSingle();
+      if (error || !asked) { if (error) console.error("report-order look", error.message); throw new HttpError(500, "Could not save the order. Please try again"); }
+      order = asked;
+      await event(ctx, order.id, "look_asked", { again: !first });
+      await count(ctx, "look");
+      await Promise.all([first ? notify(order, "look", code) : false, startQuickJob()]);
+    }
+    return json({ ok: true, order_no: order.order_no, code, look: true, price_centavos: order.price_centavos }, lookedSame ? 200 : 201);
+  }
   const checkout = await createCheckout(order, code);
   await ctx.admin.from("report_orders").update({ paymongo_session_id: checkout.id, checkout_at: new Date().toISOString() }).eq("id", order.id);
   return json({ ok: true, order_no: order.order_no, code, checkout_url: checkout.url, ready_by: new Date(due).toISOString(), price_centavos: order.price_centavos }, 201);
@@ -544,10 +607,17 @@ async function saveFacts(ctx: Ctx, req: Request, orderNo: string) {
     const lat = Number(pin.lat), lon = Number(pin.lon);
     if (!inPhilippines(lat, lon)) return json({ error: "The pin must be on land in the Philippines" }, 400);
     if (o.pin_changes >= 1) return json({ error: "The pin was already changed once" }, 409);
-    const covered = await coveredPlace(lat, lon, pin.place);
+    const was = (o.place || {}).report === "lighter" ? "lighter" : "full";
+    // A paid lighter order keeps its one pin change when the lighter report has been switched off since.
+    const now = await settings(ctx), s = was === "lighter" ? { ...now, lighter: true } : now;
+    const covered = await coveredPlace(lat, lon, pin.place, s, { report: was });
     if (!covered) return json({ error: NOT_COVERED }, 400);
+    // The two reports are two products, so a pin cannot move from the area of one into the area of the other.
+    if (covered.tier !== was) return json({ error: was === "lighter" ? "The new spot is in an area that gets the full report, and your order is for the lighter one. Choose a spot nearer the first one, or ask us" : "The new spot is outside the area of the full report you paid for. Choose a spot nearer the first one, or ask us" }, 400);
+    // Nor between Batangas and the rest of the country, while those have two prices.
+    if (atHome(o.place, o.lat, o.lon) !== atHome(covered.place, lat, lon) && (was === "lighter" ? s.homeLightPriceCentavos !== s.lightPriceCentavos : s.homePriceCentavos !== s.priceCentavos)) return json({ error: "The new spot has another price. Choose a spot in the same province as the first one." }, 400);
     patch.lat = Math.round(lat * 1e6) / 1e6; patch.lon = Math.round(lon * 1e6) / 1e6;
-    patch.place = covered; patch.pin_changes = 1; patch.snapshot = null;
+    patch.place = covered.place; patch.pin_changes = 1; patch.snapshot = null;
     // What was said of the shops belongs to the old spot when the pin moved farther than a short walk.
     if (Math.hypot((lat - o.lat) * 111000, (lon - o.lon) * 108000) > 300) patch.shops = [];
   }
@@ -760,7 +830,12 @@ async function takePayment(ctx: Ctx, o: any, ev: SessionPay, live: boolean): Pro
   const due = (await promise(ctx, { dailyCap: Math.max(1, s.dailyCap), cutoffHour: s.cutoffHour }, Date.now())) ?? readySlot(Date.now(), s.cutoffHour, 1).dueMs;
   const now = new Date().toISOString();
   const { data: moved, error } = await ctx.admin.from("report_orders")
-    .update({ status: "paid", paymongo_payment_id: ev.paymentId, paymongo_session_id: ev.sessionId || o.paymongo_session_id, payment_method: ev.method || null, paid_at: now, ready_by: new Date(due).toISOString() })
+    .update({
+      status: "paid", paymongo_payment_id: ev.paymentId, paymongo_session_id: ev.sessionId || o.paymongo_session_id, payment_method: ev.method || null, paid_at: now, ready_by: new Date(due).toISOString(),
+      // Paid after a free first result: that count opens at once, and the job counts it once more as it does for every
+      // paid order (with the Claude check). One that could not be counted is tried again, and then staff hear.
+      ...(o.look_asked_at ? { quick_again: !!o.quick_report, quick_note: null, quick_tries: 0, quick_claimed_at: null, quick_asked_at: now } : {}),
+    })
     .eq("id", o.id).in("status", ["awaiting_payment", "expired"]).select("*");
   if (error) { console.error("report-order mark paid", error.message); return { taken: false, failed: true }; }
   if (!moved || !moved.length) return { taken: true, repeated: true };
@@ -797,7 +872,7 @@ async function refundEnded(ctx: Ctx, r: { refundId: string; paymentId: string; s
 
 // ---- Staff calls -------------------------------------------------------------------------------
 
-const ADMIN_LIST = "id, order_no, status, product, price_centavos, lat, lon, place, goal, lang, contact_name, contact_email, contact_phone, broker_followup, listing_id, payment_method, paid_at, ready_by, delivered_at, first_opened_at, refunded_at, refund_reason, refund_state, rating, invoice_no, report_version, question, asks, quick_at, quick_note, created_at";
+const ADMIN_LIST = "id, order_no, status, product, price_centavos, lat, lon, place, goal, lang, contact_name, contact_email, contact_phone, broker_followup, listing_id, payment_method, paid_at, ready_by, look_asked_at, delivered_at, first_opened_at, refunded_at, refund_reason, refund_state, rating, invoice_no, report_version, question, asks, quick_at, quick_note, created_at";
 
 async function adminCall(ctx: Ctx, req: Request, parts: string[]) {
   const who = await staff(ctx, req);

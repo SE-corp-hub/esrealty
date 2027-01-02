@@ -67,12 +67,13 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     await openPerson("demo-approved-1");
     q('[data-licence-check="demo-approved-1"]').click(); await wait(300);
     chk("the licence check offers the two Verified checks, unticked", !!q("#lc-id") && !!q("#lc-phone") && !q("#lc-id").checked && !q("#lc-phone").checked && /Do not keep a copy of the ID/.test(text("#lc-modal")));
-    q("#lc-no").value = "0012345"; q("#lc-name").value = "Ana M. Lopez"; q("#lc-until").value = "2027-08-31";
+    const nextYear = new Date().getFullYear() + 1; // a date in this year is written without its year
+    q("#lc-no").value = "0012345"; q("#lc-name").value = "Ana M. Lopez"; q("#lc-until").value = nextYear + "-08-31";
     const bk = q("#lc-broker"); if (bk) bk.checked = true;
     q("#lc-id").checked = true;
     q("[data-lc-save]").click(); await wait(700);
     const card = () => q(".office-item");
-    chk("one check alone does not make Verified", /Good until .*2027/.test(text("[data-licence-chip]")) && !card().querySelector("[data-verified-chip]"));
+    chk("one check alone does not make Verified", new RegExp("Good until .*" + nextYear).test(text("[data-licence-chip]")) && !card().querySelector("[data-verified-chip]"));
     q('[data-licence-check="demo-approved-1"]').click(); await wait(300);
     chk("the ID check stays ticked when the box opens again", q("#lc-id").checked === true);
     q("#lc-phone").checked = true;

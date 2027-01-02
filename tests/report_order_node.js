@@ -76,6 +76,7 @@ function fakeDb() {
       if (name === "report_notify_staff") { t.notifications.push({ title: args.p_title, body: args.p_body }); return { data: 1, error: null }; }
       if (name === "report_shops_near") return { data: t.report_shop_checks.filter((x) => Math.abs(x.lat - args.p_lat) <= 0.012 && Math.abs(x.lon - args.p_lon) <= 0.0125).map((x) => ({ id: x.id, name: x.name, state: x.state, on: x.checked_on })), error: null };
       if (name === "report_quick_again") { const o = t.report_orders.find((x) => x.id === args.p_id); o.quick_agains = (o.quick_agains || 0) + 1; if (o.quick_agains > 3) return { data: false, error: null }; o.quick_again = !!o.quick_report; o.quick_note = null; return { data: true, error: null }; }
+      if (name === "report_looks_today") return { data: t.report_orders.filter((x) => x.look_asked_at).length, error: null };
       if (name === "agent_page_lookup") return { data: null, error: null };
       return { data: null, error: { message: "unknown rpc " + name } };
     },
@@ -167,7 +168,7 @@ function goodReport(orderNo) {
       let j = null; try { j = await res.json(); } catch (_e) { /* none */ }
       return { status: res.status, body: j };
     };
-    const on = (extra) => db.tables.site_settings.push({ key: "locationReport", value: Object.assign({ enabled: true, priceCentavos: 99900, dailyCap: 5 }, extra || {}), is_public: true });
+    const on = (extra) => db.tables.site_settings.push({ key: "locationReport", value: Object.assign({ enabled: true, priceCentavos: 99900, dailyCap: 5, homePriceCentavos: (extra && extra.priceCentavos) || 99900, homeLightPriceCentavos: (extra && extra.lightPriceCentavos) || 49900 }, extra || {}), is_public: true }); // one price everywhere, so that what is not about Batangas (9d) reads the same
     return { db, net, call, on };
   }
 
@@ -214,7 +215,7 @@ function goodReport(orderNo) {
     c("an ordinary signed-in account cannot", r.status === 403);
     on();
     r = await call("GET", "/config");
-    c("config: on, with a ready-by time and the notice version", r.body.enabled === true && !!r.body.ready_by && r.body.notice_version === logic.PRIVACY_NOTICE_VERSION);
+    c("config: on, with a ready-by time and the notice version", r.body.enabled === true && !!r.body.ready_by && Date.parse(r.body.pay_by) > Date.now() && Date.parse(r.body.pay_by) < Date.now() + 864e5 && r.body.notice_version === logic.PRIVACY_NOTICE_VERSION);
     for (const [name, patch, re] of [["a pin outside the Philippines", { lat: 35.6, lon: 139.7 }, /Philippines/], ["no consent", { consent: false }, /privacy/], ["no contact", { contact: {} }, /email or a mobile/], ["a bad email", { contact: { email: "nope" } }, /email/], ["an idea check with no idea", { goal: { mode: "idea", ideas: [] } }, /idea/]]) {
       r = await call("POST", "/orders", Object.assign({}, GOOD_ORDER, patch));
       c("order refused: " + name, r.status === 400 && re.test(r.body.error), JSON.stringify(r));
@@ -405,7 +406,7 @@ function goodReport(orderNo) {
     c("quick: after twenty minutes without one the page stops promising it", r.body.quick_coming === false && r.body.status === "paid");
     order.paid_at = new Date().toISOString(); order.quick_note = "The data is too thin";
     r = await call("GET", "/orders/" + order.order_no, null, { "x-report-code": code });
-    c("quick: an order left to a person is not promised a quick report, and the reason stays inside", r.body.quick_coming === false && JSON.stringify(r.body).indexOf("too thin") === -1);
+    c("quick: an order left to a person is not promised a quick report, and the reason stays inside", r.body.quick_coming === false && r.body.quick_missed === true && JSON.stringify(r.body).indexOf("too thin") === -1);
   }
   {
     const { call, on, db, net } = setup({ GITHUB_DISPATCH_TOKEN: "github_pat_x" });
@@ -418,10 +419,12 @@ function goodReport(orderNo) {
     net.calls.length = 0;
     await call("POST", "/webhook/paymongo", ev, { "paymongo-signature": signed(ev) });
     r = await call("GET", "/orders/" + order.order_no, null, { "x-report-code": code });
-    c("quick: switched off, a payment starts no job and the page promises none", order.status === "paid" && !net.calls.some((x) => /api\.github\.com/.test(x.url)) && r.body.quick_coming === false);
+    c("quick: switched off, a payment starts no job and the page promises none", order.status === "paid" && !net.calls.some((x) => /api\.github\.com/.test(x.url)) && r.body.quick_coming === false && r.body.quick_missed === false);
     const en = logic.noticeText("paid", "en", { orderNo: "LR-ABCDEFGH", link: "https://x/#/report/a", readyBy: "6 PM, Dec 28", quick: true });
     const plain = logic.noticeText("paid", "en", { orderNo: "LR-ABCDEFGH", link: "https://x/#/report/a", readyBy: "6 PM, Dec 28" });
-    c("quick: the paid notice says a quick report comes first and when the checked one is due", /quick report appears at the link within a few minutes/.test(en.text) && /checked by a person will be ready by 6 PM, Dec 28/.test(en.sms) && !/quick/.test(plain.text) && /It will be ready by 6 PM/.test(plain.text));
+    const sum = logic.noticeText("paid", "en", { orderNo: "LR-ABCDEFGH", link: "https://x/#/report/a", readyBy: "6 PM, Dec 28", quick: true, paid: 129900 }), suma = logic.noticeText("paid", "fil", { orderNo: "LR-ABCDEFGH", link: "https://x/#/report/a", paid: 49900 });
+    c("the paid notice says what was paid, and the text message stays in plain letters", /your payment of \u20b11,299 for/.test(sum.text) && /is paid \(P1,299\)\./.test(sum.sms) && /bayad na \u20b1499 para/.test(suma.text) && /\(P499\)/.test(suma.sms) && /^[\x20-\x7e]+$/.test(sum.sms + suma.sms) && !/of undefined|\(P\)/.test(en.text + en.sms));
+    c("quick: the paid notice says a quick report comes first and when the checked one is due", /quick report usually appears at the link within a few minutes/.test(en.text) && /checked by a person will be ready by 6 PM, Dec 28/.test(en.sms) && !/quick/.test(plain.text) && /It will be ready by 6 PM/.test(plain.text));
   }
 
   /* 9. Late payment, method fallback, PayMongo down, quote, counters, notices */
@@ -493,9 +496,9 @@ function goodReport(orderNo) {
 
     r = await call("POST", "/orders", { ...GOOD_ORDER, contact: { email: "price@x.ph" }, price_seen: 49900 }, { ip: "60" });
     c("price: a customer who still sees the old price is told before paying", r.status === 409 && r.body.price_centavos === 99900 && !db.tables.report_orders.some((o) => o.contact_email === "price@x.ph"), JSON.stringify(r));
-    a = await place({}, "k-old"); a.o.status = "expired"; db.tables.site_settings[0].value.priceCentavos = 129900;
+    a = await place({}, "k-old"); a.o.status = "expired"; db.tables.site_settings[0].value.homePriceCentavos = 129900;
     r = await call("POST", "/orders", { ...GOOD_ORDER, contact: { email: "c" + n + "@x.ph" }, price_seen: 129900 }, { "idempotency-key": "k-old", ip: "61" });
-    c("price: an order that ran out opens again at today's price", r.status === 201 && !!r.body.checkout_url && a.o.price_centavos === 129900 && r.body.order_no === a.o.order_no, JSON.stringify(r)); db.tables.site_settings[0].value.priceCentavos = 99900;
+    c("price: an order that ran out opens again at today's price", r.status === 201 && !!r.body.checkout_url && a.o.price_centavos === 129900 && r.body.order_no === a.o.order_no, JSON.stringify(r)); db.tables.site_settings[0].value.homePriceCentavos = 99900;
     a = await place({}, "k-used"); await pay(a, "pay_used");
     r = await call("POST", "/orders", { ...GOOD_ORDER, lat: 13.95, contact: { email: "c" + n + "@x.ph" } }, { "idempotency-key": "k-used", ip: "62" });
     c("used: a second question after paying in another browser asks for a new key, and changes nothing", r.status === 409 && r.body.used === true && a.o.lat === GOOD_ORDER.lat, JSON.stringify(r));
@@ -564,6 +567,88 @@ function goodReport(orderNo) {
     c("a name cut in the middle of an emoji can still be stored", emo.ok && Buffer.from(emo.order.contact_name || "", "utf8").toString("utf8") === emo.order.contact_name);
   }
 
+  /* 9c. The lighter report: outside the sure areas, at its own price, behind its own switch */
+  {
+    const { call, on, db, net } = setup();
+    on({ dailyCap: 100, lighter: true, lightPriceCentavos: 49900 });
+    let n = 300, r;
+    const AURORA = { lat: 16.27725, lon: 122.12375, place: { barangay: "Barangay 4", town: "Casiguran", province: "Aurora" } }; // far from the test's sure block
+    const place = async (patch) => { n++; r = await call("POST", "/orders", { ...GOOD_ORDER, contact: { email: "l" + n + "@x.ph" }, ...patch }, { ip: String(n) }); return { res: r, o: db.tables.report_orders.find((x) => x.order_no === r.body.order_no), h: { "x-report-code": r.body.code } }; };
+    const pay = async (x) => { const ev = paidEvent(x.o.order_no, "pay_" + x.o.order_no, x.o.price_centavos); return call("POST", "/webhook/paymongo", ev, { "paymongo-signature": signed(ev) }); };
+    r = await call("GET", "/config");
+    c("lighter: the page is told that it is on sale, and its price", r.body.lighter === true && r.body.light_price_centavos === 49900 && r.body.price_centavos === 99900, JSON.stringify(r.body));
+    const lite = await place({ ...AURORA, price_seen: 49900 }), asked = net.calls.filter((x) => /\/v2\/checkout_sessions$/.test(x.url)).pop();
+    c("lighter: a spot outside the sure areas is sold the lighter report at its own price", lite.res.status === 201 && lite.o.price_centavos === 49900 && lite.res.body.price_centavos === 49900 && JSON.stringify(lite.o.place) === JSON.stringify({ ...AURORA.place, report: "lighter" }), JSON.stringify([lite.res, lite.o && lite.o.place]));
+    c("lighter: PayMongo is asked for that price, and the line names the lighter report", !!asked && JSON.stringify(asked.body).indexOf('"amount":49900') !== -1 && JSON.stringify(asked.body).indexOf('"amount":99900') === -1, asked && JSON.stringify(asked.body).slice(0, 400));
+    r = await call("POST", "/orders", { ...GOOD_ORDER, ...AURORA, contact: { email: "seen@x.ph" }, price_seen: 99900 }, { ip: "390" });
+    c("lighter: a customer who saw the full price there is shown the lighter one before paying", r.status === 409 && r.body.price_centavos === 49900 && r.body.report === "lighter" && !db.tables.report_orders.some((o) => o.contact_email === "seen@x.ph"), JSON.stringify(r));
+    r = await call("POST", "/orders", { ...GOOD_ORDER, contact: { email: "seen2@x.ph" }, price_seen: 49900 }, { ip: "391" });
+    c("lighter: and one who saw the lighter price at a sure spot is shown the full one", r.status === 409 && r.body.price_centavos === 99900 && r.body.report === "full", JSON.stringify(r));
+    r = await call("POST", "/orders", { ...GOOD_ORDER, lat: AURORA.lat, lon: AURORA.lon, place: { town: "Casiguran", province: "Aurora" }, contact: { email: "nob@x.ph" } }, { ip: "392" });
+    c("lighter: without a barangay from the list no report is sold there", r.status === 400 && /do not cover this spot/.test(r.body.error), JSON.stringify(r));
+    const full = await place({ place: { ...GOOD_ORDER.place, report: "lighter" }, price_seen: 99900 });
+    c("lighter: a sure spot gets the full report at the full price, whatever the browser says of it", full.res.status === 201 && full.o.price_centavos === 99900 && full.o.place.report === undefined && full.o.place.barangay === "Durungao", JSON.stringify([full.res, full.o && full.o.place]));
+    await pay(lite); await pay(full);
+    c("lighter: each is paid at its own price", lite.o.status === "paid" && full.o.status === "paid", lite.o.status + " " + full.o.status);
+    r = await call("POST", "/orders/" + lite.o.order_no + "/facts", { pin: { lat: GOOD_ORDER.lat, lon: GOOD_ORDER.lon, place: GOOD_ORDER.place } }, lite.h);
+    c("lighter: its pin cannot move into a sure area, which is the full report", r.status === 400 && /full report, and your order is for the lighter one/.test(r.body.error) && lite.o.lat === AURORA.lat && lite.o.pin_changes === 0, JSON.stringify(r));
+    r = await call("POST", "/orders/" + full.o.order_no + "/facts", { pin: AURORA }, full.h);
+    c("lighter: and the pin of a full report cannot move out of the sure areas", r.status === 400 && /outside the area of the full report you paid for/.test(r.body.error) && full.o.lat === GOOD_ORDER.lat && full.o.pin_changes === 0, JSON.stringify(r));
+    // The owner switches the lighter report off again.
+    db.tables.site_settings[0].value.lighter = false;
+    r = await call("GET", "/config");
+    const closed = await call("POST", "/orders", { ...GOOD_ORDER, ...AURORA, contact: { email: "late@x.ph" }, price_seen: 49900 }, { ip: "393" });
+    c("lighter: switched off, the page is told so and the spot is not sold", r.body.lighter === false && closed.status === 400 && /do not cover this spot/.test(closed.body.error), JSON.stringify([r.body.lighter, closed]));
+    r = await call("POST", "/orders/" + lite.o.order_no + "/facts", { pin: { lat: 16.29, lon: 122.13, place: { barangay: "Barangay 5", town: "Casiguran", province: "Aurora", report: "full" } } }, lite.h);
+    c("lighter: an order paid before keeps its one pin change, and stays a lighter report", r.status === 200 && lite.o.lat === 16.29 && lite.o.pin_changes === 1 && JSON.stringify(lite.o.place) === JSON.stringify({ barangay: "Barangay 5", town: "Casiguran", province: "Aurora", report: "lighter" }) && lite.o.price_centavos === 49900, JSON.stringify([r, lite.o.place]));
+    // The list of sure areas cannot be read: the price the customer saw says which report the page offered.
+    const down = setup(); down.on({ lighter: true, lightPriceCentavos: 49900 }); down.net.areas = null;
+    r = await down.call("POST", "/orders", { ...GOOD_ORDER, ...AURORA, price_seen: 49900 });
+    const a = down.db.tables.report_orders[0];
+    r = await down.call("POST", "/orders", { ...GOOD_ORDER, ...AURORA, contact: { email: "b@x.ph" }, price_seen: 99900 }, { ip: "7" });
+    const b = down.db.tables.report_orders[1];
+    c("lighter: when the list of sure areas cannot be read, the price the customer saw decides", !!a && a.price_centavos === 49900 && a.place.report === "lighter" && !!b && b.price_centavos === 99900 && b.place.report === undefined, JSON.stringify([a && a.place, b && b.place]));
+    const same = setup(); same.on({ lighter: true, lightPriceCentavos: 99900 }); same.net.areas = null;
+    await same.call("POST", "/orders", { ...GOOD_ORDER, ...AURORA, price_seen: 99900 });
+    c("lighter: with one price for both, an unreadable list sells the full report as before", same.db.tables.report_orders[0].place.report === undefined && same.db.tables.report_orders[0].price_centavos === 99900);
+    const offS = setup(); offS.on();
+    r = await offS.call("GET", "/config");
+    c("lighter: it is off until the owner turns it on", r.body.lighter === false && r.body.light_price_centavos === 49900 && (await offS.call("POST", "/orders", { ...GOOD_ORDER, ...AURORA, price_seen: 49900 })).status === 400, JSON.stringify(r.body));
+  }
+
+  /* 9d. Batangas has its own two prices (the owner, 2026-12-29) */
+  {
+    const { call, on, db } = setup();
+    on({ dailyCap: 100, lighter: true, homePriceCentavos: undefined, homeLightPriceCentavos: undefined }); // the settings row says nothing of them: 499 and 299
+    let n = 500, r;
+    const AURORA = { lat: 16.27725, lon: 122.12375, place: { barangay: "Barangay 4", town: "Casiguran", province: "Aurora" } }, NASUGBU = { lat: 14.07, lon: 120.63, place: { barangay: "Wawa", town: "Nasugbu", province: "Batangas" } }; // outside the test's sure block
+    const place = async (patch) => { n++; r = await call("POST", "/orders", { ...GOOD_ORDER, contact: { email: "h" + n + "@x.ph" }, ...patch }, { ip: String(n) }); return { res: r, o: db.tables.report_orders.find((x) => x.order_no === r.body.order_no), h: { "x-report-code": r.body.code } }; };
+    r = await call("GET", "/config");
+    c("Batangas: the page is told its two prices beside the others", r.body.home_price_centavos === 49900 && r.body.home_light_price_centavos === 29900 && r.body.price_centavos === 99900 && r.body.light_price_centavos === 49900, JSON.stringify(r.body));
+    const full = await place({ price_seen: 49900, report_seen: "full" }), lite = await place({ ...NASUGBU, price_seen: 29900, report_seen: "lighter" });
+    c("Batangas: the full report costs 499 there", full.res.status === 201 && full.o.price_centavos === 49900 && full.o.place.report === undefined, JSON.stringify(full.res));
+    c("Batangas: and the lighter one 299", lite.res.status === 201 && lite.o.price_centavos === 29900 && lite.o.place.report === "lighter", JSON.stringify(lite.res));
+    db.tables.site_settings[0].value.homeLightPriceCentavos = 49900;
+    const wrong = await place({ ...NASUGBU, price_seen: 49900, report_seen: "full" });
+    c("Batangas: with one price for both, a customer who was shown the other report is told before paying", wrong.res.status === 409 && wrong.res.body.report === "lighter" && wrong.res.body.price_centavos === 49900 && !wrong.o, JSON.stringify(wrong.res));
+    db.tables.site_settings[0].value.homeLightPriceCentavos = 29900;
+    const lie = await place({ ...AURORA, place: { ...NASUGBU.place }, price_seen: 29900, report_seen: "lighter" });
+    c("Batangas: its price is not given to a pin far away that only says Batangas", lie.res.status === 409 && lie.res.body.price_centavos === 49900 && !lie.o, JSON.stringify(lie.res));
+    for (const x of [full, lite]) { x.o.status = "paid"; x.o.paid_at = new Date().toISOString(); }
+    r = await call("POST", "/orders/" + lite.o.order_no + "/facts", { pin: AURORA }, lite.h);
+    c("Batangas: an order paid at its price cannot move its pin to where the report costs more", r.status === 400 && /another price/.test(r.body.error) && lite.o.lat === NASUGBU.lat && lite.o.pin_changes === 0, JSON.stringify(r));
+    r = await call("POST", "/orders/" + lite.o.order_no + "/facts", { pin: { lat: 14.075, lon: 120.635, place: NASUGBU.place } }, lite.h);
+    c("Batangas: a move inside the province is free", r.status === 200 && lite.o.lat === 14.075, JSON.stringify(r));
+    const S = { lighter: true, priceCentavos: 99900, lightPriceCentavos: 49900, homePriceCentavos: 49900, homeLightPriceCentavos: 29900 }, cebu = { barangay: "Lahug", town: "Cebu City", province: "Cebu" };
+    c("the rest of the country pays the full price for the full report", logic.reportFor(cebu, null, S, 10.33, 123.9).price === 99900 && logic.reportFor(null, cebu, S, 10.33, 123.9).price === 49900);
+    const frame = JSON.parse(FS.readFileSync(PATH.join(__dirname, "../data/location-snapshot/areas/batangas.json"), "utf8")).towns.flatMap((t) => t[1]);
+    c("every barangay of Batangas, and a pin 5 km around it, stands in the frame that gets its price", frame.length > 1000 && frame.every((b) => [[.045, 0], [-.045, 0], [0, .047], [0, -.047]].every(([y, x]) => logic.atHome({ province: "Batangas" }, b[1] + y, b[2] + x))));
+    const down = setup(); down.on({ lighter: true, homePriceCentavos: 49900, homeLightPriceCentavos: 49900 }); down.net.areas = null;
+    await down.call("POST", "/orders", { ...GOOD_ORDER, ...NASUGBU, price_seen: 49900, report_seen: "lighter" });
+    c("Batangas: when the list of sure areas cannot be read, the report the customer was shown decides", down.db.tables.report_orders[0].place.report === "lighter" && down.db.tables.report_orders[0].price_centavos === 49900);
+  }
+
+
   /* 10. Without keys */
   {
     const { call, on } = setup({ PAYMONGO_SECRET_KEY: "", PAYMONGO_WEBHOOK_SECRET: "" });
@@ -584,6 +669,7 @@ function goodReport(orderNo) {
     c("paid before 2 PM: ready by 6 PM the same day", s1.dueMs === manila(2026, 12, 28, 18));
     c("paid after 2 PM: ready by 12 noon the next day", s2.dueMs === manila(2026, 12, 29, 12));
     c("a full day moves the promise to the next day", s3.dueMs === manila(2026, 12, 29, 18));
+    c("the promise says until when it holds: the cut-off, and after it midnight", logic.slotEnds(manila(2026, 12, 28, 9)) === manila(2026, 12, 28, 14) && logic.slotEnds(manila(2026, 12, 28, 14)) === manila(2026, 12, 28, 24) && logic.slotEnds(manila(2026, 12, 31, 23)) === manila(2027, 1, 1, 0));
     const body = '{"a":1}', t = String(Math.floor(Date.now() / 1000));
     const good = await logic.verifyPaymongoSignature(signed(body, { t, live: true }), body, WEBHOOK_SECRET, Number(t));
     const tampered = await logic.verifyPaymongoSignature(signed(body, { t }), body + " ", WEBHOOK_SECRET, Number(t));
@@ -595,6 +681,79 @@ function goodReport(orderNo) {
     c("contact match ignores +63 / 0 and letter case", logic.contactMatches({ contact_phone: "0917 123 4567" }, "+63 917 123 4567") && logic.contactMatches({ contact_email: "a@x.ph" }, "A@X.PH") && !logic.contactMatches({ contact_phone: "0917 123 4567" }, "0917 123 4568"));
     const no = logic.orderNoFrom(new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7]));
     c("order numbers look like LR-XXXXXXXX with no 0, O, 1 or I", logic.isOrderNo(no) && !/[01OI]/.test(no.slice(3)));
+  }
+
+  /* 13. "See first": a free first result before payment */
+  {
+    const TEASER = { v: 1, tier: "full", mode: "best", idea: "", score: 62, people_1km: 1500, groups: null, lead: "Possible here, with care", counts: { good: 5, careful: 4, problem: 0, check: 2 }, open: [{ id: "access", q: "Can customers get there?", level: "good", a: "Yes, by the main road." }], locked: [{ id: "room", q: "Is there room for one more?" }], ranked: 6, made_on: "2026-12-30" };
+    const { call, on, db, net } = setup({ RESEND_API_KEY: "re_x", SEMAPHORE_API_KEY: "sem_x", GITHUB_DISPATCH_TOKEN: "github_pat_x" });
+    on({ seeFirst: true });
+    const cfg = await call("GET", "/config");
+    c("see first: the public settings say it is offered", cfg.body.see_first === true && cfg.body.quick === true);
+    const sent = () => net.calls.filter((x) => /resend\.com|semaphore/.test(x.url)), jobs = () => net.calls.filter((x) => /dispatches$/.test(x.url)).length, pays = () => net.calls.filter((x) => /\/v2\/checkout_sessions$/.test(x.url)).length;
+    const made = await call("POST", "/orders", { ...GOOD_ORDER, look: true, contact: { email: "ana@x.ph", phone: "0917 123 4567" } }, { "idempotency-key": "look-1" }), row = db.tables.report_orders[0];
+    c("see first: the order is saved unpaid, with no payment page", made.status === 201 && made.body.look === true && !made.body.checkout_url && row.status === "awaiting_payment" && !!row.look_asked_at && !row.paymongo_session_id && pays() === 0, JSON.stringify(made.body));
+    c("see first: the job is started and the link goes by email only, not by a paid text", jobs() === 1 && sent().length === 1 && /resend/.test(sent()[0].url) && /free first result/i.test(sent()[0].body.subject) && sent()[0].body.text.includes("You paid nothing"), JSON.stringify(sent().map((x) => x.url)));
+    const key = { "x-report-code": made.body.code }, see = async () => (await call("GET", "/orders/" + made.body.order_no, null, key)).body;
+    let v = await see();
+    c("see first: while it is counted the page is told so, and gets no report", v.look && v.look.state === "coming" && v.look.teaser === null && v.quick === null && v.report === null && v.can_add_facts === false, JSON.stringify(v.look));
+    const again = await call("POST", "/orders", { ...GOOD_ORDER, look: true, contact: { email: "ana@x.ph", phone: "0917 123 4567" } }, { "idempotency-key": "look-1" });
+    c("see first: a second tap changes nothing and sends nothing", again.status === 200 && again.body.order_no === made.body.order_no && db.tables.report_orders.length === 1 && jobs() === 1 && sent().length === 1);
+    // The job saved the whole report and its teaser.
+    Object.assign(row, { quick_report: goodReport(row.order_no), quick_at: new Date().toISOString(), look_teaser: TEASER, quick_tries: 1, quick_claimed_at: new Date().toISOString() });
+    v = await see();
+    const text = JSON.stringify(v);
+    c("see first: before payment only the teaser leaves the server, never the report", v.look.state === "ready" && v.look.teaser.score === 62 && v.quick === null && v.report === null && !text.includes("best-backed business") && !text.includes("The nearest one is 2.9 km away") && v.google_key == null, text.slice(0, 300));
+    row.checkout_at = new Date(Date.now() - 3 * 3600000).toISOString(); row.created_at = row.checkout_at;
+    c("see first: it does not lapse after an hour, because no payment page was opened", (await see()).status === "awaiting_payment");
+    // Another answer: the old count was about other answers, so it is taken away and counted again. No second mail.
+    const changed = await call("POST", "/orders", { ...GOOD_ORDER, look: true, lot: { area: "900" }, contact: { email: "ana@x.ph", phone: "0917 123 4567" } }, { "idempotency-key": "look-1" });
+    c("see first: a changed answer is counted again on the same order", changed.status === 201 && db.tables.report_orders.length === 1 && row.quick_report === null && row.look_teaser === null && row.quick_tries === 0 && jobs() === 2 && sent().length === 1, JSON.stringify([changed.status, row.quick_tries, jobs(), sent().length]));
+    Object.assign(row, { quick_report: goodReport(row.order_no), quick_at: new Date().toISOString(), look_teaser: TEASER, quick_tries: 1, quick_claimed_at: new Date().toISOString(), quick_note: null });
+    // Paying: the same order gets its payment page, and the payment opens the count at once.
+    const pay = await call("POST", "/orders/" + made.body.order_no + "/pay", {}, key);
+    c("see first: paying opens a payment page for the same order, at the price that was shown", pay.status === 200 && /checkout\.paymongo\.com/.test(pay.body.checkout_url) && net.calls.filter((x) => /\/v2\/checkout_sessions$/.test(x.url)).pop().body.data.attributes.line_items[0].amount === row.price_centavos);
+    const ev = paidEvent(made.body.order_no, "pay_look", row.price_centavos), hook = await call("POST", "/webhook/paymongo", ev, { "paymongo-signature": signed(ev) });
+    v = await see();
+    c("see first: once paid the whole count shows at once and is counted once more", hook.status === 200 && v.status === "paid" && v.look === null && !!v.quick && v.quick.verdict.score === 62 && row.quick_again === true && row.quick_tries === 0 && row.quick_claimed_at === null && v.quick_again === true, JSON.stringify([hook.status, v.status, row.quick_again]));
+    const queue = await call("GET", "/admin/orders", null, { Authorization: "Bearer aaa.staff.zzz" });
+    c("see first: staff see who asked for one, and the counter knows it", !!queue.body.orders[0].look_asked_at && queue.body.funnel.some((f) => f.step === "look" && f.n === 2), JSON.stringify(queue.body.funnel));
+
+    // One that could not be counted: said plainly, and still for sale. Paying asks the job once more.
+    const thin = await call("POST", "/orders", { ...GOOD_ORDER, look: true, lat: 13.8262, contact: { phone: "0918 555 0000" } }, { "idempotency-key": "look-2", ip: "31" }), thinRow = db.tables.report_orders.find((x) => x.order_no === thin.body.order_no);
+    c("see first: with no email the link goes by text", thin.status === 201 && sent().length === 4 && /semaphore/.test(sent()[3].url) && /free first result/i.test(sent()[3].body.message), JSON.stringify(sent().map((x) => x.url)));
+    thinRow.quick_note = "The data is too thin for an automatic report"; thinRow.quick_tries = 1;
+    const none = (await call("GET", "/orders/" + thin.body.order_no, null, { "x-report-code": thin.body.code })).body;
+    c("see first: a spot that cannot be counted is said so", none.look.state === "none" && none.quick_missed === false);
+    const ev2 = paidEvent(thin.body.order_no, "pay_thin", thinRow.price_centavos); await call("POST", "/webhook/paymongo", ev2, { "paymongo-signature": signed(ev2) });
+    c("see first: paying for it asks the job again, so staff hear if it fails as a paid one", thinRow.status === "paid" && thinRow.quick_note === null && thinRow.quick_tries === 0 && thinRow.quick_again === false);
+
+    // The limits: the switch, the connection, the person, and everybody together.
+    const off = setup(); off.on();
+    const refused = await off.call("POST", "/orders", { ...GOOD_ORDER, look: true });
+    c("see first: refused while the owner has it switched off, and nothing is saved", refused.status === 409 && refused.body.look_off === true && off.db.tables.report_orders.length === 0 && (await off.call("GET", "/config")).body.see_first === false);
+    const noQuick = setup(); noQuick.on({ seeFirst: true, quick: false });
+    c("see first: needs the quick report", (await noQuick.call("GET", "/config")).body.see_first === false && (await noQuick.call("POST", "/orders", { ...GOOD_ORDER, look: true })).status === 409);
+    const many = setup(); many.on({ seeFirst: true });
+    const codes = [];
+    for (let i = 0; i < 4; i++) codes.push((await many.call("POST", "/orders", { ...GOOD_ORDER, look: true, lat: 13.826 + i * 0.002 }, { ip: String(40 + i) })).status);
+    c("see first: one email or number gets three in a day", codes.join() === "201,201,201,429" && many.db.tables.report_orders.length === 3, codes.join());
+    const flood = setup(); flood.on({ seeFirst: true });
+    const fl = [];
+    for (let i = 0; i < 7; i++) fl.push((await flood.call("POST", "/orders", { ...GOOD_ORDER, look: true, lat: 13.826 + i * 0.002, contact: { email: "p" + i + "@x.ph" } }, { ip: "50" })).status);
+    c("see first: one connection gets six in an hour", fl.join() === "201,201,201,201,201,201,429", fl.join());
+    const capped = setup(); capped.on({ seeFirst: true, lookCap: 2 });
+    const cp = [];
+    for (let i = 0; i < 3; i++) cp.push((await capped.call("POST", "/orders", { ...GOOD_ORDER, look: true, lat: 13.826 + i * 0.002, contact: { email: "q" + i + "@x.ph" } }, { ip: String(60 + i) })));
+    c("see first: the daily limit holds for everybody, and paying is still open", cp.map((x) => x.status).join() === "201,201,429" && cp[2].body.look_full === true && (await capped.call("POST", "/orders", { ...GOOD_ORDER, lat: 13.83, contact: { email: "q9@x.ph" } }, { ip: "69" })).status === 201, cp.map((x) => x.status).join());
+
+    c("see first: the same answers are the same whatever order their keys come in", logic.sameAnswers({ lat: 13.826, lon: 121.003, goal: { mode: "idea", ideas: ["a"] }, lot: { area: "300", road: "Main road" } }, { lat: "13.826", lon: 121.003, goal: { ideas: ["a"], mode: "idea" }, lot: { road: "Main road", area: "300", sqm: null } }) && !logic.sameAnswers({ lat: 13.826, lon: 121.003, goal: {}, lot: { area: "300" } }, { lat: 13.826, lon: 121.003, goal: {}, lot: { area: "900" } }));
+    const lv = (o) => logic.lookView(o, true, Date.parse("2026-12-30T10:00:00Z"), 20 * 60000);
+    c("see first: where the count stands, in four words", lv({ status: "paid", look_asked_at: "2026-12-30T09:59:00Z" }) === null && lv({ status: "awaiting_payment" }) === null && lv({ status: "awaiting_payment", look_asked_at: "2026-12-30T09:59:00Z" }).state === "coming" && lv({ status: "expired", look_asked_at: "2026-12-30T09:00:00Z" }).state === "late" && lv({ status: "awaiting_payment", look_asked_at: "2026-12-28T09:00:00Z" }).state === "none" && lv({ status: "awaiting_payment", look_asked_at: "2026-12-30T09:59:00Z", look_teaser: {} }).state === "ready" && logic.lookView({ status: "awaiting_payment", look_asked_at: "2026-12-30T09:59:00Z" }, false, Date.parse("2026-12-30T10:00:00Z"), 1200000).state === "none");
+    const fil = logic.noticeText("look", "fil", { orderNo: "LR-AAAA2222", link: "https://site.test/x" }), en = logic.noticeText("look", "en", { orderNo: "LR-AAAA2222", link: "https://site.test/x" });
+    c("see first: its notice says it is free and unchecked, in both languages, and the text is one short message", /libreng unang resulta/i.test(fil.subject) && fil.text.includes("Wala kang binayaran") && en.text.includes("not yet checked by a person") && en.sms.length <= 160 && fil.sms.length <= 160 && !/[^\x00-\x7f]/.test(en.sms + fil.sms), en.sms.length + " " + fil.sms.length);
+    const m26 = L("supabase/migrations/0026_report_see_first.sql");
+    c("migration 0026 keeps the new functions for the service key only", ["report_quick_skip(uuid, text)", "report_quick_waiting()", "report_quick_claim(integer)", "report_quick_save(uuid, jsonb, jsonb)", "report_looks_today()"].every((f) => m26.includes("revoke all on function public." + f + " from public, anon, authenticated")));
   }
 
   /* 12. Wiring */

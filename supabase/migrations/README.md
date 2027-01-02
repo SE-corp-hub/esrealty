@@ -93,6 +93,10 @@ and the empty table `"es realty"` dropped) follows `0022`. No function deploy de
 shared-deals list, a Super Admin may share a listing, the buyer's email on a pre-selling unit, and
 buyers' names on units for Super Admins and the buyer only; everyone else reads
 `presell_unit_board()`) follows `0024`. Apply it **after** the app version with sw.js v105 is live.
+`0026_report_see_first.sql` (paid location report, a free first result before payment, 2027-01-02:
+`look_asked_at` and `look_teaser` on `report_orders`, the quick report job's claim and save for an unpaid order,
+`report_looks_today()` for the daily limit) was applied after `0034` and depends on `0024` only. Apply it, **then**
+deploy `report-order`. The free first result stays off until its box is ticked in Report orders.
 `0027_commissions.sql` (one shared record of commissions, 2026-12-30: approvals, payments and the usual
 shares in `commission_payouts` and `commission_shares`, changed only through `commission_move()` and
 `commission_shares_save()`; what people had saved privately is copied over) follows `0025` and does not
