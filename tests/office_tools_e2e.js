@@ -90,9 +90,9 @@ function fits(where) {
     await page("appraisal"); fits("Appraisal");
 
     /* ---- Office ---- */
-    await area("people");
+    await area("brokers");
     const pages = qa(".office-page").map(b => b.getAttribute("data-office-go"));
-    check("Office has its eight pages", pages.join() === "people,sharing,notice,permits,results,website,log,account", pages.join());
+    check("Office has its nine pages", pages.join() === "brokers,people,sharing,notice,permits,results,website,log,account", pages.join());
     for (const id of pages) {
       await page(id); await wait(300);
       const parts = qa(".office-part").map(b => b.getAttribute("data-office-go"));

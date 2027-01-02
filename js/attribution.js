@@ -170,24 +170,32 @@
     return arr;
   }
 
-  // Best live ad for a lead: exact adId match wins, else a live ad on the
-  // lead's listing. Returns null when nothing applies.
-  function attributedAd(lead, ads) {
-    ads = ads || [];
-    lead = lead || {};
-    if (lead.adId) {
-      var exact = null;
-      for (var i = 0; i < ads.length; i++) {
-        if (ads[i].id === lead.adId && ads[i].status !== "draft") { exact = ads[i]; break; }
-      }
-      if (exact) return exact;
-    }
-    if (lead.listingId) {
-      for (var j = 0; j < ads.length; j++) {
-        if (ads[j].listingId === lead.listingId && ads[j].status !== "draft") return ads[j];
-      }
-    }
-    return null;
+  // The ad a lead came from: a posted ad for the same listing, on the channel that was chosen as the
+  // lead's source, and only when exactly one ad fits. Anything less is a guess and credits no ad.
+  // (Ads were credited with every lead of their listing, wherever the customer came from.)
+  var AD_SOURCES = { fb: ["facebook", "fb-marketplace"] };
+  function adForLead(lead, ads) {
+    if (!lead || !lead.listingId) return null;
+    var fits = (ads || []).filter(function (a) {
+      return a && a.status !== "draft" && a.listingId === lead.listingId && (AD_SOURCES[a.channel] || [a.channel]).indexOf(lead.source) >= 0;
+    });
+    return fits.length === 1 ? fits[0] : null;
+  }
+
+  // Until 2026-12-31 the website saved every service request as "Shophouse consultation", with what
+  // the person picked only in the notes. Such a lead gets the name of the service they picked.
+  var PICKED = {
+    "Just want to know my property value": "Property value question", "I want to sell soon": "Selling a property",
+    "I am preparing to sell in the future": "Pre-selling support", "I am looking to buy": "Buying a property",
+    "Renting out my property": "Renting out a property", "Talk to a licensed broker": "Talk to a licensed broker",
+    "Property management": "Property management", "Title or documentation help": "Title and documents", "Financing options": "Financing help"
+  };
+  function nameService(lead) {
+    if (!lead || lead.propertyInterest !== "Shophouse consultation") return lead;
+    var service = PICKED[String(lead.notes || "").split("\n")[0].trim()];
+    lead.propertyInterest = service || "Consultation request";
+    if (service && !lead.serviceRequested) lead.serviceRequested = service;
+    return lead;
   }
 
   /* ---- Duplicate leads (roadmap F2) ----
@@ -362,7 +370,8 @@
     isReservation: isReservation,
     adRoi: adRoi,
     sourceFunnel: sourceFunnel,
-    attributedAd: attributedAd,
+    adForLead: adForLead,
+    nameService: nameService,
     guideAccuracy: guideAccuracy
   };
 });

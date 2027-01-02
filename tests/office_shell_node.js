@@ -35,7 +35,7 @@ const mayFor = role => part => { const can = c => CAPS[role].includes("*") || CA
 const pagesOf = role => O.menuFor(mayFor(role)).map(a => a.id + ": " + a.pages.map(p => p.id).join(" "));
 same("Super Admin sees everything", O.menuFor(mayFor("super-admin")).flatMap(a => a.pages.map(p => p.id)), ids);
 same("agent menu", pagesOf("agent"), ["today: today", "clients: leads calendar inquiries", "properties: listings presell ads", "money: sales", "tools: loan", "office: website account"]);
-same("broker menu", pagesOf("broker"), ["today: today", "clients: leads calendar inquiries report-orders", "properties: listings presell rentals developers ads", "money: sales commission cobroke", "tools: value-guide appraisal market loan", "office: permits results website account"]);
+same("broker menu", pagesOf("broker"), ["today: today", "clients: leads calendar inquiries report-orders", "properties: listings presell rentals bookings developers ads", "money: sales commission cobroke", "tools: value-guide appraisal market loan", "office: team permits results website account"]);
 const agentSite = O.pageById(O.menuFor(mayFor("agent")), "website");
 check("an agent's only website page is called My page", agentSite.label === "My page");
 check("the Super Admin has no page of their own to edit", !O.pageById(O.menuFor(mayFor("super-admin")), "website").parts.some(p => p.view === "website") && /part\.view !== "website" \|\| roleIs\("broker"\) \|\| roleIs\("agent"\)/.test(app));

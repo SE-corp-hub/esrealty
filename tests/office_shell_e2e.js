@@ -13,7 +13,7 @@ const phone = window.innerWidth <= 760;
 const errors = [];
 window.addEventListener("error", e => { if (e && e.error) errors.push(String(e.error.stack || e.message).slice(0, 300)); });
 const role = async r => { const s = q("#user-role-select"); s.value = r; s.dispatchEvent(new Event("change", { bubbles: true })); await wait(400); };
-const AREA = { "report-orders": "leads", log: "people", commission: "sales", cobroke: "sales", website: "people" };
+const AREA = { "report-orders": "leads", log: "brokers", people: "brokers", commission: "sales", cobroke: "sales", website: "brokers" };
 const go = async id => { const area = AREA[id.split(":")[0]]; if (area && !q('.office-page[data-office-go="' + id.split(":")[0] + '"]')) { q('#office-nav [data-office-go="' + area + '"]').click(); await wait(250); } if (id.includes(":")) { const p = q('.office-page[data-office-go="' + id.split(":")[0] + '"]'); if (p) { p.click(); await wait(250); } } const b = qa('[data-office-go="' + id + '"]').find(seen) || q('[data-office-go="' + id + '"]'); if (b) b.click(); await wait(250); return !!b; };
 const h1 = () => { const h = qa("#content h1").find(seen); return h ? h.textContent.trim() : ""; };
 
@@ -46,8 +46,8 @@ const h1 = () => { const h = qa("#content h1").find(seen); return h ? h.textCont
 
     /* ---- Today ---- */
     check("Today opens first, with the date and a count", h1() === "Today" && /thing/.test(q(".office-hero p").textContent), q(".office-hero p").textContent);
-    const rows = qa(".office-task");
-    check("the first thing to do is on the first screen", rows.length > 0 && rows[0].getBoundingClientRect().bottom < window.innerHeight, rows.length && rows[0].getBoundingClientRect().bottom);
+    const rows = qa(".office-task"), first = q(".deck-next");
+    check("the first thing to do is on the first screen", rows.length > 0 && first && first.getBoundingClientRect().bottom < window.innerHeight && first.querySelector("b").textContent === rows[0].querySelector("b").textContent, first && first.getBoundingClientRect().bottom);
     const order = qa(".office-group[data-level]").map(g => g.dataset.level).join();
     check("late, then today, then coming up", ["late,today,soon", "late,today", "today,soon"].includes(order), order);
     const waiting = qa('.office-group[data-level="late"] .office-task, .office-group[data-level="today"] .office-task').length;
@@ -92,7 +92,7 @@ const h1 = () => { const h = qa("#content h1").find(seen); return h ? h.textCont
     check("Change log is a page of its own", h1() === "Change log" && !seen(q(".users-directory")), h1());
     await go("commission"); await go("cobroke"); history.back(); await wait(600);
     check("Back steps between two pages of one old screen", h1() === "Commission", h1());
-    await go("website:1");
+    await go("website:2");
     check("the site's contact details have a page", !!q("#edit-site-contact") && seen(q("#edit-site-contact")));
     q("#edit-site-contact").click(); await wait(300);
     check("and can be edited there", !!q("#site-contact-modal"));

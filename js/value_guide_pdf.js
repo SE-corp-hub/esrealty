@@ -719,6 +719,7 @@
         !r.factors && rm ? ["Applied land net", fmtNum(rm.net * 100, 2) + "%  (additive)"] : null,
         ["Effective land rate", fmtMoney(r.landPerSqm) + "/sqm"],
         ["Lot area", fmtArea(r.area)],
+        r.placeCalibration ? ["Check against prices nearby", "x " + fmtNum(r.placeCalibration.factor, 3) + "  (" + r.placeCalibration.records + " bank and Pag-IBIG prices " + (r.placeCalibration.level === "street" ? "on this street or subdivision" : "in this barangay") + ", " + r.placeCalibration.month + ")"] : null,
         ["Land value", fmtMoney(r.landValue)],
         multipleDisclosure ? [multipleDisclosure.multipleLabel, "x " + multipleDisclosure.multiple] : null
       ];
@@ -809,7 +810,7 @@
             ["Entered/assumed transaction price", fmtMoney(s.transactionPrice)],
             ["All transaction costs (CGT, DST, transfer, registration)", "- " + fmtMoney(s.statutoryTotal)],
             ["After all transaction costs, before broker/notary", fmtMoney(s.netProceeds.beforeCommission)],
-            ["Seller proceeds after CGT and quoted notary, before broker", fmtMoney(s.netProceeds.sellerBeforeCommission)],
+            ["Seller proceeds after CGT, DST and quoted notary, before broker", fmtMoney(s.netProceeds.sellerBeforeCommission)],
             ["Less broker's commission (" + s.broker.rateLabel + ")", "- " + fmtMoney(s.broker.min) + "  to  - " + fmtMoney(s.broker.max)],
             ["Estimated cash received after seller costs", fmtMoney(s.netProceeds.atHighCommission) + "  to  " + fmtMoney(s.netProceeds.atLowCommission)]
           ], [290, 210], { boldFirstCol: true, padY: 4, align: [null, "r"] });
@@ -953,7 +954,7 @@
       heading("Pricing strategy", { small: true });
       para("Reference points for a conversation, not a recommendation to price or accept at any of them. They are what the disclosed factors produce; they are not what a buyer will pay.", 8, gray);
       var hasSellingCosts = !!(tax && tax.selling && !tax.selling.quotationRequired);
-      var sellerCosts = hasSellingCosts ? tax.selling.items[0].amount + (tax.selling.items[4] ? tax.selling.items[4].amount : 0) : 0;
+      var sellerCosts = hasSellingCosts ? tax.selling.sellerBeforeBroker : 0;
       var commLo = hasSellingCosts ? tax.selling.broker.min : 0;
       var commHi = hasSellingCosts ? tax.selling.broker.max : 0;
       var netLo = hasSellingCosts ? tax.selling.netProceeds.atLowCommission : 0;
@@ -969,7 +970,7 @@
         },
         {
           label: "Taxes and fees", value: hasSellingCosts ? "- " + fmtMoney(sellerCosts + commHi) : "Quotation required", accent: cool,
-          caption: "Seller-paid CGT, broker and quoted notarial costs. DST, transfer and registration assumed buyer-paid. A higher selling price can raise CGT and DST."
+          caption: "Seller-paid CGT, DST, broker and quoted notarial costs. Transfer and registration assumed buyer-paid; the two parties can agree on another split. A higher selling price can raise CGT and DST."
         },
         {
           label: "Cash you would receive", value: hasSellingCosts ? fmtMoney(netHi) + " - " + fmtMoney(netLo) : "Not determined", accent: tan, big: true,

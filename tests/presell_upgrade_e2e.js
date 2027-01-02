@@ -38,10 +38,10 @@
     checks.push({name:"schedule btn", ok:!!schedB, detail:""});
     if(schedB) schedB.click(); await wait(400);
     var sm=document.querySelector("#ps-modal");
-    checks.push({name:"schedule modal opens", ok:!!sm&&/Payment Schedule|No schedule/.test(sm.innerHTML), detail:""});
+    checks.push({name:"schedule modal opens", ok:!!sm&&/Payments for unit|No payment is planned/.test(sm.innerHTML), detail:""});
     // Set TCP + generate
     setv("#psf-tcp","6500000"); setv("#psf-resfee","50000"); setv("#psf-dpmonths","24"); setv("#psf-loanpct","90"); setv("#psf-rate","7.5"); setv("#psf-years","15");
-    var genB=sm.querySelector("[data-ps-regen]");
+    var genB=sm.querySelector("[data-ps-gen]");
     if(genB) { genB.click(); await wait(500); }
     else {
       // find a generate button inside modal
@@ -49,8 +49,8 @@
       await wait(500);
     }
     html=(document.querySelector("#ps-modal")||{innerHTML:""}).innerHTML;
-    checks.push({name:"financing quick-calc", ok:/Financing Quick-Calc/.test(html)&&/Loan/.test(html), detail:(html.match(/Loan[^<]{0,60}/)||["none"])[0].slice(0,60)});
-    checks.push({name:"monthly amort shown", ok:/\/mo/.test(html), detail:(html.match(/≈ ₱[\d,]+\/mo/g)||[]).join(", ")});
+    checks.push({name:"the plan adds up: 10% down in 24 months, 90% loan", ok:/₱650,000/.test(html)&&/₱5,850,000/.test(html)&&/₱27,083[^<]* a month for 24 months/.test(html), detail:(html.match(/Loan[^<]{0,60}/)||["none"])[0].slice(0,60)});
+    checks.push({name:"monthly amort shown", ok:/about ₱[\d,.]+ a month for 15 years/.test(html), detail:(html.match(/about ₱[\d,.]+ a month/g)||[]).join(", ")});
     // Close schedule
     var closeB=sm?sm.querySelector("[data-ps-save]"):null; if(closeB) closeB.click(); await wait(400);
     // Check inline payment summary on unit row

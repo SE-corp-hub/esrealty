@@ -52,7 +52,8 @@ c("migration: runs before routing and never stops a lead from saving", /create t
 c("migration: staff can read the targets, only a Super Admin writes them", /key = 'teamTargets' and exists \(select 1 from public\.profiles p where p\.id = auth\.uid\(\)/.test(mig) && /for select to authenticated/.test(mig));
 const app = read("js/app.js");
 c("the CRM merges only with a confirmation and only leads you can edit", /title: "Merge leads"/.test(app) && /g\.every\(x => leadCanEdit\(x\)\)/.test(app));
-c("deleting merged leads goes through the normal delete (change log keeps it)", /for \(const id of gone\) await deleteLeadFromCloud\(id\);/.test(app));
+c("deleting merged leads goes through the normal delete (change log keeps it)", /if \(!x\.fromSite \|\| roleIs\("super-admin"\)\) \{ await deleteLeadFromCloud\(x\.id\); continue; \}/.test(app));
+c("only the office deletes a customer from the website; a broker's copy is closed and leaves the list", /mergedInto: merged\.id/.test(app) && /!\(x\.mergedInto && x\.status === "lost"\)/.test(app));
 c("targets are saved only by a Super Admin, as a private setting", /upsert\(\{ key: "teamTargets", value, is_public: false \}/.test(app) && /function openTargetsEditor\(\) \{\s+if \(!roleIs\("super-admin"\)\) return;/.test(app));
 c("phase 10 browser test is in CI", /-Test phase10_app_e2e/.test(read(".github/workflows/tests.yml")));
 

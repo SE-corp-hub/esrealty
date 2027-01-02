@@ -9,7 +9,8 @@
 
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const num = (v, dflt) => { const n = parseFloat(String(v == null ? "" : v).replace(/,/g, "")); return isNaN(n) ? (dflt || 0) : n; };
-  const money = v => "₱" + Number(v).toLocaleString("en-PH", { maximumFractionDigits: 0 });
+  // The minus goes before the peso sign, and a few centavos under nothing are nothing.
+  const money = v => (Math.round(Number(v)) < 0 ? "−" : "") + "₱" + Math.abs(Number(v)).toLocaleString("en-PH", { maximumFractionDigits: 0 });
   const money2 = v => "₱" + Number(v).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const pct = v => (Number(v) * 100).toFixed(1) + "%";
   const numFmt = v => Number(v).toLocaleString("en-PH", { maximumFractionDigits: 0 });
@@ -574,8 +575,9 @@
     s["Financing Terms"] = { value: 0, basis: "Cash-equivalent pricing assumed (arm's-length)." };
 
     let cond = 0, condBasis = "Arm's-length closed sale; no condition-of-sale adjustment required.";
-    if (comp.transactionType === "auction") { cond = -5; condBasis = "Auction sale — non-arm's-length forced disposition; downward adjustment for marketing/compulsion."; }
-    else if (comp.transactionType === "listing") { cond = -1; condBasis = "Listing price, not a closed transaction; small haircut applied for negotiation gap."; }
+    const kindOfPrice = String(comp.transactionType || "").toLowerCase();
+    if (kindOfPrice === "auction") { cond = 5; condBasis = "Auction sale: a forced sale usually brings less than an open one; upward adjustment for compulsion and short marketing."; }
+    else if (kindOfPrice === "listing") { cond = -1; condBasis = "Listing price, not a closed transaction; small haircut applied for negotiation gap."; }
     s["Conditions of Sale"] = { value: cond, basis: condBasis };
 
     const timeAdj = idxPct !== 0 ? _r1((months / 12) * idxPct * 100) : _r1((months / 12) * growth * 100);
@@ -590,7 +592,8 @@
 
     const sArea = num(p.lotArea, 0), cArea = num(comp.lotArea, sArea || 200);
     if (sArea > 0 && cArea > 0 && cArea !== sArea) {
-      const sizeAdj = _r1(((sArea - cArea) / Math.max(sArea, cArea)) * 12);
+      // A larger lot sells for less a square metre, so a home on a smaller lot is brought down for a larger subject.
+      const sizeAdj = _r1(((cArea - sArea) / Math.max(sArea, cArea)) * 12);
       s["Size"] = { value: sizeAdj, basis: "Subject lot " + numFmt(sArea) + " sqm vs comparable " + numFmt(cArea) + " sqm; economies-of-scale curve applied." };
     } else {
       s["Size"] = { value: 0, basis: "Lot areas comparable or not provided." };
@@ -618,10 +621,12 @@
     s["Corner / Lot Type"] = { value: cornerAdj, basis: cornerBasis };
 
     const rt = String(p.roadType || "").toLowerCase(), rw = num(p.roadWidth, 0);
-    if (rt.indexOf("no road") !== -1 || rt.indexOf("landlocked") !== -1 || rw === 0) {
+    if (rt.indexOf("no road") !== -1 || rt.indexOf("landlocked") !== -1) {
       s["Road Right-of-Way & Access"] = { value: -25, basis: "Landlocked or no registered RROW — major negative adjustment (-25%; PH practice range −20% to −40%) per Sec. 26 RA 7160 practical access test." };
     } else if (rw > 0 && rw < 5) {
       s["Road Right-of-Way & Access"] = { value: -6, basis: "Narrow ROW (" + numFmt(rw) + " m, below the 5 m minimum for standard vehicular access) — modest negative adjustment." };
+    } else if (rw === 0) {
+      s["Road Right-of-Way & Access"] = { value: 0, basis: "Road width not typed in step 2: no change suggested. A lot with no road of its own usually takes 20 to 40% less." };
     } else {
       s["Road Right-of-Way & Access"] = { value: 0, basis: "Adequate registered access via " + (rt || "public road") + (rw > 0 ? " (" + numFmt(rw) + " m wide)." : ".") };
     }
@@ -639,7 +644,8 @@
 
   function appraisalCompute(engagement, raw) {
     const p = raw.property || {};
-    const comps = (engagement.comparables || []).filter(c => num(c.lotArea, 0) > 0);
+    // A home with no price yet must not pull the average down to nothing.
+    const comps = (engagement.comparables || []).filter(c => num(c.lotArea, 0) > 0 && num(c.price, 0) > 0);
     const adjRows = engagement.adjustments || [];
     const subjectArea = num(p.lotArea, 0);
 
@@ -683,7 +689,11 @@
     const isInsurance = /insurance/i.test(String(engagement.purpose || ""));
     const insUpliftPct = isInsurance ? num(c.insuranceUpliftPct != null ? c.insuranceUpliftPct : 10, 10) : 0;
     const insuranceUplift = rcn * insUpliftPct / 100;
-    const costIndicated = landValue + depBase - depAmt + siteImprovements + incentive + insuranceUplift;
+    // What is still missing before this way gives a true figure: the prices of homes nearby hold their houses too,
+    // so they cannot stand for bare land once a house is added on top.
+    const isHouse = /house|condo/i.test(String(p.propertyType || ""));
+    const need = isHouse && !(bldgArea > 0) ? "floor" : bldgArea > 0 && !(num(c.landValuePerSqm, 0) > 0) && comps.some(x => num(x.floorArea, 0) > 0) ? "land" : "";
+    const costIndicated = need ? 0 : landValue + depBase - depAmt + siteImprovements + incentive + insuranceUplift;
 
     const inc = engagement.income;
     let income = null;
@@ -719,7 +729,7 @@
     return {
       subjectArea,
       sales: { adjusted, weights, wAvgPsm, simpleAvgPsm, indicated: salesIndicated, bestComp },
-      cost: { landValuePerSqm, landValue, bldgArea, rcnPerSqm, rcn, softCostsPct, softCosts, siteImprovements, incentivePct, incentive, depBase, depP, depF, depE, depAmt, insuranceUplift, insUpliftPct, indicated: costIndicated },
+      cost: { landValuePerSqm, landValue, bldgArea, rcnPerSqm, rcn, softCostsPct, softCosts, siteImprovements, incentivePct, incentive, depBase, depP, depF, depE, depAmt, insuranceUplift, insUpliftPct, need, indicated: costIndicated },
       income
     };
   }
@@ -737,11 +747,12 @@
     const s = res.sales, c = res.cost, i = res.income;
     const ar = engagement.approachResults || {};
     const fv = (key, fallback) => (ar[key] && ar[key].finalValue != null) ? ar[key].finalValue : fallback;
-    let out = "Final Value — Sales Comparison Approach: " + money(fv("sales", s.indicated)) + " (weighted ₱" + numFmt(s.wAvgPsm) + "/sqm × " + numFmt(res.subjectArea) + " sqm); " +
-      "Final Value — Cost Approach: " + money(fv("cost", c.indicated)) + "; " +
-      (i ? "Final Value — Income Capitalization Approach: " + money(fv("income", i.indicated)) + "." : "no Income Approach applied (property not flagged income-producing).");
-    if (s.bestComp) out += " Comparable '" + (s.bestComp.address || s.bestComp.id) + "' received the most weight at " + money(s.bestComp.adjPsm) + "/sqm (" + pct(s.bestComp.totalPct / 100) + " net adjustment).";
-    out += " These three labeled Final Values feed the Final Value Opinion below; this draft reconciliation is advisory only and must be revised by the appraiser before the final value opinion is confirmed.";
+    const has = (key, live) => fv(key, live) > 0;
+    let out = (has("sales", s.indicated) ? "The homes nearby give " + money(fv("sales", s.indicated)) + (s.wAvgPsm > 0 ? " (an average of " + money(s.wAvgPsm) + " a square metre for " + numFmt(res.subjectArea) + " sqm)" : "") + "." : "No homes nearby were compared.") +
+      (has("cost", c.indicated) ? " The cost to build gives " + money(fv("cost", c.indicated)) + "." : " The cost to build was not used.") +
+      (i && has("income", i.indicated) ? " The rent gives " + money(fv("income", i.indicated)) + "." : " The rent was not used.");
+    if (s.bestComp) out += " " + (s.bestComp.address || "One home") + " counted the most, at " + money(s.bestComp.adjPsm) + " a square metre, because it needed the least change (" + (s.bestComp.totalPct > 0 ? "+" : "") + Math.round(s.bestComp.totalPct * 10) / 10 + "%).";
+    out += " This is a first draft. Say here why you chose the final value.";
     return out;
   }
 
@@ -776,14 +787,23 @@
     return { mortgageValue: Math.round(mv * (1 - pct / 100) * 100) / 100, haircutPct: pct };
   }
 
-  function appraisalNarrative(raw) {
-    const p = raw.property || {};
-    const loc = locationAnalysis(raw);
-    const hbu = highestBestUse(raw);
-    return "Located in " + (p.city || "the area") + ", the subject property benefits from " + loc.rationales.location + " " +
-      "Neighborhood demand is driven by a population score of " + loc.demandScore + "/100 and commercial momentum of " + loc.commercialScore + "/100. " +
-      "The highest and best use is concluded as \u201c" + hbu.recommendation.label + "\u201d (" + hbu.recommendation.reasons.join("; ") + "). " +
-      "This narrative is AI-drafted from the loaded property record and requires professional review.";
+  /* The market part of the printed appraisal: only what was typed or compared. Scores nobody typed
+   * (people, traffic, growth) must never be printed in a report that a bank reads. */
+  function appraisalNarrative(raw, res) {
+    const p = raw.property || {}, homes = ((res || {}).sales || {}).adjusted || [];
+    const kinds = { "Vacant Lot": "a vacant lot", "House & Lot": "a house and lot", "Condominium Unit": "a condominium unit", "Commercial": "a commercial property", "Industrial": "an industrial property", "Agricultural": "a farm lot" };
+    const span = (list, f) => { const a = Math.min.apply(null, list), b = Math.max.apply(null, list); return a === b ? f(a) : "from " + f(a) + " to " + f(b); };
+    const out = ["The property is " + (kinds[p.propertyType] || "a property") + " in " + ([p.barangay, p.city, p.province].filter(Boolean).join(", ") || "a place not stated yet") + "."];
+    if (p.zoning || p.landUse) out.push([p.zoning ? "It is in a zone marked " + String(p.zoning).toLowerCase() : "", p.landUse ? (p.zoning ? "its use now is " : "Its use now is ") + String(p.landUse).toLowerCase() : ""].filter(Boolean).join(", and ") + ".");
+    if (p.roadType || num(p.roadWidth, 0) > 0) out.push(/no road/i.test(p.roadType || "") ? "It has no road of its own." : "It is reached by " + (p.roadType ? "a " + String(p.roadType).toLowerCase() : "a road") + (num(p.roadWidth, 0) > 0 ? " " + numFmt(p.roadWidth) + " metres wide" : "") + ".");
+    if (p.floodRisk) out.push({ none: "No flooding was reported.", low: "Flooding was reported as rare.", medium: "It was reported to flood sometimes.", high: "It was reported to flood often." }[String(p.floodRisk).toLowerCase()] || "Flooding: " + p.floodRisk + ".");
+    if (homes.length) {
+      const days = homes.map(h => String(h.saleDate || "")).filter(Boolean).sort();
+      out.push((homes.length === 1 ? "One property nearby was compared, at " : homes.length + " properties nearby were compared, ") + span(homes.map(h => h.rawPsm), money) + " a square metre" +
+        (days.length ? ", sold or posted " + (days[0] === days[days.length - 1] ? "on " + days[0] : "from " + days[0] + " to " + days[days.length - 1]) : "") + ". After the changes for what is different: " + span(homes.map(h => h.adjPsm), money) + " a square metre.");
+    } else out.push("No nearby prices have been compared yet.");
+    out.push("This part is written from the details typed in this appraisal. The appraiser checks it and adds what is happening in this market.");
+    return out.join(" ");
   }
 
   window.ESREALTY = window.ESREALTY || {};

@@ -131,7 +131,7 @@ test("match: towns, barangays and subdivisions from free-text bank addresses", (
     ["Lot 32, Block 5, GC Berberabe Subdivision, Brgy. Pallocan East, Batangas City, Batangas", "BATANGAS CITY", "PALLOCAN SILANGAN (EAST)"],
     ["Lot 1 Block 4 Pontefino Prime Residences Barangay Gulod Labak Batangas City Batangas", "BATANGAS CITY", "GULOD LABAC"],
     ["No. 103 (Lot 12306 M), Brgy. Poblacion E, Rosario, Batangas", "ROSARIO", "BARANGAY E"],
-    ["Lot 9, Block 48, Canyon Woods Residential Resort, Phase 2, Brgy. San Gabriel / San Gregorio, Laurel City, Batangas", "LAUREL", "SAN GABRIEL"],
+    ["Lot 9, Block 48, Canyon Woods Residential Resort, Phase 2, Brgy. San Gabriel / San Gregorio, Laurel City, Batangas", "LAUREL", "SAN GREGORIO"],
     ["Lot 269, Lopez Jaena St., Brgy. Poblacion 2, Batangas City, Batangas", "BATANGAS CITY", "BARANGAY 2"]
   ];
   cases.forEach(([a, muni, brgy]) => {
@@ -203,6 +203,43 @@ test("build: next month replaces the data - delisted properties disappear", asyn
   assert.ok(!bdo.some(r => /Calaca|Lemery/.test(r.address)), "sold properties are gone");
   assert.ok(bdo.every(r => r.observedOn === "2026-11-05"));
   assert.deepStrictEqual(history(ws).months.map(m => m.month), ["2026-10", "2026-11"]);
+});
+
+test("evidence: a price that leaves the lists is kept for 183 days, counted once, then dropped", async () => {
+  const EV = require(path.join(ROOT, "market-scan/comparables/evidence.js"));
+  const evidence = ws => JSON.parse(fs.readFileSync(path.join(ws.out, "evidence.json"), "utf8"));
+  const ws = workspace();
+  fs.writeFileSync(path.join(ws.raw, "bdo--batangas.pdf"), makePdf(ITEMS));
+  fs.writeFileSync(path.join(ws.raw, "bpi--luzon.html"), BPI_HTML);
+  await run(ws, "2026-10-15");
+  const first = latest(ws);
+  assert.strictEqual(evidence(ws).records.length, first.records.length, "first run: the evidence is today's list");
+  assert.ok(evidence(ws).records.every(r => r.listed === true));
+  /* November: BDO sold the Calaca lot and the Lemery house. Their prices stay as evidence. */
+  const nov = ITEMS.filter(i => !(i.page === 1 && i.y <= 30) && !(i.page === 1 && i.y >= 395 && i.y <= 445))
+    .map(i => /as of 10Oct2026/.test(i.str) ? Object.assign({}, i, { str: i.str.replace("10Oct2026", "05Nov2026") }) : i);
+  fs.writeFileSync(path.join(ws.raw, "bdo--batangas.pdf"), makePdf(nov));
+  await run(ws, "2026-11-01");
+  let L = latest(ws), E = evidence(ws);
+  assert.strictEqual(L.records.length, first.records.length - 2, "today's list still drops what was sold");
+  assert.strictEqual(E.records.length, first.records.length, "the evidence keeps the two that left");
+  const left = E.records.filter(r => !r.listed);
+  assert.ok(left.length === 2 && left.every(r => /Calaca|Lemery/.test(r.address) && r.observedOn === "2026-10-10"), JSON.stringify(left.map(r => [r.address, r.observedOn])));
+  assert.deepStrictEqual(E.summary, { records: first.records.length, listedNow: L.records.length, noLongerListed: 2 });
+  assert.deepStrictEqual(L.summary.evidence, E.summary, "today's list says how much evidence stands behind it");
+  assert.strictEqual(new Set(E.records.map(EV.propertyKey)).size, E.records.length, "no property twice");
+  /* the checks read the kept prices; a file from another run is ignored */
+  assert.strictEqual(EV.readEvidence(ws.out).records.length, first.records.length);
+  fs.writeFileSync(path.join(ws.out, "evidence.json"), JSON.stringify(Object.assign({}, E, { generatedOn: "2026-10-15" })));
+  assert.strictEqual(EV.readEvidence(ws.out).records.length, L.records.length, "an evidence file from another day never stands in for today's list");
+  fs.writeFileSync(path.join(ws.out, "evidence.json"), JSON.stringify(E));
+  /* a property listed again counts once, at today's price */
+  const again = EV.mergeEvidence([Object.assign({}, left[0], { id: "bdo:old-code", price: 1 })].concat(left), [Object.assign({}, left[0], { id: "bdo:new-code", price: 999, observedOn: "2026-12-01" })], "2026-12-01");
+  assert.ok(again.length === 2 && again.filter(r => r.address === left[0].address).length === 1 && again.find(r => r.address === left[0].address).price === 999);
+  /* 183 days after it was last seen (10 Oct 2026) a price is still kept; the day after, it is gone */
+  assert.strictEqual(EV.mergeEvidence(left, [], "2027-04-11").length, 2);
+  assert.strictEqual(EV.mergeEvidence(left, [], "2027-04-12").length, 0);
+  assert.strictEqual(EV.EVIDENCE_DAYS, 183);
 });
 
 test("build: a failed source is carried over once, flagged, then dropped", async () => {
@@ -289,7 +326,7 @@ test("accuracy: project-weighted, banded, and a month-over-month alert", async (
   const ACC = require(path.join(ROOT, "market-scan/comparables/accuracy.js"));
   const EST = ACC.loadEstimator(ROOT); /* installs the file-system fetch the estimator loads its data with */
   const opts = area => ({ purpose: "selling", type: "vacant_lot", municipality: "LIPA CITY", barangay: "CUMBA", streetKey: "", allOther: true,
-    classification: "RR", area, saleContext: "private-resale", landMethod: "factor", features: [], floorArea: 0, construction: "mixed_chb", floors: "1", ageBand: "6-10" });
+    classification: "RR", area, saleContext: "private-resale", landMethod: "factor", features: [], floorArea: 0, construction: "mixed_chb", floors: "1", ageBand: "6-10", skipPlaceCheck: true });
   const model = (await EST.estimate(opts(200))).total;
   assert.ok(model > 0);
   const lot = (project, factor, i) => ({ id: "t:" + project + i, source: "bdo", kind: "vacant_lot", municipality: "LIPA CITY", barangay: "CUMBA", streetKey: null,
@@ -307,7 +344,7 @@ test("accuracy: project-weighted, banded, and a month-over-month alert", async (
     fs.writeFileSync(path.join(ws.out, "history.json"), JSON.stringify(h));
   };
   let m = month(2, "2026-10-14"); write(m);
-  let res = await ACC.accuracy({ root: ROOT, dir: ws.out, today: m.today });
+  let res = await ACC.accuracy({ skipNearby: true, root: ROOT, dir: ws.out, today: m.today });
   const o = res.report.overall.vacant_lot;
   assert.strictEqual(o.n, 15);
   assert.strictEqual(o.projects, 6);
@@ -318,7 +355,7 @@ test("accuracy: project-weighted, banded, and a month-over-month alert", async (
   assert.ok(fs.existsSync(path.join(ws.out, "accuracy-latest.json")));
   /* next month every project is priced 40% under the guide: out of band and a big move */
   m = month(1 / 0.6, "2026-11-01"); m.snap.records.forEach(r => { r.price = Math.round(model * 0.6); }); write(m);
-  res = await ACC.accuracy({ root: ROOT, dir: ws.out, today: m.today });
+  res = await ACC.accuracy({ skipNearby: true, root: ROOT, dir: ws.out, today: m.today });
   assert.ok(res.problems.some(p => /vacant_lot guide vs bank prices \+67%.*outside -15% to \+35%/.test(p)), JSON.stringify(res.problems));
   assert.ok(res.problems.some(p => /vacant_lot moved from \+0% last month to \+67%/.test(p)), JSON.stringify(res.problems));
 });
@@ -328,7 +365,7 @@ test("calibration: proposals are project-weighted, shrunk, and reach the estimat
   const CAL = require(path.join(ROOT, "market-scan/comparables/calibrate.js"));
   const EST = ACC.loadEstimator(ROOT);
   const base = { purpose: "selling", type: "vacant_lot", municipality: "LIPA CITY", barangay: "CUMBA", streetKey: "", allOther: true,
-    classification: "RR", area: 200, saleContext: "private-resale", landMethod: "factor", features: [] };
+    classification: "RR", area: 200, saleContext: "private-resale", landMethod: "factor", features: [], skipPlaceCheck: true };
   const live = await EST.estimate(base); /* includes whatever town factor data/calibration.json holds */
   const land = live.landValue / (live.townCalibration ? live.townCalibration.factor : 1);
   /* every record priced so that price x 1.10 / guide land = 0.80 */

@@ -97,9 +97,9 @@
   }
 
   /* ---- Words ---- */
-  var NAMES = { leads: "leads", sales: "sales", listings: "listings", rentals: "rentals", investments: "investments", scripts: "sales scripts", ads: "ads", team: "team" };
-  var JOB_OF = { leads: "leads", inquiries: "listings", listings: "listings", transactions: "sales", pms: "rentals", portfolio: "investments", playbook: "scripts" };
-  var JOB_OF_TAB = { commission: "sales", payouts: "sales", overview: "sales", analytics: "sales", inventory: "listings", ads: "ads" };
+  var NAMES = { leads: "leads", sales: "sales", listings: "listings", rentals: "rentals", bookings: "bookings", investments: "investments", scripts: "sales scripts", ads: "ads", team: "team", commission: "commissions", sites: "agent websites", flow: "list of who has which customer" };
+  var JOB_OF = { leads: "leads", inquiries: "listings", listings: "listings", transactions: "sales", pms: "rentals", bookings: "bookings", sites: "sites", portfolio: "investments", playbook: "scripts" };
+  var JOB_OF_TAB = { commission: "commission", payouts: "commission", overview: "sales", analytics: "sales", inventory: "listings", ads: "ads" };
   function jobOf(view, tab) { return view === "admin" ? JOB_OF_TAB[tab] || "" : JOB_OF[view] || ""; }
   function names(jobs) {
     var w = (jobs || []).map(function (j) { return NAMES[j]; }).filter(Boolean);

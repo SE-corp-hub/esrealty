@@ -16,4 +16,11 @@ for (const name of fs.readdirSync(fnDir)) {
     console.log("PASS " + name + " is self-contained");
   }
 }
+// The words of the Market page are copied into _shared for the Facebook service: node build_app.js keeps them the same.
+const text = (f) => fs.readFileSync(f, "utf8").replace(/\r\n/g, "\n");
+for (const f of ["share_pages.js", "market_words.js"]) {
+  const same = text(path.join(fnDir, "_shared", f)) === text(path.join(__dirname, "..", "js", f));
+  if (!same) failed++;
+  console.log((same ? "PASS " : "FAIL ") + "supabase/functions/_shared/" + f + " is the same as js/" + f + (same ? "" : "; run node build_app.js"));
+}
 if (failed) process.exit(1);

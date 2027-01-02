@@ -13,7 +13,7 @@ function chk(n, ok, d) { window.__msChecks.push({ name: n, ok: !!ok, detail: d |
     q("#auth-role").value = "super-admin";
     q("#auth-test").click(); await wait(600);
     chk("the xlsx writer is loaded", !!window.ESREALTY_XLSX && typeof window.ESREALTY_XLSX.build === "function");
-    q('.office-nav-item[data-office-go="people"]').click(); await wait(700);
+    q('.office-nav-item[data-office-go="brokers"]').click(); await wait(700);
     const page = q('.office-page[data-office-go="notice"]');
     chk("the menu has Send a notice", !!page);
     page.click(); await wait(700);

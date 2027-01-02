@@ -27,9 +27,9 @@ async function checkAsync(name, fn) { await fn(); count++; console.log("[PASS] "
 (async () => {
   const options = { municipality: "BAUAN", barangay: "POBLACION III", streetKey: "binay st ressurreccion st", classification: "RR", area: 100, type: "vacant_lot" };
 
-  // residential, no corner — Binay St is 11,500/sqm, so the rate-ramped band
-  // applies: 2.5 - ((11500-2000)/(25000-2000))*(2.5-1.4) = 2.045652...
-  const RAMPED = 2.5 - ((11500 - 2000) / (25000 - 2000)) * (2.5 - 1.4);
+  // residential, no corner — Binay St is 11,500/sqm, past the end of the
+  // residential descent (10,000/sqm since 2026.12.1), so the floor applies.
+  const RAMPED = 1.4;
   check("residential multiple is the rate-ramped band", () => {
     const r = EST.core.computeEstimate(config, index, md, options);
     assert.ok(Math.abs(r.appliedMultiple - RAMPED) < 1e-9);
@@ -137,14 +137,14 @@ async function checkAsync(name, fn) { await fn(); count++; console.log("[PASS] "
      the disclosure worthless. */
   const LABEL = "SEA ESTATES market band factor";
   const ASSUMPTION = "A SEA ESTATES planning assumption. It is not derived from completed sales and has not been reviewed by an independent qualified appraiser.";
-  const LIMITATION = "The factor descends from 2.5x for low BIR rates toward 1.4x at 25,000/sqm and above, because high-BIR streets (beachfront, prime town centres) already carry their location premium in the BIR rate itself. It is a planning assumption, not a market-comparable calibration.";
+  const LIMITATION = "The factor descends from 2.5x for low BIR rates toward 1.4x, reached at 10,000/sqm for residential land and 25,000/sqm for commercial land, because high-BIR streets (beachfront, prime town centres) already carry their location premium in the BIR rate itself. It is a planning assumption, not a market-comparable calibration.";
 
   check("disclosure publishes the multiple and the verbatim copy", () => {
     const r = EST.core.computeEstimate(config, index, md, options);
     const d = REF.appliedMultipleDisclosure(r);
-    assert.strictEqual(d.multiple, "2.04565");
+    assert.strictEqual(d.multiple, "1.4");
     assert.strictEqual(d.multipleLabel, LABEL);
-    assert.strictEqual(d.text, "2.04565\u00d7 the BIR reference for land");
+    assert.strictEqual(d.text, "1.4\u00d7 the BIR reference for land");
     assert.strictEqual(d.assumption, ASSUMPTION);
     assert.strictEqual(d.limitation, LIMITATION);
   });
@@ -161,8 +161,8 @@ async function checkAsync(name, fn) { await fn(); count++; console.log("[PASS] "
      commercial corner lot whose applied multiple was 4.35625. See the
      reconciliation check below. */
   const vectors = [
-    ["residential", options, "2.04565"],
-    ["residential + corner", { ...options, corner: true }, "2.09679"],
+    ["residential", options, "1.4"],
+    ["residential + corner", { ...options, corner: true }, "1.435"],
     ["commercial", { ...options, classification: "CR" }, "1.66304"],
     ["commercial + corner", { ...options, classification: "CR", corner: true }, "1.70462"],
     ["agricultural", { ...options, classification: "A50" }, "1.5"],
@@ -185,8 +185,7 @@ async function checkAsync(name, fn) { await fn(); count++; console.log("[PASS] "
      catches a formatter that loses a digit the moment a new vector appears.
 
      Tolerance is 1e-4 because the disclosed number is the factorStack rounded
-     to 5 decimals - the rate-ramped residential band is 2.0456521..., which
-     rounds to 2.04565, so the two can differ by up to half of 1e-5. The defect
+     to 5 decimals - a rate-ramped band such as 1.6630434... rounds to 1.66304, so the two can differ by up to half of 1e-5. The defect
      this exists to catch is orders of magnitude larger: dropping a digit
      changes the multiple by 0.1 or more, which fails here by thousands of
      times the tolerance. */
@@ -208,7 +207,7 @@ async function checkAsync(name, fn) { await fn(); count++; console.log("[PASS] "
     const r = EST.core.computeEstimate(config, index, md, { ...options, corner: true });
     const d = REF.appliedMultipleDisclosure(r);
     assert.strictEqual(d.factors, r.factors);
-    assert.deepStrictEqual(d.factors, { proxyFactor: 1, bandMid: 2.0456521739130435, regionalAdj: 1 });
+    assert.deepStrictEqual(d.factors, { proxyFactor: 1, bandMid: 1.4, regionalAdj: 1 });
   });
 
   /* ------------------------------------------------------------------
@@ -462,7 +461,7 @@ async function checkAsync(name, fn) { await fn(); count++; console.log("[PASS] "
      disclosure legitimately says, which is a different defect from missing a
      banned term and would be just as invisible. */
   check("the widened accuracy guard does not match the fixed copy", () => {
-    [LABEL, ASSUMPTION, LIMITATION, "2.04565\u00d7 the BIR reference for land"].forEach(phrase =>
+    [LABEL, ASSUMPTION, LIMITATION, "1.4\u00d7 the BIR reference for land"].forEach(phrase =>
       assert.strictEqual(BANNED.test(phrase), false, "the fixed copy now trips the guard: " + phrase));
   });
 
@@ -696,7 +695,7 @@ async function checkAsync(name, fn) { await fn(); count++; console.log("[PASS] "
        part of the contract (label, then the number, then the qualifier) and a
        substring test cannot see a reordering. */
     assert.strictEqual(block[0],
-      '<div class="sf-est-result-multiple"><b>' + LABEL + '</b><span>2.04565\u00d7 the BIR reference for land</span><small>' + ASSUMPTION + '</small></div>');
+      '<div class="sf-est-result-multiple"><b>' + LABEL + '</b><span>1.4\u00d7 the BIR reference for land</span><small>' + ASSUMPTION + '</small></div>');
   });
 
   /* ---- the report land build-up ---- */
@@ -729,7 +728,7 @@ async function checkAsync(name, fn) { await fn(); count++; console.log("[PASS] "
     const note = NOTE_BLOCK.exec(factorHtml), limit = LIMIT_BLOCK.exec(factorHtml);
     assert.ok(note, "no .sf-est-multiple-note in the report");
     assert.ok(limit, "no .sf-est-multiple-limit in the report");
-    assert.strictEqual(stripTags(note[0]), LABEL + " \u2014 2.04565\u00d7 the BIR reference for land. " + ASSUMPTION);
+    assert.strictEqual(stripTags(note[0]), LABEL + " \u2014 1.4\u00d7 the BIR reference for land. " + ASSUMPTION);
     assert.strictEqual(stripTags(limit[0]), LIMITATION);
   });
 
@@ -805,9 +804,7 @@ async function checkAsync(name, fn) { await fn(); count++; console.log("[PASS] "
     assert.ok(r.total > r.landValue, "the house fixture no longer has a building component, so land === total and this check proves nothing");
     const product = Number(d.multiple) * r.birZonalValue;
     /* The disclosed multiple is rounded to 5 decimals, so a reader multiplying it
-       by the BIR base lands within a few pesos of the full-precision land value:
-       2.04565 x 1,150,000 = 2,352,497.5 vs the applied 2.0456521... x 1,150,000 =
-       2,352,500. The contract is "the reader reproduces the estimate", so the
+       by the BIR base lands within a few pesos of the full-precision land value. The contract is "the reader reproduces the estimate", so the
        drift must stay within display rounding (a few pesos), never a multiple
        of the land value. */
     assert.ok(Math.abs(product - r.landValue) < 5,
@@ -826,13 +823,13 @@ async function checkAsync(name, fn) { await fn(); count++; console.log("[PASS] "
     const block = RESULT_BLOCK.exec(houseHtml);
     assert.ok(block, "no .sf-est-result-multiple on the house and lot result screen");
     assert.strictEqual(block[0],
-      '<div class="sf-est-result-multiple"><b>' + LABEL + '</b><span>2.04565\u00d7 the BIR reference for land</span><small>' + ASSUMPTION + '</small></div>');
+      '<div class="sf-est-result-multiple"><b>' + LABEL + '</b><span>1.4\u00d7 the BIR reference for land</span><small>' + ASSUMPTION + '</small></div>');
     /* The screen the reader reconciles against: the printed total and the
        printed multiple side by side, and the product is nowhere near it. This
        is the 131.5% gap, read off the rendered HTML rather than the engine. */
     const headline = /class="sf-est-result-value">(₱[\d,]+)</.exec(houseHtml);
     assert.ok(headline, "could not read the headline total off the house and lot result screen");
-    /* 2,352,500 land (11,500 x 100 x the 2.04565 rate-ramped band) + the
+    /* 1,610,000 land (11,500 x 100 x the 1.4 end of the residential descent) + the
        building: 16,000/sqm x the house-size grade for 150 sqm and up
        (data/calibration.json houseSize, 2026-11) x 180 sqm x 80% remaining.
        Before the grade this was 2,304,000 and the total 4,656,500; CHB was
@@ -842,10 +839,10 @@ async function checkAsync(name, fn) { await fn(); count++; console.log("[PASS] "
        tracks whatever the model now produces; this assertion names the number
        a reader can reconcile by hand from the printed rows. */
     const bigGrade = JSON.parse(fs.readFileSync(path.join(ROOT, "data/calibration.json"), "utf8")).houseSize.bands[4].factor;
-    const expectedHeadline = 2352500 + Math.round(Math.round(16000 * bigGrade) * 180 * 0.8);
+    const expectedHeadline = 1610000 + Math.round(Math.round(16000 * bigGrade) * 180 * 0.8);
     assert.strictEqual(Number(peso(headline[1])), expectedHeadline,
       "the rendered headline is " + headline[1] + ", not the " + expectedHeadline.toLocaleString("en-PH") + " the printed rows reconcile to");
-    assert.notStrictEqual(Number(peso(headline[1])), 2352500,
+    assert.notStrictEqual(Number(peso(headline[1])), 1610000,
       "the rendered total equals the land product, so this screen is not the vector the finding was reproduced on");
   });
 
@@ -1164,9 +1161,9 @@ async function checkAsync(name, fn) { await fn(); count++; console.log("[PASS] "
   /* Every later check reads a fixture through one of these, so a vector that
      quietly stopped resolving cannot turn the rest of this block vacuous. */
   check("the PDF fixtures are the vectors the checks below assume", () => {
-    [["vacant lot", lotPdf, "factor", "2.04565", "vacant_lot"],
+    [["vacant lot", lotPdf, "factor", "1.4", "vacant_lot"],
      ["commercial corner", cornerCommercialPdf, "factor", "1.70462", "vacant_lot"],
-     ["house lot", housePdf, "factor", "2.04565", "house_lot"],
+     ["house lot", housePdf, "factor", "1.4", "house_lot"],
      ["time-indexed", indexedPdf, "time-indexed", null, "vacant_lot"]].forEach(v => {
       assert.ok(v[1].result.available, v[0] + " produced no estimate, so its PDF is empty");
       assert.strictEqual(v[1].result.landMethod, v[2], v[0] + " land method");

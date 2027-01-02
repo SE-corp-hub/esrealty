@@ -23,16 +23,16 @@ c("lead moved between two people", x.text === "Moved a lead from Ben Reyes to Ca
 x = d({ owner_id: "u1", event_type: "lead_assigned", entity_id: "L1", detail: { from: null, to: "u3" } });
 c("lead taken from nobody", x.text === "Moved a lead from nobody to Carla Dizon", x.text);
 x = d({ owner_id: "u1", event_type: "lead_status", entity_id: "L1", detail: { from: "new", to: "in_progress" } });
-c("lead status change", x.text === "Changed a lead from new to in progress", x.text);
+c("lead status change", x.text === "Changed a lead from New to in progress", x.text);
 x = d({ owner_id: "u1", event_type: "lead_deleted", entity_id: "L1", detail: { status: "lost" } });
-c("lead deleted keeps its last status", x.text === "Deleted a lead (it was lost)", x.text);
+c("lead deleted keeps its last status", x.text === "Deleted a lead (it was Lost)", x.text);
 
 x = d({ owner_id: "u1", event_type: "cash_posted", entity_id: "e1", detail: { direction: "in", amount: 12500 } });
 c("cash posted shows pesos and direction", x.text === "Posted ₱12,500 money in" && x.group === "money", x.text);
 x = d({ owner_id: "u1", event_type: "cash_posted", entity_id: "e2", detail: { direction: "out", amount: 12500, reversal_of: "e1" } });
-c("a reversal says so", /money out as a reversal of an earlier entry$/.test(x.text), x.text);
+c("a reversal says so", /^Took back an earlier entry: .* money out$/.test(x.text), x.text);
 x = d({ owner_id: "u1", event_type: "cash_voided", entity_id: "e1", detail: { direction: "in", amount: 100 } });
-c("cash voided", x.text === "Voided a ₱100 money in entry", x.text);
+c("cash voided", x.text === "Cancelled a ₱100 money in entry", x.text);
 x = d({ owner_id: "u1", event_type: "cash_status", entity_id: "e1", detail: { direction: "in", amount: 100, from: "draft", to: "posted" } });
 c("cash status change", x.text === "Changed a ₱100 money in entry from draft to posted", x.text);
 x = d({ owner_id: "u1", event_type: "cash_deleted", entity_id: "e1", detail: { direction: "out", amount: 50.5, status: "voided" } });
@@ -54,38 +54,41 @@ c("listing deleted", x.text === "Deleted a listing priced ₱900,000 (rented)", 
 x = d({ owner_id: "u1", event_type: "role_changed", entity_id: "u2", detail: { from: "broker", to: "agent" } });
 c("role change names the person whose role changed", x.text === "Changed Ben Reyes's role from broker to agent" && x.group === "people", x.text);
 x = d({ owner_id: "u1", event_type: "registration_approved", entity_id: "u3", detail: { role: "agent" } });
-c("registration approved", x.text === "Approved Carla Dizon as agent", x.text);
+c("registration approved", x.text === "Let Carla Dizon in as agent", x.text);
 x = d({ owner_id: "u1", event_type: "registration_rejected", entity_id: "u3", detail: {} });
-c("registration rejected", x.text === "Rejected the registration of Carla Dizon", x.text);
+c("registration rejected", x.text === "Turned away Carla Dizon", x.text);
 x = d({ owner_id: "u1", event_type: "assign_broker", entity_id: "u3", detail: { broker: "u2" } });
-c("broker assigned", x.text === "Set the supervising broker of Carla Dizon to Ben Reyes", x.text);
+c("broker assigned", x.text === "Set Ben Reyes as the broker of Carla Dizon", x.text);
 x = d({ owner_id: "u1", event_type: "assign_broker", entity_id: "u3", detail: { broker: null } });
-c("broker cleared", x.text === "Set the supervising broker of Carla Dizon to none", x.text);
+c("broker cleared", x.text === "Took Carla Dizon off their broker's team", x.text);
 x = d({ owner_id: "u1", event_type: "manual_create", entity_id: "u3", detail: { role: "owner" } });
-c("account created by hand", x.text === "Created an account for Carla Dizon (owner)", x.text);
+c("account created by hand", x.text === "Created an account for Carla Dizon (rental owner)", x.text);
 x = d({ owner_id: "u1", event_type: "reset_password", entity_id: "u3", detail: {} });
-c("password reset", x.text === "Reset the password of Carla Dizon", x.text);
+c("password reset", x.text === "Made a new password for Carla Dizon", x.text);
 x = d({ owner_id: "u1", event_type: "cancel_password_reset", entity_id: "u3", detail: {} });
-c("password reset cancelled", x.text === "Cancelled the password reset request of Carla Dizon", x.text);
+c("password reset cancelled", x.text === "Closed the new password request of Carla Dizon", x.text);
 x = d({ owner_id: "u1", event_type: "pms_find_login", entity_id: "", detail: { role: "tenant", found: false } });
 c("login lookup", x.text === "Looked up a tenant login (none found)", x.text);
 x = d({ owner_id: "u1", event_type: "pms_transfer_book", entity_id: "u2", detail: { to: "u3", moved: {} } });
-c("book transfer", x.text === "Moved a property management book from Ben Reyes to Carla Dizon", x.text);
+c("book transfer", x.text === "Moved the rental records of Ben Reyes to Carla Dizon", x.text);
 
 x = d({ owner_id: "u1", event_type: "deal_stage", entity_id: "tx-1", detail: { from: "reservation", to: "cts", price: "5000000" } });
-c("deal stage uses the screen's stage names", x.text === "Moved a deal from Reservation to Contract to Sell (\u20B15,000,000)" && x.group === "money" && x.record === "tx-1", x.text);
+c("deal stage uses the screen's stage names", x.text === "Moved a sale from Reservation to Contract to Sell (\u20B15,000,000)" && x.group === "money" && x.record === "tx-1", x.text);
 x = d({ owner_id: "u1", event_type: "pms_payment_changed", entity_id: "pay-1", detail: { from_amount: "10000", to_amount: "10000", from_status: "submitted", to_status: "paid", month: "Oct 2026" } });
 c("payment change", x.text === "Changed a rent payment for Oct 2026 from \u20B110,000 submitted to \u20B110,000 paid", x.text);
 x = d({ owner_id: "u1", event_type: "cobroke_proposed", entity_id: "c1", detail: { listing_id: "S1", split_selling_pct: 40 } });
-c("co-broke proposal", x.text === "Proposed a co-broke with 40% to the selling broker" && x.group === "listings", x.text);
+c("co-broke proposal", x.text === "Offered to share a deal, with 40% for the broker who brings the buyer" && x.group === "listings", x.text);
 x = d({ owner_id: "u1", event_type: "cobroke_status", entity_id: "c1", detail: { from: "proposed", to: "accepted" } });
-c("co-broke decision", x.text === "Changed a co-broke from proposed to accepted", x.text);
+c("co-broke decision", x.text === "Changed a shared deal from proposed to accepted", x.text);
 
 x = d({ owner_id: "u1", event_type: "announcement_sent", entity_id: "", detail: { roles: ["broker", "agent"], recipients: 4 } });
 c("announcement", x.text === "Sent an announcement to broker, agent (4 people)" && x.group === "people", x.text);
 const re5 = /values \(auth\.uid\(\), '([a-z_]+)', 'announcement'/;
 
 // 2. Unknown people and unknown events
+x = d({ owner_id: "u1", event_type: "account_deleted", entity_type: "profile", entity_id: "gone-1", detail: { name: "Beta Cruz", role: "broker" } });
+c("a deleted account keeps its name in the log", x.text === "Deleted the account of Beta Cruz (broker)" && x.group === "people", x.text);
+c("the older lines can use that name", A.goneNames([{ event_type: "account_deleted", entity_id: "gone-1", detail: { name: "Beta Cruz" } }, { event_type: "lead_created", entity_id: "l", detail: {} }])["gone-1"] === "Beta Cruz");
 x = d({ owner_id: "ffffffff-1111-2222", event_type: "lead_status", entity_id: "L", detail: { from: "a", to: "b" } });
 c("an unknown actor shows a short account id", x.who === "account ffffffff", x.who);
 x = d({ owner_id: "u1", event_type: "something_new", entity_id: "L", detail: {} });
@@ -99,7 +102,7 @@ c("a missing row does not throw", typeof x.text === "string", x.text);
 c("groups: everything, leads, money, listings, people", A.GROUPS.map(g => g.key).join() === "all,leads,money,listings,people", A.GROUPS.map(g => g.key).join());
 c("everything means no filter", A.typesInGroup("all").length === 0);
 c("leads group has the four lead events", A.typesInGroup("leads").sort().join() === "lead_assigned,lead_created,lead_deleted,lead_status", A.typesInGroup("leads").join());
-c("money group has cash, deal and rent payment events", A.typesInGroup("money").length === 9, String(A.typesInGroup("money").length));
+c("money group has cash, deal, commission and rent payment events", A.typesInGroup("money").length === 13, String(A.typesInGroup("money").length));
 c("every known event belongs to a listed group", Object.keys(A.EVENT_GROUP).every(t => A.GROUPS.some(g => g.key === A.EVENT_GROUP[t])));
 
 // 4. Coverage: every event type written by the database or the listing function is known here
@@ -129,7 +132,7 @@ const csv = A.toCsv([
 ], ctx);
 const lines = csv.split("\r\n");
 c("csv has a header, a row per entry and a trailing newline", lines.length === 4 && lines[3] === "" && /^"When \(UTC\)","Who","Area","What happened","Record"$/.test(lines[0]), lines[0]);
-c("csv quotes every cell", lines[1] === '"2026-10-20T01:02:03Z","Ana Cruz","leads","Changed a lead from new to won","abc"', lines[1]);
+c("csv quotes every cell", lines[1] === '"2026-10-20T01:02:03Z","Ana Cruz","leads","Changed a lead from New to won","abc"', lines[1]);
 const evil = A.toCsv([{ owner_id: "u1", event_type: "lead_status", entity_id: "L", detail: { from: "=HYPERLINK(\"x\")", to: "b" }, created_at: "2026-10-20T01:02:03Z" }], { name: () => "=SUM(A1)" }).split("\r\n")[1];
 c("csv does not start a cell with a formula character", /^"2026[^"]*","'=SUM\(A1\)"/.test(evil), evil);
 c("csv doubles quotes inside a cell", /""x""/.test(evil) || !/"x"/.test(evil.replace(/""/g, "")), evil);

@@ -17,9 +17,11 @@
   function days(n) { return n === 1 ? "1 day" : n + " days"; }
 
   /* row: {id, name, want, money, status, due (days to the follow-up date, minus is late, null is none),
-   * resting (follow-up put off), updated, who, request ("call" or "report": a Value Guide request)} */
+   * resting (follow-up put off), updated, who, request ("call" or "report": a Value Guide request), flow: whose turn it is
+   * ({need, late, flag}, js/office_flow.js) or null} */
   function needsYou(r) {
     if (!isOpen(r)) return false;
+    if (r.flow) return !!r.flow.need;
     if (r.request) return true;
     if (r.resting) return false;
     return r.status === "new" || (r.due != null && r.due <= 0);
@@ -27,6 +29,7 @@
   /* The one line under a name that says why it is worth a look. */
   function flag(r) {
     if (!isOpen(r)) return { text: "", late: false };
+    if (r.flow && r.flow.flag) return { text: r.flow.flag, late: !!r.flow.late };
     if (r.request) return { text: r.request === "report" ? "Report to send" : "Call to confirm the request", late: false };
     if (r.resting) return { text: "Resting for now", late: false };
     if (r.due != null && r.due < 0) return { text: "Follow-up " + days(-r.due) + " late", late: true };
@@ -35,7 +38,7 @@
     if (!r.who) return { text: "Nobody has this lead", late: false };
     return { text: "", late: false };
   }
-  function urgency(r) { return !needsYou(r) ? 1e6 : r.due != null && r.due <= 0 ? r.due : r.request ? 1 : 2; }
+  function urgency(r) { return !needsYou(r) ? 1e6 : r.flow ? (r.flow.late ? -1e6 : -0.5) : r.due != null && r.due <= 0 ? r.due : r.request ? 1 : 2; }
   function sortRows(rows) {
     return rows.slice().sort(function (a, b) { return urgency(a) - urgency(b) || String(b.updated || "").localeCompare(String(a.updated || "")); });
   }

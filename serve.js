@@ -2,6 +2,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 
+const SHARE = require("./js/share_pages.js");
 const ROOT = __dirname;
 const PORT = process.env.PORT || 8931;
 
@@ -25,6 +26,11 @@ const MIME = {
 const server = http.createServer((req, res) => {
   try {
     let urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
+    /* On the site the Worker answers these (worker/index.js): the app itself, with <base href="/">. */
+    if (urlPath !== "/" && (/^\/(listing|agents)\/[^/]+\/?$/.test(urlPath) || SHARE.byPath(urlPath))) {
+      res.writeHead(200, { "Content-Type": MIME[".html"], "Cache-Control": "no-cache" });
+      return res.end(fs.readFileSync(path.join(ROOT, "index.html"), "utf8").replace(/<head([^>]*)>/i, (m) => m + '\n<base href="/">'));
+    }
     if (urlPath.endsWith("/")) urlPath += "index.html";
     const filePath = path.normalize(path.join(ROOT, urlPath));
     const rootWithSep = ROOT.endsWith(path.sep) ? ROOT : ROOT + path.sep;

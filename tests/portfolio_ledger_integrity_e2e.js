@@ -32,7 +32,7 @@
     await wait(200);
     var preview = document.querySelector("#pf-ledger-balance-preview");
     check("balance preview exists in modal", !!preview, preview ? "open" : "missing");
-    check("balance preview shows current balance", preview && /Current balance/.test(preview.textContent), preview ? preview.textContent : "");
+    check("balance preview shows current balance", preview && /In this account now/.test(preview.textContent), preview ? preview.textContent : "");
     fill("#pf-ledger-amount", "50000");
     await wait(120);
     check("balance preview shows after-save", /After save/.test(preview.textContent), preview ? preview.textContent : "");
@@ -62,7 +62,7 @@
     draftRow.querySelector("[data-pf-edit-entry]").click();
     await wait(200);
     check("editing draft opens entry modal", document.querySelector("#pf-ledger-entry-modal").style.display === "flex", "modal");
-    check("edit modal titled for draft", /Edit Draft/.test(document.querySelector("#pf-ledger-entry-title").textContent), "title");
+    check("edit modal titled for draft", /Change this draft/.test(document.querySelector("#pf-ledger-entry-title").textContent), "title");
     fill("#pf-ledger-amount", "150000");
     document.querySelector("[data-pf-save-draft]").click();
     await wait(400);
@@ -127,10 +127,10 @@
     check("clear status filter restores rows", visibleRows() > 1, "count=" + visibleRows());
 
     var content = document.querySelector("#content").textContent;
-    check("audit trail shows entry_posted", /entry_posted/.test(content), "audit");
-    check("audit trail shows entry_reversed", /entry_reversed/.test(content), "audit");
-    check("audit trail shows entry_voided", /entry_voided/.test(content), "audit");
-    check("audit trail shows entry_deleted", /entry_deleted/.test(content), "audit");
+    check("audit trail shows entry_posted", /Written in the cash book/.test(content), "audit");
+    check("audit trail shows entry_reversed", /Taken back/.test(content), "audit");
+    check("audit trail shows entry_voided", /Draft cancelled/.test(content), "audit");
+    check("audit trail shows entry_deleted", /Draft deleted/.test(content), "audit");
     check("no horizontal overflow", document.documentElement.scrollWidth <= window.innerWidth + 2, "sw=" + document.documentElement.scrollWidth + " vw=" + window.innerWidth);
   } catch (error) {
     window.__msErr = String(error && error.stack || error);

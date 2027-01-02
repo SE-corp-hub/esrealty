@@ -9,7 +9,7 @@
     localStorage.removeItem("esrealty_v1"); localStorage.removeItem("esrealty_user");
     document.querySelector("#auth-role").value = "super-admin";
     document.querySelector("#auth-test").click(); await wait(600);
-    var go = async id => { document.querySelector('.office-nav-item[data-office-go="people"]').click(); await wait(500); document.querySelector('.office-page[data-office-go="' + id + '"]').click(); await wait(800); };
+    var go = async id => { document.querySelector('.office-nav-item[data-office-go="brokers"]').click(); await wait(500); document.querySelector('.office-page[data-office-go="' + id + '"]').click(); await wait(800); };
     var rows = () => Array.prototype.slice.call(document.querySelectorAll("[data-permit-open]")), rowOf = t => rows().find(r => r.textContent.indexOf(t) >= 0), item = () => txt(".office-item").replace(/\s+/g, " ");
     var openRow = async t => { rowOf(t).click(); await wait(400); };
     var day = n => { var d = new Date(Date.now() + n * 86400000); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); };

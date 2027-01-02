@@ -127,7 +127,7 @@ reset role;
 update public.agent_verifications set valid_until = current_date + 300 where agent_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 update public.agent_verifications set broker_accepted = false where agent_id = '11111111-1111-1111-1111-111111111111';
 insert into results select 'a salesperson needs the broker''s acceptance on record',
-  'Our office has not recorded that your supervising broker accepted you.' = any(public.agent_page_blockers('11111111-1111-1111-1111-111111111111')), '';
+  exists (select 1 from unnest(public.agent_page_blockers('11111111-1111-1111-1111-111111111111')) w where w like 'Your broker, %, has not confirmed yet that you work under them.'), '';
 update public.agent_verifications set broker_accepted = true where agent_id = '11111111-1111-1111-1111-111111111111';
 update public.profiles set registration_status = 'rejected' where id = '11111111-1111-1111-1111-111111111111';
 set local role service_role;

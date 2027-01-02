@@ -36,7 +36,10 @@ seo function, robots.txt, market-scan API). Then open a PR and merge it.
 1. Actions > **Apply database migration**: run every file in `supabase/migrations/` in order,
    from `0000_baseline.sql` to the last one, each first in test mode and then in apply mode.
 2. Actions > **Deploy edge functions** with
-   `listing-api location-report seo fb-leads agent-dispatch admin-create-account notify-dispatch nearby-scan`.
+   `listing-api location-report seo fb-leads agent-dispatch admin-create-account notify-dispatch nearby-scan bookings-sync`.
+3. If the project's address changed, tell the database's timer the new one: `update public.booking_timer set url =
+   'https://NEW-REF.supabase.co/functions/v1/bookings-sync/sync';`
+   Write it in `js/connect.js` too (the client's page has its own copy; `tests/client_link_node.js` compares them).
 
 ## 4. Owner: settings in the new project
 

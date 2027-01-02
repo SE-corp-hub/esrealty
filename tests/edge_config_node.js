@@ -13,7 +13,7 @@ const wf = read(".github/workflows/deploy-functions.yml");
 let passed = 0;
 const ok = (name, cond, detail) => { assert.ok(cond, name + (detail ? " — " + detail : "")); passed++; console.log("[PASS] " + name); };
 
-const open = ["listing-api", "location-report", "report-order", "seo", "fb-leads", "agent-dispatch", "admin-create-account"];
+const open = ["listing-api", "location-report", "report-order", "bookings-sync", "seo", "fb-leads", "fb-page", "agent-dispatch", "admin-create-account"];
 ok("public functions check their own secrets or roles (verify_jwt = false)", open.every(f => verifyJwt(toml, f) === false), open.filter(f => verifyJwt(toml, f) !== false).join(","));
 const login = ["notify-dispatch", "nearby-scan", "admin-delete-account"];
 ok("notify-dispatch, nearby-scan and admin-delete-account stay behind a login", login.every(f => verifyJwt(toml, f) === true), login.filter(f => verifyJwt(toml, f) !== true).join(","));

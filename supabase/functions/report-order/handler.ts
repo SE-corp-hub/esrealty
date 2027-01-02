@@ -374,7 +374,7 @@ function publicView(o: any, s: { quick: boolean }) {
   };
 }
 
-async function lead(ctx: Ctx, fields: { name: string; email: string; phone: string; channel: string; service: string; notes: string; key: string | null; agentSlug?: string | null }) {
+async function lead(ctx: Ctx, fields: { name: string; email: string; phone: string; channel: string; service: string; notes: string; key: string | null; agentSlug?: string | null; town?: string }) {
   const { data: adminAccount } = await ctx.admin.from("profiles").select("id").eq("role", "super-admin").order("created_at", { ascending: true }).limit(1).maybeSingle();
   if (!adminAccount) throw new HttpError(500, "No super-admin account is configured");
   if (fields.key) {
@@ -400,6 +400,8 @@ async function lead(ctx: Ctx, fields: { name: string; email: string; phone: stri
       consent: true, consentRecord: { at: now, notice: PRIVACY_NOTICE_VERSION, channel: "location-report" },
       origin: "storefront", channel: fields.channel, serviceRequested: fields.service, serviceTransacted: null,
       propertyInterest: fields.service, notes: fields.notes, assignedTo: agentName, assignedToId: agentId,
+      // The town decides which broker gets them (crm_leads_route, migration 0033).
+      town: str(fields.town, 80),
       createdBy: adminAccount.id, createdAt: now, updatedAt: now,
       activity: [{ date: now, text: fields.service + " requested from the website." }],
       idempotencyKey: fields.key,
@@ -680,7 +682,7 @@ async function afterDelivery(ctx: Ctx, req: Request, orderNo: string, action: st
       name: o.contact_name || "", email: o.contact_email || "", phone: o.contact_phone || "",
       channel: "location-report-order", service: "Broker follow-up on a location report",
       notes: ["Location Business Report " + o.order_no, place.town ? "Town: " + place.town + (place.barangay ? ", " + place.barangay : "") : "", "Pin: " + o.lat + ", " + o.lon, body.note ? "Note: " + str(body.note, 400) : ""].filter(Boolean).join(" | "),
-      key: "report-broker:" + o.id,
+      key: "report-broker:" + o.id, town: place.town || "",
     });
     if (await event(ctx, o.id, "broker_lead", { lead: saved.id }, "broker:" + o.id)) await count(ctx, "broker_lead");
     return json({ ok: true, ref: saved.ref });
@@ -729,7 +731,7 @@ async function studyQuote(ctx: Ctx, req: Request) {
   const saved = await lead(ctx, {
     name, email, phone, channel: "land-use-study-quote", service: "Reviewed Land Use Study quote",
     notes: ["Reviewed Land Use Study quote request", place.town ? "Town: " + place.town + (place.barangay ? ", " + place.barangay : "") : "", inPhilippines(lat, lon) ? "Pin: " + lat.toFixed(5) + ", " + lon.toFixed(5) : "", body.area ? "Lot size: " + str(body.area, 60) : "", body.notes ? "Notes: " + str(body.notes, 800) : ""].filter(Boolean).join(" | "),
-    key: str(req.headers.get("idempotency-key") || "", 200) || null,
+    key: str(req.headers.get("idempotency-key") || "", 200) || null, town: place.town || "",
     agentSlug: /^[a-z0-9]+(-[a-z0-9]+)*$/.test(str(body.agent_slug, 70)) ? str(body.agent_slug, 70) : null,
   });
   return json({ ok: true, ref: saved.ref }, 201);

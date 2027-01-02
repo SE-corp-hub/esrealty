@@ -104,19 +104,21 @@ const eq = (name, a, b) => { assert.deepStrictEqual(a, b, name); passed++; conso
   eq("missing source -> other", other[0].source, "other");
 })();
 
-// ---- attributedAd ----------------------------------------------------------
+// ---- adForLead -------------------------------------------------------------
 (function () {
   const ads = [
-    { id: "ad-1", listingId: "lst-1", status: "draft" },
+    { id: "ad-1", listingId: "lst-1", status: "draft", channel: "lamudi" },
     { id: "ad-2", listingId: "lst-1", status: "posted", channel: "lamudi" },
-    { id: "ad-3", listingId: "lst-2", status: "posted", channel: "facebook" }
+    { id: "ad-3", listingId: "lst-1", status: "posted", channel: "fb" },
+    { id: "ad-4", listingId: "lst-2", status: "posted", channel: "fb" },
+    { id: "ad-5", listingId: "lst-2", status: "posted", channel: "fb" }
   ];
-  const lead = { adId: "ad-3", listingId: "lst-1" };
-  eq("attributedAd exact adId wins", AT.attributedAd(lead, ads).id, "ad-3");
-  const byListing = AT.attributedAd({ adId: "", listingId: "lst-1" }, ads);
-  eq("attributedAd falls back to live listing ad", byListing.id, "ad-2");
-  ok("attributedAd skips draft", AT.attributedAd({ adId: "ad-1", listingId: "lst-1" }, ads).id === "ad-2");
-  ok("attributedAd null when nothing", AT.attributedAd({ adId: "ad-x", listingId: "lst-x" }, ads) === null);
+  const from = (source, listingId) => (AT.adForLead({ source, listingId }, ads) || {}).id || "";
+  eq("the ad on the channel the customer came from is credited", from("lamudi", "lst-1"), "ad-2");
+  eq("Facebook and Marketplace both mean the Facebook ad", [from("facebook", "lst-1"), from("fb-marketplace", "lst-1")], ["ad-3", "ad-3"]);
+  eq("a customer from the website, a friend or the street credits no ad", [from("listing", "lst-1"), from("website", "lst-1"), from("referral", "lst-1"), from("walk-in", "lst-1")], ["", "", "", ""]);
+  eq("two ads on one channel: no guess", from("facebook", "lst-2"), "");
+  eq("no listing, no ad", from("lamudi", ""), "");
 })();
 
 console.log("\nsource_attribution_node: " + passed + " checks passed");

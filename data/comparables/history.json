@@ -353,24 +353,24 @@
   },
   {
    "month": "2026-12",
-   "generatedOn": "2026-12-01",
-   "records": 490,
-   "matchRate": 0.927,
+   "generatedOn": "2026-12-30",
+   "records": 316,
+   "matchRate": 0.946,
    "bySource": {
     "bdo": {
      "status": "ok",
-     "observedOn": "2026-10-10",
-     "kept": 95
+     "observedOn": "2026-12-18",
+     "kept": 93
     },
     "bpi": {
      "status": "ok",
-     "observedOn": "2026-12-01",
-     "kept": 13
+     "observedOn": "2026-12-30",
+     "kept": 14
     },
     "pagibig": {
      "status": "ok",
-     "observedOn": "2026-12-01",
-     "kept": 382
+     "observedOn": "2026-12-30",
+     "kept": 209
     },
     "securitybank": {
      "status": "skipped",
@@ -387,8 +387,8 @@
     {
      "town": "BATANGAS CITY",
      "kind": "built",
-     "n": 21,
-     "medianPricePerSqm": 22604
+     "n": 9,
+     "medianPricePerSqm": 19457
     },
     {
      "town": "BATANGAS CITY",
@@ -399,20 +399,14 @@
     {
      "town": "BAUAN",
      "kind": "built",
-     "n": 4,
-     "medianPricePerSqm": 24930
+     "n": 3,
+     "medianPricePerSqm": 27024
     },
     {
-     "town": "CALACA",
+     "town": "CALATAGAN",
      "kind": "built",
      "n": 1,
-     "medianPricePerSqm": 13563
-    },
-    {
-     "town": "CALACA",
-     "kind": "vacant",
-     "n": 1,
-     "medianPricePerSqm": 10000
+     "medianPricePerSqm": 7103
     },
     {
      "town": "LAUREL",
@@ -421,34 +415,28 @@
      "medianPricePerSqm": 11500
     },
     {
-     "town": "LEMERY",
-     "kind": "built",
-     "n": 2,
-     "medianPricePerSqm": 12285
-    },
-    {
      "town": "LIPA CITY",
      "kind": "built",
-     "n": 117,
-     "medianPricePerSqm": 23203
+     "n": 61,
+     "medianPricePerSqm": 23343
     },
     {
      "town": "LIPA CITY",
      "kind": "vacant",
-     "n": 49,
+     "n": 48,
      "medianPricePerSqm": 5750
     },
     {
      "town": "MALVAR",
      "kind": "built",
-     "n": 3,
-     "medianPricePerSqm": 24256
+     "n": 2,
+     "medianPricePerSqm": 18435
     },
     {
      "town": "NASUGBU",
      "kind": "built",
-     "n": 1,
-     "medianPricePerSqm": 23926
+     "n": 3,
+     "medianPricePerSqm": 13773
     },
     {
      "town": "NASUGBU",
@@ -463,28 +451,16 @@
      "medianPricePerSqm": 16268
     },
     {
-     "town": "PADRE GARCIA",
-     "kind": "vacant",
-     "n": 1,
-     "medianPricePerSqm": 6750
-    },
-    {
      "town": "ROSARIO",
      "kind": "built",
-     "n": 7,
-     "medianPricePerSqm": 15813
+     "n": 4,
+     "medianPricePerSqm": 16079
     },
     {
      "town": "SAN JOSE",
      "kind": "built",
-     "n": 27,
-     "medianPricePerSqm": 19133
-    },
-    {
-     "town": "SAN JUAN",
-     "kind": "built",
-     "n": 1,
-     "medianPricePerSqm": 13968
+     "n": 21,
+     "medianPricePerSqm": 17954
     },
     {
      "town": "SAN JUAN",
@@ -495,8 +471,8 @@
     {
      "town": "SAN PASCUAL",
      "kind": "built",
-     "n": 4,
-     "medianPricePerSqm": 52570
+     "n": 5,
+     "medianPricePerSqm": 14891
     },
     {
      "town": "SAN PASCUAL",
@@ -505,16 +481,10 @@
      "medianPricePerSqm": 19100
     },
     {
-     "town": "STA. TERESITA",
-     "kind": "built",
-     "n": 1,
-     "medianPricePerSqm": 34947
-    },
-    {
      "town": "STO. TOMAS CITY",
      "kind": "built",
-     "n": 138,
-     "medianPricePerSqm": 29824
+     "n": 86,
+     "medianPricePerSqm": 31753
     },
     {
      "town": "STO. TOMAS CITY",
@@ -525,14 +495,14 @@
     {
      "town": "TAAL",
      "kind": "built",
-     "n": 5,
+     "n": 7,
      "medianPricePerSqm": 30577
     },
     {
      "town": "TANAUAN CITY",
      "kind": "built",
-     "n": 78,
-     "medianPricePerSqm": 29942
+     "n": 37,
+     "medianPricePerSqm": 29381
     },
     {
      "town": "TANAUAN CITY",
@@ -542,10 +512,176 @@
     }
    ],
    "accuracy": {
-    "house_lot": 0.067,
-    "vacant_lot": 0.375
+    "house_lot": 0.101,
+    "vacant_lot": 0.125
    },
-   "accuracyCalculationVersion": "2026.11.2"
+   "accuracyCalculationVersion": "2026.12.1"
+  },
+  {
+   "month": "2027-01",
+   "generatedOn": "2027-01-01",
+   "records": 316,
+   "matchRate": 0.946,
+   "bySource": {
+    "bdo": {
+     "status": "ok",
+     "observedOn": "2026-12-18",
+     "kept": 93
+    },
+    "bpi": {
+     "status": "ok",
+     "observedOn": "2027-01-01",
+     "kept": 14
+    },
+    "pagibig": {
+     "status": "ok",
+     "observedOn": "2027-01-01",
+     "kept": 209
+    },
+    "securitybank": {
+     "status": "skipped",
+     "observedOn": null,
+     "kept": 0
+    },
+    "sss": {
+     "status": "skipped",
+     "observedOn": null,
+     "kept": 0
+    }
+   },
+   "byTown": [
+    {
+     "town": "BATANGAS CITY",
+     "kind": "built",
+     "n": 9,
+     "medianPricePerSqm": 19457
+    },
+    {
+     "town": "BATANGAS CITY",
+     "kind": "vacant",
+     "n": 6,
+     "medianPricePerSqm": 8500
+    },
+    {
+     "town": "BAUAN",
+     "kind": "built",
+     "n": 3,
+     "medianPricePerSqm": 27024
+    },
+    {
+     "town": "CALATAGAN",
+     "kind": "built",
+     "n": 1,
+     "medianPricePerSqm": 7103
+    },
+    {
+     "town": "LAUREL",
+     "kind": "vacant",
+     "n": 11,
+     "medianPricePerSqm": 11500
+    },
+    {
+     "town": "LIPA CITY",
+     "kind": "built",
+     "n": 61,
+     "medianPricePerSqm": 23343
+    },
+    {
+     "town": "LIPA CITY",
+     "kind": "vacant",
+     "n": 48,
+     "medianPricePerSqm": 5750
+    },
+    {
+     "town": "MALVAR",
+     "kind": "built",
+     "n": 2,
+     "medianPricePerSqm": 18435
+    },
+    {
+     "town": "NASUGBU",
+     "kind": "built",
+     "n": 3,
+     "medianPricePerSqm": 13773
+    },
+    {
+     "town": "NASUGBU",
+     "kind": "vacant",
+     "n": 1,
+     "medianPricePerSqm": 50000
+    },
+    {
+     "town": "PADRE GARCIA",
+     "kind": "built",
+     "n": 1,
+     "medianPricePerSqm": 16268
+    },
+    {
+     "town": "ROSARIO",
+     "kind": "built",
+     "n": 4,
+     "medianPricePerSqm": 16079
+    },
+    {
+     "town": "SAN JOSE",
+     "kind": "built",
+     "n": 21,
+     "medianPricePerSqm": 17954
+    },
+    {
+     "town": "SAN JUAN",
+     "kind": "vacant",
+     "n": 2,
+     "medianPricePerSqm": 21780
+    },
+    {
+     "town": "SAN PASCUAL",
+     "kind": "built",
+     "n": 5,
+     "medianPricePerSqm": 14891
+    },
+    {
+     "town": "SAN PASCUAL",
+     "kind": "vacant",
+     "n": 2,
+     "medianPricePerSqm": 19100
+    },
+    {
+     "town": "STO. TOMAS CITY",
+     "kind": "built",
+     "n": 86,
+     "medianPricePerSqm": 31753
+    },
+    {
+     "town": "STO. TOMAS CITY",
+     "kind": "vacant",
+     "n": 4,
+     "medianPricePerSqm": 9000
+    },
+    {
+     "town": "TAAL",
+     "kind": "built",
+     "n": 7,
+     "medianPricePerSqm": 30577
+    },
+    {
+     "town": "TANAUAN CITY",
+     "kind": "built",
+     "n": 37,
+     "medianPricePerSqm": 29381
+    },
+    {
+     "town": "TANAUAN CITY",
+     "kind": "vacant",
+     "n": 2,
+     "medianPricePerSqm": 20000
+    }
+   ],
+   "accuracy": {
+    "house_lot": 0.101,
+    "vacant_lot": 0.125
+   },
+   "accuracyCalculationVersion": "2026.12.1"
   }
  ]
 }

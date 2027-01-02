@@ -300,6 +300,12 @@ body .office-clients .office-paper, body .office-clients .office-paper span { fo
 .office-row-read.has-photo { flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; }
 .office-row-read.has-photo .office-row-text { flex: 1; }
 .office-row-act { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px 8px 0; }
+/* On a phone the buttons of a row go under its words, so a long name is never cut in the middle. */
+@media (max-width: 560px) {
+  .office-home .office-row { flex-wrap: wrap; }
+  .office-home .office-row-read { flex-basis: 100%; }
+  .office-home .office-row-act { padding: 0 14px 12px; }
+}
 .office-home .office-rows { margin-bottom: 26px; }
 .office-home .office-fold .office-rows { margin: 0 0 18px; }
 .office-older { margin-top: 0; border-top: 0; }
@@ -441,6 +447,7 @@ body.office-new #content .input-num { text-align: left; }
 .office-clients h2 { margin: 26px 0 8px; font-size: 18px; line-height: 1.35; }
 .office-clients .hero + h2, .office-item-head h2, .office-rows h2 { margin-top: 0; }
 .office-clients [hidden] { display: none !important; }
+.modal-overlay [hidden] { display: none !important; }
 .office-form > p, .office-clients > div > p { max-width: 68ch; }
 .office-form .field { margin: 0 0 16px; }
 .office-form .field > label, .office-form .field > span { display: block; margin-bottom: 6px; font-weight: 600; }
@@ -832,3 +839,111 @@ body .modal-overlay .modal-body { align-content: flex-start; }
   body .modal-overlay .modal-foot > .btn { flex: 1 1 30%; min-width: 0; padding-inline: 10px; }
   body .modal-overlay .modal-foot > .btn-primary { flex: 2 1 45%; }
 }
+
+/* Every-role upgrade: the step-by-step rental guide, how a tenant pays, the easier My page. */
+.office-guide-steps { --green: #0e7a45; margin: 0 0 8px; }
+[data-theme="dark"] .office-guide-steps { --green: #5BD69A; }
+.office-guide-steps svg { width: 14px; height: 14px; }
+.office-guide-say { margin: 0; color: var(--text-dim); font-size: 16px; line-height: 1.5; }
+.office-pay { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--surface); font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
+.office-pay b { display: block; font-size: 14px; color: var(--text-dim); font-weight: 600; }
+.site-ready button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 10px; margin: 0 -10px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; box-sizing: content-box; }
+.site-ready button:hover { background: var(--accent-dim); }
+.site-ready button:focus-visible, .site-fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.site-ready button span { flex: 1; min-width: 0; }
+.site-ready em { flex: none; font-style: normal; font-size: 14px; font-weight: 600; color: var(--accent); }
+.site-fold { margin-top: 12px; border: 1px solid var(--stroke); border-radius: 12px; padding: 0 14px; }
+.site-fold > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; cursor: pointer; list-style: none; }
+.site-fold > summary::-webkit-details-marker { display: none; }
+.site-fold > summary > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.site-fold > summary > span > span { color: var(--text-dim); font-size: 15px; }
+.site-fold > summary em { flex: none; font-style: normal; font-size: 15px; font-weight: 600; color: var(--accent); }
+.site-fold[open] > summary em { visibility: hidden; }
+.site-fold[open] { padding-bottom: 10px; }
+.site-fold .site-checks legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.site-photo-pick { position: relative; margin: 0; }
+.site-photo-pick input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.site-photo-pick:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.site-end-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+@media (max-width: 1100px) {
+  .site-grid { display: flex; flex-direction: column; align-items: stretch; gap: 16px; }
+  .site-form, .site-aside { display: contents; }
+  .site-ready-card { order: -1; }
+}
+.office-howto { margin: 0 0 18px; padding: 16px 18px 18px; border: 1px solid var(--stroke); border-radius: 14px; background: var(--surface); }
+.office-howto-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+.office-howto h2 { margin: 0; font-size: 18px; line-height: 1.3; }
+.office-howto ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 18px; margin: 14px 0 0; padding: 0; list-style: none; }
+.office-howto li { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.office-howto li > i { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-dim); color: var(--accent); font: 700 14px/1 var(--font-sans); }
+.office-howto li b { display: block; font-size: 16px; line-height: 1.35; }
+.office-howto li span { display: block; margin-top: 2px; color: var(--text-dim); font-size: 15px; line-height: 1.45; }
+.office-howto .office-more { display: inline-flex; align-items: center; min-height: 44px; margin: 2px 0 -8px; padding: 0; }
+.office-today > .office-howto { margin-bottom: 14px; }
+.office-howto.is-folded { padding: 0 18px; }
+.office-howto.is-folded[open] { padding-bottom: 16px; }
+.office-howto.is-folded > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; cursor: pointer; list-style: none; font-size: 16px; }
+.office-howto.is-folded > summary::-webkit-details-marker { display: none; }
+.office-howto.is-folded > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.office-howto.is-folded > summary em { flex: none; font-style: normal; font-size: 15px; font-weight: 600; color: var(--accent); }
+.office-howto.is-folded[open] > summary em { visibility: hidden; }
+.office-howto.is-folded ol { margin-top: 4px; }
+.office-howto.is-folded .office-buttons { margin-top: 14px; }
+body #content .team-agent-name { font-size: 16px; }
+body #content .vault-empty b { font-size: 16px; }
+body #content .vault-empty span { font-size: 14px; }
+#broker-panel .team-agent .dim, #broker-panel .badge { font-size: 14px; }
+
+/* ================= Text you can read in every pop-up =================
+   The run of 2026-12-31 pressed every button and measured what opened: questions before a delete stood at
+   13.5px, notes and table heads at 12 and 13px. Nothing in a pop-up is under 14px now. */
+body .modal-overlay .cx-msg { font-size: 16px !important; line-height: 1.5 !important; }
+body .modal-overlay :is(.notice-banner, .notice-banner span, .ls-stat-l, th, td, label, .badge, .btn, .vault-row span, .vault-row b, .vault-drop b, .vault-drop small, .vault-empty b, .vault-empty span, .pf-balanced-preview, .chip, .digest-body b) { font-size: 14px !important; }
+body .modal-overlay :is(.modal-foot, .modal-body) .btn:not(.btn-sm) { font-size: 15px !important; }
+body .modal-overlay .modal-head .icon-btn { font-size: 18px !important; }
+body .modal-overlay .ls-stat-l { letter-spacing: 0; text-transform: none; }
+body :is(.lead-avatar, .pf-balanced-preview) { font-size: 14px !important; }
+body.office-new #content .lead-card :is(.lead-card-name, .lead-card-budget) { font-size: 15px; }
+body.office-new #content .lead-card :is(.lead-card-sub, .tiny, .badge, .lead-card-listing, .lead-card-foot, .lead-card-foot *) { font-size: 14px; }
+
+/* ================= Agent websites (2026-12-31) =================
+   The list of pages for the office and for brokers (js/office_sites.js), the alert switches in Settings, and what
+   My page gained: the wide photo, the best listings, asking for a licence check and the full-size preview. */
+.site-face { position: relative; flex: none; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--surface-2); color: var(--text-dim); overflow: hidden; }
+.site-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.office-sites .office-photo { width: 52px; height: 52px; border-radius: 50%; }
+.site-tick-list { display: grid; gap: 2px; max-height: 46vh; margin: 10px 0 0; overflow: auto; }
+.office-switch { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 14px 0; border-top: 1px solid var(--stroke); }
+.office-switch b { display: block; font-size: 16px; }
+.office-switch div > span { display: block; margin-top: 2px; color: var(--text-dim); max-width: 56ch; }
+.office-switch div > .office-row-flag { color: var(--accent); }
+.office-toggle { flex: none; display: inline-flex; align-items: center; gap: 10px; min-height: 44px; min-width: 96px; padding: 0 4px; border: 0; background: none; color: var(--text); font: 600 16px/1 var(--font-sans); cursor: pointer; }
+.office-toggle i { position: relative; width: 48px; height: 28px; border-radius: 14px; background: color-mix(in srgb, var(--text-dim) 70%, var(--surface)); transition: background-color .15s; }
+.office-toggle i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.office-toggle[aria-checked="true"] i { background: #1F6B45; }
+.office-toggle[aria-checked="true"] i::after { transform: translateX(20px); }
+.office-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
+.site-status.is-hidden { border-color: var(--red); color: var(--red); }
+.site-asked { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0; font-size: 16px; }
+.site-asked svg { flex: none; margin-top: 3px; color: var(--accent); }
+.site-ask { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--stroke); }
+.site-cover { width: 128px; height: 72px; }
+.site-form .card > .field + .field { margin-top: 18px; }
+.site-address + .dim { margin-top: 10px; }
+.site-best { display: grid; gap: 4px; max-height: 420px; overflow: auto; margin-top: 8px; }
+.site-best-one { display: grid; grid-template-columns: 22px 72px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 64px; padding: 6px 4px; border-radius: 10px; cursor: pointer; }
+.site-best-one:hover { background: var(--surface-2); }
+.site-best-one input { width: 20px; height: 20px; }
+.site-best-one:has(input:disabled) { cursor: default; opacity: .6; }
+.site-best-one b, .site-best-one span > span { display: block; overflow-wrap: anywhere; }
+.site-best-one b { font-size: 16px; line-height: 1.3; }
+.site-best-one span > span { color: var(--text-dim); font-size: 15px; }
+.site-best-pic { position: relative; display: grid; place-items: center; width: 72px; height: 52px; border-radius: 8px; background: var(--surface-2); color: var(--text-dim); overflow: hidden; }
+.site-best-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.site-full { position: fixed; inset: 0; z-index: 590; display: flex; flex-direction: column; background: #fff; }
+.site-full-bar { flex: none; display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 8px 16px; border-bottom: 1px solid var(--stroke); background: var(--surface); color: var(--text); }
+.site-full-bar span { color: var(--text-dim); }
+.site-full-bar .btn { margin-left: auto; }
+.site-full-page { flex: 1; overflow: auto; }
+@media (max-width: 620px) { .site-full-bar span { display: none; } .office-switch { align-items: flex-start; } }
+@media (prefers-reduced-motion: reduce) { .office-toggle i, .office-toggle i::after { transition: none; } }

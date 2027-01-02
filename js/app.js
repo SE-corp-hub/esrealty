@@ -84,6 +84,15 @@
   const friendlyErr = s => {
     const low = String(s == null ? "" : s).toLowerCase();
     if (low.indexOf("database error querying schema") >= 0 || /querying schema|failed to fetch schema/i.test(low)) return "Please contact the administrator (database schema error).";
+    // The database's own words (table and rule names) help nobody here.
+    if (/violates check constraint|invalid input syntax|out of range|null value in column|value too long/.test(low)) return "one of the answers is not right. Check the numbers and dates, then save again.";
+    if (/duplicate key/.test(low)) return "the same record is already there.";
+    if (/violates foreign key/.test(low)) return "it is still used by another record.";
+    if (/row-level security|permission denied/.test(low)) return "your account may not do this. Ask a Super Admin.";
+    if (/failed to fetch|networkerror|load failed/.test(low)) return "no connection. Check your internet, then try again.";
+    // The listing service names the box it does not like ("bedrooms is invalid"): say it as an instruction.
+    const box = /^([a-z_.]+) is (invalid|too long|required)$/.exec(low);
+    if (box) { const name = box[1].replace(/^(details|application)\./, "").replace(/_/g, " "); return box[2] === "invalid" ? "check the " + name + ", then save again." : box[2] === "required" ? "fill in the " + name + "." : "make the " + name + " shorter."; }
     return String(s == null ? "" : s);
   };
   const safeHttpsUrl = value => {
@@ -115,7 +124,12 @@
     if (hasDot) out += "." + dec;
     return (neg ? "-" : "") + out;
   }
+  /* People write 3.5M and 850k. The letter used to be dropped, which left a price of 3.5 pesos. Money boxes only: "200m" is a size. */
+  const _BIG = /^[\u20b1\s]*([\d,]*\.?\d+)\s*(m|k)$/i;
+  const _isMoneyBox = el => { const w = (el.closest && el.closest(".field")) || el.parentElement, t = w ? w.textContent : ""; return /\u20b1|peso|price|budget|fee|amount|value|cost|rent/i.test(t) && !/sqm|square|%/i.test(t); };
   function _fmtNumInput(el) {
+    const big = _BIG.exec(el.value.trim());
+    if (big && _isMoneyBox(el)) { el.value = _fmtNumLive(String(Math.round(Number(big[1].replace(/,/g, "")) * (/m/i.test(big[2]) ? 1e6 : 1e3)))); return; }
     const start = el.selectionStart, end = el.selectionEnd;
     if (start == null) { el.value = _fmtNumLive(el.value); return; }
     const digitsBefore = el.value.slice(0, start).replace(/\D/g, "").length;
@@ -159,7 +173,7 @@
   ];
   const LISTING_STATUSES = [
     ["available", "Available"], ["reserved", "Reserved"], ["sold", "Sold"],
-    ["rfo", "RFO (Ready for Occupancy)"], ["pre-selling", "Pre-Selling"]
+    ["rfo", "Ready to move in"], ["pre-selling", "Pre-Selling"]
   ];
   const LISTING_TITLES = [
     ["tct", "Transfer Certificate of Title"], ["cct", "Condominium Certificate of Title"], ["none", "No Title Yet"]
@@ -603,6 +617,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
   let pmsStore = null;
   let pmsBooks = false;     // the tables have book_id
   let pmsViewBook = null;   // a super-admin looking at a broker's book (read only)
+  let pmsLeavingBook = false; // going back to the company book after leaving Rentals
   let pmsBookList = [];     // super-admin: the books there are (pms_books)
   function pmsMyBook() {
     if (!currentUser || !currentUser.id) return null;
@@ -696,7 +711,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       if (synced[rec.id]) synced[rec.id].fp = null;
       // No signal: it stays unsent and goes out on the next save or when the connection is back.
       if (isNetworkError(res.error)) { pmsWaiting[kind + ":" + rec.id] = true; showNetState(); return; }
-      toast("Property Management save failed: " + esc(friendlyErr(res.error.message)), "err");
+      toast("The rental record was not saved: " + esc(friendlyErr(res.error.message)), "err");
       return;
     }
     if (pmsWaiting[kind + ":" + rec.id]) { delete pmsWaiting[kind + ":" + rec.id]; showNetState(); }
@@ -810,7 +825,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     await pmsFlush();
     pmsViewBook = target;
     state.pmsTab = "rent"; state.pmsQuery = ""; state.pmsStatusFilter = ""; state.pmsPropertyFilter = ""; state.pmsExtraFilter = ""; state.pmsLeaseFilter = "";
-    try { await loadCloudPms(); }
+    try { await loadCloudPms(); await bookings.load(); }
     catch (e) { pmsViewBook = null; toast("Could not open that book: " + esc(friendlyErr(String((e && e.message) || e))), "err"); }
     render();
   }
@@ -822,7 +837,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     pmsSaveTimer = setTimeout(async () => {
       if (!currentUser || currentUser.id !== ownerId || currentUser.role !== "super-admin") return;
       const { error } = await SB.from("pms_workspaces").upsert({ owner_id: ownerId, payload: payload }, { onConflict: "owner_id" });
-      if (error && !/pms_workspaces|schema cache|does not exist/i.test(String(error.message || ""))) toast("Property Management save failed: " + esc(error.message), "err");
+      if (error && !/pms_workspaces|schema cache|does not exist/i.test(String(error.message || ""))) toast("The rental record was not saved: " + esc(error.message), "err");
     }, 550);
   }
 
@@ -878,8 +893,12 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     const jobs = { listings: loadCloudListings };
     if (navAllowed("leads")) { jobs.team = loadBrokerTeam; jobs.leads = loadCloudLeads; }
     if (navAllowed("transactions")) jobs.sales = loadCloudTransactions;
+    if (can("payout.approve")) jobs.commission = loadCommissions;
     if (navAllowed("pms")) jobs.rentals = loadRentals;
-    if (navAllowed("admin") || navAllowed("listings")) jobs.ads = loadCloudAds;
+    if (navAllowed("bookings") || roleIs("owner")) jobs.bookings = bookings.load;
+    if (navAllowed("sites")) jobs.sites = sites.load;
+    if (officeStaff()) jobs.flow = flow.load;
+    if (navAllowed("admin") || navAllowed("listings")) { jobs.ads = loadCloudAds; if (officeStaff()) jobs.market = market.load; }
     if (navAllowed("playbook")) jobs.scripts = loadCloudPlaybooks;
     if (navAllowed("portfolio")) jobs.investments = pfLoadFromCloud;
     return jobs;
@@ -944,8 +963,9 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
   // The page's own list never arrived: what to show instead of an empty list.
   function recordsMissing() {
     if (!recordsReal() || records.of !== currentUser.id) return "";
-    const job = recordsJobHere();
-    if (!job || records.ok[job] || !recordsJobs()[job]) return "";
+    // A commission needs its sale too.
+    const job = [recordsJobHere()].concat({ commission: ["sales"], bookings: ["rentals"] }[recordsJobHere()] || []).find(j => j && !records.ok[j] && recordsJobs()[j]);
+    if (!job) return "";
     if (records.busy) return '<div class="office-clients"><div class="office-empty" role="status"><h2>Getting your ' + esc(SYNC.names([job])) + "…</h2></div></div>";
     return records.failed.indexOf(job) >= 0 ? '<div class="office-clients"><div class="office-empty" role="alert"><h2>' + esc(SYNC.trouble([job])) + "</h2><p>Nothing is lost. Check your connection, then try again.</p>" + '<button type="button" class="btn btn-primary" data-records-again>' + icon("refresh", 15) + " Try again</button></div></div>" : "";
   }
@@ -1045,81 +1065,83 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
         toast("Search saved. You will get an alert when a new property matches.");
       } catch (e) { toast("Signed in, but the search could not be saved: " + esc(friendlyErr(e.message)), "err"); }
     }
-    const favoriteId = sessionStorage.getItem("esrealty_post_auth_favorite") || "";
-    if (!favoriteId || !LISTINGS_API || !currentUser || !currentUser.id) return;
+    // One home, or all the homes somebody kept on this phone (js/saved_homes.js).
+    const favoriteIds = (sessionStorage.getItem("esrealty_post_auth_favorite") || "").split(",").filter(Boolean).slice(0, 40);
+    if (!favoriteIds.length || !LISTINGS_API || !currentUser || !currentUser.id) return;
     sessionStorage.removeItem("esrealty_post_auth_favorite");
     try {
-      if ((state.favorites || []).indexOf(favoriteId) < 0) {
-        const result = await LISTINGS_API.toggleFavorite(favoriteId);
-        if (result.saved) state.favorites.push(favoriteId);
+      let gone = 0;
+      for (const favoriteId of favoriteIds) {
+        if ((state.favorites || []).indexOf(favoriteId) >= 0) continue;
+        try {
+          const result = await LISTINGS_API.toggleFavorite(favoriteId);
+          if (result.saved) state.favorites.push(favoriteId);
+        } catch (e) { if (favoriteIds.length === 1) throw e; gone++; } // sold or taken down since
       }
+      if (gone === favoriteIds.length) throw new Error("They are no longer on the website.");
       if (navAllowed("dashboard")) state.view = "dashboard";
-      toast("Property saved to your dashboard");
+      toast(favoriteIds.length > 1 ? "Your saved homes are in your dashboard" : "Property saved to your dashboard");
     } catch (e) { toast("Signed in, but the property could not be saved: " + esc(friendlyErr(e.message)), "err"); }
   }
   /* ================= PRE-SELLING INVENTORY ================= */
+  function psPaymentsOf(unitId) { return (state.presellPayments || []).filter(p => p.unit_id === unitId); }
+  // Money of a buyer who left. It stays on record, but never counts for the next buyer of the unit.
+  function psEarlier(p) { return /^Earlier buyer/.test(String(p.label || "")); }
+  // The database names a payment "Equity 3 of 24" or "Amortization 3 of 180".
+  function psPayName(label) { return String(label || "Payment").replace(/^Equity\b/, "Down payment").replace(/^Amortization\b/, "Loan payment").replace(/^Reservation Fee$/, "Reservation fee"); }
+  function psNextPay(unitId) {
+    const d = psScheduleRows(unitId).find(r => r.status === "pending" || r.status === "late");
+    return d ? C.money(Number(d.amount || 0)) + ", " + psPayName(d.label).toLowerCase() + ", " + (String(d.due_date).slice(0, 10) < dayToday() ? "was due " : "due ") + pmsShortDay(d.due_date) : "";
+  }
   function psScheduleRows(unitId) {
-    return (state.presellPayments || []).filter(p => p.unit_id === unitId).slice().sort((a, b) => String(a.due_date || "").localeCompare(String(b.due_date || "")));
+    return psPaymentsOf(unitId).filter(p => !psEarlier(p)).slice().sort((a, b) => String(a.due_date || "").localeCompare(String(b.due_date || "")));
   }
   function psOpenSchedule(unitId) {
     const u = (state.presellUnits || []).find(x => x.id === unitId);
     if (!u) return;
-    psModal("Payment Schedule — Unit " + (u.unit_no || ""),
+    psModal("Payments for unit " + (u.unit_no || ""),
       '<div id="ps-sched-body">' + psScheduleBody(unitId) + "</div>",
       "Close");
     const saveBtn = document.querySelector("#ps-modal [data-ps-save]");
-    if (saveBtn) { saveBtn.setAttribute("data-ps-close", "1"); saveBtn.textContent = "Close"; }
+    if (saveBtn) { saveBtn.setAttribute("data-ps-close", "1"); saveBtn.textContent = "Close"; saveBtn.className = "btn btn-ghost"; }
+    const extra = document.querySelector("#ps-modal .modal-foot [data-ps-cancel]"); // one way out is enough
+    if (extra) extra.remove();
   }
   function psScheduleBody(unitId) {
-    const rows = psScheduleRows(unitId);
+    const rows = psScheduleRows(unitId), u2 = (state.presellUnits || []).find(x => x.id === unitId) || {}, can = managePresell(), days = v => esc(pmsShortDay(v) || "");
     let body = "";
     if (!rows.length) {
-      body = '<p class="dim">No schedule generated yet for this unit.</p>';
+      body = '<p class="dim">No payment is planned for this unit yet.</p>';
     } else {
       let paid = 0, outstanding = 0;
       rows.forEach(r => { const a = Number(r.amount || 0); if (r.status === "paid") paid += a; else if (r.status !== "waived") outstanding += a; });
-      body = '<div class="table-wrap"><table class="data"><tr><th>Due</th><th>Label</th><th class="num">Amount</th><th>Status</th><th></th></tr>';
-      rows.forEach(r => {
-        const canPay = managePresell() && r.status === "pending";
-        body += "<tr><td>" + esc(String(r.due_date || "").slice(0, 10)) + "</td><td>" + esc(r.label || "-") + '</td><td class="num">' + C.money(Number(r.amount || 0)) + "</td><td>" + psStatusBadge(r.status === "pending" && String(r.due_date).slice(0, 10) < new Date().toISOString().slice(0, 10) ? "late" : r.status) + "</td><td>" +
-          (canPay ? '<button class="btn btn-ghost btn-sm" data-ps-pay="' + esc(r.id) + '">Mark Paid</button>' : "") + "</td></tr>";
-      });
-      body += '<tr><td colspan="2"><b>Totals</b></td><td colspan="3"></td></tr>';
-      body += "</table></div>";
-      body += '<div class="row mt-8" style="gap:16px"><span>Paid: <b>' + C.money(paid) + "</b></span><span>Outstanding: <b>" + C.money(outstanding) + "</b></span>" + (managePresell() ? '<button class="btn btn-ghost btn-sm ml-auto" data-ps-regen="' + esc(unitId) + '">Regenerate Schedule</button>' : "") + "</div>";
-      // Financing quick-calc summary
-      const u2 = (state.presellUnits || []).find(x => x.id === unitId) || {};
-      const tcp = Number(u2.total_contract_price || u2.price || 0);
-      const dpMonths = Number(u2.downpayment_months || 24);
-      const loanPct = Number(u2.loan_percent || 90);
-      const rate = Number(u2.loan_rate_annual || 7.5) / 100 / 12;
-      const yrs = Number(u2.loan_term_years || 15);
-      if (tcp > 0) {
-        const resFee = Number(u2.reservation_fee || 0);
-        const netTcp = tcp - resFee;
-        const dpTotal = netTcp * (1 - loanPct / 100);
-        const dpMonthly = dpMonths > 0 ? dpTotal / dpMonths : 0;
-        const loanAmt = netTcp - dpTotal;
-        const nPayments = yrs * 12;
-        const amort = rate > 0 && nPayments > 0 ? loanAmt * rate * Math.pow(1 + rate, nPayments) / (Math.pow(1 + rate, nPayments) - 1) : 0;
-        body += '<div class="card card-pad mt-12" style="background:var(--surface-2)"><h4 class="mb-8">Financing Quick-Calc</h4><div class="grid grid-3">' +
-          '<div><div class="dim tiny">TCP (−res. fee ₱' + C.numFmt(resFee) + ')</div><div style="font-weight:700">' + C.money(netTcp) + '</div></div>' +
-          '<div><div class="dim tiny">Downpayment (' + dpMonths + ' mo)</div><div style="font-weight:700">' + C.money(dpTotal) + '</div><div class="dim tiny">≈ ₱' + C.numFmt(Math.round(dpMonthly)) + '/mo</div></div>' +
-          '<div><div class="dim tiny">Loan (' + loanPct + '%, ' + yrs + ' yr @ ' + C.pct(Number(u2.loan_rate_annual || 7.5) / 100) + ')</div><div style="font-weight:700">' + C.money(loanAmt) + '</div><div class="dim tiny">≈ ₱' + C.numFmt(Math.round(amort)) + '/mo</div></div>' +
-          "</div></div>";
+      const tcp = Number(u2.total_contract_price || u2.price || 0), loanPct = u2.loan_percent == null || u2.loan_percent === "" ? 90 : Number(u2.loan_percent), months = Math.max(1, Number(u2.downpayment_months || 24)), years = Number(u2.loan_term_years || 15);
+      // Agents and brokers read the payments but not the buyer's terms: show no guess of them.
+      if (tcp > 0 && !("loan_percent" in u2)) body += clientsPaint().facts([["Price", C.money(tcp)], ["Paid so far", C.money(paid)], ["Still to pay in this plan", C.money(outstanding)]]);
+      else if (tcp > 0) {
+        // The same sums the due dates are made of (generate_presell_schedule).
+        const down = tcp * (100 - loanPct) / 100, loan = tcp - down, rate = Number(u2.loan_rate_annual == null ? 7.5 : u2.loan_rate_annual) / 100 / 12, n = years * 12;
+        const each = n > 0 ? (rate > 0 ? loan * rate / (1 - Math.pow(1 + rate, -n)) : loan / n) : 0;
+        body += clientsPaint().facts([["Price", C.money(tcp)], ["Reservation fee, apart from the price", C.money(Number(u2.reservation_fee || 0))], ["Down payment, " + C.fmtNum(100 - loanPct) + "%", C.money(down) + '<br><span class="dim">' + C.money(down / months) + " a month for " + months + (months === 1 ? " month" : " months") + "</span>"],
+          ["Loan, " + C.fmtNum(loanPct) + "%", C.money(loan) + (each ? '<br><span class="dim">about ' + C.money(each) + " a month for " + years + (years === 1 ? " year" : " years") + "</span>" : "")], ["Paid so far", C.money(paid)], ["Still to pay in this plan", C.money(outstanding)]]);
       }
+      body += '<div class="table-wrap"><table class="data"><thead><tr><th>Due</th><th>Payment</th><th class="num">Amount</th><th>State</th></tr></thead><tbody>';
+      rows.forEach(r => {
+        const late = r.status === "late" || r.status === "pending" && String(r.due_date).slice(0, 10) < dayToday();
+        body += "<tr><td>" + days(r.due_date) + "</td><td>" + esc(psPayName(r.label)) + '</td><td class="num">' + C.money(Number(r.amount || 0)) + "</td><td>" +
+          (r.status === "paid" ? '<span class="badge green">Paid</span>' + (can && Number(r.amount || 0) > 0 && !/^reservation/i.test(r.label || "") ? ' <button type="button" class="btn btn-ghost" data-ps-unpay="' + esc(r.id) + '" aria-label="' + esc(psPayName(r.label) + " was not paid after all") + '">Undo</button>' : "") : r.status === "waived" ? '<span class="badge blue">Not needed</span>' : (late ? '<span class="badge red">Late</span> ' : "") + (can ? '<button type="button" class="btn btn-ghost" data-ps-pay="' + esc(r.id) + '" aria-label="' + esc(psPayName(r.label) + " is paid") + '">It is paid</button>' : late ? "" : "Not paid yet")) + "</td></tr>";
+      });
+      body += "</tbody></table></div>";
     }
-    if (managePresell()) {
-      body = '<div class="grid grid-2 mb-16">' +
-        psField("Total contract price", psText("psf-tcp", u2val(unitId, "total_contract_price") || "", "", "number")) +
-        psField("Reservation fee", psText("psf-resfee", u2val(unitId, "reservation_fee") || "0", "", "number")) +
-        psField("Equity months", psText("psf-dpmonths", u2val(unitId, "downpayment_months") || "24", "", "number")) +
-        psField("Loan %", psText("psf-loanpct", u2val(unitId, "loan_percent") != null ? u2val(unitId, "loan_percent") : "90", "", "number")) +
-        psField("Loan rate (% p.a.)", psText("psf-rate", u2val(unitId, "loan_rate_annual") != null ? u2val(unitId, "loan_rate_annual") : "7.5", "", "number")) +
-        psField("Loan term (years)", psText("psf-years", u2val(unitId, "loan_term_years") || "15", "", "number")) +
-        psField("Bank take-out start", psText("psf-loanstart", u2val(unitId, "loan_start_date") || "", "", "date")) +
-        "</div>" +
-        '<button class="btn btn-primary btn-sm" data-ps-gen="' + esc(unitId) + '">Generate / Update Schedule</button><hr style="margin:14px 0;border:none;border-top:1px solid var(--stroke)">' + body;
+    const earlier = can ? psPaymentsOf(unitId).filter(psEarlier) : [];
+    if (earlier.length) body += clientsPaint().fold("From an earlier buyer (" + earlier.length + ")", '<ul class="office-lines">' + earlier.map(r => "<li>" + C.money(Number(r.amount || 0)) + ", " + esc(psPayName(String(r.label || "").replace(/^Earlier buyer, /, ""))) + (r.paid_at ? ", paid " + days(r.paid_at) : "") + "</li>").join("") + "</ul>");
+    if (can) {
+      const v = (key, dflt) => { const x = u2[key]; return x == null || x === "" ? dflt : x; }, num = (id, label, val, min, max, step) => '<div class="field"><label for="' + id + '">' + label + '</label><input class="input" id="' + id + '" type="number" inputmode="decimal" min="' + min + '"' + (max ? ' max="' + max + '"' : "") + ' step="' + (step || "any") + '" value="' + esc(val) + '"></div>';
+      const form = '<div class="grid grid-2">' + num("psf-tcp", "Price in the contract (₱)", Number(v("total_contract_price", 0)) || Number(u2.price || 0) || "", 0) + num("psf-resfee", "Reservation fee (₱)", v("reservation_fee", 0), 0) +
+        num("psf-dpmonths", "Months to pay the down payment", v("downpayment_months", 24), 1, 120, 1) + num("psf-loanpct", "Part paid by a loan (%)", v("loan_percent", 90), 0, 100) + num("psf-rate", "Loan interest a year (%)", v("loan_rate_annual", 7.5), 0, 50) + num("psf-years", "Years to pay the loan", v("loan_term_years", 15), 0, 30, 1) +
+        '<div class="field"><label for="psf-loanstart">First loan payment on</label><input class="input" id="psf-loanstart" type="date" value="' + esc(String(v("loan_start_date", "")).slice(0, 10)) + '"><p class="field-hint">Leave it empty until the bank says yes.</p></div></div>' +
+        '<button type="button" class="btn ' + (rows.length ? "btn-ghost" : "btn-primary") + '" data-ps-gen="' + esc(unitId) + '">' + (rows.length ? "Save and work out the dates again" : "Save and work out the dates") + "</button>" + (rows.length ? '<p class="field-hint">Payments already marked paid stay as they are.</p>' : "");
+      body = rows.length ? body + clientsPaint().fold("Change the plan", form) : form + body;
     }
     return body;
   }
@@ -1128,83 +1150,93 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     return u ? u[key] : null;
   }
   function managePresell() { return roleIs("super-admin"); }
-  async function psMarkPaid(paymentId) {
-    const row = (state.presellPayments || []).find(x => x.id === paymentId);
-    if (!row) return;
-    row.status = "paid"; row.paid_at = new Date().toISOString().slice(0, 10); row.method = "Manual";
-    save(); render();
-    const open = document.getElementById("ps-sched-body");
-    if (open) open.innerHTML = psScheduleBody(row.unit_id);
+  async function psMarkPaid(paymentId, undo) {
+    const row = (state.presellPayments || []).find(p => p.id === paymentId);
+    if (!row || !managePresell()) return;
+    const before = { status: row.status, paid_at: row.paid_at, method: row.method }, show = () => { save(); render({ keepScroll: true }); const open = document.getElementById("ps-sched-body"); if (open) open.innerHTML = psScheduleBody(row.unit_id); };
+    const patch = undo ? { status: "pending", paid_at: null, method: "" } : { status: "paid", paid_at: dayToday(), method: "Manual" };
+    Object.assign(row, patch);
+    show();
     if (psCloud()) {
-      const r = await SB.from("presell_payments").update({ status: "paid", paid_at: row.paid_at, method: "Manual" }).eq("id", paymentId);
-      if (r.error) toast("Cloud update failed: " + esc(friendlyErr(r.error.message)), "err");
+      const r = await SB.from("presell_payments").update(patch).eq("id", paymentId).select("id");
+      if (r.error || !(r.data || []).length) { Object.assign(row, before); show(); toast("Not saved: " + esc(r.error ? friendlyErr(r.error.message) : "only the office can change this."), "err"); return; }
     }
+    toast(esc(psPayName(row.label)) + (undo ? " is open again" : " is marked paid"));
   }
   async function psGenerateSchedule(unitId, collectInputs) {
     const u = (state.presellUnits || []).find(x => x.id === unitId);
     if (!u) return;
+    let terms = null;
     if (collectInputs) {
-      const g = id => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
-      Object.assign(u, {
+      const g = id => { const el = document.getElementById(id); return el ? el.value.trim() : ""; }, scope = document.getElementById("ps-sched-body");
+      if (scope && formProblem(scope)) return;
+      if (!(Number(g("psf-tcp")) > 0) && !(Number(u.price) > 0)) { fieldInErr("psf-tcp", "Type the price first"); return; }
+      terms = {
         total_contract_price: Number(g("psf-tcp")) || Number(u.price || 0),
         reservation_fee: Number(g("psf-resfee")) || 0,
         downpayment_months: Math.max(1, parseInt(g("psf-dpmonths"), 10) || 24),
-        loan_percent: Number(g("psf-loanpct")), 
-        loan_rate_annual: Number(g("psf-rate")),
-        loan_term_years: Math.max(0, parseInt(g("psf-years"), 10) || 15),
+        loan_percent: g("psf-loanpct") === "" ? 90 : Number(g("psf-loanpct")),
+        loan_rate_annual: g("psf-rate") === "" ? 7.5 : Number(g("psf-rate")),
+        loan_term_years: g("psf-years") === "" ? 15 : Math.max(0, parseInt(g("psf-years"), 10) || 0),
         loan_start_date: g("psf-loanstart") || null
-      });
+      };
+      if (psCloud()) {
+        // The due dates are worked out in the database from the unit's own terms: they must be there first.
+        const t = await psUpdateUnit(unitId, terms);
+        if (t.error) { toast("The plan was not saved: " + esc(friendlyErr(t.error.message)), "err"); return; }
+      }
+      Object.assign(u, terms);
       save();
     }
+    const fee = Number(u.reservation_fee || 0), feeRow = psScheduleRows(unitId).find(p => /^reservation/i.test(p.label || ""));
     if (!Number(u.total_contract_price || 0) && !Number(u.price)) { toast("Set total contract price first", "err"); return; }
     if (psCloud()) {
       try {
+        if (feeRow && Number(feeRow.amount || 0) !== fee) { const f = await SB.from("presell_payments").update({ amount: fee }).eq("id", feeRow.id); if (f.error) throw f.error; }
         const r = await SB.rpc("generate_presell_schedule", { p_unit: unitId });
         if (r.error) throw r.error;
         const pay = await SB.from("presell_payments").select("*").eq("unit_id", unitId);
         state.presellPayments = (state.presellPayments || []).filter(x => x.unit_id !== unitId).concat(pay.data || []);
-        toast("Schedule generated (" + (r.data || 0) + " rows added)");
+        toast("The payments are planned");
         render();
         const body = document.getElementById("ps-sched-body");
         if (body) body.innerHTML = psScheduleBody(unitId);
-      } catch (e) { toast("Could not generate schedule: " + esc(friendlyErr(e.message)), "err"); }
+      } catch (e) { toast("The payments could not be planned: " + esc(friendlyErr(e.message)), "err"); }
       return;
     }
     // local generator (demo)
     const tcp = Number(u.total_contract_price || u.price || 0);
+    // From here on: the same sums as generate_presell_schedule in the database (migration 0029), for the demo account.
     if (!state.presellPayments) state.presellPayments = [];
+    const paidDown = psPaymentsOf(unitId).filter(p => p.status !== "pending" && /^equity \d+/i.test(p.label || "")), months = Math.max(parseInt(u.downpayment_months, 10) || 24, 1);
+    let left = Math.max(0, Math.round(tcp * (100 - Number(u.loan_percent == null ? 90 : u.loan_percent))) / 100 - paidDown.reduce((n, p) => n + Number(p.amount || 0), 0)), monthsLeft = months - paidDown.length;
+    if (left > 0 && monthsLeft < 1) { toast("The payments could not be planned: " + paidDown.length + " payments of the down payment are already marked paid. Choose more months.", "err"); return; }
     state.presellPayments = state.presellPayments.filter(p => !(p.unit_id === unitId && p.status === "pending"));
-    let created = 0;
     const addRow = (due, label, amount, status) => {
       if ((state.presellPayments || []).some(p => p.unit_id === unitId && String(p.label || "").toLowerCase() === label.toLowerCase())) return;
-      state.presellPayments.push({ id: "ppay-" + Date.now() + "-" + Math.floor(Math.random() * 999), unit_id: unitId, due_date: due, label: label, amount: amount, status: status || "pending", paid_at: status === "paid" ? due : null, notes: "" });
-      created++;
+      state.presellPayments.push({ id: "ppay-" + Date.now() + "-" + state.presellPayments.length, unit_id: unitId, due_date: due, label: label, amount: amount, status: status || "pending", paid_at: status === "paid" ? due : null, notes: "" });
     };
-    const resFee = Number(u.reservation_fee || 0);
-    if (!(state.presellPayments.some(p => p.unit_id === unitId && /reservation/i.test(p.label || "")))) addRow(String(u.reserved_at || "").slice(0, 10) || new Date().toISOString().slice(0, 10), "Reservation Fee", resFee, "paid");
-    const months = Math.max(parseInt(u.downpayment_months, 10) || 24, 1);
-    const eqTotal = tcp * (100 - Number(u.loan_percent)) / 100;
-    const eqMonthly = Math.round(eqTotal / months * 100) / 100;
-    let d = u.reserved_at ? new Date(u.reserved_at.slice(0, 10) + "T00:00:00") : new Date();
-    d.setMonth(d.getMonth() + 1);
-    for (let i = 1; i <= months; i++) {
-      const iso = d.toISOString().slice(0, 10);
-      addRow(iso, "Equity " + i + " of " + months, eqMonthly, "pending");
-      d.setMonth(d.getMonth() + 1);
+    if (feeRow) feeRow.amount = fee;
+    if (!(state.presellPayments.some(p => p.unit_id === unitId && /^reservation/i.test(p.label || "")))) addRow(u.reserved_at ? calendarDateKey(new Date(u.reserved_at)) : dayToday(), "Reservation Fee", fee, "paid");
+    const monthly = monthsLeft > 0 ? Math.round(left / monthsLeft * 100) / 100 : 0;
+    // The same day every month; a month without that day takes its last one.
+    const start = u.reserved_at ? new Date(u.reserved_at) : new Date(), monthOn = (from, n) => { const d = new Date(from.getFullYear(), from.getMonth() + n, 1); d.setDate(Math.min(from.getDate(), new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return calendarDateKey(d); };
+    for (let i = 1; i <= months && monthsLeft > 0; i++) {
+      if (paidDown.some(p => new RegExp("^equity " + i + "( of |$)", "i").test(p.label))) continue;
+      const part = monthsLeft === 1 ? Math.round(left * 100) / 100 : Math.min(monthly, left);
+      addRow(monthOn(start, i), "Equity " + i + " of " + months, part, "pending"); left -= part; monthsLeft--;
     }
     const m = Math.max(parseInt(u.loan_term_years, 10) || 15, 0) * 12;
     if (Number(u.loan_percent) > 0 && u.loan_start_date && m > 0) {
       const principal = tcp * Number(u.loan_percent) / 100;
       const rr = Number(u.loan_rate_annual) / 100 / 12;
-      const amort = Math.round(principal * rr / (1 - Math.pow(1 + rr, -m)) * 100) / 100;
+      const amort = Math.round((rr > 0 ? principal * rr / (1 - Math.pow(1 + rr, -m)) : principal / m) * 100) / 100;
       const ld = new Date(u.loan_start_date + "T00:00:00");
       for (let i = 1; i <= m; i++) {
-        const iso = ld.toISOString().slice(0, 10);
-        addRow(iso, "Amortization " + i + " of " + m, amort, "pending");
-        ld.setMonth(ld.getMonth() + 1);
+        addRow(monthOn(ld, i - 1), "Amortization " + i + " of " + m, amort, "pending");
       }
     }
-    save(); render(); toast("Schedule generated (" + created + " rows)");
+    save(); render(); toast("The payments are planned");
     const bodyEl = document.getElementById("ps-sched-body");
     if (bodyEl) bodyEl.innerHTML = psScheduleBody(unitId);
   }
@@ -1235,7 +1267,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       );
       if (!Array.isArray(state.presellPayments)) state.presellPayments = [];
       if (!state.presellPayments.length) {
-        const pd = m => { const x = new Date(); x.setMonth(x.getMonth() + m); return x.toISOString().slice(0, 10); };
+        const pd = m => { const x = new Date(); x.setMonth(x.getMonth() + m); return calendarDateKey(x); };
         const mkp = (uid, due, label, amount, status) => ({ id: "ppay-" + label.replace(/[^A-Za-z0-9]+/g, "") + uid.slice(-4), unit_id: uid, due_date: due, label: label, amount: amount, status: status, paid_at: status === "paid" ? due : "", notes: "" });
         state.presellPayments.push(
           mkp("psu-psp-seed-1-1206", pd(0), "Equity 1 of 24", 95000, "paid"),
@@ -1272,7 +1304,13 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
   async function psReadUnits() {
     if (!psCanManage()) {
       const board = await SB.rpc("presell_unit_board");
-      if (!board.error) return board;
+      if (!board.error) {
+        // The board has no payment terms. A buyer may read those of their own unit, and must: without them the page would show the usual ones.
+        const mine = (board.data || []).filter(u => u.reserved_by === currentUser.id).map(u => u.id);
+        const terms = mine.length ? await SB.from("presell_units").select("id,reservation_fee,downpayment_months,loan_percent,loan_rate_annual,loan_term_years,loan_start_date").in("id", mine) : {};
+        (terms.data || []).forEach(t => Object.assign(board.data.find(u => u.id === t.id) || {}, t));
+        return board;
+      }
       if (!psMissing(board.error)) return board;
     }
     return SB.from("presell_units").select(psCanManage() ? "*" : "id,project_id,unit_no,tower,floor,unit_type,price,total_contract_price,status,reserved_by,reserved_at").order("unit_no");
@@ -1290,7 +1328,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     return r;
   }
   function psProject(id) { return (state.presellProjects || []).find(p => p.id === id); }
-  const PS_UNIT_TYPES = [["Studio", "Studio"], ["1BR", "1-Bedroom"], ["2BR", "2-Bedroom"], ["3BR", "3-Bedroom"], ["Penthouse", "Penthouse"], ["Commercial", "Commercial / Shophouse"]];
+  const PS_UNIT_TYPES = [["Studio", "Studio"], ["1BR", "1-Bedroom"], ["2BR", "2-Bedroom"], ["3BR", "3-Bedroom"], ["Townhouse", "Townhouse"], ["Penthouse", "Penthouse"], ["Commercial", "Commercial / Shophouse"]];
   function psStatusBadge(s) {
     const m = { available: ["Available", "green"], reserved: ["Reserved", "gold"], sold: ["Sold", "red"], blocked: ["Blocked", "blue"] };
     const c = m[s] || [s || "-", "blue"];
@@ -1308,6 +1346,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
   function psField(label, inner) { return '<label class="field"><span>' + esc(label) + "</span>" + inner + "</label>"; }
   function psText(id, val, ph, type) { return '<input class="input" id="' + id + '" type="' + (type || "text") + '" value="' + esc(val == null ? "" : val) + '" placeholder="' + esc(ph || "") + '">'; }
   function psSelect(id, opts, cur) {
+    if (cur && !opts.some(o => (Array.isArray(o) ? o[0] : o) === cur)) opts = [cur].concat(opts); // an older word stays as it was saved
     return '<select class="input" id="' + id + '">' + opts.map(o => { const v = Array.isArray(o) ? o[0] : o; const l = Array.isArray(o) ? o[1] : o; return '<option value="' + esc(v) + '"' + (v === cur ? " selected" : "") + ">" + esc(l) + "</option>"; }).join("") + "</select>";
   }
   function psOpenProjectEditor(id) {
@@ -1317,9 +1356,9 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       psField("Project name *", psText("psf-name", rec ? rec.name : "", "e.g. Solstice Residences")) +
       psField("Developer", psText("psf-dev", rec ? rec.developer : "")) +
       psField("Location", psText("psf-loc", rec ? rec.location : "", "City, Province")) +
-      psField("DHSUD LTS No.", psText("psf-lts", rec ? rec.lts_no : "", "Required on ads")) +
-      psField("Turnover date", psText("psf-turnover", rec ? rec.turnover_date : "", "YYYY-MM-DD", "date")) +
-      psField("Status", psSelect("psf-status", [["active", "Pre-selling"], ["ready_for_occupancy", "Ready for Occupancy"], ["sold_out", "Sold Out"], ["archived", "Archived"]], rec ? rec.status : "active")) +
+      psField("License to Sell number (from DHSUD)", psText("psf-lts", rec ? rec.lts_no : "", "Every ad must show it")) +
+      psField("Ready by", psText("psf-turnover", rec ? rec.turnover_date : "", "YYYY-MM-DD", "date")) +
+      psField("Status", psSelect("psf-status", [["draft", "Getting ready, buyers do not see it"], ["active", "Pre-selling"], ["ready_for_occupancy", "Ready to move in"], ["sold_out", "Sold Out"], ["archived", "Archived"]], rec ? rec.status : "active")) +
       "</div>" +
       psField("Description", '<textarea class="input" id="psf-desc" rows="2">' + esc(rec ? rec.description : "") + "</textarea>") ,
       "Save");
@@ -1336,6 +1375,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       psField("Unit type", psSelect("psf-unit-type", PS_UNIT_TYPES, rec ? rec.unit_type : "")) +
       psField("Price (₱)", psText("psf-unit-price", rec ? rec.price : "", "", "number")) +
       psField("Notes", psText("psf-unit-notes", rec ? rec.notes : "")) +
+      (rec && (rec.status === "reserved" || rec.status === "sold") ? psField("Buyer *", psText("psf-unit-buyer", rec.reserved_for || "")) + psField("Email of the buyer's account. They then see the unit in their list.", psText("psf-unit-email", rec.client_email || "", "buyer@email.com", "email")) : "") +
       "</div>",
       "Save");
     const saveBtn = document.querySelector("#ps-modal [data-ps-save]");
@@ -1345,9 +1385,9 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     const u = (state.presellUnits || []).find(x => x.id === unitId);
     if (!u) return;
     psModal("Reserve unit " + u.unit_no,
-      psField("Client name *", psText("psf-res-name", u.reserved_for || "")) +
+      psField("Name of the buyer *", psText("psf-res-name", u.reserved_for || "")) +
       psField("Email of their account, if they have one. They then see the unit in their list.", psText("psf-res-email", "", "buyer@email.com", "email")),
-      "Reserve Unit");
+      "Reserve it");
     const saveBtn = document.querySelector("#ps-modal [data-ps-save]");
     if (saveBtn) saveBtn.setAttribute("data-ps-reserve", unitId);
   }
@@ -1359,7 +1399,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     if (state.psProjectId && !psProject(state.psProjectId)) state.psProjectId = "";
     const can = psCanManage(), any = psLiveProjects().length > 0;
     return '<div class="office-clients"><div class="hero"><div><h1>Pre-Selling Projects</h1><p>Units sold while they are still being built.</p></div>' +
-      (can && any ? '<div class="actions"><button class="btn btn-ghost" data-ps-new-project>' + icon("plus", 15) + " Add a project</button></div>" : "") + '</div><div id="ps-results">' + psResultsHTML() + "</div></div>";
+      (can && any ? '<div class="actions"><button class="btn btn-ghost" data-ps-new-project>' + icon("plus", 15) + " Add a project</button></div>" : "") + '</div><div id="ps-results">' + psResultsHTML() + "</div>" + psArchivedHTML(can) + "</div>";
   }
   /* The projects on the left, the units of the chosen one on the right. A unit opens where it is. */
   function psLiveProjects() { return (state.presellProjects || []).filter(p => p.status !== "archived"); }
@@ -1370,16 +1410,27 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     const picked = list.find(p => p.id === state.psProjectId) || null, here = picked || list[0];
     const rows = list.map(p => {
       const c = counts[p.id] || { total: 0, available: 0 }, late = can ? (state.presellUnits || []).filter(u => u.project_id === p.id && RECORDS.unitFlag(psUnitRow(u)).indexOf("late") > 0).length : 0;
-      return { id: p.id, title: p.name || "No name yet", side: c.total ? c.available + " of " + c.total + " free" : "", sub: [p.developer, p.location].filter(Boolean).join(", "), flag: late ? RECORDS.plural(late, "late payment") : p.status === "sold_out" ? "Sold out" : c.total ? "" : "No units yet", late: !!late };
+      return { id: p.id, title: p.name || "No name yet", side: c.total ? c.available + " of " + c.total + " free" : "", sub: [p.developer, p.location].filter(Boolean).join(", "), flag: late ? RECORDS.plural(late, "late payment") : p.status === "sold_out" ? "Sold out" : p.status === "draft" ? "Not for sale yet" : c.total ? "" : "No units yet", late: !!late };
     });
     return P.split(R.rowList([{ id: "projects", rows: rows }], { open: "data-ps-open", here: here.id, more: "data-rows-more", all: rowsShown }), psProjectHTML(here), !!picked, here.name || "Project");
   }
+  async function psProjectStatus(pj, status, said) {
+    if (!pj) return;
+    if (psCloud()) { const r = await SB.from("presell_projects").update({ status: status }).eq("id", pj.id).select("id"); if (r.error || !(r.data || []).length) { toast("Not saved: " + esc(r.error ? friendlyErr(r.error.message) : "only the office can change this."), "err"); return; } }
+    pj.status = status;
+    if (status === "archived") state.psProjectId = "";
+    save(); render(); toast(said);
+  }
+  function psArchivedHTML(can) {
+    const old = can ? (state.presellProjects || []).filter(p => p.status === "archived") : [];
+    return old.length ? clientsPaint().fold("Archived projects (" + old.length + ")", '<ul class="office-lines">' + old.map(p => "<li>" + esc(p.name || "No name yet") + ' <button type="button" class="btn btn-ghost" data-ps-project-back="' + esc(p.id) + '">Bring it back</button></li>').join("") + "</ul>") : "";
+  }
   function psUnitRow(u) {
     const plan = psScheduleRows(u.id), due = plan.find(r => r.status === "pending"), docs = psUnitDocChecklist(u.id);
-    return { status: u.status || "available", payments: plan.length, due: due ? { id: due.id, what: due.label || "Payment", amount: C.money(Number(due.amount || 0)), days: officeDaysTo(due.due_date) } : null,
+    return { status: u.status || "available", payments: plan.length, due: due ? { id: due.id, what: psPayName(due.label), amount: C.money(Number(due.amount || 0)), days: officeDaysTo(due.due_date) } : null,
       papers: docs.filter(d => !d.done).map(d => d.name), sale: psUnitSale(u) };
   }
-  function psUnitSale(u) { return (state.transactions || []).find(t => t.presellUnitId === u.id || (u.tx_ref && t.ref === u.tx_ref)) || null; }
+  function psUnitSale(u) { return (state.transactions || []).find(t => !t.voided && (t.presellUnitId === u.id || (u.tx_ref && t.ref === u.tx_ref))) || null; }
   function psUnitPlace(u) { return [u.unit_type, u.tower ? "tower " + u.tower : "", u.floor == null || u.floor === "" ? "" : "floor " + u.floor].filter(Boolean).join(", "); }
   function psProjectHTML(p) {
     const P = clientsPaint(), R = recordsPaint(), can = psCanManage(), id = esc(p.id), all = (state.presellUnits || []).filter(u => u.project_id === p.id), n = k => all.filter(u => (u.status || "available") === k).length;
@@ -1392,6 +1443,8 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       (can && all.length ? '<button type="button" class="btn btn-ghost" data-ps-add-unit="' + id + '">' + icon("plus", 15) + " Add a unit</button>" : "") + "</div>" +
       '<div class="office-tags">' + (p.lts_no ? "<span>License to Sell " + esc(p.lts_no) + "</span>" : '<span class="office-late">No License to Sell written yet</span>') + (p.turnover_date ? "<span>Ready by " + esc(new Date(String(p.turnover_date).slice(0, 10) + "T00:00:00").toLocaleDateString("en-PH", { month: "long", year: "numeric" })) + "</span>" : "") +
       (p.status === "ready_for_occupancy" ? "<span>Ready to move in</span>" : p.status === "sold_out" ? "<span>Sold out</span>" : "") + "</div>";
+    if (can && p.status === "draft") html += R.next({ title: "Buyers and agents do not see this project yet", text: p.lts_no ? "Check the units and their prices, then put it on sale." : "Write its License to Sell first. The law asks for one before a unit may be sold." },
+      p.lts_no ? '<button type="button" class="btn btn-ghost" data-ps-sell-project="' + id + '">Put it on sale</button>' : '<button type="button" class="btn btn-ghost" data-ps-edit-project="' + id + '">Write the License to Sell</button>');
     if (!all.length) html += P.empty("No units yet", can ? "Add the first unit with its number and price." : "The units are not listed yet.", can ? '<button type="button" class="btn btn-primary" data-ps-add-unit="' + id + '">' + icon("plus", 15) + " Add a unit</button>" : "");
     else {
       html += R.shows("Which units to show", "data-ps-show", show, RECORDS.UNIT_SHOWS.map(x => [x[0], x[1], x[0] ? n(x[0]) : all.length]));
@@ -1420,13 +1473,13 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     } else if (row.status === "available") {
       // Online only the office may change a unit, so a buyer calls. The demo has no database and reserves by itself.
       const c = officeContact(), demo = !psCloud();
-      html += R.next({ title: "This unit is free", text: demo ? "Reserve it and our team will call you to finish the agreement." : "Call us and we will reserve it for you." }, !roleIs("buyer") ? "" :
+      html += R.next({ title: "This unit is free", text: demo ? "Reserve it and our team will call you to finish the agreement." : roleIs("broker", "agent") ? "To reserve it for your buyer, ask a Super Admin." : "Call us and we will reserve it for you." }, !roleIs("buyer") ? "" :
         demo ? '<button type="button" class="btn btn-primary" data-ps-self-reserve="' + id + '">Reserve this unit</button>' : c.tel ? '<a class="btn btn-primary" href="tel:' + esc(c.tel) + '">' + icon("phone", 16) + " Call " + esc(c.phone) + "</a>" : "");
     }
     if (taken && see && plan.length) html += '<div class="office-paid"><div class="office-share-bar" aria-hidden="true"><i class="s0" style="flex:' + paid + ' 0 0"></i><i class="s9" style="flex:' + Math.max(0, total - paid) + ' 0 0"></i></div><p><b>' + C.money(paid) + "</b> of " + C.money(total) + " paid</p></div>";
     html += P.facts([["Buyer", can ? esc(u.reserved_for || "") : ""], ["Reserved on", see && u.reserved_at ? esc(officeWhen(u.reserved_at).replace(/^Today,.*/, "Today")) : ""], ["Buyer's email", can ? esc(u.client_email || "") : ""], ["Buyer can see it online", can && u.reserved_by ? "Yes" : ""], ["Notes", can ? esc(u.notes || "") : ""]]);
     if (can && taken && !sale) html += "<h4>Papers</h4>" + '<div class="office-papers">' + docs.map((d, i) => '<label class="office-paper"><input type="checkbox" data-doc-check="' + id + '" data-doc-idx="' + i + '"' + (d.done ? " checked" : "") + "><span>" + esc(d.name) + "</span></label>").join("") + "</div>";
-    html += '<div class="office-buttons">' + (taken && see && (can || plan.length) ? '<button type="button" class="btn btn-ghost" data-ps-sched="' + id + '">' + icon("calendar", 15) + (plan.length ? " See every payment" : " Plan the payments") + "</button>" : "") +
+    html += '<div class="office-buttons">' + (taken && see && (can || plan.length) && next.act !== "plan" ? '<button type="button" class="btn btn-ghost" data-ps-sched="' + id + '">' + icon("calendar", 15) + (plan.length ? " See every payment" : " Plan the payments") + "</button>" : "") +
       (can && taken && txCanManage() ? sale ? '<button type="button" class="btn btn-ghost" data-ps-sale="' + esc(sale.id) + '">' + icon("file", 15) + " Open its sale</button>" : '<button type="button" class="btn btn-ghost" data-ps-to-tx="' + id + '">' + icon("plus", 15) + " Follow it in Sales</button>" : "") +
       (can ? '<button type="button" class="btn btn-ghost" data-ps-edit-unit="' + id + '">' + icon("edit", 15) + " Edit</button>" : "") +
       (can && row.status === "reserved" && next.act !== "sold" ? '<button type="button" class="btn btn-ghost" ' + mark("sold") + ">Mark as sold</button>" : "") +
@@ -1461,6 +1514,12 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     const unitNo = g("psf-unit-no");
     if (!unitNo) { fieldInErr("psf-unit-no", "Type the unit number"); return; }
     const payload = { unit_no: unitNo, tower: g("psf-unit-tower"), floor: g("psf-unit-floor") ? Number(g("psf-unit-floor")) : null, unit_type: g("psf-unit-type"), price: Number(g("psf-unit-price")) || 0, notes: g("psf-unit-notes") };
+    const same = x => String(x || "").trim().toLowerCase(), twin = (state.presellUnits || []).find(x => x.project_id === projectId && x.id !== editId && same(x.unit_no) === same(unitNo) && same(x.tower) === same(payload.tower));
+    if (twin) { fieldInErr("psf-unit-no", "This project already has a unit " + unitNo + (payload.tower ? " in tower " + payload.tower : "") + "."); return; }
+    if (document.getElementById("psf-unit-buyer")) {
+      if (!g("psf-unit-buyer")) { fieldInErr("psf-unit-buyer", "Type the buyer's name"); return; }
+      Object.assign(payload, { reserved_for: g("psf-unit-buyer") }, await psBuyerAccount(g("psf-unit-email")));
+    }
     let rec = Object.assign({ id: "psu-" + Date.now(), project_id: projectId, status: "available", reserved_for: "", reserved_at: null }, payload);
     if (psCloud()) {
       const r = editId ? await psUpdateUnit(editId, payload) : await SB.from("presell_units").insert(Object.assign({ project_id: projectId }, payload)).select("*").single();
@@ -1485,17 +1544,27 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     Object.assign(u, patch);
     save(); render({ keepScroll: true }); toast("Unit reserved! Our team will contact you to complete the reservation agreement.");
   }
+  // The buyer's own account is what opens the unit in their list; the email finds it, now or when they sign up.
+  async function psBuyerAccount(v) {
+    const email = String(v || "").trim().toLowerCase(), find = () => (remoteProfiles || []).find(x => String(x.email || "").toLowerCase() === email);
+    if (email && !find()) await loadCloudProfiles(true); // the list of people is only there once a page asked for it
+    const account = email ? find() : null;
+    return { reserved_by: account ? account.id : null, client_email: email };
+  }
   async function psSetUnitStatus(unitId, status, resName, resContact, resEmail) {
     const u = (state.presellUnits || []).find(x => x.id === unitId);
     if (!u) return;
     const before = Object.assign({}, u), patch = { status: status }, email = String(resEmail || "").toLowerCase();
     if (status === "reserved") {
-      // The buyer's own account is what opens the unit in their portal; the email only helps to find it.
-      const account = email ? (remoteProfiles || []).find(x => String(x.email || "").toLowerCase() === email) : null;
-      Object.assign(patch, { reserved_for: resName || "", reserved_at: new Date().toISOString(), reserved_by: account ? account.id : null, client_email: email });
+      Object.assign(patch, { reserved_for: resName || "", reserved_at: new Date().toISOString() }, await psBuyerAccount(email));
     }
     if (status === "available") Object.assign(patch, { reserved_for: "", reserved_at: null, reserved_by: null, client_email: "" });
     if (status === "sold" && !u.reserved_for && resName) patch.reserved_for = resName;
+    const taken = u.status === "reserved" || u.status === "sold", plan = psScheduleRows(unitId), kept = plan.filter(r => r.status === "paid" && Number(r.amount || 0) > 0), sale = psUnitSale(u);
+    if (status === "available" && taken) {
+      const money = kept.reduce((n, r) => n + Number(r.amount || 0), 0);
+      if (!(await confirmModal({ title: "Make unit " + (u.unit_no || "") + " free again?", message: (u.reserved_for || "The buyer") + " loses this unit and its payment plan is cleared." + (money ? " The " + C.money(money) + " already paid stays on record as an earlier buyer's." : "") + (sale ? " Its sale " + (sale.ref || "") + " stays in Sales: cancel it there too." : ""), danger: true, confirmLabel: "Make it free", cancelLabel: "Keep it" }))) return;
+    }
     Object.assign(u, patch);
     save(); render({ keepScroll: true });
     if (psCloud()) {
@@ -1503,7 +1572,22 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       if (r.error) { Object.assign(u, before); save(); render({ keepScroll: true }); toast("Could not save the unit: " + esc(friendlyErr(r.error.message)), "err"); return; }
       if (status === "reserved" && email && !patch.reserved_by) toast(r.noEmail ? "No account uses " + esc(email) + " yet, so the buyer cannot see the unit online" : "The buyer sees this unit in My list after signing up with " + esc(email), "info");
     }
+    // Also when a free unit is reserved: units freed before 2027 still hold the old plan.
+    if (status === "available" && sale) { sale.presellUnitWas = unitId; delete sale.presellUnitId; delete u.tx_ref; sale.updatedAt = new Date().toISOString(); save(); persistTransactionToCloud(sale); }
+    if ((status === "available" || status === "reserved") && plan.length && (status === "available") === taken) await psClearPlan(unitId, plan, kept);
     toast({ reserved: "Unit reserved", sold: "Marked as sold", available: "The unit is free again", blocked: "The unit is held back" }[status] || "Unit saved");
+  }
+  /* The next buyer must not start with the last one's payments. What was not paid goes; what was paid stays on
+     record without counting. No name is written on it: the next buyer can read the payments of their unit. */
+  async function psClearPlan(unitId, plan, kept) {
+    const gone = plan.filter(r => kept.indexOf(r) < 0), note = "Paid by an earlier buyer. The unit was made free on " + dayToday() + ".";
+    state.presellPayments = (state.presellPayments || []).filter(r => gone.indexOf(r) < 0);
+    kept.forEach(r => { r.label = "Earlier buyer, " + (r.label || "Payment"); r.status = "waived"; r.notes = note; });
+    save(); render({ keepScroll: true });
+    if (!psCloud()) return;
+    const all = [gone.length ? SB.from("presell_payments").delete().in("id", gone.map(r => r.id)) : null].concat(kept.map(r => SB.from("presell_payments").update({ label: r.label, status: "waived", notes: note }).eq("id", r.id)));
+    const res = await Promise.all(all.filter(Boolean)), bad = res.find(x => x && x.error);
+    if (bad) toast("The old payments could not be cleared: " + esc(friendlyErr(bad.error.message)), "err");
   }
   function psAvailabilityGridHtml(projId) {
     const units = (state.presellUnits || []).filter(u => u.project_id === projId), towers = Array.from(new Set(units.map(u => u.tower || "")));
@@ -1514,31 +1598,41 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
         '<button type="button" class="' + esc(u.status || "available") + '" data-ps-unit="' + esc(u.id) + '" aria-label="' + esc("Unit " + (u.unit_no || "") + ", " + RECORDS.unitState(u.status).toLowerCase()) + '">' + esc(u.unit_no || "?") + "</button>").join("") + "</div></div>").join("");
     }).join("");
   }
+  const PS_PAPERS = ["Reservation Agreement", "Contract to Sell", "Deed of Absolute Sale", "Title Transfer"];
+  // Ticks used to stay in this browser until the next loading. They are kept on the unit (column papers, migration 0029).
+  async function psTickPaper(unitId, idx, done) {
+    const u = (state.presellUnits || []).find(x => x.id === unitId);
+    if (!u) return;
+    const before = u.papers, list = psUnitDocChecklist(unitId).filter((d, i) => i === idx ? done : d.done).map(d => d.name);
+    u.papers = list; delete u.doc_checklist;
+    save(); psRedraw();
+    if (!psCloud()) return;
+    const r = await psUpdateUnit(unitId, { papers: list });
+    if (r.error) { u.papers = before; save(); psRedraw(); toast("The tick was not saved: " + esc(psMissing(r.error) ? "the office database needs its next update first." : friendlyErr(r.error.message)), "err"); }
+  }
   function psUnitDocChecklist(unitId) {
     const u = (state.presellUnits || []).find(x => x.id === unitId);
     if (!u) return [];
-    if (!Array.isArray(u.doc_checklist)) {
-      u.doc_checklist = ["Reservation Agreement", "Contract to Sell", "Deed of Absolute Sale", "Title Transfer"].map(n => ({ name: n, done: false }));
-    }
-    return u.doc_checklist;
+    const have = Array.isArray(u.papers) ? u.papers : Array.isArray(u.doc_checklist) ? u.doc_checklist.filter(d => d && d.done).map(d => d.name) : [];
+    return PS_PAPERS.map(n => ({ name: n, done: have.indexOf(n) >= 0 }));
   }
   function psConvertToTransaction(unitId) {
-    if (!txCanManage()) { toast("You don't have permission to create transactions", "err"); return; }
+    if (!txCanManage()) { toast("Only a broker can open a sale", "err"); return; }
     const u = (state.presellUnits || []).find(x => x.id === unitId);
-    if (!u || u.tx_ref) return;
+    if (!u || psUnitSale(u)) return;
     const proj = psProject(u.project_id) || {};
-    const today = new Date().toISOString().slice(0, 10);
+    const today = dayToday();
     const tx = {
       id: "tx-" + Date.now() + "-" + Math.floor(Math.random() * 999),
       ref: txRef(),
       title: (proj.name ? proj.name + ", unit " : "Unit ") + (u.unit_no || ""),
       stage: u.status === "sold" ? "cts" : "reservation",
-      price: Number(u.price || u.total_contract_price || 0),
+      price: Number(u.total_contract_price || u.price || 0),
       buyerName: u.reserved_for || "",
       sellerName: proj.developer || "",
       reservationFee: Number(u.reservation_fee || 0),
       reservationDate: today,
-      dpPct: 20, dpMonths: Number(u.downpayment_months || 24),
+      dpPct: u.loan_percent == null || u.loan_percent === "" ? 20 : Math.max(0, 100 - Number(u.loan_percent)), dpMonths: Number(u.downpayment_months || 24),
       rate: Number(u.loan_rate_annual || 7.5), years: Number(u.loan_term_years || 15),
       listingId: "", presellUnitId: u.id, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
       createdBy: currentUser && currentUser.id
@@ -1563,7 +1657,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       const outstanding = Number(u3.total_contract_price || u3.price || 0) - paid;
       const next = sched.find(r2 => r2.status === "pending");
       lines.push([u3.unit_no, u3.tower || "", u3.floor ?? "", u3.unit_type || "", u3.price || 0, u3.status || "available",
-        u3.reserved_for || "", u3.reserved_by || "", u3.total_contract_price || u3.price || 0, paid, outstanding,
+        u3.reserved_for || "", u3.client_email || "", u3.total_contract_price || u3.price || 0, paid, outstanding,
         next ? next.due_date : "", u3.tx_ref || ""].map(q).join(","));
     });
     const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
@@ -1587,27 +1681,28 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       if (doReserve) {
         const nm = document.getElementById("psf-res-name");
         if (!nm || !nm.value.trim()) { fieldInErr("psf-res-name", "Type the buyer's name"); return; }
-        const uid2 = doReserve.getAttribute("data-ps-reserve");
+        // Read both answers first: closing the form takes the boxes away.
+        const uid2 = doReserve.getAttribute("data-ps-reserve"), em2 = document.getElementById("psf-res-email"), name2 = nm.value.trim(), mail2 = em2 ? em2.value.trim().toLowerCase() : "";
         closePsModal();
-        const em2 = document.getElementById("psf-res-email");
-        await psSetUnitStatus(uid2, "reserved", nm.value.trim(), "", em2 ? em2.value.trim().toLowerCase() : "");
+        await psSetUnitStatus(uid2, "reserved", name2, "", mail2);
         return;
       }
       const newProj = q("[data-ps-new-project]");
       if (newProj) { psOpenProjectEditor(""); return; }
       const editProj = q("[data-ps-edit-project]");
       if (editProj) { psOpenProjectEditor(editProj.getAttribute("data-ps-edit-project")); return; }
+      const sellProj = q("[data-ps-sell-project]");
+      if (sellProj) { await psProjectStatus(psProject(sellProj.getAttribute("data-ps-sell-project")), "active", "It is on sale. Buyers and agents see it now"); return; }
       const archProj = q("[data-ps-archive-project]");
       if (archProj) {
         const pid2 = archProj.getAttribute("data-ps-archive-project");
-        if (!(await confirmModal({ title: "Archive project", message: "Archive this project? Its units stay intact.", confirmLabel: "Archive" }))) return;
+        if (!(await confirmModal({ title: "Archive project", message: "It leaves this list with its units, buyers and payments kept. You can bring it back from Archived projects.", confirmLabel: "Archive it" }))) return;
         const pj = psProject(pid2);
-        if (pj) pj.status = "archived";
-        save();
-        if (psCloud()) { const r = await SB.from("presell_projects").update({ status: "archived" }).eq("id", pid2); if (r.error) toast("Cloud update failed", "err"); }
-        toast("Project archived");
-        render(); return;
+        await psProjectStatus(pj, "archived", "Project archived");
+        return;
       }
+      const backProj = q("[data-ps-project-back]");
+      if (backProj) { await psProjectStatus(psProject(backProj.getAttribute("data-ps-project-back")), "active", "The project is back"); return; }
       const openProj = q("[data-ps-open]");
       if (openProj) { state.psProjectId = openProj.getAttribute("data-ps-open"); state.psQuery = ""; state.psStatusFilter = ""; state.psUnitId = ""; splitPick("#ps-results", "presell", psResultsHTML); return; }
       if (q("[data-ps-back]")) { state.psProjectId = ""; state.psUnitId = ""; render(); return; }
@@ -1640,6 +1735,8 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       if (genBtn) { await psGenerateSchedule(genBtn.getAttribute("data-ps-gen"), true); return; }
       const payBtn = q("[data-ps-pay]");
       if (payBtn) { await psMarkPaid(payBtn.getAttribute("data-ps-pay")); return; }
+      const unpay = q("[data-ps-unpay]");
+      if (unpay) { await psMarkPaid(unpay.getAttribute("data-ps-unpay"), true); return; }
       const closeSched = q("#ps-modal [data-ps-save][data-ps-close]");
       if (closeSched) { closePsModal(); return; }
       const selfRes = q("[data-ps-self-reserve]");
@@ -1666,9 +1763,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       if (docChk) {
         const uid2 = docChk.getAttribute("data-doc-check");
         const idx = parseInt(docChk.getAttribute("data-doc-idx"), 10);
-        const u4 = (state.presellUnits || []).find(x => x.id === uid2);
-        if (u4 && Array.isArray(u4.doc_checklist) && u4.doc_checklist[idx]) u4.doc_checklist[idx].done = docChk.checked;
-        psRedraw();
+        await psTickPaper(uid2, idx, docChk.checked);
         return;
       }
       const toTx = q("[data-ps-to-tx]");
@@ -1734,10 +1829,10 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     const starred = (cloudSavedListings.length ? cloudSavedListings : listings.filter(l => lsFav(l.id))).map(l => Object.assign({ listingId: l.id }, l));
     const saved = starred.concat((state.portalSaved || []).filter(x => !starred.some(l => l.id === (x.listingId || x.id))));
     return '<div class="office-clients office-narrow office-home">' + homePaint().mine({
-      seller: roleIs("seller"), contact: officeContact(), looking: myListLoading,
+      guide: howtoCard(), seller: roleIs("seller"), contact: officeContact(), looking: myListLoading,
       units: HOME.mineOnly(state.presellUnits, currentUser.id, currentUser.email).map(u => {
         const p = psProject(u.project_id) || {};
-        return { title: (p.name || "Pre-selling unit") + ", unit " + [u.tower, u.unit_no].filter(Boolean).join("\u2011"), side: C.num(u.price, 0) > 0 ? C.money(u.price) : "", sub: [u.unit_type, p.location, u.reserved_at ? "since " + pmsShortDay(u.reserved_at) : ""].filter(Boolean).join(", "), flag: HOME.unitWords(u.status), open: p.id ? "unit|" + p.id + "|" + u.id : "" };
+        return { title: (p.name || "Pre-selling unit") + ", unit " + [u.tower, u.unit_no].filter(Boolean).join("\u2011"), side: C.num(u.price, 0) > 0 ? C.money(u.price) : "", sub: [u.unit_type, p.location, u.reserved_at ? "since " + pmsShortDay(u.reserved_at) : ""].filter(Boolean).join(", "), flag: HOME.unitWords(u.status, psNextPay(u.id)), open: p.id ? "unit|" + p.id + "|" + u.id : "" };
       }),
       saved: saved.map(l => { const photo = listingMainPhoto(l); return { title: l.title || "A listing", side: Number(l.price) > 0 ? C.money(Number(l.price)) : "", sub: place(l), flag: open(l.listingId || l.id) ? "" : l.listingId ? "No longer listed" : "", open: open(l.listingId || l.id), photoIcon: "home", photo: photo ? "<img " + thumbAttrs(photo, "this.remove()") + ' alt="" loading="lazy">' : "" }; }),
       asks: (state.portalInquiries || []).map(q => ({ title: q.title || "A listing", side: pmsShortDay(q.created_at), flag: HOME.askWords(q.status), open: open(q.listingId) }))
@@ -1820,6 +1915,8 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
         if (!row.read_at) notifUnreadTotal += 1;
         notifUpdateChrome();
         toastHtml("<b>" + esc(row.title || "Notification") + "</b>", "info");
+        // A customer came in or moved: the list on screen shows it without a reload.
+        if (["leads", "team", "brokers"].indexOf(row.link_view) >= 0 && !pageInUse()) loadMyRecords(["leads", "flow"]);
         const pnl = document.getElementById("notif-panel");
         if (pnl && !pnl.classList.contains("hidden")) renderNotifPanel();
       })
@@ -1885,7 +1982,16 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       // "view:tab" opens a tab inside a view (e.g. admin:compliance for licence renewals).
       const lk = String(info.link || "").split(":");
       if (lk[0] === "admin" && lk[1] && navAllowed("admin") && adminTabAllowed(lk[1])) { state.adminTab = lk[1]; navigate("admin"); }
-      else if (info.link && navAllowed(info.link)) navigate(info.link);
+      else if (lk[0] === "website" && lk[1] === "team") { if (navAllowed("sites")) { sites.again(); openSites(""); } }
+      else if (lk[0] === "users" && lk[1] === "reviews") { if (canManageUsers()) { reviewsLoaded = false; state.usersTab = "reviews"; navigate("users"); } }
+      else if (info.link === "today") navigate("dashboard");
+      else if (info.link === "ads" && officeStaff()) { loadMyRecords(["ads", "market"]); goMarket(() => { state.adsShow = "ads"; }); }
+      else if (info.link && navAllowed(info.link)) {
+        if (["leads", "listings", "team", "brokers"].indexOf(info.link) >= 0) loadMyRecords(["leads", "listings", "flow"].filter(j => records.ok[j] || records.failed.indexOf(j) >= 0));
+        if (info.link === "website" && !siteDirty) siteData = null; // something about the page changed: read it again
+        if (info.link === "users") { remoteProfilesLoaded = false; state.usersTab = "all"; state.personPick = null; }
+        navigate(info.link);
+      }
     });
   }
   async function restoreSupabaseSession() {
@@ -1975,7 +2081,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       if (e.key === "Enter" && e.target && e.target.tagName === "TEXTAREA") { refresh(); return; }
       if (e.key === "Enter") {
         const ok = document.getElementById("cx-ok");
-        if (ok && !ok.disabled) close(requireReason ? String((document.getElementById("cx-reason") || {}).value || "").trim() : true);
+        if (ok && !ok.disabled) close(answer());
       }
     }
     function refresh() {
@@ -1993,14 +2099,17 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     const reasonEl = requireReason
       ? '<div class="field" style="margin-top:10px"><label>' + esc(reasonLabel) + ' <b>*</b></label><textarea class="input" id="cx-reason" rows="2" placeholder="Required"></textarea></div>'
       : "";
+    // One choice to make on the way, such as the account a bill is paid from: { label, options: [[value, words]] }.
+    const pick = opts.pick, pickEl = pick ? '<div class="field mt-12"><label for="cx-pick">' + esc(pick.label) + '</label><select class="input" id="cx-pick">' + pick.options.map(o => '<option value="' + esc(o[0]) + '">' + esc(o[1]) + "</option>").join("") + "</select></div>" : "";
+    const answer = () => pick ? document.getElementById("cx-pick").value : requireReason ? String((document.getElementById("cx-reason") || {}).value || "").trim() : true;
     const ov = document.createElement("div");
     ov.className = "modal-overlay";
     ov.id = "cx-modal";
     ov.style.zIndex = "600";
     ov.innerHTML =
       '<div class="modal-card" style="max-width:480px;width:100%"><div class="modal-head"><h3>' + (danger ? icon("alert", 16) : icon("check", 16)) + ' <span> ' + esc(title) + '</span></h3><button class="icon-btn" data-cx-x title="Close">&times;</button></div>' +
-      '<div class="modal-body"><div class="cx-msg" style="font-size:13.5px;line-height:1.6;color:var(--text);white-space:pre-line"></div>' + typeEl + reasonEl + "</div>" +
-      '<div class="modal-foot"><button class="btn btn-ghost" data-cx-cancel>' + esc(cancelLabel) + '</button><button class="btn ' + (danger ? "btn-danger" : "btn-primary") + '" data-cx-ok' + (typeToConfirm || requireReason ? " disabled" : "") + '>' + (danger ? icon("trash", 14) : icon("check", 14)) + ' ' + esc(confirmLabel) + "</button></div></div>";
+      '<div class="modal-body"><div class="cx-msg" style="font-size:13.5px;line-height:1.6;color:var(--text);white-space:pre-line"></div>' + typeEl + reasonEl + pickEl + "</div>" +
+      '<div class="modal-foot"><button class="btn btn-ghost" data-cx-cancel>' + esc(cancelLabel) + '</button><button class="btn ' + (danger ? "btn-danger" : "btn-primary") + '" id="cx-ok" data-cx-ok' + (typeToConfirm || requireReason ? " disabled" : "") + '>' + (danger ? icon("trash", 14) : icon("check", 14)) + ' ' + esc(confirmLabel) + "</button></div></div>";
     document.body.appendChild(ov);
     const msgEl = ov.querySelector(".cx-msg");
     if (msgEl) msgEl.textContent = String(message == null ? "" : message).replace(/\u200b/g, "");
@@ -2008,7 +2117,7 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
       if (e.target === ov) { close(false); return; }
       if (e.target.closest("[data-cx-x]") || e.target.closest("[data-cx-cancel]")) { close(false); return; }
       const ok = e.target.closest("[data-cx-ok]");
-      if (ok && !ok.disabled) close(requireReason ? String((document.getElementById("cx-reason") || {}).value || "").trim() : true);
+      if (ok && !ok.disabled) close(answer());
     });
     const typIn = document.getElementById("cx-type");
     const rsnIn = document.getElementById("cx-reason");
@@ -2054,6 +2163,41 @@ if (IS_LOCAL_DEV && !(currentUser && currentUser.id)) {
     input.classList.remove("input-err");
     input.removeAttribute("aria-invalid");
   }
+
+  /* Before a pop-up form is saved, a wrong email, phone or number is said at its own box and nothing is saved.
+   * Forms used to keep such an answer as typed, or as 0, without a word. */
+  const MINUS_OK = ["pf-acc-opening", "pf-change-amount"];
+  const emailOk = v => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v || "").trim());
+  const phoneOk = v => { const n = String(v || "").replace(/\D/g, "").length; return n >= 7 && n <= 20; };
+  function fieldProblem(el) {
+    const v = String(el.value || "").trim();
+    if (el.type === "number" && el.validity && el.validity.badInput) return "Type a number";
+    if (!v) return "";
+    if (el.type === "email") return emailOk(v) ? "" : "Check the email, for example ana@example.com";
+    if (el.type === "tel") return phoneOk(v) ? "" : "Check the number, for example 0917 123 4567";
+    if (el.type !== "number" && !/^(decimal|numeric)$/.test(el.inputMode || "")) return "";
+    const x = Number(v.replace(/[\u20b1,%\s]/g, ""));
+    if (isNaN(x)) return "Type a number";
+    if (x < 0 && MINUS_OK.indexOf(el.id) < 0 && !(el.min !== "" && Number(el.min) < 0)) return "Type 0 or more";
+    if (el.max !== "" && el.max != null && x > Number(el.max)) return "Type " + el.max + " or less";
+    return "";
+  }
+  function formProblem(scope) {
+    const list = Array.prototype.slice.call(scope.querySelectorAll("input")).filter(el => !el.disabled && !el.readOnly && !el.closest("[hidden],.hidden") && !(el.closest(".field") && el.closest(".field").style.display === "none"));
+    for (let i = 0; i < list.length; i++) {
+      const say = fieldProblem(list[i]);
+      if (!say) continue;
+      if (!list[i].id) list[i].id = "fld-check-" + i;
+      fieldInErr(list[i].id, say);
+      return true;
+    }
+    return false;
+  }
+  document.addEventListener("click", e => {
+    const b = e.target && e.target.closest && e.target.closest(".modal-foot .btn-primary, [data-check-form] .btn-primary");
+    const scope = b && !b.disabled && b.closest(".modal-overlay, [data-check-form]");
+    if (scope && formProblem(scope)) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
 
   /* Long forms ask first for what every record needs. The rest is moved into folded parts that say what
    * they hold. groups: [title, what is inside, [field ids]]; the parts go in front of `before`, or last. */
@@ -2968,9 +3112,13 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     if (currentUser && was !== showPublicLink()) render();
   });
 
+  let flowDemoOf = null;
   function render(opts) {
     opts = opts || {};
     if (currentUser && state && !navAllowed(state.view)) state.view = firstAllowedView();
+    // A Super Admin who looked at a broker's rentals and then left that page: Today, search and
+    // the reports speak of the company's own records again, not the broker's.
+    if (pmsViewBook && !pmsLeavingBook && currentUser && state && state.view !== "pms" && state.view !== "bookings") { pmsLeavingBook = true; pmsSwitchBook(null).finally(() => { pmsLeavingBook = false; }); }
     const playbookModal = document.getElementById("pb-modal");
     if (playbookModal && (!currentUser || !state || state.view !== "playbook" || !playbookAllowed())) playbookModal.remove();
     syncOfficeBar(showPublicLink());
@@ -2989,13 +3137,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       if (window.ESREALTY_STOREFRONT) {
         window.ESREALTY_STOREFRONT.mount({
           host: $("#content"),
-          openAuth: mode => {
-            showAuth();
-            const tab = $(mode === "signup" || mode === "signup-agent" ? "#auth-tab-register" : "#auth-tab-login");
-            if (tab) tab.click();
-            // "Join as an agent" (agent directory): sign-up with the agent role already chosen.
-            if (mode === "signup-agent") { const r = $("#auth-request-role"); if (r) { r.value = "agent"; r.dispatchEvent(new Event("change")); } }
-          }
+          openAuth: openAuthForm
         });
       }
       return;
@@ -3005,6 +3147,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     if (main) main.classList.remove("public-main");
     hideAuth();
     $("#topbar-title").textContent = "SEA ESTATES";
+    if (currentUser.demo && officeStaff() && flowDemoOf !== flowDemo()) { flowDemoOf = flowDemo(); flow.load().then(() => render({ keepScroll: true })); }
     drawOffice();
     const languageToggle = $("#language-toggle");
     if (languageToggle) { languageToggle.textContent = lang === "fil" ? "FIL" : "EN"; languageToggle.title = lang === "fil" ? "Switch to English" : "Lumipat sa Filipino"; }
@@ -3016,6 +3159,10 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     const map = { dashboard: renderDashboard, wizard: renderWizard, deal: renderDeal, portfolio: renderPortfolio, pms: renderPMS, assistant: renderAssistant, reports: renderReports, appraisal: renderAppraisal, "value-guide": renderValueGuide, market: renderMarketScan, listings: renderListings, leads: renderLeads, transactions: renderTransactions, financing: renderFinancing, presell: renderPresell, portal: renderMyList, playbook: renderPlaybook, users: renderUsers, admin: renderAdmin, website: renderWebsite, settings: renderSettings };
     map.inquiries = renderInquiriesPage;
     map["site-contact"] = renderSiteContactPage;
+    map.bookings = bookings.render;
+    map.sites = sites.render;
+    map.brokers = flow.renderBrokers;
+    map.team = flow.renderTeam;
     content.innerHTML = recordsMissing() || (map[state.view] ? map[state.view]() : "");
     officeHeading();
     showOfficeGroups();
@@ -3125,7 +3272,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     if (!/^\d{10,15}$/.test(d)) return "";
     const who = esc(l.name || "this lead");
     return '<div class="lead-card-contact">' +
-      '<a class="btn btn-primary lead-contact-btn" data-lead-contact="call" href="tel:+' + d + '" aria-label="Call ' + who + '">' + icon("phone", 15) + " Call</a>" +
+      '<a class="btn btn-ghost lead-contact-btn" data-lead-contact="call" href="tel:+' + d + '" aria-label="Call ' + who + '">' + icon("phone", 15) + " Call</a>" +
       '<a class="btn btn-ghost lead-contact-btn" data-lead-contact="whatsapp" href="https://wa.me/' + d + '" target="_blank" rel="noopener" aria-label="WhatsApp ' + who + '">WhatsApp</a>' +
       '<a class="btn btn-ghost lead-contact-btn" data-lead-contact="viber" href="viber://chat?number=%2B' + d + '" aria-label="Viber ' + who + '">Viber</a>' +
       "</div>";
@@ -3505,7 +3652,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
   function officeStaff() { return OFFICE.ROLES.indexOf(userRole()) >= 0; }
   function officeOn() { return !!currentUser && !showPublicLink(); }
   /* Only brokers and agents have a public page of their own. */
-  function officeMay(part) { return navAllowed(part.view) && (part.view !== "admin" || adminTabAllowed(part.tabs[0])) && (part.view !== "website" || roleIs("broker") || roleIs("agent")); }
+  function officeMay(part) { return navAllowed(part.view) && (part.view !== "admin" || adminTabAllowed(part.tabs[0])) && (part.view !== "website" || roleIs("broker") || roleIs("agent")) && (part.view !== "team" || roleIs("broker")) && (part.view !== "brokers" || roleIs("super-admin")); }
   function officePaint() { return OFFICE.painter({ esc: esc, icon: icon, lang: lang }); }
   function officeDaysTo(day) { const n = followUpDays(String(day || "").slice(0, 10)); return n == null ? 0 : n; }
   function officeAge(iso) { const t = new Date(iso || Date.now()); t.setHours(0, 0, 0, 0); const n = new Date(); n.setHours(0, 0, 0, 0); return Math.max(0, Math.round((n - t) / 86400000)) || 0; }
@@ -3515,7 +3662,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
   function officeLeadDetail(l) {
     const money = String(leadBudget(l)).replace(/<[^>]*>/g, "");
     const mine = !l.assignedTo || (currentUser && (l.assignedToId ? String(l.assignedToId) === String(currentUser.id) : l.assignedTo === currentUser.name));
-    return [leadTypeLabel(l.type), l.propertyInterest || l.preferredLocation || "", money === "—" ? "" : money, mine ? "" : "with " + l.assignedTo].filter(Boolean).join(", ");
+    return [l.serviceRequested && !l.listingTitle ? "" : leadTypeLabel(l.type), l.propertyInterest || l.preferredLocation || "", money === "—" ? "" : money, mine ? "" : "with " + l.assignedTo].filter(Boolean).join(", ");
   }
 
   /* What js/office_shell.js needs to say what is waiting. */
@@ -3528,48 +3675,135 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     });
     if (officeRentals()) {
       const leases = pmsActiveLeases();
-      input.rent = leases.filter(l => pmsLeaseArrears(l) > 0).map(l => ({ name: pmsTenantName(l.tenant_id), owed: C.money(pmsLeaseArrears(l)), where: officePlace(l), days: -officeDaysTo(pmsLeaseLedger(l).current.nextDue) }));
-      input.leases = leases.filter(l => pmsAutoStatus(l) === "expiring").map(l => ({ name: pmsTenantName(l.tenant_id), where: officePlace(l), days: Math.max(0, officeDaysTo(l.end_date)) }));
+      // The same amount and days as the Rent list: late rent and late charges together.
+      input.rent = pmsRentRows().filter(r => r.late).map(r => ({ name: r.name, owed: r.late, where: r.sub, days: r.days }));
+      input.leases = leases.filter(l => pmsAutoStatus(l) === "expiring").map(l => ({ name: pmsTenantName(l.tenant_id), where: officePlace(l), days: Math.max(0, officeDaysTo(l.end)) }));
       input.payments = pmsActivePayments().filter(p => p.status === "submitted").map(p => { const l = pms().leases.find(x => x.id === p.lease_id); return { name: l ? pmsTenantName(l.tenant_id) : "a tenant", amount: C.money(p.amount), forWhat: pmsPaymentFor(p) ? "for " + pmsPaymentFor(p) : "" }; });
+      if (navAllowed("bookings")) input.nights = bookings.tasks();
       input.repairs = pmsActiveMaintenance().filter(m => m.status === "open" || m.status === "in progress").map(m => ({ title: m.title || "no title", where: officePlace(m), fromTenant: m.source === "tenant" && m.status === "open" }));
     }
     if (adminTabAllowed("compliance")) input.permits = complianceDue().filter(r => (currentUser && currentUser.demo) || !/^cmp-seed-/.test(String(r.id))).map(r => ({ name: r.name || complianceTypeLabel(r.type), holder: r.holder || "", days: complianceStatusOf(r).days }));
     if (navAllowed("leads")) {
-      const leads = leadScope(), today = calendarDateKey(new Date());
+      // A customer who is with somebody else is that person's work: the office sees only what needs the office.
+      const leads = leadScope().filter(flow.own), today = calendarDateKey(new Date());
       input.follow = leads.filter(l => { const s = leadFollowupState(l); return s && s.due; }).map(l => ({ id: l.id, name: name(l), detail: officeLeadDetail(l), days: officeDaysTo(l.nextFollowUp), phone: l.phone ? phNormalizeMobile(l.phone) : "" }));
-      input.fresh = leads.filter(l => l.status === "new").map(l => ({ id: l.id, name: name(l), detail: officeLeadDetail(l), age: officeAge(l.createdAt), phone: l.phone ? phNormalizeMobile(l.phone) : "", unassigned: !roleIs("agent") && !l.assignedTo && !l.assignedToId }));
-      input.viewings = leadCalendarEvents().filter(ev => ev.date === today && (!ev.status || ev.status === "scheduled")).map(ev => ({ title: calendarType(ev.type)[1], name: ev.leadName, place: ev.location || "", time: ev.time ? new Date(ev.date + "T" + ev.time).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" }) : "", sort: parseInt(String(ev.time || "").replace(":", ""), 10) || 0, leadId: ev.leadId }));
+      input.fresh = leads.filter(l => l.status === "new" && !flow.where(l)).map(l => ({ id: l.id, name: name(l), detail: officeLeadDetail(l), age: officeAge(l.createdAt), phone: l.phone ? phNormalizeMobile(l.phone) : "", unassigned: !roleIs("agent") && !l.assignedTo && !l.assignedToId }));
+      input.viewings = leadCalendarEvents().filter(ev => ev.date === today && (!ev.status || ev.status === "scheduled") && leads.some(l => l.id === ev.leadId)).map(ev => ({ title: calendarType(ev.type)[1], name: ev.leadName, place: ev.location || "", time: ev.time ? new Date(ev.date + "T" + ev.time).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" }) : "", sort: parseInt(String(ev.time || "").replace(":", ""), 10) || 0, leadId: ev.leadId }));
     }
     input.inquiries = officeInquiries().map(x => ({ name: x.full_name || "a visitor", about: inquiryTitle(x), age: officeAge(x.created_at), phone: x.phone ? phNormalizeMobile(x.phone) : "" }));
-    if (canManageUsers()) input.accounts = remoteProfiles.filter(p => p.registration_status === "pending").map(p => ({ name: p.full_name || p.email, role: p.requested_role ? roleLabel(p.requested_role).replace(/\s*\(.*\)/, "").toLowerCase() : "" }));
+    if (canManageUsers()) input.accounts = remoteProfiles.filter(p => p.registration_status === "pending" && !waitsForBroker(p.id)).map(p => ({ name: p.full_name || p.email, role: p.requested_role ? roleLabel(p.requested_role).replace(/\s*\(.*\)/, "").toLowerCase() : "" }));
     if (can("payout.approve")) input.payouts = closedTransactions().map(t => ({ t: t, p: comPayout(t) })).filter(x => x.p.status !== "paid").map(x => ({ title: x.t.title || x.t.ref || "a sale", approved: x.p.status === "approved" }));
+    if (navAllowed("sites")) input.sites = sites.tasks();
+    input.flow = flow.tasks();
+    if (officeStaff() && listingCanManage()) input.market = market.tasks();
+    if (adminTabAllowed("cobroke") && currentUser && !currentUser.demo) input.shares = (state.cobrokeAgreements || []).filter(cbWaitsForMe).map(r => ({ from: cbPartnerName(r.listing_broker_id, ""), title: cbListingTitle(r.listing_id) }));
     return OFFICE.tasks(input);
   }
+  // An agent who named their broker is that broker's to let in. After two days without an answer the office is asked.
+  function waitsForBroker(id) { const a = (flow.state().asks || {})[id]; return !!a && !a.answered && Date.now() - new Date(a.asked_at).getTime() < 2 * 86400000; }
   function officeOrderPlace(o) { const p = o.place || {}; return typeof p === "string" ? p : [p.barangay, p.town, p.province].filter((x, i, all) => x && all.indexOf(x) === i).join(", "); }
-  function officeFigures() {
-    const month = calendarDateKey(new Date()).slice(0, 7), inMonth = v => v && !isNaN(new Date(v)) && calendarDateKey(new Date(v)).slice(0, 7) === month;
-    const out = [], n = (x, one, many) => x + " " + (x === 1 ? one : many);
-    if (navAllowed("leads")) {
-      const leads = leadScope(), open = leads.filter(l => l.status !== "closed" && l.status !== "lost").length;
-      out.push({ label: "New leads this month", value: String(leads.filter(l => inMonth(l.createdAt)).length), note: n(open, "open lead", "open leads") + " in all", open: ["page", "leads"] });
-    }
+  /* What the board on Today and the Results page draw from (js/office_board.js): plain rows, only what this
+   * person may see. Dates are local days. */
+  const BOARD = window.ESREALTY_BOARD, STATS = window.ESREALTY_STATS;
+  let boardArrived = "", boardTips = false;
+  function boardPaint() { if (!boardTips) { boardTips = true; window.ESREALTY_CHARTS.bindTips(document); } return BOARD.painter({ esc: esc, icon: icon, money: n => C.money(n) }); }
+  function boardDay(v) { const d = v ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? v + "T00:00:00" : v) : null; return d && !isNaN(d) ? calendarDateKey(d) : ""; }
+  function boardTown(city, province, text) { const m = window.ESREALTY_MAP_DATA; return m ? STATS.townOf({ city: city, province: province, text: text }, m.towns) : null; }
+  function boardData() {
+    const d = { today: calendarDateKey(new Date()), span: state.boardSpan || "month", map: state.boardMap || "" }, homes = {};
+    (state.listings || []).forEach(l => { homes[l.id] = l; });
+    const at = (id, text) => { const l = homes[id]; return l ? boardTown(l.city, l.province, [l.barangay, l.address].join(" ")) : boardTown("", "", text); };
+    if (navAllowed("leads")) d.leads = leadScope().map(l => ({ on: boardDay(l.createdAt), status: l.status || "new", source: (LEAD_SOURCES.find(x => x[0] === l.source) || [0, l.source || "Not written"])[1], lost: l.status === "lost" ? leadLostLabel(l.lostReason) : "", town: at(l.listingId, [l.preferredLocation, l.propertyInterest].filter(Boolean).join(" ")) }));
     if (navAllowed("transactions")) {
-      const live = transactionScope().filter(t => !t.voided && t.stage !== "done");
-      out.push({ label: "Sales in progress", value: String(live.length), note: C.money(live.reduce((s, t) => s + C.num(t.price, 0), 0)) + " in all", open: ["page", "sales"] });
+      d.fees = adminTabAllowed("commission");
+      d.pay = { pending: 0, approved: 0, paid: 0 };
+      d.sales = transactionScope().filter(t => !t.voided).map(t => {
+        const shut = t.stage === "doas" || t.stage === "done", fee = shut && d.fees ? commissionFor(t).gross : 0, st = comPayout(t).status || "pending";
+        if (fee) d.pay[st] = (d.pay[st] || 0) + fee;
+        return { on: shut ? boardDay(COMX().closedOn(t)) : "", stage: t.stage || "reservation", value: C.num(t.price, 0), fee: fee, unpaid: st !== "paid", town: at(t.listingId, t.title || "") };
+      });
     }
     if (officeRentals()) {
-      const owed = pmsArrearsFor(pmsActiveLeases());
-      out.push({ label: "Rent collected this month", value: C.money(pmsPaySum(pmsActivePayments().filter(p => String(p.date || "").slice(0, 7) === month), ["paid"])), note: owed > 0 ? C.money(owed) + " still owed" : "Nobody is behind", open: ["page", "rentals"] });
+      const leases = pmsActiveLeases(), props = {};
+      pmsActiveProperties().forEach(p => { props[p.id] = p; });
+      const guests = bookings.moneyFor(pmsActiveUnits().map(u => u.id)).rows;
+      d.nights = guests.length > 0;
+      d.rent = pmsActivePayments().filter(p => p.status === "paid").map(p => ({ on: boardDay(p.date), value: PL().credited(p) })).concat(guests.map(x => ({ on: x.on, value: x.m.payout })));
+      d.spent = pmsActiveExpenses().map(e => ({ on: boardDay(e.date), value: C.num(e.amount, 0) })).concat(pmsActiveMaintenance().filter(m => m.status === "completed" && C.num(m.cost, 0) > 0).map(m => ({ on: boardDay(m.completedAt || m.date), value: C.num(m.cost, 0) })), guests.map(x => ({ on: x.on, value: x.m.clean + x.m.fee })).filter(x => x.value > 0));
+      d.owed = pmsArrearsFor(leases); d.late = pmsRentRows().filter(r => r.late).length; d.ages = pmsAgeing(leases);
+      d.units = pmsActiveUnits().map(u => {
+        const p = props[u.property_id] || {}, mine = leases.filter(l => l.unit_id === u.id && pmsLeaseLive(l));
+        return { name: officePlace({ property_id: u.property_id, unit_id: u.id }), state: !mine.length ? pmsUnitUsed(u.id) ? "full" : "empty" : mine.some(l => pmsLeaseArrears(l) > 0) ? "late" : "full", note: pmsUnitTenants(u.id).join(", ") || (bookings.home(u.id) ? "By the night" : ""), town: boardTown(p.city, p.province, [p.address, p.location].filter(Boolean).join(" ")) };
+      });
     }
-    if (navAllowed("listings")) out.push({ label: "Homes and lots listed", value: String((state.listings || []).filter(lsLive).length), note: officeInquiries().length ? n(officeInquiries().length, "inquiry", "inquiries") + " to answer" : "No inquiry waiting", open: ["page", "listings"] });
-    return out;
+    if (navAllowed("listings")) {
+      const seen = state.listingStats || {};
+      d.listings = (state.listings || []).map(l => ({ on: boardDay(l.createdAt), status: l.status || "available", kind: l.propertyType ? listTypeLabel(l.propertyType) : "Not written", value: l.dealType === "rent" ? 0 : C.num(l.price, 0), town: boardTown(l.city, l.province, [l.barangay, l.address].join(" ")) }));
+      d.inquiries = officeInquiries().length;
+      d.looks = (state.listings || []).map(l => ({ id: l.id, title: l.title || "No name yet", seen: (seen[l.id] || {}).views || 0, asked: (seen[l.id] || {}).inquiries || 0 })).filter(h => h.seen || h.asked).sort((a, b) => b.seen - a.seen || b.asked - a.asked);
+    }
+    return d;
+  }
+  // The board has a night and a bright look; the app's dark theme always takes the night one.
+  function boardLook() { return state.theme === "dark" ? "night" : state.boardLook || "night"; }
+  function boardClick(t) {
+    const pick = (attr, key) => { const b = t.closest("[" + attr + "]"); if (!b) return false; state[key] = b.getAttribute(attr); save(); render({ keepScroll: true }); const again = document.querySelector("[" + attr + '="' + state[key] + '"]'); if (again) again.focus({ preventScroll: true }); return true; };
+    if (pick("data-board-span", "boardSpan") || pick("data-board-map", "boardMap") || pick("data-board-sheet", "boardSheet")) return true;
+    if (t.closest("[data-board-look]")) { state.boardLook = t.closest("[data-board-look]").getAttribute("data-board-look"); save(); render({ keepScroll: true }); return true; }
+    const jump = t.closest("[data-board-jump]"), to = jump && document.querySelector('.office-group[data-level="' + jump.getAttribute("data-board-jump") + '"]');
+    if (to) { to.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); return true; }
+    if (t.closest("[data-board-print]")) { boardPrint(t.closest("[data-board-print]").getAttribute("data-board-print")); return true; }
+    return false;
+  }
+  // The charts of one page on paper: the same cards with their numbers open, under a title and the date.
+  function boardPrint(title) {
+    const cards = $$("#content .bd-cards .ch"); if (!cards.length) return;
+    const old = $("#board-print"); if (old) old.remove();
+    const el = document.createElement("div");
+    el.className = "print-root bd-print"; el.id = "board-print"; el.setAttribute("aria-hidden", "true");
+    el.innerHTML = "<h1>" + esc(title) + "</h1><p>SEA ESTATES. " + esc(new Date().toLocaleDateString("en-PH", { month: "long", day: "numeric", year: "numeric" })) + '.</p><div class="bd-cards">' + cards.map(c => c.outerHTML).join("") + "</div>";
+    el.querySelectorAll("details").forEach(x => { x.open = true; });
+    document.body.appendChild(el);
+    window.addEventListener("afterprint", () => el.remove(), { once: true });
+    window.print();
+  }
+  /* How this works: three plain steps on each role's first page, until the person closes the card.
+   * Closing is kept on the device for that account and role; My account brings the card back. */
+  const HOWTO = {
+    "super-admin": ["How this works, in three steps", [["Start with Today", "It lists what is late, what to do today and what is coming. Open the first one."], ["Add what comes in", "The Add button on top takes a lead, a listing, a sale or a rent payment."], ["Let people in", "Anyone who asks for an account waits in Office, People, until you say yes.", "page|people", "Open People"]]],
+    // Once customers go to the brokers by themselves (js/office_flow.js).
+    "super-admin flow": ["How this works, in three steps", [["Start with Today", "Customers go to your brokers by themselves. Today lists who waits for you and which broker is too slow."], ["Watch your brokers", "See who calls first, who is late and what each one sold.", "page|brokers", "Open Brokers"], ["Let brokers in", "A new broker waits in Office, People. Give each listing a broker, so questions find their way.", "page|people", "Open People"]]],
+    "broker flow": ["How this works, in three steps", [["Accept your customers", "A question about your listings comes to you right away. Accept, then call or give them to an agent."], ["Lead your team", "Let your agents in, publish their listings and see who still has to call.", "page|team", "Open My team"], ["Make your public page", "Visitors read about you and message you there. It takes about ten minutes.", "page|website", "Open My page"]]],
+    broker: ["How this works, in three steps", [["Start with Today", "It lists what is late, what to do today and what is coming. Open the first one."], ["Add what comes in", "The Add button on top takes a lead, a listing, a sale or a rent payment."], ["Make your public page", "Visitors read about you and message you there. It takes about ten minutes.", "page|website", "Open My page"]]],
+    agent: ["How this works, in three steps", [["Start with Today", "It lists who to call and what is late. Open the first one."], ["Work your leads", "Call, write what was said and set the next follow-up. Each lead shows its next step.", "page|leads", "Open Leads"], ["Make your public page", "Visitors read about you and message you there. It takes about ten minutes.", "page|website", "Open My page"]]],
+    buyer: ["How this works, in three steps", [["Look at homes and lots", "Pick a town and a price that fit you.", "page|listings", "See homes and lots"], ["Save the ones you like", "Press Save to my list on a home. It stays here."], ["Ask about one", "Press Ask about it on a home. Our office answers by phone or email, and the answer shows here."]]],
+    seller: ["How selling with us works", [["Tell us about your property", "Call or email us from this page. We visit, check the papers and agree on a price with you."], ["We list it and bring buyers", "Your property goes on our website. We tell you about each viewing and each offer."], ["You can look around too", "Homes and lots shows what is for sale now and at what price.", "page|listings", "See homes and lots"]]],
+    owner: ["How this page works", [["See your money first", "The first boxes show what came in this month and what is late."], ["See each tenant", "Your tenants shows who is paid up and who owes, and until when the lease runs."], ["Keep a copy", "Monthly statement gives you one page to print or save for your records."]]],
+    tenant: ["How this page works", [["See what you owe", "The first box shows the amount and the day it is due."], ["Send your receipt", "After you pay, press I paid, send the receipt. The office checks it and confirms."], ["Ask for a repair", "Press Ask for a repair and say what is broken. You see here when it is being fixed."]]]
+  };
+  function howtoSteps() { return (flow.on() && HOWTO[userRole() + " flow"]) || HOWTO[userRole()] || null; }
+  function howtoKey() { return "esrealty_howto_" + String((currentUser && (currentUser.id || currentUser.email)) || "") + "_" + userRole(); }
+  function howtoHidden() { try { return localStorage.getItem(howtoKey()) === "1"; } catch (e) { return false; } }
+  function howtoSet(hidden) { try { if (hidden) localStorage.setItem(howtoKey(), "1"); else localStorage.removeItem(howtoKey()); } catch (e) { /* private window: the card just stays */ } }
+  /* folded: one line that opens, for Today, where the first thing to do must stay on the first screen. */
+  function howtoCard(folded) {
+    const g = currentUser ? howtoSteps() : null;
+    if (!g || howtoHidden()) return "";
+    const steps = "<ol>" + g[1].map((x, i) => "<li><i aria-hidden=\"true\">" + (i + 1) + "</i><div><b>" + esc(x[0]) + "</b><span>" + esc(x[1]) + "</span>" + (x[2] ? '<button type="button" class="office-more" data-office-open="' + esc(x[2]) + '">' + esc(x[3]) + "</button>" : "") + "</div></li>").join("") + "</ol>";
+    const hide = '<button type="button" class="btn btn-ghost" data-howto-close>Got it, hide this</button>';
+    if (folded) return '<details class="office-howto is-folded" data-howto><summary><b>New here? ' + esc(g[0]) + "</b><em>Show</em></summary>" + steps + '<div class="office-buttons">' + hide + "</div></details>";
+    return '<section class="office-howto" data-howto aria-label="' + esc(g[0]) + '"><div class="office-howto-head"><h2>' + esc(g[0]) + "</h2>" + hide + "</div>" + steps + "</section>";
   }
   function renderOfficeToday() {
     officeLoad();
     const date = new Date().toLocaleDateString("en-PH", { weekday: "long", month: "long", day: "numeric" });
     // While the lists are on their way, or one never came, a zero would not be true.
-    const mine = recordsReal() && records.of === currentUser.id, waiting = recordsReal() && (!mine || (records.busy && !records.at)), gone = mine && !records.busy ? records.failed.filter(j => ["leads", "sales", "rentals", "listings"].indexOf(j) >= 0) : [];
-    return officePaint().today(officeTasks(), waiting || gone.length ? [] : officeFigures(), { date: date, note: officeOrdersNote, waiting: waiting, missing: gone.length ? SYNC.trouble(gone) + " Press Try again on top." : "" });
+    const mine = recordsReal() && records.of === currentUser.id, waiting = recordsReal() && (!mine || (records.busy && !records.at)), gone = mine && !records.busy ? records.failed.filter(j => ["leads", "sales", "commission", "rentals", "listings"].indexOf(j) >= 0) : [];
+    const B = boardPaint(), d = waiting || gone.length ? null : boardData(), charts = d ? B.todayCards(d) : "", who = String((currentUser && (currentUser.id || currentUser.email)) || "demo"), arriving = !!d && boardArrived !== who;
+    // The board arrives once after signing in, not each time the page is drawn.
+    if (arriving) { boardArrived = who; setTimeout(() => { const el = $(".office-today.is-arriving"); if (el) el.classList.remove("is-arriving"); }, 2200); }
+    return officePaint().today(officeTasks(), [], { date: date, guide: howtoCard(true), note: officeOrdersNote, waiting: waiting, arriving: arriving, adds: officeAddItems(), missing: gone.length ? SYNC.trouble(gone) + " Press Try again on top." : "",
+      board: { deck: o => B.deck(d, Object.assign(o, { look: boardLook(), lookSwitch: state.theme !== "dark" })), cards: charts && charts + (OFFICE.pageById(OFFICE.menuFor(officeMay, userRole()), "results") ? '<button type="button" class="office-more" data-office-open="page|results">See all reports</button>' : "") } });
   }
   /* The lists that live on the server: accounts, inquiries and report orders. Fetched when Today
    * opens, at most every two minutes, and the page is redrawn only when something changed. */
@@ -3579,11 +3813,12 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     if (officeLoadedFor !== who) { officeOrders = null; officeOrdersNote = ""; }
     officeLoadedFor = who; officeLoadedAt = Date.now();
     setTimeout(freshenRecords, 0);
-    const seen = () => JSON.stringify([officeInquiries().map(x => x.id), officeOrders, officeOrdersNote, remoteProfiles.length]);
+    const seen = () => JSON.stringify([officeInquiries().map(x => x.id), officeOrders, officeOrdersNote, remoteProfiles.length, (state.cobrokeAgreements || []).filter(cbWaitsForMe).length]);
     const before = seen(), jobs = [];
     if (canManageUsers()) jobs.push(loadCloudProfiles());
     if (SB && currentUser && currentUser.id && !currentUser.demo) {
       if (listingCanManage()) jobs.push(loadListingInquiries());
+      if (adminTabAllowed("cobroke")) jobs.push(loadCobroke());
       if (adminTabAllowed("report-orders")) jobs.push(window.ESREALTY_UTIL.loadScriptOnce("js/report_orders.js?v=9", "ESREALTY_REPORT_ORDERS")
         .then(() => window.ESREALTY_REPORT_ORDERS.peek())
         .then(d => { if (officeLoadedFor === who) { officeOrders = (d && d.orders) || []; officeOrdersNote = ""; } },
@@ -3641,8 +3876,14 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     window.scrollTo(0, 0);
     if (part.view === "admin" && part.tabs[0] === "inventory") refreshAdminInventory();
   }
-  /* Opens one record or page: "lead|id", "listing|id", "sale|id", "rentals|tab|filter",
-   * "rentalfind|tab|words", "people|tab|words", "unit|project|id", "page|id". */
+  /* The page of one agent under Agent websites. Which part of Office, Website that is depends on the person. */
+  function goMarket(then) { officeGo("ads", then); }
+  function openSites(id) {
+    const page = OFFICE.pageById(OFFICE.menuFor(officeMay, userRole()), "website"), at = page ? page.parts.findIndex(p => p.view === "sites") : -1;
+    if (at >= 0) officeGo("website:" + at, () => { state.sitesShow = id ? "all" : ""; state.sitePick = id || null; });
+  }
+  /* Opens one record or page: "site|agent id", "lead|id", "listing|id", "sale|id", "rentals|tab|filter",
+   * "rentalfind|tab|words", "bookings|part|id", "people|tab|words", "unit|project|id", "flow|what", "page|id", "market|listing|id|moment", "post|id". */
   function officeOpen(spec) {
     const b = String(spec).split("|"), kind = b[0], id = b[1];
     const home = { payments: "rent", leases: "homes", tenants: "homes", properties: "homes", units: "homes", maintenance: "repairs" };
@@ -3652,8 +3893,13 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     else if (kind === "listing") officeGo("listings", () => { state.listingDetail = id; });
     else if (kind === "unit") officeGo("presell", () => { state.psProjectId = id; state.psUnitId = b[2] || ""; state.psQuery = ""; state.psStatusFilter = ""; });
     else if (kind === "sale") officeGo("sales", () => { state.txDetail = id; });
+    else if (kind === "site") openSites(id);
+    else if (kind === "market") goMarket(() => market.open(b.slice(1).join("|")));
+    else if (kind === "post") goMarket(() => { state.adsShow = "ads"; state.adPick = id; });
+    else if (kind === "flow") flow.open(id);
     else if (kind === "rentals") officeGo("rentals", () => rentals(id, b[2] || "", ""));
     else if (kind === "rentalfind") officeGo("rentals", () => rentals(id, "", b.slice(2).join("|")));
+    else if (kind === "bookings") officeGo("bookings", () => bookings.go(id, b[2]));
     else if (kind === "people") officeGo("people", () => { userFiltQ = b.slice(2).join("|").toLowerCase(); userFiltRole = ""; state.usersTab = id; });
   }
   function officeAddItems() {
@@ -3663,6 +3909,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     if (txCanManage()) out.push(["sale", "Sale", "file"]);
     if (leadCanManage()) out.push(["viewing", "Viewing or meeting", "calendar"]);
     if (officeRentals() && pmsCan("manage")) out.push(["rent", "Rent payment", "dollar"]);
+    if (navAllowed("bookings") && pmsCan("manage") && bookings.nightly().length) out.push(["booking", "Booking", "calendar"]);
     if (canManageUsers()) out.push(["person", "Person", "key"]);
     return out;
   }
@@ -3672,6 +3919,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     else if (what === "sale") { officeGo("sales"); openTxEditor(); }
     else if (what === "viewing") { officeGo("calendar"); openCalendarEventEditor(); }
     else if (what === "rent") { officeOpen("rentals|payments|"); openPmsEditor("payment"); }
+    else if (what === "booking") { officeOpen("bookings|cal"); bookings.add(); }
     else if (what === "person") { officeGo("people"); openCloudUserEditor(); }
   }
 
@@ -3684,9 +3932,10 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     }));
     if (navAllowed("leads")) leadScope().forEach(l => put("lead", l.name, [leadTypeLabel(l.type), (leadStatusCfg(l.status) || [])[1], l.phone].filter(Boolean).join(", "), [l.ref, l.email, l.propertyInterest, l.preferredLocation, l.assignedTo].join(" "), l.phone, ["lead", l.id]));
     if (navAllowed("listings")) (state.listings || []).forEach(l => put("listing", l.title, [[l.barangay, l.city].filter(Boolean).join(", "), l.price ? C.money(l.price) : ""].filter(Boolean).join(", "), [l.ref, l.address, l.province, l.developer].join(" "), "", ["listing", l.id]));
-    if (navAllowed("transactions")) transactionScope().filter(t => !t.voided).forEach(t => put("sale", t.title, [t.buyerName, txStageCfg(t.stage).label].filter(Boolean).join(", "), [t.ref, t.sellerName].join(" "), "", ["sale", t.id]));
+    if (navAllowed("transactions")) transactionScope().filter(t => !t.voided).forEach(t => put("sale", t.title, [t.buyerName, txStageName(t)].filter(Boolean).join(", "), [t.ref, t.sellerName].join(" "), "", ["sale", t.id]));
     if (officeRentals()) {
       pmsActiveTenants().forEach(t => put("tenant", t.name, t.phone || t.email || "", t.email, t.phone, ["rentalfind", "tenants", t.name]));
+      if (navAllowed("bookings")) bookings.found().forEach(x => put("guest", x.title, x.sub, x.more, x.phone, ["bookings", "guests", x.id]));
       pmsActiveProperties().forEach(p => put("rental", p.title, p.address || p.city || "", p.city, "", ["rentalfind", "properties", p.title]));
     }
     (officeOrders || []).forEach(o => put("order", o.order_no, officeOrderPlace(o), "", "", ["page", "report-orders"]));
@@ -3746,8 +3995,11 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       if (t.closest("[data-tperf-refresh]")) { teamPerfLoadedAt = 0; loadTeamPerformance().then(() => render()); return; }
       const go = t.closest("[data-office-go]");
       if (go) { officeGo(go.getAttribute("data-office-go")); return; }
+      if (boardClick(t)) return;
       const open = t.closest("[data-office-open]");
       if (open) { closeOfficeFind(); officeOpen(open.getAttribute("data-office-open")); return; }
+      if (e.target.closest("[data-howto-close]")) { howtoSet(true); const card = e.target.closest("[data-howto]"); if (card) card.remove(); toast("Hidden. My account brings it back."); return; }
+      if (e.target.closest("[data-howto-show]")) { howtoSet(false); officeGo(OFFICE.menuFor(officeMay, userRole())[0].pages[0].id); return; }
       const more = t.closest("[data-office-more]");
       if (more) { const g = more.closest(".office-group"); officeOpenGroups[g.dataset.level] = true; showOfficeGroups(); const first = g.querySelector(".office-task-extra button"); if (first) first.focus({ preventScroll: true }); }
     });
@@ -3765,27 +4017,41 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
 
   /* Two pages the old menu kept inside others: inquiries (a pop-up of Listings) and the public
    * site's contact details (a card on the old Dashboard). */
+  // The page may be the first one opened (a reload, a tapped alert), so it fetches its own list, at most once a minute.
+  let inquiriesFor = "", inquiriesAt = 0, inquiriesBusy = false;
+  function inquiriesLoad() {
+    const who = String((currentUser && currentUser.id) || "");
+    if (!SB || !who || currentUser.demo || inquiriesBusy || (inquiriesFor === who && Date.now() - inquiriesAt < 60000)) return;
+    const first = inquiriesFor !== who;
+    inquiriesFor = who; inquiriesAt = Date.now(); inquiriesBusy = true;
+    const seen = () => JSON.stringify((state.portalInquiries || []).map(x => [x.id, x.status, x.crmLeadId])), before = seen();
+    loadListingInquiries().then(() => { inquiriesBusy = false; if (state.view === "inquiries" && (first || seen() !== before)) render({ keepScroll: true }); });
+  }
   function renderInquiriesPage() {
     if (!listingCanManage()) return "";
+    inquiriesLoad();
     const rows = (state.portalInquiries || []).slice().sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || ""))).map(x => {
       const meta = inquiryMeta(x.id), listing = (state.listings || []).find(y => y.id === x.listingId);
       const lead = (state.leads || []).find(y => y.id === x.crmLeadId || (meta.leadRef && y.ref === meta.leadRef));
       const done = (meta.status || x.status) === "converted" || meta.leadRef || x.crmLeadId;
-      return { id: x.id, name: x.full_name || "No name left", when: officeWhen(x.created_at), about: "About " + (inquiryTitle(x) || "a listing"), message: x.message || "", phone: phNormalizeMobile(x.phone), tel: leadTel(x), email: x.email || "", done: done ? "In Leads" + (lead && lead.ref ? ", " + lead.ref : "") : "", leadId: lead && leadScope().indexOf(lead) >= 0 ? lead.id : "" };
+      return { id: x.id, name: x.full_name || "No name left", when: officeWhen(x.created_at), about: "About " + (inquiryTitle(x) || "a listing"), message: x.message || "", phone: phSay(x.phone), tel: leadTel(x), email: x.email || "", done: done ? "In Leads" + (lead && lead.ref ? ", " + lead.ref : "") : "", leadId: lead && leadScope().indexOf(lead) >= 0 ? lead.id : "" };
     });
-    return '<div class="hero"><div><h1>Inquiries</h1><p>Questions people sent from a listing. Make each one a lead so nobody is forgotten.</p></div></div><div class="office-clients office-narrow">' + clientsPaint().inquiries(rows) + "</div>";
+    return '<div class="hero"><div><h1>Inquiries</h1><p>Questions people sent from a listing. Make each one a lead so nobody is forgotten.</p></div></div><div class="office-clients office-narrow">' + (!rows.length && inquiriesBusy ? '<div class="office-clear"><b>Getting the inquiries</b><span>One moment.</span></div>' : clientsPaint().inquiries(rows)) + "</div>";
   }
   function officeWhen(iso) {
-    const d = new Date(iso || 0), day = calendarDateKey(d), now = new Date();
+    const plain = /^\d{4}-\d{2}-\d{2}(T00:00:00)?$/.test(String(iso || "")), d = new Date(plain ? String(iso).slice(0, 10) + "T00:00:00" : iso || 0), day = calendarDateKey(d), now = new Date();
     if (!iso || isNaN(d)) return "";
+    if (plain && day === calendarDateKey(now)) return "Today";
     if (day === calendarDateKey(now)) return "Today, " + d.toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" });
     return d.toLocaleDateString("en-PH", Object.assign({ month: "short", day: "numeric" }, d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }));
   }
   function renderSiteContactPage() {
     if (!roleIs("super-admin")) return "";
-    const c = siteContactData();
+    const c = siteContactData(), chat = window.ESREALTY_SF_EXTRAS ? window.ESREALTY_SF_EXTRAS.messengerLink(c.messenger || c.facebook) : "";
     return '<div class="office-clients office-narrow"><div class="hero"><div><h1>Website</h1><p></p></div><div class="actions"><button type="button" class="btn btn-ghost" id="edit-site-contact">' + icon("edit", 15) + " Change</button></div></div>" +
-      "<h2>What visitors see under Contact us</h2>" + '<div class="office-said"><p>' + esc(c.title) + "</p><p>" + esc(c.description) + "</p></div>" + clientsPaint().facts([["Phone", esc(c.phone || "")], ["Email", esc(c.email || "")], ["Place", esc(c.address || "")], ["Open", esc(c.hours || "")]]) + "</div>";
+      "<h2>What visitors see under Contact us</h2>" + '<div class="office-said"><p>' + esc(c.title) + "</p><p>" + esc(c.description) + "</p></div>" + clientsPaint().facts([["Phone", esc(c.phone || "")], ["Email", esc(c.email || "")], ["Place", esc(c.address || "")], ["Open", esc(c.hours || "")]]) + "<h2>Buttons on every property</h2>" + clientsPaint().facts([
+        ["Message", chat ? '<a href="' + esc(chat) + '" target="_blank" rel="noopener">' + esc(chat.replace("https://", "")) + "</a>. Open it once to see that it is your Page." : "Opens our own form. Add your Facebook Page, and it opens Messenger."],
+        ["Viber", esc(c.viber || c.phone || "")], ["WhatsApp", c.whatsapp ? esc(c.whatsapp) : "No button"], ["Call", state.marketing && state.marketing.brokerPhone ? "The broker who handles the property" : esc(c.phone || "")]]) + "</div>";
   }
 
   /* ================= DEAL STATUS ================= */
@@ -3847,28 +4113,62 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     m.className = "auth-msg show " + (type === "ok" ? "ok" : "err");
   }
   function hideFormMsg() { const m = $("#auth-form-msg"); m.innerHTML = ""; m.className = "auth-msg"; }
+  /* The link a broker sends to their agents: esrealty…/?join=<code>. */
+  function joinWanted() { try { const c = new URLSearchParams(location.search || "").get("join") || ""; return /^[a-z0-9]{6,20}$/i.test(c) ? c : ""; } catch (e) { return ""; } }
+  function openAuthForm(mode) {
+    showAuth();
+    const tab = $(mode === "signup" || mode === "signup-agent" ? "#auth-tab-register" : "#auth-tab-login");
+    if (tab) tab.click();
+    // "Join as an agent" (agent directory, the link of a broker): sign-up with the agent role already chosen.
+    if (mode === "signup-agent") { const r = $("#auth-request-role"); if (r) { r.value = "agent"; r.dispatchEvent(new Event("change")); } }
+  }
   function bindAuth() {
-    let mode = "signin";
+    let mode = "signin", asked = "";
     const title = $("#auth-title"), sub = $("#auth-submit"), nameField = $("#auth-name-field");
-    const emailError = () => { const v = $("#auth-email").value.trim(); if (!v) return "Email is required."; return EMAIL_RE.test(v) ? "" : "Enter a valid email address, e.g. you@email.com."; };
-    const passError = () => { const v = $("#auth-pass").value; if (!v) return "Password is required."; if (mode === "signup" && v.length < 8) return "Password must be at least 8 characters."; return ""; };
-    const nameError = () => (mode !== "signup" ? "" : ($("#auth-name").value.trim() ? "" : "Full name is required."));
-    const confirmError = () => { if (mode !== "signup") return ""; const v = $("#auth-confirm").value; if (!v) return "Confirm your password."; return v === $("#auth-pass").value ? "" : "Passwords do not match."; };
+    const emailError = () => { const v = $("#auth-email").value.trim(); if (!v) return "Type your email."; return EMAIL_RE.test(v) ? "" : "This email is not complete. It should look like ana@example.com."; };
+    const passError = () => { const v = $("#auth-pass").value; if (!v) return "Type your password."; if (mode === "signup" && v.length < 8) return "Use at least 8 letters or numbers."; return ""; };
+    const nameError = () => (mode !== "signup" ? "" : ($("#auth-name").value.trim() ? "" : "Type your full name."));
+    const confirmError = () => { if (mode !== "signup") return ""; const v = $("#auth-confirm").value; if (!v) return "Type the same password again."; return v === $("#auth-pass").value ? "" : "The two passwords are not the same."; };
     // Brokers and agents give their licence number at sign-up; agents also name their supervising broker.
     const licenceRole = () => (mode === "signup" ? $("#auth-request-role").value : "");
     const showLicenceFields = () => {
       const r = licenceRole();
       $("#auth-prc-field").style.display = r === "broker" || r === "agent" ? "" : "none";
       $("#auth-broker-field").style.display = r === "agent" ? "" : "none";
+      if (r === "agent") askBrokers();
     };
-    const prcError = () => { const r = licenceRole(); return (r === "broker" || r === "agent") && $("#auth-prc").value.trim().length < 3 ? "Enter your PRC licence or accreditation number." : ""; };
-    const brokerError = () => (licenceRole() === "agent" && $("#auth-broker").value.trim().length < 3 ? "Enter the name of your supervising broker." : "");
+    const prcError = () => { const r = licenceRole(); return (r === "broker" || r === "agent") && $("#auth-prc").value.trim().length < 3 ? "Type your PRC licence or accreditation number." : ""; };
+    // The brokers who can take them in, by name. Their own broker then lets them in. Without the list (before migration
+    // 0033, or none yet) they type the name and the office decides.
+    const joinCode = joinWanted(), pick = $("#auth-broker-pick");
+    let brokersAsked = false;
+    const typedBroker = () => pick.hidden || pick.value === "other";
+    const showBrokerBox = () => { $("#auth-broker").hidden = !typedBroker(); };
+    const askBrokers = async () => {
+      if (brokersAsked || !SB) return;
+      brokersAsked = true;
+      try {
+        let got = await SB.rpc("brokers_to_join", { p_code: joinCode });
+        if (!got.error && joinCode && !(got.data || []).length) got = await SB.rpc("brokers_to_join", { p_code: null }); // an old link
+        const list = got.error ? [] : got.data || [];
+        if (!list.length) return;
+        pick.innerHTML = (list.length === 1 && joinCode ? "" : '<option value="">Choose your broker</option>') + list.map(b => '<option value="' + esc(b.id) + '">' + esc(b.name) + "</option>").join("") + '<option value="other">My broker is not in this list</option>';
+        pick.hidden = false; showBrokerBox();
+        document.querySelector('label[for="auth-broker"]').setAttribute("for", "auth-broker-pick");
+      } catch (e) { brokersAsked = false; }
+    };
+    pick.addEventListener("change", () => { showBrokerBox(); clearFieldErr("auth-err-broker"); });
+    const brokerError = () => (licenceRole() !== "agent" ? "" : !pick.hidden && !pick.value ? "Choose the broker you work under." : typedBroker() && $("#auth-broker").value.trim().length < 3 ? "Type the name of the broker you work under." : "");
+    const brokerWanted = () => typedBroker() ? { requested_broker: $("#auth-broker").value.trim().slice(0, 120) } : { requested_broker: pick.options[pick.selectedIndex].text.slice(0, 120), requested_broker_id: pick.value };
+    let waitTimer = 0;
+    const submitWords = () => mode === "forgot" ? "Ask for a new password" : mode === "signup" ? "Create my account" : "Sign in";
     const setMode = m => {
       mode = m;
       const signup = m === "signup";
       const forgot = m === "forgot";
-      title.textContent = forgot ? "Reset your password" : (signup ? "Create your SEA ESTATES account" : "Sign in to SEA ESTATES");
-      sub.textContent = forgot ? "Request Reset" : (signup ? "Create Account" : "Login");
+      title.textContent = forgot ? "Get a new password" : (signup ? "Create your account" : "Sign in to SEA ESTATES");
+      clearTimeout(waitTimer); sub.disabled = false;
+      sub.textContent = submitWords();
       $("#auth-tab-login").classList.toggle("active", m === "signin");
       $("#auth-tab-register").classList.toggle("active", signup);
       $("#auth-tab-forgot").classList.toggle("active", forgot);
@@ -3885,7 +4185,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       clearAllErrs();
       hideFormMsg();
     };
-    $("#auth-note").textContent = IS_LOCAL_DEV ? "Local test mode is enabled. Production accounts use Supabase Auth." : "Your account role is assigned securely by SEA ESTATES.";
+    $("#auth-note").textContent = IS_LOCAL_DEV ? "This is the test copy of the website." : "New accounts are looked at by our office before the first sign-in.";
     setMode("signin");
     const close = $("#auth-close");
     if (close) close.addEventListener("click", () => { hideAuth(); if (!currentUser) render(); });
@@ -3912,21 +4212,21 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       hideFormMsg();
       if (mode === "forgot") {
         const email = $("#auth-email").value.trim();
-        if (!email) { fieldErr("auth-err-email", "Enter the email you registered with."); $("#auth-email").focus(); return; }
-        if (!EMAIL_RE.test(email)) { fieldErr("auth-err-email", "Enter a valid email address."); $("#auth-email").focus(); return; }
+        if (!email) { fieldErr("auth-err-email", "Type the email of your account."); $("#auth-email").focus(); return; }
+        if (!EMAIL_RE.test(email)) { fieldErr("auth-err-email", "This email is not complete. It should look like ana@example.com."); $("#auth-email").focus(); return; }
         sub.disabled = true;
         sub.textContent = "Sending request…";
         try {
           if (!SB) throw new Error("Supabase client could not load");
           await withTimeout(SB.rpc("admin_request_password_reset", { p_email: email }), 20000);
-          showFormMsg("If <b>" + esc(email) + "</b> has a SEA ESTATES account, a password reset request was sent to the Super Admin. They will generate a new temporary password and share it with you.", "ok");
+          showFormMsg("If <b>" + esc(email) + "</b> has an account here, our office now knows you need a new password. They will make one and give it to you.", "ok");
         } catch (err) {
-          if (/could not load/i.test(String(err.message || ""))) showFormMsg("Local demo mode has no password reset. Contact your administrator.", "err");
-          else if (/querying schema|failed to fetch schema|database error/i.test(String(err.message || ""))) showFormMsg("Please contact the administrator.", "err");
+          if (/could not load/i.test(String(err.message || ""))) showFormMsg("This test copy cannot ask for a new password.", "err");
+          else if (/querying schema|failed to fetch schema|database error/i.test(String(err.message || ""))) showFormMsg("Something is wrong on our side. Please call or email the office.", "err");
           else showFormMsg(esc(err.message || "Something went wrong. Please try again."), "err");
         } finally {
           sub.disabled = false;
-          sub.textContent = "Request Reset";
+          sub.textContent = submitWords();
         }
         return;
       }
@@ -3938,13 +4238,14 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
       const name = $("#auth-name").value.trim();
       const requestedRole = mode === "signup" ? $("#auth-request-role").value : "";
       sub.disabled = true;
-      sub.textContent = mode === "signup" ? "Creating account…" : "Signing in…";
+      sub.textContent = mode === "signup" ? "Making your account\u2026" : "Signing you in\u2026";
       try {
         if (!SB) throw new Error("Supabase client could not load");
         let auth;
         if (mode === "signup") {
           const licence = requestedRole === "broker" || requestedRole === "agent"
-            ? { requested_prc: $("#auth-prc").value.trim().slice(0, 40), requested_broker: requestedRole === "agent" ? $("#auth-broker").value.trim().slice(0, 120) : "" } : {};
+            ? Object.assign({ requested_prc: $("#auth-prc").value.trim().slice(0, 40) }, requestedRole === "agent" ? brokerWanted() : { requested_broker: "" }) : {};
+          asked = licence.requested_broker_id ? licence.requested_broker : "";
           auth = await withTimeout(SB.auth.signUp({ email, password: pass, options: { data: Object.assign({ full_name: name, requested_role: requestedRole }, licence) } }), 20000);
           if (auth.error) throw auth.error;
           if (!auth.data.session) {
@@ -3952,7 +4253,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
             $("#auth-pass").value = "";
             $("#auth-confirm").value = "";
             setMode("signin");
-            showFormMsg("Registration received! Check <b>" + esc(email) + "</b> to confirm your email, then log in. A Super Admin must approve your account before you can sign in.", "ok");
+            showFormMsg("Your account is made. Open the email we sent to <b>" + esc(email) + "</b> and press the link in it. " + (asked ? esc(asked) + " then sees your name and lets you in." : "Our office then looks at your account and lets you in."), "ok");
             $("#auth-email").focus();
             return;
           }
@@ -4006,37 +4307,40 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
           showFormMsg("We could not reach the office's records. Check your signal, then try again.", "err");
         } else if (/email not confirmed/.test(low)) {
           fieldErr("auth-err-email", "This email is not confirmed yet.");
-          showFormMsg("Check your inbox (and spam) for the confirmation link, then log in.", "err");
+          showFormMsg("Open the email we sent you and press the link in it, then sign in. Look in the spam folder too.", "err");
         } else if (/invalid login credentials/.test(low)) {
           showFormMsg("Wrong email or password.", "err");
         } else if (/already registered|already exist/i.test(low)) {
-          fieldErr("auth-err-email", "This email is already registered.");
-          showFormMsg("Try logging in, or use a different email to register.", "err");
+          fieldErr("auth-err-email", "This email already has an account.");
+          showFormMsg("Sign in with it, or press Forgot password.", "err");
         } else if (/pending.*approval|registration is pending/i.test(low)) {
-          showFormMsg("Your registration is pending Admin approval. You'll be able to log in once approved.", "err");
+          // Right after signing up this is good news, not a mistake.
+          const fresh = mode === "signup";
+          if (fresh) { $("#auth-pass").value = ""; $("#auth-confirm").value = ""; setMode("signin"); }
+          showFormMsg(fresh ? "Your account is made. " + (asked ? esc(asked) + " sees your name now. Tell them you are in the list." : "Our office looks at it first.") + " Once they let you in, you can sign in here with <b>" + esc(email) + "</b> and your password." : "Nobody has let you in yet. If you work under a broker, ask them. Otherwise call or email our office.", fresh ? "ok" : "err");
         } else if (/rejected/.test(low)) {
-          showFormMsg("Your registration was rejected. Contact the Super Admin to resolve this.", "err");
+          showFormMsg("This account cannot sign in. Please call or email the office.", "err");
         } else if (/rate limit|too many|throttled/i.test(low)) {
-          showFormMsg("Too many signup attempts. Wait about an hour, then try again.", "err");
+          showFormMsg("Too many tries. Wait about an hour, then try again.", "err");
         } else if (/at least \d+ characters/.test(low)) {
-          fieldErr("auth-err-pass", "Password must be at least 8 characters.");
+          fieldErr("auth-err-pass", "Use at least 8 letters or numbers.");
         } else if (/querying schema|failed to fetch schema|database error/i.test(low)) {
-          showFormMsg("Please contact the administrator.", "err");
+          showFormMsg("Something is wrong on our side. Please call or email the office.", "err");
         } else {
           showFormMsg(esc(e.message || "Something went wrong. Please try again."), "err");
         }
       } finally {
         sub.disabled = false;
-        sub.textContent = mode === "signup" ? "Create Account" : "Login";
+        sub.textContent = submitWords();
         if (mode === "signup" && !currentUser) {
           let left = 10;
           sub.disabled = true;
           const tick = () => {
-            sub.textContent = "Retry in " + left + "s";
-            if (--left < 0) { sub.disabled = false; sub.textContent = "Create Account"; }
-            else setTimeout(tick, 1000);
+            sub.textContent = "Try again in " + left + " s";
+            if (--left < 0) { sub.disabled = false; sub.textContent = submitWords(); }
+            else waitTimer = setTimeout(tick, 1000);
           };
-          setTimeout(tick, 0);
+          tick();
         }
       }
     });
@@ -4101,6 +4405,7 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     Object.keys(pmsWaiting).forEach(k => { delete pmsWaiting[k]; });
     cloudSeen.crm_leads = {}; cloudSeen.broker_transactions = {}; cloudLeadsReady = null;
     Object.assign(records, { of: "", busy: false, at: 0, ok: {}, failed: [] });
+    Object.assign(comShared, { of: "", payouts: {}, shares: {} });
     portalLoadedKey = ""; psLoadedKey = ""; officeLoadedFor = ""; cobrokeLoadedFor = ""; teamPerfLoadedFor = "";
   }
   async function bindAuthState() {
@@ -4128,9 +4433,6 @@ development: { goal: "custom", devType: "Townhouse", constCostPerSqm: 38000, far
     fillIcons();
     bindNumFormatting();
     // Listings bulk selection: capture-phase so card-open click never fires
-document.addEventListener("change", e => {
-        if (e.target && e.target.id === "ad-tone") regenAdPreview();
-      });
       document.addEventListener("click", function (e) {
         const pgPrev = e.target.closest("[data-pag-prev]");
       if (pgPrev) { e.preventDefault(); e.stopPropagation(); pagPageGo(pgPrev.getAttribute("data-pag-prev"), -1); return; }
@@ -4146,11 +4448,7 @@ document.addEventListener("change", e => {
       const adCopy = e.target.closest("[data-ad-copy]");
       if (adCopy) { e.preventDefault(); copyAdWords(adCopy.getAttribute("data-ad-copy")); return; }
       const adPick = e.target.closest("[data-ad-pick]");
-      if (adPick) { e.preventDefault(); e.stopPropagation(); adPickListing(); return; }
-      const adFrom = e.target.closest("[data-ad-from-list]");
-      if (adFrom) { e.preventDefault(); e.stopPropagation(); const sel = $("#ad-listing"); const v = sel && sel.value; const m = $("#ad-pick-modal"); if (m) m.remove(); if (v) openAdEditor(v); return; }
-      const adSav = e.target.closest("[data-ad-save]");
-      if (adSav) { e.preventDefault(); e.stopPropagation(); saveAdDraft(); return; }
+      if (adPick) { e.preventDefault(); e.stopPropagation(); state.adsShow = "make"; save(); render(); return; }
       const adPub = e.target.closest("[data-ad-pub]");
       if (adPub) { e.preventDefault(); e.stopPropagation(); publishAd(adPub.getAttribute("data-ad-pub")); return; }
       const adDel = e.target.closest("[data-ad-del]");
@@ -4163,8 +4461,6 @@ document.addEventListener("change", e => {
       if (adPerfCan) { e.preventDefault(); e.stopPropagation(); const m = $("#ad-perf-modal"); if (m) m.remove(); return; }
       const adSync = e.target.closest("[data-ad-sync]");
       if (adSync) { e.preventDefault(); e.stopPropagation(); syncAdPerformance(); return; }
-      const adCan = e.target.closest("[data-ad-cancel], [data-ad-pick-cancel]");
-      if (adCan) { e.preventDefault(); e.stopPropagation(); const m = $("#ad-modal") || $("#ad-pick-modal"); if (m) m.remove(); return; }
       const blk = e.target.closest("[data-ls-bulk]");
       if (blk) {
         e.preventDefault(); e.stopPropagation();
@@ -4181,6 +4477,7 @@ document.addEventListener("change", e => {
         e.preventDefault(); e.stopPropagation();
         const a = act.getAttribute("data-bulk-act"), ids = (window._lsBulkSel || []).slice();
         if (a === "clear") { window._lsBulkSel = []; lsPicking = false; scopedRender("#ls-results", lsResultsHTML()); splitDrawn("#ls-results", "listings"); }
+        else if (ids.length && a === "broker") flow.handle(ids).then(done => { if (done) { window._lsBulkSel = []; lsPicking = false; render({ keepScroll: true }); } });
         else if (ids.length) listingChange(ids, a);
         return;
       }
@@ -4257,6 +4554,8 @@ document.addEventListener("click", e=>{
       const delVendor=e.target.closest("[data-pf-del-vendor]"); if(delVendor){ pfDelVendor(delVendor.getAttribute("data-pf-del-vendor")); return; }
       const addInvoice=e.target.closest("[data-pf-new-invoice]"); if(addInvoice){ pfOpenInvoiceModal(addInvoice.getAttribute("data-pf-new-invoice"), null); return; }
       const delInvoice=e.target.closest("[data-pf-del-invoice]"); if(delInvoice){ pfDelInvoice(delInvoice.getAttribute("data-pf-del-invoice")); return; }
+      const editInvoice=e.target.closest("[data-pf-edit-invoice]"); if(editInvoice){ pfOpenInvoiceModal(null, editInvoice.getAttribute("data-pf-edit-invoice")); return; }
+      const editChange=e.target.closest("[data-pf-edit-change]"); if(editChange){ pfOpenChangeModal(null, editChange.getAttribute("data-pf-edit-change")); return; }
       const payInvoice=e.target.closest("[data-pf-pay-invoice]"); if(payInvoice){ pfPayInvoice(payInvoice.getAttribute("data-pf-pay-invoice")); return; }
       const addChange=e.target.closest("[data-pf-new-change]"); if(addChange){ pfOpenChangeModal(addChange.getAttribute("data-pf-new-change"), null); return; }
       const delChange=e.target.closest("[data-pf-del-change]"); if(delChange){ pfDelChange(delChange.getAttribute("data-pf-del-change")); return; }
@@ -4343,7 +4642,11 @@ document.addEventListener("click", e=>{
       if (e.target && (e.target.id === "pf-collect-account" || e.target.id === "pf-collect-amount" || e.target.id === "pf-collect-date")){ pfCollectPreview(); return; }
       if (e.target && e.target.id === "pf-collect-proof"){ pfCollectProofSelected(e.target.files&&e.target.files[0]); return; }
       if (e.target && e.target.id === "pf-ledger-direction") { updatePurposeOptions(e.target.value); updateSubcategoryOptions(""); }
-      if (e.target && e.target.id === "pf-ledger-purpose") updateSubcategoryOptions(e.target.value);
+      if (e.target && e.target.id === "pf-ledger-purpose") {
+        updateSubcategoryOptions(e.target.value);
+        const lt=document.getElementById("pf-ledger-link-type"), need={ construction:"construction", project_selling:"presell" }[e.target.value];
+        if(lt && need && !lt.value){ lt.value=need; updateLedgerLinkOptions(need, ""); }
+      }
 if (e.target && e.target.id === "pf-ledger-link-type") updateLedgerLinkOptions(e.target.value, "");
       if (e.target && (e.target.id === "pf-proj-presell" || e.target.id === "pf-proj-presell-scope")) populatePresellScopeRef();
       if (e.target && e.target.id === "pf-entry-proof") pfOnEntryProofChange();
@@ -4419,7 +4722,14 @@ function bindPerView() {
     if (state.view === "appraisal") bindAppraisal();
     if (state.view === "value-guide") bindValueGuide();
     if (state.view === "market") bindMarketScan();
-    if (state.view === "pms") bindPMS();
+    if (state.view === "pms" || state.view === "bookings") bindPMS();
+    if (state.view === "bookings") { bookings.bind(); splitDrawn("#bk-list", "bookings"); }
+    if (state.view === "sites" || state.view === "users") sites.bind();
+    if (state.view === "sites") { if (canManageUsers()) bindUsers(); splitDrawn("#sites-results", "sites"); }
+    if (officeStaff()) { flow.bind(); market.bind(); }
+    if ($("[data-market]")) splitDrawn(state.adsShow === "ads" ? "#ads-results" : "#mk-results", "market");
+    if (state.view === "brokers") { if (canManageUsers()) bindUsers(); splitDrawn("#broker-results", "brokers"); }
+    if (state.view === "team") splitDrawn("#team-results", "team");
     if (state.view === "listings" || state.view === "dashboard" || state.view === "inquiries") bindListings();
     if (state.view === "leads") bindLeads();
     if (state.view === "transactions") bindTransactions();
@@ -4965,6 +5275,7 @@ function bindPerView() {
   function fzWarnHtml(plan, pnl, m) {
     let out = "";
     const warn = (title, text) => '<div class="office-now is-late"><b>' + title + "</b><p>" + text + "</p></div>";
+    if (!plan.units) out += warn("One unit is wider than the room to build", "Make the unit narrower, or leave less open space at the sides.");
     if (!plan.fitsUnitDepth) out += warn("The units are too deep for the lot", "One unit is " + plan.unitD + " metres deep. Behind the open space in front there are only " + Math.round(plan.buildD * 10) / 10 + " metres.");
     const list = C.num(m && m.marketValuePerSqm, 0), per = plan.unitSize > 0 ? pnl.unitPrice / plan.unitSize : 0;
     if (list > 0 && per > list * 1.15) out += '<p class="dim">A unit at this price is ' + C.money(Math.round(per)) + " a sqm of floor. Bare land in this town is about " + C.money(Math.round(list)) + " a sqm on our list, so check what finished units sell for near it.</p>";
@@ -4992,7 +5303,7 @@ function bindPerView() {
   }
   function dealFeasibility(m, raw) {
     _fzM = m;
-    const fz = fzCompute(raw), plan = fz.plan, stack = fz.stack, pnl = fz.pnl, sim = fz.sim, P = clientsPaint(), say = fzVerdict(pnl);
+    const fz = fzCompute(raw), plan = fz.plan, stack = fz.stack, pnl = fz.pnl, sim = fz.sim, P = clientsPaint(), say = fzVerdict(pnl, plan);
     const slide = (id, label, min, max, step, val, key) => '<div class="field"><label for="' + id + '-num">' + label + '</label><div class="fz-slide"><input type="range" class="wslider" id="' + id + '" aria-label="' + esc(label) + '" data-fz="' + key + '" data-fzmate="' + id + '-num" min="' + min + '" max="' + max + '" step="' + step + '" value="' + val + '"><input type="number" inputmode="decimal" class="input" id="' + id + '-num" data-fz="' + key + '" data-fzmate="' + id + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + val + '"></div></div>';
     const cell = (label, id, value) => "<div><dt>" + label + '</dt><dd id="' + id + '">' + value + "</dd></div>";
     const table = (id, heads, rows) => '<div class="table-wrap"><table class="data"><thead><tr>' + heads.map((x, i) => "<th" + (i ? ' class="num"' : "") + ">" + x + "</th>").join("") + '</tr></thead><tbody id="' + id + '">' + rows + "</tbody></table></div>";
@@ -5002,19 +5313,19 @@ function bindPerView() {
       '<div id="fz-warnbox">' + fzWarnHtml(plan, pnl, m) + "</div>" +
       '<div class="office-two"><section><h2>The lot and the units</h2>' + slide("fz-lotW", "Width of the lot, metres", 4, 150, 1, plan.siteFront, "siteFront") + slide("fz-lotD", "Depth of the lot, metres", 4, 150, 1, plan.siteDepth, "siteDepth") + slide("fz-uw", "Width of one unit, metres", 3, 15, 0.5, plan.unitW, "unitWidth") + slide("fz-ud", "Depth of one unit, metres", 4, 25, 0.5, plan.unitD, "unitDepth") + slide("fz-setF", "Kept open in front, metres", 0, 20, 0.5, plan.setF, "siteSetF") + slide("fz-setS", "Kept open at each side, metres", 0, 15, 0.5, plan.setS, "siteSetS") + "</section>" +
       '<section><h2>How it looks from above</h2><div id="fz-site-svg">' + fzSiteSvg(plan) + '</div><p id="fz-buildw">' + fzFitWords(plan) + "</p><h2>Price and cost</h2>" + slide("fz-unitPrice", "Price of one unit, pesos", 500000, 20000000, 50000, pnl.unitPrice, "unitPrice") + slide("fz-const", "Cost to build, pesos a sqm", 15000, 80000, 1000, stack.constCost, "constCost") + slide("fz-market", "Ads and selling, pesos", 0, 3000000, 50000, stack.marketing, "marketing") + "</section></div>" +
-      '<div class="office-buttons"><button type="button" class="btn btn-ghost" id="fz-push">' + icon("layers", 15) + " Put these units up for pre-selling</button></div>" +
+      (psCanManage() ? '<div class="office-buttons"><button type="button" class="btn btn-ghost" id="fz-push">' + icon("layers", 15) + " Put these units up for pre-selling</button></div>" : "") +
       P.fold("What it costs", table("fz-costbody", ["Cost", "Pesos", "Share"], fzCostRowsHtml(stack))) +
       P.fold("How the money comes in", '<div class="office-pair">' + slide("fz-resFee", "Reservation fee, pesos", 0, 200000, 5000, sim.resFee, "resFee") + slide("fz-downPct", "Down payment, %", 0, 40, 1, Math.round(sim.downPct * 100), "downPct") + slide("fz-dpTerm", "Months to pay it", 6, 60, 6, sim.dpTerm, "dpTerm") + slide("fz-velocity", "Units sold a month", 1, 30, 1, sim.velocity, "velocity") + slide("fz-cancelPct", "Buyers who back out, %", 0, 40, 1, Math.round(sim.cancel * 100), "cancelPct") + "</div>" +
         '<dl class="office-facts">' + cell("Units that stay sold", "fz-netunits", sim.sold) + cell("Reservation fees", "fz-resfee", C.money(sim.resTotal)) + cell("Down payments", "fz-dptotal", C.money(sim.dpTotal)) + cell("Each buyer pays a month", "fz-dpmonth", C.money(sim.monthlyDp)) + "</dl>" + table("fz-schedbody", ["Month", "New buyers", "Reservations", "Down payments"], fzSchedRowsHtml(sim))) +
       P.fold("If prices or costs change", "<p>What is left of each peso of sales, when one thing changes and the rest stays.</p>" + table("fz-sensbody", ["If", "Left"], fzSensRowsHtml(plan, raw.development, raw.sales, stack, pnl)));
   }
   function fzPct(v) { return (Math.round(v * 1000) / 10) + "%"; }
-  function fzVerdict(pnl) { return pnl.margin < 0 || !(pnl.grossRevenue > 0) ? ["red", "This would lose money"] : pnl.margin < 0.08 ? ["gold", "This would earn very little"] : ["green", "This would earn"]; }
+  function fzVerdict(pnl, plan) { return !plan.units ? ["gold", "No unit fits the lot yet"] : pnl.margin < 0 || !(pnl.grossRevenue > 0) ? ["red", "This would lose money"] : pnl.margin < 0.08 ? ["gold", "This would earn very little"] : ["green", "This would earn"]; }
   function fzFitWords(plan) { return "Room to build is " + (Math.round(plan.buildW * 10) / 10) + " by " + (Math.round(plan.buildD * 10) / 10) + " metres. One unit is " + C.numFmt(plan.unitSize) + " sqm."; }
   function fzRefreshDom() {
     const raw = state.current;
     if (!raw) return;
-    const fz = fzCompute(raw), plan = fz.plan, stack = fz.stack, pnl = fz.pnl, sim = fz.sim, say = fzVerdict(pnl);
+    const fz = fzCompute(raw), plan = fz.plan, stack = fz.stack, pnl = fz.pnl, sim = fz.sim, say = fzVerdict(pnl, plan);
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.innerHTML = v; };
     const top = document.getElementById("fz-verdict"); if (top) { top.className = say[0]; top.textContent = say[1]; }
     set("fz-units", plan.units); set("fz-unitword", plan.units === 1 ? "unit" : "units"); set("fz-floorarea", C.numFmt(plan.floorArea)); set("fz-breakeven", pnl.breakEvenUnits);
@@ -5023,18 +5334,37 @@ function bindPerView() {
     set("fz-netunits", sim.sold); set("fz-resfee", C.money(sim.resTotal)); set("fz-dptotal", C.money(sim.dpTotal)); set("fz-dpmonth", C.money(sim.monthlyDp));
     set("fz-schedbody", fzSchedRowsHtml(sim)); set("fz-sensbody", fzSensRowsHtml(plan, raw.development, raw.sales, stack, pnl));
   }
-  function fzPushToPresell(raw) {
+  /* The units of the plan as a pre-selling project. It starts as "getting ready": nobody outside the office
+   * sees it before its License to Sell is written and it is put on sale. */
+  let fzPushing = false;
+  async function fzPushToPresell(raw) {
     const fz = fzCompute(raw);
     if (!fz.plan.units) { toast("No unit fits the lot yet", "err"); return; }
+    if (fzPushing) return;
     psEnsure();
-    const pid = "psp-fz-" + Date.now();
-    const loc = [raw.property.city, raw.property.province].filter(Boolean).join(", ") || "Philippines";
-    const to = new Date();
+    const loc = [raw.property.city, raw.property.province].filter(Boolean).join(", ") || "Philippines", to = new Date();
     to.setMonth(to.getMonth() + (C.num(raw.development.buildMonths, 14) || 14) + 12);
-    state.presellProjects.push({ id: pid, name: raw.property.name || "Townhouses", developer: "SEA ESTATES Development", location: loc, lts_no: "", turnover_date: to.toISOString().slice(0, 10), description: "From the investment check: " + fz.plan.units + " units, " + C.numFmt(fz.plan.floorArea) + " sqm in all, " + C.money(fz.pnl.unitPrice) + " each.", status: "active" });
-    for (let i = 1; i <= fz.plan.units; i++) state.presellUnits.push({ id: "psu-" + pid + "-" + i, project_id: pid, unit_no: "TH-" + String(i).padStart(2, "0"), tower: "", floor: 1, unit_type: "Townhouse", price: fz.pnl.unitPrice, status: "available", reserved_for: "", reserved_at: null, notes: "" });
+    const project = { name: raw.property.name || "Townhouses", developer: "SEA ESTATES Development", location: loc, lts_no: "", turnover_date: calendarDateKey(to), description: "From the investment check: " + fz.plan.units + " units, " + C.numFmt(fz.plan.floorArea) + " sqm in all, " + C.money(fz.pnl.unitPrice) + " each.", status: "draft" };
+    const units = Array.from({ length: fz.plan.units }, (x, i) => ({ unit_no: "TH-" + String(i + 1).padStart(2, "0"), tower: "", floor: 1, unit_type: "Townhouse", price: fz.pnl.unitPrice, status: "available" }));
+    if (psCloud()) {
+      fzPushing = true;
+      try {
+        const p = await SB.from("presell_projects").insert(project).select("*").single();
+        if (p.error) { toast("The project was not made: " + esc(friendlyErr(p.error.message)), "err"); return; }
+        const u = await SB.from("presell_units").insert(units.map(x => Object.assign({ project_id: p.data.id }, x))).select("*");
+        state.presellProjects.unshift(p.data); state.presellUnits = state.presellUnits.concat(u.data || []); state.psProjectId = p.data.id;
+        if (u.error) toast("The project is made, but not its units: " + esc(friendlyErr(u.error.message)), "err");
+        else toast(DESK.plural(units.length, "unit") + " made. Write the License to Sell, then put them on sale");
+      } catch (e) { toast("Not made: " + esc(friendlyErr(e.message || e)), "err"); return; }
+      finally { fzPushing = false; }
+    } else {
+      const pid = "psp-fz-" + Date.now();
+      state.presellProjects.push(Object.assign({ id: pid, created_at: new Date().toISOString() }, project));
+      units.forEach((x, i) => state.presellUnits.push(Object.assign({ id: "psu-" + pid + "-" + (i + 1), project_id: pid, reserved_for: "", reserved_at: null, notes: "" }, x)));
+      state.psProjectId = pid;
+      toast(DESK.plural(units.length, "unit") + " made. Write the License to Sell, then put them on sale");
+    }
     save();
-    toast(DESK.plural(fz.plan.units, "unit") + " made. Add the License to Sell before you publish them");
     navigate("presell");
   }
 
@@ -5077,7 +5407,7 @@ function bindPerView() {
   async function syncSiteSettings() {
     if (!SB || !currentUser || !roleIs("super-admin")) return;
     try {
-      const { data, error } = await SB.from("site_settings").select("key,value").in("key", ["siteContact", "valueGuide"]);
+      const { data, error } = await SB.from("site_settings").select("key,value").in("key", ["siteContact", "valueGuide", "marketing"]);
       if (error || !Array.isArray(data)) return;
       const have = {};
       data.forEach(r => { if (r && r.value && typeof r.value === "object" && !Array.isArray(r.value)) have[r.key] = r.value; });
@@ -5086,6 +5416,7 @@ function bindPerView() {
         const next = Object.assign(siteContactDefaults(), have.siteContact);
         if (JSON.stringify(next) !== JSON.stringify(state.siteContact)) { state.siteContact = next; changed = true; }
       } else await publishSiteSetting("siteContact", siteContactData());
+      if (have.marketing) state.marketing = have.marketing;
       if (have.valueGuide) {
         const d = defaultState().valueGuide, g = have.valueGuide;
         const next = Object.assign({}, d, g, {
@@ -5100,31 +5431,47 @@ function bindPerView() {
   function openSiteContactEditor() {
     if (!roleIs("super-admin")) return;
     const c = siteContactData();
-    const field = (label, id, value, type) => '<div class="field"><label>' + label + '</label><input class="input" id="' + id + '" type="' + (type || "text") + '" value="' + esc(value || "") + '"></div>';
+    const field = (label, id, value, type, hint) => '<div class="field"><label for="' + id + '">' + label + '</label><input class="input" id="' + id + '" type="' + (type || "text") + '" value="' + esc(value || "") + '">' + (hint ? '<span class="field-hint">' + hint + "</span>" : "") + "</div>";
     const ov = document.createElement("div");
     ov.className = "modal-overlay"; ov.id = "site-contact-modal";
     ov.innerHTML = '<div class="modal-card modal-card-wide"><div class="modal-head"><h3>Change the contact details</h3><button class="icon-btn" data-site-contact-cancel title="Close">&times;</button></div><div class="modal-body"><div class="grid grid-2">' +
       field("Small line on top", "sc-eyebrow", c.eyebrow) + field("Heading", "sc-title", c.title) +
       '<div class="field" style="grid-column:span 2"><label>Description</label><textarea class="input" id="sc-description" rows="3">' + esc(c.description || "") + '</textarea></div>' +
       field("Phone", "sc-phone", c.phone, "tel") + field("Email", "sc-email", c.email, "email") + field("Place", "sc-address", c.address) + field("Open", "sc-hours", c.hours) +
-      '</div></div><div class="modal-foot"><button class="btn btn-ghost" data-site-contact-cancel>Cancel</button><button class="btn btn-primary" data-site-contact-save>' + icon("check", 15) + " Save</button></div></div>";
+      '</div><h3>Buttons on every property</h3><div class="grid grid-2">' +
+      field("Facebook Page", "sc-messenger", c.messenger || c.facebook, "text", "Its address or name, such as facebook.com/your.page. The Message button opens a chat with it, and the property is named in it.") +
+      field("Viber number", "sc-viber", c.viber, "tel", "Leave it empty to use the phone number above.") + field("WhatsApp number", "sc-whatsapp", c.whatsapp, "tel", "Leave it empty for no WhatsApp button.") +
+      '</div><label class="office-switch-row"><input type="checkbox" id="sc-broker-phone"' + (state.marketing && state.marketing.brokerPhone ? " checked" : "") + '><span><b>The Call button rings the broker who handles the property</b><span>Off: it rings the phone number above. Ask your brokers before you switch this on, because their mobile number becomes public.</span></span></label></div><div class="modal-foot"><button class="btn btn-ghost" data-site-contact-cancel>Cancel</button><button class="btn btn-primary" data-site-contact-save>' + icon("check", 15) + " Save</button></div></div>";
     document.body.appendChild(ov);
     ov.addEventListener("click", e => { if (e.target === ov) ov.remove(); });
+    if (recordsReal()) SB.from("site_settings").select("value").eq("key", "marketing").maybeSingle().then(r => { if (r.data && r.data.value) { state.marketing = r.data.value; const box = $("#sc-broker-phone"); if (box) box.checked = !!r.data.value.brokerPhone; } }).catch(() => {});
   }
   let siteContactHooked = false;
   function bindSiteContact() {
     if (siteContactHooked) return;
     siteContactHooked = true;
-    document.addEventListener("click", function siteContactHandler(e) {
+    document.addEventListener("click", async function siteContactHandler(e) {
       if (e.target.closest("#edit-site-contact")) { openSiteContactEditor(); return; }
       if (e.target.closest("[data-site-contact-cancel]")) { const modal = $("#site-contact-modal"); if (modal) modal.remove(); return; }
-      if (!e.target.closest("[data-site-contact-save]")) return;
-      const c = siteContactData();
+      const btn = e.target.closest("[data-site-contact-save]"); if (!btn) return;
+      const c = Object.assign({}, siteContactData()), X = window.ESREALTY_SF_EXTRAS;
       const value = id => { const el = $("#" + id); return el ? el.value.trim() : ""; };
+      // The buttons need an address that opens a chat, so a wrong one is refused here and not by a visitor's tap.
+      if (value("sc-messenger") && !X.messengerLink(value("sc-messenger"))) { fieldErr("sc-messenger", "This is not the address of a Facebook Page. Open your Page and copy its address."); return; }
+      for (const id of ["sc-viber", "sc-whatsapp"]) if (value(id) && !X.phDigits(value(id))) { fieldErr(id, "Write a mobile number, such as 0917 123 4567."); return; }
       c.eyebrow = value("sc-eyebrow"); c.title = value("sc-title"); c.description = value("sc-description"); c.phone = value("sc-phone"); c.email = value("sc-email"); c.address = value("sc-address"); c.hours = value("sc-hours");
+      c.messenger = value("sc-messenger"); c.viber = value("sc-viber"); c.whatsapp = value("sc-whatsapp"); delete c.facebook;
+      const marketing = Object.assign({}, state.marketing, { brokerPhone: !!($("#sc-broker-phone") || {}).checked });
+      btn.disabled = true;
+      const sent = publishSiteSetting("siteContact", c);
+      if (recordsReal()) {
+        const ok = await sent;
+        if (ok) try { await saveOfficeSetting("marketing", marketing); } catch (err) { btn.disabled = false; toast("The contact details are saved, but not who the Call button rings. Try again.", "err"); return; }
+        if (!ok) { btn.disabled = false; toast("Not saved. Check your internet, then try again.", "err"); return; }
+      }
+      state.siteContact = c; state.marketing = marketing;
       const modal = $("#site-contact-modal"); if (modal) modal.remove();
       save(); render(); toast("Contact details saved");
-      publishSiteSetting("siteContact", c);
     });
   }
   function renderDashboard() { return officeStaff() ? renderOfficeToday() : renderMyList(); }
@@ -5138,10 +5485,10 @@ function bindPerView() {
         return { marketValue: dealValue(d), acquisition: m.acquisition.acquisitionCost || 0, invested: (m.acquisition.acquisitionCost || 0) + (m.returns.totalDevCost || 0), loan: m.acquisition.loanAmount || 0, realizedProfit: sold ? (m.returns.profit || 0) : 0, projectedProfit: sold ? 0 : (m.returns.profit || 0) };
       } catch (e) { return { marketValue: 0, acquisition: 0, invested: 0, loan: 0, realizedProfit: 0, projectedProfit: 0 }; }
     });
-    const ov = L && L.overviewRollup ? L.overviewRollup({ accounts: state.portfolioAccounts, entries: state.cashEntries, projects: state.constructionProjects, phases: state.constructionPhases, changeOrders: state.changeOrders, presellUnits: state.presellUnits, presellPayments: state.presellPayments, deals: deals, today: new Date().toISOString().slice(0, 10) }) : null;
+    const ov = L && L.overviewRollup ? L.overviewRollup({ accounts: state.portfolioAccounts, entries: state.cashEntries, projects: state.constructionProjects, phases: state.constructionPhases, changeOrders: state.changeOrders, presellUnits: state.presellUnits, presellPayments: state.presellPayments, deals: deals, today: dayToday() }) : null;
     if (!ov) return P.empty("The totals could not be added up", "Reload the page to try again.");
     const day = v => esc(officeWhen(String(v || "").slice(0, 10) + "T00:00:00")), panel = (key, title, html) => '<section class="office-panel" data-panel="' + key + '"><h2>' + title + "</h2>" + html + "</section>";
-    const due = (list, late) => list.slice(0, 5).map(x => '<li><div><b>' + esc(x.label) + '</b><span' + (late ? ' class="late"' : "") + ">" + (late ? "Late, was due " : "Due ") + day(x.dueDate) + "</span></div><b>" + C.money(x.amount) + "</b></li>").join("");
+    const due = (list, late) => list.slice(0, 5).map(x => '<li><div><b>' + esc(psPayName(x.label)) + '</b><span' + (late ? ' class="late"' : "") + ">" + (late ? "Late, was due " : "Due ") + day(x.dueDate) + "</span></div><b>" + C.money(x.amount) + "</b></li>").join("");
     const over = ov.construction.committed > ov.construction.planned, left = ov.due.upcoming.length + ov.due.overdue.length - Math.min(5, ov.due.upcoming.length) - Math.min(5, ov.due.overdue.length);
     return R.figures([
       ["What it is worth", C.money(ov.deals.portfolioValue), RECORDS.plural(ov.deals.count, "property", "properties") + ", an estimate"],
@@ -5170,7 +5517,7 @@ function bindPerView() {
       return L ? L.cashBalance(acc.opening_balance || 0, entries) : (Number(acc.opening_balance)||0);
     };
     const totalCash = (state.portfolioAccounts || []).reduce((s,a)=> s + accBalance(a), 0);
-    const postedEntries = (state.cashEntries || []).filter(e=> e.status==="posted");
+    const postedEntries = pfStanding();
     const cashIn = postedEntries.filter(e=>e.direction==="in").reduce((s,e)=> s+Number(e.amount||0),0);
     const cashOut = postedEntries.filter(e=>e.direction==="out").reduce((s,e)=> s+Number(e.amount||0),0);
     const cloudNote = !pfCloudWiring.loaded && pfCloud() && pfCloudWiring.missing ? '<p class="office-hint" data-pf-cloud>These records are kept on this device only. The office database does not have a place for them yet.</p>' : "";
@@ -5188,7 +5535,7 @@ function bindPerView() {
         html += '<div class="table-wrap"><table class="data"><tr><th>Property</th><th>Location</th><th>Status</th><th class="num">Put in</th><th class="num">Profit</th><th>Also has</th><th>Actions</th></tr>';
         state.deals.forEach(d=>{
           const m=C.model(d.data);
-          const linkedCash=(state.cashEntries||[]).filter(e=> e.linked_asset_id===d.id && e.status==="posted").length;
+          const linkedCash=pfStanding().filter(e=> e.linked_asset_id===d.id).length;
           const linkedProj=(state.constructionProjects||[]).filter(p=> p.asset_id===d.id).length;
           html += '<tr><td style="cursor:pointer" data-open-deal="'+d.id+'">'+esc(d.data.property.name)+'</td><td>'+esc(d.data.property.city)+'</td><td>'+statusBadge(d.status)+'</td><td class="num">'+C.money(m.returns.investment)+'</td><td class="num">'+C.money(m.returns.profit)+'</td><td><span class="dim tiny">'+[linkedCash? RECORDS.plural(linkedCash,'cash record') : '', linkedProj? RECORDS.plural(linkedProj,'building project') : ''].filter(Boolean).join(', ')+'</span></td><td><div class="row" style="gap:6px"><button class="btn btn-ghost btn-sm" data-pf-asset-cf="'+d.id+'">Its cash</button><button class="btn btn-ghost btn-sm" data-edit-deal="'+d.id+'">Edit</button><button class="btn btn-ghost btn-sm" data-delete-deal="'+d.id+'" aria-label="Delete">'+icon("trash",15)+'</button></div></td></tr>';
         });
@@ -5201,7 +5548,7 @@ function bindPerView() {
       if(!(state.deals||[]).length) html += '<p class="dim mt-8">No linked assets yet — create an investment first.</p>';
       else {
         const adeal = (state.deals||[]).find(d=>d.id===atlSel);
-        const atl = L && L.assetTimeline ? L.assetTimeline({ assetId: adeal.id, asset: (function(){ try{ const m=C.model(adeal.data); return { label: adeal.data.property.name, acquisition: m.acquisition.acquisitionCost||0, loan: m.acquisition.loanAmount||0, invested: (m.acquisition.acquisitionCost||0)+(m.returns.totalDevCost||0), acquiredAt: adeal.data.acquiredAt||adeal.created_at, projectedProfit: statusKey(adeal.status)==="sold"?0:(m.returns.profit||0), projectedAt: adeal.data.projectedAt||adeal.created_at, realizedProfit: statusKey(adeal.status)==="sold"?(m.returns.profit||0):0 }; }catch(e){ return {}; } })(), entries: state.cashEntries, today: new Date().toISOString().slice(0,10) }) : null;
+        const atl = L && L.assetTimeline ? L.assetTimeline({ assetId: adeal.id, asset: (function(){ try{ const m=C.model(adeal.data); return { label: adeal.data.property.name, acquisition: m.acquisition.acquisitionCost||0, loan: m.acquisition.loanAmount||0, invested: (m.acquisition.acquisitionCost||0)+(m.returns.totalDevCost||0), acquiredAt: adeal.data.acquiredAt||adeal.created_at, projectedProfit: statusKey(adeal.status)==="sold"?0:(m.returns.profit||0), projectedAt: adeal.data.projectedAt||adeal.created_at, realizedProfit: statusKey(adeal.status)==="sold"?(m.returns.profit||0):0 }; }catch(e){ return {}; } })(), entries: state.cashEntries, today: dayToday() }) : null;
         const tt = atl.totals;
         html += '<div class="pf-ledger-summary">'
           +'<div><span>Paid so far</span><b>'+C.money(tt.paidCost)+'</b></div>'
@@ -5230,9 +5577,9 @@ function bindPerView() {
       html += '<div class="pf-ledger-summary"><div><span>Records</span><b>'+postedEntries.length+'</b></div><div><span>Money in</span><b class="pf-in">'+C.money(cashIn)+'</b></div><div><span>Money out</span><b class="pf-out">'+C.money(cashOut)+'</b></div><div><span>Cash now</span><b>'+C.money(totalCash)+'</b></div></div>';
 const FL=(state.cashLedgerFilters)||{};
       const flOn=["accountId","direction","status","search","from","to"].some(k=>FL[k]);
-      html += '<details class="office-fold" data-fold="cash-find"'+(leadFolds["cash-find"]!=null? (leadFolds["cash-find"]? " open":"") : (flOn? " open":""))+'><summary><span>Find a record</span></summary>'+'<div class="pf-ledger-filters" aria-label="Find a record"><label class="field"><span>Account</span><select class="input" id="pf-filter-acc"><option value="">All accounts</option>'+(state.portfolioAccounts||[]).map(a=>'<option value="'+esc(a.id)+'"'+(String(FL.accountId||"")===a.id?' selected':'')+'>'+esc(a.label)+'</option>').join("")+'</select></label><label class="field"><span>Direction</span><select class="input" id="pf-filter-dir"><option value="">Cash In & Out</option><option value="in"'+(FL.direction==="in"?' selected':'')+'>Cash In</option><option value="out"'+(FL.direction==="out"?' selected':'')+'>Cash Out</option></select></label><label class="field"><span>Status</span><select class="input" id="pf-filter-status"><option value="">All statuses</option><option value="draft"'+(FL.status==="draft"?' selected':'')+'>Draft</option><option value="pending"'+(FL.status==="pending"?' selected':'')+'>Pending</option><option value="posted"'+(FL.status==="posted"?' selected':'')+'>Posted</option><option value="reversed"'+(FL.status==="reversed"?' selected':'')+'>Reversed</option><option value="voided"'+(FL.status==="voided"?' selected':'')+'>Voided</option></select></label><label class="field pf-ledger-search"><span>Search</span><input class="input" id="pf-search" value="'+esc(FL.search||"")+'" placeholder="Description, counterparty, reference"></label><label class="field"><span>From</span><input class="input" id="pf-date-from" type="date" value="'+esc(FL.from||"")+'"></label><label class="field"><span>To</span><input class="input" id="pf-date-to" type="date" value="'+esc(FL.to||"")+'"></label><button class="btn btn-ghost" type="button" data-pf-clear-filters>Clear</button></div></details>';
-      html += '<div class="row mt-8" style="justify-content:space-between;gap:8px;align-items:center"><span class="dim tiny" id="pf-ledger-count">Showing '+entries.length+' entries</span></div>';
-      html += '<div class="table-wrap mt-8 pf-ledger-table-wrap"><table class="data pf-ledger-table"><thead><tr><th>Date</th><th>Account</th><th>Direction</th><th class="num">Amount</th><th>Purpose</th><th>Linked</th><th>Proof</th><th>Status</th><th class="num">Balance</th><th>Actions</th></tr></thead><tbody>';
+      html += '<details class="office-fold" data-fold="cash-find"'+(leadFolds["cash-find"]!=null? (leadFolds["cash-find"]? " open":"") : (flOn? " open":""))+'><summary><span>Find a record</span></summary>'+'<div class="pf-ledger-filters" aria-label="Find a record"><label class="field"><span>Account</span><select class="input" id="pf-filter-acc"><option value="">All accounts</option>'+(state.portfolioAccounts||[]).map(a=>'<option value="'+esc(a.id)+'"'+(String(FL.accountId||"")===a.id?' selected':'')+'>'+esc(a.label)+'</option>').join("")+'</select></label><label class="field"><span>In or out</span><select class="input" id="pf-filter-dir"><option value="">Both</option><option value="in"'+(FL.direction==="in"?' selected':'')+'>Money in</option><option value="out"'+(FL.direction==="out"?' selected':'')+'>Money out</option></select></label><label class="field"><span>Status</span><select class="input" id="pf-filter-status"><option value="">All statuses</option><option value="draft"'+(FL.status==="draft"?' selected':'')+'>Draft</option><option value="pending"'+(FL.status==="pending"?' selected':'')+'>Waiting</option><option value="posted"'+(FL.status==="posted"?' selected':'')+'>In the book</option><option value="reversed"'+(FL.status==="reversed"?' selected':'')+'>Reversed</option><option value="voided"'+(FL.status==="voided"?' selected':'')+'>Cancelled</option></select></label><label class="field pf-ledger-search"><span>Search</span><input class="input" id="pf-search" value="'+esc(FL.search||"")+'" placeholder="Description, counterparty, reference"></label><label class="field"><span>From</span><input class="input" id="pf-date-from" type="date" value="'+esc(FL.from||"")+'"></label><label class="field"><span>To</span><input class="input" id="pf-date-to" type="date" value="'+esc(FL.to||"")+'"></label><button class="btn btn-ghost" type="button" data-pf-clear-filters>Clear</button></div></details>';
+      html += '<div class="row mt-8" style="justify-content:space-between;gap:8px;align-items:center"><span class="dim tiny" id="pf-ledger-count">'+RECORDS.plural(entries.length,"record")+'</span></div>';
+      html += '<div class="table-wrap mt-8 pf-ledger-table-wrap"><table class="data pf-ledger-table"><thead><tr><th>Date</th><th>Account</th><th>In or out</th><th class="num">Amount</th><th>What it was for</th><th>Belongs to</th><th>Receipt</th><th>Status</th><th class="num">Balance</th><th>Actions</th></tr></thead><tbody>';
       if(!entries.length) html+='<tr><td colspan="10" class="dim">Nothing written yet. Add the first money in or out.</td></tr>';
       else {
         // running balance per account for display
@@ -5249,25 +5596,24 @@ const FL=(state.cashLedgerFilters)||{};
         });
         entries.forEach(e=>{
           const accName=accMap[e.accountId]||String(e.accountId||"").slice(0,8);
-          const purpose=e.direction==="out"? (e.purpose||'')+(e.subcategory? ' / '+esc(e.subcategory):'') : '-';
-          const linked= e.linked_asset_id? 'asset:'+esc(e.linked_asset_id.slice(0,6)) : e.linked_construction_id? 'proj:'+esc(e.linked_construction_id.slice(0,6)) : e.linked_presell_project_id? 'pre-selling:'+esc(e.linked_presell_project_id.slice(0,6)) : e.linked_presell_payment_id? 'pre-selling:'+esc(e.linked_presell_payment_id.slice(0,6)) : '-';
-          const proof= (e.proofs&&e.proofs.length)? e.proofs.length+' proof'+(e.proofs.length>1?'s':'') : e.proof_count? e.proof_count+' proof'+(e.proof_count>1?'s':'') : (e.proof? '1 proof':'-');
+          const purpose='<span>'+esc(e.description||"")+'</span>'+(pfSpentOn(e)||e.counterparty? '<div class="tiny dim">'+esc([pfSpentOn(e), e.counterparty].filter(Boolean).join(". "))+'</div>' : "");
+          const linked=esc(pfBelongsTo(e)||"-"), pics=(e.proofs&&e.proofs.length)||e.proof_count||(e.proof?1:0), proof=pics? RECORDS.plural(pics,"photo") : "-";
           const isRev= !!e.reversalOf;
           const revOf= (state.cashEntries||[]).some(x=>x.reversalOf===e.id);
           const displayStatus= isRev? "reversed" : (e.status==="posted" && revOf)? "reversed" : e.status;
           const stClass= isRev||(e.status==="posted"&&revOf)? "gray" : e.status==="posted"? "green" : e.status==="draft"? "gold" : e.status==="pending"? "blue" : e.status==="voided"? "red" : "gray";
-          const dirLabel= isRev? "Reversal" : (e.direction==="in"?"Cash In":"Cash Out");
+          const dirLabel= isRev? "Taken back" : (e.direction==="in"?"Money in":"Money out");
 let actions;
             if(pfRO){ actions='<span class="dim tiny" >Super Admin only</span>'; }
             else {
             actions='<div class="row" style="gap:4px">';
-            if(isRev || (e.status==="posted"&&revOf)){ actions+='<span class="tiny dim">locked</span>'; }
+            if(isRev || (e.status==="posted"&&revOf)){ actions+='<span class="tiny dim">Taken back</span>'; }
             else if(e.status==="draft"||e.status==="pending"){ actions+='<button class="btn btn-ghost btn-sm" data-pf-edit-entry="'+e.id+'" title="Change this draft">Edit</button><button class="btn btn-ghost btn-sm" data-pf-del-entry="'+e.id+'" title="Cancel this draft">Cancel</button>'; }
             else if(e.status==="posted"){ actions+='<button class="btn btn-ghost btn-sm" data-pf-reverse="'+e.id+'" title="Undo it with an opposite record">Reverse</button>'; }
             else if(e.status==="voided"){ actions+='<button class="btn btn-ghost btn-sm" data-pf-purge-entry="'+e.id+'" title="Delete it for good">Delete</button>'; }
             actions+='</div>';
             }
-          html += '<tr data-pf-ledger-row data-pf-entry-id="'+esc(e.id)+'" data-account="'+esc(e.accountId)+'" data-direction="'+esc(e.direction)+'" data-status="'+esc(displayStatus)+'" data-date="'+esc(e.entry_date||"")+'" data-search="'+esc([e.description,e.counterparty,e.reference_no,e.purpose,e.subcategory].join(" ").toLowerCase())+'"><td>'+esc(e.entry_date||'')+'</td><td>'+esc(accName)+'</td><td><span class="badge '+(e.direction==="in"?"green":"gold")+'">'+dirLabel+(revOf?' <span class="dim tiny" title="Reversed">&#x21A9;</span>':'')+'</span></td><td class="num">'+C.money(e.amount)+'</td><td>'+esc(purpose||'-')+'</td><td>'+linked+'</td><td>'+proof+'</td><td><span class="badge '+stClass+'">'+esc(displayStatus)+'</span></td><td class="num">'+C.money(balAfter[e.id]||0)+'</td><td>'+actions+'</td></tr>';
+          html += '<tr data-pf-ledger-row data-pf-entry-id="'+esc(e.id)+'" data-account="'+esc(e.accountId)+'" data-direction="'+esc(e.direction)+'" data-status="'+esc(displayStatus)+'" data-date="'+esc(e.entry_date||"")+'" data-search="'+esc([e.description,e.counterparty,e.reference_no,e.purpose,e.subcategory].join(" ").toLowerCase())+'"><td>'+esc(e.entry_date||'')+'</td><td>'+esc(accName)+'</td><td><span class="badge '+(e.direction==="in"?"green":"gold")+'">'+dirLabel+(revOf?' <span class="dim tiny" title="Reversed">&#x21A9;</span>':'')+'</span></td><td class="num">'+C.money(e.amount)+'</td><td>'+purpose+'</td><td>'+linked+'</td><td>'+proof+'</td><td><span class="badge '+stClass+'">'+esc({posted:"In the book",draft:"Draft",pending:"Waiting",reversed:"Reversed",voided:"Cancelled"}[displayStatus]||displayStatus)+'</span></td><td class="num">'+C.money(balAfter[e.id]||0)+'</td><td>'+actions+'</td></tr>';
         });
       }
       html+='</tbody></table></div><p class="dim tiny mt-8">A posted record is never changed. To fix a mistake, reverse it and write a new one. Drafts can still be changed.</p>';
@@ -5275,10 +5621,10 @@ let actions;
       html+='<details class="office-fold" data-fold="cash-log"'+(leadFolds["cash-log"]!=null? (leadFolds["cash-log"]? " open":"") : (false? " open":""))+'><summary><span>Who changed what</span></summary>';
       if(!audits.length) html+='<p class="dim tiny">Nothing has been changed yet.</p>';
       else {
-        html+='<div class="table-wrap mt-8"><table class="data pf-audit-table"><tr><th>When</th><th>Who</th><th>What</th><th>Record</th><th>Details</th></tr>';
+        html+='<div class="table-wrap mt-8"><table class="data pf-audit-table"><tr><th>When</th><th>Who</th><th>What</th><th>Record</th></tr>';
         audits.forEach(a=>{
           const actClass= a.action.indexOf("revers")>=0 || a.action==="entry_deleted"||a.action==="entry_voided"? "red" : a.action.indexOf("post")>=0? "green" : a.action==="status_changed"? "blue" : "gold";
-          html+='<tr><td class="tiny">'+esc((a.at||"").slice(0,19).replace("T"," "))+'</td><td>'+esc(a.actor||"")+'</td><td><span class="badge '+actClass+'">'+esc(a.action)+'</span></td><td>'+esc(a.refLabel||String(a.refId||"-").slice(0,10))+'</td><td class="tiny">'+esc(a.detail||"")+'</td></tr>';
+          html+='<tr><td class="tiny">'+esc(a.at? new Date(a.at).toLocaleString("en-PH",{ timeZone:"Asia/Manila", month:"short", day:"numeric", hour:"numeric", minute:"2-digit" }) : "")+'</td><td>'+esc(a.actor||"")+'</td><td><span class="badge '+actClass+'" data-did="'+esc(a.action)+'">'+esc(PF_DID[a.action]||a.action)+'</span></td><td>'+esc(a.refLabel||"")+'</td></tr>';
         });
         html+='</table></div>';
       }
@@ -5287,15 +5633,16 @@ let actions;
 // CONSTRUCTION
     if (state.portfolioTab==="construction") {
       const L=window.ESPOR || (typeof require!=="undefined"? require("./portfolio_ledger.js"):null);
+      const allocW={ equal:"the same for every unit", floor_area:"by floor area", actual:"by what each unit really cost", manual:"worked out by hand" }, stW={ planned:"Not started", "under construction":"Being built", "on hold":"On hold", completed:"Finished", archived:"Put away" }, phW={ "over-budget":"Over budget", paid:"Paid", "in-progress":"Under way", planned:"Not started" }, ivW={ pending:"To check", approved:"To pay", paid:"Paid" };
       const stCls=s=> s==="completed"? "green" : s==="under construction"? "blue" : s==="on hold"? "gold" : s==="archived"? "gray" : "blue";
       html += '<div class="card card-pad"><div class="row" style="justify-content:space-between;align-items:center"><h3>Building projects</h3>'+(pfRO?'':'<button class="btn btn-primary btn-sm" data-pf-new-proj>'+icon("plus",15)+' Add a project</button>')+'</div>';
       if(!(state.constructionProjects||[]).length) html+='<div class="dim mt-8">Nothing is being built. Add a project to follow its budget, builders and bills.</div>';
       else {
-        html+='<div class="table-wrap mt-8"><table class="data"><tr><th>Name</th><th>Asset/Presell</th><th>Status</th><th class="num">Contract</th><th class="num">Contingency</th><th class="num">Retention</th><th>Actions</th></tr>';
+        html+='<div class="table-wrap mt-8"><table class="data"><tr><th>Project</th><th>For</th><th>How it is going</th><th class="num">Contract price</th><th class="num">Set aside for surprises</th><th class="num">Kept back until finished</th><th>Actions</th></tr>';
         (state.constructionProjects||[]).forEach(p=>{
           const asset= (state.deals||[]).find(d=>d.id===p.asset_id);
           const presell= (state.presellProjects||[]).find(x=>x.id===p.presell_project_id);
-          html+='<tr><td>'+esc(p.name)+'</td><td>'+esc(asset?asset.data.property.name:(presell?presell.name:p.asset_id||"-"))+'</td><td><span class="badge '+stCls(p.status)+'">'+esc(p.status||'planned')+'</span></td><td class="num">'+C.money(p.contract_value||0)+'</td><td class="num">'+C.money(p.contingency||0)+'</td><td class="num">'+(p.retention_rate!=null? p.retention_rate+'%':'-')+'</td><td><div class="row" style="gap:4px"><button class="btn btn-ghost btn-sm" data-pf-open-proj="'+p.id+'">'+icon("eye",12)+'</button>'+(pfRO?'':'<button class="btn btn-ghost btn-sm" data-pf-edit-proj="'+p.id+'">'+icon("edit",12)+'</button><button class="btn btn-danger btn-sm" data-pf-del-proj="'+p.id+'" title="Delete project">'+icon("trash",12)+'</button>')+'</div></td></tr>';
+          html+='<tr><td>'+esc(p.name)+'</td><td>'+esc(asset?asset.data.property.name:(presell?presell.name:"-"))+'</td><td><span class="badge '+stCls(p.status)+'">'+esc(stW[p.status]||stW.planned)+'</span></td><td class="num">'+C.money(p.contract_value||0)+'</td><td class="num">'+C.money(p.contingency||0)+'</td><td class="num">'+(p.retention_rate!=null? p.retention_rate+'%':'-')+'</td><td><div class="row" style="gap:4px"><button class="btn btn-ghost btn-sm" data-pf-open-proj="'+p.id+'">'+icon("eye",12)+'</button>'+(pfRO?'':'<button class="btn btn-ghost btn-sm" data-pf-edit-proj="'+p.id+'">'+icon("edit",12)+'</button><button class="btn btn-danger btn-sm" data-pf-del-proj="'+p.id+'" title="Delete project">'+icon("trash",12)+'</button>')+'</div></td></tr>';
         });
         html+='</table></div>';
       }
@@ -5309,96 +5656,96 @@ let actions;
         const changes=(state.changeOrders||[]).filter(x=>x.project_id===selProj.id);
         const psum= L && L.constructionProjectSummary? L.constructionProjectSummary({ contractValue:selProj.contract_value, contingency:selProj.contingency, retentionRate:selProj.retention_rate, allocation:selProj.allocation, changeOrders: changes.reduce((s,x)=>s+Number(x.amount||0),0), phases:phases }) : null;
         // project detail card
-        html+='<div class="card card-pad mt-16"><h3 class="mb-8">'+esc(selProj.name)+' <span class="badge '+stCls(selProj.status)+'">'+esc(selProj.status||"planned")+'</span></h3>';
+        html+='<div class="card card-pad mt-16"><h3 class="mb-8">'+esc(selProj.name)+' <span class="badge '+stCls(selProj.status)+'">'+esc(stW[selProj.status]||stW.planned)+'</span></h3>';
         if(psum){
           html+='<div class="pf-ledger-summary">'
-            +'<div><span>Planned phases</span><b>'+C.money(psum.planned)+'</b></div>'
-            +'<div><span>Committed</span><b class="pf-out">'+C.money(psum.committed)+'</b></div>'
-            +'<div><span>Paid</span><b>'+C.money(psum.paid)+'</b></div>'
-            +'<div><span>Contingency</span><b>'+C.money(psum.contingency)+'</b></div>'
-            +'<div><span>Change orders</span><b>'+C.money(psum.changeOrders)+'</b></div>'
-            +'<div><span>Forecast final</span><b>'+C.money(psum.forecast)+'</b></div>'
-            +'<div><span>Retention ('+(selProj.retention_rate||0)+'%)</span><b>'+C.money(psum.retention)+'</b></div>'
-            +'<div><span>Variance</span><b class="'+(psum.variance<0?'pf-overdraft':'')+'">'+(psum.variance<0?'−':'')+C.money(Math.abs(psum.variance))+'</b></div></div>';
-          if(psum.overbudget) html+='<div class="notice-banner mt-8 warn">'+icon("alert",13)+' <span>Committed <b>'+C.money(psum.committed)+'</b> exceeds planned phases <b>'+C.money(psum.planned)+'</b>. Over budget by '+C.money(psum.variance*-1)+'.</span></div>';
-          if(psum.overpaid) html+='<div class="notice-banner mt-8 warn">'+icon("alert",13)+' <span>Paid <b>'+C.money(psum.paid)+'</b> is ahead of earned progress ('+(psum.progress||0).toFixed(1)+'% → '+C.money(psum.earned)+' earned). Confirm before releasing more.</span></div>';
-        html+='<div class="row mt-8" style="gap:10px;flex-wrap:wrap"><span class="dim tiny">Cost allocation: <b>'+esc(selProj.allocation||psum.allocation||"equal")+'</b>'+(selProj.contractor? ' · Contractor: <b>'+esc(selProj.contractor)+'</b>':'')+(selProj.site? ' · Site: '+esc(selProj.site):'')+'</span></div>';
+            +'<div><span>Planned budget</span><b>'+C.money(psum.planned)+'</b></div>'
+            +'<div><span>Agreed with builders</span><b class="pf-out">'+C.money(psum.committed)+'</b></div>'
+            +'<div><span>Paid so far</span><b>'+C.money(psum.paid)+'</b></div>'
+            +'<div><span>Set aside for surprises</span><b>'+C.money(psum.contingency)+'</b></div>'
+            +'<div><span>Changes in the work</span><b>'+C.money(psum.changeOrders)+'</b></div>'
+            +'<div><span>Expected final cost</span><b>'+C.money(psum.forecast)+'</b></div>'
+            +'<div><span>Kept back until finished ('+(selProj.retention_rate||0)+'%)</span><b>'+C.money(psum.retention)+'</b></div>'
+            +'<div><span>'+(psum.variance<0?'Over the budget by':'Left in the budget')+'</span><b class="'+(psum.variance<0?'pf-overdraft':'')+'">'+C.money(Math.abs(psum.variance))+'</b></div></div>';
+          if(psum.overbudget) html+='<div class="notice-banner mt-8 warn">'+icon("alert",13)+' <span>Over budget by <b>'+C.money(psum.variance*-1)+'</b>: '+C.money(psum.committed)+' is agreed with builders and '+C.money(psum.planned)+' was planned.</span></div>';
+          if(psum.overpaid) html+='<div class="notice-banner mt-8 warn">'+icon("alert",13)+' <span>You have paid <b>'+C.money(psum.paid)+'</b>, but only '+Math.round(psum.progress||0)+'% of the work is finished ('+C.money(psum.earned)+' worth). Look at the work before you pay more.</span></div>';
+        html+='<div class="row mt-8" style="gap:10px;flex-wrap:wrap"><span class="dim tiny">'+[selProj.contractor? 'Main builder: <b>'+esc(selProj.contractor)+'</b>' : "", selProj.site? 'Where: '+esc(selProj.site) : "", 'Cost per unit is shared '+esc(allocW[selProj.allocation||psum.allocation]||allocW.equal)].filter(Boolean).join(". ")+'.</span></div>';
         }
         if(selProj.presell_link){
-          html+='<div class="row mt-8" style="gap:10px;flex-wrap:wrap"><div class="notice-banner mt-8" style="flex:1;min-width:260px">'+icon("link",12)+' <span>Presell link: <b>'+esc(selProj.presell_link.scope==="project"? (()=>{const pp=(state.presellProjects||[]).find(x=>x.id===selProj.presell_project_id); return pp?pp.name:selProj.presell_project_id;})() : selProj.presell_link.scope+' · '+selProj.presell_link.value)+'</b> — cost per unit and collections roll into Overview.</span></div></div>';
+          html+='<div class="row mt-8" style="gap:10px;flex-wrap:wrap"><div class="notice-banner mt-8" style="flex:1;min-width:260px">'+icon("link",12)+' <span>Built for <b>'+esc(selProj.presell_link.scope==="project"? (()=>{const pp=(state.presellProjects||[]).find(x=>x.id===selProj.presell_project_id); return pp?pp.name:selProj.presell_project_id;})() : ({tower:"tower ",unit_type:"kind of unit ",unit:"unit "}[selProj.presell_link.scope]||"")+selProj.presell_link.value)+'</b>. Its cost and what buyers paid are on Overview.</span></div></div>';
         }
         const totalPaid=phases.reduce((s,p)=>s+Number(p.paid||0),0);
-        html+='<div class="row mt-8" style="gap:8px;flex-wrap:wrap">'+(pfRO?'':'<button class="btn btn-ghost btn-sm" data-pf-add-phase="'+selProj.id+'">'+icon("plus",12)+' Add Phase</button><button class="btn btn-ghost btn-sm" data-pf-new-vendor="'+selProj.id+'">'+icon("plus",12)+' Vendor</button><button class="btn btn-ghost btn-sm" data-pf-new-invoice="'+selProj.id+'">'+icon("plus",12)+' Invoice</button><button class="btn btn-ghost btn-sm" data-pf-new-change="'+selProj.id+'">'+icon("plus",12)+' Change Order</button>')+'</div>';
-        html+='<h4 class="mt-16 mb-8">Phases <span class="dim tiny">('+phases.length+')</span></h4>';
-        html+='<div class="table-wrap mt-8"><table class="data"><tr><th>Phase</th><th class="num">Planned</th><th class="num">Approved</th><th class="num">Committed</th><th class="num">Paid</th><th>Alloc</th><th>Status</th><th>Actions</th></tr>';
-        if(!phases.length) html+='<tr><td colspan="8" class="dim">No phases — add foundation, structure, etc.</td></tr>';
+        html+='<div class="row mt-8" style="gap:8px;flex-wrap:wrap">'+(pfRO?'':'<button class="btn btn-ghost btn-sm" data-pf-add-phase="'+selProj.id+'">'+icon("plus",12)+' Add a stage</button><button class="btn btn-ghost btn-sm" data-pf-new-vendor="'+selProj.id+'">'+icon("plus",12)+' Add a builder</button><button class="btn btn-ghost btn-sm" data-pf-new-invoice="'+selProj.id+'">'+icon("plus",12)+' Add a bill</button><button class="btn btn-ghost btn-sm" data-pf-new-change="'+selProj.id+'">'+icon("plus",12)+' Add a change</button>')+'</div>';
+        html+='<h4 class="mt-16 mb-8">Stages of the work <span class="dim tiny">('+phases.length+')</span></h4>';
+        html+='<div class="table-wrap mt-8"><table class="data"><tr><th>Stage</th><th class="num">Planned budget</th><th class="num">Approved budget</th><th class="num">Agreed with builders</th><th class="num">Paid so far</th><th>How it is going</th><th>Actions</th></tr>';
+        if(!phases.length) html+='<tr><td colspan="7" class="dim">No stage yet. Add the first one, such as the foundation.</td></tr>';
         else phases.forEach(ph=>{
           const cs= L&&L.constructionSummary? L.constructionSummary({ planned:ph.planned_budget||0, committed:ph.committed||0, paid:ph.paid||0, contingency:0, progress:ph.percent_complete, allocation:ph.allocation||selProj.allocation }) : null;
           const csBadge= cs? (cs.status==="over-budget"? 'red' : cs.status==="paid"? 'green' : cs.status==="in-progress"? 'blue' : 'gold') : 'gray';
-          const warn= cs&&cs.overpaid? ' <span class="badge red" title="Paid is ahead of earned progress">overpaid</span>' : '';
-          html+='<tr><td>'+esc(ph.name)+(ph.responsible?'<div class="tiny dim">'+esc(ph.responsible)+'</div>':'')+'</td><td class="num">'+C.money(ph.planned_budget||0)+'</td><td class="num">'+C.money(ph.approved_budget||0)+'</td><td class="num">'+C.money(ph.committed||0)+'</td><td class="num">'+C.money(ph.paid||0)+'</td><td class="tiny">'+esc(ph.allocation||selProj.allocation||"equal")+'</td><td><span class="badge '+csBadge+'">'+esc(cs?cs.status:(ph.percent_complete?'in-progress':'planned'))+'</span>'+(ph.percent_complete?' <span class="tiny dim" title="progress">'+ph.percent_complete+'%</span>':'')+warn+'</td><td>'+(pfRO?'<span class="tiny dim">owner only</span>':'<div class="row" style="gap:4px"><button class="btn btn-ghost btn-sm" data-pf-edit-phase="'+ph.id+'" title="Edit phase">'+icon("edit",12)+'</button><button class="btn btn-danger btn-sm" data-pf-del-phase="'+ph.id+'" title="Delete phase">'+icon("trash",12)+'</button></div>')+'</td></tr>';
+          const warn= cs&&cs.overpaid? ' <span class="badge red">Paid ahead of the work</span>' : '';
+          html+='<tr><td>'+esc(ph.name)+(ph.responsible?'<div class="tiny dim">'+esc(ph.responsible)+'</div>':'')+'</td><td class="num">'+C.money(ph.planned_budget||0)+'</td><td class="num">'+C.money(ph.approved_budget||0)+'</td><td class="num">'+C.money(ph.committed||0)+'</td><td class="num">'+C.money(ph.paid||0)+'</td><td><span class="badge '+csBadge+'">'+esc(phW[cs?cs.status:(ph.percent_complete?'in-progress':'planned')]||phW.planned)+'</span>'+(ph.percent_complete?' <span class="tiny dim" title="progress">'+ph.percent_complete+'%</span>':'')+warn+'</td><td>'+(pfRO?'<span class="tiny dim">owner only</span>':'<div class="row" style="gap:4px"><button class="btn btn-ghost btn-sm" data-pf-edit-phase="'+ph.id+'" title="Edit phase">'+icon("edit",12)+'</button><button class="btn btn-danger btn-sm" data-pf-del-phase="'+ph.id+'" title="Delete phase">'+icon("trash",12)+'</button></div>')+'</td></tr>';
         });
         html+='</table></div>';
         // project cash-flow panel
-        const pcf = L && L.projectCashflow ? L.projectCashflow({ projectId:selProj.id, project:selProj, phases:phases, invoices:invoices, changeOrders:changes, entries:state.cashEntries, presellUnits:state.presellUnits, presellPayments:state.presellPayments, today:new Date().toISOString().slice(0,10) }) : null;
+        const pcf = L && L.projectCashflow ? L.projectCashflow({ projectId:selProj.id, project:selProj, phases:phases, invoices:invoices, changeOrders:changes, entries:state.cashEntries, presellUnits:state.presellUnits, presellPayments:state.presellPayments, today:dayToday() }) : null;
         if(pcf){
-          html+='<div class="card card-pad mt-16"><h3 class="mb-0">Cash Flow <span class="dim tiny">(project level)</span></h3>';
+          html+='<div class="card card-pad mt-16"><h3 class="mb-0">Money of this project</h3>';
           html+='<div class="pf-ledger-summary">'
-            +'<div><span>Paid to date <span class="badge green" style="font-weight:600">Posted</span></span><b class="pf-out">'+C.money(pcf.summary.paid)+'</b></div>'
-            +'<div><span>Cash required to complete <span class="badge blue" style="font-weight:600">Forecast</span></span><b class="pf-out">'+C.money(pcf.cashRequiredToComplete)+'</b></div>'
-            +'<div><span>Progress vs paid</span><b>'+(pcf.summary.progress||0).toFixed(1)+'% / '+pcf.summary.paidRate+'%</b></div>'
-            +'<div><span>Collections from presell units <span class="badge green" style="font-weight:600">Posted</span></span><b class="pf-in">'+C.money(pcf.collectedFromPresell)+'</b></div></div>';
+            +'<div><span>Paid so far</span><b class="pf-out">'+C.money(pcf.summary.paid)+'</b></div>'
+            +'<div><span>Still needed to finish</span><b class="pf-out">'+C.money(pcf.cashRequiredToComplete)+'</b></div>'
+            +'<div><span>Work finished, and paid</span><b>'+Math.round(pcf.summary.progress||0)+'% finished, '+Math.round(pcf.summary.paidRate||0)+'% paid</b></div>'
+            +'<div><span>Paid by buyers of units</span><b class="pf-in">'+C.money(pcf.collectedFromPresell)+'</b></div></div>';
           pcf.warnings.forEach(w=>{ html+='<div class="notice-banner mt-8 '+(w.tone==="warn"?'warn':'')+'">'+icon("alert",13)+' <span>'+esc(w.message)+'</span></div>'; });
-          if(pcf.ledgerMismatch) html+='<div class="notice-banner mt-8 warn">'+icon("alert",13)+' <span>Collection ledger footprint ('+C.money(pcf.ledgerFootprint)+') does not reconcile 1:1 with paid schedules — review linked presell collections.</span></div>';
-          html+='<h4 class="mt-16 mb-8">Construction Cash Out entries <span class="badge green" style="font-weight:600">Posted</span></h4>';
-          html+='<div class="table-wrap pf-ledger-table-wrap"><table class="data"><tr><th>Date</th><th>Phase</th><th class="num">Amount</th><th>Description</th><th>Reference</th><th>Proof</th></tr>';
-          if(!pcf.cashOut.length) html+='<tr><td colspan="6" class="dim">No posted cash-out entries linked to this project yet.</td></tr>';
+          if(pcf.ledgerMismatch) html+='<div class="notice-banner mt-8 warn">'+icon("alert",13)+' <span>The cash book holds more from buyers than their payments say. Look for a payment that was written twice.</span></div>';
+          html+='<h4 class="mt-16 mb-8">Money paid for the building</h4>';
+          html+='<div class="table-wrap pf-ledger-table-wrap"><table class="data"><tr><th>Date</th><th>Stage</th><th class="num">Amount</th><th>What it was for</th><th>Receipt number</th><th>Photo</th></tr>';
+          if(!pcf.cashOut.length) html+='<tr><td colspan="6" class="dim">Nothing has been paid yet.</td></tr>';
           else pcf.cashOut.forEach(eo=>{
             const phName=(state.constructionPhases||[]).find(x=>x.id===eo.phaseId);
-            html+='<tr><td>'+esc(eo.date)+'</td><td>'+esc(phName?phName.name:"—")+'</td><td class="num">'+C.money(eo.amount)+'</td><td>'+esc(eo.description||"—")+'</td><td class="tiny">'+esc(eo.reference||"—")+'</td><td class="tiny">'+(eo.proof? eo.proof+' proof':'-')+'</td></tr>';
+            html+='<tr><td>'+esc(eo.date)+'</td><td>'+esc(phName?phName.name:"—")+'</td><td class="num">'+C.money(eo.amount)+'</td><td>'+esc(eo.description||"—")+'</td><td class="tiny">'+esc(eo.reference||"—")+'</td><td class="tiny">'+(eo.proof||'-')+'</td></tr>';
           });
           html+='</table></div>';
-          html+='<h4 class="mt-16 mb-8">Upcoming invoices <span class="badge gold" style="font-weight:600">Payable</span></h4>';
-          html+='<div class="table-wrap pf-ledger-table-wrap"><table class="data"><tr><th>Invoice</th><th>Due</th><th class="num">Amount</th><th>Vendor</th><th>Status</th></tr>';
-          if(!pcf.unpaidInvoices.length) html+='<tr><td colspan="5" class="dim">No unpaid invoices — payables due are held only as committed phase cost until invoiced.</td></tr>';
+          html+='<h4 class="mt-16 mb-8">Bills still to pay</h4>';
+          html+='<div class="table-wrap pf-ledger-table-wrap"><table class="data"><tr><th>Bill</th><th>Date</th><th class="num">Amount</th><th>Builder</th><th>Status</th></tr>';
+          if(!pcf.unpaidInvoices.length) html+='<tr><td colspan="5" class="dim">No bill is waiting.</td></tr>';
           else pcf.unpaidInvoices.forEach(iv=>{
             const v=(state.constructionVendors||[]).find(x=>x.id===iv.vendorId);
-            html+='<tr><td>'+esc(iv.invoice_no||String(iv.id).slice(0,6))+'</td><td>'+esc(iv.date)+'</td><td class="num">'+C.money(iv.amount)+'</td><td>'+esc(v?v.name:"—")+'</td><td><span class="badge gray">'+esc(iv.status)+'</span></td></tr>';
+            html+='<tr><td>'+esc(iv.invoice_no||String(iv.id).slice(0,6))+'</td><td>'+esc(iv.date)+'</td><td class="num">'+C.money(iv.amount)+'</td><td>'+esc(v?v.name:"—")+'</td><td><span class="badge gray">'+esc(ivW[iv.status]||ivW.pending)+'</span></td></tr>';
           });
           html+='</table></div></div>';
         }
         // invoices
-        html+='<div class="card card-pad mt-16"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h3 class="mb-0">Invoices <span class="dim tiny">('+invoices.length+')</span></h3><span class="dim tiny">'+(totalPaid? 'Paid to date '+C.money(totalPaid):'no paid invoices yet')+'</span></div>';
-        if(!invoices.length) html+='<p class="dim tiny mt-8">No invoices yet. Add an invoice and pay it — payment creates exactly one posted cash-out entry linked to this project/phase.</p>';
+        html+='<div class="card card-pad mt-16"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h3 class="mb-0">Bills <span class="dim tiny">('+invoices.length+')</span></h3><span class="dim tiny">'+(totalPaid? C.money(totalPaid)+' paid so far':'')+'</span></div>';
+        if(!invoices.length) html+='<p class="dim tiny mt-8">No bill yet. Add a bill when a builder or supplier asks for payment. Paying it here writes it in the cash book.</p>';
         else {
-          html+='<div class="table-wrap mt-8"><table class="data"><tr><th>Invoice No</th><th>Vendor</th><th>Phase</th><th class="num">Amount</th><th>Status</th><th>Actions</th></tr>';
+          html+='<div class="table-wrap mt-8"><table class="data"><tr><th>Bill</th><th>Builder</th><th>Stage</th><th class="num">Amount</th><th>Status</th><th>Actions</th></tr>';
           invoices.forEach(i=>{
             const v=(state.constructionVendors||[]).find(x=>x.id===i.vendor_id);
             const ph=(state.constructionPhases||[]).find(x=>x.id===i.phase_id);
-            const paidBtn= i.status!=="paid"? '<button class="btn btn-primary btn-sm" data-pf-pay-invoice="'+i.id+'" title="Pay from cash ledger">Pay</button><button class="btn btn-danger btn-sm" data-pf-del-invoice="'+i.id+'" title="Delete invoice">'+icon("trash",12)+'</button>' : '<span class="tiny dim">via '+esc(String(i.ledger_entry_id||"").slice(0,6))+'</span>';
-            html+='<tr><td>'+esc(i.invoice_no)+(i.date?'<div class="tiny dim">'+esc(i.date)+'</div>':'')+'</td><td>'+esc(v?v.name:"—")+'</td><td>'+esc(ph?ph.name:(i.phase_id?String(i.phase_id).slice(0,6):"—"))+'</td><td class="num">'+C.money(i.amount)+'</td><td><span class="badge '+(i.status==="paid"?"green":i.status==="approved"?"blue":"gray")+'">'+esc(i.status)+'</span></td><td><div class="row" style="gap:4px">'+paidBtn+'</div></td></tr>';
+            const paidBtn= i.status!=="paid"? '<button class="btn btn-ghost btn-sm" data-pf-pay-invoice="'+i.id+'" title="Pay this bill">Pay</button><button class="btn btn-ghost btn-sm" data-pf-edit-invoice="'+i.id+'" title="Change this bill" aria-label="Change this bill">'+icon("edit",12)+'</button><button class="btn btn-danger btn-sm" data-pf-del-invoice="'+i.id+'" title="Delete this bill" aria-label="Delete this bill">'+icon("trash",12)+'</button>' : '<span class="tiny dim">'+(i.ledger_entry_id? "In the cash book" : "")+'</span>';
+            html+='<tr><td>'+esc(i.invoice_no)+(i.date?'<div class="tiny dim">'+esc(i.date)+'</div>':'')+'</td><td>'+esc(v?v.name:"—")+'</td><td>'+esc(ph?ph.name:"—")+'</td><td class="num">'+C.money(i.amount)+'</td><td><span class="badge '+(i.status==="paid"?"green":i.status==="approved"?"blue":"gray")+'">'+esc(ivW[i.status]||ivW.pending)+'</span></td><td><div class="row" style="gap:4px">'+paidBtn+'</div></td></tr>';
           });
           html+='</table></div>';
         }
         html+='</div>';
         // vendors
-        html+='<div class="card card-pad mt-16"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h3 class="mb-0">Vendors / Contractors <span class="dim tiny">('+vendors.length+')</span></h3></div>';
-        if(!vendors.length) html+='<p class="dim tiny mt-8">No vendors yet — add contractors so invoices can be attributed.</p>';
+        html+='<div class="card card-pad mt-16"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h3 class="mb-0">Builders and suppliers <span class="dim tiny">('+vendors.length+')</span></h3></div>';
+        if(!vendors.length) html+='<p class="dim tiny mt-8">No builder yet. Add the people and shops that send you bills.</p>';
         else {
-          html+='<div class="table-wrap mt-8"><table class="data"><tr><th>Name</th><th>Contact</th><th>Tax ID</th><th>Actions</th></tr>';
+          html+='<div class="table-wrap mt-8"><table class="data"><tr><th>Name</th><th>How to reach them</th><th>TIN</th><th>Actions</th></tr>';
           vendors.forEach(v=>{
-            html+='<tr><td>'+esc(v.name)+'</td><td>'+esc(v.contact||"—")+'</td><td class="tiny">'+esc(v.tax_id||"—")+'</td><td><div class="row" style="gap:4px"><button class="btn btn-ghost btn-sm" data-pf-edit-vendor="'+v.id+'">'+icon("edit",12)+'</button><button class="btn btn-danger btn-sm" data-pf-del-vendor="'+v.id+'" title="Delete vendor">'+icon("trash",12)+'</button></div></td></tr>';
+            html+='<tr><td>'+esc(v.name)+'</td><td>'+esc(v.contact||"—")+'</td><td class="tiny">'+esc(v.tax_id||"—")+'</td><td><div class="row" style="gap:4px"><button class="btn btn-ghost btn-sm" data-pf-edit-vendor="'+v.id+'" title="Change" aria-label="Change '+esc(v.name)+'">'+icon("edit",12)+'</button><button class="btn btn-danger btn-sm" data-pf-del-vendor="'+v.id+'" title="Delete" aria-label="Delete '+esc(v.name)+'">'+icon("trash",12)+'</button></div></td></tr>';
           });
           html+='</table></div>';
         }
         html+='</div>';
         // change orders
-        html+='<div class="card card-pad mt-16"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h3 class="mb-0">Change Orders <span class="dim tiny">('+changes.length+')</span></h3><span class="dim tiny">'+C.money(changes.reduce((s,x)=>s+Number(x.amount||0),0))+' added to forecast</span></div>';
-        if(!changes.length) html+='<p class="dim tiny mt-8">No change orders. Each approved CO adds to the forecast final cost with an approver and date.</p>';
+        html+='<div class="card card-pad mt-16"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h3 class="mb-0">Changes in the work <span class="dim tiny">('+changes.length+')</span></h3><span class="dim tiny">'+C.money(changes.reduce((s,x)=>s+Number(x.amount||0),0))+' added to the expected cost</span></div>';
+        if(!changes.length) html+='<p class="dim tiny mt-8">No change yet. Extra work that you approve is added to the expected final cost.</p>';
         else {
-          html+='<div class="table-wrap mt-8"><table class="data"><tr><th>Reason</th><th class="num">Amount</th><th>Approver</th><th>Date</th><th>Actions</th></tr>';
+          html+='<div class="table-wrap mt-8"><table class="data"><tr><th>What changed</th><th class="num">Added cost</th><th>Approved by</th><th>Date</th><th>Actions</th></tr>';
           changes.forEach(x=>{
-            html+='<tr><td>'+esc(x.reason)+'</td><td class="num">'+C.money(x.amount)+'</td><td>'+esc(x.approver||"—")+'</td><td>'+esc(x.date||"")+'</td><td><button class="btn btn-danger btn-sm" data-pf-del-change="'+x.id+'" title="Delete change order">'+icon("trash",12)+'</button></td></tr>';
+            html+='<tr><td>'+esc(x.reason)+'</td><td class="num">'+C.money(x.amount)+'</td><td>'+esc(x.approver||"—")+'</td><td>'+esc(x.date||"")+'</td><td><button class="btn btn-ghost btn-sm" data-pf-edit-change="'+x.id+'" title="Change" aria-label="Change it">'+icon("edit",12)+'</button> <button class="btn btn-danger btn-sm" data-pf-del-change="'+x.id+'" title="Delete" aria-label="Delete it">'+icon("trash",12)+'</button></td></tr>';
           });
           html+='</table></div>';
         }
@@ -5408,7 +5755,7 @@ html+='</div></div>';
     // CASH FLOW
     if (state.portfolioTab==="cashflow") {
       const CF = state.cashflowFilters = state.cashflowFilters || {};
-      const todayISO = new Date().toISOString().slice(0,10);
+      const todayISO = dayToday();
       // deal rows for debt/asset filters (same shape as overview)
       const cfDealRows=(state.deals||[]).map(d=>{
         try{
@@ -5470,7 +5817,7 @@ html+='</div></div>';
         html += '<div class="table-wrap pf-ledger-table-wrap"><table class="data"><tr><th>Month</th><th class="num">At the start</th><th class="num">In</th><th class="num">Out</th><th class="num">In less out</th><th class="num">At the end</th><th class="num">Expected in</th></tr>';
         if(!months.length) html += '<tr><td colspan="7" class="dim">No money moved in these dates.</td></tr>';
         else months.forEach(mo=>{
-          html += '<tr><td>'+esc(mo.month)+'</td><td class="num">'+C.money(mo.opening)+'</td><td class="num">'+C.money(mo.cashIn)+'</td><td class="num">'+C.money(mo.cashOut)+'</td><td class="num"><span class="'+(mo.net>=0?'pf-in':'pf-out')+'">'+C.money(mo.net)+'</span></td><td class="num"><b>'+C.money(mo.closing)+'</b></td><td class="num">'+C.money(mo.projectedIn)+'</td></tr>';
+          html += '<tr><td>'+esc(pmsMonthText(mo.month))+'</td><td class="num">'+C.money(mo.opening)+'</td><td class="num">'+C.money(mo.cashIn)+'</td><td class="num">'+C.money(mo.cashOut)+'</td><td class="num"><span class="'+(mo.net>=0?'pf-in':'pf-out')+'">'+C.money(mo.net)+'</span></td><td class="num"><b>'+C.money(mo.closing)+'</b></td><td class="num">'+C.money(mo.projectedIn)+'</td></tr>';
         });
         html += '</table></div>';
       }
@@ -5497,7 +5844,7 @@ html+='</div></div>';
           html += '<h4 class="mt-16 mb-8">What buyers should pay, month by month</h4>';
           html += '<div class="table-wrap pf-ledger-table-wrap"><table class="data"><tr><th>Month</th><th class="num">Expected</th></tr>';
           if(!sc.expectedByMonth.length) html += '<tr><td colspan="2" class="dim">No payment is waiting.</td></tr>';
-          else sc.expectedByMonth.forEach(mo=>html+='<tr><td>'+esc(mo.month)+'</td><td class="num">'+C.money(mo.expected)+'</td></tr>');
+          else sc.expectedByMonth.forEach(mo=>html+='<tr><td>'+esc(pmsMonthText(mo.month))+'</td><td class="num">'+C.money(mo.expected)+'</td></tr>');
           html += '</table></div>';
         }
       }
@@ -5578,45 +5925,23 @@ html+='</div></div>';
     if (!p) return "";
     return '<div class="pf-proof-item">'+pfProofThumb(p)
       +'<div class="pf-proof-meta"><b>'+esc(p.filename)+'</b>'
-      +'<span class="tiny dim">'+esc(PROOF_CAT_LABEL[p.category]||p.category||"other")+' · '+esc(p.mimetype)+' · '+pfProofSizeLabel(p.size)+'</span>'
-      +'<span class="tiny dim">'+esc(p.checksum||"")+' · '+esc(p.mode||"local")+'</span>'
+      +'<span class="tiny dim">'+esc(PROOF_CAT_LABEL[p.category]||p.category||"other")+', '+pfProofSizeLabel(p.size)+'</span>'
       +'</div></div>';
   }
+  // A photo from a phone is 4 to 10 MB: it is made smaller first, then checked. The name and the kind follow the new file.
   function pfReadProofFile(file, cb, categoryOverride){
-    if (!file) { cb({ error: "No file selected" }); return; }
+    if (!file) { cb({ error: "Choose a file first" }); return; }
     const L = window.ESPOR || (typeof require!=="undefined"? require("./portfolio_ledger.js"):null);
-    const catEl = document.getElementById("pf-entry-proof-category");
-    const raw = { filename: file.name, mimetype: file.type || "", size: file.size, category: categoryOverride || ((catEl && catEl.value) || "other") };
-    const v = L && L.validateProofFile ? L.validateProofFile(raw) : { valid: true };
-    if (v && !v.valid) { cb({ error: v.errors.join("; ") }); return; }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result);
-      const done = finalUrl => {
-        cb({ dataUrl: finalUrl, filename: raw.filename, mimetype: raw.mimetype || "application/octet-stream", size: raw.size, checksum: L && L.proofChecksum ? L.proofChecksum(finalUrl) : "", category: raw.category });
-      };
-      if (!/^data:image\//.test(dataUrl)) { done(dataUrl); return; }
-      const img = new Image();
-      img.onload = () => {
-        const max = 1280;
-        let w = img.width, h = img.height;
-        if (Math.max(w, h) > max) { const r = max / Math.max(w, h); w = Math.round(w * r); h = Math.round(h * r); }
-        if (w !== img.width || h !== img.height) {
-          try {
-            const cv = document.createElement("canvas");
-            cv.width = w; cv.height = h;
-            cv.getContext("2d").drawImage(img, 0, 0, w, h);
-            done(cv.toDataURL("image/jpeg", 0.82));
-            return;
-          } catch (e) { /* fall through, keep original */ }
-        }
-        done(dataUrl);
-      };
-      img.onerror = () => done(dataUrl);
-      img.src = dataUrl;
-    };
-    reader.onerror = () => cb({ error: "Could not read file" });
-    reader.readAsDataURL(file);
+    const catEl = document.getElementById("pf-entry-proof-category"), category = categoryOverride || ((catEl && catEl.value) || "other");
+    const kind = String(file.type || "").toLowerCase();
+    if (!/^image\/(jpeg|png|gif|webp)$|^application\/pdf$/.test(kind)) { cb({ error: "Use a photo or a PDF" }); return; }
+    (kind === "application/pdf" ? Promise.resolve({ blob: file, contentType: kind }) : lsOptimizeImage(file, 1600)).then(o => {
+      const raw = { filename: o.blob === file ? file.name : file.name.replace(/\.[^.]+$/, "") + ".jpg", mimetype: o.blob === file ? kind : "image/jpeg", size: o.blob.size, category: category };
+      if (raw.size > 2 * 1024 * 1024) { cb({ error: "This file is larger than 2 MB. Choose a smaller one, or take a photo of it." }); return; }
+      const v = L && L.validateProofFile ? L.validateProofFile(raw) : { valid: true };
+      if (v && !v.valid) { cb({ error: "This file cannot be used. Choose a photo or a PDF." }); return; }
+      return lsReadAsDataUrl(o.blob).then(dataUrl => cb({ dataUrl: dataUrl, filename: raw.filename, mimetype: raw.mimetype, size: raw.size, checksum: L && L.proofChecksum ? L.proofChecksum(dataUrl) : "", category: category }));
+    }).catch(() => cb({ error: "The file could not be read. Choose it again." }));
   }
   function pfOnEntryProofChange(){
     const input = document.getElementById("pf-entry-proof");
@@ -5628,7 +5953,7 @@ html+='</div></div>';
       pfPendingProof = res;
       const el = document.getElementById("pf-entry-proof-preview");
       if (el) {
-        el.innerHTML = pfProofMini(Object.assign({}, res, { mode: "local" })) + '<div class="tiny dim mt-4">Pending — attached when this entry is saved.</div>';
+        el.innerHTML = pfProofMini(Object.assign({}, res, { mode: "local" })) + '<div class="tiny dim mt-4">It is added when you save.</div>';
       }
     });
   }
@@ -5641,7 +5966,7 @@ html+='</div></div>';
       if(res && res.error){ toast(res.error,"err"); return; }
       pfPendingCollectProof = res;
       const el=document.getElementById("pf-collect-proof-preview");
-      if(el) el.innerHTML = pfProofMini(Object.assign({}, res, { mode:"local" })) + '<div class="tiny dim mt-4">Pending — attached when this collection is posted.</div>';
+      if(el) el.innerHTML = pfProofMini(Object.assign({}, res, { mode:"local" })) + '<div class="tiny dim mt-4">It is added when you save.</div>';
     });
   }
   // Documented role mapping for the Investor Portfolio.
@@ -5676,8 +6001,8 @@ html+='</div></div>';
   let pfCloudQueue = Promise.resolve();
   function pfCloudRun(label, task){
     pfCloudQueue = pfCloudQueue.then(task).then(
-      r => { if(r && r.error) toast("Cloud save failed ("+label+"): " + esc(friendlyErr(r.error.message)), "err"); },
-      e => { toast("Cloud save error ("+label+"): " + esc(friendlyErr(String((e && e.message) || e))), "err"); }
+      r => { if(r && r.error) toast("Not saved online ("+label+"): " + esc(friendlyErr(r.error.message)), "err"); },
+      e => { toast("Not saved online ("+label+"): " + esc(friendlyErr(String((e && e.message) || e))), "err"); }
     ).catch(() => {});
     return pfCloudQueue;
   }
@@ -5778,7 +6103,7 @@ html+='</div></div>';
       } else {
         pfCloudWiring.available = false;
         pfCloudWiring.loaded = false;
-        toast("Could not load Portfolio from cloud: " + esc(friendlyErr(String(e.message || e))), "err");
+        toast("Your money records could not be loaded: " + esc(friendlyErr(String(e.message || e))), "err");
       }
     } finally {
       pfCloudWiring.loading = false;
@@ -5793,7 +6118,7 @@ html+='</div></div>';
     return { entry:e, arr:arr, idx:idx, proof:arr[idx] };
   }
   async function pfRemoveProof(entryId, proofId){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const found=pfFindProof(entryId, proofId);
     if(!found) return toast("Proof not found","err");
     if(!(await confirmModal({ title: "Remove proof", message: "Remove proof '"+(found.proof.filename||"")+"' ? The removal is audited.", danger: true, confirmLabel: "Remove" }))) return;
@@ -5809,7 +6134,7 @@ html+='</div></div>';
     save(); render(); toast("Proof removed","ok");
   }
   function pfReplaceProof(input){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const file=input && input.files && input.files[0];
     const entryId=input.getAttribute("data-pf-proof-replace");
     const proofId=input.getAttribute("data-pf-proof-id");
@@ -5839,7 +6164,7 @@ html+='</div></div>';
     pfOpenAccountModal(null);
   }
   function pfOpenAccountModal(existing){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const modal=document.getElementById("pf-account-modal");
     if(!modal) return;
     // populate account type options
@@ -5847,7 +6172,7 @@ html+='</div></div>';
     document.getElementById("pf-acc-bank").value = existing? existing.bank_name : "";
     document.getElementById("pf-acc-type").value = existing? existing.account_type : "cash";
     document.getElementById("pf-acc-opening").value = existing? existing.opening_balance : "";
-    document.getElementById("pf-acc-date").value = existing? (existing.as_of||"").slice(0,10) : new Date().toISOString().slice(0,10);
+    document.getElementById("pf-acc-date").value = existing? (existing.as_of||"").slice(0,10) : dayToday();
     modal.dataset.editId = existing? existing.id : "";
     document.getElementById("pf-account-title").textContent = existing? "Edit Account" : "New Account";
     modal.style.display="flex"; modal.classList.remove("hidden");
@@ -5859,7 +6184,7 @@ html+='</div></div>';
     modal.style.display="none"; modal.classList.add("hidden");
   }
   function pfSaveAccount(){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const modal=document.getElementById("pf-account-modal");
     const editId=modal? modal.dataset.editId : "";
     const name=(document.getElementById("pf-acc-name").value||"").trim();
@@ -5868,7 +6193,7 @@ html+='</div></div>';
     if(opening<0) return fieldInErr("pf-acc-opening", "The opening balance cannot be below zero");
     const bank = document.getElementById("pf-acc-bank").value||"";
     const type = document.getElementById("pf-acc-type").value;
-    const as_of = document.getElementById("pf-acc-date").value || new Date().toISOString().slice(0,10);
+    const as_of = document.getElementById("pf-acc-date").value || dayToday();
     if(editId){
       const acc=(state.portfolioAccounts||[]).find(a=>a.id===editId);
       if(!acc) return;
@@ -5886,12 +6211,12 @@ html+='</div></div>';
     pfCloseAccountModal(); save(); render();
   }
   function pfNewEntry(){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     if(!(state.portfolioAccounts||[]).length) return toast("Create an account first","err");
     pfOpenLedgerEntryModal(null);
   }
   function pfOpenLedgerEntryModal(existing){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     if(!(state.portfolioAccounts||[]).length) return toast("Create an account first","err");
     const modal=document.getElementById("pf-ledger-entry-modal");
     if(!modal) return;
@@ -5902,7 +6227,7 @@ html+='</div></div>';
     const subcatSel=document.getElementById("pf-ledger-subcategory");
     const linkTypeSel=document.getElementById("pf-ledger-link-type");
     if(accSel){
-      accSel.innerHTML='<option value="">— Select Account —</option>' + (state.portfolioAccounts||[]).map(a=>'<option value="'+esc(a.id)+'"'+(existing&&existing.accountId===a.id?' selected':'')+'>'+esc(a.label)+' ('+esc(a.account_type)+')</option>').join("");
+      accSel.innerHTML='<option value="">Choose an account</option>' + (state.portfolioAccounts||[]).map(a=>'<option value="'+esc(a.id)+'"'+(existing&&existing.accountId===a.id?' selected':'')+'>'+esc(a.label)+' ('+esc(a.account_type)+')</option>').join("");
     }
     if(existing){
       dirSel.value = existing.direction;
@@ -5917,7 +6242,7 @@ html+='</div></div>';
       updatePurposeOptions("in");
     }
     document.getElementById("pf-ledger-account").value = existing? existing.accountId : ((state.portfolioAccounts[0]||{}).id||"");
-    document.getElementById("pf-ledger-date").value = existing? (existing.entry_date||"").slice(0,10) : new Date().toISOString().slice(0,10);
+    document.getElementById("pf-ledger-date").value = existing? (existing.entry_date||"").slice(0,10) : dayToday();
     document.getElementById("pf-ledger-amount").value = existing? existing.amount : "";
     document.getElementById("pf-ledger-description").value = existing? existing.description : "";
     document.getElementById("pf-ledger-counterparty").value = existing? existing.counterparty : "";
@@ -5941,7 +6266,7 @@ html+='</div></div>';
         pfPrev.innerHTML = "";
       }
     }
-    document.getElementById("pf-ledger-entry-title").textContent = existing? (existing.status==="draft"||existing.status==="pending"? "Edit Draft Entry" : "Edit Cash Entry") : "New Cash Entry";
+    document.getElementById("pf-ledger-entry-title").textContent = existing? (existing.status==="draft"||existing.status==="pending"? "Change this draft" : "Change this record") : "Add money in or out";
     ["pf-ledger-account","pf-ledger-amount","pf-ledger-direction"].forEach(id=>{ const el2=document.getElementById(id); if(el2){ el2.removeEventListener("input", pfLedgerBalancePreview); el2.addEventListener("input", pfLedgerBalancePreview); } });
     modal.style.display="flex"; modal.classList.remove("hidden");
     pfLedgerBalancePreview();
@@ -5950,24 +6275,35 @@ html+='</div></div>';
   function updatePurposeOptions(direction){
     const sel=document.getElementById("pf-ledger-purpose");
     if(!sel) return;
+    // Money in has no purpose and no kind: do not ask.
+    ["pf-ledger-purpose","pf-ledger-subcategory"].forEach(id=>{ const f=document.getElementById(id); if(f && f.closest(".field")) f.closest(".field").style.display= direction==="out"? "" : "none"; });
     if(direction==="out"){
-      sel.innerHTML='<option value="">— Select Purpose —</option><option value="project_selling">Project Selling</option><option value="construction">Construction</option><option value="others">Others</option>';
+      sel.innerHTML='<option value="">Choose one</option><option value="project_selling">Selling a project</option><option value="construction">Building</option><option value="others">Others</option>';
     } else {
-      sel.innerHTML='<option value="">— (not required for Cash In) —</option>';
+      sel.innerHTML='<option value="">Not needed for money in</option>';
     }
+  }
+  // What money out was spent on, and the kind of cost under each (the codes are what the database keeps).
+  const PF_DID = { entry_posted:"Written in the cash book", entry_created:"Draft saved", entry_updated:"Draft changed", status_changed:"Draft moved on", entry_reversed:"Taken back", entry_voided:"Draft cancelled", entry_deleted:"Draft deleted", entry_migrated:"Brought in from Pre-selling", presell_collection_posted:"Buyer's payment written", proof_uploaded:"Receipt added", proof_replaced:"Receipt changed", proof_removed:"Receipt removed", project_created:"Project added", project_edited:"Project changed", project_deleted:"Project deleted", phase_created:"Stage added", phase_edited:"Stage changed", phase_deleted:"Stage deleted", vendor_created:"Builder added", vendor_edited:"Builder changed", vendor_deleted:"Builder deleted", invoice_created:"Bill added", invoice_edited:"Bill changed", invoice_deleted:"Bill deleted", invoice_paid:"Bill paid", change_order_created:"Change added", change_order_edited:"Change edited", change_order_deleted:"Change deleted" };
+  const PF_SPENT = { construction: "Building", project_selling: "Selling a project", others: "Other" };
+  const PF_KINDS = {
+    others: [["tax","Tax or fee"],["salary","Salary"],["marketing","Marketing"],["ops","Office and running costs"],["refund","Refund"],["transfer","Moved to another account"],["other","Other"]],
+    construction: [["materials","Materials"],["labor","Workers"],["permits","Permits and fees"],["contractor","Paid to the builder"],["equipment","Rented equipment"],["other","Other"]],
+    project_selling: [["commission","Commission"],["tax","Tax or fee"],["marketing","Marketing"],["legal","Lawyer and papers"],["other","Other"]]
+  };
+  function pfSpentOn(e){
+    if(e.direction!=="out" || !e.purpose) return "";
+    const k=(PF_KINDS[e.purpose]||[]).find(x=>x[0]===e.subcategory);
+    return (PF_SPENT[e.purpose]||e.purpose)+(k? ", "+k[1].toLowerCase() : "");
+  }
+  function pfBelongsTo(e){
+    const by=(list,id)=>(state[list]||[]).find(x=>x.id===id), deal=e.linked_asset_id && by("deals",e.linked_asset_id), con=e.linked_construction_id && by("constructionProjects",e.linked_construction_id);
+    const pay=e.linked_presell_payment_id && by("presellPayments",e.linked_presell_payment_id), unit=pay && by("presellUnits",pay.unit_id), pp=by("presellProjects", e.linked_presell_project_id || (unit&&unit.project_id));
+    return deal? (deal.data.property.name||"") : con? con.name : pp? pp.name+(unit&&unit.unit_no? ", unit "+unit.unit_no : "") : "";
   }
   function updateSubcategoryOptions(purpose){
     const sel=document.getElementById("pf-ledger-subcategory");
-    if(!sel) return;
-    if(purpose==="others"){
-      sel.innerHTML='<option value="">— Subcategory —</option><option value="tax">Tax / Fee</option><option value="salary">Salary</option><option value="marketing">Marketing</option><option value="ops">Operations</option><option value="refund">Refund</option><option value="transfer">Transfer</option><option value="other">Other</option>';
-    } else if(purpose==="construction"){
-      sel.innerHTML='<option value="">— Subcategory —</option><option value="materials">Materials</option><option value="labor">Labor</option><option value="permits">Permits / Fees</option><option value="contractor">Contractor Payment</option><option value="equipment">Equipment Rental</option><option value="other">Other</option>';
-    } else if(purpose==="project_selling"){
-      sel.innerHTML='<option value="">— Subcategory —</option><option value="commission">Commission</option><option value="tax">Tax / Fee</option><option value="marketing">Marketing</option><option value="legal">Legal</option><option value="other">Other</option>';
-    } else {
-      sel.innerHTML='<option value="">— Select purpose first —</option>';
-    }
+    if(sel) sel.innerHTML='<option value="">Choose one</option>'+(PF_KINDS[purpose]||[]).map(o=>'<option value="'+o[0]+'">'+o[1]+"</option>").join("");
   }
   function pfCloseLedgerEntryModal(){
     const modal=document.getElementById("pf-ledger-entry-modal");
@@ -5978,6 +6314,8 @@ function pfAudit(action, refId, refLabel, detail){
     state.portfolioAuditEvents = state.portfolioAuditEvents || [];
     state.portfolioAuditEvents.push({ id:"aud-"+Date.now()+"-"+Math.floor(Math.random()*1e4), at:new Date().toISOString(), actor:(currentUser&&currentUser.email)||"admin", action:action, refId:refId||"", refLabel:refLabel||"", detail:detail||"" });
   }
+  // Lines that count: posted, and not a mistake that was reversed (portfolio_ledger.js).
+  function pfStanding(){ const L=window.ESPOR; return L? L.standing(state.cashEntries) : (state.cashEntries||[]).filter(e=>e.status==="posted"); }
   function pfNextLedgerId(){
     let max=0;
     (state.cashEntries||[]).forEach(e=>{
@@ -5987,33 +6325,39 @@ function pfAudit(action, refId, refLabel, detail){
     return "E"+(max+1);
   }
   function pfMigratePresell(){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const L = window.ESPOR || (typeof require!=="undefined"? require("./portfolio_ledger.js"):null);
-    if(!L || !L.migrateLegacyCash) return toast("Ledger rules are not loaded","err");
+    if(!L || !L.migrateLegacyCash) return toast("The page did not load fully. Reload it and try again","err");
     const acc=(state.portfolioAccounts||[])[0];
-    if(!acc) return toast("Create a cash account before importing collections","err");
+    if(!acc) return toast("Add an account first: the money has to go into one","err");
     const work=((state.cashEntries)||[]).slice();
     const res=L.migrateLegacyCash({
       ledger:{ opening: acc.opening_balance||0, entries: work },
       defaultAccountId: acc.id,
       presellPayments: (state.presellPayments)||[],
+      presellUnits: state.presellUnits||[],
       transactions: []
     });
     if(!res.added.length){
       const already=res.skipped.filter(x=>x.reason==="duplicate"||x.reason==="already-linked").length;
-      toast(already? "Nothing to import — presell collections are already in the ledger (no double counting)." : "No migratable presell collections — only PAID collections backfill.","");
+      toast(already? "Nothing new: the payments of pre-selling units are already in the cash book." : "No pre-selling payment is marked paid yet.","");
       return;
     }
     res.added.forEach(pe=>{
-      const entry={ id: pfNextLedgerId(), accountId: acc.id, entry_date: pe.entryDate || new Date().toISOString().slice(0,10), direction: pe.direction, amount: pe.amount, description: pe.description, purpose: pe.purpose||"", subcategory: pe.subcategory||"", counterparty:"", reference_no: pe.ref||"", linked_asset_id:"", linked_construction_id:"", linked_presell_project_id:"", linked_presell_payment_id: pe.link && pe.link.type==="payment"? pe.link.id : "", linked_transaction_id:"", status: pe.status||"posted", idempotencyKey: pe.idempotencyKey, proof_count:0, proofs:[], created_at: new Date().toISOString() };
+      const entry={ id: pfNextLedgerId(), accountId: acc.id, entry_date: pe.entryDate || dayToday(), direction: pe.direction, amount: pe.amount, description: pe.description, purpose: pe.purpose||"", subcategory: pe.subcategory||"", counterparty:"", reference_no: pe.ref||"", linked_asset_id:"", linked_construction_id:"", linked_presell_project_id:"", linked_presell_payment_id: pe.link && pe.link.type==="payment"? pe.link.id : "", linked_transaction_id:"", status: pe.status||"posted", idempotencyKey: pe.idempotencyKey, proof_count:0, proofs:[], created_at: new Date().toISOString() };
       state.cashEntries.push(entry);
       pfCloudWriteEntry(entry);
-      pfAudit("entry_migrated", entry.id, entry.description, "backfilled presell collection "+(pe.link&&pe.link.id||""));
+      pfAudit("entry_migrated", entry.id, entry.description, "payment of a pre-selling unit "+(pe.link&&pe.link.id||""));
     });
-    save(); render(); toast("Imported "+res.added.length+" presell collection(s) into the Cash Ledger","ok");
+    save(); render(); toast(RECORDS.plural(res.added.length,"payment")+" of pre-selling units added to the cash book","ok");
+  }
+  function pfAskLink(type, words){
+    const t=document.getElementById("pf-ledger-link-type"), keep=document.getElementById("pf-ledger-link-id").value;
+    if(t.value!==type){ t.value=type; updateLedgerLinkOptions(type, keep); }
+    fieldInErr("pf-ledger-link-id", words);
   }
   function pfSaveLedgerEntry(statusOverride){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const modal=document.getElementById("pf-ledger-entry-modal");
     if(!modal) return;
     const editId=modal.dataset.editId;
@@ -6028,12 +6372,15 @@ function pfAudit(action, refId, refLabel, detail){
     if(!description) return fieldInErr("pf-ledger-description", "Say what the money was for");
     const purpose=direction==="out"? document.getElementById("pf-ledger-purpose").value : "";
     if(direction==="out" && !purpose) return fieldInErr("pf-ledger-purpose", "Choose what the money was spent on");
-    const subcat=direction==="out" && purpose==="others"? document.getElementById("pf-ledger-subcategory").value : "";
+    const subcat=direction==="out"? document.getElementById("pf-ledger-subcategory").value : "";
     if(direction==="out" && purpose==="others" && !subcat) return fieldInErr("pf-ledger-subcategory", "Say what kind of cost this is");
     const counterparty=document.getElementById("pf-ledger-counterparty").value||"";
     const ref=document.getElementById("pf-ledger-ref").value||"";
     const linkType=document.getElementById("pf-ledger-link-type").value;
     const linkId=document.getElementById("pf-ledger-link-id").value||"";
+    // The cash book wants to know which project the money went to (portfolio_ledger.js validateCashEntry).
+    if(direction==="out" && purpose==="construction" && !(linkType==="construction" && linkId)) return pfAskLink("construction", (state.constructionProjects||[]).length ? "Choose the building project" : "There is no building project yet. Choose Others above, or add the project first.");
+    if(direction==="out" && purpose==="project_selling" && !(["asset","construction","presell"].indexOf(linkType)>=0 && linkId)) return pfAskLink(["asset","construction","presell"].indexOf(linkType)>=0 ? linkType : "presell", "Choose the project or property");
     const wantStatus= statusOverride==="draft" ? "draft" : "posted";
     let savedEntry = null;
     const L = window.ESPOR || (typeof require!=="undefined"? require("./portfolio_ledger.js"):null);
@@ -6042,8 +6389,8 @@ function pfAudit(action, refId, refLabel, detail){
     const allEntries = state.cashEntries || [];
     const existing = editId? allEntries.find(x=>x.id===editId) : null;
     if(existing){
-      if(existing.status==="posted"||existing.reversalOf) return toast("Posted entries must be reversed, not edited","err");
-      if(existing.status==="voided") return toast("Voided entries cannot be edited","err");
+      if(existing.status==="posted"||existing.reversalOf) return toast("This is already in the cash book. Reverse it, then write a new one.","err");
+      if(existing.status==="voided") return toast("This draft was cancelled and cannot be changed","err");
       const v = L? L.validateCashEntry(raw): {valid:true};
       if(v && !v.valid) return toast(v.errors.join("; "),"err");
       if(wantStatus==="posted" && direction==="out"){
@@ -6066,7 +6413,7 @@ function pfAudit(action, refId, refLabel, detail){
     } else {
       const ledger={ opening: (state.portfolioAccounts.find(a=>a.id===accountId)||{}).opening_balance||0, entries: allEntries.filter(e=>e.accountId===accountId) };
       const res = L ? L.post(raw, ledger) : {ok:true, entry: raw};
-      if(!res.ok) return toast(res.errors.join("; "), "err");
+      if(!res.ok) return res.errors.indexOf("cash out exceeds current balance")>=0 ? fieldInErr("pf-ledger-amount", "This is more than the account holds") : toast("This was not saved. Check the amount and the account.", "err");
       const entry={ id: res.entry.id, accountId, entry_date, direction, amount: amt, description, purpose, subcategory: subcat, counterparty, reference_no: ref, linked_asset_id: linkType==="asset"?linkId:"", linked_construction_id: linkType==="construction"?linkId:"", linked_presell_project_id: linkType==="presell"?linkId:"", linked_transaction_id: linkType==="transaction"?linkId:"", status: wantStatus, proof_count:0, proofs:[], created_at: new Date().toISOString() };
       state.cashEntries.push(entry);
       savedEntry = entry;
@@ -6082,7 +6429,7 @@ function pfAudit(action, refId, refLabel, detail){
       pfPendingProof = null;
     }
     pfCloudWriteEntry(savedEntry);
-    pfCloseLedgerEntryModal(); save(); render(); toast(wantStatus==="posted"? "Posted "+direction+" "+C.money(amt) : "Saved draft "+direction+" "+C.money(amt), wantStatus==="posted"?"ok":"");
+    pfCloseLedgerEntryModal(); save(); render(); toast(C.money(amt)+(direction==="in"? " in" : " out")+(wantStatus==="posted"? " is in the cash book" : " is saved as a draft"));
   }
   function pfLedgerBalancePreview(){
     const modal=document.getElementById("pf-ledger-entry-modal");
@@ -6098,60 +6445,67 @@ function pfAudit(action, refId, refLabel, detail){
     const cur = L? L.cashBalance((state.portfolioAccounts.find(a=>a.id===accountId)||{}).opening_balance||0, others) : 0;
     const after = direction==="in"? cur+amount : cur-amount;
     el.style.display="block";
-    let html = "Current balance: <b>"+C.money(cur)+"</b>";
+    let html = "In this account now: <b>"+C.money(cur)+"</b>";
     if(amount>0){
       html += " &rarr; After save: <b>"+C.money(after)+"</b>";
       if(after<0) html += ' <span class="pf-overdraft">&#9888; Overdraft&nbsp;<b>'+C.money(Math.abs(after))+'</b></span>';
-      if(direction==="out" && after<0) html += ' <span class="dim tiny">(Save &amp; Post is blocked; Save Draft keeps it as a plan)</span>';
+      if(direction==="out" && after<0) html += ' <span class="dim tiny">(more than this account holds: only a draft can be saved)</span>';
     }
     el.innerHTML = html;
   }
   function pfOpenLedgerEditModal(id){
     const entry=(state.cashEntries||[]).find(x=>x.id===id);
     if(!entry) return toast("Entry not found","err");
-    if(entry.status==="posted"||entry.reversalOf) return toast("Posted entries must be reversed, not edited","err");
-    if(entry.status==="voided") return toast("Voided entries cannot be edited","err");
+    if(entry.status==="posted"||entry.reversalOf) return toast("This is already in the cash book. Reverse it, then write a new one.","err");
+    if(entry.status==="voided") return toast("This draft was cancelled and cannot be changed","err");
     pfOpenLedgerEntryModal(entry);
   }
   async function pfReverse(id){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const e=(state.cashEntries||[]).find(x=>x.id===id);
     if(!e) return toast("Not found","err");
-    if(!(await confirmModal({ title: "Reverse entry", message: "Reverse "+e.id+" ? This creates an auditable reversal.", danger: true, confirmLabel: "Reverse" }))) return;
+    const bill=(state.constructionInvoices||[]).find(i=> i.ledger_entry_id===id), stage=bill && (state.constructionPhases||[]).find(p=>p.id===bill.phase_id);
+    if(!(await confirmModal({ title: "Take back "+C.money(e.amount)+(e.direction==="in"? " that came in?" : " that went out?"), message: (e.description? e.description+". " : "")+"An opposite line is added, so the account goes back to what it was. "+(bill? "The bill becomes unpaid again." : e.linked_presell_payment_id? "The payment stays marked as paid on Pre-selling. If the buyer did not pay, press Undo there too." : "Both lines stay on the list."), danger: true, confirmLabel: "Reverse it", cancelLabel: "Keep it" }))) return;
     const L=window.ESPOR || (typeof require!=="undefined"? require("./portfolio_ledger.js"):null);
     const ledger={ opening: 0, entries: state.cashEntries.slice() };
     const res= L? L.reverse(ledger, id, (currentUser&&currentUser.email)||"admin") : {ok:true, reversal:{id:"R"+id, reversalOf:id, direction: e.direction==="in"?"out":"in", amount:e.amount, accountId:e.accountId, status:"posted"}};
     if(!res.ok) return toast(res.errors.join("; "),"err");
     // The database requires a subcategory and description on "others"
     // entries, so the reversal carries the original's.
-    if(!res.reversal.description) res.reversal.description = "Reversal of " + (e.description || e.id);
+    if(!res.reversal.description) res.reversal.description = "Taken back: " + (e.description || "a cash book line");
     if(!res.reversal.subcategory) res.reversal.subcategory = e.subcategory || "";
+    res.reversal.entry_date = dayToday();
     state.cashEntries.push(res.reversal);
     pfCloudWriteEntry(res.reversal);
-    pfAudit("entry_reversed", e.id, e.description, "reversal "+res.reversal.id); save(); render(); toast("Reversed","ok");
+    if(bill){
+      Object.assign(bill, { status:"approved", ledger_entry_id:"", paid_at:"" });
+      if(stage) stage.paid=Math.max(0, Math.round((Number(stage.paid||0)-Number(e.amount||0))*100)/100);
+      if(pfCloud() && window.ESPFCLOUD){ pfCloudWrite("construction_invoices", window.ESPFCLOUD.invoiceToDb(bill)); if(stage) pfCloudWrite("construction_phases", window.ESPFCLOUD.phaseToDb(stage)); }
+    }
+    pfAudit("entry_reversed", e.id, e.description, "reversal "+res.reversal.id); save(); render(); toast(bill? "Taken back. Bill "+bill.invoice_no+" is unpaid again." : "Taken back. The account is as it was before.","ok");
   }
   async function pfVoidEntry(id){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const e=(state.cashEntries||[]).find(x=>x.id===id);
     if(!e) return toast("Not found","err");
-    if(e.status==="posted") return toast("Posted entries must be reversed, not voided","err");
-    if(e.status==="voided") return toast("Already voided","err");
-    if(e.reversalOf) return toast("Cannot void a reversal","err");
-    if(!(await confirmModal({ title: "Void entry", message: "Void '"+ (e.description||String(e.id).slice(0,8)) +"' ? The record is kept but excluded from active lists.", danger: true, confirmLabel: "Void" }))) return;
+    if(e.status==="posted") return toast("This is already in the cash book. Reverse it instead.","err");
+    if(e.status==="voided") return toast("This draft is already cancelled","err");
+    if(e.reversalOf) return toast("This line cannot be cancelled","err");
+    if(!(await confirmModal({ title: "Cancel this draft?", message: (e.description||"This draft")+", "+C.money(e.amount)+". It stays on the list as cancelled and is never counted.", danger: true, confirmLabel: "Cancel the draft", cancelLabel: "Keep it" }))) return;
     const L=window.ESPOR || (typeof require!=="undefined"? require("./portfolio_ledger.js"):null);
     const res= L? L.voidEntry({entries:state.cashEntries}, id, (currentUser&&currentUser.email)||"admin") : {ok:true};
     if(!res.ok) return toast(res.errors.join("; "),"err");
     e.status="voided"; e.voidedBy=(currentUser&&currentUser.email)||"admin"; e.voidedAt=new Date().toISOString();
     pfCloudWriteEntry(e);
     pfAudit("entry_voided", e.id, e.description, "");
-    save(); render(); toast("Voided","ok");
+    save(); render(); toast("Draft cancelled","ok");
   }
   async function pfPurgeEntry(id){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const e=(state.cashEntries||[]).find(x=>x.id===id);
     if(!e) return toast("Not found","err");
-    if(e.status!=="voided") return toast("Only voided entries can be permanently deleted","err");
-    if(!(await confirmModal({ title: "Delete entry permanently", message: "Permanently delete the voided entry '"+ (e.description||String(e.id).slice(0,8)) +"' ? An audit event is recorded.", danger: true, confirmLabel: "Delete", typeToConfirm: "DELETE" }))) return;
+    if(e.status!=="voided") return toast("Cancel the draft first, then delete it","err");
+    if(!(await confirmModal({ title: "Delete it for good?", message: (e.description||"This draft")+", "+C.money(e.amount)+". This cannot be undone.", cancelLabel: "Keep it", danger: true, confirmLabel: "Delete", typeToConfirm: "DELETE" }))) return;
     if(pfCloud() && window.ESPFCLOUD && window.ESPFCLOUD.isUuid(id)){
       pfCloudDelete("cash_entries", id);
       (e.proofs||[]).forEach(p=>{ if(p && p.id) pfCloudDelete("portfolio_proofs", p.id); });
@@ -6176,7 +6530,7 @@ function pfExportLedger(){
     });
     const csv=rows.map(r=> r.map(v=> '"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\n");
     const blob=new Blob([csv],{type:"text/csv"}); const url=URL.createObjectURL(blob);
-    const a=document.createElement("a"); a.href=url; a.download="portfolio_ledger_"+new Date().toISOString().slice(0,10)+".csv"; a.click(); URL.revokeObjectURL(url);
+    const a=document.createElement("a"); a.href=url; a.download="portfolio_ledger_"+dayToday()+".csv"; a.click(); URL.revokeObjectURL(url);
   }
   function updateLedgerLinkOptions(type, selectedId){
     const sel=document.getElementById("pf-ledger-link-id");
@@ -6187,7 +6541,8 @@ function pfExportLedger(){
     if(type==="presell") options=(state.presellProjects||[]).filter(p=>p.status!=="archived").map(p=>({id:p.id,label:(p.name||p.id)+" - Pre-Selling Project"}));
     if(type==="transaction") options=(state.transactions||[]).map(t=>({id:t.id,label:(t.ref||t.title||t.id)+" - Transaction"}));
     if(selectedId && !options.some(o=>String(o.id)===String(selectedId))) options.unshift({id:selectedId,label:String(selectedId)+" - Existing link"});
-    sel.innerHTML='<option value="">'+(type?"— Select Link —":"— Select Link to first —")+'</option>' + options.map(o=>'<option value="'+esc(o.id)+'">'+esc(o.label)+'</option>').join("");
+    if(sel.closest(".field")) sel.closest(".field").style.display= type? "" : "none";
+    sel.innerHTML='<option value="">'+"Choose one"+'</option>' + options.map(o=>'<option value="'+esc(o.id)+'">'+esc(o.label)+'</option>').join("");
     sel.value=selectedId||"";
     sel.disabled=!type;
   }
@@ -6203,7 +6558,7 @@ function pfGoLedgerFromCashflow(dir){
   function pfOpenLedgerEntry(row){
     const entryId=row.getAttribute("data-pf-entry");
     if(!entryId) return;
-    if(row.getAttribute("data-pf-entry-actual")==="0") return toast("Estimated deal-model row — not a posted ledger entry","");
+    if(row.getAttribute("data-pf-entry-actual")==="0") return toast("This is an estimate, not money in the cash book","");
     state.cashLedgerFilters={ status:"posted", from:"", to:"", accountId:"", direction:"", search:"", project:"", ids:[entryId] };
     state.portfolioTab="ledger"; save(); render();
   }
@@ -6217,7 +6572,7 @@ function pfGoLedgerFromCashflow(dir){
     const others=(state.cashEntries||[]).filter(e=> e.accountId===accountId && e.status==="posted");
     const cur = L? L.cashBalance((state.portfolioAccounts.find(a=>a.id===accountId)||{}).opening_balance||0, others) : 0;
     el.style.display="block";
-    el.innerHTML="Current balance: <b>"+C.money(cur)+"</b>"+(amt>0? " &rarr; After posting: <b>"+C.money(cur+amt)+"</b>" : " <span class=\"dim tiny\">Cash In adds to cash.</span>");
+    el.innerHTML="In this account now: <b>"+C.money(cur)+"</b>"+(amt>0? ", after this: <b>"+C.money(cur+amt)+"</b>" : " <span class=\"dim tiny\"></span>");
   }
   function pfCollectPopulateUnits(){
     const projId=(document.getElementById("pf-collect-project")||{}).value||"";
@@ -6226,7 +6581,7 @@ function pfGoLedgerFromCashflow(dir){
     const units=(state.presellUnits||[]).filter(u=>String(u.project_id)===projId && (u.status==="reserved"||u.status==="sold"));
     unitSel.innerHTML='<option value="">— project first —</option>'+(projId? units.map(u=>'<option value="'+esc(u.id)+'">'+esc(u.unit_no||u.name||u.id)+'</option>').join(""):'');
     unitSel.disabled=!projId;
-    paySel.innerHTML='<option value="">— unit first —</option>';
+    paySel.innerHTML='<option value="">Choose the unit first</option>';
     paySel.disabled=true;
     document.getElementById("pf-collect-amount").value="";
     pfCollectPreview();
@@ -6235,7 +6590,7 @@ function pfGoLedgerFromCashflow(dir){
     const unitId=(document.getElementById("pf-collect-unit")||{}).value||"";
     const paySel=document.getElementById("pf-collect-payment");
     const pays=(state.presellPayments||[]).filter(p=>String(p.unit_id)===unitId && p.status==="pending");
-    paySel.innerHTML='<option value="">— unit first —</option>'+(unitId? pays.map(p=>'<option value="'+esc(p.id)+'">'+esc((p.label||"schedule")+" · "+String(p.due_date||"").slice(0,10)+" · "+C.money(p.amount))+'</option>').join(""):'');
+    paySel.innerHTML='<option value="">Choose the unit first</option>'+(unitId? pays.map(p=>'<option value="'+esc(p.id)+'">'+esc(psPayName(p.label)+", due "+pmsShortDay(p.due_date)+", "+C.money(p.amount))+'</option>').join(""):'');
     paySel.disabled=!unitId;
     document.getElementById("pf-collect-amount").value="";
     pfCollectPreview();
@@ -6253,7 +6608,7 @@ function pfGoLedgerFromCashflow(dir){
     pfCollectPreview();
   }
   function pfCollectPost(){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const accountId=(document.getElementById("pf-collect-account")||{}).value||"";
     if(!accountId) return fieldInErr("pf-collect-account", "Choose the account first");
     const projId=(document.getElementById("pf-collect-project")||{}).value||"";
@@ -6266,11 +6621,12 @@ function pfGoLedgerFromCashflow(dir){
     if((state.cashEntries||[]).some(e=> e.status==="posted" && String(e.linked_presell_payment_id||"")===payId)) return toast("This payment is already in the cash book, so it was not saved twice","err");
     const amt=Number(String((document.getElementById("pf-collect-amount")||{}).value||"").replace(/,/g,""))||0;
     if(!(amt>0)) return fieldInErr("pf-collect-amount","Type the amount");
-    const entry_date=(document.getElementById("pf-collect-date")||{}).value||new Date().toISOString().slice(0,10);
+    const entry_date=(document.getElementById("pf-collect-date")||{}).value||dayToday();
     const method=(document.getElementById("pf-collect-method")||{}).value||"Bank Transfer";
     const counterparty=(document.getElementById("pf-collect-party")||{}).value||"";
     const ref=(document.getElementById("pf-collect-ref")||{}).value||"";
-    const description="Presell collection — "+(pay.label||"payment");
+    if(amt!==Number(pay.amount)) return fieldInErr("pf-collect-amount","This payment is "+C.money(pay.amount)+". If only a part came in, write it with Money in, and come back here when it is complete.");
+    const description="Pre-selling, "+psPayName(pay.label).toLowerCase();
     const L = window.ESPOR || (typeof require!=="undefined"? require("./portfolio_ledger.js"):null);
     const ledger={ opening:(state.portfolioAccounts.find(a=>a.id===accountId)||{}).opening_balance||0, entries:state.cashEntries.filter(e=>e.accountId===accountId) };
     const raw={ id:pfNextLedgerId(), accountId, direction:"in", amount:amt, description, purpose:"", subcategory:"", link:{ type:"payment", id:payId }, status:"posted", idempotencyKey:"collect:"+payId+":"+String(Date.now()).slice(-8) };
@@ -6289,7 +6645,7 @@ function pfGoLedgerFromCashflow(dir){
     }
     pfCloudWriteEntry(entry);
     if(pfCloud() && SB){
-      SB.from("presell_payments").update({ status:"paid", paid_at:pay.paid_at, method:method }).eq("id", payId).then(r=>{ if(r.error) toast("Cloud payment update failed: "+(r.error.message||""),"err"); }).catch(()=>{});
+      SB.from("presell_payments").update({ status:"paid", paid_at:pay.paid_at, method:method }).eq("id", payId).then(r=>{ if(r.error) toast("The payment was not saved online: "+friendlyErr(r.error.message||""),"err"); }).catch(()=>{});
     }
     pfAudit("entry_posted", entry.id, description, "presell collection "+payId+" ("+method+")");
     pfAudit("presell_collection_posted", payId, (u&&u.unit_no)||"", C.money(amt)+" collected via ledger entry "+entry.id);
@@ -6329,21 +6685,26 @@ function pfGoLedgerFromCashflow(dir){
       if(match) row.removeAttribute("hidden"); else row.setAttribute("hidden","");
     });
     const count=document.getElementById("pf-ledger-count");
-    if(count) count.textContent="Showing "+res.filtered+" of "+res.total+" entries";
+    if(count) count.textContent=res.filtered+" of "+RECORDS.plural(res.total,"record");
   }
   function populatePresellScopeRef(){
-    const scopeSel=document.getElementById("pf-proj-presell-scope");
+    const scopeSel=document.getElementById("pf-proj-presell-scope"), ps=document.getElementById("pf-proj-presell");
+    if(scopeSel && ps){
+      if(!ps.value) scopeSel.value="";
+      scopeSel.closest(".field").hidden=!ps.value;
+      document.getElementById("pf-proj-presell-scope-ref").closest(".field").hidden=!scopeSel.value;
+    }
     const refSel=document.getElementById("pf-proj-presell-scope-ref");
     const presellSel=document.getElementById("pf-proj-presell");
     if(!scopeSel||!refSel) return;
-    if(!scopeSel.value){ refSel.innerHTML='<option value="">— None —</option>'; return; }
+    if(!scopeSel.value){ refSel.innerHTML='<option value="">Choose</option>'; return; }
     const pid=presellSel? presellSel.value : "";
     const units=(state.presellUnits||[]).filter(u=> u.project_id===pid);
     let opts=[];
     if(scopeSel.value==="tower") opts=[...new Set(units.map(u=>u.tower).filter(Boolean))];
     else if(scopeSel.value==="unit_type") opts=[...new Set(units.map(u=>u.unit_type).filter(Boolean))];
     else if(scopeSel.value==="unit") opts=units.map(u=>u.unit_no||u.id);
-    refSel.innerHTML='<option value="">— None —</option>' + opts.map(o=>'<option value="'+esc(o)+'">'+esc(o)+'</option>').join("");
+    refSel.innerHTML='<option value="">Choose</option>' + opts.map(o=>'<option value="'+esc(o)+'">'+esc(o)+'</option>').join("");
   }
   function pfOpenConstructionModal(existing){
     const modal=document.getElementById("pf-construction-modal");
@@ -6352,10 +6713,10 @@ function pfGoLedgerFromCashflow(dir){
     const assetSel=document.getElementById("pf-proj-asset");
     const presellSel=document.getElementById("pf-proj-presell");
     if(assetSel){
-      assetSel.innerHTML='<option value="">— None —</option>' + (state.deals||[]).map(d=>'<option value="'+esc(d.id)+'"'+(existing&&existing.asset_id===d.id?' selected':'')+'>'+esc(d.data.property.name||d.id)+'</option>').join("");
+      assetSel.innerHTML='<option value="">None</option>' + (state.deals||[]).map(d=>'<option value="'+esc(d.id)+'"'+(existing&&existing.asset_id===d.id?' selected':'')+'>'+esc(d.data.property.name||d.id)+'</option>').join("");
     }
     if(presellSel){
-      presellSel.innerHTML='<option value="">— None —</option>' + (state.presellProjects||[]).map(p=>'<option value="'+esc(p.id)+'"'+(existing&&existing.presell_project_id===p.id?' selected':'')+'>'+esc(p.name||p.id)+'</option>').join("");
+      presellSel.innerHTML='<option value="">None</option>' + (state.presellProjects||[]).map(p=>'<option value="'+esc(p.id)+'"'+(existing&&existing.presell_project_id===p.id?' selected':'')+'>'+esc(p.name||p.id)+'</option>').join("");
     }
 document.getElementById("pf-proj-name").value = existing? existing.name : "";
     document.getElementById("pf-proj-site").value = existing? existing.site : "";
@@ -6371,7 +6732,7 @@ document.getElementById("pf-proj-name").value = existing? existing.name : "";
       scopeSel.value = existing&&existing.presell_link? existing.presell_link.scope : "";
     }
     if(refSel){
-      refSel.innerHTML='<option value="">— None —</option>';
+      refSel.innerHTML='<option value="">None</option>';
       if(scopeSel && scopeSel.value && existing && existing.presell_link){
         let opts=[];
         const units=(state.presellUnits||[]).filter(u=> u.project_id===existing.presell_project_id);
@@ -6383,22 +6744,23 @@ document.getElementById("pf-proj-name").value = existing? existing.name : "";
       }
     }
     modal.dataset.editId = existing? existing.id : "";
+    [["pf-proj-presell-scope", presellSel && presellSel.value], ["pf-proj-presell-scope-ref", scopeSel && scopeSel.value]].forEach(x=>{ document.getElementById(x[0]).closest(".field").hidden=!x[1]; });
     if(existing) state.portfolioSelectedConstructionId=existing.id;
-    document.getElementById("pf-construction-title").textContent = existing? "Edit Construction Project" : "New Construction Project";
+    document.getElementById("pf-construction-title").textContent = existing? "Change "+existing.name : "Add a building project";
     modal.style.display="flex"; modal.classList.remove("hidden");
     setTimeout(()=> document.getElementById("pf-proj-name").focus(), 50);
   }
 function pfOpenPhaseModal(projectId, phaseId){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const modal=document.getElementById("pf-phase-modal");
     const phase=phaseId? (state.constructionPhases||[]).find(p=>p.id===phaseId): null;
-    if(phaseId && !phase) return toast("Phase not found","err");
+    if(phaseId && !phase) return toast("This stage is no longer here","err");
     const pid = phase? phase.project_id : projectId;
     const project=(state.constructionProjects||[]).find(p=>p.id===pid);
-    if(!project || !modal) return toast("Construction project not found","err");
+    if(!project || !modal) return toast("This building project is no longer here","err");
     modal.dataset.projectId=project.id;
     modal.dataset.editId= phase? phase.id : "";
-    document.getElementById("pf-phase-title").textContent= phase? "Edit Phase - "+project.name : "Add Phase - "+project.name;
+    document.getElementById("pf-phase-title").textContent= phase? "Change "+phase.name : "Add a stage of the work";
     ["pf-phase-name","pf-phase-planned","pf-phase-approved","pf-phase-committed","pf-phase-paid","pf-phase-progress","pf-phase-responsible"].forEach(id=>{ document.getElementById(id).value = phase? (phase[id.replace("pf-phase-","").replace("progress","percent_complete")]??"") : ""; });
     if(phase) document.getElementById("pf-phase-name").value=phase.name;
     document.getElementById("pf-phase-allocation").value = phase? (phase.allocation||project.allocation||"equal") : (project.allocation||"equal");
@@ -6419,7 +6781,7 @@ function pfOpenPhaseModal(projectId, phaseId){
     modal.style.display="none"; modal.classList.add("hidden");
   }
 function pfSavePhase(){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const modal=document.getElementById("pf-phase-modal");
     const projectId=modal && modal.dataset.projectId;
     const editId=modal? modal.dataset.editId : "";
@@ -6431,36 +6793,35 @@ function pfSavePhase(){
     const payload={ name:name, planned_budget:money("pf-phase-planned"), approved_budget:money("pf-phase-approved"), committed:money("pf-phase-committed"), paid:money("pf-phase-paid"), percent_complete:progress, responsible:(document.getElementById("pf-phase-responsible").value||"").trim(), allocation:allocation };
     if(editId){
       const ph=(state.constructionPhases||[]).find(p=>p.id===editId);
-      if(!ph) return toast("Phase not found","err");
+      if(!ph) return toast("This stage is no longer here","err");
       Object.assign(ph,payload);
       if(pfCloud() && window.ESPFCLOUD) pfCloudWrite("construction_phases", window.ESPFCLOUD.phaseToDb(ph));
       pfAudit("phase_edited", ph.id, ph.name, "budget "+payload.planned_budget+" / committed "+payload.committed);
-      toast("Phase updated","ok");
+      toast("Stage saved","ok");
     } else {
       const ph={ id:"cphase-"+Date.now(), project_id:projectId, created_at:new Date().toISOString() };
       Object.assign(ph,payload);
       state.constructionPhases.push(ph);
       if(pfCloud() && window.ESPFCLOUD){ window.ESPFCLOUD.ensureUuid(ph); pfCloudWrite("construction_phases", window.ESPFCLOUD.phaseToDb(ph)); }
       pfAudit("phase_created", ph.id, ph.name, "budget "+payload.planned_budget);
-      toast("Phase created","ok");
+      toast("Stage added","ok");
     }
     state.portfolioSelectedConstructionId=projectId;
     pfClosePhaseModal(); save(); render();
   }
   async function pfDelPhase(id){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const ph=(state.constructionPhases||[]).find(p=>p.id===id);
-    if(!ph) return toast("Phase not found","err");
+    if(!ph) return toast("This stage is no longer here","err");
     const invoices=(state.constructionInvoices||[]).filter(i=> i.phase_id===id);
-    const posted=(state.cashEntries||[]).filter(e=> e.linked_phase_id===id && e.status==="posted");
-    if(invoices.length) return toast("Reassign or delete "+invoices.length+" invoice(s) on this phase first — invoices must be attributed to a phase","err");
-    if(posted.length) return toast("This phase has "+posted.length+" posted cash entry(ies). Reverse them first, then delete the phase. Posted records are never silently removed.","err");
-    const msg="Delete phase '"+ph.name+"' ?\n\nIts planned/committed/paid budget will be removed from the project totals. Invoices and posted cash entries on this phase are blocked from deletion until cleared.";
-    if(!(await confirmModal({ title: "Delete phase", message: msg, danger: true, confirmLabel: "Delete" }))) return;
+    const posted=pfStanding().filter(e=> e.linked_phase_id===id);
+    if(invoices.length) return toast("This stage has "+RECORDS.plural(invoices.length,"bill")+". Move them to another stage or delete them first.","err");
+    if(posted.length) return toast("This stage has "+RECORDS.plural(posted.length,"line")+" in the cash book. Reverse them first, then delete the stage.","err");
+    if(!(await confirmModal({ title: "Delete "+ph.name+"?", message: "Its budget leaves the project's totals.", danger: true, confirmLabel: "Delete", cancelLabel: "Keep it" }))) return;
     if(pfCloud() && window.ESPFCLOUD && window.ESPFCLOUD.isUuid(id)) pfCloudDelete("construction_phases", id);
     state.constructionPhases=(state.constructionPhases||[]).filter(p=>p.id!==id);
     pfAudit("phase_deleted", ph.id, ph.name, "planned budget "+ph.planned_budget);
-    save(); render(); toast("Phase deleted","ok");
+    save(); render(); toast("Stage deleted","ok");
   }
   function pfCloseConstructionModal(){
     const modal=document.getElementById("pf-construction-modal");
@@ -6468,7 +6829,7 @@ function pfSavePhase(){
     modal.style.display="none"; modal.classList.add("hidden");
   }
   function pfSaveConstruction(){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const modal=document.getElementById("pf-construction-modal");
     const editId=modal? modal.dataset.editId : "";
     const name=(document.getElementById("pf-proj-name").value||"").trim();
@@ -6493,28 +6854,28 @@ if(editId){
       proj.name=name; proj.site=site; proj.contractor=contractor; proj.contract_value=val; proj.contingency=cont; proj.asset_id=assetId; proj.presell_project_id=presellId; proj.status=status; proj.retention_rate=retention_rate; proj.allocation=allocation; proj.presell_link=presell_link;
       if(pfCloud() && window.ESPFCLOUD) pfCloudWrite("construction_projects", window.ESPFCLOUD.projectToDb(proj));
       pfAudit("project_edited", proj.id, proj.name, "contract "+val+" / contingency "+cont+" / retention "+retention_rate+"%");
-      toast("Project updated","ok");
+      toast("Project saved","ok");
     } else {
       const proj={ id:"cproj-"+Date.now(), name:name, asset_id:assetId, presell_project_id:presellId, presell_link:presell_link, site:site, contractor:contractor, status:status, contract_value: val, contingency: cont, retention_rate:retention_rate, allocation:allocation, created_at:new Date().toISOString() };
       state.constructionProjects.push(proj); state.portfolioSelectedConstructionId=proj.id;
       if(pfCloud() && window.ESPFCLOUD){ window.ESPFCLOUD.ensureUuid(proj); pfCloudWrite("construction_projects", window.ESPFCLOUD.projectToDb(proj)); }
       pfAudit("project_created", proj.id, proj.name, "contract "+val+" / contingency "+cont+" / retention "+retention_rate+"%");
-      toast("Project created","ok");
+      toast("Project added. Next, add the stages of the work.","ok");
     }
     pfCloseConstructionModal(); save(); render();
   }
   function pfNewProj(){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     pfOpenConstructionModal(null);
   }
   async function pfDeleteConstruction(id){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const proj=(state.constructionProjects||[]).find(p=>p.id===id);
-    if(!proj) return toast("Project not found","err");
+    if(!proj) return toast("This building project is no longer here","err");
     const linkedCash=(state.cashEntries||[]).filter(e=> e.linked_construction_id===id || e.linked_phase_id && (state.constructionPhases||[]).find(ph=>ph.id===e.linked_phase_id && ph.project_id===id)).length;
     const linkedPhases=(state.constructionPhases||[]).filter(ph=>ph.project_id===id).length;
-    const msg="Delete '"+proj.name+"' ?\n\nThis will also remove "+linkedPhases+" phase(s)"+(linkedCash?" and unlink "+linkedCash+" cash entry(ies)":"")+". This cannot be undone.";
-    if(!(await confirmModal({ title: "Delete construction project", message: msg, danger: true, confirmLabel: "Delete" }))) return;
+    const msg="Its stages ("+linkedPhases+"), builders, bills and changes go with it. "+(linkedCash? "What was paid ("+RECORDS.plural(linkedCash,"line")+") stays in the cash book. " : "")+"This cannot be undone.";
+    if(!(await confirmModal({ title: "Delete "+proj.name+"?", message: msg, danger: true, confirmLabel: "Delete", cancelLabel: "Keep it" }))) return;
     if(pfCloud() && window.ESPFCLOUD){
       const P=window.ESPFCLOUD;
       if(P.isUuid(id)) pfCloudDelete("construction_projects", id);
@@ -6535,16 +6896,16 @@ if(editId){
     save(); render(); toast("Project deleted","ok");
   }
   function pfOpenVendorModal(projectId, vendorId){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const modal=document.getElementById("pf-vendor-modal");
     if(!modal) return;
     const vendor=vendorId? (state.constructionVendors||[]).find(v=>v.id===vendorId): null;
-    if(vendorId && !vendor) return toast("Vendor not found","err");
+    if(vendorId && !vendor) return toast("This builder is no longer on the list","err");
     const pid=vendor? vendor.project_id : projectId;
     modal.dataset.projectId=pid;
     modal.dataset.editId=vendor? vendor.id : "";
-    document.getElementById("pf-vendor-title").textContent=vendor? "Edit Vendor/Contractor" : "Vendor/Contractor";
-    ["pf-vendor-name","pf-vendor-contact","pf-vendor-tax"].forEach(id=>{ const k=id.replace("pf-vendor-",""); document.getElementById(id).value=vendor? (vendor[k]||"") : ""; });
+    document.getElementById("pf-vendor-title").textContent=vendor? "Change "+vendor.name : "Add a builder or supplier";
+    ["pf-vendor-name","pf-vendor-contact","pf-vendor-tax"].forEach(id=>{ const k=id.replace("pf-vendor-","").replace("tax","tax_id"); document.getElementById(id).value=vendor? (vendor[k]||"") : ""; });
     modal.style.display="flex"; modal.classList.remove("hidden");
     setTimeout(()=>document.getElementById("pf-vendor-name").focus(),50);
   }
@@ -6554,7 +6915,7 @@ if(editId){
     modal.style.display="none"; modal.classList.add("hidden");
   }
   function pfSaveVendor(){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const modal=document.getElementById("pf-vendor-modal");
     const projectId=modal && modal.dataset.projectId;
     const editId=modal? modal.dataset.editId : "";
@@ -6564,51 +6925,51 @@ if(editId){
     const tax_id=(document.getElementById("pf-vendor-tax").value||"").trim();
     if(editId){
       const v=(state.constructionVendors||[]).find(x=>x.id===editId);
-      if(!v) return toast("Vendor not found","err");
+      if(!v) return toast("This builder is no longer on the list","err");
       v.name=name; v.contact=contact; v.tax_id=tax_id;
       if(pfCloud() && window.ESPFCLOUD) pfCloudWrite("construction_vendors", window.ESPFCLOUD.vendorToDb(v));
       pfAudit("vendor_edited", v.id, v.name, "project "+v.project_id);
-      toast("Vendor updated","ok");
+      toast("Builder saved","ok");
     } else {
       const v={ id:"cvendor-"+Date.now(), project_id:projectId, name:name, contact:contact, tax_id:tax_id, created_at:new Date().toISOString() };
       state.constructionVendors.push(v);
       if(pfCloud() && window.ESPFCLOUD){ window.ESPFCLOUD.ensureUuid(v); pfCloudWrite("construction_vendors", window.ESPFCLOUD.vendorToDb(v)); }
       pfAudit("vendor_created", v.id, v.name, "project "+projectId);
-      toast("Vendor added","ok");
+      toast("Builder added","ok");
     }
     pfCloseVendorModal(); save(); render();
   }
   async function pfDelVendor(id){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const v=(state.constructionVendors||[]).find(x=>x.id===id);
-    if(!v) return toast("Vendor not found","err");
+    if(!v) return toast("This builder is no longer on the list","err");
     const inv=(state.constructionInvoices||[]).filter(i=> i.vendor_id===id);
-    if(inv.length) return toast(inv.length+" invoice(s) reference this vendor — reassign or delete them first","err");
-    if(!(await confirmModal({ title: "Delete vendor", message: "Delete vendor '"+v.name+"' ?\n\nInvoices referencing it must be reassigned first.", danger: true, confirmLabel: "Delete" }))) return;
+    if(inv.length) return toast(v.name+" has "+RECORDS.plural(inv.length,"bill")+". Give them to another builder or delete them first.","err");
+    if(!(await confirmModal({ title: "Delete "+v.name+"?", message: "They leave this project's list of builders and suppliers.", danger: true, confirmLabel: "Delete", cancelLabel: "Keep it" }))) return;
     if(pfCloud() && window.ESPFCLOUD && window.ESPFCLOUD.isUuid(id)) pfCloudDelete("construction_vendors", id);
     state.constructionVendors=(state.constructionVendors||[]).filter(x=>x.id!==id);
     pfAudit("vendor_deleted", v.id, v.name, "project "+v.project_id);
-    save(); render(); toast("Vendor deleted","ok");
+    save(); render(); toast("Builder deleted","ok");
   }
   function pfOpenInvoiceModal(projectId, invoiceId){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const modal=document.getElementById("pf-invoice-modal");
     if(!modal) return;
     const invoice=invoiceId? (state.constructionInvoices||[]).find(i=>i.id===invoiceId): null;
-    if(invoiceId && !invoice) return toast("Invoice not found","err");
+    if(invoiceId && !invoice) return toast("This bill is no longer here","err");
     const pid=invoice? invoice.project_id : projectId;
     const project=(state.constructionProjects||[]).find(p=>p.id===pid);
-    if(!project) return toast("Construction project not found","err");
+    if(!project) return toast("This building project is no longer here","err");
     modal.dataset.projectId=project.id;
     modal.dataset.editId=invoice? invoice.id : "";
-    document.getElementById("pf-invoice-title").textContent=invoice? "Edit Invoice - "+project.name : "Invoice - "+project.name;
+    document.getElementById("pf-invoice-title").textContent=invoice? "Change bill "+(invoice.invoice_no||"") : "Add a bill";
     // phase select
     const phSel=document.getElementById("pf-invoice-phase");
-    phSel.innerHTML= (state.constructionPhases||[]).filter(p=>p.project_id===project.id).map(p=>'<option value="'+esc(p.id)+'"'+(invoice&&invoice.phase_id===p.id?' selected':'')+'>'+esc(p.name)+'</option>').join("") || '<option value="">— No phases yet —</option>';
+    phSel.innerHTML= (state.constructionPhases||[]).filter(p=>p.project_id===project.id).map(p=>'<option value="'+esc(p.id)+'"'+(invoice&&invoice.phase_id===p.id?' selected':'')+'>'+esc(p.name)+'</option>').join("") || '<option value="">No stage yet</option>';
     // vendor select
     const vSel=document.getElementById("pf-invoice-vendor");
     const vends=(state.constructionVendors||[]).filter(v=>v.project_id===project.id);
-    vSel.innerHTML='<option value="">— No vendor —</option>' + vends.map(v=>'<option value="'+esc(v.id)+'"'+(invoice&&invoice.vendor_id===v.id?' selected':'')+'>'+esc(v.name)+'</option>').join("");
+    vSel.innerHTML='<option value="">Choose</option>' + vends.map(v=>'<option value="'+esc(v.id)+'"'+(invoice&&invoice.vendor_id===v.id?' selected':'')+'>'+esc(v.name)+'</option>').join("");
     document.getElementById("pf-invoice-no").value=invoice? (invoice.invoice_no||"") : "";
     document.getElementById("pf-invoice-date").value=invoice? (invoice.date||"") : "";
     document.getElementById("pf-invoice-amount").value=invoice? (invoice.amount||"") : "";
@@ -6622,62 +6983,64 @@ if(editId){
     modal.style.display="none"; modal.classList.add("hidden");
   }
   function pfSaveInvoice(){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const modal=document.getElementById("pf-invoice-modal");
     const projectId=modal && modal.dataset.projectId;
     const editId=modal? modal.dataset.editId : "";
     const invoice_no=(document.getElementById("pf-invoice-no").value||"").trim();
-    if(!projectId || !invoice_no) return fieldInErr("pf-invoice-no", "Type the invoice number");
+    if(!projectId || !invoice_no) return fieldInErr("pf-invoice-no", "Type the number on the bill");
     const amount=Number(String(document.getElementById("pf-invoice-amount").value||"").replace(/,/g,""))||0;
     if(amount<=0) return fieldInErr("pf-invoice-amount","Type the amount");
-    const payload={ invoice_no:invoice_no, phase_id:document.getElementById("pf-invoice-phase").value||"", vendor_id:document.getElementById("pf-invoice-vendor").value||"", date:document.getElementById("pf-invoice-date").value||new Date().toISOString().slice(0,10), amount:amount, status:document.getElementById("pf-invoice-status").value||"pending" };
+    const payload={ invoice_no:invoice_no, phase_id:document.getElementById("pf-invoice-phase").value||"", vendor_id:document.getElementById("pf-invoice-vendor").value||"", date:document.getElementById("pf-invoice-date").value||dayToday(), amount:amount, status:document.getElementById("pf-invoice-status").value||"pending" };
     if(editId){
       const inv=(state.constructionInvoices||[]).find(i=>i.id===editId);
-      if(!inv) return toast("Invoice not found","err");
-      if(inv.status==="paid" && payload.status!=="paid") return toast("Paid invoices are settled against the cash ledger. Correct with a reversal, not an edit.","err");
+      if(!inv) return toast("This bill is no longer here","err");
+      if(inv.status==="paid") return toast("This bill is paid and in the cash book. Reverse the payment there first, then change it.","err");
       Object.assign(inv,payload);
       if(pfCloud() && window.ESPFCLOUD) pfCloudWrite("construction_invoices", window.ESPFCLOUD.invoiceToDb(inv));
       pfAudit("invoice_edited", inv.id, inv.invoice_no, "amount "+amount);
-      toast("Invoice updated","ok");
+      toast("Bill saved","ok");
     } else {
       const inv={ id:"cinv-"+Date.now(), project_id:projectId, created_at:new Date().toISOString() };
       Object.assign(inv,payload);
       state.constructionInvoices.push(inv);
       if(pfCloud() && window.ESPFCLOUD){ window.ESPFCLOUD.ensureUuid(inv); pfCloudWrite("construction_invoices", window.ESPFCLOUD.invoiceToDb(inv)); }
       pfAudit("invoice_created", inv.id, inv.invoice_no, "amount "+amount);
-      toast("Invoice added","ok");
+      toast("Bill added","ok");
     }
     pfCloseInvoiceModal(); save(); render();
   }
   async function pfDelInvoice(id){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const inv=(state.constructionInvoices||[]).find(i=>i.id===id);
-    if(!inv) return toast("Invoice not found","err");
-    if(inv.ledger_entry_id) return toast("This invoice was paid — reverse the posted cash entry instead of deleting it.","err");
-    if(!(await confirmModal({ title: "Delete invoice", message: "Delete invoice '"+inv.invoice_no+"' (₱"+C.money(inv.amount)+") ?", danger: true, confirmLabel: "Delete" }))) return;
+    if(!inv) return toast("This bill is no longer here","err");
+    if(inv.ledger_entry_id) return toast("This bill is paid. Reverse the payment in the Cash book first, then delete the bill.","err");
+    if(!(await confirmModal({ title: "Delete bill "+inv.invoice_no+"?", message: "The bill of "+C.money(inv.amount)+" leaves this project.", danger: true, confirmLabel: "Delete", cancelLabel: "Keep it" }))) return;
     if(pfCloud() && window.ESPFCLOUD && window.ESPFCLOUD.isUuid(id)) pfCloudDelete("construction_invoices", id);
     state.constructionInvoices=(state.constructionInvoices||[]).filter(i=>i.id!==id);
     pfAudit("invoice_deleted", inv.id, inv.invoice_no, "amount "+inv.amount);
-    save(); render(); toast("Invoice deleted","ok");
+    save(); render(); toast("Bill deleted","ok");
   }
-  function pfPayInvoice(id){
-    if(!pfCanWrite()) return toast("Admin only","err");
+  async function pfPayInvoice(id){
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const L=window.ESPOR || (typeof require!=="undefined"? require("./portfolio_ledger.js"):null);
     const inv=(state.constructionInvoices||[]).find(i=>i.id===id);
-    if(!inv) return toast("Invoice not found","err");
-    if(inv.status==="paid") return toast("Invoice already paid","err");
-    const phase=(state.constructionPhases||[]).find(p=>p.id===inv.phase_id);
-    const account=(state.portfolioAccounts||[]).find(a=>a.id===(document.getElementById("pf-ledger-account")&&document.getElementById("pf-ledger-account").value)) || (state.portfolioAccounts||[])[0];
-    if(!account) return toast("Create a cash account first","err");
-    if(!L) return toast("Ledger engine unavailable","err");
-    const amount=Number(inv.amount)||0;
-    const entry={ id: pfNextLedgerId(), accountId: account.id, entry_date: inv.date||new Date().toISOString().slice(0,10), direction:"out", amount:amount, description:"Invoice "+inv.invoice_no+" — "+(phase? phase.name:"construction")+" — vendor "+(((state.constructionVendors||[]).find(v=>v.id===inv.vendor_id)||{}).name||""), purpose:"construction", link:{type:"invoice", id: inv.id}, linked_construction_id:inv.project_id, linked_phase_id:inv.phase_id||"", status:"posted", idempotencyKey:"pf-invoice-"+id };
-    const accountEntries=(state.cashEntries||[]).filter(e=>e.accountId===account.id);
-    const res=L.post(entry,{ opening:account.opening_balance||0, entries:accountEntries });
-    if(!res.ok){
-      if(res.errors && res.errors.indexOf("cash out exceeds current balance")>=0) return toast("Insufficient cash — invoice ₱"+C.money(amount)+" exceeds the available balance in "+account.label+". Add cash first.","err");
-      return toast((res.errors||["cannot post"]).join(", "),"err");
-    }
+    if(!inv) return toast("This bill is no longer here","err");
+    if(inv.status==="paid") return toast("This bill is already paid","err");
+    if(!L) return toast("The page did not load fully. Reload it and try again","err");
+    const phase=(state.constructionPhases||[]).find(p=>p.id===inv.phase_id), vendor=(state.constructionVendors||[]).find(v=>v.id===inv.vendor_id), amount=Number(inv.amount)||0;
+    const holds=a=>L.cashBalance(a.opening_balance||0,(state.cashEntries||[]).filter(e=>e.accountId===a.id));
+    const accounts=(state.portfolioAccounts||[]);
+    if(!accounts.length) return toast("Add the account you pay from first, in the Cash book","err");
+    const able=accounts.filter(a=>holds(a)>=amount);
+    if(!able.length) return toast("No account holds "+C.money(amount)+". Write the money that came in first, in the Cash book.","err");
+    const from=await confirmModal({ title: "Pay "+C.money(amount)+(vendor? " to "+vendor.name : "")+"?", message: "Bill "+inv.invoice_no+(phase? ", "+phase.name : "")+". It is written in the cash book as money out today.", confirmLabel: "Pay the bill", cancelLabel: "Not yet", pick: { label: "Pay it from", options: able.map(a=>[a.id, a.label+" ("+C.money(holds(a))+")"]) } });
+    if(!from || inv.status==="paid") return;
+    const account=accounts.find(a=>a.id===from);
+    const entry={ id: pfNextLedgerId(), accountId: account.id, entry_date: dayToday(), direction:"out", amount:amount, description:"Bill "+inv.invoice_no+(phase? ", "+phase.name : "")+(vendor? ", paid to "+vendor.name : ""), counterparty:(vendor&&vendor.name)||"", reference_no:inv.invoice_no, purpose:"construction", link:{type:"invoice", id: inv.id}, linked_construction_id:inv.project_id, linked_phase_id:inv.phase_id||"", status:"posted", idempotencyKey:"pf-invoice-"+id+"-"+Date.now() };
+    const res=L.post(entry,{ opening:account.opening_balance||0, entries:(state.cashEntries||[]).filter(e=>e.accountId===account.id) });
+    if(!res.ok) return toast("The bill was not paid. Reload the page and try again.","err");
+    Object.assign(res.entry, { counterparty:entry.counterparty, reference_no:entry.reference_no, linked_construction_id:entry.linked_construction_id, linked_phase_id:entry.linked_phase_id });
     // Give the entry its cloud id before the invoice points at it.
     if(pfCloud() && window.ESPFCLOUD) window.ESPFCLOUD.ensureUuid(res.entry);
     state.cashEntries.push(res.entry); inv.status="paid"; inv.ledger_entry_id=res.entry.id; inv.paid_at=new Date().toISOString();
@@ -6691,20 +7054,20 @@ if(editId){
     state.portfolioSelectedConstructionId=inv.project_id;
     pfAudit("invoice_paid", inv.id, inv.invoice_no, "paid "+amount+" via ledger entry "+res.entry.id);
     pfAudit("entry_posted", res.entry.id, "Invoice "+inv.invoice_no, "cash out "+amount+" → "+inv.project_id+" / "+(inv.phase_id||""));
-    save(); render(); toast("Invoice paid — one posted cash-out entry created","ok");
+    save(); render(); toast(C.money(amount)+" paid from "+account.label+". It is in the cash book.","ok");
   }
   function pfOpenChangeModal(projectId, changeId){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const modal=document.getElementById("pf-change-modal");
     if(!modal) return;
     const change=changeId? (state.changeOrders||[]).find(x=>x.id===changeId): null;
-    if(changeId && !change) return toast("Change order not found","err");
+    if(changeId && !change) return toast("This change is no longer here","err");
     const pid=change? change.project_id : projectId;
     const project=(state.constructionProjects||[]).find(p=>p.id===pid);
-    if(!project) return toast("Construction project not found","err");
+    if(!project) return toast("This building project is no longer here","err");
     modal.dataset.projectId=project.id;
     modal.dataset.editId=change? change.id : "";
-    document.getElementById("pf-change-title").textContent=change? "Edit Change Order - "+project.name : "Change Order - "+project.name;
+    document.getElementById("pf-change-title").textContent=change? "Change it" : "Add a change in the work";
     ["pf-change-amount","pf-change-reason","pf-change-approver","pf-change-date"].forEach(id=>{ const k={ "pf-change-amount":"amount", "pf-change-reason":"reason", "pf-change-approver":"approver", "pf-change-date":"date" }[id]; document.getElementById(id).value= change? (change[k]||"") : ""; });
     modal.style.display="flex"; modal.classList.remove("hidden");
     setTimeout(()=>document.getElementById("pf-change-reason").focus(),50);
@@ -6715,7 +7078,7 @@ if(editId){
     modal.style.display="none"; modal.classList.add("hidden");
   }
   function pfSaveChange(){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const modal=document.getElementById("pf-change-modal");
     const projectId=modal && modal.dataset.projectId;
     const editId=modal? modal.dataset.editId : "";
@@ -6723,34 +7086,33 @@ if(editId){
     if(!projectId || !reason) return fieldInErr("pf-change-reason", "Say what changed and why");
     const amount=Number(String(document.getElementById("pf-change-amount").value||"").replace(/,/g,""))||0;
     if(amount<=0) return fieldInErr("pf-change-amount","Type the amount");
-    const payload={ amount:amount, reason:reason, approver:(document.getElementById("pf-change-approver").value||"").trim()||"Unassigned", date:document.getElementById("pf-change-date").value||new Date().toISOString().slice(0,10) };
+    const payload={ amount:amount, reason:reason, approver:(document.getElementById("pf-change-approver").value||"").trim(), date:document.getElementById("pf-change-date").value||dayToday() };
     if(editId){
       const ch=(state.changeOrders||[]).find(x=>x.id===editId);
-      if(!ch) return toast("Change order not found","err");
+      if(!ch) return toast("This change is no longer here","err");
       Object.assign(ch,payload);
       if(pfCloud() && window.ESPFCLOUD) pfCloudWrite("construction_change_orders", window.ESPFCLOUD.changeToDb(ch));
       pfAudit("change_order_edited", ch.id, ch.reason, "amount "+amount);
-      toast("Change order updated","ok");
+      toast("Change saved","ok");
     } else {
       const ch={ id:"cchange-"+Date.now(), project_id:projectId, created_at:new Date().toISOString() };
       Object.assign(ch,payload);
       state.changeOrders.push(ch);
       if(pfCloud() && window.ESPFCLOUD){ window.ESPFCLOUD.ensureUuid(ch); pfCloudWrite("construction_change_orders", window.ESPFCLOUD.changeToDb(ch)); }
-      pfAudit("change_order_created", ch.id, ch.reason, "amount "+amount+" by "+payload.approver);
-      toast("Change order added","ok");
+      pfAudit("change_order_created", ch.id, ch.reason, "amount "+amount+(payload.approver? " by "+payload.approver : ""));
+      toast("Change added to the cost","ok");
     }
     pfCloseChangeModal(); save(); render();
   }
   async function pfDelChange(id){
-    if(!pfCanWrite()) return toast("Admin only","err");
+    if(!pfCanWrite()) return toast("Only a Super Admin can change this","err");
     const ch=(state.changeOrders||[]).find(x=>x.id===id);
-    if(!ch) return toast("Change order not found","err");
-    const msg="Delete change order '"+(ch.reason||ch.id).slice(0,40)+"' (₱"+C.money(ch.amount)+") ?\n\nIts amount will be removed from the project forecast.";
-    if(!(await confirmModal({ title: "Delete change order", message: msg, danger: true, confirmLabel: "Delete" }))) return;
+    if(!ch) return toast("This change is no longer here","err");
+    if(!(await confirmModal({ title: "Delete this change?", message: (ch.reason||"This change")+", "+C.money(ch.amount)+". It is taken off the expected cost.", danger: true, confirmLabel: "Delete", cancelLabel: "Keep it" }))) return;
     if(pfCloud() && window.ESPFCLOUD && window.ESPFCLOUD.isUuid(id)) pfCloudDelete("construction_change_orders", id);
     state.changeOrders=(state.changeOrders||[]).filter(x=>x.id!==id);
     pfAudit("change_order_deleted", ch.id, ch.reason, "amount "+ch.amount);
-    save(); render(); toast("Change order deleted","ok");
+    save(); render(); toast("Change deleted","ok");
   }
 
   /* ================= ASSISTANT ================= */
@@ -6785,17 +7147,13 @@ if(editId){
     const secs = sections.map(s => (s.cover ? "" : "<h2>" + esc(s.title) + "</h2>") + (s.html || "")).join("");
     return '<div class="rpt" style="font-family:Georgia,serif;color:#16202E;line-height:1.6;max-width:820px;margin:0 auto;padding:32px">' +
       '<h1 style="color:' + (/^#[0-9A-Fa-f]{6}$/.test(accent || "") ? accent : "#EA580C") + ';font-size:26px">' + esc(title) + '</h1>' +
-      '<p style="font-size:11px;color:#98A5B8">SEA ESTATES Investment Intelligence · ' + new Date().toLocaleString() + '</p>' +
+      '<p style="font-size:13px;color:#5B6B82">SEA ESTATES Investment Intelligence · ' + new Date().toLocaleString() + '</p>' +
       '<table>' + rows + '</table>' + secs +
-      '<p style="font-size:10px;color:#98A5B8;margin-top:28px;border-top:1px solid #E3E8EF;padding-top:8px">This is an automated analysis for informational purposes only and does not constitute licensed financial, legal, or investment advice.</p></div>';
+      '<p style="font-size:13px;color:#5B6B82;margin-top:28px;border-top:1px solid #E3E8EF;padding-top:8px">This is an automated analysis for informational purposes only and does not constitute licensed financial, legal, or investment advice.</p></div>';
   }
 
   function printHTML(html) {
-    const root = $("#print-root");
-    root.innerHTML = html;
-    root.style.display = "block";
-    window.print();
-    setTimeout(() => { root.innerHTML = ""; root.style.display = "none"; }, 500);
+    printSheet(html);
   }
 
   function genReport(type, raw) {
@@ -6942,9 +7300,9 @@ if(editId){
     const d = state.current;
     if (!d) return;
     apprKeep();
-    const a = freshAppraisal();
-    a.propertyName = d.property.name || "";
-    a.name = (d.property.name || "Property") + ", " + fmtDay(new Date().toISOString().slice(0, 10));
+    const a = freshAppraisal(d);
+    a.dealId = d.id || "";
+    a.name = (d.property.name || "Property") + ", " + fmtDay(dayToday());
     const pd = {};
     ["name", "region", "province", "city", "barangay", "address", "lat", "lng", "lotArea", "frontage", "depth", "roadWidth", "roadType", "zoning", "landUse", "floodRisk", "propertyType", "growthRate", "titleKind", "titleNo", "lotNo", "surveyNo", "registryDeeds", "landPolygon", "plotArea"].forEach(k => {
       if (d.property[k] != null && d.property[k] !== "") pd[k] = d.property[k];
@@ -6980,9 +7338,7 @@ if(editId){
       toast("The summary could not be made. Check the numbers and try again", "err");
       return;
     }
-    root.innerHTML = html;
-    window.print();
-    setTimeout(() => { root.innerHTML = ""; }, 800);
+    printSheet(html);
   }
   function dealSummaryReportHTML(raw) {
     if (!raw) return "";
@@ -7146,8 +7502,8 @@ if(editId){
   }
 
   /* ================= APPRAISAL MODULE (PVS 3rd Ed. aligned) ================= */
-  function freshAppraisal() {
-    const raw = state.current;
+  // raw: the investment check it is made from, if it is made from one.
+  function freshAppraisal(raw) {
     const bldgType = raw ? (raw.building || {}).constructionType || "CHB / Masonry" : "CHB / Masonry";
     return {
       id: "appr-" + Date.now(),
@@ -7157,7 +7513,7 @@ if(editId){
       status: "Draft",
       purpose: "Mortgage/Loan Security",
       basisOfValue: "Market Value",
-      effectiveDate: new Date().toISOString().slice(0, 10),
+      effectiveDate: dayToday(),
       extraordinaryAssumptions: "None",
       scopeOfWork: "",
       comparables: [],
@@ -7192,7 +7548,7 @@ premise: "Fee Simple / As Improved",
     a.status = a.status || "Draft";
     a.purpose = a.purpose || "Mortgage/Loan Security";
     a.basisOfValue = a.basisOfValue || "Market Value";
-    a.effectiveDate = a.effectiveDate || new Date().toISOString().slice(0, 10);
+    a.effectiveDate = a.effectiveDate || dayToday();
     a.extraordinaryAssumptions = a.extraordinaryAssumptions || "None";
     a.scopeOfWork = a.scopeOfWork || "";
     a.reconciliationNotes = a.reconciliationNotes || "";
@@ -7242,8 +7598,15 @@ premise: "Fee Simple / As Improved",
     ["propertyType", "Property Type", "col-6", "text"]
   ];
 
+  /* The investment check an appraisal was made from, or null. Whatever check happens to be open must never
+   * lend its lot size or town to the appraisal of another property. */
+  function apprDeal(a) {
+    const cur = state.current, name = String((a.propertyDetails || {}).name || "").trim();
+    if (a.dealId) { if (cur && cur.id === a.dealId) return cur; const kept = (state.deals || []).find(d => d.id === a.dealId); return kept ? kept.data : null; }
+    return cur && name && name === String((cur.property || {}).name || "").trim() ? cur : null;
+  }
   function apprProperty(a) {
-    const base = state.current ? state.current.property : {};
+    const deal = apprDeal(a), base = deal ? deal.property : {};
     const pd = a.propertyDetails || {};
     const out = {};
     Object.keys(base).forEach(k => { if (PD_FIELDS.indexOf(k) === -1) out[k] = base[k]; });
@@ -7263,13 +7626,18 @@ premise: "Fee Simple / As Improved",
   }
 
   /* The Appraisal module is a standalone feature: it runs with no New
-   * Investment deal loaded. Returns the subject in deal shape — the live
-   * wizard deal when present (prefill convenience), otherwise synthesized
-   * from the appraisal's own Property Details so the approaches, charts,
-   * narrative, and report all operate on the appraisal's own data. */
+   * Investment deal loaded. Returns the subject in deal shape: the investment
+   * check it was made from, with the appraisal's own Property Details on top,
+   * or one put together from those details, so the approaches, charts,
+   * narrative and report all operate on the appraisal's own data. */
   function appraisalSubjectRaw(a) {
-    if (state.current) return state.current;
-    const p = apprProperty(a);
+    const p = apprProperty(a), deal = apprDeal(a);
+    if (deal) {
+      const own = {};
+      Object.keys(p).forEach(k => { if (p[k] !== "" && p[k] != null) own[k] = p[k]; });
+      ["lotArea", "frontage", "depth", "roadWidth", "growthRate", "plotArea"].forEach(k => { if (own[k] != null) own[k] = C.num(own[k], 0); });
+      return Object.assign({}, deal, { property: Object.assign({}, deal.property, own) });
+    }
     const property = {
       name: p.name || "", region: p.region || "", province: p.province || "", city: p.city || "",
       barangay: p.barangay || "", address: p.address || "", lat: p.lat || "", lng: p.lng || "",
@@ -7292,7 +7660,7 @@ premise: "Fee Simple / As Improved",
   }
 
   function sampleComparables(a) {
-    const p = state.current ? state.current.property : (a ? apprProperty(a) : {});
+    const p = a ? apprProperty(a) : {};
     const bench = D.benchmarkFor(p.city);
     const base = Math.round((p.marketValuePerSqm || bench) * 0.95);
     const lot = Math.round(p.lotArea || 200);
@@ -7369,7 +7737,7 @@ premise: "Fee Simple / As Improved",
   function apprKeep() {
     const a = state.appraisal, p = (a && a.propertyDetails) || {};
     if (!apprHasWork(a) || String(a.name || "").trim()) return;
-    a.name = (p.name || p.address || p.city || "Appraisal") + ", " + fmtDay(new Date().toISOString().slice(0, 10));
+    a.name = (p.name || p.address || p.city || "Appraisal") + ", " + fmtDay(dayToday());
     if (a.status === "Draft") a.status = "In Progress";
     save();
   }
@@ -7395,9 +7763,9 @@ premise: "Fee Simple / As Improved",
     const saved = state.appraisals.some(x => x.id === a.id), last = at === DESK.APPR_STEPS.length - 1, quiet = step[0] === "reconcile" && !a.finalConfirmed;
     return '<div class="hero"><div><h1>Appraisal</h1><p></p></div></div><div class="office-clients appr" data-appr-step="' + step[0] + '">' +
       '<div class="appr-top"><button type="button" class="btn btn-ghost" data-appr-list>' + icon("back", 16) + " All appraisals</button><div><b>" + esc(apprTitle(a)) + "</b><span>" + esc([DESK.apprStatus(a.status), worth].filter(Boolean).join(", ")) + "</span></div>" +
-      moreActions((state.current ? '<button type="button" class="btn btn-ghost" data-view="deal">Open its investment check</button>' : "") + '<button type="button" class="btn btn-ghost danger" data-rm-appr="' + esc(a.id) + '">' + (saved ? "Delete this appraisal" : "Throw this away") + "</button>") + "</div>" +
+      moreActions((state.current && apprDeal(a) === state.current ? '<button type="button" class="btn btn-ghost" data-view="deal">Open its investment check</button>' : "") + '<button type="button" class="btn btn-ghost danger" data-rm-appr="' + esc(a.id) + '">' + (saved ? "Delete this appraisal" : "Throw this away") + "</button>") + "</div>" +
       '<div class="office-stepbar" aria-label="Steps">' + DESK.APPR_STEPS.map((s, i) => '<button type="button" class="' + (i === at ? "active" : "") + (done[s[0]] ? " is-done" : "") + '" data-atab="' + s[0] + '" aria-label="' + esc(i + 1 + ". " + s[2] + (done[s[0]] ? ", done" : "")) + '"><i>' + (done[s[0]] && i !== at ? icon("check", 14) : i + 1) + "</i><span>" + s[1] + "</span></button>").join("") + "</div>" +
-      '<div class="appr-body office-form"><h2>' + step[2] + '</h2><p class="appr-say">' + step[3] + "</p>" + body +
+      '<div class="appr-body office-form"><h2>' + step[2] + '</h2><p class="appr-say">' + step[3] + "</p>" + (a.status === "Certified" ? '<div class="office-now" data-appr-signed><b>This appraisal is signed</b><p>Nothing here can be changed now. If something must change, open it again. It then needs a new signature.</p><div class="office-buttons"><button type="button" class="btn btn-ghost" id="ap-reopen">Open it again</button></div></div>' : "") + body +
       '<div class="office-buttons appr-move">' + (at ? '<button type="button" class="btn btn-ghost" data-atab-go="' + DESK.APPR_STEPS[at - 1][0] + '">' + icon("back", 15) + " Back</button>" : "") +
       (last ? "" : '<button type="button" class="btn ' + (quiet ? "btn-ghost" : "btn-primary") + '" data-atab-go="' + DESK.APPR_STEPS[at + 1][0] + '">Next: ' + DESK.APPR_STEPS[at + 1][2] + "</button>") + "</div></div></div>";
   }
@@ -7437,12 +7805,13 @@ premise: "Fee Simple / As Improved",
   function apprPropertyForm(a) {
     const p = apprProperty(a), F = apprField, region = p.region || "", kinds = D.PROPERTY_TYPES.indexOf(p.propertyType) >= 0 || !p.propertyType ? D.PROPERTY_TYPES : [p.propertyType].concat(D.PROPERTY_TYPES);
     const txt = (k, label) => F(label, '<input class="input" type="text" data-ap-pd="' + k + '" value="' + esc(p[k] || "") + '">'), num = (k, label) => F(label, '<input class="input input-num" inputmode="decimal" autocomplete="off" data-ap-pd="' + k + '" value="' + esc(p[k] === "" || p[k] == null ? "" : C.fmtNum(p[k])) + '">');
-    const pick = (k, label, first, list) => F(label, apprPick('data-ap-pd="' + k + '"', [["", first]].concat(list), p[k] || ""));
+    const pick = (k, label, first, list) => F(label, apprPick('data-ap-pd="' + k + '"', [["", first]].concat(p[k] && !list.some(x => (Array.isArray(x) ? x[0] : x) === p[k]) ? [p[k]] : [], list), p[k] || ""));
+    const condo = /condo/i.test(p.propertyType || ""), zones = ["Residential", "Commercial", "Industrial", "Agricultural", "Mixed"];
     return '<div class="office-pair">' + pick("propertyType", "Kind of property", "Choose", kinds) + txt("name", "Name, if it has one") +
       pick("region", "Region", "Choose", D.regionNames()) + (region ? pick("province", "Province", "Choose", D.provincesFor(region)) : "") + (region && p.province ? pick("city", "City or town", "Choose", D.citiesFor(region, p.province)) : "") + txt("barangay", "Barangay") + txt("address", "Street and number") +
-      num("lotArea", "Lot, sqm") + num("frontage", "Width at the road, metres") + num("depth", "Depth, metres") + "</div>" +
+      num("lotArea", condo ? "Floor area of the unit, sqm" : "Lot, sqm") + (condo ? "" : num("frontage", "Width at the road, metres") + num("depth", "Depth, metres")) + "</div>" +
       pinMapHtml("ap-map", p.lat, p.lng) +
-      clientsPaint().fold("Road, zoning and floods", '<div class="office-pair">' + txt("roadType", "Kind of road") + num("roadWidth", "Road width, metres") + txt("zoning", "Zone") + txt("landUse", "Used now as") + txt("floodRisk", "Floods") + "</div>");
+      clientsPaint().fold("Road, zoning and floods", '<div class="office-pair">' + pick("roadType", "Kind of road", "Choose", ["National Highway", "Provincial Road", "City / Municipal Road", "Barangay Road", "Private Road", ["No road", "No road of its own"]]) + num("roadWidth", "Road width, metres") + pick("zoning", "Zone", "Choose", zones) + pick("landUse", "Used now as", "Choose", zones) + pick("floodRisk", "Does it flood?", "Choose", [["None", "Never"], ["Low", "Rarely"], ["Medium", "Sometimes"], ["High", "Often"]]) + "</div>");
   }
 
   function apprPlotForm(a) {
@@ -7510,9 +7879,9 @@ premise: "Fee Simple / As Improved",
     return apprExamples(a) + say + comps.map((c, i) => {
       const D1 = 'data-id="' + esc(c.id) + '"', num = (k, label) => F(label, '<input class="input input-num" inputmode="decimal" autocomplete="off" data-c="' + k + '" ' + D1 + ' value="' + (c[k] ? C.fmtNum(c[k]) : "") + '">'), txt = (k, label, ph, wide) => F(label, '<input class="input" data-c="' + k + '" ' + D1 + ' value="' + esc(c[k] || "") + '"' + (ph ? ' placeholder="' + ph + '"' : "") + ">", "", wide);
       const psm = C.num(c.price, 0) > 0 && C.num(c.lotArea, 0) > 0 ? C.money(c.price / c.lotArea) + " a sqm" : "", far = km(c), open = state.apprComp === c.id || (!c.price && !state.apprComp);
-      const sources = DATA_SOURCES.indexOf(c.source) >= 0 || !c.source ? DATA_SOURCES : [c.source].concat(DATA_SOURCES);
+      const condo = /condo/i.test(raw.property.propertyType || ""), sources = DATA_SOURCES.indexOf(c.source) >= 0 || !c.source ? DATA_SOURCES : [c.source].concat(DATA_SOURCES);
       return '<details class="office-fold comp-card" data-comp="' + esc(c.id) + '"' + (open ? " open" : "") + '><summary><span>' + (i + 1) + ". " + esc(c.address || "New home") + "</span><em>" + esc([c.sample ? "Example" : "", c.price ? C.money(c.price) : "No price yet", psm, far == null ? "" : far.toFixed(1) + " km away"].filter(Boolean).join(", ")) + "</em></summary>" +
-        '<div class="office-pair">' + txt("address", "Where it is", "Street or subdivision") + txt("city", "City or town") + num("price", "Price") + num("lotArea", "Lot, sqm") + num("floorArea", "Floor area, sqm") +
+        '<div class="office-pair">' + txt("address", "Where it is", "Street or subdivision") + txt("city", "City or town") + num("price", "Price") + num("lotArea", condo ? "Floor area of the unit, sqm" : "Lot, sqm") + (condo ? "" : num("floorArea", "Floor area, sqm")) +
         F("Sold or posted on", '<input class="input" type="date" data-c="saleDate" ' + D1 + ' value="' + esc(c.saleDate || "") + '">') + F("What kind of price", apprPick('data-c="transactionType" ' + D1, [["Arm’s-length Sale", "Sold"], ["Listing", "Asking price"], ["Auction", "Auction"]], c.transactionType)) +
         F("Where you heard it", apprPick('data-c="source" ' + D1, sources, c.source)) + F("How sure are you", apprPick('data-c="verify" ' + D1, [["Unverified", "Not checked"], ["Broker-confirmed", "A broker confirmed it"], ["Portal estimate", "Only a website says so"], ["Registry/Deed verified", "Checked at the Registry or on the deed"]], c.verify || "Unverified")) +
         F("Kind of property", apprPick('data-c="propertyType" ' + D1, D.PROPERTY_TYPES.indexOf(c.propertyType) >= 0 ? D.PROPERTY_TYPES : [c.propertyType || "Vacant Lot"].concat(D.PROPERTY_TYPES), c.propertyType)) + txt("srcUrl", "Link or paper number") + txt("lat", "Latitude").replace('class="input"', 'class="input input-num" inputmode="decimal"') + txt("lng", "Longitude").replace('class="input"', 'class="input input-num" inputmode="decimal"') + "</div>" +
@@ -7520,6 +7889,8 @@ premise: "Fee Simple / As Improved",
     }).join("") + '<div class="office-buttons">' + add + "</div>";
   }
 
+  const ADJ_WORDS = { "Property Rights Conveyed": "Kind of ownership", "Financing Terms": "How it was paid", "Conditions of Sale": "Asking price or forced sale", "Market Conditions (Time)": "Prices since then", "Size": "Size", "Shape / Frontage": "Shape and width at the road",
+    "Improvements": "House and extras", "Zoning / Land Use": "Zone", "Corner / Lot Type": "Corner lot", "Road Right-of-Way & Access": "Road", "Topography / Elevation": "Slope", "Flood / Geohazard": "Floods" };
   function apprAdjust(a) {
     const res = appraisalRes(), comps = (a.comparables || []).filter(c => C.num(c.lotArea, 0) > 0 && C.num(c.price, 0) > 0), here = Math.min(state.apprAdjAt || 0, comps.length - 1);
     if (!comps.length) return clientsPaint().empty("Add a home first", "Each one needs a price and a lot size.", '<button type="button" class="btn btn-ghost" data-atab-go="comps">Go to Homes to compare</button>');
@@ -7528,7 +7899,7 @@ premise: "Fee Simple / As Improved",
       '<div class="office-buttons"><button type="button" class="btn btn-ghost" id="ap-ai-adj">' + icon("spark", 15) + ' Suggest all of them</button>' + (a.adjustments.length ? '<button type="button" class="btn btn-ghost" id="ap-clear-adj">Clear</button>' : "") + "</div>" +
       '<div class="adj-pick">' + recordsPaint().shows("Which home", "data-adj-at", String(here), comps.map((c, i) => [String(i), String(c.address || "Home " + (i + 1)).slice(0, 24), null])) + "</div>" +
       '<div class="table-wrap"><table class="adj-grid"><thead><tr><th>What is different</th>' + comps.map((c, i) => "<th" + at(i) + ">" + esc(c.address || "Home " + (i + 1)) + "<span>" + C.money(c.price / c.lotArea) + " a sqm</span></th>").join("") + "</tr></thead><tbody>" +
-      C.APPRAISAL_ELEMENTS.map(el => '<tr><td class="el-name">' + esc(el) + "</td>" + comps.map((c, i) => { const cell = a.adjustments.find(x => x.comparableId === c.id && x.element === el); return "<td" + at(i) + '><div class="adj-input-wrap"><input class="input input-num adj-input" inputmode="text" autocomplete="off" aria-label="' + esc(el + ", " + (c.address || "home " + (i + 1))) + '" data-adj="' + esc(c.id) + '" data-el="' + esc(el) + '" value="' + C.fmtNum(cell ? cell.value : 0) + '"><span>%</span></div>' + (cell && cell.isAiSuggested && cell.value ? "<em>Suggested</em>" : "") + "</td>"; }).join("") + "</tr>").join("") +
+      C.APPRAISAL_ELEMENTS.map(el => '<tr><td class="el-name" title="' + esc(el) + '">' + esc(ADJ_WORDS[el] || el) + "</td>" + comps.map((c, i) => { const cell = a.adjustments.find(x => x.comparableId === c.id && x.element === el); return "<td" + at(i) + '><div class="adj-input-wrap"><input class="input input-num adj-input" inputmode="text" autocomplete="off" aria-label="' + esc((ADJ_WORDS[el] || el) + ", " + (c.address || "home " + (i + 1))) + '" data-adj="' + esc(c.id) + '" data-el="' + esc(el) + '" value="' + C.fmtNum(cell ? cell.value : 0) + '"><span>%</span></div>' + (cell && cell.isAiSuggested && cell.value ? "<em>Suggested</em>" : "") + "</td>"; }).join("") + "</tr>").join("") +
       '<tr class="totals"><td class="el-name">All together</td>' + comps.map((c, i) => "<td" + at(i) + ">" + apprNetHTML(c, net(c)) + "</td>").join("") + "</tr></tbody></table></div>" +
       (res && res.sales.indicated > 0 ? '<div class="office-now" data-adj-value>' + apprSalesWords(res) + "</div>" : "");
   }
@@ -7537,6 +7908,7 @@ premise: "Fee Simple / As Improved",
 
   function costOutHtml(res) {
     const c = res.cost, pc = v => C.fmtNum(Math.round(v * 10) / 10) + "%";
+    if (c.need) return '<div class="office-now" data-cost-need="' + c.need + '"><b>' + (c.need === "floor" ? "Type the floor area first" : "Type the price of the land first") + "</b><p>" + (c.need === "floor" ? "This way adds the cost of the house to the land, so it needs the size of the house." : "The homes nearby sold with their houses, so their price a square metre is too high for bare land. The house would be counted twice.") + "</p></div>";
     return apprLines([["Land", C.money(c.landValuePerSqm) + " times " + C.numFmt(res.subjectArea) + " sqm", C.money(c.landValue), "land"], ["Building it new", C.money(c.rcnPerSqm) + " times " + C.numFmt(c.bldgArea) + " sqm", C.money(c.rcn), "new"],
       ["Permits, plans and supervision", pc(c.softCostsPct != null ? c.softCostsPct : 10), C.money(c.softCosts || 0), "soft"], c.siteImprovements > 0 && ["Fence, gate and paving", "", C.money(c.siteImprovements), "site"], c.incentive > 0 && ["Builder’s profit", pc(c.incentivePct || 0), C.money(c.incentive), "profit"],
       c.insuranceUplift > 0 && ["Fees and clearing, for insurance", pc(c.insUpliftPct != null ? c.insUpliftPct : 10) + ", with no wear taken off", C.money(c.insuranceUplift), "insurance"], ["Less wear and age", pc(c.depP + c.depF + c.depE), "−" + C.money(c.depAmt), "wear"], ["Value", "", C.money(c.indicated), "value", true]]);
@@ -7545,13 +7917,19 @@ premise: "Fee Simple / As Improved",
     const i = res.income, pc = v => C.fmtNum(Math.round(v * 10) / 10) + "%";
     if (!i) return "<p>Type the rent and the yearly return.</p>";
     const d = i.dcf && i.dcf.indicated != null ? i.dcf : null;
-    return apprLines([["Rent in a year", "", C.money(i.gpi), "rent"], ["After empty months", pc(i.vacancyPct) + " off", C.money(i.egi), "after-empty"], ["After costs", "", C.money(i.noi), "after-costs"], ["Value", i.indicated != null ? "At a return of " + pc(i.capRate) + " a year" : "Type the yearly return", i.indicated != null ? C.money(i.indicated) : "", "value", true],
+    return apprLines([["Rent in a year", "", C.money(i.gpi), "rent"], ["After empty months", pc(C.num((a.income || {}).vacancyPct, 0)) + " off", C.money(i.egi), "after-empty"], ["After costs", pc(C.num((a.income || {}).opexPct, 0)) + " off", C.money(i.noi), "after-costs"], ["Value", i.indicated != null ? "At a return of " + pc(i.capRate) + " a year" : "Type the yearly return", i.indicated != null ? C.money(i.indicated) : "", "value", true],
       i.grmIndicated != null && ["By times the rent", C.numFmt(i.grm) + " times a year’s rent", C.money(i.grmIndicated), "grm"], d && ["Year by year", d.years + " years of rent, then a sale", C.money(d.indicated), "dcf"]]) + (!d && (a.income || {}).useDcf ? "<p>For year by year, type a discount rate and the rent.</p>" : "");
   }
 
-  function apprFVBlock(a, key, live) {
+  // The figure of one way and what to do with it, also while the numbers above it are being typed.
+  function apprFVWords(a, key, live) {
     const val = apprFV(a, key), at = apprFVAt(a, key);
-    return '<div class="office-now appr-fv" data-way-value="' + key + '"><b>' + (val != null ? "You use " + C.money(val) : live > 0 ? "It gives " + C.money(live) : "No figure yet") + '</b><p id="ap-fv-' + key + '-at">' + (key === "sales" && !(live > 0) && val == null ? "Type the lot size in step 2 to get the value." : at && val != null ? "Chosen " + esc(officeWhen(new Date(at).toISOString())) + (live > 0 && Math.round(live) !== Math.round(val) ? ". The sum now gives " + C.money(live) + "." : ".") : "Press Use it, or type your own figure.") + "</p>" +
+    return [val != null ? "You use " + C.money(val) : live > 0 ? "It gives " + C.money(live) : "No figure yet",
+      key === "sales" && !(live > 0) && val == null ? "Type the lot size in step 2 to get the value." : at && val != null ? "Chosen " + esc(officeWhen(new Date(at).toISOString())) + (live > 0 && Math.round(live) !== Math.round(val) ? ". The sum now gives " + C.money(live) + "." : ".") : live > 0 ? "Press Use it, or type your own figure." : "Fill in what is missing above, or type your own figure."];
+  }
+  function apprFVBlock(a, key, live) {
+    const val = apprFV(a, key), w = apprFVWords(a, key, live);
+    return '<div class="office-now appr-fv" data-way-value="' + key + '"><b>' + w[0] + '</b><p id="ap-fv-' + key + '-at">' + w[1] + "</p>" +
       '<div class="office-buttons"><button type="button" class="btn btn-ghost" id="ap-fv-' + key + '-btn">' + (val != null ? "Use the new sum" : "Use it") + '</button><input class="input input-num fv-input" inputmode="decimal" autocomplete="off" aria-label="Your own figure" id="ap-fv-' + key + '-input" value="' + (val != null ? C.fmtNum(val) : "") + '" placeholder="Your own figure"></div></div>';
   }
 
@@ -7572,7 +7950,7 @@ premise: "Fee Simple / As Improved",
       (res && res.income ? '<div id="api-out">' + incomeOutHtml(res, a) + "</div>" + apprFVBlock(a, "income", res.income.indicated) : "") : ""));
     const tx = C.phTaxes({ lotArea: raw.property.lotArea, sellingPrice: a.tax.sellingPrice, zonalPsm: a.tax.zonalPsm, smvPsm: a.tax.smvPsm, marketValue: res ? res.sales.indicated : 0 });
     return html + P.fold("Taxes if it is sold", tx.cgtBase == null ? '<p>Type the selling price or the BIR price in step 1 to see them.</p><div class="office-buttons"><button type="button" class="btn btn-ghost" data-atab-go="setup">Go to step 1</button></div>' :
-      "<p>The BIR uses the highest of the three: " + esc({ "BIR Zonal FMV": "the BIR price", "Gross Selling Price": "the selling price" }[tx.governing] || tx.governing) + ", " + C.money(tx.cgtBase) + ".</p>" + apprLines([["Capital gains tax", "6%", C.money(tx.cgt)], ["Documentary stamp tax", "1.5%", C.money(tx.dst)], ["Transfer tax", "0.5%. Some cities take 0.75%", C.money(tx.transferTax)], ["All of it", "", C.money(tx.total), "tax-total", true]]) +
+      "<p>The BIR uses the highest of the three: " + esc({ "BIR Zonal FMV": "the BIR price", "Gross Selling Price": "the selling price" }[tx.governing] || tx.governing) + ", " + C.money(tx.cgtBase) + ".</p>" + apprLines([["Capital gains tax", "6%", C.money(tx.cgt)], ["Documentary stamp tax", "1.5%", C.money(tx.dst)], ["Transfer tax", "0.5%. Some cities take 0.75%", C.money(tx.transferTax)], ["All of it", "", C.money(tx.total), "tax-total", true]]) + "<p>The seller usually pays the first two, unless buyer and seller agree otherwise.</p>" +
       (tx.zonalDeltaPct != null && Math.abs(tx.zonalDeltaPct) > 10 ? '<div class="office-now"><b>The value is ' + Math.abs(tx.zonalDeltaPct).toFixed(0) + "% " + (tx.zonalDeltaPct > 0 ? "above" : "below") + " the BIR price</b><p>Say why in your notes. The BIR may ask when it is more than 10% apart.</p></div>" : ""), false, "data-appr-tax");
   }
 
@@ -7581,7 +7959,7 @@ premise: "Fee Simple / As Improved",
     const live = { sales: res ? res.sales.indicated : 0, cost: res ? res.cost.indicated : 0, income: res && res.income ? res.income.indicated : 0 };
     const rows = ["sales", "cost", "income"].map(k => { const v = apprFV(a, k) != null ? apprFV(a, k) : live[k]; return [APPROACH_WORDS[k], w[k], v > 0 ? C.money(v) : "None", "way-" + k]; });
     const spread = a.finalMin > 0 && a.finalMax > a.finalMin ? (a.finalMax - a.finalMin) / ((a.finalMin + a.finalMax) / 2) : 0;
-    const base = a.finalValue != null ? a.finalValue : live.sales, col = C.collateralValue(base, (a.collateral || {}).haircutPct), sp = C.num((a.tax || {}).sellingPrice, 0), rec = state.current ? C.num(C.recommend(raw).maxPrice, 0) : 0;
+    const base = a.finalValue != null ? a.finalValue : live.sales, col = C.collateralValue(base, (a.collateral || {}).haircutPct), sp = C.num((a.tax || {}).sellingPrice, 0), rec = apprDeal(a) ? C.num(C.recommend(raw).maxPrice, 0) : 0;
     const loan = base > 0 ? apprLines([["Value", a.finalValue == null ? "From homes nearby, for now" : "", C.money(base)], ["What the bank cuts", "", C.numFmt(col.haircutPct, 0) + "%"], ["A bank may lend on", sp > 0 ? C.pct(col.mortgageValue / sp) + " of the selling price" : "", C.money(col.mortgageValue), "loan", true]]) : "<p>It shows once there is a value.</p>";
     return apprExamples(a) + apprLines(rows) +
       (a.finalConfirmed && a.finalValue != null ? '<div class="office-now" data-final-set><b>' + C.money(a.finalValue) + (a.finalMin > 0 && a.finalMax > 0 ? ", from " + C.money(a.finalMin) + " to " + C.money(a.finalMax) : "") + "</b><p>Chosen by " + esc(a.confirmedBy) + ", " + esc(officeWhen(new Date(a.confirmedAt).toISOString())) + '.</p><div class="office-buttons"><button type="button" class="btn btn-ghost" id="ap-unconfirm">Change it</button></div></div>' : "") +
@@ -7628,7 +8006,7 @@ premise: "Fee Simple / As Improved",
     return chartWrap(svg);
   }
   function chartCompPsm(res, raw) {
-    const items = [{ short: "Subject", label: "Subject", value: C.num(raw.property.marketValuePerSqm, res.sales.wAvgPsm), color: "#EA580C" }];
+    const items = [{ short: "Subject", label: "This property, on average", value: res.sales.wAvgPsm, color: "#EA580C" }];
     res.sales.adjusted.forEach((x, i) => {
       items.push({ short: "C" + (i + 1), label: x.address + " unadjusted", value: x.rawPsm, color: "#94A3B8" });
       items.push({ short: "C" + (i + 1) + "A", label: x.address + " adjusted", value: x.adjPsm, color: "#F97316" });
@@ -7666,9 +8044,9 @@ premise: "Fee Simple / As Improved",
     try { res = C.appraisalCompute(a, raw); } catch (e) { res = null; }
     const rec = C.recommend(raw);
     const prop = apprProperty(a);
-    const locTxt = (prop.address ? [prop.address, prop.province].filter(Boolean).join(", ") : [prop.barangay, prop.city, prop.province].filter(Boolean).join(", ")) || "—";
+    const locTxt = [prop.address, prop.barangay, prop.city, prop.province].filter((x, i, all) => x && !(i && String(all[0] || "").toLowerCase().indexOf(String(x).toLowerCase()) >= 0)).join(", ") || "—";
     const meta = [
-      ["Client / Subject", prop.name || "Untitled Property"], ["Appraisal", a.name && a.name.trim() ? a.name : "(not named)"], ["Property Location", locTxt],
+      ["Client / Subject", prop.name || a.name || "Not named"], ["Appraisal", a.name && a.name.trim() ? a.name : "(not named)"], ["Property Location", locTxt],
       ["Purpose of Valuation", a.purpose], ["Basis of Value", a.basisOfValue], ["Premise of Value", a.premise || "Fee Simple / As Improved"],
       ["Effective Date of Valuation", a.effectiveDate],
       ["Date of Inspection", (a.inspection && a.inspection.date) ? a.inspection.date + ((a.inspection.inspectedBy) ? " · by " + a.inspection.inspectedBy : "") : "Desk review — no site inspection recorded"],
@@ -7686,13 +8064,13 @@ premise: "Fee Simple / As Improved",
       "<h1 style='font-size:34px;margin:18px 0 6px'>BANK VALUATION REPORT</h1>" +
       "<div style='font-size:13px;color:#667;margin-bottom:36px'>Summary of Appraisal &amp; Final Value Opinion — BSP-aligned credit format</div>" +
       "<table style='max-width:640px;margin:0 auto 28px'>" +
-      r(["Subject Property", prop.name || "Untitled Property"]) +
-      r(["Location", locTxt]) +
+      r(["Subject Property", esc(prop.name || a.name || "Not named")]) +
+      r(["Location", esc(locTxt)]) +
       r(["Purpose", a.purpose || "—"]) +
       r(["Basis of Value", a.basisOfValue || "—"]) +
       r(["Effective Date", a.effectiveDate || "—"]) +
       r(["Final Value Opinion", (a.finalConfirmed && a.finalValue != null) ? C.money(a.finalValue) : "PENDING CONFIRMATION"]) +
-      r(["Appraiser of Record", a.cert.appraiserName || "_______________________"]) +
+      r(["Appraiser of Record", esc(a.cert.appraiserName) || "_______________________"]) +
       "</table>" +
       "<p style='font-size:10px;color:#98A5B8;max-width:560px;margin:0 auto'>This report follows the outline required for loan-security appraisals by Philippine banks under BSP credit guidelines and the PVS; the detailed narrative follows on subsequent pages.</p>" +
       "<div style='page-break-after:always'></div></div>" });
@@ -7702,7 +8080,7 @@ premise: "Fee Simple / As Improved",
       meta.splice(4, 0, ["PFRS 13 FV Hierarchy", a.fvLevel]);
     }
 
-    sections.push({ title: "1. Executive Summary", html: "<table>" + meta.map(r).join("") + "</table>" +
+    sections.push({ title: "1. Executive Summary", html: "<table>" + meta.map(m => r([m[0], esc(m[1])])).join("") + "</table>" +
       "<p style='margin-top:10px'><b>Final Value Opinion:</b> " + (a.finalConfirmed && a.finalValue != null ? C.money(a.finalValue) : "PENDING APPRAISER CONFIRMATION") +
       (a.finalMin != null && a.finalMax != null ? " (range " + C.money(a.finalMin) + " – " + C.money(a.finalMax) + ")" : "") + "</p>" +
       "<p style='font-size:10px;color:#98A5B8'>" + APPRAISAL_NOTICE + "</p>" });
@@ -7711,24 +8089,24 @@ premise: "Fee Simple / As Improved",
 
     sections.push({ title: "3. Subject Property Description", html:
       "<h3>Location</h3><table>" +
-      r(["Address", prop.address || "—"]) + r(["Region", prop.region || "—"]) + r(["Province", prop.province || "—"]) +
-      r(["City / Municipality", prop.city || "—"]) + r(["Barangay", prop.barangay || "—"]) +
-      r(["Coordinates (lat, lng)", (prop.lat && prop.lng) ? (prop.lat + ", " + prop.lng) : "—"]) + "</table>" +
+      r(["Address", esc(prop.address || "—")]) + r(["Region", esc(prop.region || "—")]) + r(["Province", esc(prop.province || "—")]) +
+      r(["City / Municipality", esc(prop.city || "—")]) + r(["Barangay", esc(prop.barangay || "—")]) +
+      r(["Coordinates (lat, lng)", (prop.lat && prop.lng) ? esc(prop.lat + ", " + prop.lng) : "—"]) + "</table>" +
       "<h3>Physical Characteristics</h3><table>" +
-      r(["Property Type", prop.propertyType || "—"]) + r(["Lot Area", C.numFmt(prop.lotArea) + " sqm"]) + r(["Frontage", prop.frontage ? prop.frontage + " m" : "—"]) +
+      r(["Property Type", esc(prop.propertyType || "—")]) + r([/condo/i.test(prop.propertyType || "") ? "Floor Area" : "Lot Area", C.numFmt(prop.lotArea) + " sqm"]) + r(["Frontage", prop.frontage ? prop.frontage + " m" : "—"]) +
       r(["Depth", prop.depth ? prop.depth + " m" : "—"]) +
-      r(["Zoning", prop.zoning || "—"]) + r(["Land Use", prop.landUse || "—"]) + r(["Road", prop.roadType + (prop.roadWidth ? " (" + prop.roadWidth + " m)" : "")]) +
-      r(["Flood Risk", prop.floodRisk || "—"]) + r(["Growth Rate", C.pct(prop.growthRate || 0)]) + "</table>" +
+      r(["Zoning", esc(prop.zoning || "—")]) + r(["Land Use", esc(prop.landUse || "—")]) + r(["Road", esc([prop.roadType, prop.roadWidth ? prop.roadWidth + " m wide" : ""].filter(Boolean).join(", ") || "—")]) +
+      r(["Flood Risk", esc(prop.floodRisk || "—")]) + (C.num(prop.growthRate, 0) > 0 ? r(["Growth Rate", C.pct(C.num(prop.growthRate, 0))]) : "") + "</table>" +
       ((prop.titleKind || prop.titleNo || prop.lotNo || prop.surveyNo || prop.registryDeeds) ?
         "<h3>Land Title &amp; Technical Description</h3><table>" +
-        r(["Title Type", prop.titleKind || "—"]) + r(["Title Number", prop.titleNo || "—"]) +
-        r(["Lot No.", prop.lotNo || "—"]) + r(["Survey No.", prop.surveyNo || "—"]) +
-        r(["Registry of Deeds", prop.registryDeeds || "—"]) +
+        r(["Title Type", esc(prop.titleKind || "—")]) + r(["Title Number", esc(prop.titleNo || "—")]) +
+        r(["Lot No.", esc(prop.lotNo || "—")]) + r(["Survey No.", esc(prop.surveyNo || "—")]) +
+        r(["Registry of Deeds", esc(prop.registryDeeds || "—")]) +
         r(["Plotted Land Area", prop.plotArea ? C.fmtNum(Math.round(prop.plotArea)) + " sqm" : "—"]) + "</table>" : "") });
 
-    sections.push({ title: "4. Market Analysis Narrative", html: "<p>" + C.appraisalNarrative(raw) + "</p>" });
+    sections.push({ title: "4. Market Analysis Narrative", html: "<p>" + esc(C.appraisalNarrative(raw, res)) + "</p>" });
 
-    sections.push({ title: "5. Highest & Best Use", html: "<p><b>" + rec.hbu.recommendation.label + "</b></p><ul>" + rec.hbu.recommendation.reasons.map(x => "<li>" + x + "</li>").join("") + "</ul>" });
+    sections.push({ title: "5. Highest & Best Use", html: !apprDeal(a) ? "<p>Not stated yet. The appraiser gives the highest and best use after checking the zone, the size and the use now" + (prop.zoning || prop.landUse ? " (zone: " + esc(prop.zoning || "not typed") + "; use now: " + esc(prop.landUse || "not typed") + ")" : "") + ".</p>" : "<p><b>" + rec.hbu.recommendation.label + "</b></p><ul>" + rec.hbu.recommendation.reasons.map(x => "<li>" + x + "</li>").join("") + "</ul>" });
 
     const comps = res ? res.sales.adjusted : [];
     const grid = comps.length
@@ -7736,7 +8114,7 @@ premise: "Fee Simple / As Improved",
         C.APPRAISAL_ELEMENTS.map(el => "<tr><td>" + el + "</td>" + comps.map(x => { const cell = x.cells.find(cc => cc.element === el); const v = cell ? cell.value : 0; return "<td>" + (v > 0 ? "+" : "") + v + "%</td>"; }).join("") + "</tr>").join("") +
         "<tr><td><b>Net Adjustment</b></td>" + comps.map(x => "<td><b>" + (x.totalPct > 0 ? "+" : "") + x.totalPct.toFixed(1) + "%</b></td>").join("") + "</tr>" +
         "<tr><td><b>Adjusted Price/sqm</b></td>" + comps.map(x => "<td>" + C.money(x.adjPsm) + "</td>").join("") + "</tr></table>"
-      : "<p><i>No comparables with a lot area entered yet — add them on the Comparables tab to complete the Sales Comparison Approach.</i></p>";
+      : "<p><i>No homes to compare with a price and a size yet. Add them in step 3 to complete the Sales Comparison Approach.</i></p>";
     const wAvgLine = comps.length
       ? "<p>Weighted average computed value: <b>" + C.money(res.sales.indicated) + "</b> (₱" + C.numFmt(res.sales.wAvgPsm) + "/sqm × " + C.numFmt(res.subjectArea) + " sqm).</p>"
       : "";
@@ -7751,12 +8129,12 @@ premise: "Fee Simple / As Improved",
       r(["Entrepreneurial Incentive", C.money(res.cost.incentive || 0) + " (" + C.pct((res.cost.incentivePct || 0) / 100) + ")"]) +
       (res.cost.insuranceUplift > 0 ? r(["Insurance Uplift (PF + debris)", C.money(res.cost.insuranceUplift)]) : "") +
       r(["Less: Total Depreciation on Improvements", "−" + C.money(res.cost.depAmt) + " (" + C.pct((res.cost.depP + res.cost.depF + res.cost.depE) / 100) + " of " + C.money(res.cost.depBase || res.cost.rcn) + ((a.cost.bldgAge > 0) ? "; EA/EL method: " + C.numFmt(a.cost.bldgAge) + "/" + C.numFmt(a.cost.econLife) + " yrs, " + esc(a.cost.condRating || "Average") : "") + ")"]) +
-      r(["Computed Value — Cost", C.money(res.cost.indicated)]) + r(["Final Value — Cost Approach", apprFVLabel(a, "cost", res.cost.indicated)]) + "</table>" + chartDep(res) : "<p>Cost approach could not be computed.</p>") +
+      r(["Computed Value — Cost", res.cost.need ? "Not computed: " + (res.cost.need === "floor" ? "no floor area" : "no price for bare land") : C.money(res.cost.indicated)]) + r(["Final Value — Cost Approach", apprFVLabel(a, "cost", res.cost.indicated)]) + "</table>" + chartDep(res) : "<p>Cost approach could not be computed.</p>") +
       "<h3>Income Capitalization Approach</h3>" + (res && res.income ? "<table>" + r(["Gross Potential Income", C.money(res.income.gpi)]) + r(["Effective Gross Income", C.money(res.income.egi)]) + r(["Net Operating Income", C.money(res.income.noi)]) + r(["Capitalization Rate", C.pct(res.income.capRate / 100) + " (" + esc((a.income && a.income.capRateNote) || "note not provided") + ")"]) + r(["Computed Value — Income", res.income.indicated != null ? C.money(res.income.indicated) : "—"]) + r(["Final Value — Income Capitalization Approach", apprFVLabel(a, "income", res.income.indicated)]) + "</table>" : "<p>Not applied — property not flagged as income-producing.</p>") });
 
     sections.push({ title: "7. Reconciliation & Final Value Opinion", html: "<table>" + r(["Sales Comparison", apprFVLabel(a, "sales", res ? res.sales.indicated : null)]) + r(["Cost Approach", apprFVLabel(a, "cost", res ? res.cost.indicated : null)]) + r(["Income Capitalization", res && res.income && res.income.indicated != null ? apprFVLabel(a, "income", res.income.indicated) : "n/a"]) + "</table>" +
       "<div class='fv-opinion'><div class='fv-opinion-label'>Final Value Opinion</div><div class='fv-opinion-value'>" + (a.finalConfirmed && a.finalValue != null ? C.money(a.finalValue) : "Pending Appraiser Confirmation") + "</div><div class='fv-opinion-sub'>Effective date of valuation: " + esc(a.effectiveDate || "\u2014") + " \u00b7 " + esc(a.purpose || "") + "</div></div>" +
-      "<p style='font-size:10px;color:#98A5B8'>Each approach above carries its own labeled, saved Final Value concluded on the Approaches tab; the Final Value Opinion is the appraiser's reconciliation of those three outputs.</p>" +
+      "<p style='font-size:10px;color:#98A5B8'>Each approach above carries its own labeled, saved Final Value concluded in step 5; the Final Value Opinion is the appraiser's reconciliation of those three outputs.</p>" +
       "<p><b>Reconciliation Notes:</b> " + esc(a.reconciliationNotes || "Not provided — appraiser to complete.") + "</p>" +
       (/financial reporting/i.test(a.purpose || "") && a.fvLevel ? "<h3>PFRS 13 Disclosure</h3><p style='font-size:11px'>Fair value concluded under PFRS 13 using the market and income approaches described above. The subject is classified within <b>Level " + esc(String(a.fvLevel).slice(-1)) + "</b> of the fair value hierarchy" + (a.fvLevel.indexOf("3") !== -1 ? " — significant unobservable inputs; disclose valuation technique, inputs, and transfers between levels in the notes." : " — observable or corroborable market inputs dominate; disclose valuation technique and key inputs.") + " Recurring measurement basis applies for investment property measured at fair value.</p>" : "") +
       "<p style='font-size:10px;color:#98A5B8'>AI-drafted reconciliation is advisory only and is not a substitute for the appraiser's professional judgment.</p>" });
@@ -7813,6 +8191,18 @@ premise: "Fee Simple / As Improved",
     toast("Calculations exported (CSV)");
   }
 
+  /* Puts a report on the page's print sheet and opens the print window. A phone builds the pages after
+   * print() has already come back, so the sheet is cleared a minute later, never while it is being read. */
+  let _printTimer = 0;
+  function printSheet(html) {
+    const root = $("#print-root");
+    root.innerHTML = html; root.style.display = "block";
+    clearTimeout(_printTimer);
+    const clear = () => { root.innerHTML = ""; root.style.display = "none"; };
+    window.addEventListener("afterprint", () => { clearTimeout(_printTimer); _printTimer = setTimeout(clear, 1000); }, { once: true });
+    _printTimer = setTimeout(clear, 60000);
+    window.print();
+  }
   function printReportPDF() {
     const root = $("#print-root");
     let html = "";
@@ -7822,12 +8212,22 @@ premise: "Fee Simple / As Improved",
       toast("Could not build the report: " + (e.message || e), "err");
       return;
     }
-    root.innerHTML = html;
-    window.print();
-    setTimeout(() => { root.innerHTML = ""; }, 2500);
-    toast("Print dialog opened — choose 'Save as PDF' as the destination");
+    printSheet(html);
+    toast("To keep a copy, choose Save as PDF in the print window");
   }
 
+  // A signed appraisal stays as it was signed: only moving, printing and downloading still work.
+  function apprLock() {
+    $$("#content .appr-body input, #content .appr-body select, #content .appr-body textarea").forEach(x => { x.disabled = true; });
+    $$("#content .appr-body button").forEach(b => { if (!b.matches("[data-atab-go], [data-adj-at], #ap-reopen, #ap-preview, #ap-xls-grid, #ap-xls-calc")) b.disabled = true; });
+    $("#ap-reopen").addEventListener("click", async () => {
+      const a = activeAppraisal();
+      if (!(await confirmModal({ title: "Open it again?", message: "It becomes a draft, and the appraiser has to sign it again.", confirmLabel: "Open it again" }))) return;
+      a.status = "Complete"; a.cert.date = "";
+      appraisalAudit("Opened again after signing. It needs a new signature");
+      save(); render(); toast("You can change it now");
+    });
+  }
   function bindAppraisal() {
     const goStep = s => { state.appraisalTab = s; save(); render(); window.scrollTo(0, 0); };
     $$("#content [data-atab]").forEach(b => b.addEventListener("click", () => goStep(b.getAttribute("data-atab"))));
@@ -7900,7 +8300,7 @@ premise: "Fee Simple / As Improved",
     const addComp = $("#ap-add-comp");
     if (addComp) addComp.addEventListener("click", () => {
       const ap = apprProperty(a);
-      a.comparables.push({ id: "c" + Date.now() + "-" + Math.floor(Math.random() * 1000), address: "", city: ap.city || "", saleDate: "", price: 0, lotArea: C.num(ap.lotArea, 0) || 200, floorArea: 0, propertyType: "Vacant Lot", transactionType: "Arm\u2019s-length Sale", source: "Broker", lat: "", lng: "", sample: false });
+      a.comparables.push({ id: "c" + Date.now() + "-" + Math.floor(Math.random() * 1000), address: "", city: ap.city || "", saleDate: "", price: 0, lotArea: C.num(ap.lotArea, 0) || 200, floorArea: 0, propertyType: ap.propertyType || "Vacant Lot", transactionType: "Arm\u2019s-length Sale", source: "Broker", lat: "", lng: "", sample: false });
       state.apprComp = a.comparables[a.comparables.length - 1].id;
       save(); render();
       const card = $$("#content [data-comp]").pop(); if (card) { card.scrollIntoView({ block: "start" }); if (!touchScreen()) card.querySelector("input").focus(); }
@@ -7975,6 +8375,7 @@ premise: "Fee Simple / As Improved",
         a.updatedAt = Date.now();
         save();
         if (k === "region" || k === "province") { _forceMapSearch = true; render(); }
+        else if (k === "propertyType") render();
         else if (k === "city" && inp.value) searchMapOnPicker("ap-map", inp.value);
         if (k === "lotArea") {
           const pe = _mapRegistry["ap-plot"];
@@ -8039,11 +8440,14 @@ premise: "Fee Simple / As Improved",
       a.cost.econLife = C.num(($("#apc-el") || {}).value) || 50;
       a.cost.condRating = (($("#apc-cond") || {}).value) || "Average";
       a.cost.depNote = ($("#apc-depNote") || {}).value || "";
-      a.income.gpi = C.num(($("#api-gpi") || {}).value);
-      a.income.vacancyPct = C.num(($("#api-vac") || {}).value);
-      a.income.opexPct = C.num(($("#api-opex") || {}).value);
-      a.income.capRate = C.num(($("#api-cap") || {}).value);
-      a.income.capRateNote = ($("#api-capNote") || {}).value || "";
+      // The rent's own fields are on the page only when it is rented out: never read them as empty while hidden.
+      if ($("#api-gpi")) {
+        a.income.gpi = C.num($("#api-gpi").value);
+        a.income.vacancyPct = C.num($("#api-vac").value);
+        a.income.opexPct = C.num($("#api-opex").value);
+        a.income.capRate = C.num($("#api-cap").value);
+        a.income.capRateNote = $("#api-capNote").value || "";
+      }
       a.updatedAt = Date.now();
       save();
       const res = appraisalRes();
@@ -8051,6 +8455,10 @@ premise: "Fee Simple / As Improved",
       if (oc && res) oc.innerHTML = costOutHtml(res);
       const oi = $("#api-out");
       if (oi && res) oi.innerHTML = incomeOutHtml(res, a);
+      if (res) [["cost", res.cost.indicated], ["income", (res.income || {}).indicated]].forEach(x => {
+        const box = $('#content [data-way-value="' + x[0] + '"]'); if (!box) return;
+        const w = apprFVWords(a, x[0], x[1]); box.querySelector("b").innerHTML = w[0]; box.querySelector("p").innerHTML = w[1];
+      });
     };
     ["apc-land", "apc-rcn", "apc-bldg", "apc-depP", "apc-depF", "apc-depE", "apc-depNote", "apc-soft", "apc-site", "apc-inc", "apc-age", "apc-el", "api-gpi", "api-vac", "api-opex", "api-cap", "api-capNote"].forEach(id => set(id, recalcApproaches));
     const depSug = $("#apc-depsuggest");
@@ -8121,7 +8529,7 @@ premise: "Fee Simple / As Improved",
       const lo = C.num(($("#ap-final-min") || {}).value);
       const hi = C.num(($("#ap-final-max") || {}).value);
       if (single > 0) { a.finalValue = single; a.finalMin = null; a.finalMax = null; }
-      else if (lo > 0 && hi > 0) { a.finalValue = Math.round((lo + hi) / 2); a.finalMin = lo; a.finalMax = hi; }
+      else if (lo > 0 && hi > 0) { a.finalValue = Math.round((lo + hi) / 2); a.finalMin = Math.min(lo, hi); a.finalMax = Math.max(lo, hi); }
       else { toast("Type the final value first", "err"); return; }
       a.finalConfirmed = true; a.confirmedBy = currentUser ? (currentUser.name || currentUser.email) : "appraiser"; a.confirmedAt = Date.now();
       if (a.status !== "Certified") a.status = "Complete";
@@ -8148,7 +8556,7 @@ premise: "Fee Simple / As Improved",
 
     // Report / certification
     const certEls = { name: "apc-name", prc: "apc-prc", ptr: "apc-ptr", date: "apc-date", valid: "apc-valid" };
-    Object.keys(certEls).forEach(k => set(certEls[k], e => { a.cert[k === "name" ? "appraiserName" : k === "prc" ? "prcNo" : k === "ptr" ? "ptrNo" : k === "valid" ? "prcValidity" : "date"] = e.target.value; a.updatedAt = Date.now(); }));
+    Object.keys(certEls).forEach(k => set(certEls[k], e => { a.cert[k === "name" ? "appraiserName" : k === "prc" ? "prcNo" : k === "ptr" ? "ptrNo" : k === "valid" ? "prcValidity" : "date"] = e.target.value; a.updatedAt = Date.now(); save(); }));
     const preview = $("#ap-preview");
     if (preview) preview.addEventListener("click", printReportPDF);
     const xlsGrid = $("#ap-xls-grid");
@@ -8170,6 +8578,7 @@ premise: "Fee Simple / As Improved",
       save(); render();
       toast("Marked as signed");
     });
+    if ($("#ap-reopen")) apprLock();
   }
 
   function updateAdjTotals() {
@@ -8190,7 +8599,7 @@ premise: "Fee Simple / As Improved",
   const PMS_NEW = {
     properties: ["property", "Property"], units: ["unit", "Unit"], owners: ["owner", "Owner"],
     tenants: ["tenant", "Tenant"], leases: ["lease", "Lease"], payments: ["payment", "Payment"],
-    maintenance: ["maintenance", "Work Order"], expenses: ["expense", "Expense"], documents: ["document", "Document"]
+    maintenance: ["maintenance", "Repair"], expenses: ["expense", "Expense"], documents: ["document", "Document"]
   };
   const PROPERTY_TYPES = ["Residential", "Commercial", "Land"];
   const PROPERTY_STATUSES = [
@@ -8331,8 +8740,12 @@ premise: "Fee Simple / As Improved",
     const work = pmsActiveMaintenance().filter(m => ids.has(m.property_id));
     const repairs = work.filter(m => m.status === "completed").reduce((s, m) => s + C.num(m.cost, 0), 0);
     const estimates = work.filter(m => m.status === "open" || m.status === "in progress").reduce((s, m) => s + C.num(m.cost, 0), 0);
-    return { collected: collected, expenses: expenses, repairs: repairs, estimates: estimates, spent: expenses + repairs, net: collected - expenses - repairs };
+    // Guests by the night: what the apps and guests paid out, less the cleaning and the manager's fee.
+    const g = bookings.moneyFor(pms().units.filter(u => ids.has(u.property_id)).map(u => u.id)), costs = g.clean + g.fee;
+    return { collected: collected + g.in, guests: g.in, guestCosts: costs, expenses: expenses, repairs: repairs, estimates: estimates, spent: expenses + repairs + costs, net: collected + g.in - expenses - repairs - costs };
   }
+  /* A unit is in use with a tenant's lease running, or with a guest staying tonight. */
+  function pmsUnitUsed(id) { return pmsUnitTenantCount(id) > 0 || !!(bookings.home(id) || {}).guest; }
   /* I11: unpaid rent by how long it has been overdue, from the same rent ledger the CSV uses. */
   function pmsAgeing(leases) {
     const b = [0, 0, 0, 0], today = pmsToday();
@@ -8346,7 +8759,7 @@ premise: "Fee Simple / As Improved",
   // Rent and charges received in the last 12 months (paid, by payment date), and the yield on the
   // property's price when one is recorded: received / price.
   function pmsYearFor(prop) {
-    const since = new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10);
+    const since = calendarDateKey(new Date(Date.now() - 365 * 86400000));
     const leaseProp = {};
     pms().leases.forEach(l => { leaseProp[l.id] = l.property_id; });
     const got = pmsActivePayments().filter(x => x.status === "paid" && (leaseProp[x.lease_id] || x.property_id) === prop.id && String(x.date || "").slice(0, 10) >= since)
@@ -8361,6 +8774,8 @@ premise: "Fee Simple / As Improved",
   function pmsDateObj(iso) { return iso ? new Date(iso + "T00:00:00") : null; }
   function pmsLeaseLedger(l) { return PL().ledger(l, pmsActivePayments(), pmsToday()); }
   function pmsLeaseArrears(l) { return pmsLeaseLedger(l).overdue; }
+  // Late rent and late charges together: the sum the Rent list, Today and the owner's page all show.
+  function pmsLateOwed(list) { const today = pmsToday(); return (list || []).reduce((s, l) => s + pmsLeaseArrears(l) + pmsChargesOwed(l).filter(c => c.due && c.due < today).reduce((a, c) => a + C.num(c.balance, 0), 0), 0); }
   function pmsArrearsFor(list) { return (list || []).reduce((s, l) => s + pmsLeaseArrears(l), 0); }
   // Running now: started, not ended, not terminated (an expiring lease still counts).
   function pmsLeaseLive(l) { return PL().coversDate(l, pmsToday()); }
@@ -8376,6 +8791,7 @@ premise: "Fee Simple / As Improved",
     if (ex && keys.indexOf(ex) < 0) keys.push(ex);
     return keys.map(k => [k, PL().monthLabel(k)]);
   }
+  function pmsDayWords(iso) { const d = /^\d{4}-\d{2}-\d{2}/.test(String(iso || "")) ? pmsDateObj(String(iso).slice(0, 10)) : null; return d && !isNaN(d) ? pmsDispDate(d) : "\u2014"; }
   function pmsDispDate(d) { return d.toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" }); }
   function pmsDueDay(lease) { return PL().dueDay(lease); }
   function pmsLeaseDueInfo(l) {
@@ -8471,10 +8887,10 @@ premise: "Fee Simple / As Improved",
     const others = [["property", "Property"], ["unit", "Unit"], ["owner", "Owner"], ["tenant", "Tenant"], ["lease", "Lease"], ["payment", "Payment"], ["maintenance", "Repair"], ["expense", "Expense"], ["document", "Paper"]].filter(x => !add || x[0] !== add[0]);
     let html = '<div class="office-clients office-money"><div class="hero"><div><h1>Property Management</h1><p class="pms-hero-sub">' + (userRole() === "broker" && pmsBooks ? "Your own rentals, owners and tenants. Only you can see them." : "Who pays rent, who lives where and what needs fixing.") + '</p></div><div class="actions">' +
       (can && any && add ? '<button class="btn btn-ghost" data-pms-new="' + add[0] + '">' + icon("plus", 15) + " " + add[1] + "</button>" : "") +
-      moreActions((can ? '<b class="office-menu-head">Add</b>' + others.map(x => '<button class="btn btn-ghost" data-pms-new="' + x[0] + '">' + icon("plus", 15) + " " + x[1] + "</button>").join("") : "") +
+      moreActions((can ? '<b class="office-menu-head">Add</b><button class="btn btn-ghost" data-pms-guide>' + icon("plus", 15) + " A rental, step by step</button>" + others.map(x => '<button class="btn btn-ghost" data-pms-new="' + x[0] + '">' + icon("plus", 15) + " " + x[1] + "</button>").join("") : "") +
         '<b class="office-menu-head">See all as a table</b>' + PMS_TABS.map(t => '<button class="btn btn-ghost" data-pmtab="' + t[0] + '">' + icon("layers", 15) + " " + t[1] + "</button>").join("")) + "</div></div>";
     html += pmsBookBar();
-    if (!any) return html + clientsPaint().empty("No rentals yet", can ? "Add the building or house first. Then its units, the tenant and the lease." : "There is nothing here yet.", can ? '<button type="button" class="btn btn-primary" data-pms-new="property">' + icon("plus", 15) + " Add a property</button>" : "") + "</div>";
+    if (!any) return html + clientsPaint().empty("No rentals yet", can ? "Five short steps: the owner, the building or house, the unit, the tenant, then the rent and the dates." : "There is nothing here yet.", can ? '<button type="button" class="btn btn-primary" data-pms-guide>' + icon("plus", 15) + ' Add a rental</button><button type="button" class="btn btn-ghost" data-pms-new="property">' + icon("plus", 15) + " Add a property only</button>" : "") + "</div>";
     html += '<div class="office-shows" role="group" aria-label="Parts of Rentals">' + PMS_PAGES.map(t => '<button type="button" class="office-show' + (tab === t[0] ? " active" : "") + '" data-pmtab="' + t[0] + '" aria-pressed="' + (tab === t[0]) + '">' + t[1] + (n[t[0]] ? " <span>" + n[t[0]] + "</span>" : "") + "</button>").join("") + "</div>";
     if (table) html += '<h2 class="office-table-title">' + esc(table[1]) + "</h2>";
     return html + renderPMSList() + "</div>";
@@ -8485,7 +8901,7 @@ premise: "Fee Simple / As Improved",
   function pmsPlace(x) { return [pmsPropertyTitle(x.property_id), x.unit_id ? pmsUnitName(x.unit_id) : ""].filter(v => v && v !== "—").join(", "); }
   // "3B" says little by itself; "Ground floor" does not need the word.
   function pmsDoor(u) { const n = String(u.unit_number || "").trim(); return !n ? "No number yet" : n.length < 5 ? "Unit " + n : n; }
-  function pmsShortDay(iso) { const d = pmsDateObj(String(iso || "").slice(0, 10)); return d && !isNaN(d) ? officeWhen(String(iso).slice(0, 10) + "T00:00:00").replace(/^Today,.*/, "today") : ""; }
+  function pmsShortDay(iso) { const d = pmsDateObj(String(iso || "").slice(0, 10)); return d && !isNaN(d) ? officeWhen(String(iso).slice(0, 10)).replace(/^Today$/, "today") : ""; }
   // Every unpaid month and charge of these leases, as rows of their own.
   function pmsOwedRows(leases) {
     const today = pmsToday(), out = [];
@@ -8510,8 +8926,8 @@ premise: "Fee Simple / As Improved",
   function pmsHomeRow(u) {
     const used = pmsUnitTenantCount(u.id), leases = pmsActiveLeases().filter(l => l.unit_id === u.id && (pmsLeaseLive(l) || pmsLeaseArrears(l) > 0)), late = leases.reduce((t, l) => t + pmsOwedRows([l]).filter(p => p.status === "overdue").reduce((s, p) => s + C.num(p.amount, 0), 0), 0);
     const end = leases.filter(l => pmsAutoStatus(l) === "expiring").map(l => Math.max(0, officeDaysTo(l.end)))[0], ad = pmsUnitListing(u), names = pmsUnitTenants(u.id).join(", ");
-    const r = { id: u.id, used: used, cap: pmsUnitCapacity(u), fixing: u.status === "maintenance", listing: ad ? (ad.isPublished === false ? "draft" : "live") : "", adId: ad ? ad.id : "", canList: listingCanManage(), late: late > 0 ? C.money(late) : "", days: end == null ? null : end, leases: leases };
-    return Object.assign(r, { title: pmsDoor(u), side: C.num(u.rent_amount, 0) > 0 ? C.money(u.rent_amount) : "", sub: names || "No tenant", flag: RECORDS.homeFlag(r) });
+    const night = used ? null : bookings.home(u.id), r = { id: u.id, night: night, used: used, cap: pmsUnitCapacity(u), fixing: u.status === "maintenance", listing: ad ? (ad.isPublished === false ? "draft" : "live") : "", adId: ad ? ad.id : "", canList: listingCanManage(), late: late > 0 ? C.money(late) : "", days: end == null ? null : end, leases: leases };
+    return Object.assign(r, { title: pmsDoor(u), side: night && night.price ? C.money(night.price) + " a night" : C.num(u.rent_amount, 0) > 0 ? C.money(u.rent_amount) : "", sub: names || (night ? night.guest ? "Guest until " + night.until : night.closed ? "Closed until " + night.until : "By the night, empty tonight" : "No tenant"), flag: RECORDS.homeFlag(r) });
   }
   function pmsSplitHTML(tab) {
     const R = recordsPaint(), P = clientsPaint(), q = String(state.pmsQuery || "").toLowerCase().trim(), hit = (...w) => !q || w.join(" ").toLowerCase().indexOf(q) >= 0, pick = state.pmsPick || {};
@@ -8542,7 +8958,7 @@ premise: "Fee Simple / As Improved",
   function pmsBack(words) { return '<button type="button" class="btn btn-ghost office-back" data-pms-back>' + icon("back", 16) + " " + words + "</button>"; }
   function pmsEditBtn(kind, id, words) { return pmsCan("manage") ? '<button type="button" class="btn btn-ghost" data-pms-edit="' + esc(kind + ":" + id) + '">' + icon("edit", 15) + " " + words + "</button>" : ""; }
   function pmsArchiveBtn(kind, id, words) { return pmsCan("manage") ? '<button type="button" class="btn btn-ghost" data-pms-archive="' + esc(kind + ":" + id) + '">' + icon("archive", 15) + " " + words + "</button>" : ""; }
-  function pmsCall(phone) { const d = phone ? phNormalizeMobile(phone) : ""; return d ? '<a href="tel:' + esc(d.replace(/[^\d+]/g, "")) + '">' + esc(d) + "</a>" : ""; }
+  function pmsCall(phone) { const d = phone ? phNormalizeMobile(phone) : ""; return d ? '<a href="tel:' + esc(d.replace(/[^\d+]/g, "")) + '">' + esc(phSay(d)) + "</a>" : ""; }
   function pmsBills(rows, can) {
     return '<ul class="office-bills">' + rows.map(p => '<li><div><b>' + esc(pmsPaymentFor(p) || "Rent") + "</b><span" + (p.status === "overdue" ? ' class="late"' : "") + ">" + esc(p.status === "overdue" ? pmsOverdueText(p.date).replace(/^./, c => c.toUpperCase()) : "Due " + pmsShortDay(p.date)) + "</span></div><b>" + C.money(p.amount) + "</b>" +
       (can ? '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-pms-markpaid="' + esc(p.lease_id) + "|" + esc(p.month || "") + "|" + esc(String(p.amount || 0)) + "|" + esc(p.charge_id || "") + '" aria-label="' + esc((pmsPaymentFor(p) || "Rent") + " is paid") + '">' + icon("check", 15) + " It is paid</button></div>" : "") + "</li>").join("") + "</ul>";
@@ -8557,8 +8973,8 @@ premise: "Fee Simple / As Improved",
     const P = clientsPaint(), R = recordsPaint(), can = pmsCan("manage"), row = pmsRentRow(l), next = RECORDS.rentNext(row), t = pmsTenantOf(l), first = row.owed[0], paid = pmsActivePayments().filter(p => p.lease_id === l.id && p.status !== "submitted").sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))), sent = pmsActivePayments().filter(p => p.lease_id === l.id && p.status === "submitted");
     const act = next.act === "confirm" ? 'data-pms-confirm="' + esc(row.sentId) + '"' : next.act === "paid" && first ? 'data-pms-markpaid="' + esc(l.id) + "|" + esc(first.month || "") + "|" + esc(String(first.amount || 0)) + "|" + esc(first.charge_id || "") + '"' : "", lateFees = can ? PL().lateFeesDue(l, pmsActivePayments(), pmsToday()).length : 0;
     let html = pmsBack("Back to rent") + '<div class="office-item-head"><div><h2>' + esc(row.name) + "</h2><p>" + esc(row.sub) + "</p></div></div>" +
-      R.next(next, can && act ? '<button type="button" class="btn btn-primary" ' + act + ">" + esc(next.label) + "</button>" + (next.act === "confirm" ? '<button type="button" class="btn btn-ghost" data-pms-reject="' + esc(row.sentId) + '">It did not come in</button>' + pmsProofCell(sent[0] || {}).replace(/^<span.*/, "") : first ? pmsReminderLinks(first) + pmsEmailButton(first) : "") : "");
-    if (row.owed.length > 1 || (row.sent && row.owed.length)) html += "<h3>What is owed</h3>" + pmsBills(row.owed, can) + (can && row.sent ? '<p class="office-hint">Remind ' + esc(row.name) + '</p><div class="office-buttons">' + pmsReminderLinks(first) + pmsEmailButton(first) + "</div>" : "");
+      R.next(next, can && act ? '<button type="button" class="btn btn-primary" ' + act + ">" + esc(next.label) + "</button>" + (next.act === "confirm" ? '<button type="button" class="btn btn-ghost" data-pms-reject="' + esc(row.sentId) + '">It did not come in</button>' + pmsProofCell(sent[0] || {}).replace(/^<span.*/, "") : first ? pmsReminderLinks(first, pmsReminderAllText(l, row.owed)) + pmsEmailButton(first) : "") : "");
+    if (row.owed.length > 1 || (row.sent && row.owed.length)) html += "<h3>What is owed</h3>" + pmsBills(row.owed, can) + (can && row.sent ? '<p class="office-hint">Remind ' + esc(row.name) + '</p><div class="office-buttons">' + pmsReminderLinks(first, pmsReminderAllText(l, row.owed)) + pmsEmailButton(first) + "</div>" : "");
     if (lateFees) html += '<p class="office-hint" data-pms-late-badge>' + (lateFees === 1 ? "Late fee to add" : lateFees + " late fees to add") + '. <button type="button" class="office-chip" data-pms-charges="' + esc(l.id) + '">Open the charges</button></p>';
     html += pmsFold("rent-paid", "Paid so far (" + paid.length + ")", pmsPaidList(paid, can), row.owed.length < 2);
     html += pmsFold("rent-lease", "The lease and the tenant", pmsLeaseFacts(l, t) + '<div class="office-buttons">' + pmsLeaseButtons(l) + (l.unit_id ? '<button type="button" class="btn btn-ghost" data-pms-row="homes" data-id="' + esc(l.unit_id) + '">' + icon("home", 15) + " Open the unit</button>" : "") + "</div>", true);
@@ -8578,9 +8994,9 @@ premise: "Fee Simple / As Improved",
     const u = pms().units.find(x => x.id === id); if (!u) return "";
     const P = clientsPaint(), R = recordsPaint(), can = pmsCan("manage"), row = pmsHomeRow(u), next = RECORDS.homeNext(row), live = row.leases, eid = esc(u.id), old = pmsActiveLeases().filter(l => l.unit_id === u.id && live.indexOf(l) < 0), first = live[0];
     const owing = live.find(l => pmsOwedRows([l]).some(p => p.status === "overdue")), ending = live.find(l => pmsAutoStatus(l) === "expiring");
-    const act = { rent: owing ? 'data-pms-row="rent" data-id="' + esc(owing.id) + '"' : "", renew: ending ? 'data-pms-edit="lease:' + esc(ending.id) + '"' : "", unit: 'data-pms-edit="unit:' + eid + '"', listing: 'data-pms-unit-listing="' + esc(row.adId) + '"', lease: 'data-pms-new="lease"', list: 'data-pms-list-unit="' + eid + '"' }[next.act];
+    const act = { rent: owing ? 'data-pms-row="rent" data-id="' + esc(owing.id) + '"' : "", renew: ending ? 'data-pms-edit="lease:' + esc(ending.id) + '"' : "", unit: 'data-pms-edit="unit:' + eid + '"', listing: 'data-pms-unit-listing="' + esc(row.adId) + '"', lease: 'data-pms-new="lease"', list: 'data-pms-list-unit="' + eid + '"', nights: 'data-office-open="bookings|cal"' }[next.act];
     let html = pmsBack("Back to units") + '<div class="office-item-head"><div><h2>' + esc(row.title) + "</h2><p>" + esc(pmsPropertyTitle(u.property_id)) + "</p></div></div>" +
-      '<div class="office-tags"><span>' + (row.used ? row.cap > 1 ? row.used + " of " + row.cap + " places taken" : "Rented" : row.fixing ? "Being fixed" : "Empty") + "</span>" + (C.num(u.rent_amount, 0) > 0 ? "<span>" + C.money(u.rent_amount) + " a month</span>" : "") + "</div>" + R.next(next, can && act ? '<button type="button" class="btn btn-primary" ' + act + ">" + esc(next.label) + "</button>" : "");
+      '<div class="office-tags"><span>' + (row.used ? row.cap > 1 ? row.used + " of " + row.cap + " places taken" : "Rented" : row.night ? row.night.guest ? "Guest until " + row.night.until : "Empty tonight" : row.fixing ? "Being fixed" : "Empty") + "</span>" + (C.num(u.rent_amount, 0) > 0 ? "<span>" + C.money(u.rent_amount) + " a month</span>" : "") + "</div>" + R.next(next, can && act ? '<button type="button" class="btn btn-primary" ' + act + ">" + esc(next.label) + "</button>" : "");
     live.forEach((l, i) => { const t = pmsTenantOf(l); html += pmsFold("home-tenant-" + i, t.name || "Tenant", pmsLeaseFacts(l, t) + '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-pms-row="rent" data-id="' + esc(l.id) + '">' + icon("dollar", 15) + " See the rent</button>" + pmsLeaseButtons(l) + pmsArchiveBtn("lease", l.id, "Archive the lease") + "</div>", i === 0); });
     html += pmsFold("home-unit", "The unit", P.facts([["Bedrooms", C.num(u.bedrooms, 0) > 0 ? esc(u.bedrooms) : ""], ["Bathrooms", C.num(u.bathrooms, 0) > 0 ? esc(u.bathrooms) : ""], ["Size", C.num(u.size, 0) > 0 ? C.numFmt(u.size) + " sqm" : ""], ["Tenants it can take", row.cap > 1 ? String(row.cap) : ""]]) + '<div class="office-buttons">' + (row.adId ? '<button type="button" class="btn btn-ghost" data-pms-unit-listing="' + esc(row.adId) + '">' + icon("home", 15) + (row.listing === "draft" ? " Listing (draft)" : " Its listing") + "</button>" : "") +
       (can && row.used < row.cap && next.act !== "lease" ? '<button type="button" class="btn btn-ghost" data-pms-new="lease">' + icon("plus", 15) + " Add a lease</button>" : "") + pmsEditBtn("unit", u.id, "Change the unit") + pmsArchiveBtn("unit", u.id, "Archive the unit") + "</div>", !row.used);
@@ -8612,6 +9028,90 @@ premise: "Fee Simple / As Improved",
       clientsPaint().facts([["Asked by", m.source === "tenant" ? esc(t.name || "The tenant") : ""], ["Tenant's phone", pmsCall(t.phone)], ["Kind", esc(m.category || "")], ["How urgent", pc ? esc(pc[1]) : ""], ["Who fixes it", esc(m.vendor || "")], ["Quote", C.num(m.quote, 0) > 0 ? C.money(m.quote) : ""], ["Cost", C.num(m.cost, 0) > 0 ? C.money(m.cost) : ""], ["Reported", esc(pmsShortDay(m.date))], ["Finished", esc(pmsShortDay(m.completedAt))], ["Repeats", C.num(m.repeatMonths, 0) > 0 ? (m.repeatMonths === 1 ? "Every month" : m.repeatMonths === 12 ? "Every year" : "Every " + m.repeatMonths + " months") : ""], ["Notes for the office", esc(m.notes || "")]]) +
       '<div class="office-buttons">' + pmsEditBtn("maintenance", m.id, "Change") + (m.unit_id ? '<button type="button" class="btn btn-ghost" data-pms-row="homes" data-id="' + esc(m.unit_id) + '">' + icon("home", 15) + " Open the unit</button>" : "") + pmsArchiveBtn("maintenance", m.id, "Archive") + "</div>";
   }
+  /* Bookings by the night: js/office_bookings_page.js draws the page and answers for the other pages. */
+  const bookings = window.ESREALTY_BOOKINGS_PAGE({
+    sb: () => SB, real: recordsReal, me: () => currentUser, state: () => state, save: save, render: () => render(), inUse: pageInUse,
+    base: () => String(window.ESREALTY_API_BASE || "").replace(/\/functions\/v1\/listing-api\/api$/, ""),
+    book: () => pmsBooks || !recordsReal() ? pmsViewBook || pmsMyBook() : pmsMyBook(), can: () => pmsCan("manage"), today: pmsToday,
+    units: pmsActiveUnits, leases: pmsActiveLeases, door: pmsDoor, home: pmsPropertyTitle, tenant: l => pmsTenantName(l.tenant_id),
+    ownerOf: pid => { const p = pms().properties.find(x => x.id === pid); return (p && pms().owners.find(o => o.id === p.owner_id)) || null; },
+    esc: esc, icon: icon, money: n => C.money(n), number: n => C.fmtNum(n), call: pmsCall, clients: clientsPaint, records: recordsPaint, charts: () => window.ESREALTY_CHARTS.painter({ esc: esc, icon: icon }),
+    fold: pmsFold, more: moreActions, bookBar: pmsBookBar, toast: toast, wrong: fieldInErr, confirm: confirmModal, friendly: friendlyErr, pick: splitPick, swap: splitRedraw,
+    csv: (name, rows) => {
+      const q = v => { const t = String(v == null ? "" : v); return '"' + (/^[=+\-@\t\r]/.test(t) && isNaN(t) ? "'" : "") + t.replace(/"/g, '""') + '"'; }, a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob(["\uFEFF" + rows.map(r => r.map(q).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" })); a.download = name;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+  });
+  /* The Agent websites page, and what People, Listings and Today say about them (js/office_sites.js). */
+  const SITES = window.ESREALTY_SITES;
+  const sites = SITES.page({
+    call: (fn, args) => agentCall(fn, args), me: () => currentUser, may: () => navAllowed("sites"), office: () => roleIs("super-admin"), state: () => state, save: save, render: o => render(o), busy: () => recordsReal() && records.busy,
+    flowOn: () => flow.on(), esc: esc, icon: icon, clients: clientsPaint, records: recordsPaint, number: n => C.fmtNum(Number(n) || 0), day: pmsShortDay, role: roleLabel, notReady: notReady, toast: toast, confirm: confirmModal, friendly: friendlyErr, pick: splitPick, swap: splitRedraw,
+    pageUrl: slug => window.SEA_AGENT_PAGE ? window.SEA_AGENT_PAGE.pageUrl(slug) : "", listingsAgain: () => recordsReal() ? loadCloudListings() : null,
+    copy: (text, said) => { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(said)).catch(() => toast(esc(text), "info")); else toast(esc(text), "info"); }
+  });
+  /* The Market page: links, pictures and words for everything we offer, chats, and what each post brought
+     (js/office_market.js, migration 0034). */
+  const MARKET = window.ESREALTY_MARKET;
+  function copyWords(text, said) {
+    const byHand = () => { const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); toast(esc(said)); } catch (e) { toast("Hold the words on the page to copy them.", "err"); } ta.remove(); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(esc(said))).catch(byHand); else byHand();
+  }
+  let marketDemo = null;
+  function officeMarketDemo() { return marketDemo = marketDemo || MARKET.demo({ me: flowMe, listings: () => state.listings || [], add: l => { state.leads = [l].concat(state.leads || []); save(); } }); }
+  // A setting only the office reads: never public. The demo account keeps nothing.
+  async function saveOfficeSetting(key, value) { if (currentUser.demo) return; const r = await SB.from("site_settings").upsert({ key: key, value: value, is_public: false }, { onConflict: "key" }); if (r.error) throw r.error; }
+  function personName(id) { const p = (remoteProfiles || []).concat(flow.team(), flow.brokers()).find(x => String(x.id) === String(id)); return p ? p.full_name || p.name || "" : ""; }
+  /* The company's Facebook Page (supabase/functions/fb-page): put a post on it, or answer a chat. */
+  async function pageCall(what, args, picture) {
+    if (!SB || !currentUser || !currentUser.id || currentUser.demo) return officeMarketDemo()["page_" + what](args);
+    const s = await SB.auth.getSession(), token = s.data && s.data.session ? s.data.session.access_token : "", body = Object.assign({}, args);
+    if (picture) body.picture = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result).split(",")[1]); f.onerror = no; f.readAsDataURL(picture); });
+    const r = await fetch(String(window.ESREALTY_API_BASE || "").replace(/\/listing-api\/api$/, "/fb-page/") + what, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify(body) });
+    const out = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(out.error || (r.status === 404 ? "The Facebook connection is not switched on yet." : "Facebook did not answer. Try again in a minute."));
+    return out;
+  }
+  const market = MARKET.page({
+    call: (fn, args) => !SB || !currentUser || !currentUser.id || currentUser.demo ? Promise.resolve(officeMarketDemo()[fn](args || {})) : SB.rpc(fn, args || {}).then(r => { if (r.error) throw r.error; return r.data; }),
+    real: () => !!(SB && currentUser && currentUser.id && !currentUser.demo), me: flowMe, office: () => roleIs("super-admin"), may: () => officeStaff() && listingCanManage(), state: () => state, save: save, render: o => render(o), swap: splitRedraw, pick: splitPick,
+    esc: esc, icon: icon, clients: clientsPaint, records: recordsPaint, rowsShown: () => rowsShown, toast: toast, confirm: confirmModal, friendly: friendlyErr, notReady: notReady, copy: copyWords, print: printSheet,
+    listings: () => state.listings || [], mine: () => (state.listings || []).filter(l => listingCanEdit(l)), canEdit: listingCanEdit, sites: () => sites.live(), role: roleLabel, name: personName, reportOpen: () => !!(window.ESREALTY_STOREFRONT && window.ESREALTY_STOREFRONT.reportOpen()),
+    money: n => C.money(n), price: listingPriceWords, pays: l => (l.financing || []).map(x => (LISTING_FINANCING.find(z => z[0] === x) || [x, x])[1]), problem: listingShareProblem, legal: listingDisclosure, licenceNote: listingLicenceNote,
+    legalOffice: () => listingDisclosure({}).split(". ")[0].replace(/^Listed by /, "") + ".", person: l => { const c = officeContact(), who = l && listingAdPeople(l); return { phone: c.phone, name: (who && who.brokerName) || "SEA ESTATES" }; },
+    monthly: price => { const X = window.ESREALTY_SF_EXTRAS, pag = X.LENDERS[0], lender = price * (1 - pag.downPct / 100) <= pag.maxLoan ? pag : X.LENDERS[1], r = X.payment(price, lender.downPct, lender.rate, lender.years, lender.id); return { m: C.money(Math.round(r.monthly / 100) * 100), l: lender.label, d: lender.downPct, y: lender.years }; },
+    when: officeWhen, day: pmsShortDay, today: () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10), oldChannel: adPlace, cameWords: () => MARKET.CAME,
+    adsListHTML: () => adsListHTML(), sourcesHTML: () => leadSourcesHTML(), adsMore: () => '<div class="office-buttons">' + moreActions('<button type="button" class="btn btn-ghost" data-ad-sync>' + icon("refresh", 15) + " Get the numbers from the ad websites</button>") + "</div>",
+    savePost: rec => { state.ads = [rec].concat((state.ads || []).filter(a => a.id !== rec.id)); save(); return persistAdToCloud(rec); }, postsAgain: () => recordsReal() ? Promise.all([loadCloudAds(), market.load().catch(() => 0)]) : Promise.resolve(), leadsAgain: () => recordsReal() ? loadMyRecords(["leads"]) : Promise.resolve(),
+    go: then => goMarket(then), facebookPost: (id, blob, at) => pageCall("post", { id, at }, blob), pageCall: pageCall, webhook: () => String(window.ESREALTY_API_BASE || "").replace(/\/listing-api\/api$/, "/fb-leads"),
+    setting: (key, value) => saveOfficeSetting(key, value), lead: id => (state.leads || []).find(l => l.id === id), canLead: l => leadCanEdit(l), quiet: l => !!flow.quiet(l)
+  });
+  /* Who has a customer, the Brokers page of the office and the My team page of a broker (js/office_flow.js, migration 0033). */
+  const FLOW = window.ESREALTY_FLOW;
+  // The demo account has no id: there it is one of the people of the demo.
+  function flowMe() { return currentUser && { id: currentUser.id || (currentUser.demo && { "super-admin": "demo-owner", broker: "demo-approved-2", agent: "demo-approved-1" }[userRole()]) || "", name: currentUser.name, role: userRole() }; }
+  const flow = FLOW.page({
+    call: (fn, args) => agentCall(fn, args), me: flowMe, state: () => state, save: save, render: o => render(o), busy: () => recordsReal() && records.busy,
+    esc: esc, icon: icon, clients: clientsPaint, records: recordsPaint, number: n => C.fmtNum(Number(n) || 0), money: n => C.money(n), day: pmsShortDay, phone: phSay, notReady: notReady, toast: toast, confirm: confirmModal, friendly: friendlyErr, fieldError: fieldInErr, pick: splitPick,
+    leads: () => navAllowed("leads") ? leadScope() : [], listings: () => state.listings || [], tel: leadTel, about: l => l.listingTitle || l.propertyInterest || l.serviceRequested || "", putLead: putLead,
+    // Sent back: the office's now, so it leaves the list of the person who had it.
+    dropLead: (id, row) => { if (currentUser.demo && row) { putLead(row); return; } state.leads = (state.leads || []).filter(l => l.id !== id); delete cloudSeen.crm_leads[id]; if (state.leadDetail === id) state.leadDetail = null; },
+    redraw: () => { save(); render({ keepScroll: true }); },
+    listingsAgain: leadsToo => { return recordsReal() ? loadMyRecords(leadsToo ? ["listings", "leads"] : ["listings"]) : null; },
+    teamAgain: leadsToo => recordsReal() ? loadMyRecords(leadsToo ? ["team", "leads", "listings", "sites"] : ["team", "sites"]) : null,
+    seeLeads: name => officeGo("leads", () => { state.leadFilters = { agent: name }; state.leadShow = "open"; state.leadView = "list"; }),
+    joinUrl: code => location.origin + "/?join=" + encodeURIComponent(code || ""),
+    setting: (key, value) => saveOfficeSetting(key, value),
+    copy: (text, said) => { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(said)).catch(() => toast(esc(text), "info")); else toast(esc(text), "info"); },
+    /* What one broker (with the team) or one agent sold in the last days, and the viewings held. */
+    results: (id, days) => {
+      const from = calendarDateKey(new Date(Date.now() - days * 86400000)), office = roleIs("super-admin"), name = (office ? flow.brokers() : flow.team()).filter(x => x.id === id).map(x => x.name)[0] || "";
+      const theirs = closedTransactions().filter(t => COMX().closedOn(t) >= from && (office ? t.brokerId === id || (!t.brokerId && t.agentName === name) : t.createdBy === id || t.agentName === name));
+      const held = leadCalendarEvents().filter(ev => ev.type === "showing" && ["done", "completed"].indexOf(ev.status) >= 0 && ev.date >= from && (state.leads || []).some(l => l.id === ev.leadId && (office ? l.brokerId === id : l.assignedToId === id)));
+      return { sales: theirs.length, worth: theirs.reduce((n, t) => n + C.num(t.price, 0), 0), fee: office ? theirs.reduce((n, t) => n + (commissionFor(t).gross || 0), 0) : 0, views: held.length };
+    }
+  });
   function pmsRedraw() { scopedRender("#pms-list", renderPMSListInner()); splitDrawn("#pms-list", "pms-" + state.pmsTab); }
 
   // Super-admins: which book is on screen. Broker books are view only.
@@ -8718,7 +9218,7 @@ premise: "Fee Simple / As Improved",
     const pf = state.pmsPropertyFilter || "";
     let list = pmsActiveUnits();
     // Occupied comes from the leases running today; vacant/maintenance from the unit.
-    const unitNow = u => pmsUnitTenantCount(u.id) > 0 ? "occupied" : (u.status === "maintenance" ? "maintenance" : "vacant");
+    const unitNow = u => pmsUnitUsed(u.id) ? "occupied" : (u.status === "maintenance" ? "maintenance" : "vacant");
     if (sf) list = list.filter(u => unitNow(u) === sf);
     if (pf) list = list.filter(u => u.property_id === pf);
     if (q) list = list.filter(u => (u.unit_number + " " + pmsUnitTenants(u.id).join(" ") + " " + pmsPropertyTitle(u.property_id)).toLowerCase().indexOf(q) !== -1);
@@ -8800,11 +9300,11 @@ premise: "Fee Simple / As Improved",
     if (q) list = list.filter(t => (t.name + " " + t.email + " " + t.phone + " " + t.employment).toLowerCase().indexOf(q) !== -1);
     if (!list.length) return pmsEmpty("No tenants match", "Adjust your search or add a new tenant.");
     const canManage = pmsCan("manage");
-    let h = '<div class="table-wrap"><table class="data"><tr><th>Tenant</th><th>Contact</th><th>Employment</th><th class="num">Active Leases</th><th class="num">Outstanding</th>' + (canManage ? "<th>Actions</th>" : "") + '</tr>';
+    let h = '<div class="table-wrap"><table class="data"><tr><th>Tenant</th><th>Contact</th><th>Employment</th><th class="num">Leases now</th><th class="num">Still owed</th>' + (canManage ? "<th>Actions</th>" : "") + '</tr>';
     list.forEach(t => {
       const leases = pmsActiveLeases().filter(l => l.tenant_id === t.id);
       const active = leases.filter(l => pmsLeaseLive(l));
-      const out = pmsArrearsFor(leases);
+      const out = pmsLateOwed(leases);
       const accountStatus = t.accountStatus || (t.authUserId ? "pending" : "");
       h += '<tr><td><b>' + esc(t.name || "—") + '</b>' + (accountStatus ? '<div class="mt-8"><span class="badge ' + (accountStatus === "approved" ? "green" : accountStatus === "rejected" ? "red" : "gold") + '">User: ' + esc(accountStatus) + '</span></div>' : "") + '</td>' +
         '<td>' + (t.email ? '<div>' + esc(t.email) + '</div>' : "") + (t.phone ? '<div class="dim tiny">' + esc(t.phone) + '</div>' : "") + '</td>' +
@@ -8932,7 +9432,7 @@ premise: "Fee Simple / As Improved",
   }
   function pmsPaymentActions(p) {
     if (p.synthetic) {
-      return '<button class="btn btn-primary btn-sm" data-pms-markpaid="' + esc(p.lease_id) + '|' + esc(p.month || "") + '|' + esc(String(p.amount || 0)) + '|' + esc(p.charge_id || "") + '">' + icon("check", 13) + ' Mark paid</button>' + pmsReminderLinks(p) + pmsEmailButton(p);
+      return '<button class="btn btn-ghost btn-sm" data-pms-markpaid="' + esc(p.lease_id) + '|' + esc(p.month || "") + '|' + esc(String(p.amount || 0)) + '|' + esc(p.charge_id || "") + '">' + icon("check", 13) + ' Mark paid</button>' + pmsReminderLinks(p) + pmsEmailButton(p);
     }
     if (p.status === "submitted") {
       return '<button class="btn btn-primary btn-sm" data-pms-confirm="' + esc(p.id) + '">' + icon("check", 13) + ' Confirm</button>' +
@@ -8958,7 +9458,7 @@ premise: "Fee Simple / As Improved",
     if (q) list = list.filter(m => (m.title + " " + m.vendor + " " + m.category + " " + pmsPropertyTitle(m.property_id) + " " + pmsUnitName(m.unit_id)).toLowerCase().indexOf(q) !== -1);
     if (!list.length) return pmsEmpty("No work orders match", "Adjust your filters or create a work order.");
     const canManage = pmsCan("manage");
-    let h = '<div class="table-wrap"><table class="data"><tr><th>Date</th><th>Work Order</th><th>Property / Unit</th><th>Priority</th><th>Status</th><th class="num">Cost</th>' + (canManage ? "<th>Actions</th>" : "") + '</tr>';
+    let h = '<div class="table-wrap"><table class="data"><tr><th>Date</th><th>Repair</th><th>Property / Unit</th><th>Priority</th><th>Status</th><th class="num">Cost</th>' + (canManage ? "<th>Actions</th>" : "") + '</tr>';
     list.forEach(m => {
       const sc = MAINT_STATUSES.find(x => x.value === m.status);
       const pc = MAINT_PRIORITIES.find(x => x[0] === m.priority);
@@ -9030,15 +9530,15 @@ premise: "Fee Simple / As Improved",
   function pmsReports() {
     const props = pmsActiveProperties(), units = pmsActiveUnits(), leases = pmsActiveLeases(),
       payments = pmsActivePayments();
-    const occupied = units.filter(u => pmsUnitTenantCount(u.id) > 0).length, arrears = pmsArrearsFor(leases), late = pmsRentRows().filter(r => r.late).length;
-    const money = pmsMoneyFor(props.map(p => p.id)), R = recordsPaint(), none = '<span class="dim">none</span>';
+    const arrears = pmsArrearsFor(leases), none = '<span class="dim">none</span>';
     const table = (cls, heads, rows) => '<div class="table-wrap"><table class="data' + cls + '"><tr>' + heads.map((h, i) => "<th" + (i ? ' class="num"' : "") + ">" + h + "</th>").join("") + "</tr>" + rows.map(r => "<tr>" + r.map((c, i) => "<td" + (i ? ' class="num"' : "") + ">" + c + "</td>").join("") + "</tr>").join("") + "</table></div>";
-    let html = R.figures([["Units with a tenant", occupied + " of " + units.length, units.length > occupied ? RECORDS.plural(units.length - occupied, "empty unit") : units.length ? "All full" : ""],
-      ["Late rent", C.money(arrears), late ? "From " + RECORDS.plural(late, "tenant") : "Nobody is late", arrears > 0], ["Rent received", C.money(pmsPaySum(payments, ["paid"])), "Since the start"], ["Spent", C.money(money.spent), "Expenses and finished repairs"]]);
+    const B = boardPaint(), d = Object.assign(boardData(), { at: "rentals" });
+    if (!units.length && !payments.length) return clientsPaint().empty("Nothing to add up yet", "Add a unit and its tenant, and the rent shows here.", "");
+    let html = '<div class="bd-filters">' + B.spans(d.span) + '<button type="button" class="btn btn-ghost" data-board-print="Rentals">' + icon("print", 15) + ' Print the charts</button></div><div class="bd-cards mb-24" data-sheet="rentals">' + B.cards(d, ["units", "rent", "left", "ages"]) + "</div>";
     // I11: how late the unpaid rent is, and what each property earned on its price in the last year.
-    html += '<section class="card card-pad mb-24"><h2>Each property</h2>' + table("", ["Property", "Units with a tenant", "Rent a month", "Received", "Late", "Spent", "Left after costs"], props.map(p => {
+    html += '<section class="card card-pad mb-24"><h2>Each property</h2>' + table("", ["Property", "Units in use", "Rent a month", "Received", "Late", "Spent", "Left after costs"], props.map(p => {
       const u = units.filter(x => x.property_id === p.id), mine = leases.filter(l => l.property_id === p.id), m = pmsMoneyFor([p.id]), late1 = pmsArrearsFor(mine);
-      return [esc(p.title), u.length ? u.filter(x => pmsUnitTenantCount(x.id) > 0).length + " of " + u.length : none, C.money(mine.filter(l => pmsLeaseLive(l) && l.rent_type !== "lease").reduce((t, l) => t + C.num(l.rent, 0), 0)), C.money(m.collected), late1 > 0 ? '<span class="neg">' + C.money(late1) + "</span>" : none, C.money(m.spent), "<b>" + C.money(m.net) + "</b>"];
+      return [esc(p.title), u.length ? u.filter(x => pmsUnitUsed(x.id)).length + " of " + u.length : none, C.money(mine.filter(l => pmsLeaseLive(l) && l.rent_type !== "lease").reduce((t, l) => t + C.num(l.rent, 0), 0)), C.money(m.collected), late1 > 0 ? '<span class="neg">' + C.money(late1) + "</span>" : none, C.money(m.spent), "<b>" + C.money(m.net) + "</b>"];
     })) + '<h3>Print a report</h3><div class="office-buttons">' + props.map(p => '<button type="button" class="btn btn-ghost" data-pms-printrep="property:' + esc(p.id) + '">' + icon("print", 15) + " " + esc(p.title || "No name yet") + "</button>").join("") + "</div></section>";
     const cell = v => v > 0 ? C.money(v) : none, ageAll = pmsAgeing(leases);
     html += '<section class="card card-pad mb-24 pms-ageing"><h2>How late the rent is</h2>' + (arrears > 0 ? table("", ["Property", "Up to 30 days", "31 to 60 days", "61 to 90 days", "More than 90 days"], props.map(p => [esc(p.title)].concat(pmsAgeing(leases.filter(x => x.property_id === p.id)).map((v, i) => v > 0 && i >= 2 ? '<span class="neg">' + C.money(v) + "</span>" : cell(v)))).concat(props.length > 1 ? [["<b>All</b>"].concat(ageAll.map(v => v > 0 ? "<b>" + C.money(v) + "</b>" : none))] : [])) : "<p>Nobody is late.</p>") + "</section>";
@@ -9056,10 +9556,10 @@ premise: "Fee Simple / As Improved",
     const escCsv = v => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
     let rows;
     if (kind === "occupancy") {
-      rows = [["Property", "Units", "Occupied", "Vacant", "Occupancy %"]];
+      rows = [["Property", "Units", "Rented", "Empty", "Rented out %"]];
       pmsActiveProperties().forEach(p => {
         const u = pmsActiveUnits().filter(x => x.property_id === p.id);
-        const oc = u.filter(x => pmsUnitTenantCount(x.id) > 0).length;
+        const oc = u.filter(x => pmsUnitUsed(x.id)).length;
         rows.push([p.title, u.length, oc, u.length - oc, u.length ? Math.round(oc / u.length * 100) : 0]);
       });
     } else if (kind === "rentroll") {
@@ -9085,12 +9585,12 @@ premise: "Fee Simple / As Improved",
         rows.push([String(p.date || "").slice(0, 10), pmsPaymentFor(p), pmsPropertyTitle(p.property_id), pmsUnitName(p.unit_id), pmsTenantName(p.tenant_id), C.num(p.amount, 0), w, w > 0 ? (p.form2307 ? "Yes" : "No") : "", p.method || "", sc ? sc.label : (p.status || ""), p.notes || "", p.receipt_no || "", p.reference || ""]);
       });
     } else {
-      rows = [["Property", "Monthly Rent", "Collected", "Arrears", "Expenses", "Finished repairs", "Net"]];
+      rows = [["Property", "Monthly Rent", "Collected", "Of that, from guests by the night", "Late rent", "Expenses", "Finished repairs", "Cleaning and fee for guests", "Left"]];
       pmsActiveProperties().forEach(p => {
         const monthly = pmsActiveLeases().filter(l => l.property_id === p.id && pmsLeaseLive(l) && l.rent_type !== "lease").reduce((s, l) => s + C.num(l.rent, 0), 0);
         const m = pmsMoneyFor([p.id]);
         const arr = pmsArrearsFor(pmsActiveLeases().filter(x => x.property_id === p.id));
-        rows.push([p.title, monthly, m.collected, arr, m.expenses, m.repairs, m.net]);
+        rows.push([p.title, monthly, m.collected, m.guests, arr, m.expenses, m.repairs, m.guestCosts, m.net]);
       });
     }
     // The byte-order mark makes Excel read "Las Piñas" and "₱" correctly.
@@ -9276,11 +9776,11 @@ premise: "Fee Simple / As Improved",
     const now = leases.filter(l => { const s = pmsAutoStatus(l); return (s !== "expired" && s !== "terminated") || pmsOwedBills(l).length; }), past = leases.filter(l => now.indexOf(l) < 0);
     const dates = l => [pmsShortDay(l.start), pmsShortDay(l.end)].filter(Boolean).join(" to ");
     return '<div class="office-clients office-narrow office-home">' + homePaint().tenant({
-      contact: officeContact(), payments: pmsPaymentRows(payments),
+      guide: howtoCard(), contact: officeContact(), payments: pmsPaymentRows(payments),
       leases: now.map((l, i) => {
         const sent = payments.filter(p => p.lease_id === l.id && p.status === "submitted").reduce((t, p) => t + C.num(p.amount, 0), 0);
         const home = pms().properties.find(p => p.id === l.property_id) || {}, landlord = pms().owners.find(o => o.id === home.owner_id) || pms().owners.find(o => o.id === l.owner_id);
-        return { id: l.id, place: pmsPlace(l), words: pmsRentSays(l), sent: sent ? C.money(sent) : "", send: !!self, main: i === 0,
+        return { id: l.id, place: pmsPlace(l), words: pmsRentSays(l), sent: sent ? C.money(sent) : "", send: !!self, main: i === 0, pay: String(l.pay_how || "").trim(),
           bills: pmsOwedBills(l).map(b => ({ name: b.name, due: b.day ? pmsShortDay(b.day) : "", amount: C.money(b.amount) })),
           facts: clientsPaint().facts([["Rent", C.money(l.rent) + (l.rent_type === "lease" ? " for the whole lease" : " a month, due on day " + PL().dueDay(l))], ["Your lease", esc(dates(l))], ["Landlord", landlord ? esc(landlord.name) : ""]]) };
       }),
@@ -9302,18 +9802,23 @@ premise: "Fee Simple / As Improved",
     const homes = pmsActiveProperties().filter(p => ids.indexOf(p.owner_id) !== -1), propIds = homes.map(p => p.id), ofMine = x => propIds.indexOf(x.property_id) !== -1;
     const units = pmsActiveUnits().filter(ofMine), leases = pmsActiveLeases().filter(ofMine), repairs = pmsActiveMaintenance().filter(ofMine), spent = pmsActiveExpenses().filter(ofMine);
     const payments = pmsActivePayments().filter(p => { const l = pms().leases.find(x => x.id === p.lease_id); return propIds.indexOf(l ? l.property_id : p.property_id) !== -1; });
-    const money = pmsMoneyFor(propIds), due = pmsArrearsFor(leases), behind = leases.filter(l => pmsLeaseArrears(l) > 0).length, used = units.filter(u => pmsUnitTenantCount(u.id) > 0).length;
-    const month = pmsPaySum(payments.filter(p => String(p.date || "").slice(0, 7) === pmsToday().slice(0, 7)), ["paid"]), open = m => HOME.repairOpen(m.status), bank = mine.find(o => o.bank), acct = String((bank || {}).account_number || "");
-    const tenants = leases.filter(l => pmsLeaseLive(l) || pmsLeaseArrears(l) > 0 || pmsAutoStatus(l) === "upcoming").sort((a, b) => pmsLeaseArrears(b) - pmsLeaseArrears(a));
-    return '<div class="office-clients office-narrow office-home">' + homePaint().owner({
+    const money = pmsMoneyFor(propIds), due = pmsLateOwed(leases), behind = leases.filter(l => pmsLateOwed([l]) > 0).length, stays = bookings.guestsOf(units.map(u => u.id));
+    // A unit for guests by the night is never "empty": it has free nights.
+    const byNight = u => !pmsUnitTenantCount(u.id) && !!bookings.home(u.id), nights = units.filter(byNight), lets = units.filter(u => !byNight(u)), inUse = list => list.filter(u => pmsUnitUsed(u.id)).length;
+    const homeSays = list => { const l = list.filter(u => !byNight(u)), n = list.filter(byNight), busy = inUse(n);
+      return [l.length || !n.length ? inUse(l) + " of " + RECORDS.plural(l.length, "unit") + " rented out" : "", n.length ? RECORDS.plural(n.length, "unit") + " by the night" + (busy ? ", " + busy + " with a guest tonight" : "") : ""].filter(Boolean).join(". "); };
+    const month = bookings.moneyFor(units.map(u => u.id)).rows.filter(x => x.on.slice(0, 7) === pmsToday().slice(0, 7)).reduce((t, x) => t + x.m.payout, 0) + pmsPaySum(payments.filter(p => String(p.date || "").slice(0, 7) === pmsToday().slice(0, 7)), ["paid"]), open = m => HOME.repairOpen(m.status), bank = mine.find(o => o.bank), acct = String((bank || {}).account_number || "");
+    const tenants = leases.filter(l => pmsLeaseLive(l) || pmsLeaseArrears(l) > 0 || pmsAutoStatus(l) === "upcoming").sort((a, b) => pmsLateOwed([b]) - pmsLateOwed([a]));
+    return '<div class="office-clients office-narrow office-home">' + homePaint().owner({ guide: howtoCard(),
       folds: leadFolds, contact: officeContact(), paidTo: bank ? bank.bank + (acct ? ", account ending in " + acct.slice(-4) : "") : "",
-      words: HOME.ownerWords({ month: month > 0 ? C.money(month) : "", late: behind, empty: units.length - used, repairs: repairs.filter(open).length }),
-      figures: recordsPaint().figures([["Came in this month", C.money(month), C.money(money.collected) + " in all"], ["Late", C.money(due), behind ? RECORDS.plural(behind, "tenant") : "Nobody is late", due > 0], ["Rented out", used + " of " + units.length, RECORDS.plural(units.length, "unit")], ["Left after spending", C.money(money.net), C.money(money.spent) + " spent in all", money.net < 0]]),
+      words: HOME.ownerWords({ month: month > 0 ? C.money(month) : "", late: behind, empty: lets.length - inUse(lets), repairs: repairs.filter(open).length }),
+      figures: recordsPaint().figures([["Came in this month", C.money(month), C.money(money.collected) + " in all"], ["Late", C.money(due), behind ? RECORDS.plural(behind, "tenant") : "Nobody is late", due > 0], lets.length || !nights.length ? ["Rented out", inUse(lets) + " of " + lets.length, nights.length ? RECORDS.plural(nights.length, "more unit") + " by the night" : RECORDS.plural(units.length, "unit")] : ["Guests tonight", inUse(nights) + " of " + nights.length, RECORDS.plural(nights.length, "unit") + " by the night"], ["Left after spending", C.money(money.net), C.money(money.spent) + " spent in all", money.net < 0]]),
+      guests: bookings.ownerRows(stays),
       tenants: tenants.map(l => { const w = pmsRentSays(l); return { title: pmsTenantName(l.tenant_id), side: C.money(l.rent) + (l.rent_type === "lease" ? " in all" : " a month"), sub: [pmsPlace(l), "until " + pmsShortDay(l.end)].join(", "), flag: w.late ? w.title.replace(/^You (still )?owe/, "Owes") + (w.text && !/ended/.test(w.text) ? ", " + w.text.replace(/^The oldest was/, "oldest").replace(/^It was /, "").replace(/\.$/, "") : "") : w.title.replace(/^Your lease starts/, "Moves in").replace(/^Your rent is paid/, "Paid up"), late: !!w.late }; }),
       payments: pmsPaymentRows(payments, true),
       repairs: pmsLastFirst(repairs).sort((a, b) => open(b) - open(a)).map(m => ({ open_now: open(m), title: m.title || "Repair", side: C.num(m.cost, 0) > 0 ? C.money(m.cost) : "", sub: [pmsPlace(m), pmsShortDay(m.date), m.vendor].filter(Boolean).join(", "), flag: m.status === "open" ? "Not started" : HOME.repairWords(m.status) })),
       spent: pmsLastFirst(spent).map(e => ({ title: e.description || e.category || "Expense", side: C.money(C.num(e.amount, 0)), sub: [e.description ? e.category : "", pmsPlace(e), pmsShortDay(e.date)].filter(Boolean).join(", ") })),
-      homes: homes.map(p => { const u = units.filter(x => x.property_id === p.id); return { title: p.title || "No name yet", side: C.money(pmsMoneyFor([p.id]).net) + " left", sub: [[p.barangay, p.city, p.province].filter(Boolean).join(", ") || p.address, u.filter(x => pmsUnitTenantCount(x.id) > 0).length + " of " + RECORDS.plural(u.length, "unit") + " rented out"].filter(Boolean).join(". ") }; }),
+      homes: homes.map(p => { const u = units.filter(x => x.property_id === p.id); return { title: p.title || "No name yet", side: C.money(pmsMoneyFor([p.id]).net) + " left", sub: [[p.barangay, p.city, p.province].filter(Boolean).join(", ") || p.address, homeSays(u)].filter(Boolean).join(". ") }; }),
       papers: pmsLastFirst(pmsActiveDocuments().filter(ofMine)).map(d => ({ title: d.name || "Paper", side: pmsShortDay(d.date), sub: [d.category, pmsPlace(d), d.notes].filter(Boolean).join(", ") }))
     }) + "</div>";
   }
@@ -9345,6 +9850,75 @@ premise: "Fee Simple / As Improved",
   }
   function closePmsModal() { const m = $("#pms-modal"); if (m) m.remove(); }
 
+  /* Add a rental, step by step. The same forms as always, opened one after the other with the
+   * last answer already picked, so nobody has to know that the owner comes before the property
+   * and the unit before the lease. Each form saves the way it always did. */
+  let pmsGuide = null;
+  const PMS_GUIDE = { owner: ["owners", "Owner"], property: ["properties", "Property"], unit: ["units", "Unit"], tenant: ["tenants", "Tenant"], lease: ["leases", "Lease"] };
+  function pmsGuideStart() {
+    if (!pmsCan("manage")) { toast("You don't have permission to manage records", "err"); return; }
+    const props = pmsActiveProperties(), owners = pmsActiveOwners(), tenants = pmsActiveTenants();
+    if (!props.length && !owners.length && !tenants.length) { pmsGuide = { steps: ["owner", "property", "unit", "tenant", "lease"], at: 0, ids: {} }; pmsGuideOpen(); return; }
+    const body = '<p class="office-guide-say col-full">Pick what is already in your records. You type in the rest on the next screens.</p>' +
+      pmsField("The building or house", pmsSel("pms-guide-prop", [["", "A new one"]].concat(props.map(p => [p.id, p.title])), ""), "", true) +
+      '<div class="field col-full" id="pms-guide-owner-wrap"><label for="pms-guide-owner">Who owns it</label>' + pmsSel("pms-guide-owner", [["", "A new owner"]].concat(owners.map(o => [o.id, o.name])), "") + "</div>" +
+      '<div class="field col-full hidden" id="pms-guide-unit-wrap"><label for="pms-guide-unit">The unit to rent out</label><select class="input" id="pms-guide-unit"></select></div>' +
+      pmsField("Who rents it", pmsSel("pms-guide-tenant", [["", "A new tenant"]].concat(tenants.map(t => [t.id, t.name])), ""), "", true);
+    pmsModal("Add a rental", body, "guide");
+    const m = $("#pms-modal"), sv = m.querySelector("[data-pms-save]");
+    sv.textContent = "Start";
+    const prop = m.querySelector("#pms-guide-prop"), fill = () => {
+      const id = prop.value, free = pmsActiveUnits().filter(u => u.property_id === id && pmsUnitTenantCount(u.id) < pmsUnitCapacity(u));
+      m.querySelector("#pms-guide-owner-wrap").classList.toggle("hidden", !!id);
+      m.querySelector("#pms-guide-unit-wrap").classList.toggle("hidden", !id);
+      m.querySelector("#pms-guide-unit").innerHTML = '<option value="">A new unit</option>' + free.map(u => '<option value="' + esc(u.id) + '">' + esc(pmsUnitName(u.id)) + " (empty)</option>").join("");
+    };
+    prop.addEventListener("change", fill); fill();
+  }
+  function pmsGuideBegin() {
+    const v = id => ($("#" + id) || {}).value || "", prop = v("pms-guide-prop"), home = pms().properties.find(p => p.id === prop);
+    const ids = { property: prop, owner: home ? home.owner_id || "" : v("pms-guide-owner"), unit: prop ? v("pms-guide-unit") : "", tenant: v("pms-guide-tenant") };
+    const steps = ["owner", "property", "unit", "tenant"].filter(k => !ids[k] && !(k === "owner" && prop)).concat("lease");
+    pmsGuide = { steps: steps, at: 0, ids: ids };
+    pmsGuideOpen();
+  }
+  function pmsGuideOpen() {
+    const g = pmsGuide, kind = g && g.steps[g.at];
+    if (!kind) { pmsGuide = null; return; }
+    openPmsEditor(kind);
+    const m = $("#pms-modal");
+    if (!m || !m.querySelector('[data-pms-save="' + kind + '"]')) { pmsGuide = null; return; }
+    m.setAttribute("data-guide", kind);
+    const set = (sel, id) => { const el = m.querySelector(sel); if (el && id && Array.from(el.options).some(o => o.value === id && !o.disabled)) { el.value = id; el.dispatchEvent(new Event("change", { bubbles: true })); } };
+    if (kind === "property") set("#pms-prop-owner", g.ids.owner);
+    if (kind === "unit") set("#pms-unit-prop", g.ids.property);
+    if (kind === "tenant") set("#pms-ten-owner", g.ids.owner);
+    if (kind === "lease") { set("#pms-lease-unit", g.ids.unit); set("#pms-lease-tenant", g.ids.tenant); }
+    const last = g.at === g.steps.length - 1, head = m.querySelector(".modal-head h3");
+    head.textContent = "Add a rental, step " + (g.at + 1) + " of " + g.steps.length;
+    m.querySelector(".modal-body").insertAdjacentHTML("afterbegin", '<ol class="office-steps office-guide-steps col-full" aria-label="Steps">' + g.steps.map((k, i) =>
+      '<li class="' + (i < g.at ? "is-done" : i === g.at ? "is-now" : "") + '"' + (i === g.at ? ' aria-current="step"' : "") + "><i>" + (i < g.at ? icon("check", 14) : i + 1) + "</i>" + PMS_GUIDE[k][1] + "</li>").join("") + "</ol>");
+    if (!last) m.querySelector("[data-pms-save]").innerHTML = icon("check", 15) + " Save and go on";
+    m.querySelector("[data-pms-cancel]:not(.icon-btn)").textContent = g.at ? "Stop here" : "Cancel";
+  }
+  /* Runs after a form's own save. The form closes only when it saved, so a form still open means a mistake to fix. */
+  function pmsGuideSaved(kind, store, had) {
+    const g = pmsGuide;
+    if (!g || g.steps[g.at] !== kind || $("#pms-modal") || store.length <= had) return;
+    g.ids[kind] = store[0].id;
+    g.at++;
+    if (g.at >= g.steps.length) {
+      pmsGuide = null; state.pmsTab = "rent"; save(); render();
+      toast("The rental is set up. Its rent shows here each month.");
+      return;
+    }
+    // A new login's password may be on screen: the next form waits until it is closed.
+    let tries = 0;
+    const busy = () => Array.from(document.querySelectorAll(".modal-overlay")).some(x => x.getClientRects().length);
+    const go = () => { if (busy() && tries++ < 600) return setTimeout(go, 300); if (pmsGuide === g) pmsGuideOpen(); };
+    go();
+  }
+
   function pmsPrintModal(title, body) {
     closePmsModal();
     const ov = document.createElement("div");
@@ -9367,17 +9941,17 @@ premise: "Fee Simple / As Improved",
     const pays = pmsActivePayments().filter(x => x.lease_id === l.id).slice().sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
     const payRows = pays.map(pay => {
       const sc = PAYMENT_STATUSES.find(x => x.value === pay.status);
-      return '<tr><td class="num">' + esc(String(pay.date || "—").slice(0, 10)) + '</td><td>' + esc(pmsPaymentFor(pay) || "—") + '</td><td class="num">' + C.money(pay.amount) + '</td><td>' + esc(pay.method || "—") + '</td><td>' + pmsStatusBadge(sc, sc ? sc.label : (pay.status || "—")) + '</td><td>' + esc(pay.notes || "—") + '</td></tr>';
+      return '<tr><td class="num">' + esc(pmsDayWords(pay.date)) + '</td><td>' + esc(pmsPaymentFor(pay) || "—") + '</td><td class="num">' + C.money(pay.amount) + '</td><td>' + esc(pay.method || "—") + '</td><td>' + pmsStatusBadge(sc, sc ? sc.label : (pay.status || "—")) + '</td><td>' + esc(pay.notes || "—") + '</td></tr>';
     }).join("");
     const body = '<div class="print-root" id="pms-print-root">' +
-      '<div class="print-brand"><h1>Tenant Payable Statement</h1><div class="dim tiny">Generated ' + esc(pmsDispDate(new Date())) + '</div></div>' +
+      '<div class="print-brand"><h1>Rent statement</h1><div class="dim tiny">Generated ' + esc(pmsDispDate(new Date())) + '</div></div>' +
       '<div class="print-meta">' +
       '<div><b>Tenant:</b> ' + esc(pmsTenantName(l.tenant_id)) + '</div>' +
       '<div><b>Property / Unit:</b> ' + esc(pmsPropertyTitle(l.property_id)) + ' · ' + esc(pmsUnitName(l.unit_id)) + '</div>' +
-      '<div><b>Term:</b> ' + esc(String(l.start || "").slice(0, 10)) + ' → ' + esc(String(l.end || "").slice(0, 10)) + '</div>' +
+      '<div><b>Lease:</b> ' + esc([l.start, l.end].map(x => { const d = pmsDateObj(String(x || "").slice(0, 10)); return d && !isNaN(d) ? pmsDispDate(d) : ""; }).filter(Boolean).join(" to ")) + '</div>' +
       '<div><b>Rent:</b> ' + (l.rent_type === "lease" ? "lease · total " + C.money(l.rent) : C.money(l.rent) + " / month") + ' · due on day ' + pmsDueDay(l) + '</div>' +
       '</div>' +
-      '<h3>Payment Schedule</h3>' +
+      '<h3>What is due, and when</h3>' +
       '<table class="print-sched"><tr><th>Period</th><th>Due Date</th><th class="num">Amount</th><th>Status</th></tr>' + rows + '</table>' +
       (function () {
         const cs = pmsLeaseCharges(l);
@@ -9386,7 +9960,7 @@ premise: "Fee Simple / As Improved",
         return '<h3>Charges</h3><table class="print-sched"><tr><th>Charge</th><th>Due Date</th><th class="num">Amount</th><th class="num">Paid</th><th>Status</th></tr>' +
           cs.map(c => '<tr><td>' + esc(c.label) + '</td><td class="num">' + esc(c.due ? pmsDispDate(pmsDateObj(c.due)) : "\u2014") + '</td><td class="num">' + C.money(c.amount) + '</td><td class="num">' + C.money(c.paid) + '</td><td>' + sname[c.status] + '</td></tr>').join("") + '</table>';
       })() +
-      '<h3>Payments Recorded</h3>' +
+      '<h3>What was paid</h3>' +
       '<table class="print-pays"><tr><th>Date</th><th>Period</th><th class="num">Amount</th><th>Method</th><th>Status</th><th>Notes</th></tr>' + (payRows || '<tr><td colspan="6">No payments recorded</td></tr>') + '</table>' +
       // Owed to date and the rest of the term are separate: an up-to-date
       // tenant used to see the whole remaining term as their "balance".
@@ -9395,7 +9969,7 @@ premise: "Fee Simple / As Improved",
       (p.credit > 0 ? '<p class="dim tiny">Advance credit not yet applied: ' + C.money(p.credit) + '</p>' : "") +
       '<div class="print-foot"><span>Prepared by SEA ESTATES · Property Management System</span></div>' +
       '</div>';
-    pmsPrintModal("Tenant Payable — " + pmsTenantName(l.tenant_id), body);
+    pmsPrintModal("Rent statement, " + pmsTenantName(l.tenant_id), body);
   }
 
   /* Utilities and other charges on a lease: water, electricity, dues... Each
@@ -9412,7 +9986,7 @@ premise: "Fee Simple / As Improved",
       '<div class="pms-chg-row"><div class="row spread" style="gap:8px;flex-wrap:wrap;align-items:flex-start"><b>' + esc(c.label) + '</b>' + pmsStatusBadge({ color: scol[c.status] }, sname[c.status]) + '</div>' +
         '<div class="dim tiny">' + C.money(c.amount) + (c.paid > 0 && c.balance > 0 ? ' \u00B7 ' + C.money(c.balance) + ' left' : "") + (c.due ? ' \u00B7 due ' + esc(pmsDispDate(pmsDateObj(c.due))) : "") + (c.note ? ' \u00B7 ' + esc(c.note) : "") + '</div>' +
         '<div class="row mt-8" style="gap:6px;flex-wrap:wrap">' +
-        (c.balance > 0 ? '<button type="button" class="btn btn-primary btn-sm" data-pms-markpaid="' + esc(l.id) + '|' + esc(c.period || "") + '|' + esc(String(c.balance)) + '|' + esc(c.id) + '">' + icon("check", 13) + ' Mark paid</button>' : "") +
+        (c.balance > 0 ? '<button type="button" class="btn btn-ghost btn-sm" data-pms-markpaid="' + esc(l.id) + '|' + esc(c.period || "") + '|' + esc(String(c.balance)) + '|' + esc(c.id) + '">' + icon("check", 13) + ' Mark paid</button>' : "") +
         (c.paid > 0 ? "" : '<button type="button" class="btn btn-ghost btn-sm" data-pms-chargedel="' + esc(l.id) + '|' + esc(c.id) + '">Remove</button>') + '</div></div>').join("") + '</div>'
       : '<p class="dim col-full">No charges on this lease yet.</p>';
     const late = PL().lateFeesDue(l, pmsActivePayments(), pmsToday());
@@ -9510,7 +10084,7 @@ premise: "Fee Simple / As Improved",
     key = key || months[0][0];
     const props = pmsActiveProperties().filter(p => ownerIds.indexOf(p.owner_id) !== -1);
     const st = PL().monthStatement({ leases: pms().leases, payments: pms().payments, expenses: pms().expenses, maintenance: pms().maintenance }, props.map(p => p.id), key);
-    const money = v => C.money(v);
+    const money = v => C.money(v), nights = bookings.moneyFor(pms().units.filter(u => props.some(p => p.id === u.property_id)).map(u => u.id)).rows.filter(x => x.on.slice(0, 7) === st.month), share = nights.reduce((t, x) => t + x.m.owner, 0);
     const rows = st.rows.map(r => '<tr><td>' + esc(pmsPropertyTitle(r.property_id)) + '</td><td class="num">' + money(r.collected) + '</td><td class="num">' + money(r.charges) + '</td><td class="num">' + money(r.expenses + r.repairs) + '</td><td class="num"><b>' + money(r.net) + '</b></td><td class="num">' + money(r.unpaid) + '</td><td class="num">' + money(r.deposits) + '</td></tr>').join("");
     const pays = [], spend = [];
     st.rows.forEach(r => {
@@ -9527,6 +10101,9 @@ premise: "Fee Simple / As Improved",
       '<table class="print-sched"><tr><th>Property</th><th class="num">Rent received</th><th class="num">Charges collected</th><th class="num">Expenses &amp; repairs</th><th class="num">Net</th><th class="num">Unpaid at month end</th><th class="num">Deposits held</th></tr>' + rows +
       '<tr><td><b>Total</b></td><td class="num"><b>' + money(st.total.collected) + '</b></td><td class="num"><b>' + money(st.total.charges) + '</b></td><td class="num"><b>' + money(st.total.expenses + st.total.repairs) + '</b></td><td class="num"><b>' + money(st.total.net) + '</b></td><td class="num"><b>' + money(st.total.unpaid) + '</b></td><td class="num"><b>' + money(st.total.deposits) + '</b></td></tr></table>' +
       '<h3>Rent and charges received</h3>' + (pays.length ? '<table class="print-pays"><tr><th>Date</th><th>Property</th><th>Tenant</th><th>For</th><th class="num">Amount</th><th>Receipt</th></tr>' + pays.join("") + '</table>' : '<p class="dim">No rent received this month.</p>') +
+      (nights.length ? '<h3>Guests by the night</h3><table class="print-pays"><tr><th>Paid out</th><th>Unit</th><th>Stay</th><th class="num">Guest paid</th><th class="num">App kept</th><th class="num">Cleaning</th><th class="num">Manager\u2019s fee</th><th class="num">Your share</th><th>Sent to you</th></tr>' +
+        nights.sort((a, b) => a.on < b.on ? -1 : 1).map(x => '<tr><td class="num">' + esc(x.on) + '</td><td>' + esc(bookings.unitName(x.s.unit_id)) + '</td><td>' + esc(bookings.stayWords(x.s)) + '</td><td class="num">' + money(x.m.gross) + '</td><td class="num">' + money(x.m.apps) + '</td><td class="num">' + money(x.m.clean) + '</td><td class="num">' + money(x.m.fee) + '</td><td class="num"><b>' + money(x.m.owner) + '</b></td><td>' + esc(x.s.owner_paid_on ? x.s.owner_paid_on + (x.s.owner_paid_ref ? ", ref " + x.s.owner_paid_ref : "") : "Not yet") + '</td></tr>').join("") +
+        '<tr><td colspan="7"><b>Your share of guest bookings</b></td><td class="num"><b>' + money(share) + '</b></td><td></td></tr><tr><td colspan="7"><b>With the net of rent above</b></td><td class="num"><b>' + money(st.total.net + share) + '</b></td><td></td></tr></table>' : "") +
       '<h3>Expenses and finished repairs</h3>' + (spend.length ? '<table class="print-pays"><tr><th>Date</th><th>Property</th><th>Type</th><th>Details</th><th class="num">Amount</th></tr>' + spend.join("") + '</table>' : '<p class="dim">None this month.</p>') +
       '<div class="print-foot"><span>Net is rent and charges received minus expenses and repairs finished in the month (a utility bill paid for the tenant is usually an expense, and the tenant\u2019s payment for it a charge). ' +
         (st.total.withheld > 0 ? 'Rent received includes ' + money(st.total.withheld) + ' tax withheld by company tenants and paid to the BIR for the owner (BIR Form 2307, a credit against the owner\u2019s income tax). ' : "") +
@@ -9535,7 +10112,7 @@ premise: "Fee Simple / As Improved",
     const ownerEmail = owners.map(o => o.email).filter(Boolean)[0];
     const stBody = "Hi " + (String(owners[0].name || "").split(/\s+/)[0] || "") + ",\n\nHere is your SEA ESTATES owner statement for " + st.label + ".\n\n" +
       "Rent received: " + money(st.total.collected) + "\nCharges collected: " + money(st.total.charges) + "\nExpenses and repairs: " + money(st.total.expenses + st.total.repairs) +
-      "\nNet: " + money(st.total.net) + "\n\nThe full statement is attached as a PDF." + emailSignature();
+      (nights.length ? "\nYour share of guest bookings: " + money(share) : "") + "\nNet: " + money(st.total.net + share) + "\n\nThe full statement is attached as a PDF." + emailSignature();
     const bodyWithMail = ownerEmail && pmsIsManager() ? body.replace('<div class="pms-st-pick no-print">', '<div class="pms-st-pick no-print"><span class="row" style="gap:8px;flex-wrap:wrap">' + gmailLink(ownerEmail, "Owner statement: " + st.label, stBody, "Email via Gmail") + '<span class="dim tiny">Save the statement as a PDF first (Print > Save as PDF), then attach it.</span></span>') : body;
     pmsPrintModal("Owner Statement \u2014 " + owners[0].name, bodyWithMail);
     const sel = $("#pms-st-month");
@@ -9591,7 +10168,7 @@ premise: "Fee Simple / As Improved",
     const money = pmsMoneyFor([p.id]);
     const owner = pmsActiveOwners().find(o => o.id === p.owner_id);
     const psc = PROPERTY_STATUSES.find(x => x.value === p.status);
-    const occ = units.filter(u => pmsUnitTenantCount(u.id) > 0).length;
+    const occ = units.filter(u => pmsUnitUsed(u.id)).length;
     const occPct = units.length ? Math.round(occ / units.length * 100) : 0;
     const monthly = leases.filter(l => pmsLeaseLive(l) && l.rent_type !== "lease").reduce((s, l) => s + C.num(l.rent, 0), 0);
     const paid = money.collected;
@@ -9599,8 +10176,8 @@ premise: "Fee Simple / As Improved",
     const totalExp = money.spent;
 
     const unitRows = units.map(u => {
-      const usc = UNIT_STATUSES.find(x => x.value === (pmsUnitTenantCount(u.id) > 0 ? "occupied" : u.status === "maintenance" ? "maintenance" : "vacant"));
-      const tenants = pmsUnitTenants(u.id).join(", ");
+      const usc = UNIT_STATUSES.find(x => x.value === (pmsUnitUsed(u.id) ? "occupied" : u.status === "maintenance" ? "maintenance" : "vacant"));
+      const tenants = pmsUnitTenants(u.id).join(", ") || (pmsUnitUsed(u.id) ? "Guest by the night" : "");
       return '<tr><td>' + esc(pmsUnitName(u.id)) + '</td><td class="num">' + Math.floor(C.num(u.bedrooms, 0)) + '</td><td class="num">' + C.num(u.size, 0) + ' sqm</td><td>' + pmsStatusBadge(usc, usc ? usc.label : (u.status || "—")) + '</td><td>' + esc(tenants || "—") + '</td></tr>';
     }).join("");
 
@@ -9611,7 +10188,7 @@ premise: "Fee Simple / As Improved",
 
     const payRows = pays.map(pay => {
       const psc2 = PAYMENT_STATUSES.find(x => x.value === pay.status);
-      return '<tr><td class="num">' + esc(String(pay.date || "—").slice(0, 10)) + '</td><td>' + esc(pmsPaymentFor(pay) || "—") + '</td><td>' + esc(pmsTenantName(pay.tenant_id)) + '</td><td class="num">' + C.money(pay.amount) + '</td><td>' + esc(pay.method || "—") + '</td><td>' + pmsStatusBadge(psc2, psc2 ? psc2.label : (pay.status || "—")) + '</td><td>' + esc(pay.notes || "—") + '</td></tr>';
+      return '<tr><td class="num">' + esc(pmsDayWords(pay.date)) + '</td><td>' + esc(pmsPaymentFor(pay) || "—") + '</td><td>' + esc(pmsTenantName(pay.tenant_id)) + '</td><td class="num">' + C.money(pay.amount) + '</td><td>' + esc(pay.method || "—") + '</td><td>' + pmsStatusBadge(psc2, psc2 ? psc2.label : (pay.status || "—")) + '</td><td>' + esc(pay.notes || "—") + '</td></tr>';
     }).join("");
 
     const loc = [p.address, p.barangay, p.city, p.province].filter(Boolean).join(", ");
@@ -9625,7 +10202,7 @@ premise: "Fee Simple / As Improved",
       (p.amenities && p.amenities.length ? '<div><b>Amenities:</b> ' + esc(p.amenities.join(", ")) + '</div>' : "") +
       '</div>' +
       '<h3>Overview</h3>' +
-      '<table class="print-sum"><tr><th>Units</th><th>Occupied</th><th>Occupancy</th><th>Monthly Rent</th><th>Collected</th><th>Arrears</th><th>Spending</th><th>Net</th></tr>' +
+      '<table class="print-sum"><tr><th>Units</th><th>Rented</th><th>Rented out</th><th>Monthly Rent</th><th>Collected</th><th>Late rent</th><th>Spending</th><th>Left</th></tr>' +
       '<tr><td class="num">' + units.length + '</td><td class="num">' + occ + '</td><td class="num">' + occPct + '%</td><td class="num">' + C.money(monthly) + '</td><td class="num">' + C.money(paid) + '</td><td class="num">' + C.money(arr) + '</td><td class="num">' + C.money(totalExp) + '</td><td class="num"><b>' + C.money(money.net) + '</b></td></tr></table>' +
       '<h3>Units</h3>' +
       '<table class="print-sched"><tr><th>Unit</th><th class="num">Beds</th><th class="num">Size</th><th>Status</th><th>Tenants</th></tr>' + (unitRows || '<tr><td colspan="5">No units</td></tr>') + '</table>' +
@@ -9659,7 +10236,7 @@ premise: "Fee Simple / As Improved",
       : pmsSel("pms-prop-owner", [["", "— add an owner first —"]], "");
     let body = pmsField("Name of the property *", pmsTxt("pms-prop-title", d.title, "e.g. Sunrise Residences Building A"), "", true) +
       pmsField("Type", pmsSel("pms-prop-type", PROPERTY_TYPES.map(t => [t.toLowerCase(), t]), d.type || "residential")) +
-      pmsField("Status", pmsSel("pms-prop-status", PROPERTY_STATUSES.map(s => [s.value, s.label]), d.status || "for sale")) +
+      pmsField("Status", pmsSel("pms-prop-status", PROPERTY_STATUSES.map(s => [s.value, s.label]), d.status || "for rent")) +
       pmsField("Owner", ownerSel) +
       pmsField("Price (\u20B1)", pmsNum("pms-prop-price", d.price)) +
       pmsField("Monthly rent (\u20B1)", pmsNum("pms-prop-rent", d.rent)) +
@@ -9670,6 +10247,7 @@ premise: "Fee Simple / As Improved",
       pmsField("Amenities", pmsTxt("pms-prop-amen", (d.amenities || []).join(", "), "comma-separated"), "e.g. parking, pool, elevator.", true) +
       pmsField("Description", '<textarea class="input" id="pms-prop-desc" rows="3" placeholder="Notes about the property">' + esc(d.description || "") + '</textarea>', "", true);
     pmsModal(id ? "Edit the property" : "Add a property", body, "property", id);
+    foldFields($("#pms-modal"), [["More about it", "Selling price, amenities and notes", ["pms-prop-price", "pms-prop-amen", "pms-prop-desc"]]]);
   }
 
   function openUnitEditor(id) {
@@ -9759,6 +10337,7 @@ premise: "Fee Simple / As Improved",
       pmsField("Late fee is", pmsSel("pms-lease-latetype", [["fixed", "A peso amount (\u20B1)"], ["percent", "A percent of the month's rent"]], d.late_fee_type === "percent" ? "percent" : "fixed")) +
       pmsField("Grace days", pmsNum("pms-lease-grace", PL().graceDays(d)), "Days after the due day before a late fee applies (0\u201360).") +
       pmsField("Security deposit (\u20B1)", pmsNum("pms-lease-dep", d.deposit), "For covered residential units the Rent Control Act (RA 9653) allows at most two months' deposit and one month's advance.") +
+      pmsField("How the tenant pays", pmsTxt("pms-lease-payhow", id ? d.pay_how || "" : ((pmsActiveLeases().find(l => l.pay_how) || {}).pay_how || ""), "e.g. GCash 0917 123 4567, Maria Santos"), "The tenant sees this on their page and in your reminders.", true) +
       (id && C.num(d.deposit, 0) > 0 ? '<details class="col-full pms-dep-settle"' + (d.deposit_settled_on ? " open" : "") + '><summary>Deposit at move-out</summary><div class="pms-dep-grid">' +
         pmsField("Settled on", pmsDate("pms-lease-depdate", d.deposit_settled_on || "")) +
         pmsField("Returned to tenant (\u20B1)", pmsNum("pms-lease-depback", d.deposit_refund)) +
@@ -9796,7 +10375,7 @@ premise: "Fee Simple / As Improved",
     const proof = safePaymentProofUrl(d.proof);
     // Running leases, plus ended ones still owing; ended and settled ones stay out of the way.
     const leases = pmsActiveLeases().filter(l => l.id === d.lease_id || pmsLeaseLive(l) || pmsLeaseArrears(l) > 0);
-    if (!leases.length) { toast("Add a lease first before recording a payment", "err"); return; }
+    if (!leases.length) { toast("Add a lease first, then record its payment", "err"); return; }
     const leaseId = d.lease_id || leases[0].id;
     const lease = leases.find(l => l.id === leaseId) || leases[0];
     const firstOwed = pmsUnpaidMonths(lease)[0];
@@ -9940,14 +10519,23 @@ premise: "Fee Simple / As Improved",
     const overdue = p.date && String(p.date).slice(0, 10) < pmsToday();
     return "Hi " + (tenant.name || "") + ", this is a reminder from SEA ESTATES that your " + (p.charge_id ? pmsPaymentFor(p) + " bill of " + C.money(p.amount) : "rent of " + C.money(p.amount) + " for " + pmsMonthText(p.month)) + " (" + pmsPropertyTitle(lease.property_id) + ") " +
       (overdue ? "was due on " + pmsDispDate(pmsDateObj(String(p.date).slice(0, 10))) + " and is still unpaid" : "is due" + (p.date ? " on " + pmsDispDate(pmsDateObj(String(p.date).slice(0, 10))) : "")) +
-      ". If you have already paid, you can send the receipt from your My rent page. Thank you!";
+      "." + pmsPayHowSays(lease) + " If you have already paid, you can send the receipt from your My rent page. Thank you!";
   }
-  function pmsReminderLinks(p) {
+  /* How this tenant pays, typed once on the lease: shown on the tenant's page and in every reminder. */
+  function pmsPayHowSays(l) { const how = String((l || {}).pay_how || "").trim(); return how ? " You can pay by " + how.replace(/[.\s]+$/, "") + "." : ""; }
+  // Several late bills: one message with the whole amount, not only the oldest month.
+  function pmsReminderAllText(l, owed) {
+    const late = (owed || []).filter(p => p.status === "overdue"), t = pmsTenantOf(l);
+    if (late.length < 2) return "";
+    return "Hi " + (t.name || "") + ", this is a reminder from SEA ESTATES that " + C.money(late.reduce((s, p) => s + C.num(p.amount, 0), 0)) + " is unpaid for " + pmsPlace(l) + ": " + late.length + " bills, the oldest due on " +
+      pmsDispDate(pmsDateObj(String(late[0].date).slice(0, 10))) + "." + pmsPayHowSays(l) + " If you have already paid, you can send the receipt from your My rent page. Thank you!";
+  }
+  function pmsReminderLinks(p, all) {
     const lease = pms().leases.find(l => l.id === p.lease_id);
     const tenant = lease ? pms().tenants.find(t => t.id === lease.tenant_id) : null;
     const phone = tenant && String(tenant.phone || "").replace(/[^0-9+]/g, "");
     if (!phone) return "";
-    const text = pmsReminderText(p, tenant, lease);
+    const text = all || pmsReminderText(p, tenant, lease);
     // Viber wants the number in international form: 0917… becomes 63917….
     let d = phNormalizeMobile(tenant.phone).replace(/[^\d]/g, "");
     if (/^0\d{9,10}$/.test(d)) d = "63" + d.slice(1);
@@ -10089,7 +10677,7 @@ premise: "Fee Simple / As Improved",
     let body = pmsField("Property", propSel) +
       pmsField("Category", pmsSel("pms-exp-cat", EXPENSE_CATEGORIES.map(c => [c, c]), d.category || "Utilities")) +
       pmsField("Amount (\u20B1) *", pmsNum("pms-exp-amount", d.amount)) +
-      pmsField("Date", pmsDate("pms-exp-date", d.date || new Date().toISOString().slice(0, 10))) +
+      pmsField("Date", pmsDate("pms-exp-date", d.date || dayToday())) +
       pmsField("Description", pmsTxt("pms-exp-desc", d.description, "e.g. Water bill"), "", true);
     pmsModal(id ? "Edit the expense" : "Add an expense", body, "expense", id);
   }
@@ -10111,7 +10699,14 @@ premise: "Fee Simple / As Improved",
   }
 
   function savePmsForm(kind) {
-    if (!pmsCan("manage")) { toast("You don't have permission to manage Property Management records", "err"); return; }
+    if (kind === "guide") return pmsGuideBegin();
+    const m = $("#pms-modal"), guided = pmsGuide && m && m.getAttribute("data-guide") === kind && PMS_GUIDE[kind];
+    if (!guided) return savePmsFormNow(kind);
+    const store = pms()[guided[0]], had = store.length;
+    return Promise.resolve(savePmsFormNow(kind)).then(() => pmsGuideSaved(kind, store, had));
+  }
+  function savePmsFormNow(kind) {
+    if (!pmsCan("manage")) { toast("Your account cannot change rentals", "err"); return; }
     if (kind === "property") return savePropForm();
     if (kind === "unit") return saveUnitForm();
     if (kind === "owner") return saveOwnerForm();
@@ -10189,7 +10784,7 @@ premise: "Fee Simple / As Improved",
     const canShare = !!(navigator.share);
     const ok = await confirmModal({
       title: "Account created",
-      message: "Give these details to " + (name || "the person") + " privately. " + (pmsCreatedStatus === "approved" ? "They can sign in now." : "The account needs your approval in Users & Access before it works.") + "\n\nEmail: " + email + "\nTemporary password: " + password,
+      message: "Give these details to " + (name || "the person") + " privately. " + (pmsCreatedStatus === "approved" ? "They can sign in now." : "The account needs your approval in People before it works.") + "\n\nEmail: " + email + "\nTemporary password: " + password,
       confirmLabel: canShare ? "Share" : "Copy", cancelLabel: "Done"
     });
     if (!ok) return;
@@ -10394,7 +10989,7 @@ premise: "Fee Simple / As Improved",
     if (!id && email) {
       state.usersTab = "pending";
       const linked = !pmsCreatedPassword && pmsCloudAccounts();
-      toast(linked ? "Owner saved \u2014 linked to their existing login" : ownerRec.accountStatus === "approved" ? "Owner saved \u2014 they can sign in now" : "Owner saved \u2014 approve the account in Users & Access");
+      toast(linked ? "Owner saved \u2014 linked to their existing login" : ownerRec.accountStatus === "approved" ? "Owner saved \u2014 they can sign in now" : "Owner saved \u2014 approve the account in People");
       pmsShowNewLogin(ownerRec.name, email);
       if (!currentUser.demo) loadCloudProfiles(true);
     } else toast("Owner saved");
@@ -10630,7 +11225,7 @@ premise: "Fee Simple / As Improved",
     // The same tenant login can be in several books, so only another kind of account blocks it.
     if ((registered && registered.role !== "tenant") || localRegistered) {
       if (saveButton) { saveButton.disabled = false; saveButton.innerHTML = icon("check", 15) + " Save"; }
-      toast("Email already registered in Users & Access: " + esc(email), "err");
+      toast("Email already registered in People: " + esc(email), "err");
       return;
     }
     const data = {
@@ -10691,6 +11286,8 @@ premise: "Fee Simple / As Improved",
     const terminatedOn = status === "terminated" ? ($("#pms-lease-termdate").value || pmsToday()) : "";
     const finalStatus = status === "terminated" ? "terminated" : pmsAutoStatus({ start: startVal, end: endVal, status: "active" });
     if (finalStatus !== "terminated" && unit) {
+      const guests = bookings.inLease(unit_id, startVal, bookings.after(endVal));
+      if (guests) { fieldInErr("pms-lease-start", "Those days are taken in Bookings: " + guests + ". Move that booking first, or change the dates."); return; }
       // Count leases on this unit whose dates overlap this one, so the next
       // tenant can be signed ahead but the unit can never be double-booked.
       const myEnd = endVal;
@@ -10721,6 +11318,7 @@ premise: "Fee Simple / As Improved",
       grace_days: Math.min(60, Math.max(0, Math.floor(C.num(($("#pms-lease-grace") || {}).value, 5)))),
       status: finalStatus,
       terminated_on: terminatedOn,
+      pay_how: (($("#pms-lease-payhow") || {}).value || "").trim().slice(0, 200),
       notes: $("#pms-lease-notes").value.trim()
     };
     if (data.late_fee_type === "percent" && data.late_fee > 100) { fieldInErr("pms-lease-late", "A percent can be 100 at most"); return; }
@@ -10980,7 +11578,7 @@ premise: "Fee Simple / As Improved",
       store.unshift(Object.assign({ id: pmsNewId("m"), createdAt: Date.now(), archived: false }, data));
     }
     if (next) store.unshift(next);
-    save(); closePmsModal(); toast(next ? "Work order saved. The next one is set for " + pmsDispDate(pmsDateObj(next.date)) : "Work order saved"); render();
+    save(); closePmsModal(); toast(next ? "Repair saved. The next one is set for " + pmsDispDate(pmsDateObj(next.date)) : "Repair saved"); render();
   }
 
   function saveExpenseForm() {
@@ -11028,7 +11626,7 @@ premise: "Fee Simple / As Improved",
   }
 
   async function archivePms(kind, id) {
-    if (!pmsCan("manage")) { toast("You don't have permission to manage Property Management records", "err"); return; }
+    if (!pmsCan("manage")) { toast("Your account cannot change rentals", "err"); return; }
     const map = { property: "properties", unit: "units", owner: "owners", tenant: "tenants", lease: "leases", payment: "payments", maintenance: "maintenance", expense: "expenses", document: "documents" };
     const store = pms()[map[kind]] || [];
     const rec = store.find(x => x.id === id);
@@ -11055,7 +11653,7 @@ premise: "Fee Simple / As Improved",
     const msg = unlinkOnly
       ? 'Remove "' + label + '" from your records? Their login stays; they just won\'t see your properties any more.'
       : kind === "owner"
-      ? 'Delete "' + label + '"? It will be hidden from PMS lists and its account removed from Users & Access.'
+      ? 'Delete "' + label + '"? It will be hidden from PMS lists and its account removed from People.'
       : 'Archive "' + label + '"? It will be hidden from lists but kept in the records.' +
         (kind === "lease" && pmsLeaseArrears(rec) > 0 ? " It still owes " + C.money(pmsLeaseArrears(rec)) + ", which will no longer show as due." : "");
     if (!(await confirmModal({ title: unlinkOnly ? "Remove owner" : kind === "owner" ? "Delete owner" : "Archive record", message: msg, danger: kind === "owner", confirmLabel: unlinkOnly ? "Remove" : kind === "owner" ? "Delete" : "Archive" }))) return;
@@ -11253,7 +11851,7 @@ function vgMigrateLegacy(f) {
   /* The government list this town's rate comes from, and when it was last checked. */
   function vgListStatus(d) {
     const EST = vgEst(), config = (EST.reference() || {}).config || {}, row = EST.municipalityRow(d.form.municipality);
-    return { est: EST, status: EST.core.referenceTools.lookup(config.governmentReferenceRegister, row && row.rdo, d.form.municipality, new Date().toISOString().slice(0, 10)) };
+    return { est: EST, status: EST.core.referenceTools.lookup(config.governmentReferenceRegister, row && row.rdo, d.form.municipality, dayToday()) };
   }
   function vgSending(d) { return !!(d.fromLead && d.pdfDoneAt && (state.leads || []).some(x => x.id === d.fromLead && vgRequestStatus(x) !== "sent")); }
   function renderValueGuide() {
@@ -11392,7 +11990,7 @@ function vgMigrateLegacy(f) {
       const meta = {
         preparedFor: d.preparedFor || "",
         preparedBy: d.preparedBy || "",
-        generatedOn: new Date().toISOString().slice(0, 10),
+        generatedOn: dayToday(),
         provenance: vgEst().provenance(),
         tax: tax,
         muniRow: muniRow
@@ -11775,7 +12373,7 @@ function vgMigrateLegacy(f) {
         if (!c) return;
         (byCity[c] = byCity[c] || []).push(psm);
       });
-      const today = new Date().toISOString().slice(0, 10);
+      const today = dayToday();
       let added = 0;
       Object.keys(byCity).forEach(c => {
         const arr = byCity[c].slice().sort((a, b) => a - b);
@@ -11832,7 +12430,7 @@ function vgMigrateLegacy(f) {
       id: "c" + Date.now() + "-" + Math.floor(Math.random() * 1000),
       address: l.title,
       city: city,
-      saleDate: new Date().toISOString().slice(0, 10),
+      saleDate: dayToday(),
       price: l.price || 0,
       lotArea: l.lotArea || 0,
       floorArea: l.floorArea || 0,
@@ -11867,7 +12465,7 @@ function vgMigrateLegacy(f) {
         l.postedAt ? String(l.postedAt).slice(0, 10) : "", l.url || ""
       ]);
     });
-    exportCSV("market_scan_" + new Date().toISOString().slice(0, 10) + ".csv", lines);
+    exportCSV("market_scan_" + dayToday() + ".csv", lines);
     toast("Downloaded " + DESK.plural(rows.length, "home"));
   }
   function marketSaveToListings(i) {
@@ -12166,7 +12764,13 @@ function vgMigrateLegacy(f) {
       if (ar) { const parts = ar.getAttribute("data-pms-archive").split(":"); archivePms(parts[0], parts[1]); return; }
       const sv = e.target.closest("[data-pms-save]");
       if (sv) { savePmsForm(sv.getAttribute("data-pms-save")); return; }
-      if (e.target.closest("[data-pms-cancel]")) { closePmsModal(); return; }
+      if (e.target.closest("[data-pms-cancel]")) {
+        const guided = pmsGuide && pmsGuide.at > 0 && $("#pms-modal") && $("#pms-modal").hasAttribute("data-guide");
+        closePmsModal();
+        if (guided) { pmsGuide = null; toast("Stopped. What you saved so far is kept. Add the rest from More."); }
+        return;
+      }
+      if (e.target.closest("[data-pms-guide]")) { pmsGuideStart(); return; }
     });
     document.addEventListener("input", e => {
       const t = e.target;
@@ -12212,7 +12816,11 @@ function vgMigrateLegacy(f) {
   function listingCanEdit(l) {
     if (!listingCanManage()) return false;
     if (!l || !l.id || (currentUser && currentUser.demo) || roleIs("super-admin")) return true;
-    return !!(currentUser && currentUser.id && l.createdBy === currentUser.id);
+    if (!currentUser || !currentUser.id) return false;
+    // The broker who handles it changes it too; an agent only while they work under that broker.
+    if (roleIs("broker") && l.brokerId === currentUser.id) return true;
+    const boss = flow.on() && roleIs("agent") && l.brokerId ? (flow.state().broker || {}).id : l.brokerId;
+    return l.createdBy === currentUser.id && (!l.brokerId || l.brokerId === currentUser.id || l.brokerId === boss);
   }
   function listStatusLabel(v) { const f = LISTING_STATUSES.find(x => x[0] === v); return f ? f[1] : (v || "—"); }
   function listStatusBadge(v) {
@@ -12224,14 +12832,17 @@ function vgMigrateLegacy(f) {
     return base > 0 ? C.num(l.price, 0) / base : 0;
   }
   function listingDisplayPrice(l) {
-    if (l.dealType === "rent") return l.rent ? C.money(l.rent) + "<span class='dim' style='font-size:12px'>/mo</span>" : "—";
-    return l.price ? C.money(l.price) : "—";
+    const none = listingCanManage() ? "No price yet" : "Ask for the price";
+    if (l.dealType === "rent") return l.rent ? C.money(l.rent) + "<span class='dim' style='font-size:14px'> a month</span>" : none;
+    return l.price ? C.money(l.price) : none;
   }
+  // The same for a text that is copied or sent: no page code in it.
+  function listingPriceWords(l) { return l.dealType === "rent" ? (l.rent ? C.money(l.rent) + " a month" : "") : l.price ? C.money(l.price) : ""; }
   function listingMainPhoto(l) { return (l.photos && l.photos.length) ? l.photos[0] : ""; }
   function listingCreator(l) {
     if (!l) return "—";
     if (l.createdByName || l.agentName) return l.createdByName || l.agentName;
-    const profile = (remoteProfiles || []).find(x => String(x.id) === String(l.createdBy));
+    const profile = (remoteProfiles || []).concat(flow.team(), flow.brokers()).find(x => String(x.id) === String(l.createdBy));
     if (profile) return profile.full_name || profile.name || profile.email || l.createdBy;
     if (currentUser && String(currentUser.id) === String(l.createdBy)) return currentUser.name || currentUser.email || l.createdBy;
     return l.createdBy || "—";
@@ -12319,11 +12930,11 @@ function vgMigrateLegacy(f) {
     if (img) r.photo = "<img " + thumbAttrs(img, "this.remove()") + ' alt="" loading="lazy">';
     const look = RECORDS.listingLook(r), status = l.status === "available" ? "" : listStatusLabel(l.status);
     return Object.assign(r, { title: l.title || "No title yet", side: r.price ? C.money(r.price) + (l.dealType === "rent" ? " a month" : "") : "", sub: [listTypeLabel(l.propertyType), l.city || l.province].filter(Boolean).join(", "),
-      flag: look || [status, r.live || l.status === "sold" ? "" : "Not on the website"].filter(Boolean).join(", "), late: !!look, photoIcon: "home" });
+      flag: look || [status, r.live || l.status === "sold" ? "" : l.askedAt ? "Waiting to be published" : "Not on the website"].filter(Boolean).join(", "), late: !!look, photoIcon: "home" });
   }
   function lsPickBar(sel) {
     return lsPicking ? '<div class="office-pickbar" id="ls-bulkbar"><b>' + (sel.length ? sel.length + " chosen" : "Tick the listings to change") + "</b>" +
-      (sel.length ? [["publish", "Put on the website"], ["draft", "Take off the website"], ["reserved", "Mark as reserved"], ["sold", "Mark as sold"]].map(x => '<button type="button" class="btn btn-ghost" data-bulk-act="' + x[0] + '">' + x[1] + "</button>").join("") : "") +
+      (sel.length ? [["publish", "Put on the website"], ["draft", "Take off the website"], ["reserved", "Mark as reserved"], ["sold", "Mark as sold"]].concat(flow.on() && roleIs("super-admin") ? [["broker", "Choose the broker"]] : []).map(x => '<button type="button" class="btn btn-ghost" data-bulk-act="' + x[0] + '">' + x[1] + "</button>").join("") : "") +
       '<button type="button" class="btn btn-ghost" data-bulk-act="clear">Stop choosing</button></div>' : "";
   }
   function lsResultsHTML() {
@@ -12346,11 +12957,15 @@ function vgMigrateLegacy(f) {
     const asks = (state.portalInquiries || []).filter(x => x.listingId === l.id), page = location.origin + "/listing/" + encodeURIComponent(l.id), act = { edit: "data-ls-edit", ad: "data-ls-ad-copy" }[next.act] || 'data-ls-set="' + esc(next.act || "") + '" data-id';
     let html = '<button type="button" class="btn btn-ghost office-back" data-ls-back>' + icon("back", 16) + " Back to listings</button>" +
       '<div class="office-item-head"><div><h2>' + esc(l.title || "No title yet") + "</h2><p>" + esc([l.barangay, l.city, l.province].filter(Boolean).join(", ") || "No place written yet") + "</p></div></div>" +
-      '<div class="office-tags">' + (l.ref ? "<span>" + esc(l.ref) + "</span>" : "") + '<span class="' + (row.live ? "office-done" : "office-late") + '">' + (row.live ? icon("check", 16) + " On the website" : "Not on the website") + "</span><span>" + esc(listStatusLabel(l.status)) + "</span>" +
+      '<div class="office-tags">' + (l.code ? "<span>" + esc(l.code) + "</span>" : l.ref ? "<span>" + esc(l.ref) + "</span>" : "") + '<span class="' + (row.live ? "office-done" : "office-late") + '">' + (row.live ? icon("check", 16) + " On the website" : "Not on the website") + "</span><span>" + esc(listStatusLabel(l.status)) + "</span>" +
       (l.featured ? "<span>Featured</span>" : "") + (roleIs("super-admin") ? "<span>Added by " + esc(listingCreator(l)) + "</span>" : "") + "</div>";
     if (row.photo) { lsCarIndex = Math.max(0, Math.min(lsCarIndex, (l.photos || []).filter(Boolean).length - 1)); html += '<div class="office-photos">' + lsCarouselHTML(l) + "</div>"; }
-    html += mine ? R.next(next, next.act ? '<button type="button" class="btn btn-primary" ' + act + '="' + id + '">' + esc(next.label) + "</button>" : "")
-      : '<p class="office-hint">This listing belongs to ' + esc(listingCreator(l) === "—" ? "someone else" : listingCreator(l)) + ". Only they and the Super Admin can change it.</p>";
+    // An agent asked for it to go on the website: the broker's next step is to look and say yes.
+    const asked = l.askedAt && !row.live, answers = asked && mine && !roleIs("agent");
+    if (asked && !answers) html += '<p class="office-hint" data-ls-asked>Waiting for ' + esc(l.brokerName || "your broker") + ", who looks at it before it goes on the website.</p>";
+    html += answers ? R.next({ title: listingCreator(l) + " asks you to put this on the website", text: "Look at the price, the photos and the text first." + (row.photo ? "" : " It has no photo yet.") }, '<button type="button" class="btn btn-primary" data-ls-set="publish" data-id="' + id + '">Put on the website</button>')
+      : mine ? R.next(next, next.act ? '<button type="button" class="btn btn-primary" ' + act + '="' + id + '">' + esc(next.label) + "</button>" : "")
+      : '<p class="office-hint">This listing belongs to ' + esc(listingCreator(l) === "—" ? "someone else" : listingCreator(l)) + ". " + (l.brokerName && flow.on() ? "Only they, " + esc(l.brokerName) + " and" : "Only they and") + " the Super Admin can change it.</p>";
     html += R.figures([["Price", row.price ? listingDisplayPrice(l) : "None yet", (ppsm > 0 ? C.money(Math.round(ppsm)) + " per sqm" : "") + (perf.dropped ? (ppsm > 0 ? ", " : "") + "was " + C.money(perf.previousPrice) : "")],
       ["Page views", String(perf.views), perf.perWeek ? "About " + perf.perWeek + " a week" : ""], ["Inquiries", String(Math.max(perf.inquiries, asks.length)), perf.views >= 50 && !perf.inquiries ? "Look at the price or photos again" : ""], ["Days listed", perf.days == null ? "Not known" : String(perf.days), ""]]);
     if (asks.length) html += '<button type="button" class="office-chip" ' + 'data-office-go="inquiries"' + ">" + esc(RECORDS.plural(asks.length, "person", "people")) + " asked about it</button>";
@@ -12365,13 +12980,19 @@ function vgMigrateLegacy(f) {
       ["License to Sell", listingIsPresell(l) ? esc((l.licenseToSell || "Not written yet") + (l.licenseToSellUntil ? ", until " + l.licenseToSellUntil : "")) : ""], ["Checked by the office", l.officeChecked ? "Yes" + (l.officeCheckedOn ? ", " + esc(l.officeCheckedOn) : "") : ""]]) || '<p class="dim">Nothing written yet.</p>');
     html += fold("ls-words", "What visitors read", (l.description ? "<p>" + esc(l.description) + "</p>" : '<p class="dim">No description yet.</p>') + '<p class="dim">' + esc(listingDisclosure(l)) + "</p>" + (row.live ? '<a class="btn btn-ghost" href="' + esc(page) + '" target="_blank" rel="noopener">' + icon("eye", 15) + " See its page</a>" : ""));
     if (C.num(l.lat, 0) && C.num(l.lng, 0)) html += fold("ls-map", "On the map", '<div id="ls-static-map" class="ls-map"></div>');
-    html += fold("ls-share", "Share it", '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-ls-ad-copy="' + id + '">' + icon("doc", 15) + ' Copy a post</button><button type="button" class="btn btn-ghost" data-ls-mktcopy="' + id + '">' + icon("copy", 15) + " Copy for Marketplace</button>" + (row.live ? '<button type="button" class="btn btn-ghost" data-ls-link="' + esc(page) + '">' + icon("link", 15) + " Copy the link</button>" : "") + "</div>");
+    const barred = listingShareProblem(l);
+    html += fold("ls-share", "Share it", barred ? '<p class="office-hint">' + esc(barred) + "</p>" : '<div class="office-buttons">' + (row.live ? '<button type="button" class="btn btn-ghost" data-market-this="listing|' + id + '">' + icon("target", 15) + " Market this</button>" : "") + '<button type="button" class="btn btn-ghost" data-ls-ad-copy="' + id + '">' + icon("doc", 15) + ' Copy a post</button><button type="button" class="btn btn-ghost" data-ls-mktcopy="' + id + '">' + icon("copy", 15) + " Copy for Marketplace</button>" + (row.live ? '<button type="button" class="btn btn-ghost" data-ls-link="' + esc(page) + '">' + icon("link", 15) + " Copy the link</button>" : "") + "</div>");
+    const spot = { id: l.id, title: l.title, owner: l.createdBy };
+    const byWhom = [["Listed by", esc(listingCreator(l) === "—" ? "Our office" : listingCreator(l))]].concat(flow.listingFacts(l));
+    if (!sites.mayShow(spot) && flow.on()) html += fold("ls-who", "Who handles it", P.facts(byWhom) + '<p class="dim">Questions about this listing go to the broker who handles it.</p><div class="office-buttons">' + flow.listingButtons(l) + "</div>");
+    if (sites.mayShow(spot)) html += fold("ls-who", "Who handles it, and on whose pages", P.facts(flow.on() ? byWhom : [["Belongs to", byWhom[0][1]]]) + '<p class="dim">' + (flow.on() ? "Questions about it go to the broker who handles it, also from an agent’s page." : "A question asked on an agent’s page goes to the broker who handles the listing.") + '</p><div class="office-buttons">' + flow.listingButtons(l) + '<button type="button" class="btn btn-ghost" data-ls-pages="' + id + '">' + icon("users", 15) + " Choose whose pages show it</button>" +
+      (roleIs("super-admin") && !flow.on() ? '<button type="button" class="btn btn-ghost" data-ls-hand="' + id + '">' + icon("share", 15) + " Give it to somebody else</button>" : "") + "</div>");
     if (mine) {
-      html += '<div data-ls-perf="' + id + '">' + fold("ls-owner", "Tell the owner how it is doing", '<p class="dim">Views, inquiries and days listed, ready to send. Calls and walk-ins are not counted.</p><div class="office-buttons">' + gmailLink("", "Listing update: " + (l.title || ""), listingOwnerSummary(l, perf) + emailSignature(), "Write an email") + '<button type="button" class="btn btn-ghost" data-ls-perf-copy="' + id + '">' + icon("copy", 15) + " Copy the summary</button></div>") + "</div>";
+      html += '<div data-ls-perf="' + id + '">' + fold("ls-owner", "Tell the owner how it is doing", '<p class="dim">Views, inquiries and days listed, ready to send. Calls and walk-ins are not counted.</p><div class="office-buttons">' + gmailLink("", "Listing update: " + (l.title || ""), listingOwnerSummary(l, perf) + emailSignature(), "Write an email") + '<button type="button" class="btn btn-ghost" data-market-report="' + id + '">' + icon("doc", 15) + ' Print a report</button><button type="button" class="btn btn-ghost" data-ls-perf-copy="' + id + '">' + icon("copy", 15) + " Copy the summary</button></div>") + "</div>";
       const set = (k, t) => '<button type="button" class="btn btn-ghost" data-ls-set="' + k + '" data-id="' + id + '">' + t + "</button>";
       html += fold("ls-more", "Edit, change or delete", '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-ls-edit="' + id + '">' + icon("edit", 15) + " Edit</button>" + (row.live ? set("draft", "Take off the website") : next.act === "publish" ? "" : set("publish", "Put on the website")) +
         (l.status === "available" ? "" : set("available", "Mark as available")) + (l.status === "reserved" ? "" : set("reserved", "Mark as reserved")) + (l.status === "sold" ? "" : set("sold", "Mark as sold")) +
-        '<button type="button" class="btn btn-ghost" data-ls-fav="' + id + '">' + icon("star", 15) + (lsFav(l.id) ? " Take out of saved" : " Save for later") + '</button><button type="button" class="btn btn-ghost" data-ls-del="' + id + '">' + icon("trash", 15) + " Delete</button></div>", true);
+        (row.live || lsFav(l.id) ? '<button type="button" class="btn btn-ghost" data-ls-fav="' + id + '">' + icon("star", 15) + (lsFav(l.id) ? " Take out of saved" : " Save for later") + "</button>" : "") + '<button type="button" class="btn btn-ghost" data-ls-del="' + id + '">' + icon("trash", 15) + " Delete</button></div>", true);
     }
     return html;
   }
@@ -12387,10 +13008,11 @@ function vgMigrateLegacy(f) {
     }
     list.forEach(l => { Object.assign(l, patch, { updatedAt: new Date().toISOString() }); if (what === "publish" || what === "fresh") delete l.autoUnpublishedAt; });
     window._lsBulkSel = []; lsPicking = false; save(); render({ keepScroll: true });
-    const bad = [];
-    if (!local) await Promise.all(list.map((l, i) => persistListingToCloud(l).catch(e => { bad.push(e); Object.keys(l).forEach(k => delete l[k]); Object.assign(l, before[i]); })));
-    if (bad.length) { save(); render({ keepScroll: true }); }
-    const n = list.length - bad.length, it = n === 1 ? "1 listing is" : n + " listings are";
+    const bad = [], waiting = [];
+    if (!local) await Promise.all(list.map((l, i) => persistListingToCloud(l).then(d => { if (d && d.waits) waiting.push(d.waits); }).catch(e => { bad.push(e); Object.keys(l).forEach(k => delete l[k]); Object.assign(l, before[i]); })));
+    if (bad.length || waiting.length) { save(); render({ keepScroll: true }); }
+    if (waiting.length) toast(esc(waiting[0]), "info");
+    const n = list.length - bad.length - waiting.length, it = n === 1 ? "1 listing is" : n + " listings are";
     if (n) toast({ publish: it + " on the website", draft: it + " off the website", fresh: "Noted. It stays on the website.", sold: it + " marked as sold", reserved: it + " marked as reserved", available: it + " available again" }[what]);
     if (bad.length) toast(RECORDS.plural(bad.length, "listing") + " could not be saved: " + esc(friendlyErr(bad[0].message)), "err");
   }
@@ -12432,6 +13054,7 @@ function vgMigrateLegacy(f) {
         '<button class="btn btn-ghost" data-ls-export>' + icon("download", 15) + " Download as a spreadsheet</button>") : "") + "</div></div>";
     html += savedSearchesCard();
     const ads = can && state.lsTab === "ads";
+    if (!ads) html += flow.looseBanner();
     if (!ads && any) html += '<div class="office-filters ' + filtersCardClass("ls") + '" id="ls-filters"><div class="grid grid-4">' +
       '<div class="field filter-keep"><label>Search</label><input class="input" id="ls-q" type="text" enterkeyhint="search" value="' + esc(f.q || "") + '" placeholder="Name, town or listing number"></div>' +
       filtersToggle("ls", f) +
@@ -12557,9 +13180,9 @@ function vgMigrateLegacy(f) {
       cloudSavedListings = cloudSavedListings.filter(x => x.id !== id);
       if (saved && listing) cloudSavedListings.unshift(listing);
       save();
-      toast(saved ? "Saved to favorites" : "Removed from favorites", saved ? "" : "err");
+      toast(saved ? "Saved to your list" : "Taken out of your list");
       render();
-    } catch (e) { toast("Could not update favorites: " + esc(friendlyErr(e.message)), "err"); }
+    } catch (e) { toast("Could not save it to your list: " + esc(friendlyErr(e.message)), "err"); }
   }
   async function lsDelete(id) {
     const l = (state.listings || []).find(x => x.id === id);
@@ -12641,14 +13264,14 @@ function vgMigrateLegacy(f) {
   }
   // Downscale photos before upload: the site renders cards/detail at <= 1280px,
   // and full-size originals burn storage and egress for no visible benefit.
-  function lsOptimizeImage(file) {
+  function lsOptimizeImage(file, side) {
     return new Promise(function (resolve) {
       const keep = () => resolve({ blob: file, contentType: file.type, ext: (file.name.match(/\.([a-zA-Z0-9]+)$/) || [, "jpg"])[1].toLowerCase() });
       if (!/image\/(jpeg|png|webp|gif|bmp|avif)/.test(file.type || "")) { keep(); return; }
       lsReadAsDataUrl(file).then(function (dataUrl) {
         const img = new Image();
         img.onload = function () {
-          const MAX_SIDE = 1280;
+          const MAX_SIDE = side || 1280;
           const ratio = Math.min(1, MAX_SIDE / Math.max(img.width, img.height));
           const w = Math.max(1, Math.round(img.width * ratio));
           const h = Math.max(1, Math.round(img.height * ratio));
@@ -12668,7 +13291,8 @@ function vgMigrateLegacy(f) {
     });
   }
   async function lsUploadPhotos(files) {
-    const list = Array.from(files || []).filter(f => /^image\//.test(f.type || ""));
+    const all = Array.from(files || []), list = all.filter(f => /^image\//.test(f.type || "")), other = all.filter(f => list.indexOf(f) < 0).map(f => f.name);
+    if (list.length && other.length) toast(esc(other.slice(0, 2).join(", ")) + (other.length > 2 ? " and " + (other.length - 2) + " more" : "") + (other.length === 1 ? " is not a picture and was" : " are not pictures and were") + " left out", "err");
     if (!list.length) { toast("Choose a JPG, PNG or WebP image", "err"); return; }
     /* Cameras produce multi-MB originals, so the checks run against what will
        actually be stored: the photo is optimized first (<=1280px JPEG), then
@@ -12785,6 +13409,7 @@ function vgMigrateLegacy(f) {
         lsFld("Developer / Broker", lsTxt("ls-developer", l.developer)) +
         lsFld("DHSUD License to Sell", lsTxt("ls-lts", l.licenseToSell), "Required for pre-selling projects") +
         lsFld("License to Sell valid until", '<input class="input" id="ls-lts-until" type="date" value="' + esc(l.licenseToSellUntil || "") + '">', "A published pre-selling listing hides itself after this date") +
+        lsFld("Approval number of the ad", lsTxt("ls-adok", l.adApprovalNo), "From DHSUD. Pre-selling cannot be posted without it") +
         lsFld("HOA dues (₱/mo)", lsNum("ls-hoa", l.hoaDues)) +
         lsFld("Condo dues (₱/mo)", lsNum("ls-condo", l.condoDues)) +
       "</div>" +
@@ -12825,7 +13450,7 @@ function vgMigrateLegacy(f) {
     ov.addEventListener("click", e => { if (e.target === ov) closeLstModal(); });
     foldFields(ov, [
       ["More about the property", "Floors, facing, furnishing, pets, road", ["ls-floors", "ls-ed-balcony", "ls-facing", "ls-ed-furnishing", "ls-ed-pet", "ls-access"]],
-      ["Title, developer and dues", "Title and tax numbers, License to Sell, HOA and condo dues", ["ls-titletype", "ls-title-no", "ls-taxdec", "ls-zoning", "ls-turnover", "ls-developer", "ls-lts", "ls-lts-until", "ls-hoa", "ls-condo"]],
+      ["Title, developer and dues", "Title and tax numbers, License to Sell, HOA and condo dues", ["ls-titletype", "ls-title-no", "ls-taxdec", "ls-zoning", "ls-turnover", "ls-developer", "ls-lts", "ls-lts-until", "ls-adok", "ls-hoa", "ls-condo"]],
       ["Video, 360° tour and badges", "Links that play on the page, featured, documents checked", ["ls-video", "ls-tour", "ls-feat", "ls-exclusive"]]
     ], "#ls-published");
     const fit = () => {
@@ -12883,7 +13508,7 @@ function vgMigrateLegacy(f) {
     rec.floors = $n("ls-floors");
     rec.region = $v("ls-m-region"); rec.province = $v("ls-m-province"); rec.city = $v("ls-m-city"); rec.barangay = $v("ls-brgy"); rec.address = $v("ls-addr");
     rec.titleType = $v("ls-titletype"); rec.titleNo = $v("ls-title-no"); rec.taxDecNo = $v("ls-taxdec"); rec.zoning = $v("ls-zoning");
-    rec.turnoverDate = $v("ls-turnover"); rec.developer = $v("ls-developer"); rec.licenseToSell = $v("ls-lts"); rec.licenseToSellUntil = $v("ls-lts-until");
+    rec.turnoverDate = $v("ls-turnover"); rec.developer = $v("ls-developer"); rec.licenseToSell = $v("ls-lts"); rec.licenseToSellUntil = $v("ls-lts-until"); rec.adApprovalNo = $v("ls-adok");
     rec.hoaDues = $n("ls-hoa"); rec.condoDues = $n("ls-condo");
     rec.balcony = $v("ls-ed-balcony"); rec.facing = $v("ls-facing");
     rec.furnishing = $v("ls-ed-furnishing"); rec.petFriendly = $v("ls-ed-pet");
@@ -12892,6 +13517,8 @@ function vgMigrateLegacy(f) {
     rec.description = $v("ls-desc");
     rec.photos = $v("ls-photos").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
     rec.videoUrl = $v("ls-video");
+    if (rec.bedrooms > 100) { fieldInErr("ls-beds", "The most is 100"); return; }
+    if (rec.bathrooms > 99) { fieldInErr("ls-baths", "The most is 99"); return; }
     if (!rec.city) { fieldInErr("ls-m-city", "Choose the town"); return; }
     rec.tourUrl = $("#ls-tour") ? $v("ls-tour") : (rec.tourUrl || "");
     if (rec.tourUrl && !safeHttpsUrl(rec.tourUrl)) { fieldInErr("ls-tour", "The tour link must start with https://"); return; }
@@ -12915,11 +13542,12 @@ function vgMigrateLegacy(f) {
     if (!rec.createdAt) rec.createdAt = rec.updatedAt;
     if (!rec.createdBy) rec.createdBy = currentUser && currentUser.id;
     const saveButton = document.querySelector("[data-ls-save]");
+    let waits = "";
     if (saveButton) { saveButton.disabled = true; saveButton.textContent = "Saving…"; }
     try {
       if (!(IS_LOCAL_DEV && !currentUser.registrationStatus)) {
         const saved = await persistListingToCloud(rec);
-        if (saved) { rec.id = saved.id || rec.id; rec.ref = saved.ref || rec.ref; rec.createdBy = saved.owner_id || rec.createdBy; }
+        if (saved) { rec.id = saved.id || rec.id; rec.ref = saved.ref || rec.ref; rec.createdBy = saved.owner_id || rec.createdBy; rec.brokerId = saved.broker_id || rec.brokerId || ""; waits = saved.waits || ""; }
       }
       delete rec._isNew;
     if (!state.listings) state.listings = [];
@@ -12936,7 +13564,8 @@ function vgMigrateLegacy(f) {
       syncTransactionsToListings();
       closeLstModal(); save(); render();
       const gaps = rec.isPublished ? listingQualityGaps(rec) : [];
-      if (gaps.length) toast((editId ? "Listing updated and published" : "Listing published") + ". To help it sell, add " + gaps.join(", ") + ".", "info");
+      if (waits) toast("Saved. " + esc(waits), "info");
+      else if (gaps.length) toast((editId ? "Listing updated and published" : "Listing published") + ". To help it sell, add " + gaps.join(", ") + ".", "info");
       else toast(rec.isPublished ? (editId ? "Listing updated and published" : "Listing published") : "Draft saved");
     } catch (e) {
       if (saveButton) { saveButton.disabled = false; saveButton.innerHTML = icon("check", 15) + " Save Listing"; }
@@ -12945,6 +13574,7 @@ function vgMigrateLegacy(f) {
   }
   let lsHooked = false;
   function bindListings() {
+    if (roleIs("super-admin") && !remoteProfilesLoaded) loadCloudProfiles(); // an ad names the broker who handles the listing
     if (!lsHooked) {
       lsHooked = true;
       document.addEventListener("click", e => {
@@ -13001,10 +13631,18 @@ function vgMigrateLegacy(f) {
         const copy = e.target.closest("[data-ls-copylink]");
         if (copy) { copyListingText(copy.getAttribute("data-ls-copylink") || location.href, "Link copied"); return; }
         if (e.target.closest("[data-ls-ask]")) { const f = $("#ls-inq"); if (f) f.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); return; }
+        const forPages = e.target.closest("[data-ls-pages], [data-ls-hand]");
+        if (forPages) {
+          const give = forPages.hasAttribute("data-ls-hand"), l = (state.listings || []).find(x => x.id === forPages.getAttribute(give ? "data-ls-hand" : "data-ls-pages"));
+          if (l) sites[give ? "handOver" : "pages"]({ id: l.id, title: l.title, owner: l.createdBy });
+          return;
+        }
         const marketCopy = e.target.closest("[data-ls-mktcopy]");
         if (marketCopy) {
           const l = (state.listings || []).find(x => x.id === marketCopy.getAttribute("data-ls-mktcopy"));
-          if (l) copyListingText(listingMarketCopy(l), "Marketplace post copied");
+          const problem = l && listingShareProblem(l);
+          if (problem) toast(problem, "err");
+          else if (l) { copyListingText(listingMarketCopy(l), "Marketplace post copied"); listingLicenceNote(l); }
           return;
         }
         const adCopy = e.target.closest("[data-ls-ad-copy]");
@@ -13021,8 +13659,6 @@ function vgMigrateLegacy(f) {
           const via = ltap.getAttribute("data-listing-contact");
           if (lid) {
             lsStatBump(lid, via === "whatsapp" ? "waTaps" : "callTaps");
-            const ad = (state.ads || []).find(a => a.listingId === lid && a.status !== "draft");
-            if (ad) { ad.perfInquiries = Number(ad.perfInquiries || 0) + 1; save(); persistAdToCloud(ad); }
           }
           return;
         }
@@ -13082,7 +13718,7 @@ function vgMigrateLegacy(f) {
     const name = x.full_name || "Portal Inquirer";
     const lead = {
       id: "lead-" + Date.now() + "-" + Math.floor(Math.random() * 1000),
-      ref: "LD-" + String((state.leads || []).length + 1).padStart(4, "0"),
+      ref: nextRef("LD", state.leads),
       name: name, type: "buyer", status: "new", source: "listing",
       email: x.email || "", phone: phNormalizeMobile(x.phone),
       propertyInterest: inquiryTitle(x),
@@ -13095,14 +13731,11 @@ function vgMigrateLegacy(f) {
       const owner = (state.users || []).find(u => u.id === l.createdBy);
       lead.assignedTo = owner ? (owner.name || owner.email || "") : "";
     }
-    const inquiryAd = (state.ads || []).find(a => a.listingId === x.listingId && a.status !== "draft");
-    if (inquiryAd) { lead.adId = inquiryAd.id; inquiryAd.perfInquiries = Number(inquiryAd.perfInquiries || 0) + 1; }
     if (!state.leads) state.leads = [];
     state.leads.unshift(lead);
     state.inquiryMeta = state.inquiryMeta || {};
     state.inquiryMeta[id] = { status: "converted", leadRef: lead.ref };
     save(); syncLead(lead);
-    if (inquiryAd) persistAdToCloud(inquiryAd);
     toastHtml("Lead <b>" + esc(lead.ref + " " + name) + "</b> created", "ok");
     render();
   }
@@ -13150,12 +13783,12 @@ function vgMigrateLegacy(f) {
         l.accessNote || "", (l.financing || []).map(finLabel).join(" / "),
         l.developer || "", l.licenseToSell || "", l.turnoverDate || "",
         l.featured ? "Yes" : "No", l.isPublished === false ? "Draft" : "Published",
-        new Date(l.createdAt).toISOString().slice(0, 10)].map(q).join(","));
+        calendarDateKey(new Date(l.createdAt))].map(q).join(","));
     });
     const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "esrealty_listings_" + new Date().toISOString().slice(0, 10) + ".csv";
+    a.download = "esrealty_listings_" + dayToday() + ".csv";
     document.body.appendChild(a); a.click(); a.remove();
     toastHtml("Exported <b>" + rows.length + "</b> listings (CSV)", "ok");
   }
@@ -13180,7 +13813,9 @@ function vgMigrateLegacy(f) {
   const CAL_EVENT_TYPES = [["showing", "Property showing", "cyan"], ["follow-up", "Lead follow-up", "blue"], ["meeting", "Client meeting", "purple"], ["offer", "Offer deadline", "gold"], ["closing", "Closing / turnover", "green"], ["documents", "Document deadline", "red"]];
   const LEAD_SOURCES = [["listing", "Listing Inquiry"], ["referral", "Referral"], ["walk-in", "Walk-in"], ["facebook", "Facebook"], ["website", "Website"], ["market", "Market Scan"], ["other", "Other"], ["lamudi", "Lamudi"], ["dotproperty", "DotProperty"], ["property24", "Property24"], ["carousell", "Carousell"], ["fb-marketplace", "FB Marketplace / Groups"], ["tiktok", "TikTok / YouTube Tour"], ["pagibig", "Pag-IBIG Project"], ["bank-leans", "Bank Foreclosed (LEANS)"], ["myproperty", "MyProperty.ph"], ["google", "Google"], ["whatsapp", "WhatsApp"], ["viber", "Viber"], ["site", "Website / Portal"]];
   const COMPLIANCE_TYPES = [["broker_license", "Broker License (PRC)"], ["agent_prc", "Salesperson / Agent PRC ID"], ["entity_reg", "Entity Registration (SEC/DTI)"], ["mayors_permit", "Mayor's Permit"], ["bir_reg", "BIR Registration"], ["dhsud_lts", "DHSUD License-to-Sell"], ["buyer_bond", "Buyer Protection Bond"], ["bank_acc", "Corporate Bank Account"]];
+  // Places of posts saved before the Market page (2026-12-31); the places of today are in js/market_words.js.
   const ADS_CHANNELS = [["lamudi", "Lamudi"], ["property24", "Property24"], ["myproperty", "MyProperty.ph"], ["dotproperty", "DotProperty"], ["fb", "Facebook Marketplace / Groups"], ["tiktok", "TikTok / Reels"]];
+  function adPlace(id) { const now = window.SEA_MARKET_WORDS && window.SEA_MARKET_WORDS.channel(id), old = ADS_CHANNELS.find(c => c[0] === id); return now ? now.label : old ? old[1] : id; }
   const BIZ_BROKER_NAME = "";
   const BIZ_BROKER_LICENSE = "";
   const BIZ_FIRM = "";
@@ -13188,7 +13823,7 @@ function vgMigrateLegacy(f) {
   function leadStatusCfg(v) { return LEAD_STATUSES.find(x => x[0] === v); }
   /* Stage rules (F5). A lead marked lost says why, so the reasons can be counted; a lead moved
      past "Contacted" (viewing, offer, negotiation, won) needs a phone number or an email. */
-  const LEAD_LOST_REASONS = [["price", "Price or budget"], ["financing", "Financing fell through"], ["other-property", "Chose another property"], ["other-agent", "Went with another agent"], ["no-response", "Stopped responding"], ["not-ready", "Not ready / just looking"], ["unavailable", "Property no longer available"], ["other", "Other"]];
+  const LEAD_LOST_REASONS = [["price", "Price or budget"], ["financing", "Financing fell through"], ["other-property", "Chose another property"], ["other-agent", "Went with another agent"], ["no-response", "Stopped responding"], ["not-ready", "Not ready / just looking"], ["not-real", "Not a real customer"], ["unavailable", "Property no longer available"], ["other", "Other"]];
   const LEAD_NEEDS_CONTACT = ["site-visit", "offer", "negotiation", "closed"];
   function leadLostLabel(v) { const r = LEAD_LOST_REASONS.find(x => x[0] === v); return r ? r[1] : (v ? String(v) : ""); }
   function leadStageProblem(lead, status, contact) {
@@ -13228,14 +13863,14 @@ function vgMigrateLegacy(f) {
     if (currentUser && currentUser.demo) return true;
     const myId = currentUser && currentUser.id;
     /* Super-admin edits leads they created (website leads land here) or leads
-       assigned to them. */
-    if (roleIs("super-admin")) return !!myId && (String(l.createdBy) === String(myId) || String(l.assignedToId) === String(myId) || !l.assignedToId);
+       assigned to them; every lead once customers go to the brokers by themselves. */
+    if (roleIs("super-admin")) return !!myId && (flow.on() || String(l.createdBy) === String(myId) || String(l.assignedToId) === String(myId) || !l.assignedToId);
     /* Broker edits leads they created, leads assigned to them, or leads
        assigned to their own team - the routing path is super-admin -> broker
        -> agent, so a broker must be able to pass a website lead down. */
     if (userRole() === "broker") {
       if (!myId) return false;
-      if (String(l.createdBy) === String(myId) || String(l.assignedToId) === String(myId)) return true;
+      if (String(l.createdBy) === String(myId) || String(l.assignedToId) === String(myId) || String(l.brokerId || "") === String(myId)) return true;
       const teamIds = brokerTeamMembers().map(m => m.id).filter(Boolean);
       return teamIds.indexOf(String(l.assignedToId)) >= 0;
     }
@@ -13318,7 +13953,7 @@ function vgMigrateLegacy(f) {
     try {
       const res = await SB.rpc("broker_team");
       if (res.error) throw res.error;
-      brokerTeamList = (Array.isArray(res.data) ? res.data : []).map(r => ({ id: r.id, name: String(r.full_name || r.name || "").trim(), email: r.email || "" })).filter(m => m.name);
+      brokerTeamList = (Array.isArray(res.data) ? res.data : []).map(r => ({ id: r.id, name: String(r.full_name || r.name || r.email || "").trim(), email: r.email || "" })).filter(m => m.name);
       brokerTeamStatus = "ready";
     } catch (e) {
       brokerTeamList = [];
@@ -13334,6 +13969,7 @@ function vgMigrateLegacy(f) {
     return Object.assign({}, payload, {
       id: row.id || payload.id,
       ref: row.ref || payload.ref || "",
+      code: row.code || (row.code_no ? "SE-" + row.code_no : ""), // the short code people type (migration 0034)
       title: row.title || payload.title || "",
       description: row.description != null ? row.description : (payload.description || ""),
       propertyType: row.property_type || payload.propertyType || "house-and-lot",
@@ -13352,6 +13988,8 @@ function vgMigrateLegacy(f) {
       agentId: row.agent_id || payload.agentId || "",
       agentName: row.agent_name || payload.agentName || "",
       createdByName: row.agent_name || payload.createdByName || "",
+      // Who handles it (migration 0033): questions go there.
+      brokerId: row.broker_id || "", brokerName: row.broker_name || "", askedAt: row.publish_asked_at || "",
       bedrooms: Number(row.bedrooms != null ? row.bedrooms : payload.bedrooms || 0),
       bathrooms: Number(row.bathrooms != null ? row.bathrooms : payload.bathrooms || 0),
       floorArea: Number(row.floor_area_sqm != null ? row.floor_area_sqm : payload.floorArea || 0),
@@ -13405,6 +14043,7 @@ function vgMigrateLegacy(f) {
         developer: rec.developer || "",
         license_to_sell: rec.licenseToSell || "",
         license_to_sell_until: rec.licenseToSellUntil || "",
+        ad_approval_no: rec.adApprovalNo || "",
         pms_unit_id: rec.pmsUnitId || "",
         exclusive: rec.exclusive === true,
         docs_checked: rec.docsChecked === true,
@@ -13440,7 +14079,9 @@ function vgMigrateLegacy(f) {
         const previous = merged.get(item.id);
         merged.set(item.id, previous ? Object.assign({}, previous, item, {
           agentName: item.agentName || previous.agentName || "",
-          createdByName: item.createdByName || previous.createdByName || ""
+          createdByName: item.createdByName || previous.createdByName || "",
+          brokerName: item.brokerName || previous.brokerName || "",
+          code: item.code || previous.code || ""
         }) : item);
       });
       state.listings = Array.from(merged.values());
@@ -13480,6 +14121,8 @@ function vgMigrateLegacy(f) {
   async function persistListingToCloud(rec) {
     if (!LISTINGS_API || !currentUser || !currentUser.id || !rec) throw new Error("Listings API is unavailable");
     const result = rec._isNew ? await LISTINGS_API.create(listingToApi(rec)) : await LISTINGS_API.update(rec.id, listingToApi(rec));
+    // An agent's new listing waits until their broker has looked at it.
+    if (result && result.data && "waits_for" in result) { rec.isPublished = false; rec.askedAt = new Date().toISOString(); result.data.waits = result.note || (result.waits_for || "Your broker") + " looks at it first. You are told when it is on the website."; }
     return result && result.data;
   }
   async function deleteListingFromCloud(id) {
@@ -13564,10 +14207,32 @@ function vgMigrateLegacy(f) {
     return { data: rows, error: null };
   }
   let cloudLeadsReady = null;
+  /* Who has a customer and until when (migration 0033). The database keeps these; the app reads them and never writes them. */
+  const LEAD_COLS = "id,payload,assigned_to_id,created_by,updated_at", LEAD_FLOW_COLS = ",broker_id,from_site,flow,flow_why,first_choice,sent_at,due_at,accepted_at,late_at";
+  const LEAD_FLOW_KEYS = ["brokerId", "fromSite", "flow", "flowWhy", "firstChoice", "sentAt", "dueAt", "acceptedAt", "lateAt"], leadStageSeen = {};
+  function leadFromRow(r) {
+    const p = r.payload || {}, l = Object.assign({}, p, { assignedToId: r.assigned_to_id || p.assignedToId || "", createdBy: r.created_by || p.createdBy || "" });
+    if (r.id) leadStageSeen[r.id] = l.status || "new";
+    if ("flow" in r) Object.assign(l, { assignedToId: r.assigned_to_id || "", brokerId: r.broker_id || "", fromSite: !!r.from_site, flow: r.flow || "", flowWhy: r.flow_why || "", firstChoice: r.first_choice || "", sentAt: r.sent_at || "", dueAt: r.due_at || "", acceptedAt: r.accepted_at || "", lateAt: r.late_at || "" });
+    return AT && AT.nameService ? AT.nameService(l) : l; // older service requests are all named "Shophouse consultation"
+  }
+  // The customer as the server answers after a move takes the place of the one on screen.
+  function putLead(row) {
+    if (!row || !row.id) return;
+    const l = leadFromRow(row), at = (state.leads || []).findIndex(x => x.id === row.id);
+    if (row.updated_at) cloudSeen.crm_leads[row.id] = row.updated_at;
+    if (at >= 0) state.leads[at] = l; else (state.leads = state.leads || []).unshift(l);
+  }
+  /* A new customer as the database filed it: it may have chosen the person or started a clock. */
+  async function leadReadBack(id) {
+    try { const r = await SB.from("crm_leads").select(LEAD_COLS + LEAD_FLOW_COLS).eq("id", id).maybeSingle(); if (!r.error && r.data) { putLead(r.data); save(); if (!pageInUse()) redrawQuietly(); } } catch (e) { /* the next refresh brings it */ }
+  }
   async function loadCloudLeads() {
     if (!SB || !currentUser || !currentUser.id) return;
     try {
-      const { data, error } = await selectAllPages(() => SB.from("crm_leads").select("id,payload,assigned_to_id,created_by,updated_at").order("updated_at", { ascending: false }).order("id", { ascending: true }));
+      const ask = cols => selectAllPages(() => SB.from("crm_leads").select(cols).order("updated_at", { ascending: false }).order("id", { ascending: true }));
+      let { data, error } = await ask(LEAD_COLS + LEAD_FLOW_COLS);
+      if (error && /42703|does not exist|could not find/i.test((error.code || "") + " " + error.message) && !/relation/i.test(error.message)) ({ data, error } = await ask(LEAD_COLS)); // before migration 0033
       if (error) {
         if (String(error.message || "").match(/does not exist|schema cache|querying schema|relation "public.crm_leads"/i)) {
           cloudLeadsReady = "missing";
@@ -13578,10 +14243,7 @@ function vgMigrateLegacy(f) {
       }
       cloudLeadsReady = "ok";
       const legacy = Array.isArray(state.leads) ? state.leads : [];
-      const cloud = Array.isArray(data) ? data.map(r => Object.assign({}, r.payload, {
-        assignedToId: r.assigned_to_id || (r.payload && r.payload.assignedToId) || "",
-        createdBy: r.created_by || (r.payload && r.payload.createdBy) || ""
-      })) : [];
+      const cloud = Array.isArray(data) ? data.map(leadFromRow) : [];
       const moved = await moveStrandedLeads(legacy, cloud), fresh = SYNC.keepNewer(state.leads, cloud.concat(moved), cloudWaiting.leads);
       rememberSeen("crm_leads", (data || []).filter(r => !fresh.kept[r.id]));
       state.leads = fresh.list;
@@ -13611,19 +14273,21 @@ function vgMigrateLegacy(f) {
     }
     // Only finish the one-time move when nothing failed, so a bad connection retries next sign-in.
     if (moved.length === mine.length) state.leadsMovedToCloud = new Date().toISOString();
-    if (moved.length) toast("Moved " + moved.length + " lead" + (moved.length === 1 ? "" : "s") + " to the cloud");
+    if (moved.length) toast("Moved " + moved.length + " lead" + (moved.length === 1 ? "" : "s") + " online, so your team sees them");
     return moved;
   }
   async function persistLeadToCloud(rec) {
     if (!SB || !currentUser || !currentUser.id) return;
     try {
+      const fresh = !cloudSeen.crm_leads[rec.id], stage = rec.status || "new", payload = Object.assign({}, rec);
+      LEAD_FLOW_KEYS.forEach(k => { delete payload[k]; });
       const row = {
         id: rec.id,
         ref: rec.ref || "",
         name: rec.name || "",
         assigned_to: (rec.assignedTo || "").trim(),
         assigned_to_id: rec.assignedToId || null,
-        payload: rec,
+        payload: payload,
         created_by: rec.createdBy || currentUser.id,
         updated_at: rec.updatedAt || new Date().toISOString()
       };
@@ -13635,9 +14299,15 @@ function vgMigrateLegacy(f) {
         if (String(error.message || "").match(/does not exist|schema cache|querying schema|relation "public.crm_leads"/i)) {
           toast(notReady("Sharing leads with your team", "crm_leads"), "err");
         } else {
-          toast("Could not sync lead: " + esc(friendlyErr(error.message)), "err");
+          toast("The lead was not saved online: " + esc(friendlyErr(error.message)), "err");
         }
+        return;
       }
+      // The first step ends the clock, on the server and here.
+      if (["office", "sent", "accepted", "given"].indexOf(rec.flow) >= 0 && stage !== "new" && stage !== (leadStageSeen[rec.id] || "new")) { rec.flow = "working"; rec.dueAt = rec.lateAt = ""; redrawQuietly(); }
+      leadStageSeen[rec.id] = stage;
+      if (fresh && flow.on()) await leadReadBack(rec.id);
+      return true;
     } catch (e) {
       if (isNetworkError(e)) { cloudWaiting.leads[rec.id] = rec; showNetState(); }
     }
@@ -13654,9 +14324,12 @@ function vgMigrateLegacy(f) {
   async function loadCloudAds() {
     if (!SB || !currentUser || !currentUser.id) return;
     try {
-      const { data, error } = await SB.from("ad_posts").select("id,payload").order("updated_at", { ascending: false });
+      const read = cols => SB.from("ad_posts").select(cols).order("updated_at", { ascending: false });
+      let { data, error } = await read("id,payload,created_by,status,approval,approval_note,page_state,page_at,page_error");
+      if (error && /column|42703|schema cache/i.test(String(error.message || "") + (error.code || ""))) ({ data, error } = await read("id,payload,created_by")); // before migration 0034
       if (error) return false; // the ads kept on this device stay
-      state.ads = Array.isArray(data) ? data.map(r => Object.assign({}, r.payload, { id: r.id })) : [];
+      // Who said yes and what Facebook answered are kept by the database, not by the saved post.
+      state.ads = Array.isArray(data) ? data.map(r => Object.assign({}, r.payload, { id: r.id, createdBy: r.created_by || (r.payload || {}).createdBy || "", approval: r.approval || "", approval_note: r.approval_note || "", page_state: r.page_state || "", page_at: r.page_at || "", page_error: r.page_error || "" }, r.status ? { status: r.status } : {})) : [];
     } catch (e) { return false; }
   }
   async function persistAdToCloud(rec) {
@@ -13678,7 +14351,7 @@ function vgMigrateLegacy(f) {
         if (String(error.message || "").match(/does not exist|schema cache|querying schema|relation "public.ad_posts"/i)) {
           toast(notReady("Sharing ads with your team", "ad_posts"), "err");
         } else {
-          toast("Could not sync ad: " + esc(friendlyErr(error.message)), "err");
+          toast("The ad was not saved online: " + esc(friendlyErr(error.message)), "err");
         }
       }
     } catch (e) {}
@@ -13737,7 +14410,7 @@ function vgMigrateLegacy(f) {
       if (error && isNetworkError(error)) { cloudWaiting.transactions[rec.id] = rec; showNetState(); return false; }
       if (error) {
         if (String(error.message || "").match(/does not exist|schema cache|querying schema|relation "public.broker_transactions"/i)) toast(notReady("Sharing sales with your team", "broker_transactions"), "err");
-        else toast("Could not sync transaction: " + esc(friendlyErr(error.message)), "err");
+        else toast("The sale was not saved online: " + esc(friendlyErr(error.message)), "err");
         return false;
       }
       return true;
@@ -13750,23 +14423,23 @@ function vgMigrateLegacy(f) {
     if (!SB || !currentUser || !currentUser.id) return;
     try {
       const { error } = await SB.from("broker_transactions").delete().eq("id", id);
-      if (error && !String(error.message || "").match(/does not exist|schema cache|querying schema|relation "public.broker_transactions"/i)) toast("Could not delete transaction: " + esc(friendlyErr(error.message)), "err");
+      if (error && !String(error.message || "").match(/does not exist|schema cache|querying schema|relation "public.broker_transactions"/i)) toast("The sale was not deleted: " + esc(friendlyErr(error.message)), "err");
     } catch (e) {}
   }
   function syncLead(l) { if (l) persistLeadToCloud(l); }
   function leadScope() {
     if (userRole() === "agent") {
       const me = currentUser ? (currentUser.name || "").trim() : "";
-      const myId = currentUser && currentUser.id;
+      const myId = (flowMe() || {}).id;
       return (state.leads || []).filter(l => (myId && (l.assignedToId === myId || l.createdBy === myId)) || (!l.assignedToId && (l.assignedTo || "").trim() === me));
     }
     if (userRole() === "broker") {
       const members = brokerTeamMembers();
       const teamIds = members.map(m => m.id).filter(Boolean);
       const teamNames = members.map(m => m.name);
-      const myId = currentUser && currentUser.id;
+      const myId = (flowMe() || {}).id;
       return (state.leads || []).filter(l => {
-        if (myId && (l.createdBy === myId || l.assignedToId === myId)) return true;
+        if (myId && (l.createdBy === myId || l.assignedToId === myId || l.brokerId === myId)) return true;
         if (l.assignedToId) return teamIds.indexOf(l.assignedToId) >= 0 || teamIds.indexOf(l.createdBy) >= 0;
         const assigned = (l.assignedTo || "").trim();
         return assigned && teamNames.indexOf(assigned) >= 0;
@@ -13782,7 +14455,8 @@ function vgMigrateLegacy(f) {
     if (f.type) arr = arr.filter(l => l.type === f.type);
     if (f.status) arr = arr.filter(l => l.status === f.status);
     if (f.source) arr = arr.filter(l => l.source === f.source);
-    if (f.agent) arr = arr.filter(l => l.assignedTo === f.agent);
+    // The name of a broker finds the customers of the whole team.
+    if (f.agent) { const team = (roleIs("super-admin") ? flow.brokers() : []).filter(b => b.name === f.agent).map(b => b.id); arr = arr.filter(l => l.assignedTo === f.agent || (l.brokerId && team.indexOf(l.brokerId) >= 0)); }
     if (f.minBudget && C.num(f.minBudget, 0) > 0) arr = arr.filter(l => {
       const b = l.type === "seller" ? l.askingPrice : (l.type === "renter" ? l.rentBudget : l.budget);
       return C.num(b, 0) >= C.num(f.minBudget, 0);
@@ -13791,16 +14465,19 @@ function vgMigrateLegacy(f) {
     return arr;
   }
   function leadConvertToTransaction(id) {
-    if (!txCanManage()) { toast("You don't have permission to create transactions", "err"); return; }
+    if (!txCanManage()) { toast("Only a broker can open a sale", "err"); return; }
     const l = (state.leads || []).find(x => x.id === id);
     if (!l || l.convertedTxId) return;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = dayToday(), home = l.listingId ? (state.listings || []).find(x => x.id === l.listingId) : null, rent = l.type === "renter";
+    // The listing's own price first; without one, what the client said.
+    const price = rent ? C.num(home && home.rent, 0) || C.num(l.rentBudget, 0) : C.num(home && home.price, 0) || C.num(l.type === "seller" ? l.askingPrice : l.budget, 0) || C.num(l.askingPrice, 0);
     const tx = {
       id: "tx-" + Date.now() + "-" + Math.floor(Math.random() * 999),
       ref: txRef(),
-      title: l.name + " — " + (l.listingTitle || l.propertyInterest || (l.type === "renter" ? "lease" : "purchase")),
+      title: l.name + ", " + ((home && home.title) || l.listingTitle || l.propertyInterest || (rent ? "rental" : "purchase")),
+      dealKind: rent ? "rental" : "sale",
       stage: "reservation",
-      price: l.budget || l.askingPrice || 0,
+      price: price,
       buyerName: l.type === "seller" ? "" : l.name,
       sellerName: l.type === "seller" ? l.name : "",
       agentName: l.assignedTo || "",
@@ -13815,12 +14492,13 @@ function vgMigrateLegacy(f) {
     state.transactions.unshift(tx);
     l.convertedTxId = tx.ref;
     l.activity = l.activity || [];
-    l.activity.push({ date: new Date().toISOString(), text: "Converted to transaction " + tx.ref });
+    l.activity.push({ date: new Date().toISOString(), text: "A " + (rent ? "rental" : "sale") + " was opened: " + tx.ref });
     save();
     persistTransactionToCloud(tx);
     syncLead(l);
     navigate("transactions");
-    toastHtml("Transaction <b>" + esc(tx.ref) + "</b> created from lead", "ok");
+    state.txDetail = tx.id; save(); render();
+    toastHtml("Sale <b>" + esc(tx.ref) + "</b> is open", "ok");
   }
   function leadFollowupState(l) {    if (!l.nextFollowUp || l.status === "closed" || l.status === "lost") return null;
     if (l.snoozedUntil) {
@@ -13866,7 +14544,7 @@ function vgMigrateLegacy(f) {
       (l.listingTitle ? '<div class="lead-card-listing dim tiny">' + icon("home", 11) + " " + esc(l.listingTitle) + "</div>" : "") +
       leadContactButtons(l) +
       '<div class="lead-card-foot"><span class="lead-card-when dim tiny">' + icon("calendar", 11) + " " + esc(leadDaysSince(l)) +
-      ((l.agentNextRecheck || (l.agent && l.agent.nextRecheck)) ? '<br>' + icon("spark", 11) + " agent " + esc(new Date(l.agentNextRecheck || l.agent.nextRecheck).toLocaleDateString()) : "") + "</span>" +
+      ((l.agentNextRecheck || (l.agent && l.agent.nextRecheck)) ? '<br>' + icon("spark", 11) + " assistant looks again " + esc(pmsShortDay(calendarDateKey(new Date(l.agentNextRecheck || l.agent.nextRecheck)))) : "") + "</span>" +
       (can ? '<span class="lead-card-actions">' +
         '<button class="icon-btn btn-sm" data-lead-snooze="' + esc(l.id) + '" data-snz-days="' + (snoozing ? 0 : 7) + '" title="' + (snoozing ? "Unsnooze follow-up" : "Snooze follow-up 7 days") + '" aria-label="' + (snoozing ? "Unsnooze follow-up" : "Snooze follow-up 7 days") + '">' + icon("bell", 14) + "</button>" +
         '<button class="icon-btn btn-sm" data-lead-edit="' + esc(l.id) + '" title="Edit" aria-label="Edit ' + esc(l.name || "lead") + '">' + icon("edit", 14) + "</button></span>" : "") + "</div>" +
@@ -13885,6 +14563,8 @@ function vgMigrateLegacy(f) {
     }).join("");
     return '<div class="lead-board">' + cols + "</div>";
   }
+  /* The day on this device. toISOString() gives London's day, which is still yesterday here until 8 in the morning. */
+  function dayToday() { return calendarDateKey(new Date()); }
   function calendarDateKey(d) {
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   }
@@ -13998,6 +14678,7 @@ function vgMigrateLegacy(f) {
     if (!title) { fieldInErr("ce-title", "Say what it is about"); return; }
     lead.calendarEvents = lead.calendarEvents || [];
     const eventId = modal.getAttribute("data-event-id");
+    if (!eventId && date < dayToday() && (($("#ce-status") || {}).value || "scheduled") === "scheduled") { fieldInErr("ce-date", "That day has passed. Choose a later day, or set the status to Completed."); return; }
     let ev = eventId ? lead.calendarEvents.find(x => x.id === eventId) : null;
     const created = !ev;
     if (!ev) { ev = { id: "event-" + Date.now() + "-" + Math.floor(Math.random() * 1000), createdAt: new Date().toISOString() }; lead.calendarEvents.push(ev); }
@@ -14014,7 +14695,7 @@ function vgMigrateLegacy(f) {
     if (created) { lead.activity = lead.activity || []; lead.activity.push({ date: ev.createdAt, text: "Calendar event scheduled: " + ev.title + " — " + ev.date + (ev.time ? " " + ev.time : "") }); }
     closeCalendarEventModal();
     save(); render(); syncLead(lead);
-    toast(created ? "Calendar event scheduled" : "Calendar event updated");
+    toast(created ? "The event is saved" : "Calendar event updated");
   }
   async function calendarDeleteEvent() {
     const modal = $("#ce-modal");
@@ -14057,7 +14738,7 @@ function vgMigrateLegacy(f) {
     }).join("");
     if (members.length) body = '<div class="team-agent-list">' + rows + "</div>";
     return '<div class="card card-pad mb-24" id="team-panel"><h3 class="mb-16">' + icon("users", 15) + " Linked agents <span class='dim tiny'>(" + members.length + ")</span></h3>" +
-      '<p class="dim tiny mb-16">Agents linked to your account — every lead they enter in CRM appears in your pipeline below.</p>' +
+      '<p class="dim tiny mb-16">Agents linked to your account — every lead they add shows in your list too.</p>' +
       body + "</div>";
   }
   function leadBrokerPanel() {
@@ -14066,12 +14747,12 @@ function vgMigrateLegacy(f) {
     let body = "";
     if (!(currentUser && currentUser.demo) && linkedBrokerStatus === "loading") body = '<div class="dim">Loading linked broker...</div>';
     else if (!(currentUser && currentUser.demo) && linkedBrokerStatus === "error") body = '<div class="notice-banner err">' + icon("shield", 14) + '<span>Could not load your linked broker. Ask the Super Admin to verify the account link.</span></div>';
-    else if (!broker) body = '<div class="empty"><div class="dim">No supervising broker is linked to this agent account.</div></div>';
+    else if (!broker) body = '<div class="empty"><div class="dim">No broker is joined to your account yet. Ask the office to join one.</div></div>';
     else body = '<div class="team-agent"><div class="lead-avatar">' + esc(leadInitials(broker.name)) + '</div>' +
       '<div class="grow"><div class="team-agent-name">' + esc(broker.name || "Linked broker") + '</div><div class="dim tiny">' + esc(broker.email || broker.agency || "Licensed Broker") + '</div></div>' +
       '<div class="team-agent-stats"><span class="badge blue">Licensed Broker</span>' + (broker.prc ? '<span class="badge">PRC ' + esc(broker.prc) + '</span>' : "") + '</div></div>';
-    return '<div class="card card-pad mb-24" id="broker-panel"><h3 class="mb-16">' + icon("shield", 15) + ' Linked broker</h3>' +
-      '<p class="dim tiny mb-16">Your supervising licensed broker for CRM leads and transactions.</p>' + body + '</div>';
+    return '<div class="card card-pad mb-24" id="broker-panel"><h3 class="mb-16">' + icon("shield", 15) + ' Your broker</h3>' +
+      '<p class="dim mb-16">The licensed broker you work under. They see the leads and sales you add.</p>' + body + '</div>';
   }
   /* ---- Leads: a list on the left, the picked lead on the right (js/office_clients.js draws it) ---- */
   const CLIENTS = window.ESREALTY_CLIENTS, RECORDS = window.ESREALTY_RECORDS;
@@ -14083,10 +14764,11 @@ function vgMigrateLegacy(f) {
     const v = l.type === "seller" ? l.askingPrice : l.type === "renter" ? l.rentBudget : l.budget;
     return C.num(v, 0) > 0 ? C.money(v) + (l.type === "renter" ? " a month" : "") : "";
   }
-  function leadWant(l) { return [leadTypeLabel(l.type), l.listingTitle || l.propertyInterest || l.serviceRequested || ""].filter(Boolean).join(", "); }
+  // A request for a service is named by the service alone: "Buyer, Property management" says nothing.
+  function leadWant(l) { return l.serviceRequested && !l.listingTitle ? l.serviceRequested : [l.type && leadTypeLabel(l.type), l.listingTitle || l.propertyInterest || l.serviceRequested || ""].filter(Boolean).join(", "); }
   function leadRowOf(l) {
     const rest = l.snoozedUntil ? new Date(l.snoozedUntil).getTime() : 0, vg = isVgRequest(l) ? vgRequestStatus(l) : "sent";
-    return { id: l.id, name: l.name || "No name yet", want: leadWant(l), money: leadMoney(l), status: l.status, due: followUpDays(l.nextFollowUp), resting: rest > Date.now(), updated: l.updatedAt || l.createdAt || "", who: l.assignedTo || "", tel: leadTel(l), request: vg === "sent" || !vg ? "" : vg === "verified" ? "report" : "call" };
+    return { id: l.id, flow: flow.where(l), name: l.name || "No name yet", want: leadWant(l), money: leadMoney(l), status: l.status, due: followUpDays(l.nextFollowUp), resting: rest > Date.now(), updated: l.updatedAt || l.createdAt || "", who: l.assignedTo || "", tel: leadTel(l), request: vg === "sent" || !vg ? "" : vg === "verified" ? "report" : "call" };
   }
   function leadsAsBoard() { return state.leadView === "board"; }
   function leadsHTML() {
@@ -14136,7 +14818,7 @@ function vgMigrateLegacy(f) {
     const opt = (opts, val, allLabel) => '<option value="">' + esc(allLabel || "All") + "</option>" + opts.map(o => '<option value="' + o[0] + '"' + (val === o[0] ? " selected" : "") + ">" + esc(o[1]) + "</option>").join("");
     const leads = leadScope();
     const brokerAssignments = roleIs("broker") ? [((currentUser && currentUser.name) || "").trim()].concat(brokerTeamNames() || []) : [];
-    const agents = roleIs("agent") ? [] : Array.from(new Set((roleIs("broker") ? brokerAssignments : leads.map(l => l.assignedTo)).filter(Boolean))).sort();
+    const agents = roleIs("agent") ? [] : Array.from(new Set((roleIs("broker") ? brokerAssignments : leads.map(l => l.assignedTo).concat(flow.brokers().map(b => b.name))).filter(Boolean))).sort();
     const agentOpts = '<option value="">Everyone</option>' + agents.map(a => '<option value="' + esc(a) + '"' + (f.agent === a ? " selected" : "") + ">" + esc(a) + "</option>").join("");
     let html = '<div class="office-clients">' + head +
       (can && leads.length ? '<button class="btn btn-ghost" data-lead-new>' + icon("plus", 15) + " Add a lead</button>" : "") +
@@ -14148,6 +14830,7 @@ function vgMigrateLegacy(f) {
         (can ? '<button class="btn btn-ghost" data-lead-agent-all>' + icon("play", 15) + " Run the assistant on all</button>" : "") +
         '<button class="btn btn-ghost" data-lead-csv>' + icon("download", 15) + " Download as a spreadsheet</button>" +
         (can ? '<button class="btn btn-ghost" data-lead-import>' + icon("upload", 15) + " Bring in a spreadsheet</button>" : "")) + "</div></div>";
+    html += flow.oldBanner();
     const dupGroups = can ? leadDuplicateGroups() : [];
     if (dupGroups.length) html += '<div class="notice-banner warn mb-16" data-lead-dup-summary>' + icon("users", 14) + " <span>" + dupGroups.length + (dupGroups.length === 1 ? " person is" : " people are") + " in the list more than once. " +
       '<button type="button" class="btn btn-ghost btn-sm" data-lead-dups="">Review duplicates</button></span></div>';
@@ -14181,6 +14864,8 @@ function vgMigrateLegacy(f) {
     if (/^639\d{9}$/.test(d)) return "+" + d;
     return String(v || "").trim();
   }
+  /* A mobile number the way people read it aloud here: 0917 123 4567. Other numbers stay as typed. */
+  function phSay(v) { const m = /^\+63(9\d{2})(\d{3})(\d{4})$/.exec(phNormalizeMobile(v)); return m ? "0" + m[1] + " " + m[2] + " " + m[3] : String(v || "").trim(); }
   /* Email by hand through Gmail (owner decision 21 Oct: no email provider). Opens Gmail's
      "New message" in a new tab, written and addressed; the staff member checks it, attaches
      anything needed and presses Send from their own Gmail. A popup blocker falls back to the
@@ -14223,10 +14908,11 @@ function vgMigrateLegacy(f) {
       '<a class="badge green" href="' + wa + '" target="_blank" rel="noopener">WhatsApp</a>' +
       '<a class="badge purple" href="' + vb + '">Viber</a></span>';
   }
-  function leadActLine(a) { return '<div class="lead-act"><div class="lead-act-dot"></div><div class="grow"><div class="lead-act-text">' + esc(a.text || "") + '</div><div class="lead-act-date dim tiny">' + esc(new Date(a.date).toLocaleString()) + "</div></div></div>"; }
+  function leadActLine(a) { return '<div class="lead-act"><div class="lead-act-dot"></div><div class="grow"><div class="lead-act-text">' + esc(a.text || "") + '</div><div class="lead-act-date dim tiny">' + esc(officeWhen(a.date)) + "</div></div></div>"; }
 
   /* ================= CRM AUTOPILOT — self-scheduled follow-up agent + evidence ledger ================= */
   const AGENT_RECHECK_DAYS = { "stale-new": 2, contacted: 0.1, "site-visit": 1, negotiation: 2, dormant: 7 };
+  const AGENT_FACT_WORDS = { name: "Name", email: "Email", phone: "Phone", budget: "Budget", askingPrice: "Asking price", rentBudget: "Rent budget", propertyInterest: "Looking for", incomeBand: "Income", civilStatus: "Civil status", spaReady: "SPA ready", finMode: "How they will pay" };
   const AGENT_CLAIM_FIELDS = ["name", "email", "phone", "budget", "askingPrice", "rentBudget", "propertyInterest", "incomeBand", "civilStatus", "spaReady", "finMode"];
   let agentCloudReady = null;
   const agentCloudFetched = {};
@@ -14257,23 +14943,23 @@ function vgMigrateLegacy(f) {
   function agentLadder(l) {
     const kind = agentClassify(l);
     const steps = [];
-    const who = ((currentUser && currentUser.name) || "CRM Autopilot").trim();
+    const who = ((currentUser && currentUser.name) || "Assistant").trim();
     const push = o => steps.push(Object.assign({ ts: new Date().toISOString(), by: who }, o));
     if (kind === "closed") {
-      push({ kind: "observation", summary: l.status === "closed" ? "Lead closed — agent paused" : "Lead lost — agent stopped", reason: "Status is " + l.status, confident: true, detail: { field: "status" } });
+      push({ kind: "observation", summary: l.status === "closed" ? "Won. Nothing more to do" : "Lost. Nothing more to do", reason: "The lead is finished", confident: true, detail: { field: "status" } });
     } else if (kind === "stale-new") {
-      push({ kind: "observation", summary: "No touch since " + new Date(agentLastActAt(l) || Date.parse(l.createdAt)).toLocaleDateString(), reason: "New lead never qualified", confident: true, detail: { field: "lastActivity" } });
-      push({ kind: "suggestion", summary: "Call " + (l.name || "the lead") + " to qualify", reason: "First contact within 48h converts best", confident: false, detail: { field: "qualify", suggestion: "Book a discovery call or site visit" } });
+      push({ kind: "observation", summary: "Nobody has been in touch since " + new Date(agentLastActAt(l) || Date.parse(l.createdAt)).toLocaleDateString(), reason: "It is a new lead", confident: true, detail: { field: "lastActivity" } });
+      push({ kind: "suggestion", summary: "Call " + (l.name || "the lead") + "", reason: "A call in the first two days works best", confident: false, detail: { field: "qualify", suggestion: "Call, or book a viewing" } });
     } else if (kind === "contacted") {
-      push({ kind: "observation", summary: "Follow-up (" + l.nextFollowUp + ") is due", reason: "A promise to reconnect was made", confident: true, detail: { field: "nextFollowUp" } });
-      push({ kind: "suggestion", summary: "Re-engage " + (l.name || "the lead") + " today", reason: "Last touch " + (agentLastActAt(l) ? new Date(agentLastActAt(l)).toLocaleDateString() : "unknown"), confident: false, detail: { field: "reengage" } });
+      push({ kind: "observation", summary: "Follow-up (" + l.nextFollowUp + ") is due", reason: "You said you would call back", confident: true, detail: { field: "nextFollowUp" } });
+      push({ kind: "suggestion", summary: "Call or message " + (l.name || "the lead") + " today", reason: "The last contact was " + (agentLastActAt(l) ? new Date(agentLastActAt(l)).toLocaleDateString() : "unknown"), confident: false, detail: { field: "reengage" } });
     } else if (kind === "site-visit") {
-      push({ kind: "suggestion", summary: "Remind " + (l.name || "the lead") + " of the booked site visit", reason: "Visit upcoming — no-shows cost half a day", confident: false, detail: { field: "visit" } });
+      push({ kind: "suggestion", summary: "Remind " + (l.name || "the lead") + " of the viewing", reason: "People forget. A message the day before helps", confident: false, detail: { field: "visit" } });
     } else if (kind === "negotiation") {
-      push({ kind: "observation", summary: l.status + " quiet for " + Math.max(1, Math.round((Date.now() - (agentLastActAt(l) || Date.parse(l.createdAt))) / 86400000)) + "d", reason: "Offer in play", confident: true, detail: { field: "lastActivity" } });
-      push({ kind: "suggestion", summary: "Re-engage on the " + (l.status === "offer" ? "offer" : "counter-offer"), reason: "Momentum fades after 4+ days", confident: false, detail: { field: "negotiation" } });
+      push({ kind: "observation", summary: (l.status === "offer" ? "The offer" : "The price talk") + " has been quiet for " + Math.max(1, Math.round((Date.now() - (agentLastActAt(l) || Date.parse(l.createdAt))) / 86400000)) + " days", reason: "They are still deciding", confident: true, detail: { field: "lastActivity" } });
+      push({ kind: "suggestion", summary: "Call about the " + (l.status === "offer" ? "offer" : "price"), reason: "Four days is long to leave it", confident: false, detail: { field: "negotiation" } });
     } else {
-      push({ kind: "observation", summary: "Nothing due — holding", reason: "Dormant control avoids spamming", confident: true, detail: { field: "dormant" } });
+      push({ kind: "observation", summary: "Nothing is due today", reason: "So nobody is bothered for nothing", confident: true, detail: { field: "dormant" } });
     }
     return { steps, kind, recheck: kind === "closed" ? null : agentRecheckDate(AGENT_RECHECK_DAYS[kind] != null ? AGENT_RECHECK_DAYS[kind] : 7) };
   }
@@ -14281,15 +14967,15 @@ function vgMigrateLegacy(f) {
     const kind = agentClassify(l);
     if (NEXT && NEXT.dueReason) return NEXT.dueReason(kind);
     switch (kind) {
-      case "stale-new": return "No qualification call yet";
+      case "stale-new": return "Nobody has called yet";
       case "contacted": return "A promised follow-up is due";
-      case "site-visit": return "Keep the booked viewing warm";
-      case "negotiation": return "Offer momentum needs a touch";
-      case "closed": return "Lead finished — agent paused";
-      default: return "Holding — nothing fabricated";
+      case "site-visit": return "A viewing is booked";
+      case "negotiation": return "The offer has gone quiet";
+      case "closed": return "This lead is finished";
+      default: return "Nothing is due";
     }
   }
-  const AGENT_TOUCH_FALLBACK = { "stale-new": "Call to qualify", contacted: "WhatsApp / Viber check-in", "site-visit": "Confirm the site visit", negotiation: "Call to re-engage on the offer", dormant: "Light WhatsApp nudge", closed: "" };
+  const AGENT_TOUCH_FALLBACK = { "stale-new": "Call them for the first time", contacted: "Message on WhatsApp or Viber", "site-visit": "Remind them of the viewing", negotiation: "Call about the offer", dormant: "A short hello on WhatsApp", closed: "" };
   function agentWhatNextBox(l) {
     const kind = agentClassify(l);
     const listing = (state.listings || []).find(x => x.id === l.listingId);
@@ -14299,13 +14985,13 @@ function vgMigrateLegacy(f) {
     const recheck = (l.agent && l.agent.nextRecheck) || l.agentNextRecheck || "";
     let html = '<div class="card card-pad mt-16" id="agent-what-next"><div class="row spread" style="flex-wrap:wrap;gap:8px;align-items:center"><h4 class="mt-0">' + icon("target", 15) + ' What next</h4>' +
       (touchLabel ? '<span class="badge purple">' + esc(touchLabel) + "</span>" : "") + "</div>" +
-      '<div class="dim tiny mt-8">' + esc(reason) + (recheck ? " · next recheck <b>" + esc(new Date(recheck).toLocaleDateString()) + "</b>" : "") + "</div>";
+      '<div class="dim tiny mt-8">' + esc(reason) + (recheck ? ", looks again on <b>" + esc(pmsShortDay(calendarDateKey(new Date(recheck)))) + "</b>" : "") + "</div>";
     if (res && res.draft) {
       html += '<div class="field mt-8"><label>' + esc(res.draftSectionLabel ? res.draftSectionLabel + " — " : "Draft message — ") + esc(res.playbookTitle || "No playbook") + "</label>" +
         '<textarea class="input mt-8" id="agent-draft" readonly rows="4" style="white-space:pre-wrap;font:inherit;resize:vertical">' + esc(res.draft) + "</textarea></div>" +
         '<div class="row mt-8"><button class="btn btn-ghost btn-sm" data-agent-copy-draft="' + esc(l.id) + '">' + icon("copy", 12) + " Copy draft</button></div>";
     } else {
-      html += '<div class="dim tiny mt-8">No matching sales playbook draft yet — load starter playbooks or add one in Sales Playbook.</div>';
+      html += '<div class="dim tiny mt-8">No message is written for this step yet. Add one under Tools, Sales scripts.</div>';
     }
     html += "</div>";
     return html;
@@ -14313,7 +14999,7 @@ function vgMigrateLegacy(f) {
   async function agentRunLeadNow(id, quiet) {
     const l = (state.leads || []).find(x => x.id === id);
     if (!l) return 0;
-    if (!leadCanEdit(l)) { if (!quiet) toast("You can only run the agent on leads you can edit", "err"); return 0; }
+    if (!leadCanEdit(l)) { if (!quiet) toast("The assistant works only on leads you can change", "err"); return 0; }
     const res = agentLadder(l);
     const steps = res.steps.map(s => Object.assign({ _tmp: "loc-" + Date.now() + "-" + Math.floor(Math.random() * 99999), state: s.kind === "suggestion" ? "open" : "done" }, s));
     l.agentSteps = (l.agentSteps || []).slice(0, 60).concat(steps);
@@ -14322,7 +15008,7 @@ function vgMigrateLegacy(f) {
     l.updatedAt = new Date().toISOString();
     save();
     persistLeadToCloud(l).then(() => {});
-    if (!quiet) toastHtml("Autopilot ran on <b>" + esc(l.name || "lead") + "</b> — " + (res.recheck ? "next recheck " + new Date(res.recheck).toLocaleDateString() : "agent paused"));
+    if (!quiet) toastHtml("The assistant read <b>" + esc(l.name || "this lead") + "</b>. " + (res.recheck ? "It looks again on " + esc(pmsShortDay(calendarDateKey(new Date(res.recheck)))) + "." : "It has nothing more to do here."));
     if (state.leadDetail === id) render();
     return steps.length;
   }
@@ -14330,7 +15016,7 @@ function vgMigrateLegacy(f) {
     const targets = leadScope().slice(0, 40);
     let n = 0, steps = 0;
     for (const l of targets) { if (!leadCanEdit(l)) continue; steps += await agentRunLeadNow(l.id, true); n++; }
-    toastHtml("Autopilot ticked <b>" + n + "</b> leads in scope (" + steps + " steps)");
+    toastHtml("The assistant read <b>" + n + "</b> " + (n === 1 ? "lead" : "leads") + ". Open a lead to see what it suggests.");
     if (state.view === "leads" && !state.leadDetail) leadsRedraw();
   }
   function agentStepAt(_tmp) {
@@ -14367,13 +15053,13 @@ function vgMigrateLegacy(f) {
     } else if (s.state === "approved") { actions = '<div class="row mt-8"><span class="badge green">Approved</span></div>'; }
     else if (s.state === "rejected") { actions = '<div class="row mt-8"><span class="badge">Rejected</span></div>'; }
     return '<div class="lead-act"><div class="lead-act-dot"></div><div class="grow"><div class="lead-act-text">' + esc(s.summary || "") + " " + kindChip + "</div>" +
-      '<div class="lead-act-date dim tiny">' + (s.reason ? esc(s.reason) + " · " : "") + esc(new Date(s.ts).toLocaleString()) + (s.cloud ? " · scheduled worker" : " · this device") + "</div>" + actions + "</div></div>";
+      '<div class="lead-act-date dim tiny">' + (s.reason ? esc(s.reason) + " · " : "") + esc(officeWhen(new Date(s.ts).toISOString())) + (s.cloud ? " · by itself" : "") + "</div>" + actions + "</div></div>";
   }
   function agentMetaChips(l) {
     const open = (l.agentSteps || []).filter(s => s.kind === "suggestion" && !s.confident && s.state === "open").length;
     const out = [];
-    if (l.agent && l.agent.lastRun) out.push('<span class="badge blue">last run ' + esc(new Date(l.agent.lastRun).toLocaleString()) + "</span>");
-    if (l.agent && l.agent.nextRecheck) out.push('<span class="badge purple">recheck ' + esc(new Date(l.agent.nextRecheck).toLocaleDateString()) + "</span>");
+    if (l.agent && l.agent.lastRun) out.push('<span class="badge blue">last looked ' + esc(officeWhen(new Date(l.agent.lastRun).toISOString())) + "</span>");
+    if (l.agent && l.agent.nextRecheck) out.push('<span class="badge purple">Looks again on ' + esc(pmsShortDay(calendarDateKey(new Date(l.agent.nextRecheck)))) + "</span>");
     if (open) out.push('<span class="badge gold">' + open + " suggestion" + (open > 1 ? "s" : "") + " to settle</span>");
     return out.join(" ") || '<span class="dim tiny">Never run</span>';
   }
@@ -14382,7 +15068,7 @@ function vgMigrateLegacy(f) {
       const pct = Math.max(0, Math.min(100, Math.round((e.confidence || 0) * 100)));
       const col = e.src === "observed" ? "var(--green, #22c55e)" : "var(--gold, #F5B940)";
       const meter = '<span title="' + pct + '% confidence" style="display:inline-block;width:46px;height:6px;border-radius:3px;background:rgba(148,163,184,.35);overflow:hidden;vertical-align:middle;margin-right:6px"><span style="display:block;height:100%;width:' + pct + '%;background:' + col + '"></span></span>';
-      return "<tr><td>" + esc(e.field) + "</td><td>" + esc(String(e.value).slice(0, 90)) + "</td><td>" +
+      return "<tr><td>" + esc(AGENT_FACT_WORDS[e.field] || "The assistant") + "</td><td>" + esc(String(e.value).slice(0, 90)) + "</td><td>" +
         (e.src === "observed" ? '<span class="badge green">Observed</span>' : '<span class="badge gold">Claimed</span>') +
         '</td><td class="num">' + meter + pct + '%</td><td>' + esc(e.by || "—") + "</td></tr>";
     }).join("");
@@ -14673,18 +15359,20 @@ function vgMigrateLegacy(f) {
    * from the others, combines their history and deletes the others. Nothing merges by itself. */
   function leadDuplicateGroups() {
     if (!AT || !AT.duplicateGroups) return [];
-    return AT.duplicateGroups(leadScope()).filter(g => g.every(x => leadCanEdit(x)));
+    // A copy that was closed as the same person is settled, unless somebody opened it again.
+    return AT.duplicateGroups(leadScope().filter(x => !(x.mergedInto && x.status === "lost"))).filter(g => g.every(x => leadCanEdit(x)));
   }
   function leadDuplicateBanner(l, can) {
     const groups = leadDuplicateGroups().filter(g => g.some(x => x.id === l.id));
     const other = l.possibleDuplicateOf ? (state.leads || []).find(x => x.id === l.possibleDuplicateOf) : null;
     if (!groups.length && !l.possibleDuplicateOf) return "";
     const peers = groups.length ? groups[0].filter(x => x.id !== l.id) : (other ? [other] : []);
-    const names = peers.map(x => esc(x.name || "a lead") + (x.ref ? " (" + esc(x.ref) + ")" : "")).join(", ");
+    // Three names are enough to recognise the person: a long row of them hid the lead itself.
+    const shown = peers.slice(0, 3), names = shown.map(x => esc(x.name || "a lead") + (x.ref ? " (" + esc(x.ref) + ")" : "")).join(", ") + (peers.length > 3 ? " and " + (peers.length - 3) + " more" : "");
     return '<div class="notice-banner warn mb-16" data-lead-dup-banner style="display:block"><p style="margin:0">' + icon("users", 14) + " <b>Possibly the same person as " +
       (names || "a lead you cannot see" + (l.possibleDuplicateRef ? " (" + esc(l.possibleDuplicateRef) + ")" : "")) + ".</b> Same phone number or email.</p>" +
       '<div class="row mt-8" style="gap:8px;flex-wrap:wrap">' +
-      peers.map(x => '<button type="button" class="btn btn-ghost btn-sm" data-lead-open="' + esc(x.id) + '">Open ' + esc(x.name || x.ref || "lead") + "</button>").join("") +
+      shown.map(x => '<button type="button" class="btn btn-ghost btn-sm" data-lead-open="' + esc(x.id) + '">Open ' + esc(x.name || x.ref || "lead") + "</button>").join("") +
       (can && groups.length ? '<button type="button" class="btn btn-primary btn-sm" data-lead-dups="' + esc(l.id) + '">Review and merge</button>' : "") +
       (!peers.length ? '<span class="dim tiny">Ask your broker: that lead is not in your list.</span>' : "") +
       "</div></div>";
@@ -14706,7 +15394,7 @@ function vgMigrateLegacy(f) {
     ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-labelledby", "dup-title");
     ov.innerHTML = '<div class="modal-card modal-card-wide"><div class="modal-head"><h3 id="dup-title">Possible duplicate leads</h3><button class="icon-btn" data-dup-close title="Close">&times;</button></div>' +
       '<div class="modal-body">' + (groups.length
-        ? '<p class="dim">These leads share a phone number or email. Pick the one to keep: its details stay, empty fields are filled from the others, their history and viewings move over, and the others are deleted. The change log keeps a record.</p>' + groups.map(row).join("")
+        ? '<p class="dim">These leads share a phone number or email. Pick the one to keep: its details stay, empty fields are filled from the others, their history and viewings move over, and the others are ' + (roleIs("super-admin") ? "deleted" : "deleted, or closed when the person wrote on the website") + '. The change log keeps a record.</p>' + groups.map(row).join("")
         : '<p class="dim">No duplicates in your leads.</p>') + "</div>" +
       '<div class="modal-foot"><button class="btn btn-ghost" data-dup-close>Close</button></div></div>';
     document.body.appendChild(ov);
@@ -14726,7 +15414,7 @@ function vgMigrateLegacy(f) {
     const others = (group || []).filter(x => x.id !== keepId);
     if (!keep || !others.length) return;
     if (!group.every(x => leadCanEdit(x))) { toast("You can only merge leads you can edit", "err"); return; }
-    const ok = await confirmModal({ title: "Merge leads", message: "Merge " + others.length + " lead" + (others.length === 1 ? "" : "s") + " into " + (keep.name || "this lead") + "? The others are deleted after their details and history move over.", confirmLabel: "Merge" });
+    const ok = await confirmModal({ title: "Merge leads", message: "Merge " + others.length + " lead" + (others.length === 1 ? "" : "s") + " into " + (keep.name || "this lead") + "? The others are " + (roleIs("super-admin") || !others.some(x => x.fromSite) ? "deleted" : "closed or deleted") + " after their details and history move over.", confirmLabel: "Merge" });
     if (!ok) return;
     const who = (currentUser && (currentUser.name || currentUser.email)) || "";
     const merged = AT.mergeLeads(keep, others, who);
@@ -14737,7 +15425,12 @@ function vgMigrateLegacy(f) {
     if (state.leadDetail && gone.indexOf(state.leadDetail) >= 0) state.leadDetail = merged.id;
     save();
     await persistLeadToCloud(merged);
-    for (const id of gone) await deleteLeadFromCloud(id);
+    // Only the office deletes somebody who wrote on the website. For the others the copy is closed instead.
+    for (const x of others) {
+      if (!x.fromSite || roleIs("super-admin")) { await deleteLeadFromCloud(x.id); continue; }
+      const shut = Object.assign({}, x, { status: "lost", mergedInto: merged.id, lostReason: "other", lostNote: "Same person as " + (merged.ref || merged.name || "another lead"), updatedAt: new Date().toISOString() });
+      state.leads.push(shut); await persistLeadToCloud(shut);
+    }
     closeDupModal();
     render();
     toast("Merged into " + (merged.name || "the lead"));
@@ -14754,15 +15447,18 @@ function vgMigrateLegacy(f) {
     const isDate = /^\d{4}-\d{2}-\d{2}/.test(String(l.nextFollowUp || ""));
     const open = CLIENTS.isOpen(l), fold = (key, title, html, on) => P.fold(title, html, key in leadFolds ? leadFolds[key] : !!on, 'data-fold="' + key + '"');
     const mail = l.email ? leadReplyEmail(l) : null, tel = leadTel(l);
-    const final = leadFinalPriceCard(l, can), request = vgRequestCard(l, can);
+    const final = leadFinalPriceCard(l, can), waits = flow.quiet(l), request = waits ? vgRequestCard(l, can).replace(/btn btn-primary/g, "btn btn-ghost") : vgRequestCard(l, can);
     let html = '<button type="button" class="btn btn-ghost office-back" data-lead-back>' + icon("back", 16) + " Back to leads</button>" +
       '<div class="office-item-head"><div><h2>' + esc(l.name || "No name yet") + "</h2><p>" + esc([row.want, row.money].filter(Boolean).join(", ")) + "</p></div>" +
       P.stagePick(l, can) + "</div>" +
-      '<div class="office-tags">' + leadScoreChip(l) + "<span>" + (l.assignedTo ? "With " + esc(l.assignedTo) : "Nobody has this lead yet") + "</span>" + (l.ref ? "<span>" + esc(l.ref) + "</span>" : "") + "</div>";
-    html += leadDuplicateBanner(l, can).replace("btn btn-primary", "btn btn-ghost") + request + final;
-    html += P.nextBox({ id: l.id, status: l.status, phone: tel, tel: tel, email: l.email, mailUrl: mail ? gmailUrl(l.email, mail.subject, mail.body) : "", service: l.serviceTransacted ? "" : l.serviceRequested, convertedTo: l.convertedTxId, canSell: txCanManage(), lostWhy: leadLostLabel(l.lostReason),
+      '<div class="office-tags">' + leadScoreChip(l) + "<span>" + (l.assignedTo ? "With " + esc(l.assignedTo) : "Nobody has this lead yet") + "</span>" + (l.code ? "<span>" + esc(l.code) + "</span>" : l.ref ? "<span>" + esc(l.ref) + "</span>" : "") + "</div>";
+    html += flow.leadBox(l) + leadDuplicateBanner(l, can).replace("btn btn-primary", "btn btn-ghost") + request + final;
+    const chat = waits ? "" : market.chatNext(l);
+    if (chat) html += chat;
+    else if (!waits) html += P.nextBox({ id: l.id, status: l.status, phone: tel, tel: tel, email: l.email, mailUrl: mail ? gmailUrl(l.email, mail.subject, mail.body) : "", service: l.serviceTransacted ? "" : l.serviceRequested, convertedTo: l.convertedTxId, canSell: txCanManage(), lostWhy: leadLostLabel(l.lostReason),
       viewing: next ? new Date(next.date + "T00:00:00").toLocaleDateString("en-PH", { weekday: "short", month: "short", day: "numeric" }) + (next.time ? ", " + next.time : "") : "", viewingPast: booked.length > 0 && !next,
-      followDate: isDate ? String(l.nextFollowUp).slice(0, 10) : "", followNote: isDate ? "" : l.nextFollowUp || "", row: row }, can, /btn-primary/.test(request + final));
+      followDate: isDate ? String(l.nextFollowUp).slice(0, 10) : "", followNote: isDate ? "" : l.nextFollowUp || "", row: row }, can, /btn-primary/.test(request + final) );
+    html += market.chatBox(l);
     html += '<div class="office-contact">' + leadContactButtons(l).replace("btn btn-primary", "btn btn-ghost") + (mail ? gmailLink(l.email, mail.subject, mail.body, "Email", "btn btn-ghost lead-contact-btn") : "") + "</div>";
     if (l.notes) html += '<div class="office-said"><b>Notes</b><p>' + esc(l.notes).replace(/\n/g, "<br>") + "</p></div>";
     if (l.application && typeof l.application === "object") {
@@ -14776,7 +15472,9 @@ function vgMigrateLegacy(f) {
     html += fold("viewings", "Viewings" + (visits.length ? " (" + visits.length + ")" : ""), (visits.length ? '<ul class="office-visits">' + visits.map(v => "<li><div><b>" + esc(v.date) + " " + esc(v.time) + "</b> " + visitBadge(v.status) + "<br>" + esc(v.location || "No place written") + '. <span class="dim">' + (v.remind === "0" ? "No reminder" : "Reminder " + esc(v.remind || "3") + " hours before") + "</span></div>" +
       (can && v.status === "scheduled" ? '<div class="office-buttons"><button class="btn btn-ghost" data-visit-status="done" data-visit-id="' + esc(v.id) + '">It is done</button><button class="btn btn-ghost" data-visit-status="cancelled" data-visit-id="' + esc(v.id) + '">Cancel it</button></div>' : "") + "</li>").join("") + "</ul>" : '<p class="dim">No viewing is booked.</p>') +
       (can ? '<button type="button" class="btn btn-ghost" data-lead-visit="' + id + '">' + icon("calendar", 15) + " Book a viewing</button>" : ""), visits.some(v => v.status === "scheduled"));
-    const yes = v => v ? esc(String(v).charAt(0).toUpperCase() + String(v).slice(1)) : "";
+    html += flow.history(l);
+    const yes = v => v ? esc(String(v).charAt(0).toUpperCase() + String(v).slice(1)) : "", hand = flow.moreButtons(l);
+    if (hand) html += fold("hand", "Give this customer to somebody else", '<div class="office-buttons">' + hand + "</div>");
     html += fold("details", "All details", P.facts([
       ["Phone", l.phone ? esc(l.phone) : ""], ["Email", esc(l.email || "")],
       ["Service asked for", esc(l.serviceRequested || (l.channel === "professional-appraisal-request" ? "Appraisal consultation" : l.channel === "broker-consultation" ? "Broker consultation" : l.channel === "location-analysis" ? "Location analysis report" : ""))],
@@ -14794,7 +15492,8 @@ function vgMigrateLegacy(f) {
       ((l.evidence || []).length ? '<h4 class="mt-16">Where each fact came from</h4><div class="table-wrap mt-8"><table class="data"><thead><tr><th>Field</th><th>Value</th><th>Source</th><th class="num">Confidence</th><th>By</th></tr></thead><tbody>' + agentEvidenceRows(l) + "</tbody></table></div>" : ""));
     if (can) html += fold("more", "Close or delete this lead", '<div class="office-buttons">' +
       (open ? '<button type="button" class="btn btn-ghost" data-lead-transact="' + id + '">The service is done</button><button type="button" class="btn btn-ghost" data-lead-lost="' + id + '">Mark as lost</button>' : "") +
-      '<button type="button" class="btn btn-ghost" data-lead-del="' + id + '">' + icon("trash", 15) + " Delete</button></div>");
+      // Somebody who wrote on the website is marked as lost by a broker or an agent, never deleted.
+      (l.fromSite && !roleIs("super-admin") ? "" : '<button type="button" class="btn btn-ghost" data-lead-del="' + id + '">' + icon("trash", 15) + " Delete</button>") + "</div>");
     return html;
   }
   /* The follow-up date, set beside the next step. An empty date takes it off. */
@@ -14862,7 +15561,7 @@ function vgMigrateLegacy(f) {
     agentPool = agentPool.filter((a, i, arr) => a.name && arr.findIndex(x => x.id && a.id ? x.id === a.id : x.name === a.name) === i).sort((a, b) => a.name.localeCompare(b.name));
     const agentOpts = roleIs("agent")
       ? '<option value="' + esc(defaultAgent) + '" data-agent-id="' + esc(currentUser && currentUser.id || "") + '" selected>' + esc(defaultAgent) + "</option>"
-      : '<option value="">Unassigned</option>' + agentPool.map(a => '<option value="' + esc(a.name) + '" data-agent-id="' + esc(a.id || "") + '"' + (defaultAgent === a.name ? " selected" : "") + ">" + esc(a.name) + (a.own ? " (Myself)" : "") + "</option>").join("");
+      : (flow.on() && l.assignedToId ? "" : '<option value="">Unassigned</option>') + agentPool.map(a => '<option value="' + esc(a.name) + '" data-agent-id="' + esc(a.id || "") + '"' + (defaultAgent === a.name ? " selected" : "") + ">" + esc(a.name) + (a.own ? " (Myself)" : "") + "</option>").join("");
     const body =
       '<div class="grid grid-2">' +
         leadFld("Full name *", leadTxt("ld-name", l.name, "e.g. Maria Santos")) +
@@ -14917,7 +15616,7 @@ function vgMigrateLegacy(f) {
     if (nextStatus === "lost" && !$v("ld-lost")) { fieldInErr("ld-lost", "Choose why the lead was lost"); return; }
     const agentPrr = editId ? JSON.parse(JSON.stringify(rec)) : {};
     rec.id = rec.id || ("lead-" + Date.now() + "-" + Math.floor(Math.random() * 1000));
-    rec.ref = rec.ref || "LD-" + String((state.leads || []).length + 1).padStart(4, "0");
+    rec.ref = rec.ref || nextRef("LD", state.leads);
     rec.name = name;
     rec.type = $v("ld-type") || "buyer";
     rec.email = $v("ld-email");
@@ -14930,6 +15629,9 @@ function vgMigrateLegacy(f) {
     const agentOption = agentField && agentField.options[agentField.selectedIndex];
     rec.assignedTo = roleIs("agent") ? ((currentUser && currentUser.name) || "").trim() : $v("ld-agent");
     rec.assignedToId = roleIs("agent") ? (currentUser && currentUser.id || "") : (agentOption && agentOption.getAttribute("data-agent-id") || "");
+    // Who has a customer changes in one way only (lead_send), so the record is saved first and then handed on.
+    const handTo = flow.on() && !currentUser.demo && editId && rec.assignedToId && String(rec.assignedToId) !== String(agentPrr.assignedToId || "") ? rec.assignedToId : "";
+    if (flow.on() && !currentUser.demo && editId) { rec.assignedTo = agentPrr.assignedTo || ""; rec.assignedToId = agentPrr.assignedToId || ""; }
     /* Assignment audit: record who moved the lead to whom, so the
        super-admin -> broker -> agent route is traceable. Only logged when the
        assignee actually changed. */
@@ -14976,9 +15678,11 @@ function vgMigrateLegacy(f) {
     if (!rec.createdAt) { rec.createdAt = rec.updatedAt; rec.activity = rec.activity || []; rec.activity.unshift({ date: rec.createdAt, text: "Lead created" }); }
     if (!state.leads) state.leads = [];
     const idx = state.leads.findIndex(x => x.id === rec.id);
+    if (AT && AT.adForLead && (!editId || agentPrr.source !== rec.source || agentPrr.listingId !== rec.listingId)) {
+      const from = AT.adForLead(rec, state.ads);
+      if (from) rec.adId = from.id; else delete rec.adId;
+    }
     if (!editId) {
-      const liveAds = (state.ads || []).filter(a => a.status !== "draft" && a.listingId === rec.listingId);
-      if (rec.listingId && liveAds.length && !rec.adId) rec.adId = liveAds[0].id;
       const fr = AT && AT.firstResponseMinutes ? AT.firstResponseMinutes(rec) : null;
       if (fr !== null) rec.firstResponseMinutes = fr; else delete rec.firstResponseMinutes;
       const dup = AT && AT.findDuplicateLead
@@ -14988,7 +15692,7 @@ function vgMigrateLegacy(f) {
             (rec.email && l.email && String(l.email).trim().toLowerCase() === String(rec.email).trim().toLowerCase()))) : null;
       if (dup) {
         closeLeadModal();
-        toastHtml("Duplicate contact: <b>" + esc(dup.ref + " " + (dup.name || "")) + "</b> already has this " + (rec.email && dup.email ? "email" : "mobile") + " — open that lead instead.", "err");
+        toastHtml("Duplicate contact: <b>" + esc(dup.ref + " " + (dup.name || "")) + "</b> already has this " + (rec.email && dup.email ? "email" : "mobile") + ". Open that lead instead.", "err");
         return;
       }
     }
@@ -14996,8 +15700,9 @@ function vgMigrateLegacy(f) {
     if (!rec.createdBy) rec.createdBy = currentUser && currentUser.id;
     closeLeadModal();
     save(); render();
-    persistLeadToCloud(rec);
-    toast(editId ? "Lead updated" : "Lead added to pipeline");
+    if (handTo) persistLeadToCloud(rec).then(ok => ok && agentCall("lead_send", { p_lead: rec.id, p_to: handTo, p_note: "" }).then(row => { putLead(row); save(); render({ keepScroll: true }); toast(esc(rec.name + " is with " + row.payload.assignedTo + " now.")); }).catch(e => toast("Saved, but not handed on: " + esc(friendlyErr(e.message)), "err")));
+    else persistLeadToCloud(rec);
+    toast(editId ? "Lead saved" : "Lead added");
   }
   function leadAdvance(id) {
     const l = (state.leads || []).find(x => x.id === id);
@@ -15015,7 +15720,7 @@ function vgMigrateLegacy(f) {
     l.activity.push({ date: l.updatedAt, text: "Status changed: " + prevLabel + " → " + (leadStatusCfg(next) || [0, next])[1] });
     save(); render();
     syncLead(l);
-    toastHtml("Lead → <b>" + esc((leadStatusCfg(next) || [0, next])[1]) + "</b>");
+    toast(esc(l.name || "The lead") + " is now at " + esc(CLIENTS.STAGE[next] || (leadStatusCfg(next) || [0, next])[1]));
   }
   async function leadSetStatus(id, status, lost) {
     const l = (state.leads || []).find(x => x.id === id);
@@ -15113,8 +15818,8 @@ function vgMigrateLegacy(f) {
     const horizon = now.getTime() + 7 * 86400000;
     const upcoming = [];
     leads.forEach(l => (l.calendarEvents || []).forEach(ev => {
-      const d = ev.date ? new Date(ev.date) : null;
-      if (d && d.getTime() >= now.getTime() && d.getTime() <= horizon) upcoming.push({ when: d, what: ev.title || ev.type || "Event", who: l.name, ref: l.ref, id: l.id });
+      const d = ev.date && (ev.status || "scheduled") === "scheduled" ? new Date(String(ev.date).slice(0, 10) + "T" + (/^\d{2}:\d{2}/.test(ev.time || "") ? ev.time : "23:59")) : null;
+      if (d && !isNaN(d) && d.getTime() >= now.getTime() && d.getTime() <= horizon) upcoming.push({ when: d, timed: /^\d{2}:\d{2}/.test(ev.time || ""), what: ev.title || ev.type || "Event", who: l.name, ref: l.ref, id: l.id });
     }));
     upcoming.sort((a, b) => a.when - b.when);
     const wonValue = closedThisWeek.reduce((s, x) => s + (x.l.budget || x.l.askingPrice || 0), 0);
@@ -15126,25 +15831,25 @@ function vgMigrateLegacy(f) {
     const d = leadDigestData();
     const ov = document.createElement("div");
     ov.className = "modal-overlay"; ov.id = "digest-modal";
-    ov.innerHTML = '<div class="modal-card modal-card-wide"><div class="modal-head"><h3>' + icon("trending", 16) + " Weekly Broker Digest</h3>" +
-      '<button class="icon-btn btn-sm" data-digest-close>' + icon("trash", 14) + "</button></div><div class='digest-body'>" +
-      '<p class="dim tiny">Week of ' + esc(d.weekStart.toLocaleDateString()) + " — auto-compiled from your pipeline. Print it or email it to yourself every Monday.</p>" +
+    ov.innerHTML = '<div class="modal-card modal-card-wide"><div class="modal-head"><h3>' + icon("trending", 16) + " This week with your leads</h3>" +
+      '<button class="icon-btn btn-sm" data-digest-close title="Close" aria-label="Close">&times;</button></div><div class="digest-body">' +
+      '<p class="dim tiny">Week of ' + esc(d.weekStart.toLocaleDateString()) + ". Print it, or email it to yourself every Monday.</p>" +
       '<div class="lead-stats">' +
       "<div class='ls-stat'><div class='ls-stat-v'>" + d.newThisWeek.length + '</div><div class="ls-stat-l dim">New leads</div></div>' +
-      "<div class='ls-stat'><div class='ls-stat-v'>" + d.movements + '</div><div class="ls-stat-l dim">Stage moves</div></div>' +
+      "<div class='ls-stat'><div class='ls-stat-v'>" + d.movements + '</div><div class="ls-stat-l dim">Moved a step</div></div>' +
       "<div class='ls-stat'><div class='ls-stat-v'>" + d.closedThisWeek.length + '</div><div class="ls-stat-l dim">Won</div></div>' +
       "<div class='ls-stat'><div class='ls-stat-v'>" + d.lostThisWeek + '</div><div class="ls-stat-l dim">Lost</div></div>' +
-      "<div class='ls-stat'><div class='ls-stat-v'>" + d.conv + '</div><div class="ls-stat-l dim">Win rate</div></div>' +
-      "<div class='ls-stat'><div class='ls-stat-v'>" + C.money(d.wonValue) + '</div><div class="ls-stat-l dim">Won value</div></div>' +
+      "<div class='ls-stat'><div class='ls-stat-v'>" + d.conv + '</div><div class="ls-stat-l dim">Won, of those finished</div></div>' +
+      "<div class='ls-stat'><div class='ls-stat-v'>" + C.money(d.wonValue) + '</div><div class="ls-stat-l dim">Worth of the won ones</div></div>' +
       "</div>" +
-      "<h3 class='mt-16'>Overdue follow-ups (" + d.overdue.length + ")</h3>" +
+      "<h3 class='mt-16'>Follow-ups that are late (" + d.overdue.length + ")</h3>" +
       (d.overdue.length ? "<table class='data'><tr><th>Lead</th><th>Status</th><th>Phone</th><th>Flag</th></tr>" +
         d.overdue.slice(0, 15).map(x => "<tr><td><b>" + esc(x.l.name || x.l.ref) + "</b> <span class='dim tiny'>" + esc(x.l.ref || "") + "</span></td><td>" + esc((leadStatusCfg(x.l.status) || [0, x.l.status])[1]) + "</td><td>" + esc(phNormalizeMobile(x.l.phone) || "—") + "</td><td><span class='badge red'>" + esc(x.s.label) + "</span></td></tr>").join("") + "</table>"
-        : "<p class='dim tiny'>None — you're on top of your follow-ups.</p>") +
+        : "<p class='dim tiny'>None. You are on top of them.</p>") +
       "<h3 class='mt-16'>Next 7 days</h3>" +
       (d.upcoming.length ? "<table class='data'><tr><th>When</th><th>Event</th><th>Lead</th></tr>" +
-        d.upcoming.map(u => "<tr><td>" + esc(u.when.toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })) + "</td><td>" + esc(u.what) + "</td><td>" + esc(u.who || "—") + "</td></tr>").join("") + "</table>"
-        : "<p class='dim tiny'>No scheduled events this week.</p>") +
+        d.upcoming.map(u => "<tr><td>" + esc(u.when.toLocaleString("en-PH", Object.assign({ weekday: "short", month: "short", day: "numeric" }, u.timed ? { hour: "numeric", minute: "2-digit" } : {}))) + "</td><td>" + esc(u.what) + "</td><td>" + esc(u.who || "—") + "</td></tr>").join("") + "</table>"
+        : "<p class='dim tiny'>Nothing is planned.</p>") +
       '<div class="actions mt-16"><button class="btn btn-primary" data-digest-print>' + icon("doc", 14) + " Print / Save PDF</button>" +
       '<button class="btn btn-ghost" data-digest-email>' + icon("mail", 14) + " Email me this (Gmail)</button></div>" +
       "</div></div>";
@@ -15162,7 +15867,7 @@ function vgMigrateLegacy(f) {
       "New leads: " + d2.newThisWeek.length + ", stage moves: " + d2.movements +
       ", won: " + d2.closedThisWeek.length + " (" + C.money(d2.wonValue) + ")" +
       ", lost: " + d2.lostThisWeek + ", win rate: " + d2.conv + "\n\n" +
-      "Overdue follow-ups (" + d2.overdue.length + "):\n" +
+      "Follow-ups that are late (" + d2.overdue.length + "):\n" +
       (d2.overdue.slice(0, 25).map(x => " - " + x.l.ref + " " + (x.l.name || "") + ": " + x.s.label).join("\n") || " - None") +
       (d2.overdue.length > 25 ? "\n ...and " + (d2.overdue.length - 25) + " more (open Leads)" : "");
     openGmail(to, "SEA ESTATES weekly broker digest", txt);
@@ -15223,6 +15928,13 @@ function vgMigrateLegacy(f) {
       } else {
         const opt = m.ov.querySelector("#lb-agent"), o = opt.options[opt.selectedIndex];
         const id = opt.value, name = o ? o.getAttribute("data-name") : "";
+        if (flow.on() && !currentUser.demo) {
+          const ids = targets.filter(l => String(l.assignedToId || "") !== String(id)).map(l => l.id);
+          m.close();
+          if (!ids.length) { toast("They are with " + esc(name) + " already."); return; }
+          agentCall("lead_send_many", { p_leads: ids, p_to: id, p_note: "" }).then(rows => { (rows || []).forEach(putLead); save(); render(); toast(esc(RECORDS.plural(ids.length, "customer") + (ids.length === 1 ? " is" : " are") + " with " + name + " now.")); }).catch(e => toast("Not done: " + esc(friendlyErr(e.message)), "err"));
+          return;
+        }
         targets.forEach(l => {
           if (String(l.assignedToId || "") === String(id)) return;
           l.assignedToId = id; l.assignedTo = name; l.updatedAt = now; l.activity = l.activity || [];
@@ -15241,16 +15953,15 @@ function vgMigrateLegacy(f) {
       "Needed: <b>Name</b> and a <b>Phone</b> or <b>Email</b>. Also read: Source, Type, Interest, Budget, Notes. Up to " + LI.MAX_ROWS + " rows.</p>" +
       '<div class="field mt-8"><label for="li-file">CSV file</label><input class="input" type="file" id="li-file" accept=".csv,text/csv"></div>' +
       '<div id="li-preview" class="mt-8" aria-live="polite"></div>';
-    const m = leadModal("li-modal", "Import leads from CSV", body, "Import");
+    const m = leadModal("li-modal", "Bring in leads from a spreadsheet", body, "Bring them in");
     const ok = m.ov.querySelector("#li-modal-ok");
-    ok.disabled = true;
     let plan = null;
     m.ov.querySelector("#li-file").addEventListener("change", ev => {
       const f = ev.target.files && ev.target.files[0];
-      plan = null; ok.disabled = true;
+      plan = null; ok.textContent = "Bring them in";
       const pv = m.ov.querySelector("#li-preview");
       if (!f) { pv.innerHTML = ""; return; }
-      if (f.size > 2 * 1024 * 1024) { pv.innerHTML = '<p class="dim">That file is larger than 2 MB. Split it and import in parts.</p>'; return; }
+      if (f.size > 2 * 1024 * 1024) { pv.innerHTML = '<p class="dim">That file is larger than 2 MB. Split it and bring it in parts.</p>'; return; }
       const rd = new FileReader();
       rd.onload = () => {
         const res = LI.toLeads(LI.parseCsv(rd.result), { sources: LEAD_SOURCES.map(x => x[0]) });
@@ -15264,34 +15975,34 @@ function vgMigrateLegacy(f) {
         });
         plan = fresh;
         pv.innerHTML = '<p><b>' + fresh.length + "</b> new lead" + (fresh.length === 1 ? "" : "s") + " ready" +
-          (dupes.length ? ", <b>" + dupes.length + "</b> already in the CRM (same phone or email, not imported)" : "") +
+          (dupes.length ? ", <b>" + dupes.length + "</b> already in your list (same phone or email, left out)" : "") +
           (res.skipped.length ? ", <b>" + res.skipped.length + "</b> row" + (res.skipped.length === 1 ? "" : "s") + " skipped" : "") + (res.tooMany ? ". Only the first " + LI.MAX_ROWS + " rows were read" : "") + ".</p>" +
           (res.skipped.length ? '<ul class="dim tiny">' + res.skipped.slice(0, 8).map(x => "<li>Line " + x.line + ": " + esc(x.reason) + "</li>").join("") + (res.skipped.length > 8 ? "<li>…</li>" : "") + "</ul>" : "");
-        ok.disabled = !fresh.length;
-        ok.textContent = fresh.length ? "Import " + fresh.length : "Import";
+        ok.textContent = fresh.length ? "Bring in " + fresh.length : "Bring them in";
       };
       rd.readAsText(f);
     });
     ok.addEventListener("click", () => {
-      if (!plan || !plan.length) return;
+      if (!plan || !plan.length) { fieldInErr("li-file", plan ? "There is no new lead in this file. Choose another one." : "Choose the CSV file first"); return; }
       const now = new Date().toISOString();
-      const me = ((currentUser && currentUser.name) || "").trim();
+      const me = ((currentUser && currentUser.name) || "").trim(), mine = roleIs("agent") || roleIs("broker"); // the broker can hand them on; nobody's leads are called by nobody
       if (!state.leads) state.leads = [];
       plan.forEach((r, k) => {
         const rec = {
           id: "lead-" + Date.now() + "-" + k + "-" + Math.floor(Math.random() * 1000),
-          ref: "LD-" + String(state.leads.length + 1).padStart(4, "0"),
+          ref: nextRef("LD", state.leads),
           name: r.name, type: r.type, email: r.email, phone: r.phone ? phNormalizeMobile(r.phone) : "",
-          status: "new", source: r.source, propertyInterest: r.propertyInterest, budget: r.budget, notes: r.notes,
-          assignedTo: roleIs("agent") ? me : "", assignedToId: roleIs("agent") ? (currentUser && currentUser.id || "") : "",
+          status: "new", source: r.source, propertyInterest: r.propertyInterest, budget: r.type === "renter" || r.type === "seller" ? 0 : r.budget, notes: r.notes,
+          rentBudget: r.type === "renter" ? r.budget : 0, askingPrice: r.type === "seller" ? r.budget : 0,
+          assignedTo: mine ? me : "", assignedToId: mine ? (currentUser && currentUser.id || "") : "",
           createdAt: now, updatedAt: now, createdBy: currentUser && currentUser.id,
-          activity: [{ date: now, text: "Lead created (imported from CSV)" }]
+          activity: [{ date: now, text: "Brought in from a spreadsheet" }]
         };
         state.leads.unshift(rec);
         persistLeadToCloud(rec);
       });
       m.close(); save(); render();
-      toast(plan.length + " lead" + (plan.length === 1 ? "" : "s") + " imported");
+      toast(plan.length + (plan.length === 1 ? " lead is" : " leads are") + " in your list");
     });
   }
 
@@ -15305,12 +16016,12 @@ function vgMigrateLegacy(f) {
       lines.push([l.ref, l.name, leadTypeLabel(l.type), (leadStatusCfg(l.status) || [0, l.status])[1], leadSourceLabel(l.source),
         l.phone, l.email, l.finMode ? ({ pagibig: "Pag-IBIG", bank: "Bank Loan", inhouse: "In-house", cash: "Cash" })[l.finMode] || l.finMode : "",
         l.propertyInterest, l.budget || l.askingPrice || l.rentBudget || 0, l.assignedTo, l.nextFollowUp,
-        new Date(l.createdAt).toISOString().slice(0, 10), l.status === "lost" ? leadLostLabel(l.lostReason) + (l.lostNote ? ": " + l.lostNote : "") : ""].map(q).join(","));
+        calendarDateKey(new Date(l.createdAt)), l.status === "lost" ? leadLostLabel(l.lostReason) + (l.lostNote ? ": " + l.lostNote : "") : ""].map(q).join(","));
     });
     const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "esrealty_leads_" + new Date().toISOString().slice(0, 10) + ".csv";
+    a.download = "esrealty_leads_" + dayToday() + ".csv";
     document.body.appendChild(a); a.click(); a.remove();
     toastHtml("Exported <b>" + rows.length + "</b> leads (CSV)", "ok");
   }
@@ -15319,11 +16030,11 @@ function vgMigrateLegacy(f) {
     if (!rows.length) { toast("No leads match the current filters", "err"); return; }
     const root = $("#print-root");
     const today = new Date().toLocaleDateString();
-    let body = '<div class="print-brand"><h2 style="margin:0">Call Sheet — ' + today + "</h2><span>SEA ESTATES</span></div>";
+    let body = '<div class="print-brand"><h2 style="margin:0">Call list, ' + today + "</h2><span>SEA ESTATES</span></div>";
     LEAD_STATUSES.forEach(s => {
       const grp = rows.filter(l => l.status === s[0]);
       if (!grp.length) return;
-      body += "<h3>" + esc(s[1]) + " (" + grp.length + ")</h3><table><tr><th>Name</th><th>Phone</th><th>Interest / Budget</th><th>Follow-up</th><th>Last touch</th></tr>";
+      body += "<h3>" + esc(s[1]) + " (" + grp.length + ")</h3><table><tr><th>Name</th><th>Phone</th><th>Interest / Budget</th><th>Follow-up</th><th>Last contact</th></tr>";
       grp.forEach(l => {
         const fu = leadFollowupState(l);
         body += "<tr><td><b>" + esc(l.name || "—") + "</b> <span style='color:#98A5B8'>" + esc(l.ref || "") + "</span></td>" +
@@ -15334,12 +16045,9 @@ function vgMigrateLegacy(f) {
       });
       body += "</table>";
     });
-    body += '<p class="dim" style="font-size:10px">Generated from the filtered pipeline view. ⚠ marks overdue or due-today follow-ups.</p>';
-    root.innerHTML = body;
-    root.style.display = "block";
-    window.print();
-    setTimeout(() => { root.innerHTML = ""; root.style.display = "none"; }, 2500);
-    toast("Call sheet opened — choose 'Save as PDF'");
+    body += '<p class="dim" style="font-size:13px">These are the leads that were on the page when this was printed. ⚠ means the follow-up is today or late.</p>';
+    printSheet(body);
+    toast("To keep a copy, choose Save as PDF in the print window");
   }
   async function leadDelete(id) {
     const l = (state.leads || []).find(x => x.id === id);
@@ -15425,11 +16133,7 @@ function vgMigrateLegacy(f) {
         const digPrint = e.target.closest("[data-digest-print]");
         if (digPrint) {
           const body = (document.querySelector("#digest-modal .digest-body") || {}).innerHTML || "";
-          const root = $("#print-root");
-          root.innerHTML = '<div class="rpt" style="font-family:Georgia,serif;color:#16202E;line-height:1.6;padding:28px"><h1 style="font-size:22px">SEA ESTATES — Weekly Broker Digest</h1>' + body + "</div>";
-          root.style.display = "block";
-          window.print();
-          setTimeout(() => { root.innerHTML = ""; root.style.display = "none"; }, 2500);
+          printSheet('<div class="rpt" style="font-family:Georgia,serif;color:#16202E;line-height:1.6;padding:28px"><h1 style="font-size:22px">SEA ESTATES — Weekly Broker Digest</h1>' + body + "</div>");
           return;
         }
         const digEmail = e.target.closest("[data-digest-email]");
@@ -15544,7 +16248,7 @@ function vgMigrateLegacy(f) {
     return (state.compliance || []).filter(r => r.status !== "revoked" && complianceStatusOf(r).due);
   }
   function seedCompliance() {
-    const d = ms => new Date(Date.now() + ms * 86400000).toISOString().slice(0, 10);
+    const d = ms => calendarDateKey(new Date(Date.now() + ms * 86400000));
     return [
       { id: "cmp-seed-1", type: "broker_license", name: "PRC Real Estate Broker License", number: "L-000123", holder: "Broker Name", issuedAt: d(-800), expiresAt: d(38), status: "active", notes: "CPE hours current through renewal window." },
       { id: "cmp-seed-2", type: "entity_reg", name: "SEC Corporation Registration", number: "CS2019-012345", holder: "SEA ESTATES Brokerage", issuedAt: d(-2000), expiresAt: "", status: "active", notes: "Amended Corporate name filed 2025." },
@@ -15643,6 +16347,8 @@ function vgMigrateLegacy(f) {
     /* Editing one of the sample rows makes it a real record: give it its own id, so it cannot collide
      * with another account's copy of the same sample in the shared table. */
     if (/^cmp-seed-/.test(String(rec.id))) rec.id = "cmp-" + Date.now() + "-" + Math.floor(Math.random() * 99999);
+    const from = String(($("#cmp-issued") || { value: "" }).value || ""), until = String(($("#cmp-expires") || { value: "" }).value || "");
+    if (from && until && until < from) { fieldInErr("cmp-expires", "This is before the day it was given"); return; }
     rec.type = $("#cmp-type").value;
     rec.name = name;
     rec.number = String(($("#cmp-number") || { value: "" }).value || "").trim();
@@ -15746,7 +16452,8 @@ function vgMigrateLegacy(f) {
   /* Who the ad names. RA 9646 asks real estate ads to carry the broker's name and PRC licence
    * number (and a salesperson's accreditation). The BIZ_* constants were never filled in, so ads
    * said "SEA ESTATES Brokerage" twice with no licence; they now come from the accounts: the
-   * signed-in broker, or an agent's linked broker plus the agent's own PRC number. */
+   * signed-in broker, or an agent's linked broker plus the agent's own PRC number. For the office
+   * (Super Admin) it is the broker who handles the listing, not whoever copies the words. */
   function listingAdPeople(l) {
     const me = currentUser || {};
     const role = typeof userRole === "function" ? userRole() : "";
@@ -15756,6 +16463,13 @@ function vgMigrateLegacy(f) {
       const lb = agentLinkedBroker();
       if (lb) broker = { name: lb.name || "", prc: lb.prc || "", agency: lb.agency || "" };
       agent = { name: me.name || "", prc: me.prc || "" };
+    }
+    if (role === "super-admin") {
+      const person = id => (id && (remoteProfiles || []).find(p => String(p.id) === String(id))) || null;
+      const lister = person(l.agentId) || person(l.createdBy), handler = person(l.brokerId); // "Handled by" (migration 0033) comes first
+      const theirs = handler && handler.role === "broker" ? handler : lister && (lister.role === "broker" ? lister : lister.role === "agent" ? person(lister.broker) : null);
+      if (theirs) broker = { name: theirs.full_name || "", prc: theirs.prc || "", agency: theirs.agency || "" };
+      if (theirs && lister && lister.role === "agent" && String(lister.broker || "") === String(theirs.id)) agent = { name: lister.full_name || "", prc: lister.prc || "" };
     }
     return {
       firm: BIZ_FIRM || (broker && broker.agency) || me.agency || "SEA ESTATES",
@@ -15770,87 +16484,68 @@ function vgMigrateLegacy(f) {
     let s = "Listed by " + who.firm + (who.brokerName && who.brokerName !== who.firm ? " · " + who.brokerName : "") +
       (who.brokerLic ? " · Licensed Real Estate Broker (PRC " + who.brokerLic + ")" : "") +
       (who.agent ? " · Salesperson " + who.agent.name + (who.agent.prc ? " (PRC " + who.agent.prc + ")" : "") : "");
-    if (l.licenseToSell || presell) s += " · DHSUD License-to-Sell " + (l.licenseToSell || "(pending)");
+    if (l.licenseToSell || presell) s += " · DHSUD License-to-Sell " + (l.licenseToSell || "not on record");
+    if (presell) s += (l.adApprovalNo ? " · Ad approval " + l.adApprovalNo : "") + (l.developer ? " · Developer " + l.developer : "") + (l.turnoverDate ? " · Completion " + l.turnoverDate : "");
     s += ". " + (presell ? "Pre-selling shown for information only; not an offer to sell. " : "") + "Verify zoning, title, and financing with your broker before transacting.";
     return s;
   }
+  // Pre-selling may be advertised only when the five things the rules ask for are on record, the License to Sell still
+  // good among them. The database asks for the same (listing_ad_gaps, migration 0034). "" when it may be posted.
+  function listingShareProblem(l) {
+    const gaps = window.SEA_MARKET_WORDS.gaps(l, new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10));
+    return gaps.length ? "This is pre-selling. Before any ad it needs " + gaps.join(", ").replace(/, ([^,]*)$/, " and $1") + "." : "";
+  }
+  // Said after the words are copied, when no broker licence number could be put in them.
+  function listingLicenceNote(l) {
+    if (!listingAdPeople(l || {}).brokerLic) toast("There is no broker licence number in it. Real estate ads must carry one: add the PRC number in Settings, or on the broker's account.", "info");
+  }
   function listingAdCaption(l, style) {
-    const loc = [l.barangay, l.city, l.province].filter(Boolean).join(", ").trim();
-    const price = listingDisplayPrice(l);
-    const beds = C.num(l.bedrooms, 0) > 0 ? l.bedrooms + "BR " : "";
-    const type = listTypeLabel(l.propertyType);
-    const head = esc((l.title || "For sale").slice(0, 60));
-    if (style === "hook") return "Looking for " + beds + type + " in " + (loc || "the Philippines") + "? " + price + " — " + head + ". Message us on WhatsApp for a virtual tour.";
-    if (style === "taglish") return "Baka ito na nga! " + head + " — " + beds + type + " in " + (loc || "") + " for " + price + ". DM niyo kami or send a WhatsApp message.";
-    return head + " — " + beds + type + " in " + (loc || "Philippines") + " for " + price + ".";
+    const loc = [l.barangay, l.city, l.province].filter(Boolean).join(", ").trim() || "the Philippines";
+    const price = listingPriceWords(l);
+    const what = (C.num(l.bedrooms, 0) > 0 ? l.bedrooms + "-bedroom " : "") + listTypeLabel(l.propertyType).toLowerCase();
+    const head = String(l.title || "For sale").slice(0, 60);
+    if (style === "hook") return "Looking for a " + what + " in " + loc + "? " + head + (price ? ", " + price : "") + ". Message us for photos and a visit.";
+    if (style === "taglish") return "Baka ito na nga! " + head + ", " + what + " in " + loc + (price ? " for " + price : "") + ". Message niyo kami para makita ito.";
+    return head + ". " + what.charAt(0).toUpperCase() + what.slice(1) + " in " + loc + (price ? " for " + price : "") + ".";
   }
   function copyListingAd(id) {
     const l = (state.listings || []).find(x => x.id === id);
     if (!l) { toast("Listing not found", "err"); return; }
+    const problem = listingShareProblem(l);
+    if (problem) { toast(problem, "err"); return; }
     const caption = listingAdCaption(l, "standard") + "\n\n" + listingDisclosure(l);
-    const done = () => toast("Ad caption + disclosure copied — paste into Lamudi / FB / TikTok", "ok");
+    const done = () => { toast("The words of the ad are copied. Paste them where you post it.", "ok"); listingLicenceNote(l); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(caption).then(done).catch(() => { toast(caption, "info"); });
     else { const ta = document.createElement("textarea"); ta.value = caption; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); done(); }
-  }
-  function openAdEditor(listingId) {
-    const l = (state.listings || []).find(x => x.id === listingId);
-    if (!l) { toast("Pick a listing first", "err"); return; }
-    state.adDraftListingId = listingId;
-    const ov = document.createElement("div");
-    ov.className = "modal-overlay"; ov.id = "ad-modal";
-    ov.innerHTML = '<div class="modal-card modal-card-wide"><div class="modal-head"><h3>' + icon("target", 16) + " Ad for " + esc((l.title || "").slice(0, 34)) + '</h3><button class="icon-btn" data-ad-cancel title="Close">&times;</button></div>' +
-      '<div class="modal-body" style="max-height:70vh;overflow:auto"><div class="grid grid-2">' +
-      '<div class="field"><label>Where will you post it?</label><select class="input" id="ad-channel">' + leadSelOpt(ADS_CHANNELS, "lamudi") + "</select></div>" +
-      '<div class="field"><label>How should it sound?</label><select class="input" id="ad-tone">' + [["standard", "Plain"], ["hook", "Starts with a question"], ["taglish", "Taglish"]].map(st => '<option value="' + st[0] + '">' + st[1] + "</option>").join("") + "</select></div></div>" +
-      '<div class="field col-full mt-8"><label>The words. You can change them. Your broker details are added at the end.</label><textarea class="input" id="ad-preview" rows="5">' + esc(listingAdCaption(l, "standard")) + "</textarea></div></div>" +
-      '<div class="modal-foot"><button class="btn btn-ghost" data-ad-cancel>Cancel</button><button class="btn btn-primary" data-ad-save>' + icon("check", 15) + " Save the ad</button></div></div>";
-    document.body.appendChild(ov);
-    ov.addEventListener("click", e => { if (e.target === ov) ov.remove(); });
-  }
-  function regenAdPreview() {
-    const tone = ($("#ad-tone") || {}).value || "standard";
-    const id = state.adDraftListingId;
-    const l = (state.listings || []).find(x => x.id === id);
-    if (l && $("#ad-preview")) $("#ad-preview").value = listingAdCaption(l, tone);
-  }
-  function saveAdDraft() {
-    const ov = $("#ad-modal"); if (!ov) return;
-    const listingId = state.adDraftListingId || "";
-    const channel = $("#ad-channel").value;
-    const caption = String(($("#ad-preview") || { value: "" }).value || "").trim();
-    if (!caption) { fieldInErr("ad-preview", "Write the words of the ad first"); return; }
-    const l = (state.listings || []).find(x => x.id === listingId) || {};
-    const rec = { id: "ad-" + Date.now() + "-" + Math.floor(Math.random() * 99999), listingId: listingId, listingTitle: l.title || "", channel: channel, caption: caption, status: "draft", url: "", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), perfViews: 0, perfInquiries: 0, owner: (currentUser && currentUser.name) || "" };
-    if (!state.ads) state.ads = [];
-    state.ads.unshift(rec); state.adPick = rec.id; state.adsShow = "ads";
-    save(); ov.remove(); render();
-    persistAdToCloud(rec);
-    toast("Saved. Now copy the words and post them.", "ok");
   }
   function publishAd(id) {
     const a = (state.ads || []).find(x => x.id === id);
     if (!a) { toast("Ad not found", "err"); return; }
-    const l = (state.listings || []).find(x => x.id === a.listingId) || {};
+    const l = (state.listings || []).find(x => x.id === a.listingId) || {}, problem = listingShareProblem(l);
+    if (problem) { toast(problem, "err"); return; }
+    if (a.approval === "asked") { toast("Your broker has to say yes first. You get a message.", "err"); return; }
     a.status = "posted";
     a.postedAt = new Date().toISOString();
     a.updatedAt = new Date().toISOString();
-    if (a.caption && a.caption.indexOf("Listed by") === -1) a.caption = a.caption + "\n\n" + listingDisclosure(l);
+    if (a.caption && a.listingId && a.caption.indexOf("Listed by") === -1) a.caption = a.caption + "\n\n" + listingDisclosure(l);
     save(); render();
     persistAdToCloud(a);
     toast("Marked as posted. Add its numbers after a few days.", "ok");
   }
   function delAd(id) {
-    if (!state.ads || !confirm("Delete this ad and its numbers?")) return;
+    if (!state.ads || !confirm("Delete this post and its numbers here? The post itself stays where you put it.")) return;
     state.ads = state.ads.filter(x => x.id !== id);
     save(); render();
     deleteAdFromCloud(id);
-    toast("Ad deleted", "ok");
+    toast("Deleted", "ok");
   }
   /* ---------- Ads: what to post, how each ad is doing, and where the leads come from ---------- */
   function adRowOf(a) {
     const roi = AT && AT.adRoi ? AT.adRoi([a], brokerageLeads(), { visits: state.siteVisits || [] })[0] : { leads: 0, visits: 0, reservations: 0, closed: 0 }, seen = a.perfSyncedAt || a.perfLoggedAt, draft = a.status === "draft";
     const r = Object.assign({}, roi, { id: a.id, draft: draft, channel: adChannelOf(a.id) || "the website you chose", views: C.num(a.perfViews, 0), asked: C.num(a.perfInquiries, 0), days: seen ? Math.max(0, Math.floor((Date.now() - new Date(seen).getTime()) / 864e5)) : null });
-    return Object.assign(r, { title: a.listingTitle || "No listing", side: r.asked ? r.asked + " asked" : "", sub: r.channel + (draft ? "" : ", posted " + officeWhen(a.postedAt || a.createdAt)), flag: RECORDS.adFlag(r) });
+    const wait = market.flag(a), by = a.createdBy && currentUser && a.createdBy !== currentUser.id ? personName(a.createdBy) : "";
+    return Object.assign(r, { title: a.listingTitle || "No listing", side: r.leads ? RECORDS.plural(r.leads, "lead") : r.asked ? r.asked + " asked" : "", wait: market.waits(a), late: !!(wait && wait.late),
+      sub: r.channel + (draft ? "" : ", posted " + officeWhen(a.postedAt || a.createdAt)) + (by ? ", " + by : ""), flag: wait ? wait.text : RECORDS.adFlag(r) });
   }
   function adWords(a) {
     const l = (state.listings || []).find(x => x.id === a.listingId), text = String(a.caption || "");
@@ -15858,6 +16553,8 @@ function vgMigrateLegacy(f) {
   }
   function copyAdWords(id) {
     const a = (state.ads || []).find(x => x.id === id); if (!a) return;
+    const l = (state.listings || []).find(x => x.id === a.listingId), problem = l && listingShareProblem(l);
+    if (problem) { toast(problem, "err"); return; }
     const text = adWords(a), done = () => toast("Copied. Paste it on " + (adChannelOf(id) || "the website") + ".", "ok");
     const byHand = () => { const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); done(); } catch (e) { toast("Hold the words on the page to copy them.", "err"); } ta.remove(); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done).catch(byHand); else byHand();
@@ -15866,25 +16563,21 @@ function vgMigrateLegacy(f) {
     const a = (state.ads || []).find(x => x.id === r.id), P = clientsPaint(), R = recordsPaint(), next = RECORDS.adNext(r), id = esc(a.id), l = (state.listings || []).find(x => x.id === a.listingId), url = /^https?:\/\//i.test(String(a.url || "")) ? String(a.url) : "";
     const act = next.act === "posted" ? '<button type="button" class="btn btn-primary" data-ad-copy="' + id + '">' + icon("copy", 15) + ' Copy the words</button><button type="button" class="btn btn-ghost" data-ad-pub="' + id + '">' + next.label + "</button>" : next.act ? '<button type="button" class="btn btn-primary" data-ad-perf="' + id + '">' + next.label + "</button>" : "";
     const share = (n, of, words) => of > 0 ? Math.round(100 * n / of) + "% of " + words : "";
-    let html = '<button type="button" class="btn btn-ghost office-back" data-ad-back>' + icon("back", 16) + ' Back to ads</button><div class="office-item-head"><div><h2>' + esc(r.title) + "</h2><p>" + esc(r.sub) + "</p></div></div>" + R.next(next, act);
+    const head = market.postHead(a);
+    let html = '<button type="button" class="btn btn-ghost office-back" data-ad-back>' + icon("back", 16) + ' Back to your posts</button><div class="office-item-head"><div><h2>' + esc(r.title) + "</h2><p>" + esc(r.sub) + "</p></div></div>" + (head.html || R.next(next, act)) + head.sums;
     if (!r.draft) html += R.figures([["Saw it", C.numFmt(r.views)], ["Asked about it", C.numFmt(r.asked), share(r.asked, r.views, "those who saw it")], ["Became leads", C.numFmt(r.leads), r.visits ? RECORDS.plural(r.visits, "viewing") : ""], ["Reserved or bought", C.numFmt(r.reservations), r.closed ? RECORDS.plural(r.closed, "sale") + " closed" : ""]]) +
       (a.cost != null ? P.facts([["You spent", C.money(a.cost)], ["For each question", r.costPerInquiry == null ? "" : C.money(r.costPerInquiry)]]) : "");
-    html += pmsFold("ad-words", "The words", '<p class="office-words">' + esc(adWords(a)) + "</p>", r.draft);
-    return html + '<div class="office-buttons">' + (r.draft ? "" : '<button type="button" class="btn btn-ghost" data-ad-copy="' + id + '">' + icon("copy", 15) + " Copy the words</button>" + (next.act ? "" : '<button type="button" class="btn btn-ghost" data-ad-perf="' + id + '">' + icon("edit", 15) + " Change the numbers</button>")) +
+    if (adWords(a)) html += pmsFold("ad-words", "The words", '<p class="office-words">' + esc(adWords(a)) + "</p>" + (a.comment ? '<p class="office-words"><b>First comment</b><br>' + esc(a.comment) + "</p>" : ""), r.draft || head.next && head.next.act === "yes");
+    return html + '<div class="office-buttons">' + (r.draft || !adWords(a) ? "" : '<button type="button" class="btn btn-ghost" data-ad-copy="' + id + '">' + icon("copy", 15) + " Copy the words</button>" + (next.act ? "" : '<button type="button" class="btn btn-ghost" data-ad-perf="' + id + '">' + icon("edit", 15) + " Change the numbers</button>")) +
       (url ? '<a class="btn btn-ghost" target="_blank" rel="noopener noreferrer" href="' + esc(url) + '">' + icon("globe", 15) + " Open the post</a>" : "") + (l ? '<button type="button" class="btn btn-ghost" data-office-open="listing|' + esc(l.id) + '">' + icon("home", 15) + " Open the listing</button>" : "") +
-      '<button type="button" class="btn btn-ghost" data-ad-del="' + id + '">' + icon("trash", 15) + " Delete the ad</button></div>";
+      '<button type="button" class="btn btn-ghost" data-ad-del="' + id + '">' + icon("trash", 15) + " Delete it</button></div>";
   }
   function adsListHTML() {
     const rows = (state.ads || []).map(adRowOf), groups = RECORDS.grouped(rows, RECORDS.AD_GROUPS, RECORDS.adIn), mine = rows.find(r => r.id === state.adPick), here = mine || (groups[0] && groups[0].rows[0]);
-    if (!here) return clientsPaint().empty("No ads yet", "Choose a listing and the words are written for you. You post them on Facebook, Lamudi or TikTok yourself.", '<button type="button" class="btn btn-primary" data-ad-pick>' + icon("plus", 15) + " Write an ad</button>");
+    if (!here) return clientsPaint().empty("No posts yet", "Pick a listing, a service or a free tool. The picture, the words and the link are made for you.", '<button type="button" class="btn btn-primary" data-ad-pick>' + icon("plus", 15) + " Make a post</button>");
     return clientsPaint().split(recordsPaint().rowList(groups, { open: "data-ad-open", here: here.id, more: "data-rows-more", all: rowsShown }), adItemHTML(here), !!mine, here.title);
   }
-  function renderAds() {
-    const n = (state.ads || []).length, from = state.adsShow === "from";
-    let html = '<div class="office-clients office-money" data-ads><div class="office-show-row">' + recordsPaint().shows("Parts of Ads", "data-ads-show", from ? "from" : "ads", [["ads", "Your ads", n], ["from", "Where leads come from", null, true]].map(x => x[0] === "ads" ? [x[0], x[1], n, true] : x)) +
-      (n ? '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-ad-pick>' + icon("plus", 15) + " Write an ad</button>" + moreActions('<button type="button" class="btn btn-ghost" data-ad-sync>' + icon("refresh", 15) + " Get the numbers from the ad websites</button>") + "</div>" : "") + "</div>";
-    return html + (from ? leadSourcesHTML() : '<div id="ads-results">' + adsListHTML() + "</div>") + "</div>";
-  }
+  function renderAds() { return market.render(); }
   // The same two tables as in Office > Results.
   function leadSourcesHTML() {
     return '<section class="card card-pad mb-24"><h2>Where your leads come from</h2>' + stackFunnelHtml() + "</section>" + adRoiCardHtml();
@@ -15893,9 +16586,9 @@ function vgMigrateLegacy(f) {
     let rows = [];
     try { rows = (AT && AT.adRoi) ? AT.adRoi(state.ads || [], brokerageLeads(), { visits: state.siteVisits || [] }) : []; } catch (e) { rows = []; }
     const none = '<span class="dim">none</span>', n = v => v || none;
-    return '<section class="card card-pad mb-24" data-ad-roi><h2>What each ad brought</h2>' + (!rows.length ? '<p class="dim">Nothing yet. Write an ad, post it, then add how many saw it and how many asked.</p>' :
-      '<div class="table-wrap"><table class="data"><thead><tr><th>Ad</th><th class="num">Saw it</th><th class="num">Asked</th><th class="num">Leads</th><th class="num">Viewings</th><th class="num">Reserved</th><th class="num">Sold</th><th class="num">Cost for each question</th></tr></thead><tbody>' +
-      rows.map(r => "<tr><td><b>" + esc(r.title || "No listing") + "</b><br>" + esc((ADS_CHANNELS.find(c => c[0] === r.channel) || [0, r.channel])[1]) + "</td>" + [r.views, r.inquiries, r.leads, r.visits, r.reservations, r.closed].map(v => '<td class="num">' + n(v) + "</td>").join("") + '<td class="num">' + (r.costPerInquiry == null ? none : C.money(r.costPerInquiry)) + "</td></tr>").join("") + "</tbody></table></div>") + "</section>";
+    return '<section class="card card-pad mb-24" data-ad-roi><h2>What each post brought</h2>' + (!rows.length ? '<p class="dim">Nothing yet. Make a post, then add how many saw it and how many asked.</p>' :
+      '<div class="table-wrap"><table class="data"><thead><tr><th>Post</th><th class="num">Saw it</th><th class="num">Asked</th><th class="num">Leads</th><th class="num">Viewings</th><th class="num">Reserved</th><th class="num">Sold</th><th class="num">Cost for each question</th></tr></thead><tbody>' +
+      rows.map(r => "<tr><td><b>" + esc(r.title || "No listing") + "</b><br>" + esc(adPlace(r.channel)) + "</td>" + [r.views, r.inquiries, r.leads, r.visits, r.reservations, r.closed].map(v => '<td class="num">' + n(v) + "</td>").join("") + '<td class="num">' + (r.costPerInquiry == null ? none : C.money(r.costPerInquiry)) + "</td></tr>").join("") + "</tbody></table></div>") + "</section>";
   }
   function openAdPerfModal(id) {
     const a = (state.ads || []).find(x => x.id === id);
@@ -15960,21 +16653,11 @@ function vgMigrateLegacy(f) {
       if (btn) btn.disabled = false;
     }
   }
-  function adPickListing() {
-    const opts = (state.listings || []).map(l => '<option value="' + esc(l.id) + '">' + esc((l.title || "").slice(0, 46)) + "</option>").join("");
-    const ov = document.createElement("div");
-    ov.className = "modal-overlay"; ov.id = "ad-pick-modal";
-    ov.innerHTML = '<div class="modal-card"><div class="modal-head"><h3>Which listing is the ad for?</h3><button class="icon-btn" data-ad-pick-cancel title="Close">&times;</button></div>' +
-      '<div class="modal-body"><div class="field"><label>Listing</label><select class="input" id="ad-listing">' + opts + "</select></div></div>" +
-      '<div class="modal-foot"><button class="btn btn-ghost" data-ad-pick-cancel>Cancel</button><button class="btn btn-primary" data-ad-from-list>' + "Next</button></div></div>";
-    document.body.appendChild(ov);
-    ov.addEventListener("click", e => { if (e.target === ov) ov.remove(); });
-  }
   function adChannelOf(adId) {
     if (!adId) return "";
     const a = (state.ads || []).find(x => x.id === adId);
     if (!a) return "";
-    return (ADS_CHANNELS.find(c => c[0] === a.channel) || [a.channel, a.channel])[1];
+    return adPlace(a.channel);
   }
   function funnelSourceCell(r) {
     const label = k => { const x = LEAD_SOURCES.find(z => z[0] === k); return x ? x[1] : k; };
@@ -16031,8 +16714,8 @@ function vgMigrateLegacy(f) {
   function playbookUsesCloud() { return !!(SB && currentUser && currentUser.id && !currentUser.demo && currentUser.registrationStatus === "approved"); }
   function playbookWritable() { return !playbookUsesCloud() || cloudPlaybooksReady === "ok"; }
   async function seedStarterPlaybooks(btn) {
-    if (!playbookAllowed()) { toast("Super Admin access required", "err"); return; }
-    if (!PLAYBOOK_SEED_ITEMS.length) { toast("Starter playbooks unavailable", "err"); return; }
+    if (!playbookAllowed()) { toast("Only a Super Admin can open this", "err"); return; }
+    if (!PLAYBOOK_SEED_ITEMS.length) { toast("The starter scripts are not there yet", "err"); return; }
     if (btn) btn.disabled = true;
     try {
       let n = 0;
@@ -16059,7 +16742,7 @@ function vgMigrateLegacy(f) {
       if (/23514|check constraint/i.test(msg)) {
         toast(notReady("Saving the starter steps", "fix_playbook_constraints"), "err");
       } else {
-        toast("Could not load starter playbooks: " + esc(friendlyErr(error.message)), "err");
+        toast("The starter scripts could not be loaded: " + esc(friendlyErr(error.message)), "err");
       }
     }
   }
@@ -16152,7 +16835,7 @@ function vgMigrateLegacy(f) {
     }
     const { data, error } = result;
     if (error) throw error;
-    if (!data) throw new Error("This playbook was changed by another administrator. Refresh before saving again.");
+    if (!data) throw new Error("Someone else changed this script while you had it open. Reload the page, then make your change again.");
     return playbookFromRow(data);
   }
   async function deletePlaybookCloud(id) {
@@ -16177,12 +16860,12 @@ function vgMigrateLegacy(f) {
     }).sort((a, b) => a.sortOrder - b.sortOrder || String(b.updatedAt).localeCompare(String(a.updatedAt)));
   }
   function renderPlaybook() {
-    if (!playbookAllowed()) return '<div class="notice-banner">' + icon("shield", 15) + "<span><b>Super Admin access required.</b> Sales Playbook content is private.</span></div>";
+    if (!playbookAllowed()) return '<div class="notice-banner">' + icon("shield", 15) + "<span><b>Super Admin access required.</b> The sales scripts are private.</span></div>";
     const all = (state.salesPlaybooks || []).map(normalizePlaybook);
     const filtered = playbookFiltered();
     const f = playbookFilters();
     const migration = cloudPlaybooksReady === "missing" ? '<div class="notice-banner pb-migration">' + icon("shield", 15) + '<span>' + notReady("Steps to follow", "sales_playbooks") + '</span></div>' : "";
-    const loadError = cloudPlaybooksReady === "error" ? '<div class="notice-banner">Could not load Sales Playbooks. Refresh and try again.</div>' : "";
+    const loadError = cloudPlaybooksReady === "error" ? '<div class="notice-banner">The sales scripts could not be loaded. Refresh and try again.</div>' : "";
     const starters = PLAYBOOK_SEED_ITEMS.length > 0 && all.length === 0, write = playbookWritable(), P = clientsPaint();
     const rows = filtered.map(r => ({ id: r.id, title: r.title, stage: r.salesStage, type: r.propertyType, who: r.targetCustomer, status: r.status }));
     const picked = filtered.find(r => r.id === state.scriptPick) || null, rec = picked || (rows.length ? filtered.find(r => r.salesStage === rows[0].stage) : null);
@@ -16196,8 +16879,8 @@ function vgMigrateLegacy(f) {
           : P.empty("No scripts yet", starters ? "Start with 10 ready scripts for the Philippine market: what to say, answers to objections and follow-ups." : "Write the first one.", starters ? '<button type="button" class="btn btn-primary" data-pb-seed' + (write ? "" : " disabled") + ">Load the 10 scripts</button>" : "")) + "</div>";
   }
   function playbookEditor(id) {
-    if (!playbookAllowed()) { toast("Super Admin access required", "err"); return; }
-    if (!playbookWritable()) { toast(cloudPlaybooksReady === "missing" ? "Run supabase/archive/sales_playbooks.sql first" : "Playbooks are unavailable until the cloud data loads successfully", "err"); return; }
+    if (!playbookAllowed()) { toast("Only a Super Admin can open this", "err"); return; }
+    if (!playbookWritable()) { toast(cloudPlaybooksReady === "missing" ? "The office database does not have a place for scripts yet" : "The scripts are still loading. Try again in a moment", "err"); return; }
     let rec = id ? (state.salesPlaybooks || []).map(normalizePlaybook).find(x => x.id === id) : null;
     if (!rec) {
       rec = normalizePlaybook({ status: "draft", sortOrder: (state.salesPlaybooks || []).length });
@@ -16210,7 +16893,7 @@ function vgMigrateLegacy(f) {
     const ov = document.createElement("div");
     playbookReturnFocus = document.activeElement;
     ov.className = "modal-overlay"; ov.id = "pb-modal"; ov.setAttribute("data-pb-editing", rec.id || ""); ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-labelledby", "pb-modal-title");
-    ov.innerHTML = '<div class="modal-card modal-card-wide pb-modal-card"><div class="modal-head"><div><h3 id="pb-modal-title">' + (rec.id ? "Edit the script" : "New script") + '</h3><p class="dim tiny">Only the Super Admin sees the scripts.</p></div><button class="icon-btn" data-pb-cancel title="Close" aria-label="Close playbook editor">&times;</button></div><div class="modal-body pb-modal-body"><div class="grid grid-2"><label class="field"><span>Title *</span><input class="input" id="pb-title" maxlength="200" value="' + esc(rec.title) + '" placeholder="Investor discovery call"></label><label class="field"><span>Status</span><select class="input" id="pb-status"><option value="draft"' + (rec.status === "draft" ? " selected" : "") + '>Draft</option><option value="active"' + (rec.status === "active" ? " selected" : "") + '>Active</option><option value="archived"' + (rec.status === "archived" ? " selected" : "") + '>Archived</option></select></label><label class="field"><span>Category</span><select class="input" id="pb-category">' + playbookOptionList(PLAYBOOK_CATEGORIES, rec.category) + '</select></label><label class="field"><span>Sales stage</span><select class="input" id="pb-stage">' + playbookOptionList(PLAYBOOK_STAGES, rec.salesStage) + '</select></label><label class="field"><span>Property type</span><select class="input" id="pb-property-type">' + playbookOptionList(PLAYBOOK_TYPES, rec.propertyType) + '</select></label><label class="field"><span>Target customer</span><input class="input" id="pb-target-customer" maxlength="200" value="' + esc(rec.targetCustomer) + '" placeholder="First-time investor"></label></div><label class="field"><span>Summary</span><textarea class="input" id="pb-summary" rows="2" maxlength="2000" placeholder="Short internal description">' + esc(rec.summary) + '</textarea></label><div class="pb-editor-sections">' + textareas + '</div><p class="dim tiny pb-draft-note">New playbook drafts are recovered during this browser session.</p></div><div class="modal-foot"><button class="btn btn-ghost" data-pb-cancel>Cancel</button><button class="btn btn-primary" data-pb-save>' + icon("check", 15) + " Save</button></div></div>";
+    ov.innerHTML = '<div class="modal-card modal-card-wide pb-modal-card"><div class="modal-head"><div><h3 id="pb-modal-title">' + (rec.id ? "Edit the script" : "New script") + '</h3><p class="dim tiny">Only the Super Admin sees the scripts.</p></div><button class="icon-btn" data-pb-cancel title="Close" aria-label="Close playbook editor">&times;</button></div><div class="modal-body pb-modal-body"><div class="grid grid-2"><label class="field"><span>Title *</span><input class="input" id="pb-title" maxlength="200" value="' + esc(rec.title) + '" placeholder="Investor discovery call"></label><label class="field"><span>Status</span><select class="input" id="pb-status"><option value="draft"' + (rec.status === "draft" ? " selected" : "") + '>Draft</option><option value="active"' + (rec.status === "active" ? " selected" : "") + '>Active</option><option value="archived"' + (rec.status === "archived" ? " selected" : "") + '>Archived</option></select></label><label class="field"><span>Category</span><select class="input" id="pb-category">' + playbookOptionList(PLAYBOOK_CATEGORIES, rec.category) + '</select></label><label class="field"><span>Sales stage</span><select class="input" id="pb-stage">' + playbookOptionList(PLAYBOOK_STAGES, rec.salesStage) + '</select></label><label class="field"><span>Property type</span><select class="input" id="pb-property-type">' + playbookOptionList(PLAYBOOK_TYPES, rec.propertyType) + '</select></label><label class="field"><span>Target customer</span><input class="input" id="pb-target-customer" maxlength="200" value="' + esc(rec.targetCustomer) + '" placeholder="First-time investor"></label></div><label class="field"><span>Summary</span><textarea class="input" id="pb-summary" rows="2" maxlength="2000" placeholder="Short internal description">' + esc(rec.summary) + '</textarea></label><div class="pb-editor-sections">' + textareas + '</div><p class="dim tiny pb-draft-note">What you type is kept if you close this by mistake.</p></div><div class="modal-foot"><button class="btn btn-ghost" data-pb-cancel>Cancel</button><button class="btn btn-primary" data-pb-save>' + icon("check", 15) + " Save</button></div></div>";
     document.body.appendChild(ov);
     if (!id) ov.addEventListener("input", () => {
       clearTimeout(playbookSearchTimer);
@@ -16231,7 +16914,7 @@ function vgMigrateLegacy(f) {
   }
   function closePlaybookModal() { const modal = document.getElementById("pb-modal"); if (modal) modal.remove(); if (playbookReturnFocus && playbookReturnFocus.isConnected) playbookReturnFocus.focus(); playbookReturnFocus = null; }
   async function savePlaybookFromModal(button) {
-    if (!playbookAllowed()) { toast("Super Admin access required", "err"); return; }
+    if (!playbookAllowed()) { toast("Only a Super Admin can open this", "err"); return; }
     const modal = document.getElementById("pb-modal");
     const id = modal ? modal.getAttribute("data-pb-editing") : "";
     const existing = id ? (state.salesPlaybooks || []).map(normalizePlaybook).find(x => x.id === id) : null;
@@ -16247,16 +16930,16 @@ function vgMigrateLegacy(f) {
       if (index >= 0) state.salesPlaybooks[index] = rec; else state.salesPlaybooks.push(rec);
       if (!playbookUsesCloud()) save();
       sessionStorage.removeItem("esrealty_playbook_new_draft");
-      closePlaybookModal(); render(); toast(isNew ? "Sales playbook created" : "Sales playbook updated");
+      closePlaybookModal(); render(); toast(isNew ? "Script added" : "Script saved");
     } catch (error) {
-      if (playbookMissingSchema(error)) { cloudPlaybooksReady = "missing"; toast("Run supabase/archive/sales_playbooks.sql before saving", "err"); }
-      else if (playbookPermissionError(error)) { toast("The server rejected this save: your session does not pass the Super Admin check. Sign out, sign back in, and confirm this account is an approved Super Admin in Users & Access.", "err"); }
-      else toast("Could not save playbook: " + esc(friendlyErr(error.message)), "err");
+      if (playbookMissingSchema(error)) { cloudPlaybooksReady = "missing"; toast("Not saved. The office database does not have a place for scripts yet.", "err"); }
+      else if (playbookPermissionError(error)) { toast("Not saved. Sign out and in again, then try once more.", "err"); }
+      else toast("The script was not saved: " + esc(friendlyErr(error.message)), "err");
       if (button) button.disabled = false;
     }
   }
   async function updatePlaybookRecord(rec, message) {
-    if (!playbookAllowed()) { toast("Super Admin access required", "err"); return; }
+    if (!playbookAllowed()) { toast("Only a Super Admin can open this", "err"); return; }
     try {
       const expectedUpdatedAt = rec.updatedAt;
       const saved = normalizePlaybook(await persistPlaybook(rec, false, expectedUpdatedAt));
@@ -16264,7 +16947,7 @@ function vgMigrateLegacy(f) {
       if (index >= 0) state.salesPlaybooks[index] = saved;
       if (!playbookUsesCloud()) save();
       render(); if (message) toast(message);
-    } catch (error) { toast("Could not update playbook: " + esc(friendlyErr(error.message)), "err"); }
+    } catch (error) { toast("The script was not saved: " + esc(friendlyErr(error.message)), "err"); }
   }
   async function duplicatePlaybook(id) {
     const source = (state.salesPlaybooks || []).map(normalizePlaybook).find(x => x.id === id);
@@ -16272,16 +16955,16 @@ function vgMigrateLegacy(f) {
     let copy = normalizePlaybook(Object.assign({}, source, { id: "", title: source.title + " (Copy)", status: "draft", sortOrder: state.salesPlaybooks.length, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }));
     if (!playbookUsesCloud()) copy.id = window.crypto && crypto.randomUUID ? crypto.randomUUID() : "pb-" + Date.now();
     try {
-      copy = normalizePlaybook(await persistPlaybook(copy, true)); state.salesPlaybooks.push(copy); if (!playbookUsesCloud()) save(); render(); toast("Playbook duplicated as a draft");
-    } catch (error) { toast("Could not duplicate playbook: " + esc(friendlyErr(error.message)), "err"); }
+      copy = normalizePlaybook(await persistPlaybook(copy, true)); state.salesPlaybooks.push(copy); if (!playbookUsesCloud()) save(); render(); toast("A copy is saved as a draft");
+    } catch (error) { toast("The script was not copied: " + esc(friendlyErr(error.message)), "err"); }
   }
   async function removePlaybook(id) {
-    if (!playbookAllowed()) { toast("Super Admin access required", "err"); return; }
+    if (!playbookAllowed()) { toast("Only a Super Admin can open this", "err"); return; }
     const rec = (state.salesPlaybooks || []).find(x => x.id === id);
     if (!rec) return;
-    if (!(await confirmModal({ title: "Delete playbook", message: 'Permanently delete "' + rec.title + '"?', danger: true, confirmLabel: "Delete", typeToConfirm: "DELETE" }))) return;
-    try { await deletePlaybookCloud(id); state.salesPlaybooks = state.salesPlaybooks.filter(x => x.id !== id); if (!playbookUsesCloud()) save(); render(); toast("Playbook deleted", "err"); }
-    catch (error) { toast("Could not delete playbook: " + esc(friendlyErr(error.message)), "err"); }
+    if (!(await confirmModal({ title: "Delete this script?", message: '"' + rec.title + '" is deleted for good. To only hide it, set it to Archived instead.', cancelLabel: "Keep it", danger: true, confirmLabel: "Delete", typeToConfirm: "DELETE" }))) return;
+    try { await deletePlaybookCloud(id); state.salesPlaybooks = state.salesPlaybooks.filter(x => x.id !== id); if (!playbookUsesCloud()) save(); render(); toast("The script is deleted"); }
+    catch (error) { toast("The script was not deleted: " + esc(friendlyErr(error.message)), "err"); }
   }
   async function movePlaybook(id, direction) {
     if (!playbookAllowed()) return;
@@ -16296,10 +16979,10 @@ function vgMigrateLegacy(f) {
         if (error) throw error;
       }
       state.salesPlaybooks = ordered; if (!playbookUsesCloud()) save(); render();
-    } catch (error) { toast("Could not reorder playbooks: " + esc(friendlyErr(error.message)), "err"); }
+    } catch (error) { toast("The order was not saved: " + esc(friendlyErr(error.message)), "err"); }
   }
   function bindPlaybook() {
-    if (!playbookAllowed()) { if (state.view === "playbook") { state.view = firstAllowedView(); render(); toast("Super Admin access required", "err"); } return; }
+    if (!playbookAllowed()) { if (state.view === "playbook") { state.view = firstAllowedView(); render(); toast("Only a Super Admin can open this", "err"); } return; }
     if (cloudPlaybooksReady === null) loadCloudPlaybooks().then(() => { if (state.view === "playbook") render(); });
     const bindFilter = (id, key, eventName) => { const element = document.getElementById(id); if (!element) return; element.addEventListener(eventName || "change", () => { playbookFilters()[key] = element.value; save(); render(); }); };
     bindFilter("pb-filter-stage", "stage"); bindFilter("pb-filter-category", "category"); bindFilter("pb-filter-property", "propertyType"); bindFilter("pb-filter-status", "status");
@@ -16344,7 +17027,7 @@ function vgMigrateLegacy(f) {
  * capability. It is the same professional tool: the same BIR dataset, the same
  * estimator, the same audience. A separate capability would have been one more
  * place to grant by accident in a role list. */
-const VIEW_CAPABILITY = { dashboard: "dashboard.view", wizard: "investments.manage", deal: "investments.manage", appraisal: "appraisal.view", "value-guide": "appraisal.view", market: "market.view", leads: "leads.view", listings: "listings.view", transactions: "transactions.view", financing: "financing.view", portfolio: "portfolio.view", presell: "presell.view", portal: "buyer.portal.view", pms: "pms.view", assistant: "assistant.view", reports: "reports.view", playbook: "playbook.manage", users: "users.manage", admin: "brokerage.view", website: "website.manage", settings: "settings.view", inquiries: "listings.manage", "site-contact": "site.contact" };
+const VIEW_CAPABILITY = { dashboard: "dashboard.view", wizard: "investments.manage", deal: "investments.manage", appraisal: "appraisal.view", "value-guide": "appraisal.view", market: "market.view", leads: "leads.view", listings: "listings.view", transactions: "transactions.view", financing: "financing.view", portfolio: "portfolio.view", presell: "presell.view", portal: "buyer.portal.view", pms: "pms.view", bookings: "pms.manage", sites: "agents.supervise", brokers: "users.manage", team: "agents.supervise", assistant: "assistant.view", reports: "reports.view", playbook: "playbook.manage", users: "users.manage", admin: "brokerage.view", website: "website.manage", settings: "settings.view", inquiries: "listings.manage", "site-contact": "site.contact" };
   function can(capability) {
     const caps = ROLE_CAPABILITIES[userRole()] || [];
     return caps.indexOf("*") >= 0 || caps.indexOf(capability) >= 0;
@@ -16403,7 +17086,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     if (!state.portfolioSelectedConstructionId) state.portfolioSelectedConstructionId = "";
     // seed a default cash-on-hand for demo/investor
     if (!state.portfolioAccounts.length && mayHaveSamples()) {
-      state.portfolioAccounts.push({ id: "acc-cash-" + Date.now(), label: "Cash on Hand", bank_name: "", account_type: "cash", opening_balance: 2500000, as_of: new Date().toISOString().slice(0,10), currency: "PHP", created_at: new Date().toISOString() });
+      state.portfolioAccounts.push({ id: "acc-cash-" + Date.now(), label: "Cash on Hand", bank_name: "", account_type: "cash", opening_balance: 2500000, as_of: dayToday(), currency: "PHP", created_at: new Date().toISOString() });
     }
   }
   function ensureDeals() {
@@ -16464,7 +17147,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const empty = ["properties", "units", "owners", "tenants", "leases", "payments", "maintenance", "expenses", "documents"];
     empty.forEach(k => { if (!Array.isArray(state.pms[k])) state.pms[k] = []; });
     const today = new Date();
-    const d = n => new Date(today.getTime() - n * 86400000).toISOString().slice(0, 10);
+    const d = n => calendarDateKey(new Date(today.getTime() - n * 86400000));
     if (!state.pms.tenants.length) {
       state.pms.tenants.unshift({
         id: "t-seed-1",
@@ -16604,13 +17287,17 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       const rows = await agentCall("agent_verifications");
       licenceChecks = {};
       (rows || []).forEach(v => { licenceChecks[v.agent_id] = v; });
+      await sites.load().catch(() => {}); // who asked for a check, and whether their page shows
       if (state.view === "users") render({ keepScroll: true });
     } catch (e) { /* keep the list usable */ }
   }
-  function openLicenceCheck(id) {
+  async function openLicenceCheck(id) {
+    if (!roleIs("super-admin")) return;
+    if (!remoteProfilesLoaded) await loadCloudProfiles(true);
     const u = remoteProfiles.find(p => String(p.id) === String(id));
-    if (!u || !roleIs("super-admin")) return;
-    const v = licenceChecks[id] || {};
+    if (!u) { toast("Could not open their record. Try again in a moment.", "err"); return; }
+    // What they typed when they asked for the check comes first; the office compares it with the PRC record.
+    const was = licenceChecks[id] || {}, site = sites.find(id) || {}, ask = site.asked_at ? site.ask : null, v = Object.assign({}, was, ask && { licence_no: ask.licence_no || was.licence_no, prc_name: ask.prc_name || was.prc_name, valid_until: ask.valid_until || was.valid_until });
     const agent = u.role === "agent";
     const brokerName = agent && u.broker ? ((remoteProfiles.find(p => p.id === u.broker) || {}).full_name || "their broker") : "";
     const old = $("#lc-modal"); if (old) old.remove();
@@ -16618,11 +17305,12 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     ov.className = "modal-overlay"; ov.id = "lc-modal";
     ov.innerHTML = '<div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="lc-title"><div class="modal-head"><h3 id="lc-title">' + icon("shield", 15) + " Licence check for " + esc(u.full_name || u.email || "") + '</h3><button class="icon-btn" data-lc-cancel aria-label="Close">&times;</button></div>' +
       '<div class="modal-body"><p>Look them up on the PRC website and compare. Their public page needs this. We write down that you checked, and when.</p>' +
+      (ask ? '<div class="notice-banner" data-lc-asked>' + icon("info", 14) + " <span>" + esc(DESK.first(u.full_name)) + " asked for this check " + esc(pmsShortDay(site.asked_at).replace(/^(?!today)/, "on ")) + ". The boxes hold what they typed" + (was.licence_no ? "; the number on record is " + esc(was.licence_no) : "") + ".</span></div>" : "") +
       '<div class="field"><label>Licence type</label><input class="input" value="' + (agent ? "Real estate salesperson, accreditation" : "Real estate broker, licence") + '" readonly></div>' +
       '<div class="field"><label for="lc-no">Licence or accreditation number</label><input class="input" id="lc-no" maxlength="40" value="' + esc(v.licence_no || u.prc || u.requested_prc || "") + '"></div>' +
       '<div class="field"><label for="lc-name">Name, exactly as the PRC has it</label><input class="input" id="lc-name" maxlength="120" value="' + esc(v.prc_name || u.full_name || "") + '"><span class="field-hint">This name shows on their public page.</span></div>' +
       '<div class="field"><label for="lc-until">Good until</label><input class="input" id="lc-until" type="date" value="' + esc(v.valid_until || "") + '"></div>' +
-      (agent ? (u.broker ? '<label class="site-check"><input type="checkbox" id="lc-broker"' + (v.broker_accepted ? " checked" : "") + "> Their broker, " + esc(brokerName) + ", says they work together</label>"
+      (agent ? (u.broker ? '<label class="site-check"><input type="checkbox" id="lc-broker"' + (v.broker_accepted ? " checked" : "") + "> Their broker, " + esc(brokerName) + ", says they work together</label>" + (site.agent_id && !site.broker_ok ? '<p class="field-hint">Their broker can also say yes themselves, under Office, Website.</p>' : "")
                          : '<div class="notice-banner">' + icon("alert", 14) + " <span>Choose the broker they work under first.</span></div>") : "") +
       // Phase 3: the Verified badge shows while both checks are on record and the licence holds.
       '<fieldset class="lc-verify"><legend>To show Verified on their page, tick both</legend>' +
@@ -16653,7 +17341,11 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       try {
         // One call, one transaction: the database applies the date and re-check rules (migration 0018).
         licenceChecks[u.id] = await agentCall("licence_check_save", { p_agent: u.id, p_fields: row, p_recheck: recheck });
-        close(); toast("Licence check saved"); render({ keepScroll: true });
+        if (currentUser.demo) AGENT_DEMO.agent_licence_saved(u.id, row);
+        close(); toast("Licence check saved");
+        if (!currentUser.demo && was.prc_name && was.prc_name !== row.prc_name && site.published_at) await siteCardAgain(u.id); // their share picture still has the old name
+        await sites.load().catch(() => {});
+        render({ keepScroll: true });
       } catch (x) {
         const msg = String((x && x.message) || x || "");
         err.textContent = /licence_check_save|does not exist|schema cache/i.test(msg) ? notReady("Licence checks", "migration 0018") : friendlyErr(msg);
@@ -16665,8 +17357,8 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const staff = u.role === "broker" || u.role === "agent", v = licenceChecks[u.id], has = Object.prototype.hasOwnProperty.call(u, "last_sign_in_at");
     const seen = u.last_sign_in_at ? new Date(u.last_sign_in_at) : null, days = seen && !isNaN(seen) ? Math.floor((Date.now() - seen.getTime()) / 86400000) : null;
     return { id: u.id, status: u.registration_status, name: u.full_name || u.email || "", role: u.role, wantRole: u.requested_role, want: u.requested_role ? roleLabel(u.requested_role) : "",
-      licence: !roleIs("super-admin") || !staff ? "" : !v ? "none" : String(v.valid_until) < new Date().toISOString().slice(0, 10) ? "late" : "ok", until: v ? pmsShortDay(v.valid_until) : "",
-      never: has && days == null, days: has ? days : null };
+      licence: !roleIs("super-admin") || !staff ? "" : !v ? "none" : String(v.valid_until) < dayToday() ? "late" : "ok", until: v ? pmsShortDay(v.valid_until) : "",
+      never: has && days == null, days: has ? days : null, asked: staff && roleIs("super-admin") && !!(sites.find(u.id) || {}).asked_at };
   }
   function peopleRows() {
     const tab = ["pending", "approved", "rejected", "all"].indexOf(state.usersTab) >= 0 ? state.usersTab : "pending";
@@ -16685,6 +17377,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     return P.split(recordsPaint().rowList([{ id: "people", rows: list }], { open: "data-person-open", here: here.id, more: "data-rows-more", all: rowsShown }), personItem(here), !!mine, here.full_name || here.email);
   }
 
+  function askedBroker(u) { const a = u.registration_status === "pending" && (flow.state().asks || {})[u.id]; return a ? '<span data-asked-broker>' + esc(a.broker + (a.answered ? (a.yes ? ", who said yes" : ", who said no") : ", who has not answered yet")) + "</span>" : ""; }
   /* One person: what to do, what is known, what they may do here, and their password and access. */
   function personItem(u) {
     const P = clientsPaint(), R = recordsPaint(), p = personOf(u), next = DESK.personNext(p), id = esc(u.id), who = DESK.first(p.name), on = p.status === "approved", asked = passwordResetRequests.find(r => String(r.user_id) === String(u.id));
@@ -16698,16 +17391,19 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const staff = u.role === "broker" || u.role === "agent", v = licenceChecks[u.id], byBroker = u.added_by_role === "broker" && u.added_by ? nameOf(u.added_by) || "a broker" : "";
     const owner = (pms().owners || []).find(o => o.archived !== true && String(o.authUserId || "") === String(u.id)), tenant = (pms().tenants || []).find(t => t.archived !== true && String(t.authUserId || "") === String(u.id));
     let html = '<button type="button" class="btn btn-ghost office-back" data-person-back>' + icon("back", 16) + ' Back to people</button><div class="office-item-head"><div><h2>' + esc(p.name || "No name yet") + "</h2><p>" + esc(on ? roleLabel(u.role) : p.status === "pending" ? "Waiting to be let in" : "Turned away") + "</p></div></div>";
-    if (asked) html += R.next({ title: who + " forgot their password", text: "Make a new one and give it to them yourself." }, '<button type="button" class="btn btn-primary" data-reset-request="' + id + '">' + icon("key", 15) + ' Make a new password</button><button type="button" class="btn btn-ghost" data-cancel-reset-request="' + id + '">Not needed</button>');
+    const askedPass = cls => '<button type="button" class="btn ' + cls + '" data-reset-request="' + id + '">' + icon("key", 15) + ' Make a new password</button><button type="button" class="btn btn-ghost" data-cancel-reset-request="' + id + '">Not needed</button>';
+    if (asked && on) html += R.next({ title: who + " forgot their password", text: "Make a new one and give it to them yourself." }, askedPass("btn-primary"));
     else if (next) html += p.status === "pending" ? R.next(next, act("approved", "Let " + who + " in", "btn-primary", "check") + act("rejected", "Say no", "btn-ghost", "x"), rolePick)
       : p.status === "rejected" ? R.next(next, act("approved", "Let " + who + " back in", "btn-primary", "refresh"), rolePick)
       : R.next(next, next.act === "licence" ? licence(v ? "Write down the new check" : "Write down the check") : next.act === "password" ? pass : "");
+    if (asked && !on) html += '<p class="office-hint">' + esc(who) + ' also forgot their password.</p><div class="office-buttons">' + askedPass("btn-ghost") + "</div>"; // letting them in comes first
     html += P.facts([["Email", u.email ? '<a href="mailto:' + esc(u.email) + '">' + esc(u.email) + "</a>" : ""], ["Phone", pmsCall(u.phone)], ["Asked to be", p.status === "approved" ? "" : esc(p.want)], ["Company", esc(u.agency || "")],
-      ["Works under", esc(u.broker ? nameOf(u.broker) || "A broker" : "")], ["Broker they named", !u.broker && u.requested_broker ? '<span data-signup-broker>' + esc(u.requested_broker) + "</span>" : ""],
+      ["Works under", esc(u.broker ? nameOf(u.broker) || "A broker" : "")], ["Asked to join", askedBroker(u)], ["Broker they named", !askedBroker(u) && !u.broker && u.requested_broker ? '<span data-signup-broker>' + esc(u.requested_broker) + "</span>" : ""],
       ["PRC licence", esc(u.prc || "")], ["Licence number they gave", !u.prc && u.requested_prc ? '<span data-signup-prc>' + esc(u.requested_prc) + "</span>" : ""], ["Accreditation", esc(u.resa || "")],
       ["Licence check", on && staff && roleIs("super-admin") ? '<span data-licence-chip>' + (v ? (p.licence === "late" ? "Ran out on " : "Good until ") + esc(p.until) : "Not done yet") + "</span>" + (v && p.licence === "ok" && v.id_seen && v.phone_confirmed ? ' <span data-verified-chip>and shown as Verified</span>' : "") : ""],
       ["Last signed in", on && (p.never || p.days != null) ? '<span data-last-signin>' + (p.never ? "Never" : p.days === 0 ? "Today" : DESK.plural(p.days, "day") + " ago") + "</span>" : ""],
       ["Rental owner", owner ? esc(owner.name || owner.email) : ""], ["Rental tenant", tenant ? esc(tenant.name || tenant.email) : ""], ["Added by", esc(byBroker)]]);
+    if (on && staff && roleIs("super-admin")) { const box = sites.box(u.id); if (box) html += pmsFold("person-site", "Their website", box); }
     if (on) html += pmsFold("person-role", "Change what " + who + " may do", rolePick + '<div class="office-buttons">' + act("approved", "Save", "btn-ghost", "check") + "</div>");
     if (on) html += pmsFold("person-access", "Password, licence and access", '<div class="office-buttons">' + (next && next.act === "password" || asked ? "" : pass) + (staff && roleIs("super-admin") && !(next && next.act === "licence") ? licence(v ? "Update the licence check" : "Write down the licence check") : "") + act("rejected", "Take away access", "btn-ghost danger", "x") + "</div>");
     if (p.status === "rejected") html += '<div class="office-buttons"><button type="button" class="btn btn-ghost danger" data-cloud-del="' + id + '">' + icon("trash", 15) + " Delete the account</button></div>";
@@ -16914,7 +17610,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         data = r.data;
       }
       const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
-      const a = document.createElement("a"); a.href = url; a.download = "personal-data-" + new Date().toISOString().slice(0, 10) + ".json";
+      const a = document.createElement("a"); a.href = url; a.download = "personal-data-" + dayToday() + ".json";
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
       toast("Downloaded. Send it to the person through a channel you trust.");
     } catch (e) { toast("Could not export: " + esc(friendlyErr(String((e && e.message) || e))), "err"); }
@@ -16996,17 +17692,17 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const cfg = routingCfg || { enabled: false, brokers: [] }, chosen = Array.isArray(cfg.brokers) ? cfg.brokers.map(String) : [];
     const now = DESK.sharingWords(!!cfg.enabled, brokers.filter(b => chosen.indexOf(String(b.id)) >= 0).map(b => b.full_name || b.email));
     const removed = chosen.filter(id => !brokers.some(b => String(b.id) === id)).length;
-    return '<div class="routing-card office-form"><div class="office-now" data-sharing><b>' + esc(now.title) + "</b><p>" + esc(now.text) + "</p></div>" +
+    return '<div class="routing-card office-form">' + (flow.on() ? '<p data-sharing-first>A question about a listing goes to the broker who handles it, and a customer who comes back stays with the same broker. This page is for everybody else.</p>' : "") + '<div class="office-now" data-sharing><b>' + esc(now.title) + "</b><p>" + esc(now.text) + "</p></div>" +
       '<label class="office-switch-row"><input type="checkbox" id="rt-enabled"' + (cfg.enabled ? " checked" : "") + "><span><b>Share new leads by themselves</b><span>From the website, the Value Guide and Facebook, when nobody is on them yet.</span></span></label>" +
       '<fieldset class="office-ticks"><legend>Brokers who take turns</legend>' + (brokers.length ? brokers.map(b => '<label class="ms-chk"><input type="checkbox" data-rt-broker value="' + esc(b.id) + '"' + (chosen.indexOf(String(b.id)) >= 0 ? " checked" : "") + "> " + esc(b.full_name || b.email || "Broker") + "</label>").join("") : "<p>No broker can sign in yet. Let one in under People first.</p>") + "</fieldset>" +
       (removed ? "<p>" + DESK.plural(removed, "broker") + " on the list can no longer sign in and will be skipped. Save to take them off.</p>" : "") +
-      routingTownsHtml() + '<div class="office-buttons office-save"><button type="button" class="btn btn-primary" data-routing-save>' + icon("check", 15) + " Save lead sharing</button></div></div>";
+      routingTownsHtml() + '<div class="office-buttons office-save"><button type="button" class="btn btn-primary" data-routing-save>' + icon("check", 15) + " Save lead sharing</button></div></div>" + flow.limits();
   }
   /* Town rules (agent websites, Phase 2, migration 0016): a Value Guide request for a town goes to
    * the people listed for it, in turn, before the brokers' turns. Edited here, saved with the card. */
   let routingTowns = null;
   function routingPeople() {
-    return remoteProfiles.filter(p => (p.role === "broker" || p.role === "agent") && p.registration_status === "approved")
+    return remoteProfiles.filter(p => (p.role === "broker" || (p.role === "agent" && !flow.on())) && p.registration_status === "approved") // agents get their customers from their broker
       .sort((a, b) => String(a.full_name || "").localeCompare(String(b.full_name || "")));
   }
   function routingTownsHtml() {
@@ -17018,7 +17714,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const townName = slug => (P.TOWNS.find(t => t[0] === slug) || [slug, slug])[1];
     const set = Object.keys(routingTowns).filter(t => (routingTowns[t] || []).length).sort((a, b) => townName(a).localeCompare(townName(b)));
     return '<fieldset class="rt-towns"><legend>One town, its own people</legend>' +
-      '<p>When someone asks for a value in a town, it goes to that town’s people first. A request from an agent’s own page always goes to that agent, and a client who comes back stays with the same agent.</p>' +
+      '<p>' + (flow.on() ? "A new customer from a town goes to that town’s brokers first. A request from an agent’s own page always goes to that agent or their broker." : "When someone asks for a value in a town, it goes to that town’s people first. A request from an agent’s own page always goes to that agent, and a client who comes back stays with the same agent.") + "</p>" +
       (set.length ? '<ul class="rt-town-list">' + set.map(t => '<li><b>' + esc(townName(t)) + "</b><span>" + routingTowns[t].map(id => esc(nameOf(id))).join(", ") + '</span><button class="btn btn-ghost btn-sm" data-rt-town-remove="' + esc(t) + '" aria-label="' + esc("Remove the rule for " + townName(t)) + '">Remove</button></li>').join("") + "</ul>"
         : "") +
       '<div class="rt-town-add"><div class="field"><label for="rt-town">Town</label><select class="input" id="rt-town"><option value="">Choose a town</option>' + P.TOWNS.map(t => '<option value="' + esc(t[0]) + '">' + esc(t[1]) + "</option>").join("") + "</select></div>" +
@@ -17085,11 +17781,12 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
 
   /* ---- Change log (K3) ---- */
   function auditCtx() {
+    const gone = AUDIT.goneNames(auditRows);
     return {
       name: id => {
         const p = remoteProfiles.find(x => String(x.id) === String(id));
         if (p) return p.full_name || p.email || "";
-        return currentUser && String(currentUser.id) === String(id) ? (currentUser.name || currentUser.email || "") : "";
+        return gone[id] || (currentUser && String(currentUser.id) === String(id) ? (currentUser.name || currentUser.email || "") : "");
       }
     };
   }
@@ -17204,7 +17901,19 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     remoteProfilesLoading = false;
   }
   async function setCloudProfileAccess(id, status) {
-    const role = $('[data-cloud-role="' + id + '"]');
+    const role = $('[data-cloud-role="' + id + '"]'), who = remoteProfiles.find(x => x.id === id) || {}, was = who.registration_status, called = who.full_name || who.email || "This person";
+    if (status === "rejected" && was === "approved" && !currentUser.demo) {
+      const ended = await sites.stop(who, remoteProfiles);
+      if (ended != null) {
+        if (!ended) return;
+        remoteProfilesLoaded = false;
+        await loadMyRecords(["leads", "listings", "sites"]);
+        loadCloudProfiles(true);
+        return;
+      }
+    }
+    if (status === "rejected" && was === "approved" && !(await confirmModal({ title: "Take away access?", message: called + " can no longer sign in. Their records stay, and you can let them back in later.", danger: true, confirmLabel: "Take away access", cancelLabel: "Keep access" }))) return;
+    const said = status !== "approved" ? called + (was === "approved" ? " can no longer sign in" : " was turned away") : was === "approved" ? "Saved" : called + " can sign in now";
     if (currentUser.demo) {
       const p = remoteProfiles.find(x => x.id === id);
       if (p) { p.role = role ? role.value : "buyer"; p.registration_status = status; }
@@ -17212,18 +17921,18 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       if (owner) { owner.accountStatus = status; owner.updatedAt = Date.now(); save(); }
       const tenant = (pms().tenants || []).find(t => String(t.authUserId || "") === String(id));
       if (tenant) { tenant.accountStatus = status; tenant.updatedAt = Date.now(); save(); }
-      toast(status === "approved" ? "Registration approved" : "Registration rejected");
+      toast(esc(said));
       render();
       return;
     }
     const { error } = await SB.rpc("admin_set_profile_access", { target_id: id, next_role: role ? role.value : "buyer", next_status: status });
-    if (error) { toast("Registration update failed: " + esc(friendlyErr(error.message)), "err"); return; }
+    if (error) { toast("Not saved: " + esc(friendlyErr(error.message)), "err"); return; }
     remoteProfilesLoaded = false;
     const owner = (pms().owners || []).find(o => String(o.authUserId || "") === String(id));
     if (owner) { owner.accountStatus = status; owner.updatedAt = Date.now(); save(); }
     const tenant = (pms().tenants || []).find(t => String(t.authUserId || "") === String(id));
     if (tenant) { tenant.accountStatus = status; tenant.updatedAt = Date.now(); save(); }
-    toast(status === "approved" ? "Registration approved" : "Registration rejected");
+    toast(esc(said));
     loadCloudProfiles(true);
   }
   async function setCloudBroker(id, brokerId) {
@@ -17297,7 +18006,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     if (!canManageUsers()) { toast("You don't have permission to manage users", "err"); return; }
     const p = remoteProfiles.find(x => x.id === id);
     const name = p ? (p.full_name || p.email) : id;
-    if (!(await confirmModal({ title: "Reset password", message: "Reset the password for " + name + "? A new temporary password will be generated — give it to the user in person.", confirmLabel: "Reset password" }))) return;
+    if (!(await confirmModal({ title: "Make a new password for " + name + "?", message: "Their old password stops working at once. You then see the new one, to give to them yourself.", confirmLabel: "Make it", cancelLabel: "Not now" }))) return;
     if (currentUser.demo) {
       const temp = randomTempPassword();
       showTempPasswordModal(name, temp, p && p.email);
@@ -17350,7 +18059,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       loadPasswordResets(true);
     }
   }
-  const OWNED_LABELS = { leads: "leads", listings: "listings", deals: "deals", ledger_entries: "ledger entries", ledger_accounts: "ledger accounts", construction_projects: "construction projects", cobroke: "co-broke agreements", compliance: "compliance records", ads: "ads", agents: "supervised agents" };
+  const OWNED_LABELS = { leads: ["lead", "leads"], listings: ["listing", "listings"], deals: ["sale", "sales"], rentals: ["rental record", "rental records"], ledger_entries: ["line in the cash book", "lines in the cash book"], ledger_accounts: ["cash account", "cash accounts"], construction_projects: ["building project", "building projects"], cobroke: ["shared deal", "shared deals"], compliance: ["licence or permit", "licences and permits"], ads: ["ad", "ads"], agents: ["linked agent", "linked agents"] };
   async function handOverBeforeDelete(id, name) {
     let owned;
     try {
@@ -17364,9 +18073,9 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         : "Could not check what " + name + " still owns: " + friendlyErr(msg), "err");
       return false;
     }
-    const parts = Object.keys(OWNED_LABELS).filter(k => Number(owned[k]) > 0).map(k => owned[k] + " " + OWNED_LABELS[k]);
+    const parts = Object.keys(OWNED_LABELS).filter(k => Number(owned[k]) > 0).map(k => owned[k] + " " + OWNED_LABELS[k][Number(owned[k]) === 1 ? 0 : 1]);
     if (!parts.length) return true;
-    const pool = remoteProfiles.filter(x => x.id !== id && x.registration_status === "approved" && ["super-admin", "broker", "agent"].indexOf(x.role) >= 0)
+    const pool = remoteProfiles.filter(x => x.id !== id && x.registration_status === "approved" && (Number(owned.rentals) > 0 || (Number(owned.agents) > 0 && flow.on()) ? ["super-admin", "broker"] : ["super-admin", "broker", "agent"]).indexOf(x.role) >= 0) // an agent cannot keep a rental book or lead other agents
       .sort((a, b) => String(a.full_name || a.email).localeCompare(String(b.full_name || b.email)));
     if (!pool.length) { toast("There is no approved staff account to give " + name + "'s records to", "err"); return false; }
     return new Promise(resolve => {
@@ -17377,7 +18086,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         '<div class="modal-body"><p>' + esc(name) + " still has " + esc(parts.join(", ")) + ". Deleting the account would delete them too. Give them to someone first.</p>" +
         '<div class="field mt-8"><label for="ho-to">Give everything to</label><select class="input" id="ho-to">' +
         pool.map(x => '<option value="' + esc(x.id) + '">' + esc((x.full_name || x.email) + " (" + roleLabel(x.role) + ")") + "</option>").join("") + "</select></div>" +
-        '<p class="dim tiny mt-8">Their property management book moves to a broker you choose (or to the company book for a Super Admin). The handover is written to the change log.</p></div>' +
+        '<p class="dim tiny mt-8">Their rentals go to the broker you choose, or to the company when you choose a Super Admin. The change log keeps a note of it.</p></div>' +
         '<div class="modal-foot"><button class="btn btn-ghost" data-ho-cancel>Cancel</button><button class="btn btn-primary" id="ho-ok">Hand over</button></div></div>';
       document.body.appendChild(ov);
       const done = v => { ov.remove(); resolve(v); };
@@ -17409,7 +18118,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     if (p && p.registration_status !== "rejected") { toast("Only rejected accounts can be deleted", "err"); return; }
     // A5: their leads, listings, deals and ledger would be deleted with the account. Hand them over first.
     if (!currentUser.demo && !(await handOverBeforeDelete(id, name))) return;
-    if (!(await confirmModal({ title: "Delete account", message: "Delete the account for " + name + "? This permanently removes the user, their profile, and their access. This cannot be undone.", danger: true, confirmLabel: "Delete", typeToConfirm: "DELETE" }))) return;
+    if (!(await confirmModal({ title: "Delete the account of " + name + "?", message: "Their sign-in, their profile, their own page, their settings and everything you did not hand over are gone for good.", danger: true, confirmLabel: "Delete it", cancelLabel: "Keep it", typeToConfirm: "DELETE" }))) return;
     if (currentUser.demo) {
       remoteProfiles = remoteProfiles.filter(x => x.id !== id);
       removeLinkedPmsOwner(id);
@@ -17485,8 +18194,10 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
           const town = ($("#rt-town") || {}).value || "";
           if (!town) { fieldInErr("rt-town", "Choose a town first"); return; }
           const ids = $$("[data-rt-town-person]").filter(c => c.checked).map(c => c.value);
+          const had = !!routingTowns[town], picked = $("#rt-town"), called = picked && picked.selectedOptions && picked.selectedOptions[0] ? picked.selectedOptions[0].textContent : town;
+          if (!ids.length && !had) { toast("Tick who gets the leads of " + esc(called), "err"); return; }
           if (ids.length) routingTowns[town] = ids; else delete routingTowns[town];
-          render({ keepScroll: true }); toast(ids.length ? "Town rule set. Save lead routing to keep it." : "Town rule removed. Save lead routing to keep it.");
+          render({ keepScroll: true }); toast(esc(called) + (ids.length ? " is set" : " goes back to everybody") + ". Press Save lead sharing to keep it.");
           return;
         }
         const rvMod = e.target.closest("[data-review-moderate]");
@@ -17495,7 +18206,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         if (e.target.closest("[data-routing-retry]")) { routingError = ""; routingLoaded = false; render(); return; }
         if (e.target.closest("[data-audit-retry]")) { auditError = ""; auditLoaded = false; render(); return; }
         if (e.target.closest("[data-audit-csv]")) {
-          if (AUDIT && auditRows.length) { download("change-log-" + new Date().toISOString().slice(0, 10) + ".csv", "data:text/csv;charset=utf-8," + encodeURIComponent(AUDIT.toCsv(auditRows, auditCtx()))); toast("Change log downloaded (CSV)"); }
+          if (AUDIT && auditRows.length) { download("change-log-" + dayToday() + ".csv", "data:text/csv;charset=utf-8," + encodeURIComponent(AUDIT.toCsv(auditRows, auditCtx()))); toast("Change log downloaded (CSV)"); }
           return;
         }
         const cun = e.target.closest("[data-cloud-user-new]");
@@ -17621,7 +18332,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
           ok++;
         } catch (e2) {}
       }
-      if (ok > 0) { save(); toast("Moved " + ok + " document" + (ok === 1 ? "" : "s") + " to cloud storage"); render(); }
+      if (ok > 0) { save(); toast("Moved " + ok + " file" + (ok === 1 ? "" : "s") + " online"); render(); }
     } catch (e) {}
   }
   function vaultDocs(ownerType, ownerId) {
@@ -17643,10 +18354,10 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     closeVault();
     const docs = vaultDocs(ownerType, ownerId);
     const catOpts = vaultCategories(ownerType).map(c => '<option value="' + esc(c) + '">' + esc(c) + "</option>").join("");
-    const maxLabel = currentUser && currentUser.demo ? "800 KB" : "2 MB";
+    const maxLabel = currentUser && currentUser.demo ? "800 KB" : "3 MB";
     const body =
       '<div class="notice-banner">' + icon("shield", 14) + ' <span>Handle personal and transaction records according to the Data Privacy Act of 2012 (RA 10173). Upload only files required for this transaction.</span></div>' +
-      '<div class="vault-upload"><label class="vault-drop" for="vl-file">' + icon("upload", 22) + '<span><b id="vl-file-name">Choose a document</b><small>PDF, JPG, PNG, DOC or DOCX · maximum ' + maxLabel + '</small></span><input type="file" id="vl-file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"></label>' +
+      '<div class="vault-upload"><label class="vault-drop" for="vl-file">' + icon("upload", 22) + '<span><b id="vl-file-name">Choose a document</b><small>PDF, JPG, PNG, DOC or DOCX · up to ' + maxLabel + ', phone photos are made smaller</small></span><input type="file" id="vl-file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"></label>' +
       '<div class="vault-upload-controls"><div class="field"><label>Document category</label><select class="input" id="vl-cat">' + catOpts + '</select></div><button class="btn btn-primary" data-vault-save>' + icon("upload", 15) + ' Upload Document</button></div></div>' +
       '<div class="vault-list-head"><div><h3>Uploaded documents</h3><span class="dim tiny" id="vl-count">' + docs.length + ' file' + (docs.length === 1 ? "" : "s") + '</span></div></div><div id="vl-docs" class="vault-list">' + vaultListHTML(ownerType, ownerId) + "</div>";
     const ov = document.createElement("div");
@@ -17678,16 +18389,21 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const count = $("#vl-count");
     if (count) count.textContent = docs.length + " file" + (docs.length === 1 ? "" : "s");
   }
-  function vaultSaveDoc() {
+  async function vaultSaveDoc() {
     const catEl = $("#vl-cat");
     const fileEl = $("#vl-file");
     const ov = $("#vl-modal");
     if (!fileEl || !fileEl.files || !fileEl.files.length) { fieldInErr("vl-file", "Choose a file first"); return; }
-    const file = fileEl.files[0];
+    let file = fileEl.files[0];
     const allowed = /\.(pdf|jpe?g|png|docx?)$/i.test(file.name || "");
-    if (!allowed) { toast("Use a PDF, JPG, PNG, DOC or DOCX file", "err"); return; }
-    const maxBytes = currentUser && currentUser.demo ? 800000 : 2000000;
-    if (file.size > maxBytes) { toast("File is too large (maximum " + (maxBytes < 1000000 ? "800 KB" : "2 MB") + ")", "err"); return; }
+    if (!allowed) { fieldInErr("vl-file", "Use a PDF, JPG, PNG, DOC or DOCX file"); return; }
+    const maxBytes = currentUser && currentUser.demo ? 800000 : 3000000; // the bucket takes 3 MB
+    // A photo of a paper from a phone is often 4 to 8 MB: make it smaller, still sharp enough to read.
+    if (/^image\//.test(file.type || "") && file.size > 1000000) {
+      const small = await lsOptimizeImage(file, 2000);
+      if (small.blob !== file) file = new File([small.blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
+    }
+    if (file.size > maxBytes) { fieldInErr("vl-file", "This file is too large. The most is " + (maxBytes < 1000000 ? "800 KB" : "3 MB") + "."); return; }
     const saveButton = $("[data-vault-save]");
     if (saveButton) { saveButton.disabled = true; saveButton.textContent = "Uploading..."; }
     const finishUpload = (rec) => {
@@ -17701,7 +18417,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       save(); render(); vaultRefresh(rec.ownerType, rec.ownerId);
       fileEl.value = ""; vaultFileSelected(fileEl);
       if (saveButton) { saveButton.disabled = false; saveButton.innerHTML = icon("upload", 15) + " Upload Document"; }
-      toast("Document uploaded" + (rec.storagePath ? " (cloud)" : " (this browser)"));
+      toast("The file is saved");
     };
     const failUpload = (msg) => {
       if (saveButton) { saveButton.disabled = false; saveButton.innerHTML = icon("upload", 15) + " Upload Document"; }
@@ -17787,7 +18503,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     document.body.appendChild(ov);
     ov.addEventListener("click", e => { if (e.target === ov) closeVisitModal(); });
     const dt = $("#vs-date");
-    if (dt) { const nd = new Date(Date.now() + 2 * 86400000); dt.value = nd.toISOString().slice(0, 10); }
+    if (dt) { const nd = new Date(Date.now() + 2 * 86400000); dt.value = calendarDateKey(nd); }
     const tm = $("#vs-time");
     if (tm) tm.value = "10:00";
   }
@@ -17797,6 +18513,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const $v = id => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
     const date = $v("vs-date"), time = $v("vs-time");
     if (!date || !time) { fieldInErr(date ? "vs-time" : "vs-date", date ? "Choose the time" : "Choose the date"); return; }
+    if (date < dayToday()) { fieldInErr("vs-date", "That day has passed. Choose today or a later day."); return; }
     const rec = { id: "visit-" + Date.now(), leadId: ov ? ov.getAttribute("data-lead-id") : "", date: date, time: time, location: $v("vs-loc"), remind: $v("vs-remind"), notes: $v("vs-notes"), status: "scheduled", createdAt: new Date().toISOString() };
     if (!state.siteVisits) state.siteVisits = [];
     state.siteVisits.push(rec);
@@ -17812,7 +18529,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     closeVisitModal();
     save(); render();
     syncLead(l);
-    toast("Site viewing scheduled");
+    toast("The viewing is booked");
   }
   function visitSetStatus(id, status) {
     const v = (state.siteVisits || []).find(x => x.id === id);
@@ -17905,7 +18622,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         f("cc-conv", "Who pays the taxes", pick("cc-conv", [["std", "Each pays their usual part"], ["buyer", "The buyer pays all"], ["seller", "The seller pays all"]], o.who)) +
         f("cc-comm", "Commission, %", num("cc-comm", o.commission || "", "0")) + "</div>" +
         '<label class="ms-chk"><input type="checkbox" id="cc-vatnew"' + (o.brandNew ? " checked" : "") + "> New home, sold by a developer</label>",
-        feesAnswerHTML(o), "City rates differ a little. The BIR and the Registry of Deeds give the final amounts.");
+        feesAnswerHTML(o), "This is the usual split. Buyer and seller can agree on another one. City rates differ a little. The BIR and the Registry of Deeds give the final amounts.");
     } else html += saved.length ? '<ul class="office-ranks is-saved">' + saved.map(s => { const c = finCompute(s), cash = s.finType === "cash"; return '<li data-loan="' + esc(s.id) + '"><div><b>' + C.money(s.price) + ", " + loanKind(s.finType).toLowerCase() + "</b><span>" + (cash ? "Paid in cash" : C.money(c.monthly) + " a month for " + DESK.plural(c.years, "year") + ", " + c.dpPct + "% down") + (s.createdAt ? ". Saved " + esc(officeWhen(s.createdAt)) : "") + "</span></div>" +
         '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-fin-open="' + esc(s.id) + '">Open</button><button type="button" class="btn btn-ghost" data-fin-vault="' + esc(s.id) + '">' + icon("folder", 15) + ' Papers</button><button type="button" class="btn btn-ghost danger" data-fin-del="' + esc(s.id) + '">Delete</button></div></li>'; }).join("") + "</ul>"
       : clientsPaint().empty("Nothing saved yet", "Work out a monthly payment and press Save this. It stays here" + (officeStaff() ? " for the next call." : "."), '<button type="button" class="btn btn-primary" data-loan-show="month">Work one out</button>');
@@ -17978,6 +18695,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   ];
   const TX_STAGE_ORDER = ["reservation", "cts", "doas", "done"];
   function txStageCfg(s) { return TX_STAGES.find(x => x.value === s) || TX_STAGES[0]; }
+  function txStageName(t) { return t.dealKind === "rental" ? RECORDS.stepName(t.stage, true) : txStageCfg(t.stage).label; }
   function txDocChecklist() {
     return [
       { k: "id", label: "Valid government-issued ID (buyer & seller)" },
@@ -17997,7 +18715,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   const TX_REQUIRED_FOR_CLOSING = ["id", "tin", "title", "taxdec", "authority"];
   const TX_CLOSING_STAGES = ["doas", "done"];
   function txClosingMissing(t, nextStage) {
-    if (TX_CLOSING_STAGES.indexOf(nextStage) < 0) return [];
+    if (TX_CLOSING_STAGES.indexOf(nextStage) < 0 || t && t.dealKind === "rental") return []; // a lease moves no title
     if (TX_CLOSING_STAGES.indexOf(t && t.stage) >= 0) return []; // already there: not a new step
     const done = (t && t.checklist) || [];
     return txDocChecklist().filter(i => TX_REQUIRED_FOR_CLOSING.indexOf(i.k) >= 0 && done.indexOf(i.k) < 0).map(i => i.label);
@@ -18050,8 +18768,8 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const d = state.deals && state.deals.length ? state.deals[0] : null;
     const base = d ? { price: C.num(d.data.purchase.price, 4500000), title: (d.data.property.name || "Sample Deal") + " — sale" } : { price: 4500000, title: "Sample residential lot — sale" };
     return [
-      mk(Object.assign({ stage: "cts", reservationFee: 25000, reservationDate: new Date(Date.now() - 45 * 86400000).toISOString().slice(0, 10), ctsDate: new Date(Date.now() - 20 * 86400000).toISOString().slice(0, 10), buyerName: "Maria Santos", sellerName: "Liza Mendoza", agentName: "Anna Dela Cruz", checklist: ["id", "tin", "income"] }, base), 1),
-      mk({ stage: "reservation", title: "One Orchard 1BR Condo (Pre-Selling) — reservation", price: 7200000, reservationFee: 50000, reservationDate: new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10), buyerName: "Ramon Garcia", sellerName: "Rockwell Land (developer)", agentName: "Joshua Reyes", listingId: "lst-seed-2", checklist: ["id", "spa", "bank"] }, 2)
+      mk(Object.assign({ stage: "cts", reservationFee: 25000, reservationDate: calendarDateKey(new Date(Date.now() - 45 * 86400000)), ctsDate: calendarDateKey(new Date(Date.now() - 20 * 86400000)), buyerName: "Maria Santos", sellerName: "Liza Mendoza", agentName: "Anna Dela Cruz", checklist: ["id", "tin", "income"] }, base), 1),
+      mk({ stage: "reservation", title: "One Orchard 1BR Condo (Pre-Selling) — reservation", price: 7200000, reservationFee: 50000, reservationDate: calendarDateKey(new Date(Date.now() - 10 * 86400000)), buyerName: "Ramon Garcia", sellerName: "Rockwell Land (developer)", agentName: "Joshua Reyes", listingId: "lst-seed-2", checklist: ["id", "spa", "bank"] }, 2)
     ];
   }
   function txCanManage() { return can("transactions.manage") && !roleIs("agent"); }
@@ -18063,7 +18781,12 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     if (roleIs("agent")) return all.filter(t => (currentUser.brokerId && t.brokerId === currentUser.brokerId) || t.buyerAgentId === currentUser.id || t.sellerAgentId === currentUser.id);
     return [];
   }
-  function txRef() { return "TX-" + String(transactionScope().length + 1).padStart(4, "0"); }
+  function txRef() { return nextRef("TX", transactionScope()); }
+  /* One more than the highest number in use. Counting the list gave two records the same number after a delete. */
+  function nextRef(kind, list) {
+    const top = (list || []).reduce((m, r) => { const n = new RegExp("^" + kind + "-(\\d+)$").exec(String((r && r.ref) || "")); return n ? Math.max(m, Number(n[1])) : m; }, 0);
+    return kind + "-" + String(top + 1).padStart(4, "0");
+  }
   function txLinkedTitle(t) {
     if (!t || !t.listingId) return "";
     const l = (state.listings || []).find(x => x.id === t.listingId);
@@ -18117,13 +18840,18 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   }
   function splitRedraw(box, key, html) { save(); scopedRender(box, html); splitDrawn(box, key); trackScreen(); }
   function splitPick(box, key, html) {
-    if (!$(box + " .office-split") || !window.matchMedia("(min-width: 1100px)").matches) { save(); render(); return; }
+    if (!$(box + " .office-split") || !window.matchMedia("(min-width: 1100px)").matches) {
+      save(); render();
+      const item = $(box + " .office-item"); // on a phone the item takes the list's place: start at its top, not halfway
+      if (item && item.getBoundingClientRect().top < 0) window.scrollTo(0, 0);
+      return;
+    }
     splitRedraw(box, key, html());
   }
   let salePicking = false;
   function saleRowOf(t) {
-    const r = { id: t.id, stage: t.stage || "reservation", papers: txClosingMissing(t, "doas"), paid: !!t.feePaid, voided: !!t.voided };
-    return Object.assign(r, { title: t.title || "No name yet", side: C.money(t.price), sub: t.buyerName || "No buyer written yet", flag: RECORDS.saleFlag(r) });
+    const r = { id: t.id, stage: t.stage || "reservation", papers: txClosingMissing(t, "doas"), paid: !!t.feePaid, voided: !!t.voided, noPrice: !(C.num(t.price, 0) > 0), rent: t.dealKind === "rental" };
+    return Object.assign(r, { title: t.title || "No name yet", side: C.money(t.price), sub: t.buyerName || (r.rent ? "No tenant written yet" : "No buyer written yet"), flag: RECORDS.saleFlag(r) });
   }
   function txResultsHTML() {
     const all = transactionScope().slice().sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))), rows = all.map(saleRowOf);
@@ -18155,36 +18883,36 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   function txRow(k, v) { return "<tr><td>" + k + "</td><td>" + (v === "" || v === null ? "—" : v) + "</td></tr>"; }
   /* One sale: where it stands, the next step with its button, the papers, the people and the money. */
   function saleItemHTML(t) {
-    const P = clientsPaint(), R = recordsPaint(), can = txCanManage(), id = esc(t.id), row = saleRowOf(t), next = RECORDS.saleNext(row), c = txCompute(t), est = txCostEstimator(t);
+    const P = clientsPaint(), R = recordsPaint(), can = txCanManage(), id = esc(t.id), row = saleRowOf(t), next = RECORDS.saleNext(row), c = txCompute(t), est = txCostEstimator(t), rent = row.rent;
     const papers = txDocChecklist(), have = t.checklist || [], files = vaultDocs("tx", t.id), l = t.listingId ? (state.listings || []).find(x => x.id === t.listingId) : null;
     const fold = (key, title, html, on) => P.fold(title, html, key in leadFolds ? leadFolds[key] : !!on, 'data-fold="' + key + '"');
     const tick = x => '<label class="office-paper"><input type="checkbox" data-tx-chk="' + id + '" data-chk-key="' + esc(x.k) + '"' + (have.indexOf(x.k) >= 0 ? " checked" : "") + (can ? "" : " disabled") + "><span>" + esc(x.label) + "</span></label>";
     const must = papers.filter(x => TX_REQUIRED_FOR_CLOSING.indexOf(x.k) >= 0), day = v => v ? esc(officeWhen(String(v).slice(0, 10) + "T00:00:00") || v) : "";
-    const act = { advance: "data-tx-advance", paid: "data-tx-fee", restore: "data-tx-restore" }[next.act];
+    const act = { advance: "data-tx-advance", paid: "data-tx-fee", restore: "data-tx-restore", edit: "data-tx-edit" }[next.act];
     let html = '<button type="button" class="btn btn-ghost office-back" data-tx-back>' + icon("back", 16) + " Back to sales</button>" +
-      '<div class="office-item-head"><div><h2>' + esc(t.title || "No name yet") + "</h2><p>" + esc(C.money(c.price) + (t.buyerName ? ", for " + t.buyerName : "")) + "</p></div></div>" +
+      '<div class="office-item-head"><div><h2>' + esc(t.title || "No name yet") + "</h2><p>" + esc(C.money(c.price) + (rent ? " a month" : "") + (t.buyerName ? ", for " + t.buyerName : "")) + "</p></div></div>" +
       '<div class="office-tags">' + (t.ref ? "<span>" + esc(t.ref) + "</span>" : "") + (t.agentName ? "<span>With " + esc(t.agentName) + "</span>" : "") + (t.dealKind === "rental" ? "<span>Rental</span>" : "") + (t.feePaid ? '<span class="office-done">' + icon("check", 16) + " Commission is in</span>" : "") + "</div>" +
-      (t.voided ? "" : R.steps(RECORDS.STEPS.map(x => x[1]), t.stage === "done" ? RECORDS.STEPS.length : RECORDS.stepAt(t.stage)));
-    if (t.voided) next.text = "Cancelled" + (t.voidedAt ? " on " + officeWhen(t.voidedAt) : "") + (t.voidedBy ? " by " + t.voidedBy : "") + ". " + next.text;
+      (t.voided ? "" : R.steps(RECORDS.STEPS.map(x => RECORDS.stepName(x[0], rent)), t.stage === "done" ? RECORDS.STEPS.length : RECORDS.stepAt(t.stage)));
+    if (t.voided) next.text = "Cancelled" + (t.voidedAt ? " " + officeWhen(t.voidedAt).replace(/^(Today|Yesterday)/, w => w.toLowerCase()).replace(/^(?=[A-Z0-9])/, "on ") : "") + (t.voidedBy ? " by " + t.voidedBy : "") + ". " + next.text;
     html += R.next(next, can && next.act ? '<button type="button" class="btn btn-primary" ' + act + '="' + id + '">' + esc(next.label) + "</button>" : "",
       next.papers ? '<div class="office-papers">' + must.filter(x => have.indexOf(x.k) < 0).map(tick).join("") + "</div>" : "");
     html += fold("sale-people", "The people and the dates", P.facts([
-      ["Buyer", esc(t.buyerName || "")], ["Seller", esc(t.sellerName || "")], ["Handled by", esc(t.agentName || "")], ["Referred by", esc(t.referralName || "")],
+      [rent ? "Tenant" : "Buyer", esc(t.buyerName || "")], [rent ? "Owner" : "Seller", esc(t.sellerName || "")], ["Handled by", esc(t.agentName || "")], ["Referred by", esc(t.referralName || "")],
       ["Property", l ? esc(l.title) + '<br><button type="button" class="office-chip" data-tx-goto-listing="' + esc(l.id) + '">Open the listing</button>' : ""],
       ["Kind of deal", t.dealKind === "rental" ? "Rental (lease)" : ""],
       [t.dealKind === "rental" ? "Tenant's agent" : "Buyer's agent", t.buyerAgentId ? esc(t.buyerAgentName || "") : ""], [t.dealKind === "rental" ? "Landlord's agent" : "Seller's agent", t.sellerAgentId ? esc(t.sellerAgentName || "") : ""],
       ["On the agents' pages", t.buyerAgentId || t.sellerAgentId ? (t.showDeal ? (t.showPrice ? "Listed with price (client agreed)" : "Listed without price (client agreed)") : "Counted, not listed") : ""],
-      ["Reserved on", day(t.reservationDate)], ["Contract to Sell", day(t.ctsDate)], ["Deed of Sale", day(t.doasDate)]]) + txReviewButtons(t), true);
-    html += fold("sale-papers", "Papers (" + have.length + " of " + papers.length + ")", '<p class="dim">The first five are needed for the deed. The others depend on the buyer and the property.</p><div class="office-papers">' + must.map(tick).join("") + "</div><h4>If it applies</h4>" + '<div class="office-papers">' + papers.filter(x => must.indexOf(x) < 0).map(tick).join("") + "</div>");
+      ["Reserved on", day(t.reservationDate)], [rent ? "Lease signed" : "Contract to Sell", day(t.ctsDate)], [rent ? "Moved in" : "Deed of Sale", day(t.doasDate)]]) + txReviewButtons(t), true);
+    if (!rent) html += fold("sale-papers", "Papers (" + have.length + " of " + papers.length + ")", '<p class="dim">The first five are needed for the deed. The others depend on the buyer and the property.</p><div class="office-papers">' + must.map(tick).join("") + "</div><h4>If it applies</h4>" + '<div class="office-papers">' + papers.filter(x => must.indexOf(x) < 0).map(tick).join("") + "</div>");
     html += fold("sale-files", "Files (" + files.length + ")", (files.length ? '<div class="vault-list tx-vault-list">' + files.map(d => vaultDocRow(d, !can)).join("") + "</div>" : '<p class="dim">No file yet. Keep the reservation, the contracts, the title and the receipts here.</p>') +
       (can ? '<button type="button" class="btn btn-ghost" data-tx-vault="' + id + '">' + icon("folder", 15) + " Add or sort files</button>" : ""));
-    html += fold("sale-pays", "What the buyer pays", P.facts([
+    if (!rent) html += fold("sale-pays", "What the buyer pays", P.facts([
       ["Price", C.money(c.price)], ["Reservation fee", C.money(c.reservationFee)], ["Down payment, " + c.dpPct + "%", C.money(c.dpTotal)], ["Each month for the down payment", C.money(c.dpMonthly) + ", " + c.dpMonths + (c.dpMonths === 1 ? " month" : " months")],
       ["Left for the loan", C.money(c.loan)], ["Loan each month, about", C.money(c.monthly) + '<br><span class="dim">' + esc(c.rate) + "% a year for " + esc(c.years) + (c.years === 1 ? " year" : " years") + "</span>"], ["Interest in all, about", C.money(c.totalInterest)]]) +
       P.fold("Down payment, month by month", '<div class="table-wrap"><table class="data"><thead><tr><th>Month</th><th class="num">Amount</th><th class="num">Still to pay</th></tr></thead><tbody>' + c.dpSchedule.map(r => "<tr><td>" + r.m + '</td><td class="num">' + C.money(r.amount) + '</td><td class="num">' + C.money(Math.max(r.balance, 0)) + "</td></tr>").join("") + "</tbody></table></div>"));
-    html += fold("sale-costs", "Cost of moving the title, about " + C.money(est.total), P.facts([
+    if (!rent) html += fold("sale-costs", "Cost of moving the title, about " + C.money(est.total), P.facts([
       ["Capital gains tax, 6%", C.money(est.cgt)], ["Documentary stamp tax, 1.5%", C.money(est.dst)], ["Transfer tax, " + est.transferPct + "%", C.money(est.transferTax)], ["Registration", C.money(est.registration)], ["Notary", C.money(est.notarial)]]) +
-      '<p class="dim">An estimate only, not tax or legal advice. Check the current rates with the BIR, the city or town, and the Registry of Deeds. The seller usually pays the first two.</p>');
+      '<p class="dim">An estimate only, not tax or legal advice. Check the current rates with the BIR, the city or town, and the Registry of Deeds. The seller usually pays the first two, unless buyer and seller agree otherwise.</p>');
     html += fold("sale-more", can ? "Print, edit or cancel" : "Print", '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-tx-print="' + id + '">' + icon("print", 15) + " Print this sale</button>" +
       (window.ESREALTY_DOCS ? '<button type="button" class="btn btn-ghost" data-tx-docs="' + id + '">' + icon("doc", 15) + " Make a document</button>" : "") +
       (can ? '<button type="button" class="btn btn-ghost" data-tx-edit="' + id + '">' + icon("edit", 15) + " Edit</button>" + (t.voided ? "" : '<button type="button" class="btn btn-ghost" data-tx-void="' + id + '">Cancel this sale</button>') + '<button type="button" class="btn btn-ghost" data-tx-del="' + id + '">' + icon("trash", 15) + " Delete</button>" : "") + "</div>", true);
@@ -18209,7 +18937,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       reservation_fee: C.num(t.reservationFee, 0) ? C.money(C.num(t.reservationFee, 0)) : "", reservation_date: t.reservationDate || "",
       payment_terms: dp ? dp + "% down payment" + (dpm ? " in " + dpm + " monthly payments" : "") + "; the balance as agreed" : "",
       offer_valid_days: "7", authority_days: "90",
-      commission_pct: cs && cs.split ? String(cs.split.grossPct) : String(commissionSettings().grossPct),
+      commission_pct: cs && cs.split ? String(cs.split.grossPct) : String(commissionSettings(t).grossPct),
       broker_name: (currentUser && currentUser.name) || "", broker_prc: (currentUser && currentUser.prc) || "", agency: (currentUser && currentUser.agency) || "SEA ESTATES",
       agent_name: t.agentName || ""
     };
@@ -18261,7 +18989,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   }
   function printTransaction(id) {
     const t = transactionScope().find(x => x.id === id);
-    if (!t) { toast("Transaction not found", "err"); return; }
+    if (!t) { toast("This sale is no longer here", "err"); return; }
     const c = txCompute(t);
     const est = txCostEstimator(t);
     const checklist = txDocChecklist();
@@ -18269,25 +18997,25 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const docs = vaultDocs("tx", t.id);
     const row = (label, value) => '<tr><td><b>' + esc(label) + '</b></td><td>' + esc(value == null || value === "" ? "—" : String(value)) + '</td></tr>';
     const moneyRow = (label, value) => row(label, C.money(value));
-    const stage = txStageCfg(t.stage);
+    const stage = { label: txStageName(t) }, rent = t.dealKind === "rental";
     const milestones = TX_STAGES.map(s => {
       const reached = TX_STAGE_ORDER.indexOf(s.value) <= TX_STAGE_ORDER.indexOf(t.stage);
-      return '<tr><td>' + esc(s.label) + '</td><td>' + (s.value === t.stage ? '<b>Current</b>' : (reached ? 'Completed' : 'Pending')) + '</td></tr>';
+      return '<tr><td>' + esc(rent ? RECORDS.stepName(s.value, true) : s.label) + '</td><td>' + (s.value === t.stage ? '<b>Current</b>' : (reached ? 'Completed' : 'Pending')) + '</td></tr>';
     }).join("");
     const checklistRows = checklist.map(item => '<tr><td>' + esc(item.label) + '</td><td>' + (done.indexOf(item.k) >= 0 ? 'Collected' : 'Pending') + '</td></tr>').join("");
     const documentRows = docs.map(d => '<tr><td>' + esc(d.name || "Document") + '</td><td>' + esc(d.category || "Other") + '</td><td>' + esc(d.size || "—") + '</td><td>' + esc(d.uploadedAt ? new Date(d.uploadedAt).toLocaleDateString() : "—") + '</td></tr>').join("");
     const scheduleRows = c.dpSchedule.map(r => '<tr><td>' + r.m + '</td><td>' + esc(C.money(r.amount)) + '</td><td>' + esc(C.money(Math.max(r.balance, 0))) + '</td></tr>').join("");
-    const html = '<div class="rpt tx-print-report"><div class="print-brand"><h1>Transaction Report</h1><div>SEA ESTATES</div></div>' +
+    const html = '<div class="rpt tx-print-report"><div class="print-brand"><h1>' + (rent ? "Rental Report" : "Sale Report") + '</h1><div>SEA ESTATES</div></div>' +
       '<div class="print-meta"><div><b>Reference:</b> ' + esc(t.ref || "—") + '</div><div><b>Stage:</b> ' + esc(stage ? stage.label : t.stage || "—") + '</div><div><b>Generated:</b> ' + esc(new Date().toLocaleString()) + '</div><div><b>Prepared by:</b> ' + esc((currentUser && currentUser.name) || "SEA ESTATES") + '</div></div>' +
       '<h1>' + esc(t.title || "Transaction") + '</h1>' +
-      '<h2>Parties and Property</h2><table>' + row("Linked Listing", txLinkedTitle(t) || "—") + row("Buyer / Client", t.buyerName) + row("Seller / Developer", t.sellerName) + row("Handling Agent", t.agentName) + row("Referral", t.referralName) + row("Reservation Date", t.reservationDate) + row("Contract to Sell Date", t.ctsDate) + row("Deed of Absolute Sale Date", t.doasDate) + '</table>' +
-      '<h2>Transaction Computation</h2><table>' + moneyRow("Property Price", c.price) + moneyRow("Reservation Fee", c.reservationFee) + row("Down Payment", c.dpPct + "%") + moneyRow("Total Down Payment", c.dpTotal) + moneyRow("Monthly DP", c.dpMonthly) + moneyRow("Loan Balance", c.loan) + row("Financing", c.rate + "% annually · " + c.years + " years") + moneyRow("Estimated Monthly Amortization", c.monthly) + moneyRow("Estimated Total Interest", c.totalInterest) + '</table>' +
-      '<h2>Estimated Transfer and Closing Costs</h2><table>' + moneyRow("Capital Gains Tax (6%)", est.cgt) + moneyRow("Documentary Stamp Tax (1.5%)", est.dst) + moneyRow("Transfer Tax (" + est.transferPct + "%)", est.transferTax) + moneyRow("Registration Fees", est.registration) + moneyRow("Notarial Fees", est.notarial) + moneyRow("Total Estimated Closing Costs", est.total) + '</table>' +
+      '<h2>Parties and Property</h2><table>' + row("Linked Listing", txLinkedTitle(t) || "—") + row(rent ? "Tenant" : "Buyer / Client", t.buyerName) + row(rent ? "Owner" : "Seller / Developer", t.sellerName) + row("Handling Agent", t.agentName) + row("Referral", t.referralName) + row("Reservation Date", t.reservationDate) + row(rent ? "Lease Signed" : "Contract to Sell Date", t.ctsDate) + row(rent ? "Moved In" : "Deed of Absolute Sale Date", t.doasDate) + (rent ? moneyRow("Monthly Rent", c.price) + moneyRow("Reservation Fee", c.reservationFee) : "") + '</table>' +
+      (rent ? "" : '<h2>Transaction Computation</h2><table>' + moneyRow("Property Price", c.price) + moneyRow("Reservation Fee", c.reservationFee) + row("Down Payment", c.dpPct + "%") + moneyRow("Total Down Payment", c.dpTotal) + moneyRow("Monthly DP", c.dpMonthly) + moneyRow("Loan Balance", c.loan) + row("Financing", c.rate + "% annually · " + c.years + " years") + moneyRow("Estimated Monthly Amortization", c.monthly) + moneyRow("Estimated Total Interest", c.totalInterest) + '</table>' +
+      '<h2>Estimated Transfer and Closing Costs</h2><table>' + moneyRow("Capital Gains Tax (6%)", est.cgt) + moneyRow("Documentary Stamp Tax (1.5%)", est.dst) + moneyRow("Transfer Tax (" + est.transferPct + "%)", est.transferTax) + moneyRow("Registration Fees", est.registration) + moneyRow("Notarial Fees", est.notarial) + moneyRow("Total Estimated Closing Costs", est.total) + '</table><p>The seller usually pays the capital gains tax and the documentary stamp tax, the buyer the rest, unless they agree otherwise.</p>') +
       '<h2>Milestones</h2><table><thead><tr><th>Stage</th><th>Status</th></tr></thead><tbody>' + milestones + '</tbody></table>' +
-      '<h2>Down Payment Schedule</h2><table class="print-sched"><thead><tr><th>Month</th><th>Amount</th><th>Balance</th></tr></thead><tbody>' + scheduleRows + '</tbody></table>' +
-      '<h2>Document Checklist</h2><table><thead><tr><th>Requirement</th><th>Status</th></tr></thead><tbody>' + checklistRows + '</tbody></table>' +
+      (rent ? "" : '<h2>Down Payment Schedule</h2><table class="print-sched"><thead><tr><th>Month</th><th>Amount</th><th>Balance</th></tr></thead><tbody>' + scheduleRows + '</tbody></table>' +
+      '<h2>Document Checklist</h2><table><thead><tr><th>Requirement</th><th>Status</th></tr></thead><tbody>' + checklistRows + '</tbody></table>') +
       '<h2>Attached Documents (' + docs.length + ')</h2><table><thead><tr><th>File</th><th>Category</th><th>Size</th><th>Uploaded</th></tr></thead><tbody>' + (documentRows || '<tr><td colspan="4">No documents attached</td></tr>') + '</tbody></table>' +
-      '<div class="tx-print-signatures"><div><span>Broker / Authorized Representative</span></div><div><span>Buyer / Client</span></div><div><span>Seller / Developer</span></div></div>' +
+      '<div class="tx-print-signatures"><div><span>Broker / Authorized Representative</span></div><div><span>' + (rent ? "Tenant" : "Buyer / Client") + '</span></div><div><span>' + (rent ? "Owner" : "Seller / Developer") + '</span></div></div>' +
       '<div class="print-foot">Estimates are for reference only. Verify taxes, transfer fees, financing terms, title records, and legal documents with the BIR, LGU, Registry of Deeds, financing institution, and licensed professionals.</div></div>';
     printHTML(html);
   }
@@ -18327,7 +19055,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     ov.innerHTML = '<div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="rv-title"><div class="modal-head"><h3 id="rv-title">Review link for ' + esc(name || "the agent") + '</h3><button class="icon-btn" data-rv-close aria-label="Close">&times;</button></div>' +
       '<div class="modal-body"><p>Send this link to the client of <b>' + esc(t.title || "this deal") + '</b>. It works once, for 30 days. Making a new link stops this one.</p>' +
       '<div class="field"><label for="rv-link">Review link</label><input class="input" id="rv-link" readonly value="' + esc(link) + '"></div>' +
-      '<p class="dim tiny">You approve each review in Users &amp; Access, Reviews, before it shows on the agent\'s page.</p></div>' +
+      '<p class="dim tiny">You approve each review under Office, Website, before it shows on the agent\'s page.</p></div>' +
       '<div class="modal-foot"><button class="btn btn-ghost" data-rv-close>Close</button><button class="btn btn-primary" data-rv-copy>' + icon("copy", 14) + " Copy link</button></div></div>";
     document.body.appendChild(ov);
     ov.addEventListener("click", e => {
@@ -18341,7 +19069,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   }
 
   function openTxEditor(id) {
-    if (!txCanManage()) { toast("You don't have permission to manage transactions", "err"); return; }
+    if (!txCanManage()) { toast("Only a broker can change sales", "err"); return; }
     closeTxModal();
     const t = id ? transactionScope().find(x => x.id === id) || {} : {};
     // Fixed once the deal has closed, even if it was moved back a stage since (migration 0019).
@@ -18363,16 +19091,16 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       '<p class="field-hint">Closed deals are counted on the agents\' pages. Tick these only if the client agreed.</p>' +
       '<label class="site-check"><input type="checkbox" id="tx-show-deal"' + (t.showDeal ? " checked" : "") + "> The client agreed to list this deal (month, property type and town, no names)</label>" +
       '<label class="site-check"><input type="checkbox" id="tx-show-price"' + (t.showPrice ? " checked" : "") + "> The client also agreed to show the price</label></fieldset>" +
-      '<div class="field"><label>Reservation fee (₱)</label><input class="input input-num" id="tx-resfee" type="text" inputmode="decimal" value="' + (C.num(t.reservationFee, 0) > 0 ? C.fmtNum(t.reservationFee) : "") + '" placeholder="auto ~5% up to ₱50k"></div>' +
+      '<div class="field"><label>Reservation fee (₱)</label><input class="input input-num" id="tx-resfee" type="text" inputmode="decimal" value="' + (C.num(t.reservationFee, 0) > 0 ? C.fmtNum(t.reservationFee) : "") + '"></div>' +
       '<div class="field"><label>Reservation date</label><input class="input" id="tx-resdate" type="date" value="' + esc(t.reservationDate || "") + '"></div>' +
-      '<div class="field"><label>Down payment (%)</label><input class="input input-num" id="tx-dppct" type="text" inputmode="decimal" value="' + (t.dpPct || 20) + '"></div>' +
+      '<div class="field"><label>Down payment (%)</label><input class="input input-num" id="tx-dppct" type="text" inputmode="decimal" value="' + (t.dpPct == null ? 20 : t.dpPct) + '"></div>' +
       '<div class="field"><label>Down payment, months to pay</label><input class="input input-num" id="tx-dpmon" type="text" inputmode="decimal" value="' + (t.dpMonths || 12) + '"></div>' +
-      '<div class="field"><label>Loan interest (%)</label><input class="input input-num" id="tx-rate" type="text" inputmode="decimal" value="' + (t.rate || 7.5) + '"></div>' +
+      '<div class="field"><label>Loan interest (%)</label><input class="input input-num" id="tx-rate" type="text" inputmode="decimal" value="' + (t.rate == null ? 7.5 : t.rate) + '"></div>' +
       '<div class="field"><label>Loan term (years)</label><input class="input input-num" id="tx-years" type="text" inputmode="decimal" value="' + (t.years || 15) + '"></div>' +
       '<div class="field"><label>Contract to Sell signed on</label><input class="input" id="tx-ctsdate" type="date" value="' + esc(t.ctsDate || "") + '"></div>' +
       '<div class="field"><label>Deed of Absolute Sale signed on</label><input class="input" id="tx-doasdate" type="date" value="' + esc(t.doasDate || "") + '"></div>' +
-      '<div class="field"><label>Transfer tax (%)</label><input class="input input-num" id="tx-transferpct" type="text" inputmode="decimal" value="' + (t.transferPct || 0.5) + '" placeholder="LGU ~0.5–0.75%"></div>' +
-      '<div class="field"><label>Notarial fee (₱)</label><input class="input input-num" id="tx-notarial" type="text" inputmode="decimal" value="' + (t.notarialFee || 5000) + '"></div>' +
+      '<div class="field"><label>Transfer tax (%)</label><input class="input input-num" id="tx-transferpct" type="text" inputmode="decimal" value="' + (t.transferPct == null ? 0.5 : t.transferPct) + '" placeholder="LGU ~0.5–0.75%"></div>' +
+      '<div class="field"><label>Notarial fee (₱)</label><input class="input input-num" id="tx-notarial" type="text" inputmode="decimal" value="' + (t.notarialFee == null ? 5000 : t.notarialFee) + '"></div>' +
       '<div class="field" style="grid-column:span 2"><label>Linked listing</label><select class="input" id="tx-listing">' + listOpts + '</select><div id="tx-listing-detail"></div></div>' +
       "</div>";
     const ov = document.createElement("div");
@@ -18402,11 +19130,11 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   }
   function closeTxModal() { const m = $("#tx-modal"); if (m) m.remove(); }
   function txSaveForm() {
-    if (!txCanManage()) { toast("You don't have permission to manage transactions", "err"); return; }
+    if (!txCanManage()) { toast("Only a broker can change sales", "err"); return; }
     const $v = id => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
     const $n = id => { const el = document.getElementById(id); return el ? C.num(el.value, 0) : 0; };
     const title = $v("tx-title");
-    if (!title) { fieldInErr("tx-title", "Transaction title is required"); return; }
+    if (!title) { fieldInErr("tx-title", "Type what is being sold or leased"); return; }
     const m = $("#tx-modal");
     const editId = m ? (m.getAttribute("data-edit-id") || "") : "";
     const rec = editId ? ((state.transactions || []).find(x => x.id === editId) || {}) : {};
@@ -18431,15 +19159,16 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     }
     rec.reservationFee = $n("tx-resfee");
     rec.reservationDate = $v("tx-resdate");
-    rec.dpPct = $n("tx-dppct") || 20;
+    const orElse = (id, d) => $v(id) === "" ? d : $n(id); // an empty box takes the usual figure, a typed 0 stays 0
+    rec.dpPct = orElse("tx-dppct", 20);
     rec.dpMonths = $n("tx-dpmon") || 12;
-    rec.rate = $n("tx-rate") || 7.5;
+    rec.rate = orElse("tx-rate", 7.5);
     rec.years = $n("tx-years") || 15;
     rec.ctsDate = $v("tx-ctsdate");
     rec.doasDate = $v("tx-doasdate");
     if (rec.stage === "doas" || rec.stage === "done") rec.agentsFixed = true;
-    rec.transferPct = $n("tx-transferpct") || 0.5;
-    rec.notarialFee = $n("tx-notarial") || 5000;
+    rec.transferPct = orElse("tx-transferpct", 0.5);
+    rec.notarialFee = orElse("tx-notarial", 5000);
     rec.listingId = $v("tx-listing");
     rec.updatedAt = new Date().toISOString();
     if (!rec.createdAt) rec.createdAt = rec.updatedAt;
@@ -18452,53 +19181,60 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     closeTxModal();
     save(); render();
     persistTransactionToCloud(rec);
-    toast(editId ? "Transaction updated" : "Transaction created");
+    toast(editId ? "Sale saved" : "Sale added");
   }
   function txAdvance(id) {
-    if (!txCanManage()) { toast("Transactions shared with agents are read-only", "err"); return; }
+    if (!txCanManage()) { toast("Only the broker of this sale can change it", "err"); return; }
     const t = transactionScope().find(x => x.id === id);
     if (!t) return;
     const i = TX_STAGE_ORDER.indexOf(t.stage);
-    if (i < 0 || i >= TX_STAGE_ORDER.length - 1) { toast("Transaction already completed", "err"); return; }
+    if (i < 0 || i >= TX_STAGE_ORDER.length - 1) { toast("This sale is already finished", "err"); return; }
     const next = TX_STAGE_ORDER[i + 1];
     const closingMissing = txClosingMissing(t, next);
     if (closingMissing.length) { toast(txClosingMessage(closingMissing, next), "err"); return; }
-    const prevLabel = txStageCfg(t.stage).label;
     t.stage = next;
     t.updatedAt = new Date().toISOString();
-    if (next === "cts" && !t.ctsDate) t.ctsDate = new Date().toISOString().slice(0, 10);
-    if (next === "doas" && !t.doasDate) t.doasDate = new Date().toISOString().slice(0, 10);
+    if (next === "cts" && !t.ctsDate) t.ctsDate = dayToday();
+    if (next === "doas" && !t.doasDate) t.doasDate = dayToday();
     if (next === "doas" || next === "done") t.agentsFixed = true;
     save(); render();
     persistTransactionToCloud(t);
-    toastHtml("Transaction → <b>" + esc(txStageCfg(next).label) + "</b> (" + esc(prevLabel) + " completed)");
+    toast((t.dealKind === "rental" ? "Saved. The rental is now at " : "Saved. The sale is now at ") + esc(txStageName(t)));
   }
   async function txDelete(id) {
-    if (!txCanManage()) { toast("Transactions shared with agents are read-only", "err"); return; }
+    if (!txCanManage()) { toast("Only the broker of this sale can change it", "err"); return; }
     const t = transactionScope().find(x => x.id === id);
     if (!t) return;
-    if (!(await confirmModal({ title: "Delete transaction", message: 'Delete transaction "' + (t.title || "") + '"?', danger: true, confirmLabel: "Delete" }))) return;
+    if (!(await confirmModal({ title: "Delete this sale?", message: '"' + (t.title || t.ref || "") + '" and its files are deleted for good' + (comPayout(t).status && comPayout(t).status !== "pending" ? ", and so is its commission" : "") + '. To keep a record, choose "Cancel this sale" instead.', danger: true, confirmLabel: "Delete it", cancelLabel: "Keep the sale" }))) return;
     state.transactions = state.transactions.filter(x => x.id !== id);
     state.docVault = (state.docVault || []).filter(d => !(d.ownerType === "tx" && d.ownerId === id));
     if (state.commission && state.commission.payouts) {
       state.commission.payouts = state.commission.payouts.filter(p => p.transactionId !== id);
     }
-    save(); render(); toast("Transaction deleted", "err");
+    delete comShared.payouts[id];
+    // Its lead is free again: it would say "The sale is under ..." for ever.
+    (state.leads || []).filter(l => l.convertedTxId && l.convertedTxId === t.ref).forEach(l => {
+      delete l.convertedTxId; l.updatedAt = new Date().toISOString();
+      (l.activity = l.activity || []).push({ date: l.updatedAt, text: "The sale " + t.ref + " was deleted" });
+      syncLead(l);
+    });
+    state.txDetail = null;
+    save(); render(); toast("The sale is deleted");
     deleteTransactionFromCloud(id);
   }
   // Cancelled sales leave every total but keep their record; Sales lists them under Cancelled.
   async function txVoid(ids) {
-    if (!txCanManage()) { toast("You don't have permission to modify transactions", "err"); return; }
+    if (!txCanManage()) { toast("Only a broker can change sales", "err"); return; }
     const list = transactionScope().filter(t => ids.indexOf(t.id) >= 0 && !t.voided), names = list.map(t => t.title || t.ref || t.id);
     if (!list.length) return;
-    if (!(await confirmModal({ title: list.length === 1 ? "Cancel this sale?" : "Cancel " + list.length + " sales?", message: '"' + names.slice(0, 3).join('", "') + '"' + (names.length > 3 ? " and " + (names.length - 3) + " more" : "") + " will leave the list and every total. You can bring a sale back from Cancelled.", confirmLabel: list.length === 1 ? "Cancel the sale" : "Cancel the sales", danger: true }))) return;
+    if (!(await confirmModal({ title: list.length === 1 ? "Cancel this sale?" : "Cancel " + list.length + " sales?", message: '"' + names.slice(0, 3).join('", "') + '"' + (names.length > 3 ? " and " + (names.length - 3) + " more" : "") + " will leave the list and every total. You can bring a sale back from Cancelled.", cancelLabel: list.length === 1 ? "Keep the sale" : "Keep them", confirmLabel: list.length === 1 ? "Cancel the sale" : "Cancel the sales", danger: true }))) return;
     const now = new Date().toISOString();
     list.forEach(t => { t.voided = true; t.voidedAt = now; t.voidedBy = (currentUser && currentUser.name) || "admin"; t.updatedAt = now; persistTransactionToCloud(t); });
     window._txBulkSel = []; salePicking = false; state.txDetail = null;
     save(); render(); toast(list.length === 1 ? "Sale cancelled" : list.length + " sales cancelled", "ok");
   }
   function txPaid(ids) {
-    if (!txCanManage()) { toast("You don't have permission to modify transactions", "err"); return; }
+    if (!txCanManage()) { toast("Only a broker can change sales", "err"); return; }
     const list = transactionScope().filter(t => ids.indexOf(t.id) >= 0 && !t.feePaid), now = new Date().toISOString();
     list.forEach(t => { t.feePaid = true; t.updatedAt = now; persistTransactionToCloud(t); });
     window._txBulkSel = []; salePicking = false;
@@ -18554,7 +19290,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         const cc = e.target.closest("[data-tx-cancel]");
         if (cc) { closeTxModal(); return; }
         const vl = e.target.closest("[data-tx-vault]");
-        if (vl) { openVault("tx", vl.getAttribute("data-tx-vault"), "Transaction Documents"); return; }
+        if (vl) { openVault("tx", vl.getAttribute("data-tx-vault"), "Files of this sale"); return; }
         const rest = e.target.closest("[data-tx-restore]");
         if (rest) { const t = transactionScope().find(x => x.id === rest.getAttribute("data-tx-restore")); if (t && txCanManage()) { t.voided = false; delete t.voidedAt; delete t.voidedBy; t.updatedAt = new Date().toISOString(); state.txDetail = t.id; save(); render(); persistTransactionToCloud(t); toast("The sale is back", "ok"); } return; }
       });
@@ -18572,47 +19308,80 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   function brokerageListings() {
     return state.listings || [];
   }
-  function brokeragePayouts() {
-    const ids = brokerageTransactions().map(t => t.id);
-    return (state.commission.payouts || []).filter(p => ids.indexOf(p.transactionId) >= 0);
+  /* Commissions are one record for the whole office (migration 0027): the approvals, the payments and the
+   * usual shares come from the server and are changed there. On the demo, and until the migration is
+   * applied, they stay in state.commission as before. */
+  const comShared = { of: "", payouts: {}, shares: {} };
+  function comOn() { return recordsReal() && comShared.of === currentUser.id; }
+  function comMissing(e) { return /does not exist|schema cache|querying schema|could not find/i.test(String(e && e.message || "")) || /^(PGRST20[25]|42P01|42883)$/.test(String(e && e.code || "")); }
+  async function loadCommissions() {
+    if (!recordsReal()) return;
+    const who = currentUser.id;
+    const [p, s] = await Promise.all([selectAllPages(() => SB.from("commission_payouts").select("*").order("transaction_id")), SB.from("commission_shares").select("*")]);
+    const bad = p.error || s.error;
+    if (!currentUser || currentUser.id !== who) return;
+    if (bad) { if (!comMissing(bad)) return false; comShared.of = ""; return true; }
+    const payouts = {}, shares = {};
+    (p.data || []).forEach(r => { payouts[r.transaction_id] = COMX().fromRow(r); });
+    (s.data || []).forEach(r => { shares[r.scope] = COMX().sharesFromRow(r); });
+    Object.assign(comShared, { of: who, payouts: payouts, shares: shares });
+    return true;
   }
-  function commissionSettings() { return state.commission.settings || { grossPct: 3, brokerShare: 40, agentShare: 50, referralShare: 10, withholdingPct: 0 }; }
+  // The usual shares of a sale: its broker's own, else the office's. With no sale: the ones this person sets.
+  function commissionSettings(t) {
+    if (!comOn()) return state.commission.settings || { grossPct: 3, brokerShare: 40, agentShare: 50, referralShare: 10, withholdingPct: 0 };
+    return comShared.shares[t ? t.brokerId || t.createdBy : roleIs("super-admin") ? "office" : currentUser.id] || comShared.shares.office || COMX().DEFAULTS;
+  }
   /* Commission engine (J1): js/commission.js. A deal can carry its own rate and split
    * (t.commission); otherwise the settings apply. A co-broke partner's share comes off the top;
    * with no referrer, the referral share goes to the broker; withholding tax is taken from what is
-   * paid to people at the rate in the settings. */
+   * paid to people at the rate in the settings. Approved or paid: the numbers it was approved on. */
   const COMX = () => window.ESREALTY_COMMISSION;
+  function comSeen(t) { const p = comPayout(t); return p.status !== "pending" && p.terms && COMX() ? COMX().asApproved(t, p.terms) : { sale: t, settings: commissionSettings(t) }; }
   function commissionFor(t) {
-    const s = commissionSettings();
+    const v = comSeen(t), s = v.settings;
     if (!COMX()) {
       const gross = C.num(t.price, 0) * s.grossPct / 100;
       return { gross: gross, brokerAmt: gross * s.brokerShare / 100, agentAmt: gross * s.agentShare / 100, referralAmt: t.referralName ? gross * s.referralShare / 100 : 0, settings: s, split: null };
     }
-    const sp = COMX().splitFor(t, s);
+    const sp = COMX().splitFor(v.sale, s);
     return { gross: sp.gross, brokerAmt: sp.broker, agentAmt: sp.agent, referralAmt: sp.referral, cobrokeAmt: sp.cobroke, settings: s, split: sp };
   }
   function closedTransactions() { return brokerageTransactions().filter(t => t.stage === "doas" || t.stage === "done"); }
   /* Payouts (J2): pending -> approved -> paid, with who and when for each step. */
-  function payoutMark(id, status) {
+  function comPayout(t) { return (comOn() ? comShared.payouts[t.id] : (state.commission.payouts || []).find(x => x.transactionId === t.id)) || { transactionId: t.id, status: "pending" }; }
+  let comMoving = "";
+  async function payoutMark(id, status) {
     if (!can("payout.approve")) { toast("You don't have permission to approve payouts", "err"); return; }
-    const deal = brokerageTransactions().find(t => t.id === id);
-    if (deal) ensurePayout(deal); // a sale that closed gets its record on the first tap
-    const list = state.commission.payouts || [];
-    const i = list.findIndex(x => x.transactionId === id);
-    if (i < 0 || !brokeragePayouts().some(x => x.transactionId === id)) return;
-    const who = (currentUser && (currentUser.name || currentUser.email)) || "";
-    try {
-      list[i] = COMX() ? COMX().moveTo(list[i], status, who) : Object.assign(list[i], { status: status });
-    } catch (e) { toast(e.message, "err"); return; }
-    save(); render();
-    toast({ approved: "Commission approved", paid: "Commission marked as paid", pending: "The approval was taken back" }[status] || "Saved");
-  }
-  function ensurePayout(t) {
-    if (t.stage !== "doas" && t.stage !== "done") return;
-    if (!state.commission.payouts) state.commission.payouts = [];
-    if (!state.commission.payouts.find(x => x.transactionId === t.id)) {
-      state.commission.payouts.push({ transactionId: t.id, status: "pending", createdAt: new Date().toISOString() });
+    const deal = closedTransactions().find(t => t.id === id);
+    if (!deal || comMoving) return;
+    state.comPick = id; // the page stays on this sale when it moves to the next group
+    const was = comPayout(deal), terms = COMX().termsOf(deal, commissionSettings(deal)), done = { approved: was.status === "paid" ? "Marked as not paid yet" : "Commission approved", paid: "Commission marked as paid", pending: "The approval was taken back" }[status] || "Saved";
+    if (comOn()) {
+      comMoving = id;
+      let res;
+      try { res = await SB.rpc("commission_move", { p_sale: id, p_from: was.status || "pending", p_to: status, p_terms: terms }); } catch (e) { res = { error: e }; }
+      comMoving = "";
+      if (res.error) {
+        const msg = String(res.error.message || res.error);
+        if (isNetworkError(res.error)) { toast("No connection, so nothing was changed. Please try again.", "err"); return; }
+        if (await loadCommissions().catch(() => false)) render({ keepScroll: true });
+        toast(friendlyErr(msg), "err");
+        return;
+      }
+      const row = Array.isArray(res.data) ? res.data[0] : res.data;
+      if (row && row.transaction_id) comShared.payouts[id] = COMX().fromRow(row);
+      render(); toast(done);
+      return;
     }
+    const list = state.commission.payouts = state.commission.payouts || [], who = (currentUser && (currentUser.name || currentUser.email)) || "";
+    let next;
+    try { next = COMX().moveTo(was, status, who); } catch (e) { toast(e.message, "err"); return; }
+    if (status === "approved" && was.status !== "paid") next.terms = terms;
+    if (status === "pending") delete next.terms;
+    const i = list.findIndex(x => x.transactionId === id);
+    if (i >= 0) list[i] = next; else list.push(Object.assign({ createdAt: new Date().toISOString() }, next));
+    save(); render(); toast(done);
   }
   function adminTabAllowed(tab) {
     const capability = { overview: "brokerage.view", commission: "commission.manage", payouts: "payout.approve", analytics: "brokerage.view", cobroke: "brokerage.view", inventory: "inventory.view", compliance: "brokerage.view", ads: "brokerage.view", "value-guide": "brokerage.view", "report-orders": "brokerage.view" };
@@ -18628,7 +19397,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
      1.35x), so one "Approve and publish" would have put them on the public
      site: +56% on house buildings, +70% on commercial land, -50% on farmland. */
   function valueGuideLiveDefaults() {
-    return { version: "2026.11.2", approvedBy: "", approvedAt: "", proxyFactors: { residential: 1, commercial: 1, agricultural: 1, industrial: 1 }, marketBandMid: { residential: 2.5, commercial: 2.5, agricultural: 1.5, industrial: 2 }, construction: { wood_prefab: 11000, mixed_chb: 16000, rca_steel: 22000 } };
+    return { version: "2026.12.1", approvedBy: "", approvedAt: "", proxyFactors: { residential: 1, commercial: 1, agricultural: 1, industrial: 1 }, marketBandMid: { residential: 2.5, commercial: 2.5, agricultural: 1.5, industrial: 2 }, construction: { wood_prefab: 11000, mixed_chb: 16000, rca_steel: 22000 } };
   }
   const VG_USES = ["residential", "commercial", "agricultural", "industrial"], VG_BUILDS = ["wood_prefab", "mixed_chb", "rca_steel"];
   function valueGuideFactorsFromConfig(cfg) {
@@ -18707,7 +19476,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const add = roleIs("super-admin") || roleIs("broker") ? '<button type="button" class="btn ' + (rows.length ? "btn-ghost" : "btn-primary") + '" data-cb-new>' + icon("plus", 15) + " Share a listing</button>" : "";
     if (!rows.length) return '<div class="office-clients office-narrow">' + P.empty("No shared deals yet", "Share one of your listings with another licensed broker and agree how to split the commission. Half each is usual.", add) + "</div>";
     const said = { declined: "Declined", completed: "Finished", cancelled: "Cancelled" };
-    const group = r => { const mine = String(r.listing_broker_id) === me; return r.status === "proposed" ? (!mine && (String(r.selling_broker_id) === me || String(r.partner_email || "").toLowerCase() === mail) ? "you" : "them") : r.status === "accepted" ? "on" : "past"; };
+    const group = r => { return r.status === "proposed" ? (cbWaitsForMe(r) ? "you" : "them") : r.status === "accepted" ? "on" : "past"; };
     let main = false;
     const row = r => {
       const mine = String(r.listing_broker_id) === me, who = mine ? cbPartnerName(r.selling_broker_id, r.partner_email) : cbPartnerName(r.listing_broker_id, ""), pct = Number(mine ? r.split_listing_pct : r.split_selling_pct), g = group(r), id = esc(r.id);
@@ -18722,6 +19491,10 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const box = (title, list) => list.length ? '<section class="office-rows"><h2>' + title + " <span>" + list.length + "</span></h2><ul>" + list.map(row).join("") + "</ul></section>" : "", by = g => rows.filter(r => group(r) === g), past = by("past");
     return '<div class="office-clients office-narrow"><div class="office-bar-top">' + add + "</div>" + box("Waiting for your answer", by("you")) + box("Waiting for the other broker", by("them")) + box("Agreed", by("on")) +
       (past.length ? P.fold("Finished or declined (" + past.length + ")", '<div class="office-rows"><ul>' + past.map(row).join("") + "</ul></div>", !!leadFolds["cb-past"], 'data-fold="cb-past"') : "") + "</div>";
+  }
+  function cbWaitsForMe(r) {
+    const me = currentUser ? String(currentUser.id) : "", mail = currentUser ? String(currentUser.email || "").toLowerCase() : "";
+    return !!r && r.status === "proposed" && String(r.listing_broker_id) !== me && (String(r.selling_broker_id) === me || !!mail && String(r.partner_email || "").toLowerCase() === mail);
   }
   function cbListingTitle(listingId) {
     const l = brokerageListings().find(x => x.id === listingId);
@@ -18780,12 +19553,13 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     }
     if (!listings.length) { toast("Put one of your listings on the website first. Then you can share it.", "info"); return; }
     // Picking a name works only when its email came along (migration 0025); before that the email is typed.
-    const partners = (Array.isArray(state.cobrokePartners) ? state.cobrokePartners : []).filter(p => p.email);
+    // Brokers only: an agent has no page to answer on, and works under their broker.
+    const partners = (Array.isArray(state.cobrokePartners) ? state.cobrokePartners : []).filter(p => p.email && p.role !== "agent");
     const ov = document.createElement("div");
     ov.className = "modal-overlay"; ov.id = "cb-modal";
     ov.innerHTML = '<div class="modal-card"><div class="modal-head"><h3>Share a listing</h3><button class="icon-btn" data-cb-close title="Close">&times;</button></div><div class="modal-body">' +
       '<label class="field col-full"><span>Your listing *</span><select class="input" id="cbf-listing">' + listings.map(l => '<option value="' + esc(l.id) + '">' + esc(l.title || l.ref || l.id) + "</option>").join("") + "</select></label>" +
-      (partners.length ? '<label class="field col-full"><span>Share it with *</span><select class="input" id="cbf-partner"><option value="">Choose a broker or agent</option>' + partners.map(p => '<option value="' + esc(p.email) + '">' + esc((p.full_name || p.email) + (p.agency ? ", " + p.agency : "") + (p.role === "agent" ? " (agent)" : "")) + '</option>').join("") + '<option value="other">Someone else, by email</option></select></label>' : "") +
+      (partners.length ? '<label class="field col-full"><span>Share it with *</span><select class="input" id="cbf-partner"><option value="">Choose a broker</option>' + partners.map(p => '<option value="' + esc(p.email) + '">' + esc((p.full_name || p.email) + (p.agency ? ", " + p.agency : "") + (p.role === "agent" ? " (agent)" : "")) + '</option>').join("") + '<option value="other">Someone else, by email</option></select></label>' : "") +
       '<label class="field col-full' + (partners.length ? " hidden" : "") + '"><span>Their email *</span><input class="input" id="cbf-email" type="email" autocomplete="off" placeholder="broker@email.com"><small class="field-hint">Use the email they sign in with here, so they can answer.</small></label>' +
       '<label class="field"><span>Your share, % *</span><input class="input input-num" id="cbf-lpct" type="number" inputmode="decimal" min="0" max="100" value="50"></label>' +
       '<label class="field"><span>Their share, % *</span><input class="input input-num" id="cbf-spct" type="number" inputmode="decimal" min="0" max="100" value="50"></label>' +
@@ -18808,6 +19582,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     if (!listingId) { fieldInErr("cbf-listing", "Choose a listing first"); return; }
     if (!email) { fieldInErr(typed ? "cbf-email" : "cbf-partner", typed ? "Type the broker's email" : "Choose who to share it with"); return; }
     if (typed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { fieldInErr("cbf-email", "This email does not look complete"); return; }
+    if ((state.cobrokePartners || []).some(p => p.role === "agent" && String(p.email || "").toLowerCase() === email)) { fieldInErr("cbf-email", "This is an agent's account. Share the listing with their broker."); return; }
     if (currentUser && email === String(currentUser.email || "").toLowerCase()) { fieldInErr(typed ? "cbf-email" : "cbf-partner", "This is your own email. Choose another broker."); return; }
     if (!(lp >= 0 && lp <= 100) || !(sp >= 0 && sp <= 100) || lp + sp !== 100) { fieldInErr("cbf-lpct", "The two shares must add up to 100"); return; }
     // One open (proposed or accepted) agreement per listing and partner (J6; the database enforces it too).
@@ -18847,7 +19622,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
 
   function renderAdmin() {
     if (!canBroker()) return '<div class="hero"><div><h1>Brokerage</h1></div></div><div class="card card-pad empty">' + icon("shield", 40) + "<h3>Brokers / admins only</h3><p>Commission, payouts, analytics, and inventory are restricted to brokerage roles.</p></div>";
-    const tabs = [["overview", "Overview"], ["commission", "Commission"], ["payouts", "Payouts"], ["analytics", "Analytics"], ["cobroke", "Co-Broke"], ["inventory", "Inventory"], ["compliance", "Compliance"], ["ads", "Ads"], ["value-guide", "Value Guide"], ["report-orders", "Report orders"]].filter(x => adminTabAllowed(x[0]));
+    const tabs = [["overview", "Overview"], ["commission", "Commission"], ["payouts", "Payouts"], ["analytics", "Analytics"], ["cobroke", "Co-Broke"], ["inventory", "Inventory"], ["compliance", "Compliance"], ["ads", "Market"], ["value-guide", "Value Guide"], ["report-orders", "Report orders"]].filter(x => adminTabAllowed(x[0]));
     const tab = adminTabAllowed(state.adminTab) ? state.adminTab : "overview";
     if (state.adminTab !== tab) state.adminTab = tab;
     let html = '<div class="hero"><div><h1>Brokerage</h1><p>Commission management, payouts, team performance, and developer inventory.</p></div>' +
@@ -18868,51 +19643,57 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   }
   /* Commission: every closed sale, who gets what, and whether it is approved or paid. One page for
    * what used to be Commission and Payouts; the usual shares and the statement are folded below. */
-  function comPayout(t) { return brokeragePayouts().find(x => x.transactionId === t.id) || { transactionId: t.id, status: "pending" }; }
   function comRowsHTML() {
     const P = clientsPaint(), R = recordsPaint();
     const deals = closedTransactions().slice().sort((a, b) => String(COMX().closedOn(b)).localeCompare(String(COMX().closedOn(a)))), pick = deals.find(t => t.id === state.comPick) || null;
     if (!deals.length) return P.empty("No commission yet", "When a sale reaches the Deed of Sale, its commission shows here.", navAllowed("transactions") ? '<button type="button" class="btn btn-ghost" data-office-open="page|sales">Open Sales</button>' : "");
     const rows = deals.map(t => { const c = commissionFor(t), p = comPayout(t), bad = c.split && !c.split.ok; return { id: t.id, status: p.status || "pending", title: t.title || t.ref || "Sale", side: C.money(c.gross), sub: "Closed " + officeWhen(COMX().closedOn(t) + "T00:00:00") + (t.agentName ? ", " + t.agentName : ""), flag: bad ? "The shares do not add up" : p.status === "paid" ? (p.paidAt ? "Paid " + officeWhen(p.paidAt) : "Paid") : "", late: bad }; });
     const groups = RECORDS.payGroups(rows), here = pick || deals.find(t => t.id === groups[0].rows[0].id);
-    const sum = st => C.money(rows.filter(r => r.status === st).reduce((x, r) => x + commissionFor(deals.find(t => t.id === r.id)).gross, 0));
-    return '<div class="office-sums-row">' + R.figures([["To approve", sum("pending"), RECORDS.plural(rows.filter(r => r.status === "pending").length, "sale")], ["Approved, to pay", sum("approved"), RECORDS.plural(rows.filter(r => r.status === "approved").length, "sale")], ["Paid", sum("paid"), RECORDS.plural(rows.filter(r => r.status === "paid").length, "sale")]]) + "</div>" +
+    const part = (st, name, c) => { const mine = rows.filter(r => r.status === st); return { name: name, value: mine.reduce((x, r) => x + commissionFor(deals.find(t => t.id === r.id)).gross, 0), note: RECORDS.plural(mine.length, "sale"), c: c }; };
+    return '<div class="ch office-pay">' + window.ESREALTY_CHARTS.painter({ esc: esc }).split([part("pending", "To approve", "o1"), part("approved", "Approved, to pay", "o2"), part("paid", "Paid", "o4")], n => C.money(n)) + "</div>" +
       P.split(R.rowList(groups, { open: "data-com-open", here: here.id, more: "data-rows-more", all: rowsShown }), comItemHTML(here), !!pick, here.title || "Commission");
   }
   function comItemHTML(t) {
     const P = clientsPaint(), R = recordsPaint(), c = commissionFor(t), sp = c.split, p = comPayout(t), id = esc(t.id), st = p.status || "pending", next = RECORDS.payNext(st, can("payout.approve"));
     const btn = (to, label, cls) => '<button type="button" class="btn ' + cls + '" data-payout="' + id + '" data-payout-status="' + to + '">' + esc(label) + "</button>";
-    const when = [p.approvedBy ? "Approved by " + p.approvedBy + (p.approvedAt ? ", " + officeWhen(p.approvedAt) : "") : "", p.paidAt ? "Paid " + officeWhen(p.paidAt) : ""].filter(Boolean).join(". ");
+    const when = [p.approvedBy ? "Approved by " + p.approvedBy + (p.approvedAt ? ", " + officeWhen(p.approvedAt).replace(/^T/, "t").replace(/^Y/, "y") : "") : "", p.status === "paid" ? "Paid " + [p.paidAt ? officeWhen(p.paidAt).replace(/^T/, "t").replace(/^Y/, "y") : "", p.paidBy ? "marked by " + p.paidBy : ""].filter(Boolean).join(", ") : ""].filter(Boolean).join(". ");
+    // The sale changed after it was approved: say so, the approved numbers stay.
+    const moved = st === "approved" && p.terms && !COMX().sameTerms(p.terms, COMX().termsOf(t, commissionSettings(t))) ? COMX().splitFor(t, commissionSettings(t)) : null;
     if (sp && !sp.ok) { next.title = "Fix the shares first"; next.text = sp.problems.join(". ") + "."; next.to = ""; }
     else if (st !== "pending" && when) next.text = when + "." + (st === "approved" ? " " + next.text : "");
     const as = { agent: "Agent", referral: "Referred the buyer", cobroke: "Other broker", broker: "The brokerage" };
     const parts = (sp ? sp.parts : []).map(x => ({ name: x.role === "broker" ? "The brokerage" : x.name, value: x.amount, amount: C.money(x.net), note: (x.role === "broker" ? "" : as[x.role] + ", ") + C.numFmt(x.pct) + (x.ofGross ? "% off the top" : "%") + (x.withheld > 0 ? ". " + C.money(x.amount) + " less " + C.money(x.withheld) + " tax" : "") }));
     return '<button type="button" class="btn btn-ghost office-back" data-com-back>' + icon("back", 16) + " Back to commissions</button>" +
-      '<div class="office-item-head"><div><h2>' + esc(t.title || t.ref || "Sale") + "</h2><p>" + esc(C.money(c.gross) + ", " + (sp ? C.numFmt(sp.grossPct) : c.settings.grossPct) + "% of " + C.money(t.price)) + "</p></div></div>" +
-      '<div class="office-tags">' + (t.ref ? "<span>" + esc(t.ref) + "</span>" : "") + "<span>Closed " + esc(officeWhen(COMX().closedOn(t) + "T00:00:00")) + "</span>" + (sp && sp.custom ? "<span>Has its own shares</span>" : "") + "</div>" +
+      '<div class="office-item-head"><div><h2>' + esc(t.title || t.ref || "Sale") + "</h2><p>" + esc(C.money(c.gross) + ", " + (sp ? C.numFmt(sp.grossPct) : c.settings.grossPct) + "% of " + C.money(sp ? sp.price : t.price)) + "</p></div></div>" +
+      '<div class="office-tags">' + (t.ref ? "<span>" + esc(t.ref) + "</span>" : "") + "<span>Closed " + esc(officeWhen(COMX().closedOn(t) + "T00:00:00")) + "</span>" + (t.commission && Object.keys(t.commission).length ? "<span>Has its own shares</span>" : "") + (t.stage === "done" ? "<span>" + (t.feePaid ? "The commission is in" : "The commission is not in yet") + "</span>" : "") + "</div>" +
       R.next(next, (next.to && can("payout.approve") ? btn(next.to, next.label, "btn-primary") : "") + (next.undo && can("payout.approve") ? btn(next.undo, next.undoLabel, "btn-ghost") : "")) +
-      '<section class="office-who"><h3>Who gets what</h3>' + R.shares(parts) + '<div class="office-buttons">' + (can("commission.manage") ? '<button type="button" class="btn btn-ghost" data-com-split="' + id + '">' + icon("edit", 15) + " Change the shares</button>" : "") +
+      (moved ? '<p class="office-note" data-com-moved>' + esc("The sale or its shares were changed after this was approved. With today's numbers it would be " + C.money(moved.gross) + ". To use them, take back the approval and approve again.") + "</p>" : "") +
+      '<section class="office-who"><h3>Who gets what</h3>' + R.shares(parts) + '<div class="office-buttons">' + (can("commission.manage") && st === "pending" ? '<button type="button" class="btn btn-ghost" data-com-split="' + id + '">' + icon("edit", 15) + " Change the shares</button>" : "") +
       (navAllowed("transactions") ? '<button type="button" class="btn btn-ghost" data-office-open="sale|' + id + '">Open the sale</button>' : "") + "</div></section>";
   }
   function adminCommission() {
     const P = clientsPaint(), s = commissionSettings(), box = (id, label, v, hint) => '<div class="field"><label for="' + id + '">' + label + '</label><input class="input input-num" id="' + id + '" type="text" inputmode="decimal" value="' + v + '">' + (hint ? '<div class="field-hint">' + hint + "</div>" : "") + "</div>";
     const fold = (key, title, html) => P.fold(title, html, !!leadFolds[key], 'data-fold="' + key + '"');
-    return '<div class="office-clients"><div id="com-results">' + comRowsHTML() + '</div><div class="office-below">' +
+    const office = roleIs("super-admin"), own = comOn() && !office && !!comShared.shares[currentUser.id];
+    const whose = !comOn() ? "Used for every sale that has no shares of its own." : office ? "The office's shares. They count for every sale that has no shares of its own and whose broker set none." : own ? "Your own shares. They count for your sales that have no shares of their own." : "These are the office's shares. Change and save them to have your own.";
+    const months = closedTransactions().length ? boardPaint().cards(boardData(), ["earned"]) : "";
+    return '<div class="office-clients"><div id="com-results">' + comRowsHTML() + '</div><div class="office-below">' + (months ? fold("com-months", "Commission by month", months) : "") +
       fold("com-statement", "Statement for one person", commissionStatementCard()) +
-      (can("commission.manage") ? fold("com-usual", "The usual shares", '<p class="dim">Used for every sale that has no shares of its own. The three shares must add up to 100%. When nobody referred the buyer, that share goes to the brokerage.</p><div class="grid grid-3">' +
+      (can("commission.manage") ? fold("com-usual", "The usual shares", '<p class="dim">' + whose + ' The three shares must add up to 100%. A commission that is approved or paid keeps its numbers. When nobody referred the buyer, that share goes to the brokerage.</p><div class="grid grid-3">' +
         box("com-gross", "Commission on the price (%)", s.grossPct) + box("com-broker", "Brokerage share (%)", s.brokerShare) + box("com-agent", "Agent share (%)", s.agentShare) + box("com-referral", "Referral share (%)", s.referralShare) +
-        box("com-wht", "Tax kept from what people are paid (%)", C.num(s.withholdingPct, 0), "Ask your accountant which rate applies. 0 means none.") + '</div><button type="button" class="btn btn-ghost" data-com-save>' + icon("check", 15) + " Save the shares</button>") : "") + "</div></div>";
+        box("com-wht", "Tax kept from what people are paid (%)", C.num(s.withholdingPct, 0), "Ask your accountant which rate applies. 0 means none.") + '</div><button type="button" class="btn btn-ghost" data-com-save>' + icon("check", 15) + " Save the shares</button>" + (own ? ' <button type="button" class="btn btn-ghost" data-com-office>Use the office\'s shares</button>' : "")) : "") + "</div></div>";
   }
   /* Commission statement (J2): one person's deals closed in a month, with their share, withholding
    * and net, ready to print or send. */
   function commissionStatementCard() {
     if (!COMX()) return "";
-    const months = []; const d = new Date();
-    for (let i = 0; i < 12; i++) { const k = new Date(d.getFullYear(), d.getMonth() - i, 1); months.push([k.getFullYear() + "-" + String(k.getMonth() + 1).padStart(2, "0"), k.toLocaleDateString("en-US", { month: "long", year: "numeric" })]); }
-    const month = state.comStMonth || months[0][0];
-    const people = COMX().peopleIn(brokerageTransactions(), commissionSettings(), month);
-    return '<div data-com-statement-card><p class="dim">One person\'s sales that closed in a month: their share, the tax and what they receive.</p>' +
-      '<div class="office-asks"><div class="field"><label for="com-st-month">Month</label><select class="input" id="com-st-month">' + months.map(m => '<option value="' + m[0] + '"' + (m[0] === month ? " selected" : "") + ">" + esc(m[1]) + "</option>").join("") + "</select></div>" +
+    const words = k => new Date(k + "-01T00:00:00").toLocaleDateString("en-US", { month: "long", year: "numeric" }), now = calendarDateKey(new Date()).slice(0, 7);
+    const months = closedTransactions().map(t => COMX().closedOn(t).slice(0, 7)).filter(k => /^\d{4}-\d{2}$/.test(k)).concat(now).filter((k, i, all) => all.indexOf(k) === i).sort().reverse();
+    // The latest month that has a closed sale, unless one was picked.
+    const month = months.indexOf(state.comStMonth) >= 0 ? state.comStMonth : months.find(k => COMX().peopleIn(brokerageTransactions(), comSeen, k).length) || now;
+    const people = COMX().peopleIn(brokerageTransactions(), comSeen, month);
+    return '<div data-com-statement-card><p class="dim">One person\'s sales that closed in a month: their share, the tax, what they receive and whether it was paid.</p>' +
+      '<div class="office-asks"><div class="field"><label for="com-st-month">Month</label><select class="input" id="com-st-month">' + months.map(k => '<option value="' + k + '"' + (k === month ? " selected" : "") + ">" + esc(words(k)) + "</option>").join("") + "</select></div>" +
       '<div class="field"><label for="com-st-person">Person</label><select class="input" id="com-st-person">' + (people.length ? people.map(n => '<option value="' + esc(n) + '">' + esc(n) + "</option>").join("") : '<option value="">Nobody this month</option>') + "</select></div>" +
       '<button type="button" class="btn btn-ghost" data-com-statement' + (people.length ? "" : " disabled") + ">" + icon("print", 14) + " Open the statement</button></div></div>";
   }
@@ -18938,14 +19719,18 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   function openCommissionStatement() {
     const month = ($("#com-st-month") || {}).value, person = ($("#com-st-person") || {}).value;
     if (!month || !person) return;
-    const st = COMX().statement(brokerageTransactions(), commissionSettings(), person, month);
+    const st = COMX().statement(brokerageTransactions(), comSeen, person, month);
+    const payOf = {}; st.rows.forEach(r => { payOf[r.transactionId] = comPayout({ id: r.transactionId }); });
+    const paidOut = st.rows.reduce((a, r) => a + (payOf[r.transactionId].status === "paid" ? r.net : 0), 0);
+    const say = p => p.status === "paid" ? "Paid" + (p.paidAt ? " " + new Date(p.paidAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "") : p.status === "approved" ? "Approved" : "Not approved yet";
     const label = new Date(month + "-01T00:00:00").toLocaleDateString("en-US", { month: "long", year: "numeric" });
     const roleName = { agent: "Agent", referral: "Referral", cobroke: "Co-broke" };
     const body = '<div class="print-root com-st" id="com-print-root"><div class="print-brand"><h1>Commission statement</h1><div class="dim tiny">' + esc(label) + "</div></div>" +
       '<p><b>Paid to:</b> ' + esc(person) + "<br><b>Period:</b> " + esc(label) + "</p>" +
-      '<table class="data"><tr><th>Closed</th><th>Deal</th><th>As</th><th class="num">Price</th><th class="num">Gross</th><th class="num">Share</th><th class="num">Withholding</th><th class="num">Net</th></tr>' +
-      st.rows.map(r => "<tr><td>" + esc(r.closed) + "</td><td>" + esc(r.title) + "</td><td>" + esc(roleName[r.role] || r.role) + '</td><td class="num">' + C.money(r.price) + '</td><td class="num">' + C.money(r.gross) + '</td><td class="num">' + C.money(r.amount) + '</td><td class="num">' + C.money(r.withheld) + '</td><td class="num"><b>' + C.money(r.net) + "</b></td></tr>").join("") +
-      '<tr><td colspan="5"><b>Total</b></td><td class="num"><b>' + C.money(st.amount) + '</b></td><td class="num"><b>' + C.money(st.withheld) + '</b></td><td class="num"><b>' + C.money(st.net) + "</b></td></tr></table>" +
+      '<table class="data"><tr><th>Closed</th><th>Deal</th><th>As</th><th class="num">Price</th><th class="num">Gross</th><th class="num">Share</th><th class="num">Withholding</th><th class="num">Net</th><th>Status</th></tr>' +
+      st.rows.map(r => "<tr><td>" + esc(r.closed) + "</td><td>" + esc(r.title) + "</td><td>" + esc(roleName[r.role] || r.role) + '</td><td class="num">' + C.money(r.price) + '</td><td class="num">' + C.money(r.gross) + '</td><td class="num">' + C.money(r.amount) + '</td><td class="num">' + C.money(r.withheld) + '</td><td class="num"><b>' + C.money(r.net) + "</b></td><td>" + esc(say(payOf[r.transactionId])) + "</td></tr>").join("") +
+      '<tr><td colspan="5"><b>Total</b></td><td class="num"><b>' + C.money(st.amount) + '</b></td><td class="num"><b>' + C.money(st.withheld) + '</b></td><td class="num"><b>' + C.money(st.net) + "</b></td><td></td></tr></table>" +
+      "<p><b>Paid:</b> " + C.money(paidOut) + "<br><b>Still to pay:</b> " + C.money(Math.round((st.net - paidOut) * 100) / 100) + "</p>" +
       (st.withheld > 0 ? '<p class="dim tiny">Withholding tax is paid to the BIR for the payee; ask for the certificate (BIR Form 2307).</p>' : "") +
       '<div class="print-foot"><span>Prepared by SEA ESTATES</span></div></div>';
     comModal("Commission statement", body, '<button class="btn btn-primary" data-com-print>' + icon("print", 15) + " Print / Save as PDF</button>");
@@ -18953,8 +19738,8 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   function openDealSplit(id) {
     if (!can("commission.manage")) return;
     const t = brokerageTransactions().find(x => x.id === id);
-    if (!t) return;
-    const o = t.commission || {}, s = commissionSettings();
+    if (!t || comPayout(t).status !== "pending") return;
+    const o = t.commission || {}, s = commissionSettings(t);
     const fld = (id2, label, v, ph, hint) => '<div class="field"><label for="' + id2 + '">' + label + '</label><input class="input input-num" id="' + id2 + '" type="text" inputmode="decimal" value="' + esc(v == null ? "" : String(v)) + '" placeholder="' + esc(ph) + '">' + (hint ? '<div class="field-hint">' + hint + "</div>" : "") + "</div>";
     const body = '<p class="dim col-full">' + esc(t.title || t.ref || "") + " · " + C.money(t.price) + '. Leave a box empty to use the default (shown in grey).</p>' +
       fld("cs-gross", "Gross commission (%)", o.grossPct, s.grossPct) + fld("cs-broker", "Broker share (%)", o.brokerShare, s.brokerShare) +
@@ -18986,7 +19771,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     if (!t || !can("commission.manage")) return;
     const o = reset ? {} : readDealSplit();
     if (Object.keys(o).length) {
-      const sp = COMX().splitFor(Object.assign({}, t, { commission: o }), commissionSettings());
+      const sp = COMX().splitFor(Object.assign({}, t, { commission: o }), commissionSettings(t));
       if (!sp.ok) { toast(sp.problems[0], "err"); return; }
       t.commission = o;
     } else delete t.commission;
@@ -19025,18 +19810,11 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   }
   function adminResults() {
     loadTeamPerformance();
-    const P = clientsPaint(), R = recordsPaint(), sum = list => list.reduce((s, t) => s + C.num(t.price, 0), 0), closed = closedTransactions(), all = brokerageTransactions(), going = all.filter(t => t.stage !== "done" && !t.voided);
-    const leads = brokerageLeads().filter(l => l.status !== "lost" && l.status !== "closed").length, earned = closed.reduce((s, t) => s + commissionFor(t).gross, 0);
-    const unpaid = brokeragePayouts().filter(p => p.status !== "paid").reduce((s, p) => { const t = all.find(x => x.id === p.transactionId); return s + (t ? commissionFor(t).gross : 0); }, 0);
-    const stats = state.listingStats || {}, homes = brokerageListings().map(l => ({ id: l.id, title: l.title || "No name yet", seen: (stats[l.id] || {}).views || 0, asked: (stats[l.id] || {}).inquiries || 0 })).filter(h => h.seen || h.asked).sort((a, b) => b.seen - a.seen || b.asked - a.asked);
-    const steps = TX_STAGES.map((s, i) => { const list = all.filter(t => t.stage === s.value && !t.voided); return { name: RECORDS.STEPS[i] ? RECORDS.STEPS[i][1] : s.label, n: list.length, worth: sum(list) }; }), most = Math.max.apply(null, steps.map(s => s.worth).concat(1)), people = resultPeople();
-    return '<div class="office-clients office-results"><p class="office-lead-in" data-result>' + esc(DESK.resultWords({ closed: closed.length, active: going.length, leads: leads })) + ".</p>" +
-      R.figures([["Sold", C.money(sum(closed)), DESK.plural(closed.length, "sale")], ["On the way", C.money(sum(going)), DESK.plural(going.length, "sale")], ["Commission earned", C.money(earned), unpaid > 0 ? C.money(unpaid) + " not paid out yet" : ""], ["Open leads", String(leads), ""]]) +
-      '<div class="office-two"><section><h2>Where each sale is</h2>' + (all.length ? '<ul class="office-bars">' + steps.map(s => "<li><span>" + esc(s.name) + "</span><b>" + (s.n ? C.money(s.worth) : "None") + "</b>" + (s.n ? "<em>" + DESK.plural(s.n, "sale") + "</em>" : "") + '<i style="width:' + Math.round(s.worth / most * 100) + '%"></i></li>').join("") + "</ul>" : "<p>No sale is written yet.</p>") + "</section>" +
-      "<section><h2>Who sold what</h2>" + (people.length ? '<ol class="office-ranks">' + people.slice(0, 10).map(p => "<li><div><b>" + esc(p.name) + "</b><span>" + esc([DESK.plural(p.sales, "sale"), p.leads ? p.won + " of " + DESK.plural(p.leads, "lead") + " won" : "", p.homes ? DESK.plural(p.homes, "listing") : ""].filter(Boolean).join(", ")) + "</span></div><b>" + C.money(p.worth) + "</b></li>").join("") + "</ol>" : "<p>Names show here after the first closed sale.</p>") +
-        '<button type="button" class="office-more" data-tperf-refresh>Read again</button></section></div>' +
-      "<section><h2>Homes people look at most</h2>" + (homes.length ? '<ul class="office-bills">' + homes.slice(0, 5).map(h => "<li><div><b>" + esc(h.title) + "</b><span>Opened " + DESK.plural(h.seen, "time") + ", " + DESK.plural(h.asked, "person asked", "people asked") + '</span></div><button type="button" class="btn btn-ghost" data-office-open="listing|' + esc(h.id) + '">Open</button></li>').join("") + "</ul>" : "<p>No listing was opened on the website yet.</p>") + "</section>" +
-      pmsFold("result-from", "Where your leads come from", leadSourcesHTML()) + "</div>";
+    const d = boardData(), closed = closedTransactions().length, open = brokerageLeads().filter(l => l.status !== "lost" && l.status !== "closed").length;
+    d.people = resultPeople();
+    const paint = boardPaint(), sheet = paint.sheetOf(d, state.boardSheet);
+    return '<div class="office-clients office-results"><p class="office-lead-in" data-result>' + esc(DESK.resultWords({ closed: closed, active: brokerageTransactions().length - closed, leads: open })) + ".</p>" + paint.sheet(d, sheet) +
+      (sheet === "leads" ? pmsFold("result-from", "What each ad brought", leadSourcesHTML()) : "") + "</div>";
   }
   /* ---------- By developer: each developer, or agent when there is none, and what is still open ---------- */
   function devGroups() {
@@ -19084,6 +19862,14 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       render();
     }
   }
+  async function comSharesSend(next) {
+    let res;
+    try { res = await SB.rpc("commission_shares_save", next ? { p_gross: next.grossPct, p_broker: next.brokerShare, p_agent: next.agentShare, p_referral: next.referralShare, p_tax: next.withholdingPct } : { p_gross: null, p_broker: null, p_agent: null, p_referral: null, p_tax: null }); } catch (e) { res = { error: e }; }
+    if (res.error) { toast(isNetworkError(res.error) ? "No connection, so nothing was changed. Please try again." : friendlyErr(String(res.error.message || res.error)), "err"); return; }
+    const key = roleIs("super-admin") ? "office" : currentUser.id;
+    if (next) comShared.shares[key] = next; else delete comShared.shares[key];
+    render({ keepScroll: true }); toast(next ? "Commission settings saved" : "Your sales use the office's shares now");
+  }
   function adminComSave() {
     if (!can("commission.manage")) { toast("You don't have permission to edit commission settings", "err"); return; }
     const s = commissionSettings();
@@ -19091,6 +19877,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const next = { grossPct: $n("com-gross") || 3, brokerShare: $n("com-broker") || 0, agentShare: $n("com-agent") || 0, referralShare: $n("com-referral") || 0, withholdingPct: $n("com-wht") || 0 };
     const problems = COMX() ? COMX().checkShares(next) : [];
     if (problems.length) { toast(problems[0], "err"); return; }
+    if (comOn()) { comSharesSend(next); return; }
     Object.assign(s, next);
     state.commission.settings = s;
     save(); render(); toast("Commission settings saved");
@@ -19136,6 +19923,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         }
         const invr = e.target.closest("[data-inv-refresh]");
         if (invr) { e.preventDefault(); refreshAdminInventory(); return; }
+        if (e.target.closest("[data-com-office]")) { e.preventDefault(); comSharesSend(null); return; }
         const cs = e.target.closest("[data-com-save]");
         if (cs) { adminComSave(); return; }
         const vg = e.target.closest("[data-vg-save]");
@@ -19206,7 +19994,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
    * A broker's or agent's own public page. The draft is edited here and saved with
    * agent_site_save; Publish copies it to the live page (agent_site_publish). The preview is drawn
    * by js/agent_page.js, the same drawing visitors see. Demo mode keeps everything in memory. */
-  let siteData = null, siteDraft = null, siteBusy = "", siteError = "", siteLoading = false;
+  let siteData = null, siteDraft = null, siteBusy = "", siteError = "", siteLoading = false, siteDirty = false, siteAt = 0, siteAsking = false;
   const SITE_DEMO = { slug: null, published_at: null, data: null, draft: {} };
   function sitePhone(p) {
     const d = String(p || "").replace(/\D/g, "");
@@ -19214,6 +20002,11 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     if (/^639\d{9}$/.test(d)) return "+" + d;
     if (/^[1-9]\d{7,14}$/.test(d) && /^\s*\+/.test(String(p))) return "+" + d;
     return "";
+  }
+  /* Until the person touches the boxes, listings and About me show (the database does the same). */
+  function siteSections(j) {
+    const on = ["listings", "about", "video"].filter(x => (Array.isArray(j.sections) ? j.sections : []).indexOf(x) >= 0);
+    return on.length || j.sections_set ? on : ["listings", "about"];
   }
   function siteClean(j) {
     const P = window.SEA_AGENT_PAGE || { TOWNS: [], NEEDS: [], LANGUAGES: [] };
@@ -19226,7 +20019,8 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     return {
       pitch: String(j.pitch || "").trim().slice(0, 160), bio: String(j.bio || "").trim().slice(0, 1500), bio_lang: j.bio_lang === "fil" ? "fil" : "en",
       photo: /^https:\/\//.test(j.photo || "") ? j.photo : "", towns: pick(j.towns, keys(P.TOWNS)), needs: pick(j.needs, keys(P.NEEDS)),
-      languages: pick(j.languages, keys(P.LANGUAGES)), contacts: contacts, sections: pick(j.sections, ["listings", "about", "video"]),
+      languages: pick(j.languages, keys(P.LANGUAGES)), contacts: contacts, sections: siteSections(j), sections_set: !!j.sections_set,
+      cover: /^https:\/\//.test(j.cover || "") ? j.cover : "",
       accent: ["rust", "sea", "forest", "ink"].indexOf(j.accent) >= 0 ? j.accent : "rust", featured: pick(j.featured, (j.featured || []).slice(0, 6)),
       og_image: /^https:\/\//.test(j.og_image || "") ? j.og_image : ""
     };
@@ -19234,16 +20028,17 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   function siteDemoOpen() {
     const me = currentUser || {};
     const broker = roleIs("broker");
-    const nextYear = new Date(Date.now() + 300 * 86400000).toISOString().slice(0, 10);
+    const nextYear = calendarDateKey(new Date(Date.now() + 300 * 86400000));
     const draft = siteClean(SITE_DEMO.draft || {});
     return {
-      slug: SITE_DEMO.slug, published_at: SITE_DEMO.published_at, draft: draft, blockers: [],
+      slug: SITE_DEMO.slug, published_at: SITE_DEMO.published_at, public: !!SITE_DEMO.published_at, draft: draft, blockers: [],
+      licence_until: nextYear, licence_ask: SITE_DEMO.ask || null, account_phone: "", choices: [],
       unpublished_changes: !!SITE_DEMO.published_at && JSON.stringify(SITE_DEMO.data) !== JSON.stringify(draft),
       month: { view: 42, viber: 6, call: 3, whatsapp: 2 }, month_leads: 4,
       preview: Object.assign({}, draft, {
         slug: SITE_DEMO.slug, name: me.name || "Maria Santos", role: broker ? "broker" : "salesperson",
         role_label: broker ? "Real estate broker" : "PRC-accredited real estate salesperson",
-        licence: { no: me.prc || "0012345", valid_until: nextYear, checked_on: new Date().toISOString().slice(0, 10) },
+        licence: { no: me.prc || "0012345", valid_until: nextYear, checked_on: dayToday() },
         broker: broker ? null : { name: "Alfredo B. Reyes", licence_no: "0004321" }, reply: null, listing_count: 0, listings: []
       })
     };
@@ -19255,12 +20050,12 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     agent_verifications: () => SB.from("agent_verifications").select("*")
   };
   const AGENT_DEMO = (() => {
-    const licences = {};
+    const licences = {}, office = SITES.demo();
     const reviews = [
       { id: "demo-rv-1", agent_id: "demo-approved-1", status: "submitted", client_label: "Rhea D.", town: "Lipa City", month: "2026-09", body: "We were buying from Dubai. Ana did the viewing on video and sent the title and tax declaration before we paid anything.", submitted_at: new Date().toISOString() }
     ];
     const ownReviews = [{ id: "demo-rv-2", label: "Jun M.", town: "Batangas City", month: "2026-07", body: "She told us honestly that our asking price was too high, then sold it in seven weeks at a price we were happy with.", reply: null }];
-    return {
+    return Object.assign(office, {
       agent_site_open: () => siteDemoOpen(),
       agent_site_save: a => { SITE_DEMO.draft = siteClean(a.p_draft); return siteDemoOpen(); },
       agent_site_publish: () => {
@@ -19271,6 +20066,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         return siteDemoOpen();
       },
       agent_site_unpublish: () => { SITE_DEMO.published_at = null; return siteDemoOpen(); },
+      agent_licence_ask: a => { SITE_DEMO.ask = Object.assign({ asked_at: new Date().toISOString() }, a.p_fields); return siteDemoOpen(); },
       agent_site_reviews: () => ownReviews,
       review_reply: a => { const r = ownReviews.find(x => x.id === a.p_id); if (r) r.reply = a.p_text; },
       agent_reviews_admin: () => reviews,
@@ -19278,13 +20074,19 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       review_invite: () => "0".repeat(48) + "demo00000000demo",
       agent_verifications: () => Object.values(licences),
       licence_check_save: a => (licences[a.p_agent] = Object.assign({ agent_id: a.p_agent, checked_at: new Date().toISOString() }, a.p_fields))
-    };
+    });
   })();
   async function agentCall(fn, args) {
-    if (currentUser.demo) return AGENT_DEMO[fn](args || {});
+    if (currentUser.demo) return (AGENT_DEMO[fn] || flowDemo()[fn])(args || {});
     const r = await (AGENT_READS[fn] ? AGENT_READS[fn]() : SB.rpc(fn, args || {}));
     if (r.error) throw r.error;
     return r.data;
+  }
+  /* The demo's own answers, made again for each role it signs in as. */
+  let flowPretend = null;
+  function flowDemo() {
+    if (!flowPretend || flowPretend.of !== userRole() || flowPretend.seed !== FLOW.seed) flowPretend = { of: userRole(), seed: FLOW.seed, says: FLOW.demo({ me: flowMe, leads: leadScope, listings: () => state.listings || [] }) };
+    return flowPretend.says;
   }
   let siteReviews = null;
   async function loadSiteReviews() {
@@ -19296,23 +20098,46 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     if (siteLoading) return;
     siteLoading = true; siteError = "";
     try {
-      siteData = await agentCall("agent_site_open");
-      siteDraft = JSON.parse(JSON.stringify(siteData.draft || {}));
+      const got = await agentCall("agent_site_open");
+      if (siteDirty) { siteLoading = false; return; } // they started typing while it loaded
+      siteTake(got);
       await loadSiteReviews();
+      // Their name was corrected: the picture Facebook shows still has the old one.
+      if (siteData.card_stale && siteData.public && !currentUser.demo) siteCardAgain(currentUser.id).then(() => { siteData.card_stale = false; });
     } catch (e) {
       const msg = String((e && e.message) || e || "");
-      siteError = /agent_site_open|schema cache|does not exist/i.test(msg) ? notReady("My page", "migration 0015") : friendlyErr(msg);
+      if (!siteData) siteError = /agent_site_open|schema cache|does not exist/i.test(msg) ? notReady("My page", "migration 0015") : friendlyErr(msg);
     }
+    siteAt = Date.now();
     siteLoading = false;
     if (state.view === "website") render();
   }
+  function siteTake(got) {
+    siteData = got; siteDirty = false;
+    siteDraft = JSON.parse(JSON.stringify(siteData.draft || {}));
+    // The number on their account is offered once, for a page that was never public. Nobody sees it before they publish.
+    if (siteData.account_phone && !siteData.published_at && !Object.keys(siteDraft.contacts || {}).length) { siteDraft.contacts = { call: siteData.account_phone }; siteDraft.offered = true; }
+  }
+  /* Can a visitor open the page now? It can be published and still hidden: a licence that ran out, a broker who has not said yes. */
+  function sitePublic() { return !!(siteData && siteData.published_at) && (siteData.public != null ? siteData.public : !(siteData.blockers || []).length); }
   function siteReadiness(d) {
-    const c = d.contacts || {};
-    return [
+    const c = d.contacts || {}, on = siteSections(d), homes = ((siteData && siteData.choices) || []).length, list = [
       ["Photo", !!d.photo], ["Pitch", !!d.pitch], ["About you", String(d.bio || "").length >= 80],
       ["Towns you cover", (d.towns || []).length > 0], ["At least two contact buttons", Object.keys(c).length >= 2]
     ];
+    // Only when something they made does not show.
+    if (on.indexOf("about") < 0 && String(d.bio || "").trim()) list.push(["Show About me", false]);
+    if (on.indexOf("listings") < 0 && homes) list.push(["Show my listings", false]);
+    return list;
   }
+  /* Each line of "Ready for visitors" goes to the box it is about. */
+  const SITE_READY_AT = { "Photo": "#site-photo-file", "Pitch": "#site-pitch", "About you": "#site-bio", "Towns you cover": '[data-site-fold="towns"]', "At least two contact buttons": "#site-c-call", "Show About me": '[data-site-section="about"]', "Show my listings": '[data-site-section="listings"]' };
+  function siteReadyItems(ready) {
+    return ready.map(r => '<li class="' + (r[1] ? "is-done" : "") + '"><button type="button" data-site-go="' + esc(r[0]) + '">' + icon(r[1] ? "check" : "circle", 14) + " <span>" + esc(r[0]) + "</span>" + (r[1] ? "" : "<em>Add it</em>") + "</button></li>").join("");
+  }
+  function siteDay(iso) { const d = /^\d{4}-\d{2}-\d{2}/.test(String(iso || "")) ? pmsDateObj(String(iso).slice(0, 10)) : null; return d && !isNaN(d) ? d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : String(iso || ""); }
+  function siteMonth(ym) { const m = /^(\d{4})-(\d{2})$/.exec(String(ym || "")); return m ? new Date(+m[1], +m[2] - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" }) : String(ym || ""); }
+  function sitePicked(list, chosen) { const names = list.filter(x => (chosen || []).indexOf(x[0]) >= 0).map(x => x[1]); return names.length ? names.slice(0, 3).join(", ") + (names.length > 3 ? " and " + (names.length - 3) + " more" : "") : "None picked yet"; }
   function sitePreviewData() {
     const d = siteClean(siteDraft || {});
     return Object.assign({}, (siteData && siteData.preview) || {}, d);
@@ -19327,6 +20152,23 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     intro: ["Your own page on SEA ESTATES. Visitors can message you, call or chat, and see your licence and listings.", "Ang sarili mong page sa SEA ESTATES. Puwede kang i-message, tawagan o i-chat ng mga bisita, at makikita nila ang lisensya at mga listing mo."],
     liveChanged: ["Live, with changes not published yet", "Live, may mga pagbabagong hindi pa naka-publish"],
     notPublished: ["Not published", "Hindi pa naka-publish"],
+    hidden: ["Hidden from visitors", "Hindi nakikita ng mga bisita"],
+    hiddenNow: ["Visitors cannot see your page right now.", "Hindi nakikita ng mga bisita ang page mo ngayon."],
+    ask: ["Ask for a licence check", "Magpa-check ng lisensya"],
+    askAgain: ["Change what I typed", "Baguhin ang inilagay ko"],
+    askHint: ["Type what is on your PRC card. Our office compares it with the PRC record, then your page can go public.", "Ilagay ang nasa PRC card mo. Ikukumpara ito ng opisina sa tala ng PRC, saka puwedeng ilabas ang page mo."],
+    askNo: ["Licence or accreditation number", "Numero ng lisensya o akreditasyon"],
+    askName: ["Your name, exactly as the PRC has it", "Pangalan mo, eksakto gaya ng nasa PRC"],
+    askUntil: ["Good until", "Valid hanggang"],
+    askSend: ["Send to the office", "Ipadala sa opisina"],
+    asked: ["You asked on ", "Humingi ka noong "],
+    askedNote: [". Our office looks it up on the PRC website and tells you here.", ". Titingnan ito ng opisina sa website ng PRC at sasabihan ka dito."],
+    renew: ["Your licence ends on ", "Matatapos ang lisensya mo sa "],
+    renewNote: [". Send us the renewal so your page stays up.", ". Ipadala sa amin ang renewal para manatili ang page mo."],
+    best: ["Your best listings", "Mga pinakamagandang listing mo"],
+    bestHint: ["Pick up to six. They come first on your page.", "Pumili ng hanggang anim. Mauuna sila sa page mo."],
+    bestNone: ["No listing of yours is on the website yet. Add one under Properties, or ask your broker to put one of the team's on your page.", "Wala ka pang listing sa website. Magdagdag sa Properties, o hilingin sa broker mo na ilagay ang isa sa listing ng team sa page mo."],
+    fullSize: ["See it full size", "Tingnan nang buo"],
     viewPage: ["View my page", "Tingnan ang aking page"],
     saving: ["Saving…", "Sine-save…"],
     saveDraft: ["Save draft", "I-save ang draft"],
@@ -19363,17 +20205,17 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     Object.keys(WEBSITE_TEXT).forEach(k => { t[k] = WEBSITE_TEXT[k][i]; });
     return t;
   }
-  function siteStatusText(T) { return siteData.published_at ? (siteData.unpublished_changes ? T.liveChanged : "Live") : T.notPublished; }
+  function siteStatusText(T) { return !siteData.published_at ? T.notPublished : !sitePublic() ? T.hidden : siteData.unpublished_changes || siteDirty ? T.liveChanged : "Live"; }
 
   /* My website, one card at a time. */
   function siteHead(T) {
-    const live = !!siteData.published_at, blockers = siteData.blockers || [];
+    const live = !!siteData.published_at, seen = sitePublic(), blockers = siteData.blockers || [];
     return '<div class="hero"><div><h1>' + T.title + "</h1><p>" + T.intro + "</p></div>" +
-      '<div class="actions"><span class="site-status' + (live ? " is-live" : "") + '" data-site-status>' + esc(siteStatusText(T)) + "</span>" +
-      (live && siteData.slug ? '<a class="btn btn-ghost" href="#/agents/' + esc(siteData.slug) + '">' + T.viewPage + "</a>" : "") +
+      '<div class="actions"><span class="site-status' + (seen ? " is-live" : live ? " is-hidden" : "") + '" data-site-status>' + esc(siteStatusText(T)) + "</span>" +
+      (seen && siteData.slug ? '<a class="btn btn-ghost" href="#/agents/' + esc(siteData.slug) + '">' + T.viewPage + "</a>" : "") +
       '<button class="btn btn-ghost" data-site-save' + (siteBusy ? " disabled" : "") + ">" + (siteBusy === "save" ? T.saving : T.saveDraft) + "</button>" +
       '<button class="btn btn-primary" data-site-publish' + (siteBusy || blockers.length ? " disabled" : "") + ">" + (siteBusy === "publish" ? T.publishing : live ? T.publishChanges : T.publishPage) + "</button></div></div>" +
-      (blockers.length ? '<div class="notice-banner mt-16 site-blockers" role="status">' + icon("shield", 14) + " <div><b>" + T.blocked + "</b><ul>" + blockers.map(b => "<li>" + esc(b) + "</li>").join("") + "</ul></div></div>" : "");
+      (blockers.length ? '<div class="notice-banner mt-16 site-blockers" role="status">' + icon("shield", 14) + " <div><b>" + (live ? T.hiddenNow : T.blocked) + "</b><ul>" + blockers.map(b => "<li>" + esc(b) + "</li>").join("") + "</ul></div></div>" : "");
   }
   function siteAddressCard(T) {
     const P = window.SEA_AGENT_PAGE;
@@ -19387,29 +20229,65 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   function siteNameCard(T, pv) {
     const lic = pv.licence;
     return '<div class="card card-pad"><h3>' + T.nameLicence + '</h3><p>' + esc(pv.name || "") + " · " + esc(pv.role_label || "") + "</p>" +
-      (lic ? '<p class="dim tiny">Licence no. ' + esc(lic.no) + ", valid until " + esc(lic.valid_until) + ". Checked by our office on " + esc(lic.checked_on) + ".</p>" : '<p class="dim tiny">Our office has not recorded your licence check yet.</p>') +
-      '<p class="dim tiny">Your name and licence come from the licence check our office records. Ask a Super Admin to change them.</p></div>';
+      (lic ? '<p class="dim tiny">Licence no. ' + esc(lic.no) + ", valid until " + esc(siteDay(lic.valid_until)) + ". Checked by our office on " + esc(siteDay(lic.checked_on)) + ".</p>" : '<p class="dim tiny">Our office has not recorded your licence check yet.</p>') +
+      '<p class="dim tiny">Your name and licence come from the licence check our office records. Ask a Super Admin to change them.</p>' + siteAskHTML(T, pv) + "</div>";
+  }
+  /* Asking the office for a licence check: a new one, a renewal, or a correction. */
+  function siteAskHTML(T, pv) {
+    const lic = pv.licence, q = siteData.licence_ask, days = siteData.licence_until ? Math.round((new Date(siteData.licence_until + "T00:00:00") - new Date(dayToday() + "T00:00:00")) / 86400000) : null;
+    const near = days != null && days >= 0 && days <= 30, due = !lic || days == null || days <= 30, say = (q && !siteAsking) ? '<p class="site-asked" data-site-asked>' + icon("check", 16) + " <span>" + esc(T.asked + siteDay(q.asked_at) + T.askedNote) + "</span></p>" : near && !siteAsking ? '<p class="site-asked">' + icon("alert", 16) + " <span>" + esc(T.renew + siteDay(siteData.licence_until) + T.renewNote) + "</span></p>" : "";
+    if (!siteAsking) return say + '<div class="office-buttons"><button type="button" class="btn ' + (due && !q ? "btn-primary" : "btn-ghost") + '" data-site-ask>' + icon("shield", 15) + " " + (q ? T.askAgain : T.ask) + "</button></div>";
+    const v = q || { licence_no: (lic && lic.no) || currentUser.prc || "", prc_name: pv.name || currentUser.name || "", valid_until: "" };
+    return '<div class="site-ask"><p>' + esc(T.askHint) + '</p><div class="field"><label for="site-ask-no">' + esc(T.askNo) + '</label><input class="input" id="site-ask-no" maxlength="40" autocomplete="off" value="' + esc(v.licence_no || "") + '"></div>' +
+      '<div class="field"><label for="site-ask-name">' + esc(T.askName) + '</label><input class="input" id="site-ask-name" maxlength="120" value="' + esc(v.prc_name || "") + '"></div>' +
+      '<div class="field"><label for="site-ask-until">' + esc(T.askUntil) + '</label><input class="input" id="site-ask-until" type="date" value="' + esc(String(v.valid_until || "").slice(0, 10)) + '"></div>' +
+      '<div class="office-buttons"><button type="button" class="btn btn-primary" data-site-ask-send>' + esc(T.askSend) + '</button><button type="button" class="btn btn-ghost" data-site-ask-stop>' + (lang === "fil" ? "Huwag na" : "Cancel") + "</button></div></div>";
+  }
+  async function siteAskSend(btn) {
+    const no = $("#site-ask-no").value.trim(), name = $("#site-ask-name").value.trim(), until = $("#site-ask-until").value;
+    if (no.length < 3) { fieldInErr("site-ask-no", "Type the number on your PRC card"); return; }
+    if (name.length < 3) { fieldInErr("site-ask-name", "Type your name as the PRC has it"); return; }
+    if (!until) { fieldInErr("site-ask-until", "Choose the date on your PRC card"); return; }
+    btn.disabled = true;
+    try {
+      const got = await agentCall("agent_licence_ask", { p_fields: { licence_no: no, prc_name: name, valid_until: until } });
+      siteData.licence_ask = (got && got.licence_ask) || { asked_at: new Date().toISOString(), licence_no: no, prc_name: name, valid_until: until };
+      siteAsking = false; toast("Sent. Our office checks it and tells you here."); render({ keepScroll: true });
+    } catch (e) {
+      const msg = String((e && e.message) || e || "");
+      btn.disabled = false; toast(/agent_licence_ask|schema cache|does not exist/i.test(msg) ? notReady("Asking here", "migration 0032") : "Not sent: " + esc(friendlyErr(msg)), "err");
+    }
   }
   function siteAboutCard(T, d, pv) {
     return '<div class="card card-pad"><h3>' + T.about + "</h3>" +
-      '<div class="field"><label for="site-photo-file">Photo</label><div class="site-photo-row">' + (d.photo ? '<img src="' + esc(d.photo) + '" alt="Your current photo" class="site-photo">' : '<span class="site-photo site-photo-empty" aria-hidden="true">' + esc(String(pv.name || "?").charAt(0)) + "</span>") +
-      '<input id="site-photo-file" type="file" accept="image/*" data-site-photo><span class="dim tiny" data-site-photo-status></span></div></div>' +
+      '<div class="field"><label for="site-photo-file">Photo of your face</label><div class="site-photo-row">' + (d.photo ? '<img src="' + esc(d.photo) + '" alt="Your current photo" class="site-photo">' : '<span class="site-photo site-photo-empty" aria-hidden="true">' + esc(String(pv.name || "?").charAt(0)) + "</span>") +
+      '<label class="btn btn-ghost site-photo-pick">' + icon("camera", 16) + " " + (d.photo ? "Change the photo" : "Choose a photo") + '<input id="site-photo-file" type="file" accept="image/*" data-site-photo="photo" class="visually-hidden"></label><span class="dim tiny" data-site-photo-status="photo"></span></div></div>' +
+      '<div class="field"><label for="site-cover-file">Wide photo, the first thing visitors see</label><div class="site-photo-row">' + (d.cover ? '<img src="' + esc(d.cover) + '" alt="Your current wide photo" class="site-photo site-cover">' : '<span class="site-photo site-cover site-photo-empty" aria-hidden="true">' + icon("camera", 20) + "</span>") +
+      '<label class="btn btn-ghost site-photo-pick">' + icon("camera", 16) + " " + (d.cover ? "Change the wide photo" : "Choose a wide photo") + '<input id="site-cover-file" type="file" accept="image/*" data-site-photo="cover" class="visually-hidden"></label>' + (d.cover ? '<button type="button" class="btn btn-ghost" data-site-cover-off>Take it out</button>' : "") + '<span class="dim tiny" data-site-photo-status="cover"></span></div>' +
+      '<span class="field-hint">You outside in daylight, standing on the right side, with space on the left for your name. Hold the phone sideways. Without one, your page opens with the land of your town.</span></div>' +
       '<div class="field"><label for="site-pitch">Pitch, one sentence</label><input class="input" id="site-pitch" data-site-field="pitch" maxlength="160" value="' + esc(d.pitch || "") + '" placeholder="I help families find lots and homes in Lipa, with the title checked first."><span class="field-hint"><span data-site-count="pitch">' + String(d.pitch || "").length + "</span> of 160 characters</span></div>" +
       '<div class="field"><label for="site-bio">About me</label><textarea class="input" id="site-bio" data-site-field="bio" rows="5" maxlength="1500">' + esc(d.bio || "") + '</textarea><span class="field-hint"><span data-site-count="bio">' + String(d.bio || "").length + "</span> of 1,500 characters</span></div>" +
       '<label class="site-check"><input type="checkbox" data-site-fil' + (d.bio_lang === "fil" ? " checked" : "") + "> My About me is in Filipino or Taglish</label></div>";
   }
   function siteWhereCard(T, d) {
     const P = window.SEA_AGENT_PAGE;
-    return '<div class="card card-pad"><h3>' + T.where + "</h3>" + siteChecks("Towns you cover", P.TOWNS, d.towns) + siteChecks("What you help with", P.NEEDS, d.needs) + siteChecks("Languages you speak", P.LANGUAGES, d.languages) + "</div>";
+    return '<div class="card card-pad"><h3>' + T.where + "</h3>" + '<details class="site-fold" data-site-fold="towns"><summary><span><b>Towns you cover</b><span data-site-picked>' + esc(sitePicked(P.TOWNS, d.towns)) + "</span></span><em data-site-choose>" + ((d.towns || []).length ? "Change" : "Choose") + "</em></summary>" + siteChecks("Towns you cover", P.TOWNS, d.towns) + "</details>" + siteChecks("What you help with", P.NEEDS, d.needs) + siteChecks("Languages you speak", P.LANGUAGES, d.languages) + "</div>";
   }
   function siteContactsCard(T, d) {
     const P = window.SEA_AGENT_PAGE, c = d.contacts || {};
     return '<div class="card card-pad"><h3>' + T.contacts + '</h3><p class="dim tiny">' + T.contactsHint + '</p><div class="grid-2">' +
       [["call", "Mobile for calls", "tel"], ["viber", "Viber number", "tel"], ["whatsapp", "WhatsApp number", "tel"], ["messenger", "Messenger username (m.me/…)", "text"]].map(x =>
-        '<div class="field"><label for="site-c-' + x[0] + '">' + esc(x[1]) + '</label><input class="input" id="site-c-' + x[0] + '" type="' + x[2] + '"' + (x[2] === "tel" ? ' inputmode="tel"' : "") + ' data-site-contact="' + x[0] + '" value="' + esc(x[0] === "messenger" ? (c.messenger || "") : (c[x[0]] ? P.phoneText(c[x[0]]) : "")) + '" placeholder="' + (x[2] === "tel" ? "For example 0917 123 4567" : "For example maria.santos") + '"><span class="field-hint" data-site-contact-hint="' + x[0] + '"></span></div>').join("") + "</div></div>";
+        '<div class="field"><label for="site-c-' + x[0] + '">' + esc(x[1]) + '</label><input class="input" id="site-c-' + x[0] + '" type="' + x[2] + '"' + (x[2] === "tel" ? ' inputmode="tel"' : "") + ' data-site-contact="' + x[0] + '" value="' + esc(x[0] === "messenger" ? (c.messenger || "") : (c[x[0]] ? P.phoneText(c[x[0]]) : "")) + '" placeholder="' + (x[2] === "tel" ? "For example 0917 123 4567" : "For example maria.santos") + '"><span class="field-hint" data-site-contact-hint="' + x[0] + '">' + (x[0] === "call" && d.offered ? "From your account. Visitors see it only after you publish. Empty the box to keep it to yourself." : "") + "</span></div>").join("") + "</div></div>";
+  }
+  /* Up to six listings that come first. The choices are what is on the website now: their own, and what their broker put on their page. */
+  function siteBestCard(T, d) {
+    const all = siteData.choices || [], on = (d.featured || []).filter(id => all.some(c => c.id === id)), full = on.length >= 6;
+    if (siteData.choices == null) return "";
+    return '<div class="card card-pad" id="site-best"><h3>' + T.best + '</h3><p class="dim tiny">' + (all.length ? T.bestHint + ' <span data-site-best-count>' + on.length + " of 6</span>" : T.bestNone) + "</p>" + (all.length ? '<div class="site-best">' + all.map(c =>
+      '<label class="site-best-one"><input type="checkbox" data-site-best value="' + esc(c.id) + '"' + (on.indexOf(c.id) >= 0 ? " checked" : full ? " disabled" : "") + '><span class="site-best-pic">' + icon("home", 20) + (/^https:\/\//.test(c.image || "") ? '<img src="' + esc(c.image) + '" alt="" loading="lazy" onerror="this.remove()">' : "") + "</span><span><b>" + esc(c.title || "No title yet") + "</b><span>" + esc([c.price, c.city, c.shared ? "from your team" : ""].filter(Boolean).join(", ")) + "</span></span></label>").join("") + "</div>" : "") + "</div>";
   }
   function siteShowsCard(T, d) {
-    const P = window.SEA_AGENT_PAGE, sections = d.sections || [];
+    const P = window.SEA_AGENT_PAGE, sections = siteSections(d);
     return '<div class="card card-pad"><h3>' + T.shows + "</h3>" +
       [["listings", "My listings"], ["about", "About me"], ["video", "I offer video viewings for buyers abroad"]].map(x =>
         '<label class="site-check"><input type="checkbox" data-site-section="' + x[0] + '"' + (sections.indexOf(x[0]) >= 0 ? " checked" : "") + "> " + esc(x[1]) + "</label>").join("") +
@@ -19420,9 +20298,16 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   function siteReviewsCard(T) {
     if (!siteReviews || !siteReviews.length) return "";
     return '<div class="card card-pad site-reviews"><h3>' + T.reviews + '</h3><p class="dim tiny">Reviews our office published on your page. You can reply once to each; your reply shows under the review and cannot be changed.</p>' +
-      siteReviews.map(r => '<div class="review-row"><p class="review-body">“' + esc(r.body || "") + '”</p><p class="dim tiny">' + esc(r.label || "Client") + (r.town ? ", " + esc(r.town) : "") + (r.month ? ", " + esc(r.month) : "") + "</p>" +
+      siteReviews.map(r => '<div class="review-row"><p class="review-body">“' + esc(r.body || "") + '”</p><p class="dim tiny">' + esc(r.label || "Client") + (r.town ? ", " + esc(r.town) : "") + (r.month ? ", " + esc(siteMonth(r.month)) : "") + "</p>" +
         (r.reply ? '<p class="tiny"><b>Your reply:</b> ' + esc(r.reply) + "</p>"
           : '<div class="field"><label for="site-reply-' + esc(r.id) + '">Your reply</label><textarea class="input" id="site-reply-' + esc(r.id) + '" rows="2" maxlength="600"></textarea></div><button class="btn btn-ghost btn-sm" data-site-reply="' + esc(r.id) + '">Post reply</button>') + "</div>").join("") + "</div>";
+  }
+  /* Save and publish again where the form ends, so nobody scrolls back up a long page to keep their work. */
+  function siteEndCard(T) {
+    const live = !!siteData.published_at, blocked = (siteData.blockers || []).length > 0;
+    return '<div class="card card-pad site-end"><h3>Done here?</h3><p class="dim">' + (blocked ? "You can save now. Publishing opens when the points at the top are cleared." : live ? "Visitors see your changes after you publish them." : "Save to keep your work. Publish when you want visitors to see the page.") + '</p><div class="site-end-row">' +
+      '<button class="btn btn-ghost" data-site-save' + (siteBusy ? " disabled" : "") + ">" + (siteBusy === "save" ? T.saving : T.saveDraft) + "</button>" +
+      '<button class="btn btn-ghost" data-site-publish' + (siteBusy || blocked ? " disabled" : "") + ">" + (siteBusy === "publish" ? T.publishing : live ? T.publishChanges : T.publishPage) + "</button></div></div>";
   }
   function siteTakeDownCard(T) {
     if (!siteData.published_at) return "";
@@ -19430,7 +20315,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   }
   function siteReadyCard(T, d) {
     const ready = siteReadiness(siteClean(d)), done = ready.filter(r => r[1]).length;
-    return '<div class="card card-pad"><h3>' + T.ready + '</h3><p class="dim tiny" data-site-ready-count>' + done + " of " + ready.length + " done</p><ul class=\"site-ready\" data-site-ready>" + ready.map(r => '<li class="' + (r[1] ? "is-done" : "") + '">' + icon(r[1] ? "check" : "circle", 14) + " " + esc(r[0]) + "</li>").join("") + "</ul></div>";
+    return '<div class="card card-pad site-ready-card"><h3>' + T.ready + '</h3><p class="dim tiny" data-site-ready-count>' + done + " of " + ready.length + " done</p><ul class=\"site-ready\" data-site-ready>" + siteReadyItems(ready) + "</ul></div>";
   }
   function siteMonthCard(T, pv) {
     const month = siteData.month || {};
@@ -19441,28 +20326,35 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   }
   function sitePreviewCard(T, pv) {
     const P = window.SEA_AGENT_PAGE;
-    return '<div class="card card-pad"><h3>' + T.preview + '</h3><p class="dim tiny">' + T.previewHint + '</p><div class="site-preview" inert data-site-preview><div class="ag-preview">' + (P ? P.html(pv, { preview: true }) : "") + "</div></div></div>";
+    return '<div class="card card-pad"><h3>' + T.preview + '</h3><p class="dim tiny">' + T.previewHint + '</p><button type="button" class="btn btn-ghost" data-site-full>' + icon("eye", 15) + " " + T.fullSize + '</button><div class="site-preview" inert data-site-preview><div class="ag-preview">' + (P ? P.html(pv, { preview: true }) : "") + "</div></div></div>";
   }
   function renderWebsite() {
     if (!roleIs("broker") && !roleIs("agent")) return '<div class="card card-pad empty"><h3>My website is for brokers and agents</h3><p class="dim">Each approved broker and agent gets a public page here.</p></div>';
     if (!siteData && !siteError) { setTimeout(loadSite, 0); return '<div class="card card-pad empty">Loading your page…</div>'; }
     if (siteError) return '<div class="card card-pad empty"><h3>Could not open My website</h3><p class="dim">' + esc(siteError) + '</p><button class="btn btn-primary mt-8" data-site-retry>' + icon("refresh", 14) + " Try again</button></div>";
+    // Coming back after a while: a check, a review or a broker's yes may have arrived.
+    if (!siteDirty && !siteBusy && !siteLoading && !siteAsking && Date.now() - siteAt > 60000) setTimeout(loadSite, 0);
     const T = websiteText(), d = siteDraft || {}, pv = sitePreviewData();
     return '<section class="site-editor"' + (lang === "fil" ? ' lang="fil"' : "") + ">" + siteHead(T) +
       '<div class="site-grid"><div class="site-form">' +
-      siteAddressCard(T) + siteNameCard(T, pv) + siteAboutCard(T, d, pv) + siteWhereCard(T, d) + siteContactsCard(T, d) + siteShowsCard(T, d) + siteReviewsCard(T) + siteTakeDownCard(T) +
+      siteAddressCard(T) + siteNameCard(T, pv) + siteAboutCard(T, d, pv) + siteWhereCard(T, d) + siteContactsCard(T, d) + siteBestCard(T, d) + siteShowsCard(T, d) + siteReviewsCard(T) + siteEndCard(T) + siteTakeDownCard(T) +
       '</div><aside class="site-aside">' + siteReadyCard(T, d) + siteMonthCard(T, pv) + sitePreviewCard(T, pv) + "</aside></div></section>";
   }
   function siteRefreshSide() {
+    siteDirty = true;
     const pv = document.querySelector("[data-site-preview] .ag-preview");
     if (pv && window.SEA_AGENT_PAGE) pv.innerHTML = window.SEA_AGENT_PAGE.html(sitePreviewData(), { preview: true });
     const ready = siteReadiness(siteClean(siteDraft || {}));
     const list = document.querySelector("[data-site-ready]");
-    if (list) list.innerHTML = ready.map(r => '<li class="' + (r[1] ? "is-done" : "") + '">' + icon(r[1] ? "check" : "circle", 14) + " " + esc(r[0]) + "</li>").join("");
+    if (list) list.innerHTML = siteReadyItems(ready);
+    const picked = document.querySelector("[data-site-picked]");
+    if (picked && window.SEA_AGENT_PAGE) picked.textContent = sitePicked(window.SEA_AGENT_PAGE.TOWNS, (siteDraft || {}).towns);
+    const choose = document.querySelector("[data-site-choose]");
+    if (choose) choose.textContent = ((siteDraft || {}).towns || []).length ? "Change" : "Choose";
     const count = document.querySelector("[data-site-ready-count]");
     if (count) count.textContent = ready.filter(r => r[1]).length + " of " + ready.length + " done";
     const st = document.querySelector("[data-site-status]");
-    if (st && siteData && siteData.published_at) st.textContent = websiteText().liveChanged;
+    if (st && siteData) st.textContent = siteStatusText(websiteText());
   }
   async function siteSave(publish) {
     siteBusy = publish ? "publish" : "save"; render({ keepScroll: true });
@@ -19472,9 +20364,9 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       try { siteDraft = Object.assign({}, siteDraft, { og_image: await siteCardUpload(sitePreviewData()) }); } catch (e) { /* keep publishing */ }
     }
     try {
-      siteData = await agentCall("agent_site_save", { p_draft: siteClean(siteDraft || {}) });
-      if (publish) siteData = await agentCall("agent_site_publish");
-      siteDraft = JSON.parse(JSON.stringify(siteData.draft || {}));
+      let got = await agentCall("agent_site_save", { p_draft: siteClean(siteDraft || {}) });
+      if (publish) got = await agentCall("agent_site_publish");
+      siteTake(got); siteAt = Date.now();
       toast(publish ? "Published. Your page is live." : "Draft saved");
     } catch (e) {
       toast((publish ? "Could not publish: " : "Could not save: ") + esc(friendlyErr(String((e && e.message) || e))), "err");
@@ -19512,21 +20404,47 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         draft()[key] = Array.from(root.querySelectorAll('[data-site-list="' + name + '"]:checked')).map(x => x.value);
       } else if (t.hasAttribute("data-site-section")) {
         draft().sections = Array.from(root.querySelectorAll("[data-site-section]:checked")).map(x => x.getAttribute("data-site-section"));
+        draft().sections_set = true;
+      } else if (t.hasAttribute("data-site-best")) {
+        const on = (draft().featured || []).filter(x => x !== t.value);
+        if (t.checked) on.push(t.value);
+        draft().featured = on.slice(0, 6);
+        root.querySelectorAll("[data-site-best]").forEach(x => { x.disabled = !x.checked && on.length >= 6; });
+        const n = root.querySelector("[data-site-best-count]"); if (n) n.textContent = on.length + " of 6";
       } else if (t.hasAttribute("data-site-accent")) {
         draft().accent = t.value;
       } else if (t.hasAttribute("data-site-fil")) {
         draft().bio_lang = t.checked ? "fil" : "en";
       } else if (t.hasAttribute("data-site-photo")) {
-        sitePhoto(t.files && t.files[0]); return;
+        sitePhoto(t.files && t.files[0], t.getAttribute("data-site-photo")); return;
       } else return;
       siteRefreshSide();
     });
     root.addEventListener("click", e => {
+      const go = e.target.closest("[data-site-go]");
+      if (go) {
+        const at = root.querySelector(SITE_READY_AT[go.getAttribute("data-site-go")] || "x-none");
+        if (at) {
+          if (at.tagName === "DETAILS") at.open = true;
+          (at.closest(".card") || at).scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+          const box = at.tagName === "DETAILS" ? at.querySelector("summary") : at;
+          setTimeout(() => { try { box.focus({ preventScroll: true }); } catch (err) { /* older browsers */ } }, 350);
+        }
+        return;
+      }
+      if (e.target.closest("[data-site-ask-send]")) { siteAskSend(e.target.closest("[data-site-ask-send]")); return; }
+      if (e.target.closest("[data-site-ask], [data-site-ask-stop]")) {
+        siteAsking = !!e.target.closest("[data-site-ask]"); render({ keepScroll: true });
+        const box = siteAsking && $("#site-ask-no"); if (box) { box.closest(".card").scrollIntoView({ block: "nearest" }); box.focus({ preventScroll: true }); }
+        return;
+      }
+      if (e.target.closest("[data-site-cover-off]")) { siteDraft.cover = ""; siteDirty = true; render({ keepScroll: true }); return; }
+      if (e.target.closest("[data-site-full]")) { siteFull(); return; }
       if (e.target.closest("[data-site-save]")) siteSave(false);
       else if (e.target.closest("[data-site-publish]")) siteSave(true);
       else if (e.target.closest("[data-site-unpublish]")) {
         siteBusy = "save";
-        agentCall("agent_site_unpublish").then(r => { siteData = r; toast("Your page is down. Publish again any time."); })
+        agentCall("agent_site_unpublish").then(r => { const keep = siteDirty ? siteDraft : null; siteTake(r); if (keep) { siteDraft = keep; siteDirty = true; } toast("Your page is down. Publish again any time."); })
           .catch(err => toast("Could not take the page down: " + esc(friendlyErr(String((err && err.message) || err))), "err"))
           .then(() => { siteBusy = ""; render({ keepScroll: true }); });
       } else if (e.target.closest("[data-site-reply]")) {
@@ -19567,24 +20485,80 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     return data && data.publicUrl ? data.publicUrl : "";
   }
 
-  async function sitePhoto(file) {
-    const status = document.querySelector("[data-site-photo-status]");
+  /* The share picture of a page that is already public, drawn again after its name was corrected. Best effort. */
+  async function siteCardAgain(id) {
+    try {
+      const url = await siteCardUpload(await agentCall("agent_site_page", { p_agent: id }));
+      if (url) await agentCall("agent_site_card", { p_agent: id, p_url: url });
+    } catch (e) { /* the next time their page is published */ }
+  }
+  /* The draft as a visitor would see it, over the whole screen. Nothing in it can be sent. */
+  function siteFull() {
+    const P = window.SEA_AGENT_PAGE; if (!P) return;
+    const ov = document.createElement("div"), was = document.activeElement, T = websiteText();
+    ov.className = "site-full"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", T.preview);
+    ov.innerHTML = '<div class="site-full-bar"><b>' + esc(T.preview) + "</b><span>" + esc(T.previewHint) + '</span><button type="button" class="btn btn-ghost" data-site-full-x>' + icon("x", 15) + " Close</button></div><div class=\"site-full-page\"><div inert>" + P.html(sitePreviewData(), { preview: true }) + "</div></div>";
+    document.body.appendChild(ov);
+    const done = () => { document.removeEventListener("keydown", key, true); ov.remove(); if (was && was.focus) was.focus({ preventScroll: true }); }, key = e => { if (e.key === "Escape") { e.stopPropagation(); done(); } };
+    document.addEventListener("keydown", key, true);
+    ov.querySelector("[data-site-full-x]").addEventListener("click", done);
+    ov.querySelector("[data-site-full-x]").focus();
+  }
+
+  async function sitePhoto(file, kind) {
+    const wide = kind === "cover", status = document.querySelector('[data-site-photo-status="' + (wide ? "cover" : "photo") + '"]');
     if (!file) return;
     if (currentUser.demo) { if (status) status.textContent = "Photos upload when you are signed in for real."; return; }
     try {
       if (status) status.textContent = "Uploading…";
-      const optimized = await lsOptimizeImage(file);
+      const optimized = await lsOptimizeImage(file, wide ? 2400 : 1280);
       if (optimized.blob.size > 2 * 1024 * 1024) throw new Error("The photo is larger than 2 MB after resizing.");
-      const path = currentUser.id + "/agent-photo-" + (crypto.randomUUID ? crypto.randomUUID() : Date.now()) + "." + optimized.ext;
+      const path = currentUser.id + (wide ? "/agent-cover-" : "/agent-photo-") + (crypto.randomUUID ? crypto.randomUUID() : Date.now()) + "." + optimized.ext;
       const { error } = await storageUpload("listing-photos", path, optimized.blob, { contentType: optimized.contentType, upsert: false, cacheControl: "31536000" });
       if (error) throw error;
       const { data } = SB.storage.from("listing-photos").getPublicUrl(path);
-      siteDraft = Object.assign({}, siteDraft, { photo: data && data.publicUrl ? data.publicUrl : "" });
-      if (status) status.textContent = "Photo added. Save or publish to keep it.";
+      siteDraft = Object.assign({}, siteDraft, { [wide ? "cover" : "photo"]: data && data.publicUrl ? data.publicUrl : "" });
+      siteDirty = true;
       render({ keepScroll: true });
+      toast("Photo added. Save or publish to keep it.");
     } catch (e) {
       if (status) status.textContent = "Could not upload: " + friendlyErr(String((e && e.message) || e));
     }
+  }
+
+  /* Alerts the office sends its people by itself (migration 0032: staff_alert_tick looks every 15 minutes).
+   * Both start switched off, so the first thing shown is how many people would hear from it right away. */
+  let staffAlerts = null, staffAlertsBusy = false, staffAlertsAsked = 0;
+  const STAFF_ALERTS = [["leads", "A new client waits too long", "The person who has the lead hears it after 24 hours without a call. A lead that nobody has comes to you."],
+    ["reminders", "Viewings and papers", "A reminder before each viewing, and before a licence or permit runs out."]];
+  function staffAlertsHTML() {
+    const s = staffAlerts;
+    if (!recordsReal() || (s && s.off)) return '<h2>Alerts to your team</h2><p class="dim">' + (s && s.off ? esc(notReady("Sending these by itself", "migration 0032")) : "In the real office you switch on here what the website tells your team by itself.") + "</p>";
+    if (!s) return '<h2>Alerts to your team</h2><p class="dim" role="status">Looking…</p>';
+    return "<h2>Alerts to your team</h2><p>The website looks every 15 minutes and tells the right person in their notifications. Licence alerts are always on.</p>" +
+      STAFF_ALERTS.map(x => '<div class="office-switch"><div><b id="st-al-' + x[0] + '">' + esc(x[1]) + "</b><span>" + esc(x[2]) + "</span>" + (x[0] === "leads" && !s.leads && s.waiting ? '<span class="office-row-flag">' + esc(DESK.plural(s.waiting, "client") + (s.waiting === 1 ? " has" : " have") + " waited more than a day. The first alerts are about " + (s.first_send === s.waiting ? (s.waiting === 1 ? "that one" : "them") : s.first_send + " of them")) + ".</span>" : "") +
+        '</div><button type="button" role="switch" class="office-toggle" aria-checked="' + !!s[x[0]] + '" aria-labelledby="st-al-' + x[0] + '" data-staff-alert="' + x[0] + '"' + (staffAlertsBusy ? " disabled" : "") + "><i></i><span>" + (s[x[0]] ? "On" : "Off") + "</span></button></div>").join("") +
+      (s.timer ? "" : '<p class="office-row-flag late">The timer is not running, so nothing is sent yet. Tell whoever looks after the website.</p>');
+  }
+  function staffAlertsRedraw() { const el = $("#st-staff-alerts"); if (el) el.innerHTML = staffAlertsHTML(); }
+  async function loadStaffAlerts() {
+    if (!roleIs("super-admin") || !recordsReal() || Date.now() - staffAlertsAsked < 15000) return;
+    staffAlertsAsked = Date.now();
+    const r = await SB.rpc("staff_alerts_state");
+    if (!r.error) staffAlerts = r.data;
+    else if (/schema cache|does not exist|PGRST20/i.test(r.error.code + " " + r.error.message)) staffAlerts = { off: true };
+    staffAlertsRedraw();
+  }
+  async function saveStaffAlert(which) {
+    const on = !staffAlerts[which];
+    if (on && which === "leads" && staffAlerts.first_send > 0 && !(await confirmModal({ title: "Switch this on?", message: "Within 15 minutes your team gets " + DESK.plural(staffAlerts.first_send, "alert") + " about clients who already wait more than a day.", confirmLabel: "Switch it on", cancelLabel: "Not now" }))) return;
+    staffAlertsBusy = true; staffAlertsRedraw();
+    const value = { leads: !!staffAlerts.leads, reminders: !!staffAlerts.reminders, [which]: on };
+    const { error } = await SB.from("site_settings").upsert({ key: "staffAlerts", value: value, is_public: false }, { onConflict: "key" });
+    staffAlertsBusy = false;
+    if (error) toast("Not saved: " + esc(friendlyErr(error.message)), "err"); else { Object.assign(staffAlerts, value); toast(on ? "On" : "Off"); }
+    staffAlertsRedraw();
+    const again = document.querySelector('[data-staff-alert="' + which + '"]'); if (again) again.focus();
   }
 
   function renderSettings() {
@@ -19592,7 +20566,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     const cloud = !!(SB && currentUser && currentUser.id && !currentUser.demo), must = !!(currentUser && currentUser.mustChangePassword);
     const wait = currentUser && currentUser.registrationStatus && currentUser.registrationStatus !== "approved" ? currentUser.registrationStatus === "rejected" ? "not allowed to sign in" : "waiting to be let in" : "";
     const f = (id, label, input, hint) => '<div class="field"><label for="' + id + '">' + label + "</label>" + input + (hint ? '<div class="field-hint" id="' + id + '-hint">' + hint + "</div>" : "") + "</div>";
-    const pass = '<div class="office-pair">' + f("st-pass-cur", "Password now", '<input class="input" id="st-pass-cur" type="password" autocomplete="current-password">') + f("st-pass-new", "New password", '<input class="input" id="st-pass-new" type="password" autocomplete="new-password" aria-describedby="st-pass-new-hint">', "At least 6 letters or numbers.") +
+    const pass = '<div class="office-pair">' + f("st-pass-cur", "Password now", '<input class="input" id="st-pass-cur" type="password" autocomplete="current-password">') + f("st-pass-new", "New password", '<input class="input" id="st-pass-new" type="password" autocomplete="new-password" aria-describedby="st-pass-new-hint">', "At least 8 letters or numbers.") +
       f("st-pass-conf", "New password again", '<input class="input" id="st-pass-conf" type="password" autocomplete="new-password">') + '</div><div class="office-buttons"><button type="button" class="btn ' + (must ? "btn-primary" : "btn-ghost") + '" data-settings-pass>' + icon("key", 15) + " Change my password</button></div>";
     let html = '<div class="office-clients office-narrow office-form"><div class="hero"><div><h1>Settings</h1><p>Your name, password and alerts.</p></div></div>';
     if (must) html += '<div class="office-next password-required"><span>Next step</span><b>Choose your own password</b><p>The one you signed in with was made for you. Change it before you go on.</p>' + pass + "</div>";
@@ -19608,9 +20582,11 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
       '</div><div class="office-buttons"><button type="button" class="btn ' + (must ? "btn-ghost" : "btn-primary") + '" data-settings-save>' + icon("check", 15) + " Save</button></div></section>";
     if (!must) html += P.fold("Change your password", pass);
     html += pushCardHtml();
+    if (roleIs("super-admin")) html += '<section id="st-staff-alerts">' + staffAlertsHTML() + "</section>";
     if (roleIs("super-admin")) html += P.fold("Keep a copy of your records", "<p>Saves your leads, people, listings and everything else here as one file on this device. Do it before a big change, and keep it somewhere safe.</p>" +
       '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-backup-json>' + icon("download", 15) + ' Download everything</button><button type="button" class="btn btn-ghost" data-backup-leads-csv>' + icon("download", 15) + ' Only leads</button><button type="button" class="btn btn-ghost" data-backup-listings-csv>' + icon("download", 15) + ' Only listings</button><button type="button" class="btn btn-ghost" data-restore-json>' + icon("upload", 15) + ' Put a copy back</button><input type="file" id="st-restore-file" accept="application/json,.json" style="display:none"></div>' +
-      "<p>Photos and papers are only listed in it by name. The files themselves stay on the server.</p>");
+      "<p>Photos and papers are only listed in it by name. The files themselves stay on the server. Put a copy back brings back your own investment checks, appraisals, loan plans and papers, not the records the office shares.</p>");
+    if (HOWTO[userRole()] && howtoHidden()) html += '<section id="st-howto"><h2>Help</h2><p>The three steps you saw on your first page.</p><div class="office-buttons"><button type="button" class="btn btn-ghost" data-howto-show>' + icon("info", 15) + " Show me how this works again</button></div></section>";
     return html + "</div>";
   }
   /* ================= PHONE ALERTS (web push) =================
@@ -19636,12 +20612,14 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   function pushCardHtml(extra) {
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent || "");
     const installed = !!(window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+    const staff = ["super-admin", "broker", "agent"].some(r => roleIs(r)), what = staff ? "ew leads, rent reminders and tenant requests" : "ews from our office about your home and your payments";
+    if (!staff && pushCloud() && !pushState.key) return '<section id="st-push" hidden></section>'; // nothing a customer can do about it
     let status, action = "";
     if (!pushCloud()) status = "Phone alerts work with a real account, not in the demo.";
     else if (!pushState.supported) status = ios && !installed ? "On iPhone: tap Share, then Add to Home Screen. Open SEA ESTATES from the home screen and turn alerts on here." : "This browser can't show phone alerts. Use Chrome on Android, or the app added to your home screen.";
     else if (!pushState.key) status = roleIs("super-admin") ? "Not set up yet. Make the keys below first." : "Not set up yet. Ask a Super Admin.";
-    else if (pushState.subscribed) { status = "On for this phone. New leads, rent reminders and tenant requests show even when the app is closed."; action = '<button class="btn btn-ghost" data-push-off>' + icon("x", 14) + " Turn off on this phone</button>"; }
-    else { status = "See new leads, rent reminders and tenant requests on this phone, even when the app is closed."; action = '<button class="btn btn-ghost" data-push-on>' + icon("bell", 15) + " Turn on phone alerts</button>"; }
+    else if (pushState.subscribed) { status = "On for this phone. N" + what + " show even when the app is closed."; action = '<button class="btn btn-ghost" data-push-off>' + icon("x", 14) + " Turn off on this phone</button>"; }
+    else { status = "See n" + what + " on this phone, even when the app is closed."; action = '<button class="btn btn-ghost" data-push-on>' + icon("bell", 15) + " Turn on phone alerts</button>"; }
     let h = '<section id="st-push"><h2>Phone alerts</h2><p>' + esc(status) + "</p>" +
       (action ? '<div class="office-buttons">' + action + "</div>" : "");
     if (roleIs("super-admin") && pushCloud()) {
@@ -19870,7 +20848,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
   async function settingsBackupJson(btn) {
-    if (btn) { btn.dataset.label = btn.innerHTML; btn.disabled = true; btn.textContent = "Preparing backup…"; }
+    if (btn) { btn.dataset.label = btn.innerHTML; btn.disabled = true; btn.textContent = "Getting it ready"; }
     try {
       const exportedAt = new Date().toISOString();
       const workspace = JSON.parse(JSON.stringify(state || {}));
@@ -19882,54 +20860,63 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         cloud: await backupCloud()
       };
       backupDownload("esrealty-backup-" + exportedAt.slice(0, 10) + ".json", JSON.stringify(payload, null, 1), "application/json");
-      toast("Backup downloaded — store it in a secure, offline place");
-    } catch (e) { toast("Backup failed: " + esc(friendlyErr(e.message || e)), "err"); }
+      toast("Saved on this device. Keep the file somewhere safe");
+    } catch (e) { toast("The copy was not made: " + esc(friendlyErr(e.message || e)), "err"); }
     finally { if (btn) { btn.disabled = false; btn.innerHTML = btn.dataset.label || "Download full backup (.json)"; } }
   }
   function backupCsvRow(arr) {
     return arr.map(v => { const s = String(v == null ? "" : v).replace(/"/g, '""'); return /[",\n]/.test(s) ? '"' + s + '"' : s; }).join(",");
   }
+  /* What a copy can put back. Signed in, only what this account keeps for itself: leads, listings, sales, rentals,
+   * pre-selling and the cash book are shared by the office in their own tables, and an old copy must never look as if it brought them back. */
+  const OWN_RECORDS = ["deals", "current", "wizardStep", "appraisal", "appraisals", "financingScenarios", "financingDraft", "docVault", "siteVisits", "campaigns", "favorites"];
+  function restorable(ws) {
+    if (!(SB && currentUser && currentUser.id && !currentUser.demo)) return ws;
+    return OWN_RECORDS.reduce((o, k) => { if (ws[k] !== undefined) o[k] = ws[k]; return o; }, {});
+  }
   function settingsRestoreFromFile(inputEl) {
     const file = inputEl && inputEl.files && inputEl.files[0];
     if (!file) return;
-    if (String(file.size || 0) > 20000000) { toast("Backup file too large (max 20 MB)", "err"); if (inputEl) inputEl.value = ""; return; }
+    if (String(file.size || 0) > 20000000) { toast("That file is too large. The most is 20 MB", "err"); if (inputEl) inputEl.value = ""; return; }
     const btn = $("[data-restore-json]");
     const prevLabel = btn ? btn.innerHTML : "";
-    if (btn) { btn.disabled = true; btn.textContent = "Reading backup…"; }
+    if (btn) { btn.disabled = true; btn.textContent = "Reading the file"; }
     const reader = new FileReader();
-    reader.onerror = () => { toast("Could not read the backup file", "err"); if (btn) { btn.disabled = false; btn.innerHTML = prevLabel; } if (inputEl) inputEl.value = ""; };
+    reader.onerror = () => { toast("The file could not be read", "err"); if (btn) { btn.disabled = false; btn.innerHTML = prevLabel; } if (inputEl) inputEl.value = ""; };
     reader.onload = () => {
       try {
         const parsed = JSON.parse(String(reader.result || ""));
         if (!parsed || typeof parsed !== "object" || !parsed.workspace || typeof parsed.workspace !== "object" || Array.isArray(parsed.workspace)) {
-          throw new Error("Not a SEA ESTATES backup file (missing workspace object)");
+          throw new Error("this file is not a copy made with Download everything");
         }
         const ws = parsed.workspace;
         if (!Array.isArray(ws.deals) && (ws.deals === undefined || ws.deals === null)) {
           ws.deals = ws.deals || [];
         }
+        const own = restorable(ws), when = parsed.meta && parsed.meta.exportedAt ? fmtDay(String(parsed.meta.exportedAt).slice(0, 10)) : "";
         const doRestore = async () => {
           const confirmed = await confirmModal({
-            title: "Restore workspace backup?",
-            message: "This will replace your current workspace (deals, portfolio, listings, leads, settings) with the contents of this backup, then save. This cannot be undone. Back up your current workspace first if unsure.",
-            confirmLabel: "Restore workspace",
+            title: "Put this copy back?",
+            message: "Your investment checks, appraisals, loan plans, site visits and saved papers go back to how they were" + (when ? " on " + when : "") + ". What you changed in them since then is lost." +
+              (own === ws ? "" : " Leads, listings, sales, rentals, pre-selling and the cash book are shared by the office, so they stay as they are now."),
+            confirmLabel: "Put it back",
             danger: true,
             typeToConfirm: "RESTORE"
           });
-          if (!confirmed) { toast("Restore cancelled"); if (btn) { btn.disabled = false; btn.innerHTML = prevLabel; } if (inputEl) inputEl.value = ""; return; }
+          if (!confirmed) { if (btn) { btn.disabled = false; btn.innerHTML = prevLabel; } if (inputEl) inputEl.value = ""; return; }
           ws.current = ws.current || null;
           ws.view = ws.view || "dashboard";
-          state = Object.assign(state || {}, ws);
+          state = Object.assign(state || {}, own);
           state.view = firstAllowedView();
           save();
           render({ keepScroll: false });
-          toast("Workspace restored from backup", "ok");
+          toast("Your backup is back in place", "ok");
           if (btn) { btn.disabled = false; btn.innerHTML = prevLabel; }
           if (inputEl) inputEl.value = "";
         };
         doRestore();
       } catch (e) {
-        toast("Restore failed: " + esc(friendlyErr(e.message || e)), "err");
+        toast("Not put back: " + esc(friendlyErr(e.message || e)), "err");
         if (btn) { btn.disabled = false; btn.innerHTML = prevLabel; }
         if (inputEl) inputEl.value = "";
       }
@@ -19937,7 +20924,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     reader.readAsText(file);
   }
   async function settingsBackupCsv(kind, btn) {
-    if (btn) { btn.dataset.label = btn.innerHTML; btn.disabled = true; btn.textContent = "Preparing…"; }
+    if (btn) { btn.dataset.label = btn.innerHTML; btn.disabled = true; btn.textContent = "Getting it ready"; }
     try {
       const exportedAt = new Date().toISOString();
       const rows = [];
@@ -19946,13 +20933,13 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         rows.push(backupCsvRow(["ref", "name", "email", "phone", "type", "status", "interest", "createdAt", "assignedTo", "source", "notes"]));
         (state.leads || []).forEach(l => rows.push(backupCsvRow([l.ref, l.name, l.email, l.phone, l.type, l.status, l.interest || "", l.createdAt, l.assignedTo || "", l.source || "", String(l.notes || "").slice(0, 200)])));
         backupDownload("esrealty-leads-" + exportedAt.slice(0, 10) + ".csv", rows.join("\n"), "text/csv");
-        toast("Leads CSV downloaded");
+        toast("Your leads are saved on this device");
       } else {
         const base = location.href.split("#")[0];
         rows.push(backupCsvRow(["id", "ref", "title", "status", "type", "dealType", "price", "city", "province", "barangay", "bedrooms", "bathrooms", "lotArea", "floorArea", "updatedAt", "url"]));
         (state.listings || []).forEach(l => rows.push(backupCsvRow([l.id, l.ref, l.title, l.status, l.type, l.dealType, l.price, l.city, l.province, l.barangay, l.bedrooms, l.bathrooms, l.lotArea, l.floorArea, l.updatedAt, base + "#/listing/" + encodeURIComponent(l.id)])));
         backupDownload("esrealty-listings-" + exportedAt.slice(0, 10) + ".csv", rows.join("\n"), "text/csv");
-        toast("Listings CSV downloaded");
+        toast("Your listings are saved on this device");
       }
     } catch (e) { toast("Export failed: " + esc(friendlyErr(e.message || e)), "err"); }
     finally { if (btn) { btn.disabled = false; btn.innerHTML = btn.dataset.label || "Export"; } }
@@ -19960,9 +20947,12 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   let settingsHooked = false;
   function bindSettings() {
     refreshPushState().then(() => redrawPushCard());
+    loadStaffAlerts().catch(() => {});
     if (!settingsHooked) {
       settingsHooked = true;
       document.addEventListener("click", e => {
+        const al = e.target.closest("[data-staff-alert]");
+        if (al) { saveStaffAlert(al.getAttribute("data-staff-alert")); return; }
         const sv = e.target.closest("[data-settings-save]");
         if (sv) { settingsSaveForm(); return; }
         const cp = e.target.closest("[data-settings-pass]");
@@ -20017,16 +21007,18 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
   function listingInquiryForm(l) {
     const me = currentUser || {}, field = (id, label, type, value, more) => '<div class="field"><label for="' + id + '">' + label + '</label><input class="input" id="' + id + '" type="' + type + '" value="' + esc(value || "") + '"' + (more || "") + "></div>";
     return '<section class="office-ask-form" id="ls-inq"><h2>Ask about it</h2><p class="dim">Our office answers you by phone or email.</p><div class="grid grid-2">' +
-      field("lq-name", "Your name", "text", me.name, ' autocomplete="name"') + field("lq-phone", "Mobile number", "tel", me.phone, ' autocomplete="tel" placeholder="0917 000 0000"') + field("lq-email", "Email, if you want", "email", me.email, ' autocomplete="email"') +
+      field("lq-name", "Your name", "text", me.name && me.name !== me.email ? me.name : "", ' autocomplete="name"') + field("lq-phone", "Mobile number", "tel", me.phone, ' autocomplete="tel" placeholder="0917 000 0000"') + field("lq-email", "Email, if you want", "email", me.email, ' autocomplete="email"') +
       '<div class="field"><label for="lq-type">You want to</label><select class="input" id="lq-type">' + [["buyer", "Buy it"], ["renter", "Rent it"], ["investor", "Buy it as an investment"], ["seller", "Sell one like it"]].map(x => '<option value="' + x[0] + '"' + (x[0] === (l.dealType === "rent" ? "renter" : "buyer") ? " selected" : "") + ">" + x[1] + "</option>").join("") + "</select></div>" +
       '<div class="field office-ask-long"><label for="lq-msg">Your question</label><textarea class="input" id="lq-msg" rows="3" placeholder="Is it still free? Can I see it on Saturday?"></textarea></div></div>' +
       '<label class="ms-chk office-consent"><input type="checkbox" id="lq-consent"> <span>SEA ESTATES may use my details to answer me (Data Privacy Act of 2012).</span></label>' +
       '<div class="office-buttons"><button type="button" class="btn btn-ghost" data-ls-inquire="' + esc(l.id) + '">' + icon("mail", 16) + " Send my question</button></div></section>";
   }
   function listingMarketCopy(l) {
-    const d = l.description || "";
     const ppsm = listingPriceSqm(l);
-    return (l.title || "") + "\n" + listingDisplayPrice(l) + (ppsm ? " (" + C.money(Math.round(ppsm)) + "/sqm)" : "") + "\n" + [l.barangay, l.city, l.province].filter(Boolean).join(", ") + "\n" + (l.lotArea ? "Lot: " + l.lotArea + " sqm" : "") + (l.floorArea ? " Floor: " + l.floorArea + " sqm" : "") + "\n" + (d ? d + "\n" : "") + "More: " + location.origin + "/listing/" + encodeURIComponent(l.id) + "\n#RealEstatePH #ForSale";
+    return [l.title, (listingPriceWords(l) || "Ask us for the price") + (ppsm ? " (" + C.money(Math.round(ppsm)) + "/sqm)" : ""), [l.barangay, l.city, l.province].filter(Boolean).join(", "),
+      [l.lotArea ? "Lot: " + l.lotArea + " sqm" : "", l.floorArea ? "Floor: " + l.floorArea + " sqm" : ""].filter(Boolean).join(" "), l.description,
+      l.isPublished === false ? "" : "More: " + location.origin + "/listing/" + encodeURIComponent(l.id), // a listing that is not on the website has no page to open
+      listingDisclosure(l), "#RealEstatePH " + (l.dealType === "rent" ? "#ForRent" : "#ForSale")].filter(Boolean).join("\n");
   }
   async function submitListingInquiry(id) {
     const $v = idn => { const el = document.getElementById(idn); return el ? el.value.trim() : ""; };
@@ -20042,8 +21034,8 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
         return;
       }
       if (!LISTINGS_API) throw new Error("Listings API is unavailable");
-      await LISTINGS_API.inquire(id, { full_name: name, phone: phone, email: $v("lq-email"), contact_type: $v("lq-type") || "buyer", message: $v("lq-msg") || "Inquiry from listing page.", consent: true });
-      toastHtml("Sent. Thank you, <b>" + esc(name) + "</b>. It is on your list now.");
+      const got = await LISTINGS_API.inquire(id, { full_name: name, phone: phone, email: $v("lq-email"), contact_type: $v("lq-type") || "buyer", message: $v("lq-msg") || "Inquiry from listing page.", consent: true });
+      toastHtml("Sent. Thank you, <b>" + esc(name) + "</b>. " + (got && got.handled_by ? esc(got.handled_by) + " will contact you." : "It is on your list now."));
       portalLoadedKey = "";
       render();
     } catch (e) { toast("Your question was not sent: " + esc(friendlyErr(e.message)), "err"); }
@@ -20061,6 +21053,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     listingPerformance: function (l, now) { return listingPerformance(l, now); },
     listingToApi: function (rec) { return listingToApi(rec); },
     listingDisclosure: function (l) { return listingDisclosure(l); },
+    listingMarketCopy: function (l) { return listingMarketCopy(l); },
     listingOwnerSummary: listingOwnerSummary,
     txClosingMissing: txClosingMissing,
     roleMatrixCard: function () { return roleMatrixCard(); },
@@ -20128,6 +21121,7 @@ if (!Array.isArray(state.portfolioAuditEvents)) state.portfolioAuditEvents = [];
     document.body.classList.remove("preload");
     showRecordsNote();
     if (restoredCloud) loadMyRecords();
+    if (!currentUser && joinWanted()) openAuthForm("signup-agent");
     window.__ESREALTY_READY = true;
     // Tests on this computer open a screen by its name, and read which screens the person's menu holds.
     if (IS_LOCAL_DEV) {

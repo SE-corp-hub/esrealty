@@ -64,7 +64,7 @@ reset role;
 insert into results select 'an agent''s own lead does not notify them', (select count(*) from public.notifications where title like '%Own Lead%') = 0, '';
 set local role authenticated;
 select pg_temp.as_user('77777777-7777-7777-7777-777777777777', 'admin@x.ph');
-update public.crm_leads set assigned_to_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' where id = 'lead-a2';
+select public.lead_send('lead-a2', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
 reset role;
 insert into results select 'reassigning tells the new person', (select count(*) from public.notifications where user_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and title = 'Lead assigned to you: Juan Cruz') = 1, '';
 update public.crm_leads set payload = '{"note":"x"}' where id = 'lead-a2';

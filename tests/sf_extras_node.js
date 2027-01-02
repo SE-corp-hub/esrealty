@@ -71,7 +71,7 @@ const ok = (name, cond, detail) => { assert.ok(cond, name + (detail ? "  " + det
   // 8. Wiring
   const html = read("index.html"), sw = read("sw.js"), sf = read("js/storefront.js");
   ok("the helpers load before the storefront and are precached", html.indexOf("js/sf_extras.js") > 0 && html.indexOf("js/sf_extras.js") < html.indexOf("js/storefront.js") && sw.includes('"./js/sf_extras.js"'));
-  ok("storefront: payment box, chat, save search, area, travel, media, history, prices page, language", ["paymentBox(listing)", "chatButtons()", "saveSearchBox(params)", "drawBar()", "travelSection(listing)", "mediaSection(listing)", "priceHistory(listing)", "pricesPage()", "langToggle()", "X.parseQuery(typed)"].every((s) => sf.includes(s)));
+  ok("storefront: payment box, chat, save search, area, travel, media, history, prices page, language", ["paymentBox(listing)", "ASK.bar(listing)", "ASK.ways(listing)", "saveSearchBox(params)", "drawBar()", "travelSection(listing)", "mediaSection(listing)", "priceHistory(listing)", "pricesPage()", "langToggle()", "X.parseQuery(typed)"].every((s) => sf.includes(s)));
   ok("storefront: a YouTube video plays from youtube-nocookie, allowed by the CSP", sf.includes("https://www.youtube-nocookie.com/embed/") && /frame-src[^;]*https:\/\/www\.youtube-nocookie\.com/.test(read("_headers")));
   const fn = read("supabase/functions/listing-api/index.ts");
   ok("listing function: saved searches routes, up to 10 each", fn.includes('"users/me/searches"') && fn.includes("MAX_SAVED_SEARCHES = 10") && fn.includes("deleteSavedSearch"));

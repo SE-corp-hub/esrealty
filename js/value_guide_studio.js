@@ -123,7 +123,7 @@
     function street() {
       var s = host.streets(), town = titleCase(est.municipality), barangay = titleCase(est.barangay), base = est.barangay && est.muniData ? host.rateFor(est.classification || "RR") : null;
       var open = '<div class="sf-est-field sf-est-span2 sf-est-street-field" data-vg-street role="group" aria-labelledby="vgs-street-label"><span class="sf-est-label" id="vgs-street-label">Which street?</span>';
-      var usual = base && base.depth === 2 ? "the usual rate in " + barangay : base && base.depth === 4 ? "the middle rate of the province" : "the middle rate of " + (town || "the town");
+      var usual = base && base.depth === 2 ? "the usual rate in " + barangay : base && base.depth === 4 ? "the middle rate of the province" : base && s.kind === "many" && s.list.some(function (x) { return x.rate > 0; }) ? "the middle rate of the streets in " + barangay : "the middle rate of " + (town || "the town");
       if (s.kind === "one") return open + '<p class="vgs-street-now"><i aria-hidden="true">✓</i><span>One rate covers every street in ' + esc(barangay) + ", so there is nothing to pick.</span></p></div>";
       if (s.kind === "none") return open + '<p class="vgs-street-now"><i aria-hidden="true">✓</i><span>The tax list names no street in ' + esc(barangay) + ", so there is nothing to pick. We use " + esc(usual) + ".</span></p></div>";
       function pick(attr, on, name, small, quiet) { return '<button type="button" class="vgs-pick' + (quiet ? " quiet" : "") + '" ' + attr + ' aria-pressed="' + !!on + '"' + (est.barangay ? "" : " disabled") + "><b>" + esc(name) + "</b>" + (small ? "<small>" + small + "</small>" : "") + "</button>"; }
@@ -546,7 +546,7 @@
     function range(r) {
       var e = r.evidence || {}, what = r.type === "vacant_lot" ? "lots" : "homes";
       return '<p class="sf-est-scenario-range">Plan for anywhere from <b>' + T.short(r.low) + "</b> to <b>" + T.short(r.high) + "</b>.</p>" +
-        '<p class="vgs-hero-note">' + (e.level === "checked" && e.inBand > 0 ? "About " + Math.round(e.inBand * 10) + " in 10 bank and Pag-IBIG " + what + " we checked were priced inside this range. " : "") + "This is a planning guide, not an appraisal or an offer.</p>";
+        '<p class="vgs-hero-note">' + (e.level === "checked" && e.inBand > 0 ? "About " + Math.min(9, Math.round(e.inBand * 10)) + " in 10 bank and Pag-IBIG " + what + " we checked were priced inside this range. " : "") + "This is a planning guide, not an appraisal or an offer.</p>";
     }
     /* Three prices to remember, on one line and in words. What each is called depends on what the reader is doing. */
     function three(r) {
@@ -694,13 +694,13 @@
         var dot = function (tone) { return tone ? '<i class="' + tone + '" aria-hidden="true"></i>' : ""; };
         return stack(bar) + '<div class="vgs-ledger" data-vg-side="' + kind + '"><dl>' + (kind === "seller" && !buys ? "" : "<div><dt>" + dot(first) + "Price</dt><dd>" + money(price) + "</dd></div>") + rows.map(function (x) { return "<div><dt>" + dot(x.tone) + x.name + "</dt><dd>" + signed(x.value) + "</dd></div>"; }).join("") + '<div class="end"><dt>' + dot(endTone) + endLabel + "</dt><dd>" + money(end) + "</dd></div></dl></div>";
       }
-      var sells = table("seller", [{ name: "Capital gains tax, 6%", value: -t.cgt, tone: "accent" }, { name: "Broker, " + fmt(t.brokerPct * 100) + "%", value: -t.broker, tone: "light" }, { name: "Notary, as quoted", value: -t.notarial, tone: "tan" }], "", t.projectedNetProceeds, buys ? "The seller keeps" : "You keep", "ink");
-      var pays = table("buyer", [{ name: "Documentary stamp tax", value: t.dst, tone: "accent" }, { name: "Transfer tax", value: t.transfer, tone: "light" }, { name: "Registration", value: t.registration, tone: "tan" }], "ink", t.buyerTotal, buys ? "You pay in all" : "The buyer pays in all", "");
+      var sells = table("seller", [{ name: "Capital gains tax, 6%", value: -t.cgt, tone: "accent" }, { name: "Documentary stamp tax, 1.5%", value: -t.dst, tone: "deep" }, { name: "Broker, " + fmt(t.brokerPct * 100) + "%", value: -t.broker, tone: "light" }, { name: "Notary, as quoted", value: -t.notarial, tone: "tan" }], "", t.projectedNetProceeds, buys ? "The seller keeps" : "You keep", "ink");
+      var pays = table("buyer", [{ name: "Transfer tax", value: t.transfer, tone: "accent" }, { name: "Registration", value: t.registration, tone: "tan" }], "ink", t.buyerTotal, buys ? "You pay in all" : "The buyer pays in all", "");
       box.querySelector("[data-vg-price-text]").textContent = money(price);
       input.style.setProperty("--at", 100 * (raw - input.min) / (input.max - input.min) + "%"); input.setAttribute("aria-valuetext", money(price));
       box.querySelector("[data-vg-money-body]").innerHTML = buys ? pays : sells;
       box.querySelector("[data-vg-money-other]").innerHTML = buys ? sells : pays;
-      var title = buys ? "You would pay about " + T.short(t.buyerTotal) + " in all" : "You would keep about " + T.short(t.projectedNetProceeds), line = buys ? "The price plus the taxes and fees a buyer usually pays. Move the price to see." : "What is left after the tax and the broker's fee. Move the price to see.";
+      var title = buys ? "You would pay about " + T.short(t.buyerTotal) + " in all" : "You would keep about " + T.short(t.projectedNetProceeds), line = buys ? "The price plus the taxes and fees a buyer usually pays. Move the price to see." : "What is left after the two taxes a seller usually pays and the broker's fee. Move the price to see.";
       var out = box.querySelector("[data-vg-loan]"), l = lenderNow();
       if (out && l) {
         loan.down = Number(box.querySelector("[data-vg-down]").value);

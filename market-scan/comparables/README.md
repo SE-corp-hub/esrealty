@@ -25,6 +25,16 @@ Runs by itself on the 1st of every month (`.github/workflows/comparables-monthly
   simply disappears. Exception: a source that *failed* this month keeps its
   previous records for one more month, marked `carriedOver: true`, so an outage
   is not mistaken for everything selling at once. A second missed month drops them.
+- `data/comparables/evidence.json` - **every price seen in the last 183 days**:
+  today's list (`listed: true`) plus the properties that have left it
+  (`listed: false`, `observedOn` = the day last seen). Pag-IBIG puts up a new
+  auction list every few weeks (on 30 Dec 2026 only 24 of 215 properties were
+  on the list of 1 Dec), so today's list alone forgets most of what was known a
+  month ago. `accuracy.js`, `calibrate.js` and `fit-model.js` read this file
+  (`evidence.js`), so a new list adds to the evidence instead of replacing it,
+  and a barangay's correction does not vanish when its properties are sold. A
+  property listed again counts once, at today's price. Older addresses are
+  matched again with today's rules on every run. The website does not load it.
 - `data/comparables/history.json` - one small summary per month (counts, median
   price per sqm by town and vacant/built). No individual listings.
 
@@ -40,6 +50,23 @@ it suggests a change of 3% or more, the workflow opens a pull request that edits
 that pull request** - merging is the approval, closing it declines. The
 calculator applies the merged factor to residential land and says so in the
 land build-up.
+
+## Check against prices nearby (places)
+
+`fit-model.js` also fits one land factor per barangay, and per listed street or
+subdivision, from the prices found there (`places.js`, houses and empty lots
+apart). It pulls the guide part of the way with one price and nearly all of the
+way with many, and takes the place of the town correction. A listed street with
+no price of its own gets no factor. Same rule as above: it changes only by
+merging the monthly pull request.
+
+`accuracy.js` leaves every price out of its own check, and reports places with
+prices nearby and places without them apart.
+
+`data/comparables/land-references.json` holds dated lists that are not part of
+the monthly run (PNB, June 2025), one row per development, dropped after two
+years. It also holds Batangas City's PROPOSED schedule of market values, which is
+only compared with the guide and never enters a figure.
 
 ## When something breaks
 

@@ -1,4 +1,12 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
+import { makeGraph } from "../_shared/facebook.ts";
+import { chatHandler } from "./chat.ts";
+// The same words staff copy by hand on the Market page (copies of js/, made by build_app.js). Each file sets one global.
+import "../_shared/share_pages.js";
+import "../_shared/market_words.js";
+
+// Facebook calls this for the company's Page: the answers of a lead form (below), and chats and questions under a post
+// (chat.ts, only when the office has switched the Page on).
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -85,6 +93,33 @@ Deno.serve(async (req) => {
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
   );
 
+  // ── Chats and questions under a post ───────────────────────────────
+  // Saved first, answered after: Facebook wants its own answer within seconds, and sends the call again if saving failed.
+  const later: Array<() => Promise<void>> = [];
+  let chatsFailed = false;
+  if ((body.entry ?? []).some((e: any) => e.messaging?.length || e.standby?.length || (e.changes ?? []).some((c: any) => c.field === "feed"))) {
+    const columns = "id,title,offer_type,property_type,status,price,rent,address,barangay,city,bedrooms,bathrooms,floor_area_sqm,lot_size_sqm,is_published,code_no,payload";
+    const entry = chatHandler({
+      rpc: async (name, args) => { const { data, error } = await supabase.rpc(name, args); if (error) throw new Error(`${name}: ${error.code || ""} ${error.message}`); return data; },
+      listing: async (find) => { const q = supabase.from("shared_listings").select(columns), { data, error } = await (find.code ? q.eq("code_no", find.code) : q.eq("id", find.id || "")).maybeSingle(); if (error) throw new Error("listing: " + error.message); return data; },
+      graph: makeGraph({ fetch, token: PAGE_TOKEN, version: GRAPH_VERSION }), words: (globalThis as any).SEA_MARKET_WORDS,
+      site: (Deno.env.get("SITE_URL") || "https://esrealty.extraricestore.workers.dev").replace(/\/+$/, ""),
+      log: (what, why) => console.error("fb-leads chat:", what, why),
+    });
+    for (const e of body.entry ?? []) {
+      try { later.push(...await entry(e)); } catch (err) { chatsFailed = true; console.error("fb-leads chat: not saved", String((err as Error)?.message || err).slice(0, 200)); }
+    }
+  }
+  if (later.length) {
+    const work = Promise.allSettled(later.map((job) => job())).then((all) => all.forEach((x) => { if (x.status === "rejected") console.error("fb-leads chat: after saving", String(x.reason?.message || x.reason).slice(0, 200)); }));
+    const runtime = (globalThis as any).EdgeRuntime;
+    if (runtime?.waitUntil) runtime.waitUntil(work); else await work;
+  }
+  if (!(body.entry ?? []).some((e: any) => (e.changes ?? []).some((c: any) => c.field === "leadgen"))) {
+    return chatsFailed ? json({ ok: false, error: "Some messages could not be saved" }, 500) : json({ ok: true });
+  }
+
+  // ── Lead forms ─────────────────────────────────────────────────────
   // Default assignee: configured email first, else any approved super-admin.
   let assigneeId: string | null = null;
   if (DEFAULT_ASSIGN_EMAIL) {
@@ -177,20 +212,13 @@ Deno.serve(async (req) => {
       }
       results.push({ leadgen_id: leadgenId, action: fetchProblem ? "created-without-answers" : "created" });
 
-      const note = await supabase.rpc("notify_user", {
-        target_user: assigneeId,
-        n_type: "lead",
-        n_title: "New Facebook lead: " + name,
-        n_body: [email, phone].filter(Boolean).join(" · ") || "Open CRM to view details.",
-        n_link: "leads",
-      });
-      if (note.error) console.error("fb-leads notify", leadgenId, note.error.message);
+      // Who gets them, and who hears about it, is the database's rule (crm_leads_route and notify_on_lead, migration 0033).
     }
   }
 
   // A lead that could not be saved because of a passing fault must not be answered with 200: Meta
   // only sends the webhook again when it gets an error. Saved leads are skipped on the retry
   // (the id check above), so a retry cannot double them.
-  if (failed > 0) return json({ ok: false, error: "Some leads could not be saved", results }, 500);
+  if (failed > 0 || chatsFailed) return json({ ok: false, error: "Some leads could not be saved", results }, 500);
   return json({ ok: true, results });
 });

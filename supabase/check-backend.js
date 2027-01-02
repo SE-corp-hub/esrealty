@@ -56,6 +56,24 @@ const FUNCTIONS = [
     ],
   },
   {
+    name: "fb-page",
+    // Staff answers and posts on the company's Facebook Page. Until it is deployed the Market page works by copy and paste.
+    skipBlocking: true,
+    deployHint: "Apply migration 0034_market_and_chat.sql, then run the Deploy edge functions workflow with fb-page",
+    probes: [{ path: "/fb-page/status", method: "POST", expect: 401, note: "refuses a visitor", body: {} }],
+  },
+  {
+    name: "bookings-sync",
+    // Calendars of the booking apps. Until it is deployed the Bookings page works by hand only.
+    skipBlocking: true,
+    deployHint: "Apply migrations 0030_bookings.sql and 0031_client_links.sql, then run the Deploy edge functions workflow with bookings-sync",
+    probes: [
+      { path: "/bookings-sync/sync", method: "POST", expect: 401, note: "rejects a call without a sign-in or the timer's key", body: {} },
+      { path: "/bookings-sync/ics/none.ics", method: "GET", expect: 404, note: "an unknown calendar gives nothing" },
+      { path: "/bookings-sync/client", method: "POST", expect: 400, note: "the client's page does nothing without a private link", body: {} },
+    ],
+  },
+  {
     name: "admin-delete-account",
     // The app deletes accounts with the admin_delete_account database function; this edge
     // function has no supabase/config.toml entry, so a new project doesn't get it.
@@ -177,6 +195,16 @@ const REST_TABLES = [
   { table: "push_config", note: "phone alert key (migrations/0003)", anonDenied: true, pending: "0003" },
   { table: "site_settings", note: "website settings (migrations/0005)", pending: "0005" },
   { table: "agent_reviews", note: "client reviews (migrations/0016)", anonDenied: true, pending: "0016" },
+  { table: "pms_stays", note: "bookings by the night (migrations/0030)", anonDenied: true, pending: "0030" },
+  { table: "booking_links", note: "calendars of the booking apps (migrations/0030)", anonDenied: true, pending: "0030" },
+  { table: "booking_invites", note: "private links for clients (migrations/0031)", anonDenied: true, pending: "0031" },
+  { table: "agent_site_slugs", note: "agent page addresses, kept for good (migrations/0032)", anonDenied: true, pending: "0032" },
+  { table: "listing_agents", note: "listings shown on a team member's page (migrations/0032)", anonDenied: true, pending: "0032" },
+  { table: "lead_handovers", note: "who had a customer, step by step (migrations/0033)", anonDenied: true, pending: "0033" },
+  { table: "broker_desks", note: "how customers reach a broker's team (migrations/0033)", anonDenied: true, pending: "0033" },
+  { table: "team_asks", note: "agents who ask a broker to take them in (migrations/0033)", anonDenied: true, pending: "0033" },
+  { table: "share_links", note: "short links and what they brought (migrations/0034)", anonDenied: true, pending: "0034" },
+  { table: "fb_messages", note: "chats of the Facebook Page (migrations/0034)", anonDenied: true, pending: "0034" },
   { table: "report_orders", note: "paid location report orders (migrations/0024)", anonDenied: true, pending: "0024" },
   { table: "report_events", note: "history of each report order (migrations/0024)", anonDenied: true, pending: "0024" },
   { table: "report_funnel_daily", note: "daily counts for the report page (migrations/0024)", anonDenied: true, pending: "0024" },
@@ -186,6 +214,9 @@ const REST_TABLES = [
 const REST_COLUMNS = [
   { table: "profiles", column: "email", note: "co-broke invites, fb-leads, notify-dispatch (supabase/archive/phase3_broken_features.sql)" },
   { table: "notifications", column: "pushed_at", note: "phone alerts sender (migrations/0003)", pending: "0003" },
+  { table: "crm_leads", column: "broker_id", note: "the broker who has a customer (migrations/0033)", pending: "0033" },
+  { table: "shared_listings", column: "code_no", note: "the short code of a property (migrations/0034)", pending: "0034" },
+  { table: "shared_listings", column: "broker_id", note: "the broker who handles a listing (migrations/0033)", pending: "0033" },
   { table: "presell_units", column: "client_email", note: "a buyer finds their pre-selling unit by email (migrations/0025)", pending: "0025" },
 ];
 
@@ -210,6 +241,16 @@ async function probeTable(entry) {
 // Database functions the app calls. Visitors must be refused (401/403); 404
 // means the function is missing (run the SQL named in the note).
 const REST_RPCS = [
+  { fn: "stay_save", note: "add or change a booking, rental managers only (migrations/0030)", pending: "0030", body: { p_id: "00000000-0000-0000-0000-000000000000", p: {} } },
+  { fn: "bookings_ics", note: "calendar for a booking app, server only (migrations/0030)", pending: "0030", body: { p_token: "x" } },
+  { fn: "booking_client", note: "the client's page, server only (migrations/0031)", pending: "0031", body: { p_token: "x", p_do: "open" } },
+  { fn: "agent_sites_list", note: "every agent page, office and brokers only (migrations/0032)", pending: "0032", body: {} },
+  { fn: "agent_message_to", note: "who answers a message from a page, server only (migrations/0032)", pending: "0032", body: { p_agent: "00000000-0000-0000-0000-000000000000" } },
+  { fn: "lead_flow_state", note: "whose turn each customer is, staff only (migrations/0033)", pending: "0033", body: {} },
+  { fn: "lead_flow_sweep", note: "the time limits, timer only (migrations/0033)", pending: "0033", body: {} },
+  { fn: "market_board", note: "what each post brought, staff only (migrations/0034)", pending: "0034", body: { p_days: 30 } },
+  { fn: "fb_in", note: "a message from Facebook, server only (migrations/0034)", pending: "0034", body: { p: {} } },
+  { fn: "commission_move", note: "approve and pay a commission for the whole office (migrations/0027)", pending: "0027", body: { p_sale: "x", p_from: "pending", p_to: "approved", p_terms: {} } },
   { fn: "presell_unit_board", note: "pre-selling units without the buyers' names (migrations/0025)", pending: "0025" },
   { fn: "pms_books", note: "super-admin list of books (pms_v3_books.sql)" },
   { fn: "pms_find_login", note: "brokers link owner/tenant logins (pms_v3_books.sql)", body: { p_email: "x@x.ph", p_role: "owner" } },
@@ -289,8 +330,8 @@ const KNOWN_VARS = new Map(Object.entries({
   GITHUB_DISPATCH_TOKEN: "report-order: GitHub token that may start the quick report job the moment a payment arrives; optional (without it the job runs every five minutes)",
   VAPID_PRIVATE_KEY: "listing-api: sends a phone alert as soon as a website lead is saved (same value as the repository secret); optional",
   VAPID_SUBJECT: "listing-api: contact address for the push services; optional",
-  META_VERIFY_TOKEN: "fb-leads: Meta webhook verify token",
-  META_PAGE_TOKEN: "fb-leads: Meta page access token (Graph API)",
+  META_VERIFY_TOKEN: "fb-leads: Meta webhook verify token (also needed for chats and comments)",
+  META_PAGE_TOKEN: "fb-leads, fb-page: Meta page access token (Graph API)",
   META_APP_SECRET: "fb-leads: Meta app secret (signature verification)",
   FB_LEADS_DEFAULT_BROKER_EMAIL: "fb-leads: default broker to auto-assign Facebook leads",
   RESEND_API_KEY: "notify-dispatch: Resend API key for email (only the \"email me this\" mode sends today)",
