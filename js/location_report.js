@@ -2670,7 +2670,7 @@
     } else if (t.hasAttribute("data-lr-pdf") || t.hasAttribute("data-lr-xlsx")) {
       var ds = root.querySelector("[data-lr-dl-status]"), pdf = t.hasAttribute("data-lr-pdf");
       say(ds, pdf ? T("Making the PDF…") : ""); t.disabled = true;
-      U.loadScriptOnce("js/location_report_pdf.js?v=18", "ESREALTY_LR_PDF").then(function (m) { return pdf ? m.pdf(order.report || order.quick, pageLink(), order) : m.xlsx(order.report || order.quick, order); })
+      U.loadScriptOnce("js/location_report_pdf.js?v=19", "ESREALTY_LR_PDF").then(function (m) { return pdf ? m.pdf(order.report || order.quick, pageLink(), order) : m.xlsx(order.report || order.quick, order); })
         .then(function (file) { say(ds, ""); download(file.bytes, file.name, file.type); }, function (err) { say(ds, (err && err.message) || "Could not make the file. Please try again.", true); })
         .then(function () { t.disabled = false; });
     } else if (t.hasAttribute("data-lr-broker")) {

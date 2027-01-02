@@ -23,7 +23,7 @@ const WORDS = {
   "water refilling": ["water refilling station", "water delivery"], "bakery": ["bakery", "cake shop"], "LPG": ["lpg delivery", "gas delivery"], "laundry": ["laundry shop"], "pharmacy": ["pharmacy"],
   "salon/barber": ["barber shop", "salon", "nail salon"], "printing/computer": ["printing shop", "tarpaulin printing", "computer shop", "computer repair", "t-shirt printing", "sintra board printing", "sticker printing"],
   "tutorial/daycare": ["tutor", "daycare"], "dorm/apartment": ["boarding house", "apartment near me", "bedspace", "apartment for rent", "room for rent"], "eatery/restaurant": ["restaurant"], "coffee shop": ["coffee shop"],
-  "milk tea/drinks": ["milk tea"], "bar/nightlife": ["bar"], "clothing/shoes": ["clothing store"], "phones/electronics": ["cellphone shop"], "furniture/appliances": ["furniture shop"], "hardware": ["hardware store"],
+  "milk tea/drinks": ["milk tea"], "bar/nightlife": ["resto bar", "bar near me"], "clothing/shoes": ["clothing store"], "phones/electronics": ["cellphone shop"], "furniture/appliances": ["furniture shop"], "hardware": ["hardware store"],
   "bank/lending/pawnshop": ["pawnshop"], "courier/cargo": ["courier service"], "dental clinic": ["dental clinic"], "medical clinic/lab": ["medical clinic", "drug test", "derma clinic", "laboratory clinic"], "optical": ["optical clinic"],
   "gym": ["gym"], "spa/massage": ["massage", "spa", "home service massage"], "pet shop/vet": ["veterinary clinic", "dog grooming"], "private school": ["private school"], "gas station": ["gas station"], "car wash": ["car wash"],
   "auto/motor repair": ["vulcanizing", "car aircon repair", "auto repair shop", "motorcycle repair"], "auto/motor parts": ["motorcycle parts"], "private pool/resort": ["private resort"], "hotel/inn": ["hotel"],
@@ -42,7 +42,9 @@ const OTHER = {
 };
 // Words left out on purpose: they mean something else to most people who type them (an app, a brand, a
 // recipe, a job, a family name), so their figures would mislead.
-const LEFT_OUT = ["photo booth", "airbnb", "rice", "malabanan", "caregiver", "yaya", "insurance", "internet provider"];
+// "bar" alone was measured at 1,300 a month in Batangas (to 2026-11) and left out: the bar exam, a chocolate bar and
+// a bar of soap are typed the same way.
+const LEFT_OUT = ["photo booth", "airbnb", "rice", "malabanan", "caregiver", "yaya", "insurance", "internet provider", "bar"];
 
 const key = (s) => String(s || "").toLowerCase().replace(/\b(city|of|province)\b/g, " ").replace(/[^a-z\u00f1]+/g, " ").trim();
 function table(file) {

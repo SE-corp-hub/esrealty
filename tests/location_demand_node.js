@@ -28,7 +28,7 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 
   /* ---- the block of one place ---- */
   const b = K.searchFor({ province: "Batangas", town: "Bauan" }), lipa = K.searchFor({ province: "batangas ", town: "Lipa City" });
-  c("a place in the table gets its ranked businesses, biggest first", b.area === "Batangas" && b.rows.length >= 50 && b.rows.every((x, i) => !i || b.rows[i - 1].n >= x.n) && b.rows[0].name === "hotel/inn");
+  c("a place in the table gets its ranked businesses, biggest first", b.area === "Batangas" && b.rows.length >= 50 && b.rows.every((x, i) => !i || b.rows[i - 1].n >= x.n) && b.rows[0].n === 27100 && b.rows.slice(0, 2).map((x) => x.name).join() === "eatery/restaurant,hotel/inn", b.rows.slice(0, 3).map((x) => x.name + " " + x.n).join());
   c("a business counts by its most searched word, and the others are kept beside it, never added up", (() => { const x = b.rows.find((q) => q.name === "salon/barber"); return x.more.length >= 1 && x.more.every((m) => m[1] <= x.n); })());
   c("a measured city adds its own figures; a town that is not measured adds none", lipa.town && lipa.rows.some((x) => x.town > 0) && !b.town && !b.rows.some((x) => x.town));
   c("a province with no figures gets no block, rather than a guess", K.searchFor({ province: "Aklan", town: "Malay" }) === null && K.searchFor({}) === null && K.searchFor(null) === null);
@@ -56,7 +56,10 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
   /* ---- the report ---- */
   const top = D.top(sample, 10, ["water refilling"]), t = S.demandRows(sample, "x", {});
   c("the list holds the ten biggest, then the customer's idea in its true place", top.length === 11 && top[10].low && top[10].row.name === "water refilling" && top[10].place > 11 && top.slice(0, 10).every((x) => !x.low));
-  c("a first word far above the rest has its bar cut, and says so", top[0].cut && top[0].part === 1 && top.slice(1).every((x) => !x.cut && x.part < 1) && /cut short to fit/.test(L("js/location_scene.js")) && /cut short to fit/.test(L("js/location_report_pdf.js")));
+  c("two words far above the rest have their bars cut, and the page and the PDF say so", top[0].cut && top[1].cut && top[0].part === 1 && top[1].part === 1 && top.slice(2).every((x) => !x.cut && x.part < 1) && D.cutNote(top) === "The first 2 bars are cut short to fit." && /DEMAND\.cutNote\(top\)/.test(L("js/location_scene.js")) && /D\.cutNote\(words\)/.test(L("js/location_report_pdf.js")), JSON.stringify(top.slice(0, 3).map((x) => [x.row.name, x.cut, x.part])));
+  const one = JSON.parse(JSON.stringify(sample)); one.search.rows[0].n = 90000; const top1 = D.top(one, 10, []);
+  const level = JSON.parse(JSON.stringify(sample)); level.search.rows.forEach((x, i) => { x.n = 1000 - i; }); const top0 = D.top(level, 10, []);
+  c("one word far above has only its own bar cut, and a list with no big drop has none", top1[0].cut && !top1[1].cut && top1[1].part < 1 && D.cutNote(top1) === "The first bar is cut short to fit." && top0.every((x) => !x.cut) && top0[0].part === 1 && D.cutNote(top0) === "");
   c("every business of the sample has its signs, and the heading speaks of the best or of the idea", t.length === sample.businesses.length && t.every((x) => x.s.known >= 1) && /signs of demand/.test(D.head(t, IDEA.title)) && D.head([{ name: "a", asked: true, s: { level: 0 } }], IDEA.title) === "Your idea shows weak signs of demand" && D.head([{ name: "laundry", s: { level: 2, average: 1.5 } }, { name: "gym", s: { level: 2, average: 2 } }], IDEA.title) === "Laundry shop shows strong signs of demand" && /^No business/.test(D.head([{ name: "gym", s: { level: 0, average: 0 } }], IDEA.title)), D.head(t, IDEA.title));
   c("the source line says what the figures are: inside the province, 12 months, rounded, Google Ads", /inside Batangas, the average of the 12 months to November 2026, from the Google Ads keyword figures\. They cover the whole province/.test(D.note(sample)));
   const order = { order_no: "LR-ABCDEFGH", goal: { mode: "idea", ideas: ["Water refilling station"] }, lot: {}, place: { town: "Bauan", province: "Batangas" } }, q = quick(data, order, "2026-12-27"), rep = q.report || q;

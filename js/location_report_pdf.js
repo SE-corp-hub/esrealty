@@ -808,7 +808,7 @@
             if (words.length) table([{ label: "Rank", w: 36 }, { label: "Business", w: 150, bold: true }, { label: "Typed into Google", w: 140 }, { label: "", w: full - 36 - 150 - 140 - 80 }, { label: "Searches a month", w: 80, align: "r" }],
               words.map(function (x) { return [String(x.place), x.row.other ? x.row.name : nice(x.row.name), { text: x.row.word, color: mute }, { bar: x.part }, { text: num(x.row.n) + (x.cut ? "*" : ""), bold: true }]; }),
               { title: "What people in " + r.search.area + " search for most, out of " + D.list(r).length + " businesses and services", top: words.map(function (x) { return x.row.name; }).indexOf(db.name), close: true,
-                caption: D.note(r) + (words[0].cut ? " * The first bar is cut short to fit." : "") });
+                caption: D.note(r) + (D.cutNote(words) ? " * " + D.cutNote(words) : "") });
           }
 
           var draws = BR ? BR.drivers(r, bb) : [];

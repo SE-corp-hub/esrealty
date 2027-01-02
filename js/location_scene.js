@@ -277,7 +277,7 @@
         '<h3>Pick a business to see why</h3>' + bizChips(r, no, "Business to look at") + '<div data-lr-demand aria-live="polite">' + demandOf(r, no, lot) + '</div>' +
         (top.length ? '<h3>What people in ' + esc(r.search.area) + ' search for most</h3><ol class="lr-words" data-lr-in>' + top.map(function (x) {
           return '<li' + (idea.indexOf(x.row.name) !== -1 ? ' class="lr-words-idea"' : "") + '><i>' + x.place + '</i><div><b>' + esc(x.row.other ? x.row.name : nice(x.row.name)) + '</b><small>\u201c' + esc(x.row.word) + '\u201d</small></div><strong>' + nf(x.row.n) + '</strong><span class="lr-range' + (x.cut ? " lr-range-cut" : "") + '" aria-hidden="true"><i style="left:0;width:' + (100 * x.part).toFixed(1) + '%"></i></span></li>';
-        }).join("") + '</ol><p class="lr-src">' + esc(DEMAND.note(r)) + (top[0].cut ? " The first bar is cut short to fit." : "") + '</p>' : '<p class="lr-note">Google search figures for this province are not in this report yet.</p>') + '</section>';
+        }).join("") + '</ol><p class="lr-src">' + esc(DEMAND.note(r)) + (DEMAND.cutNote(top) ? " " + DEMAND.cutNote(top) : "") + '</p>' : '<p class="lr-note">Google search figures for this province are not in this report yet.</p>') + '</section>';
     }
 
     /* 4. Traffic */
